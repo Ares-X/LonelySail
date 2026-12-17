@@ -22,6 +22,11 @@ export function applyTrialSceneLinkLanguage(link) {
   link.textContent = t('settings',link.target==='_self' ? 'trialSceneSwitch' : 'trialSceneOpen');
 }
 
+export function applyTrialSurgeLanguage(button) {
+  button.lang = document.documentElement.dataset.gameLanguage==='zh' ? 'zh-Hans' : 'en';
+  button.textContent = t('settings',button.disabled ? 'trialSurgePassing' : 'trialSurgePractice');
+}
+
 export function initializeLanguageSettings() {
   const selector = byId('game-language');
   for (const option of selector.options) option.textContent = languageName(option.value);
@@ -101,6 +106,7 @@ export function initializeLanguageSettings() {
     byId('trial-scene-station').setAttribute('aria-label',t('settings','trialSceneGroup'));
     applyTrialSceneLinkLanguage(byId('scene-sail'));
     byId('weather-mode').title=t('settings','trialPreviewHint');
+    applyTrialSurgeLanguage(byId('sea-surge'));
     const quality=byId('qual'), qualityOutput=quality.labels[0].querySelector('output');
     qualityOutput.lang=tag;
     if (quality.disabled) qualityOutput.value=automaticQualityReadout();

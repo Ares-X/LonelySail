@@ -114,6 +114,8 @@ export default {
   trialPreviewLabel: "Weather preview",
   trialPreviewHint: "Preview weather in practice mode.",
   trialPreviewNatural: "Natural weather",
+  trialSurgePractice: "Practice with a tsunami wave",
+  trialSurgePassing: "Tsunami wave passing",
   assistHeading: 'Sailing assistance',
   assistPreset: 'Assistance preset',
   assistPresetNote: 'Changes the help you get at the helm, not the boat’s sailing physics.',

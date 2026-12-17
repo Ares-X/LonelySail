@@ -1,5 +1,5 @@
 import { hailPacket } from '../voyage/passing-packet.js';
-import { applyFleetCardLanguage, applyTrialSceneLinkLanguage, automaticQualityReadout } from '../i18n/player-settings.js';
+import { applyFleetCardLanguage, applyTrialSceneLinkLanguage, applyTrialSurgeLanguage, automaticQualityReadout } from '../i18n/player-settings.js';
 import { VoyageEncounters } from '../world/voyage-encounters.js';
 import { harbourAt } from '../harbour/port.js';
 import { Activity } from '../voyage/activity.js';
@@ -282,7 +282,7 @@ const UI = {
       byId('help').close();
       setSail(); Waves.startSurge();
       this.surgeButton.disabled = true;
-      this.surgeButton.textContent = '海啸长浪经过中';
+      applyTrialSurgeLanguage(this.surgeButton);
       UI.toast('海啸长浪正在从外海传来');
     };
     OVR.forEach((preset,i) => mode.add(new Option(preset.name, i)));
@@ -728,7 +728,7 @@ const UI = {
     if (rainLighthouseTrial) this.updateRainLighthouse();
     if (this.surgeButton.disabled && !Waves.surge) {
       this.surgeButton.disabled = false;
-      this.surgeButton.textContent = '试一次海啸长浪';
+      applyTrialSurgeLanguage(this.surgeButton);
     }
     if (Activity.naturalist) Naturalist.update();
     FogVoyage.hud();
