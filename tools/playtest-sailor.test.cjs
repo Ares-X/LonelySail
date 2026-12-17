@@ -370,3 +370,50 @@ test('only fresh game-confirmed stable discovery entries become sighting novelty
  r.observe({...start,simSeconds:20,discoveries:['already-studied','bow-dolphins']});
  assert.deepEqual(r.consume(),[{kind:'novelty',atSeconds:17,id:'observed:bow-dolphins',source:'in-game-journal-discovery'}]);
 });
+
+test('stack logs wall time alongside exact game seconds, preserving no-start, early stop and completed horizon',async()=>{
+ const done=await run(browserFixture(),2);
+ const short=await run(browserFixture({stopAt:19}),180);
+ const unstarted=await run(browserFixture({failStart:true}),180);
+ assert.equal(done.completed,true);
+ assert.deepEqual(done.samples.map(x=>Math.round(x.simSeconds)),[0,60,120]);
+ assert(done.samples.every((x,i)=>Number.isFinite(x.wallSeconds) && x.wallSeconds>=0 && x.wallSeconds>=(done.samples[i-1]?.wallSeconds??0)));
+ assert.equal(Math.round(done.timing.simulatedSeconds),120);
+ assert(done.timing.playWallSeconds>=done.samples.at(-1).wallSeconds);
+ assert(done.timing.totalWallSeconds>=done.timing.playWallSeconds);
+ assert(Math.abs(done.timing.setupWallSeconds+done.timing.playWallSeconds+done.timing.cleanupWallSeconds-done.timing.totalWallSeconds)<1e-9);
+ assert.equal(short.completed,false); assert.equal(short.samples.length,1);
+ assert(short.timing.simulatedSeconds>=19&&short.timing.simulatedSeconds<20);
+ assert(short.timing.playWallSeconds>=short.samples[0].wallSeconds);
+ assert.equal(unstarted.started,false); assert.equal(unstarted.timing.playWallSeconds,null);
+ assert.equal(unstarted.timing.simulatedSeconds,null); assert(unstarted.timing.totalWallSeconds>=0);
+});
+
+test('fisher and trader contracts stay separate, and report tail cannot count an already sampled receipt twice',async()=>{
+ const pair=await Promise.all([
+   firstFisherCast().run(),
+   (()=>{const b=loadTraderFixture({afterOneMinute:true});return playOne(b.browser,'qa.html','trader',1763,{minutes:2,rate:8},b.helpers);})()
+ ]);
+ const fish=pair[0].samples.flatMap(x=>x.events),cargo=pair[1].samples.flatMap(x=>x.events);
+ assert(fish.some(e=>e.kind==='fish-cast'));
+ assert(!fish.some(e=>e.kind==='cargo-accepted'||e.kind==='delivery-completed'));
+ assert(cargo.some(e=>e.kind==='cargo-accepted'));
+ assert(!cargo.some(e=>e.kind==='fish-cast'||e.kind==='fish-caught'));
+ const pay=cargo.find(e=>e.kind==='delivery-completed');
+ assert.equal(pay.id,'glass-test-001');
+ const {analyzeRun,analyzeRound}=require('./playtest-sailor-report.cjs');
+ const auditTrader={...pair[1],targetMinutes:180,completed:false,
+   terminal:{kind:'runner-error',atSeconds:120.5,events:[pay],pageErrors:[]}};
+ assert.equal(analyzeRun(auditTrader).hours[0].deliveries,1);
+ const castReport=analyzeRun(pair[0]); assert.equal(castReport.hours[0].fish,0);
+ const caught={id:'fish:ordinary-one',kind:'fish-caught',atSeconds:58,attemptId:'fisher-1'};
+ const partiallyPlayed={...pair[0],targetMinutes:180,completed:false,
+   samples:pair[0].samples.map(row=>row.minute===1?{...row,events:[...row.events,caught]}:row),
+   terminal:{kind:'runner-error',atSeconds:60.5,events:[caught],pageErrors:[]}};
+ const summary=analyzeRound([auditTrader,partiallyPlayed]);
+ assert.equal(summary.full,false);
+ assert.equal(summary.runs.find(x=>x.personality==='fisher').hours[0].fish,1);
+ assert.equal(summary.runs.find(x=>x.personality==='trader').hours[0].deliveries,1);
+ assert.equal(summary.runs.find(x=>x.personality==='fisher').hours[0].deliveries,0);
+ assert.equal(summary.runs.find(x=>x.personality==='trader').hours[0].fish,0);
+});

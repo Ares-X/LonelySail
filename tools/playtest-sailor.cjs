@@ -7,6 +7,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
+const {performance}=require('node:perf_hooks');
 
 const PERSONALITIES=['fisher','trader','wanderer','explorer'];
 const SEEDS=[1763,801,1649];
@@ -536,7 +537,7 @@ async function simulateWindow(page,limit){
 }
 
 function minuteSample(state,activity,record,minute,extra={}){
- return {minute,simSeconds:record.time(state),place:state.place,activity,speedMps:state.speedMps,
+ return {minute,simSeconds:record.time(state),wallSeconds:extra.wallSeconds??null,place:state.place,activity,speedMps:state.speedMps,
    speedSource:'boat-horizontal-magnitude',targetId:state.target?.id??null,targetDistanceM:state.target?.distanceM??null,
    money:state.money,heapBytes:extra.heap??null,
    wanted:extra.wishes?extra.wishes.map(o=>o.name+' L'+o.level+' · '+o.price+' 银币'):null,
@@ -547,14 +548,15 @@ function minuteSample(state,activity,record,minute,extra={}){
 }
 
 async function playOne(browser,file,personality,seed,settings,helpers){
- const context=await browser.newContext({viewport:{width:1280,height:720},locale:'zh-CN',offline:true});
+ const startWall=performance.now();
  const game=gameURL(file,seed), errors=[];
  const result={schemaVersion:ROW_VERSION,personality,seed,targetMinutes:settings.minutes,started:false,completed:false,
    samples:[],terminal:null,captureMode:settings.captures?'minute-screenshots':'none'};
  const skipper=strategy(personality,settings.rate);
- let page,session,observer,activity='departure',lastPlace=null,latestSeconds;
+ let context,page,session,observer,playWall=null,activity='departure',lastPlace=null,latestSeconds;
  const read=()=>page.evaluate(browserSnapshot);
  try{
+   context=await browser.newContext({viewport:{width:1280,height:720},locale:'zh-CN',offline:true});
    page=await context.newPage();page.setDefaultTimeout(7000);
    page.on('pageerror',e=>errors.push(e.message));
    page.on('crash',()=>errors.push('page crashed'));
@@ -571,6 +573,7 @@ async function playOne(browser,file,personality,seed,settings,helpers){
    await page.locator(BUTTON.launch).click();
    await page.waitForFunction(()=>sailQA.underway);
    const first=await read();lastPlace=first.place;latestSeconds=0;observer=recorder(first);
+   playWall=performance.now();
    session=await context.newCDPSession(page);
    await session.send('Performance.enable');
    result.started=true;
@@ -578,7 +581,9 @@ async function playOne(browser,file,personality,seed,settings,helpers){
    const sample=async(state,stalled)=>{
      const {metrics}=await session.send('Performance.getMetrics');
      const heap=metrics.find(m=>m.name==='JSHeapUsedSize')?.value??null;
-     result.samples.push(minuteSample(state,activity,observer,minute,{heap,errors:errors.splice(0),frameStalled:stalled,wishes:skipper.wishes(state)}));
+     result.samples.push(minuteSample(state,activity,observer,minute,{
+       heap,errors:errors.splice(0),frameStalled:stalled,wishes:skipper.wishes(state),wallSeconds:(performance.now()-playWall)/1000
+     }));
      if(settings.captures){
        const name=personality+'-'+seed+'-m'+String(minute).padStart(3,'0')+'.png';
        await page.screenshot({path:path.join(settings.captures,name)});
@@ -624,8 +629,16 @@ async function playOne(browser,file,personality,seed,settings,helpers){
      atSeconds:observer&&latestSeconds!==undefined?latestSeconds:null,place:lastPlace,events:observer?observer.consume():[],pageErrors:errors.splice(0)};
    return result;
  }finally{
+   const endPlayWall=performance.now();
    if(page&&!page.isClosed())await skipper.release(page).catch(()=>{});
-   await context.close();
+   if(context)await context.close();
+   const endWall=performance.now();
+   // Runtime planning metrics: no wall-clock field participates in minute
+   // eligibility, sampling gates, game progress or acceptance scoring.
+   result.timing={setupWallSeconds:((playWall??endPlayWall)-startWall)/1000,
+     playWallSeconds:playWall===null?null:(endPlayWall-playWall)/1000,
+     cleanupWallSeconds:(endWall-endPlayWall)/1000,totalWallSeconds:(endWall-startWall)/1000,
+     simulatedSeconds:result.terminal?.atSeconds??null};
  }
 }
 
@@ -683,6 +696,7 @@ async function main(argv){
  const file=o.game||require('./qa-build.cjs').qaGamePath();
  if(!fs.statSync(file).isFile())throw Error('Offline diagnostic HTML required');
  if(o.captures)fs.mkdirSync(o.captures,{recursive:true});
+ const startWall=performance.now();
  const browser=await launchBrowser(o.chrome?{channel:undefined,executablePath:path.resolve(o.chrome)}:{});
  const runs=[];
  try {
@@ -693,7 +707,10 @@ async function main(argv){
      if(!r.started)break matrix;
    }
  }finally{await browser.close();}
- const output=JSON.stringify({schemaVersion:ROW_VERSION,runs},null,2)+'\n';
+ const timing={totalWallSeconds:(performance.now()-startWall)/1000,
+   simulatedSeconds:runs.reduce((n,r)=>n+(r.timing.simulatedSeconds??0),0),
+   startedRuns:runs.filter(r=>r.started).length,completedRuns:runs.filter(r=>r.completed).length};
+ const output=JSON.stringify({schemaVersion:ROW_VERSION,timing,runs},null,2)+'\n';
  if(o.output)fs.writeFileSync(o.output,output,{flag:'wx'});
  else process.stdout.write(output);
  if(o.report){
