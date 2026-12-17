@@ -24,10 +24,13 @@ const BUTTON={
   office:'#port-office',openOffice:'#port-open',freight:'#office-tabs [data-office="freight"]',
   accept:'[data-office-key="accept-glass"]',freightPilot:'[data-office-key="pilot"]',
   deliver:'[data-office-key="deliver"]',closeOffice:'#port-office .panel-close',
-  fishOpen:'#fish-open',cast:'#fish-action',land:'#fish-land',yard:'#office-tabs [data-office="shipyard"]',
+  fishOpen:'#fish-open',cast:'#fish-action',land:'#fish-land',
+  fishKit:'#fish-kit',fishBook:'#fish-book[open]',fishBait:'#fish-book[open] #fish-bait',closeFishKit:'#fish-kit-done',
+  yard:'#office-tabs [data-office="shipyard"]',
   camera:'#nature-camera',shutter:'#nature-shutter',stow:'#nature-stow'
 };
 const EXIT={complete:0,operation:1,configuration:2};
+const LINE_IN_USE=new Set(['cast','wait','retrieve','bite','fight']);
 
 function gameURL(file,seed){
  const u=pathToFileURL(path.resolve(file));
@@ -119,7 +122,7 @@ function recorder(first){
  function add(state,kind,details={}){events.push({kind,atSeconds:time(state),...details});}
  function castStarted(s,id,result){
    currentCast={id,hookedSpecies:null};
-   add(s,'fish-cast',{id,rangeM:result.rangeM,method:result.method});
+   add(s,'fish-cast',{id,rangeM:result.rangeM,method:result.method,bait:result.baitId});
  }
  function observeFishing(s){
    if(currentCast&&previous.fish==='bite'&&s.fish==='fight'&&!currentCast.hookedSpecies&&s.fishSpecies){
@@ -278,6 +281,46 @@ async function readFreightResult(page,signal){
  return page.evaluate(readFreightDesk);
 }
 
+function readEmptyFishingRig(){
+ const q=window.sailQA, f=q.Fishing, action=document.querySelector('#fish-action'), notice=document.querySelector('#fish-message');
+ if(f.phase!=='ready'||!f.outOfBait||!action?.disabled||!action.getClientRects().length||!notice?.getClientRects().length)return null;
+ return {baitId:f.baitId,stock:q.Ledger.state.fishMarket.bait[f.baitId],message:notice.textContent.trim()};
+}
+
+function chooseVisibleBait(oldBait){
+ const q=window.sailQA, f=q.Fishing;
+ const select=document.querySelector('#fish-book[open] #fish-fitting:not([hidden]) #fish-bait');
+ if(f.phase!=='ready'||f.baitId!==oldBait||!f.outOfBait||!select?.getClientRects().length||select.disabled)return null;
+ // Maintain the player's method, rod and hook. Pick the first already-owned
+ // normal consumable from the official fitting selector, not rare live bait.
+ const options=Array.from(select.options).filter(option=>!option.disabled).map(option=>option.value);
+ const alternate=f.baits.find(b=>b.id!==oldBait&&b.method==='float'&&!b.entryImpact&&options.includes(b.id)&&f.baitInStock(b));
+ return alternate?.id||null;
+}
+
+async function swapStockFishingBait(page,empty){
+ if(!await activate(page,BUTTON.fishKit)||!await visible(page,BUTTON.fishBook))
+   return {changed:false,reason:'tackle-panel-unavailable'};
+ let bait;
+ try{
+   bait=await page.evaluate(chooseVisibleBait,empty.baitId);
+   if(!bait)return {changed:false,reason:'no-owned-ordinary-bait-in-active-selector'};
+   const control=page.locator(BUTTON.fishBait);
+   if(!await control.isVisible()||!await control.isEnabled())
+     return {changed:false,reason:'bait-selector-unavailable'};
+   await control.selectOption(bait);
+ }finally{
+   if(await visible(page,BUTTON.fishBook))await activate(page,BUTTON.closeFishKit);
+ }
+ const confirmed=await page.evaluate(bait=>{
+   const q=window.sailQA, f=q.Fishing,action=document.querySelector('#fish-action');
+   const stock=q.Ledger.state.fishMarket.bait[bait];
+   return f.phase==='ready'&&f.baitId===bait&&!f.outOfBait&&action&&!action.disabled&&Number.isSafeInteger(stock)&&stock>0
+     ? {id:bait,stock} : null;
+ },bait);
+ return confirmed?{changed:true,baitId:confirmed.id,stock:confirmed.stock}:{changed:false,reason:'tackle-did-not-enable-cast'};
+}
+
 async function castFromReady(page){
  if(!await activate(page,BUTTON.cast))return null;
  let result;
@@ -288,7 +331,7 @@ async function castFromReady(page){
      const f=sailQA.Fishing;
      if(f.pendingCast)return false;
      if(f.castError)return {state:'failed',reason:f.castError};
-     return f.phase==='cast'&&Number.isFinite(f.throwRange)&&f.throwRange>0 ? {state:'confirmed',rangeM:f.throwRange,method:f.method}:false;
+     return f.phase==='cast'&&Number.isFinite(f.throwRange)&&f.throwRange>0 ? {state:'confirmed',rangeM:f.throwRange,method:f.method,baitId:f.baitId}:false;
    },null,{timeout:5000});
  } catch(e){
    if(e.name==='TimeoutError')return {state:'unverified',reason:'no-confirmed-cast'};
@@ -348,7 +391,7 @@ async function observePhoto(page,r){
 
 function strategy(personality,rate){
  // Let the first leg leave the harbour before looking for a normal cast.
- let nextNavigation=0, nextFish=20, nextOffice=0, nextMove=0, fishStart=0, fishing=false, held=false, attempt=0, net=null;
+ let nextNavigation=0, nextFish=20, nextOffice=0, nextMove=0, fishStart=0, fishing=false, baitBlocked=false, held=false, attempt=0, net=null;
  const keyId=()=>personality+'-'+ ++attempt;
  const routeIds=personality==='explorer'?['flying-fish','star-tide','squall-passage','verdant-atoll']:['cape','home'];
  let leg=0,nextLook=100,nextYard=65,quote=null;
@@ -442,6 +485,7 @@ function strategy(personality,rate){
  }
  async function fish(page,s,r){
    const now=r.time(s);
+   if(baitBlocked)return s.fish==='off'?false:'supplies-needed';
    if(!fishing){
      if(now<nextFish||s.harbour||s.grounding||s.anchor)return false;
      // The same player-facing entry stops cruise control itself, retaining
@@ -464,16 +508,37 @@ function strategy(personality,rate){
      fishing=false;nextFish=now+120;
      return false;
    }
+   let castConfirmed=false;
    if(f.fish==='ready'||f.fish==='lost'||f.fish==='landed'){
      await release(page);
      if(now>=nextMove){
        nextMove=now+3;
        if(f.fish!=='ready')await activate(page,BUTTON.cast); // Return/reset is not a new throw.
        else {
+         const empty=await page.evaluate(readEmptyFishingRig);
+         if(empty){
+           const change=await swapStockFishingBait(page,empty);
+           const after=await page.evaluate(browserSnapshot);
+           if(!change.changed){
+             r.add(after,'fishing-supplies-needed',{id:keyId(),item:empty.baitId,stock:empty.stock,reason:change.reason,notice:empty.message});
+             // Don't mark phantom fishing or keep reopening the same empty
+             // tackle. A supply return/purchase is a separate player action.
+             baitBlocked=true;fishing=false;
+             const stow=await activate(page,BUTTON.fishOpen);
+             const confirmed=stow&&await page.evaluate(()=>window.sailQA.Fishing.phase==='off');
+             if(!confirmed)r.add(after,'attempt-unverified',{
+               action:'stow-rod',attemptId:keyId(),reason:'cannot-stow-after-bait-shortage'
+             });
+             return 'supplies-needed';
+           }
+           r.add(after,'bait-changed',{id:keyId(),from:empty.baitId,item:change.baitId,previousStock:empty.stock,stock:change.stock,notice:empty.message,
+             reason:'ordinary-owned-bait-via-tackle'});
+         }
          const result=await castFromReady(page);
          if(result){
            const id=keyId(), observed=await page.evaluate(browserSnapshot);
            if(result.state==='confirmed'){
+             castConfirmed=true;
              r.castStarted(observed,id,result);
              await sayAttempt(r,observed,'cast',id,true,null);
            }else if(result.state==='failed')await sayAttempt(r,observed,'cast',id,false,result.reason);
@@ -494,7 +559,7 @@ function strategy(personality,rate){
        if(!reel)await release(page);
      }
    }
-   return true;
+   return castConfirmed||LINE_IN_USE.has(f.fish)?'fishing':'preparing-fishing';
  }
  return {
    async act(page,s,r){
@@ -502,7 +567,10 @@ function strategy(personality,rate){
        await release(page);
        return s.sailedState;
      }
-     if(personality==='fisher'&&await fish(page,s,r))return 'fishing';
+     if(personality==='fisher'){
+       const activity=await fish(page,s,r);
+       if(activity)return activity;
+     }
      if(personality==='trader'&&await trade(page,s,r))return 'cargo';
      if(s.fish==='off')await viewDockWishes(page,s,r);
      if(SCOUT_ROLES.has(personality)&&!s.harbour&&s.fish==='off'&&r.time(s)>=nextLook){
@@ -721,5 +789,5 @@ async function main(argv){
  if(runs.some(r=>!r.completed))process.exitCode=EXIT.operation;
 }
 
-module.exports={options,gameURL,recorder,minuteSample,stepBudget,reachedHorizon,simulateWindow,readFreightDesk,confirmFreight,readBoatOffers,playOne,selfCheck};
+module.exports={options,gameURL,recorder,minuteSample,stepBudget,reachedHorizon,simulateWindow,readEmptyFishingRig,chooseVisibleBait,swapStockFishingBait,readFreightDesk,confirmFreight,readBoatOffers,playOne,selfCheck};
 if(require.main===module)main(process.argv.slice(2)).catch(e=>{console.error(e.message);process.exitCode=EXIT.configuration;});
