@@ -318,7 +318,7 @@ const UI = {
         <span class="ship-profile"><span class="ship-state"><svg class="icon" aria-hidden="true"><use href="#pi-helm"/></svg>驾驶中</span>
           <bdi class="ship-name"></bdi><span class="ship-handling">${ship.handling}</span>
           <span class="ship-pills"></span>
-          <span class="ship-spec"><span class="ship-type">${Shipyard.grades[ship.grade]} · ${ship.type}</span><span class="ship-length">船长 ${ship.length} 米</span><span class="ship-length">空载 ${(waterplanes.get(ship).hydro.dryMassKg/1000).toFixed(1)} 吨</span><span class="ship-length">载重 ${ship.capacityKg} 公斤</span><span class="ship-length">吃水 ${keelDraft(ship).toFixed(2)} 米</span><span class="ship-length">抗浪 ${Math.round(ship.seaworthiness*100)}</span><span class="ship-length">舵效 ${Math.round(ship.helm*100/ship.inertia)}</span><span class="ship-length" data-load hidden></span></span>
+          <span class="ship-spec"><span class="ship-type">${Shipyard.grades[ship.grade]} · ${ship.type}</span><span class="ship-length">船长 ${ship.length} 米</span><span class="ship-length">空载 ${(waterplanes.get(ship).hydro.dryMassKg/1000).toFixed(1)} 吨</span><span class="ship-length">载重 ${ship.capacityKg} 公斤</span><span class="ship-length">空载吃水 ${keelDraft(ship).toFixed(2)} 米</span><span class="ship-length">抗浪 ${Math.round(ship.seaworthiness*100)}</span><span class="ship-length">舵效 ${Math.round(ship.helm*100/ship.inertia)}</span><span class="ship-length" data-load hidden></span></span>
           <span class="ship-note">${ship.note}</span><span class="ship-board"></span>
         </span>`;
       card.onclick = async () => {
