@@ -17,7 +17,7 @@ async function exercise(page) {
   await page.locator('#trim-mode').tap(); // Reveal both sheet buttons on a touch-sized screen.
   const button=code=>page.locator('[data-steer="'+code+'"]');
   const held=code=>page.evaluate(code=>!!sailQA.Keys[code],code);
-  const action={KeyS:'sail',KeyW:'ahead',KeyA:'steer',KeyD:'steer',KeyQ:'sheet',KeyE:'sheet',KeyX:'spill'};
+  const action={KeyS:'sail',KeyW:'sail',KeyA:'steer',KeyD:'steer',KeyQ:'sheet',KeyE:'sheet',KeyX:'spill'};
   for (const key of ['Enter','Space']) {
     for (const [code,field] of Object.entries(action)) {
       const element=button(code);
