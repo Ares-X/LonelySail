@@ -1,5 +1,5 @@
 import { hailPacket } from '../voyage/passing-packet.js';
-import { applyFleetCardLanguage } from '../i18n/player-settings.js';
+import { applyFleetCardLanguage, automaticQualityReadout } from '../i18n/player-settings.js';
 import { VoyageEncounters } from '../world/voyage-encounters.js';
 import { harbourAt } from '../harbour/port.js';
 import { Activity } from '../voyage/activity.js';
@@ -834,9 +834,9 @@ const UI = {
   }
 };
 
-// Sliders show the value they hold; manual quality reads 自动 while the renderer chooses.
+// Sliders show the value they hold; the disabled quality slider reads Auto while the renderer chooses.
 function showSetting(slider) {
-  slider.labels[0].querySelector('output').value=slider.disabled?'自动':Math.round(slider.value*100)+'%';
+  slider.labels[0].querySelector('output').value=slider.disabled?automaticQualityReadout():Math.round(slider.value*100)+'%';
 }
 
 export { UI };
