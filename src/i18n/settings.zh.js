@@ -86,6 +86,8 @@ export default {
   livingFishLandingReel: " 落竿，并按住收线收回余线；往礁里钻就按 ",
   livingFishLandingApproach: " 把竿带向开水。等鱼在舷边侧翻稳住，按 ",
   livingFishLandingAttempt: " 尝试起鱼：小鱼用抄网，较长或较重的鱼在水里扶稳后量长。",
+  livingMailHeading: "外海邮班",
+  livingMailApproach: "去港务的「邮栈」接信。到最后听见铃声的海面后，鸣号听一回铃，横着开出一段再鸣第二次，在听音纸上圈出两条声线交会处。靠近蓝篷邮艇时收帆慢靠，先接人再决定要不要系索拖艇回港。",
   assistHeading: '航行辅助',
   assistPreset: '操船辅助',
   assistPresetNote: '只改变谁来调帆、收帆和稳舵，船的性能相同',
