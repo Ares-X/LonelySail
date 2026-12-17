@@ -1,4 +1,5 @@
 import { harbourAt, requireHarbour } from '../harbour/port.js';
+import { t } from '../i18n/language.js';
 import { Activity } from '../voyage/activity.js';
 import { Boat, stayAngle, yardAngle } from './boat-state.js';
 import { voyageSlot } from '../storage/keys.js';
@@ -17,6 +18,8 @@ import { RT, renderProfiles } from '../render/targets.js';
 import { RIG_SIDES, RIG_SPANS, rigSpans, runningRigLayout, sheetColor } from './geometry.js';
 import { insuranceTerm, nameLimit, cleanName } from './fleet-catalog.js';
 import { Anchorage, CampShore, ChartSurvey, Fishing, FishMarket, Freight, HomeBay, Ledger, PortOffice, Provisions, readGraphicsVoyage, StoryEvents, Treasury, UI, VoyageSurvival } from '../voyage/aboard.js';
+
+const fittingWord=(key,values)=>t('ship-fittings',key,values);
 
 const standardFit={helm:0, rig:0, hull:0, condition:100, dye:'original', wardrobe:[], policy:null};
 const sailDyes={
@@ -41,9 +44,9 @@ const Shipyard = {
   scrapRate:.10,
   standard:standardFit,
   fittings:{
-    helm:{name:'转向 · 舵叶', detail:'加宽舵叶，每级增加 22% 舵力。', prices:[36,64,96]},
-    rig:{name:'航速 · 帆装', detail:'每级增加 12% 帆面推进力，并减轻高速航行的阻力。', prices:[48,78,118]},
-    hull:{name:'强度 · 船肋', detail:'加固船肋，降低拍浪与触礁损伤，并每级压低 4% 进水线。', prices:[40,68,98]}
+    helm:{name:'转向 · 舵叶', benefit:22, prices:[36,64,96]},
+    rig:{name:'航速 · 帆装', benefit:12, prices:[48,78,118]},
+    hull:{name:'强度 · 船肋', benefit:4, prices:[40,68,98]}
   },
   dyes:sailDyes,
   displayName(ship, account=Ledger.state) { return account?.shipyard?.[ship.id]?.name || ship.name; },
@@ -459,24 +462,25 @@ const Shipyard = {
       this.renderSalvageEntries(box,account,port,'yard');
       root.append(box);
     }
-    const group=(title,kind)=>{
+    const group=(title,kind,lang)=>{
       const section=document.createElement(title?'section':'div');
       section.className='yard-section yard-'+kind;
+      if (lang) section.lang=lang;
       if (title) {
         const h=document.createElement('h3'); h.textContent=title; section.append(h);
       }
       const list=document.createElement('div'); list.className='port-list'; section.append(list);
       root.append(section); return list;
     };
-    const row=(list,id,mark,name,detail,buttonText,price,available,change)=>{
+    const row=(list,id,mark,name,detail,buttonText,price,available,change,display)=>{
       const entry=document.createElement('div'), copy=document.createElement('div');
       entry.className='port-row yard-row'; copy.className='port-copy';
       const title=document.createElement('strong'), note=document.createElement('small'), button=document.createElement('button');
-      title.textContent=name; title.className='yard-item-title'; title.id='yard-item-'+id; note.textContent=detail;
+      title.textContent=display?.title ?? name; title.className='yard-item-title'; title.id='yard-item-'+id; note.textContent=detail;
       button.type='button'; button.dataset.shipyard=id; button.setAttribute('aria-describedby',title.id);
       button.textContent=buttonText; button.disabled=!port || !available || balance<price;
-      if (available && !port) button.title='靠港后才能办';
-      else if (balance<price) button.title='银币不够';
+      if (available && !port) button.title=display?.dockOnly ?? '靠港后才能办';
+      else if (balance<price) button.title=display?.insufficient ?? '银币不够';
       button.onclick=()=>PortOffice.run(()=>Ledger.change(draft=>{
         this.requireVoyage(draft);
         if (!port || harbourAt()?.id!==port.id || Boat.ship.id!==ship.id) throw Error('得开到这座港里才能办。');
@@ -532,16 +536,20 @@ const Shipyard = {
     }
     root.append(insBox);
 
-    const upgrades=group('船体改装（按 '+this.grades[ship.grade]+' 定价）','upgrades');
+    const lang=document.documentElement.dataset.gameLanguage==='zh' ? 'zh-Hans' : 'en';
+    const upgrades=group(fittingWord('title',{grade:ship.grade}),'upgrades',lang);
     const partIcons={helm:'helm',rig:'sail',hull:'hull'};
+    const dockOnly=fittingWord('dockOnly'), insufficient=fittingWord('insufficient');
     for (const [id,part] of Object.entries(this.fittings)) {
-      const level=fit[id], max=part.prices.length, price=level<max?this.fittingPrice(ship,id,level):0;
-      const extra=id==='hull' ? (level<max?' 当前进水线 '+floodLine+'%，升后 '+Math.max(20,floodLine-4)+'%。':' 当前进水线 '+floodLine+'%。') : '';
-      const title=row(upgrades,id,officeIcon(partIcons[id]),part.name,part.detail+extra,level<max?'升级 · '+price+' 银币':'已到顶',
-        price,level<max,current=>{
+      const level=fit[id], max=part.prices.length, available=level<max;
+      const price=available?this.fittingPrice(ship,id,level):0;
+      const extra=id==='hull' ? ' '+fittingWord(available?'nextFlood':'flood',{floodLine,next:Math.max(20,floodLine-part.benefit)}) : '';
+      const detail=fittingWord(id+'-detail',{percent:part.benefit})+extra;
+      const title=row(upgrades,id,officeIcon(partIcons[id]),part.name,detail,fittingWord(available?'upgrade':'maximum',{price}),
+        price,available,current=>{
           if (level>=max || current[id]!==level) throw Error('这项改装刚动过，刷新后再试。');
           return {...current,[id]:level+1};
-        });
+        },{title:fittingWord(id+'-title'),dockOnly,insufficient});
       const rank=document.createElement('span'); rank.className='yard-rank';
       for (let i=0;i<max;i++) {
         const pip=document.createElement('i'); if (i<level) pip.className='yard-filled';
