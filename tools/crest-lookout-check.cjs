@@ -66,3 +66,11 @@ test('forecast a growing roll inside the turn window but strike only with the ob
   assert.equal(read(6,2,()=>2.1),true);
   assert.ok(result.impact && result.height===2);
 });
+
+test('crossing the eye of the wind costs time on either helm',async()=>{
+  const {crestNotice}=await import('../src/world/crest-lookout.js');
+  const turn=(side,wind)=>crestNotice({...boat,heading:-.78*side,tw:[0,wind]},.78*side);
+  assert.ok(turn(1,-6)>turn(1,6));
+  assert.equal(turn(-1,-6),turn(1,-6));
+  assert.equal(turn(1,0),turn(1,6));
+});
