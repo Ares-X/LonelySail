@@ -31,5 +31,6 @@ export default {
   "journal-full": "博物手记",
   "weather-survey-short": "测候",
   "weather-survey-full": "外海测候",
+  "glassForecast": "完好交货赚 {profit} 银币 · 成色 0% 仍交货亏 {deliveredLoss} · 货物遗失亏 {lostCost} · 保本需 {breakEven}% 成色",
   "tag": "zh-Hans"
 };

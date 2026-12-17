@@ -31,5 +31,6 @@ export default {
   "journal-full": "Journal",
   "weather-survey-short": "Survey",
   "weather-survey-full": "Offshore Weather Survey",
+  "glassForecast": "Delivered intact: +{profit} silver · Delivered at 0% cargo condition: −{deliveredLoss} silver · Cargo lost: −{lostCost} silver · Break even at {breakEven}% cargo condition",
   "tag": "en"
 };
