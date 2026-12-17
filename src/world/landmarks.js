@@ -6,61 +6,16 @@ import { coastMaterial, farPierLens, pearlFinish, shoreCanvas } from '../shaders
 import { pearlDeckMaterial, vesselMaterial } from '../vessels/materials.js';
 import { PINE_HEIGHT_WIDTH } from '../shaders/composite.js';
 import { Waves } from './waves.js';
+import { addWhale } from '../wildlife/whale-geometry.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { fbmJ, vnJ } from './weather.js';
 import { Islands, WoodlandMesh, addIslandScrub, finishScenery, islHeightJ, islShapeJ } from './coastlines.js';
 
 /* ---------------- Whale & lighthouse geometry ---------------- */
 function buildWhale() {
-  const B = new MeshBuilder();
-  const NZ = 40, NA = 18, L0 = -7.6, L1 = 7.4;
-  const prof = z => { const t = (z - L0) / (L1 - L0); return 1.6 * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.72)), 0.85) + 0.12; };
-  const P = [], C = [];
-  for (let i = 0; i <= NZ; i++) {
-    const z = L0 + (L1 - L0) * i / NZ, r = prof(z); P[i] = []; C[i] = [];
-    for (let j = 0; j <= NA; j++) {
-      const a = j / NA * TAU; const cx = Math.cos(a), cy = Math.sin(a);
-      const flat = z > 3 ? 0.78 : 0.9;
-      const arch=.30*Math.exp(-((z-.85)**2)/9.6)+.16*Math.exp(-((z+2.9)**2)/1.1);
-      const y = cy*r*flat*(cy<0?.95:1)+arch*Math.max(cy,0)**2+(z>4?(z-4)*-.06:0);
-      const rostrum=.34*smooth(2.5,5.8,z)*(1-smooth(6.6,7.4,z));
-      P[i][j] = [cx*(r*1.05+rostrum), y, z];
-      const belly = smooth(-0.1, -0.6, cy);
-      let col = mix3([0.022, 0.024, 0.028], [0.5, 0.5, 0.52], belly * 0.85);
-      if (cy < -0.4 && z > -2 && z < 5) col = mix3(col, [0.35, 0.36, 0.38], 0.5 * Math.abs(Math.sin(a * 14))); // throat grooves
-      C[i][j] = col;
-    }
-  }
-  B.grid(P, C, 6, true);
-  const D = [0.022, 0.024, 0.028], Wt = [0.55, 0.55, 0.57];
-  // Cambered pectorals and flukes have a thick root and a tapering,
-  // recurved tip. Their pale undersides emerge as the breaching whale rolls.
-  const pectoral=[[1.10,-.47,2.67,1.30,.18],[1.73,-.62,2.79,.92,.19],[2.42,-.83,2.54,.44,.17],
-    [3.15,-1.11,2.07,.13,.13],[3.96,-1.43,1.30,-.12,.09],[4.73,-1.76,.61,-.36,.06],[5.28,-2.10,-.19,-.30,.018]];
-  const fluke=[[.01,0,-6.95,-8.21,.22],[.36,.012,-7.07,-8.70,.22],[1.08,.05,-7.20,-8.91,.18],
-    [1.84,.14,-7.69,-9.15,.13],[2.59,.22,-8.26,-9.30,.073],[3.10,.32,-8.95,-9.13,.022]];
-  for (const sx of [1, -1]) {
-    for(const section of [pectoral,fluke]){
-      const fins=[],tones=[];
-      for(const [x,y,front,aft,h] of section){
-        const ring=[],colors=[];
-        for(let i=0;i<=12;i++){
-          const angle=TAU*i/12, side=Math.sin(angle);
-          ring.push([x*sx,y+h*side,lerp(aft,front,.5+.5*Math.cos(angle))]);
-          colors.push(mix3(D,Wt,smooth(.14,-.85,side)*(section===fluke?.78:.92)));
-        }
-        fins.push(ring);tones.push(colors);
-      }
-      B.grid(fins,tones,6,sx<0);
-    }
-  }
-  // The short recurved dorsal rises from a long, low hump behind mid-back.
-  const finTip=[0,2.13,-3.57], crest=[0,1.90,-2.99], root=[0,1.45,-1.55], notch=[0,1.47,-3.29], aft=[0,1.13,-4.13];
-  for (const side of [-1,1]) {
-    const heel=[side*.26,1.1,-2.94];
-    B.tri(root,crest,heel,D,6); B.tri(heel,crest,finTip,D,6); B.tri(heel,finTip,notch,D,6); B.tri(heel,notch,aft,D,6);
-  }
-  return B.build();
+  const mesh = new MeshBuilder();
+  addWhale(mesh);
+  return mesh.build();
 }
 const lighthouseLensY=19.4;
 function addShoreOilBurner(mesh,x,y,z,radius,wickMaterial=3){
