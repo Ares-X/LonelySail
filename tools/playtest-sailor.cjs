@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 'use strict';
 
 // #1065: isolated, read-only observation of a fresh anonymous captain. The
