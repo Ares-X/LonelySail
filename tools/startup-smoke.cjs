@@ -363,20 +363,50 @@ async function checkTempleEntry(browser) {
         return gate.then(()=>pipeline);
       };
     });
-    // This departure's view holds the home berth, so its cargo is loaded and casting.
     await page.goto(game+'?seed=4');
     await page.waitForFunction(()=>sailQA.bootRoot.dataset.boot==='ready');
     assert.ok(await page.evaluate(()=>sailQA.PR.undersea?.u.uEye && !!sailQA.PR.plankton?.u.uSite),
       'The two underwater programs have their uniforms at handover');
-    // The berth's cargo casts a shadow. Leaving the berth within one frame frees its buffers, which must not
-    // break the frame that is being recorded.
-    await page.waitForFunction(()=>sailQA.harbourRenderer.cargoCasters>0);
+    // The live departure camera can be facing away from the berth even after its cargo has loaded.
+    // C twice selects the normal deck view; drag its gaze to the actual home berth.
+    const cargoDeadline=Date.now()+30000;
+    const cargoTimeLeft=()=>Math.max(1,cargoDeadline-Date.now());
+    const berth=await page.evaluate(()=>{
+      const p=sailQA.HARBOURS.find(port=>port.id==='home'), w=sailQA.harbourWorks.home;
+      return [p.x,p.z,w.x,w.z,w.gangway+11];
+    });
+    await page.keyboard.press('c'); await page.keyboard.press('c');
+    const turn=await page.waitForFunction(([x,z,dx,dz])=>{
+      const {Boat,Cam,Globe,Waves,angWrap}=sailQA;
+      if (Cam.mode!==2 || Cam.first) return false;
+      const bearing=Math.atan2(Globe.dx(x-Waves.originX)+dx-Cam.pos[0],z-Waves.originZ+dz-Cam.pos[2]);
+      return {pixels:Math.round(angWrap(bearing-Boat.heading-Cam.yawOff)/.005)};
+    },berth,{timeout:cargoTimeLeft()});
+    const {pixels}=await turn.jsonValue();
+    await turn.dispose();
+    for (let remaining=pixels;remaining;) {
+      const movement=Math.max(-300,Math.min(300,remaining));
+      await page.locator('#c').hover({position:{x:360,y:160},timeout:cargoTimeLeft()});
+      await page.mouse.down();
+      await page.mouse.move(360+movement,160);
+      await page.mouse.up();
+      remaining-=movement;
+    }
+    // Require the same berth bounds and distance that admit its cargo to the main colour pass.
+    // The cargo must still cast before leaving the berth within one frame frees its buffers.
+    await page.waitForFunction(([x,z,dx,dz,radius])=>{
+      const {Cam,Globe,Waves,harbourRenderer,inView}=sailQA;
+      const bx=Globe.dx(x-Waves.originX)+dx,bz=z-Waves.originZ+dz;
+      return Math.hypot(bx-Cam.pos[0],bz-Cam.pos[2])<115 &&
+        inView(Cam.vp,bx,bz,radius,13) && harbourRenderer.cargoCasters>0;
+    },berth,{timeout:cargoTimeLeft()});
     await page.evaluate(async()=>{
       sailQA.Waves.originX=sailQA.templeSite.x+18; sailQA.Waves.originZ=sailQA.templeSite.z;
       sailQA.Boat.x=sailQA.Boat.z=0; sailQA.TempleView.update(); sailQA.render();
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
     });
     assert.equal(await page.evaluate(()=>document.getElementById('err').textContent),'');
+    await page.keyboard.press('c');  // Return from deck to the original follow view.
     await page.locator('#launch').click();
     if (await page.evaluate(()=>sailQA.rendererInfo.actual==='webgpu')) {
       assert.equal(await page.evaluate(()=>window.waterIssued),true);
