@@ -237,3 +237,47 @@ test('terminal successes are deduped and assigned to the next partial hourly buc
   assert.deepEqual(analyzeRun(afterBudget).incidents.map(e=>[e.minute,e.partial]),[[181,true]]);
 });
 
+test('third-hour novelty is not zero for a full hour when a run ends at minute 138',()=>{
+  // Synthetic minimal shape matching the retained explorer/154 receipt size and stop clock.
+  const r=make({}, {personality:'explorer',seed:154,completed:false});
+  r.samples.length=139;
+  r.samples.forEach(s=>{s.eligibleChoices=null;s.wanted=null;});
+  r.terminal={kind:'shipwreck',atSeconds:8326.63,events:[],pageErrors:[]};
+  const round=analyzeRound([r]);
+  assert.match(renderReport(round),/\| explorer\/154 \| 3 \| 未测 \| 无 \| 未测 \| 未完整（18\/60 分钟，已记 0） \| 0 \| 0 \|/);
+  assert.equal(round.gates.secondAndThirdHourNovelty,'unverified');
+  assert.equal(round.runs[0].observed.activeMinutes,138);
+});
+
+test('report distinguishes a fully observed zero from missing event minutes or sample gaps',()=>{
+  const r=make({73:{events:null}}, {personality:'wanderer',seed:317});
+  // Minute 74 loses its end point; minute 75 no longer proves a whole minute.
+  r.samples.splice(74,1);
+  const report=renderReport(analyzeRound([r]));
+  assert.match(report,/\| wanderer\/317 \| 1 \| 70 \| 无 \| 无 \| 0 \| 0 \| 0 \|/);
+  assert.match(report,/\| wanderer\/317 \| 2 \| 70 \| 无 \| 无 \| 未完整（57\/60 分钟，已记 0） \| 0 \| 0 \|/);
+});
+
+test('a new sight from the terminal tail counts as known, not as a complete minute',()=>{
+  const r=make({}, {personality:'explorer',seed:9,completed:false});
+  r.samples.length=121;
+  r.terminal={kind:'aborted',atSeconds:7213,events:[n('late-sight',7213)],pageErrors:[]};
+  const round=analyzeRound([r]), report=renderReport(round);
+  assert.deepEqual(round.runs[0].hours[2].novelKinds,['late-sight']);
+  assert.match(report,/\| explorer\/9 \| 3 \| 未测 \| 无 \| 未测 \| 未完整（0\/60 分钟，已记 1） \| 0 \| 0 \|/);
+});
+
+test('hourly shipyard quotes are not rendered as desires or purchases',()=>{
+  // Retained seed317 trader receipt: separate hour-end balances and a recent 24-coin fitting quote.
+  const quote='航速 · 帆装 L1 · 24 银币';
+  const r=make({60:{money:238,wanted:[quote]},120:{money:286,wanted:[quote]},180:{money:334,wanted:[quote]}},
+    {personality:'trader',seed:317});
+  const round=analyzeRound([r]);
+  const report=renderReport(round);
+  assert.match(report,/\| 时末余额 \| 购买记录 \| 船匠报价 \|/);
+  assert.match(report,/不代表玩家想买、现在买得起或已经成交/);
+  assert.doesNotMatch(report,/\| 想买 \|/);
+  assert.deepEqual(round.runs[0].hours.map(h=>[h.money,h.wanted,h.bought]),[
+    [238,[quote],[]],[286,[quote],[]],[334,[quote],[]]]);
+  assert.match(report,/\| trader\/317 \| 2 \| 286 \| 无 \| 航速 · 帆装 L1 · 24 银币 \|/);
+});
