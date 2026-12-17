@@ -26,6 +26,8 @@ export function initializeLanguageSettings() {
       ['deck-tools-toggle','deckToolsTitle','title'], ['deck-tools-label','deckTools'],
       ['help-open','manualTitle','title'], ['help-open-label','manual'],
       ['help-title','manual'], ['help-close','manualClose','aria-label'],
+      ['help-tabs','manualSections','aria-label'],
+      ['manual-trial-label','manualTrial'], ['manual-helm-label','manualHelm'], ['manual-living-label','manualLiving'],
       ['settings-tab-label','tab'], ['game-language-label','language'],
       ['assist-heading-label','assistHeading'], ['assist-preset-label','assistPreset'], ['assist-preset-note','assistPresetNote'],
       ['assist-trim-label','assistTrim'], ['assist-trim-note','assistTrimNote'],
