@@ -82,7 +82,9 @@ const Shipyard = {
     const penalty=account?.finance?.claimPenalty || 0;
     const discount=Math.min(.35, streak*.05);
     const penaltyFactor=penalty>0 ? 1.2 : 1;
-    const premium=Math.max(8, Math.ceil(value.total*baseRate*(1-discount)*penaltyFactor));
+    // Apply the published percentages as integers before the single upward rounding.
+    const percentProduct=Math.round(baseRate*100)*(100-Math.round(discount*100))*Math.round(penaltyFactor*100);
+    const premium=Math.max(8, Math.ceil(value.total*percentProduct/1_000_000));
     return {
       ...value, baseRate, premium, term:this.insuranceTerm,
       streak, discount, ncdPercent:Math.round(discount*100), penalty, penaltyFactor

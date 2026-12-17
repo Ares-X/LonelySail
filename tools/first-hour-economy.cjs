@@ -505,12 +505,49 @@ async function specialtyTrials(e){
  assert.ok(Freight.cargoKg<before);
  return {rows, extra:{overloadRejected:true,returnedFishNoCoinOrHold:true,iceBeforeSaveKg:[before,Freight.cargoKg],waterplaneM2:plane,source:'Actual hull-dynamics waterplanes + sailing keel-contact kg/(rho*A), not an underway physics test'}};
 }
+async function checkInsuranceRounding(e){
+ const {AccountSchema,Boat,FLEET_SPECS,HARBOURS,Ledger,Shipyard}=e;
+ const ship=FLEET_SPECS.find(v=>v.id==='corsair');
+ const dock=(port,policy)=>{
+  const state=AccountSchema.fresh();
+  state.fleet.active=ship.id;state.fleet.owned[ship.id]=true;
+  if(policy)state.shipyard[ship.id]={...Shipyard.standard,policy};
+  memoryAccount(e,state);
+  Object.assign(Boat,{ship,x:port.x,z:port.z});
+  return state.coins;
+ };
+ for(const port of HARBOURS){
+  const balance=dock(port);
+  assert.equal(Shipyard.insuranceQuote(ship).premium,42,'600 silver at 7% is exactly 42');
+  const raced=await Promise.allSettled([
+   Shipyard.insure(port.id,ship.id,43),Shipyard.insure(port.id,ship.id,42),Shipyard.insure(port.id,ship.id,42)
+  ]);
+  assert.deepEqual(raced.map(result=>result.status),['rejected','fulfilled','rejected']);
+  assert.match(raced[0].reason.message,/重看一次报价/);
+  assert.equal(Ledger.state.coins,balance-42);
+  assert.equal(Shipyard.policyOf(ship.id).premium,42);
+  const buttonBalance=dock(port);
+  await workshop(e,'insure');
+  assert.equal(Ledger.state.coins,buttonBalance-42);
+ }
+ const oldPolicy={remaining:4,total:4,premium:43,insuredValue:600};
+ const oldBalance=dock(HARBOURS[0],oldPolicy);
+ await assert.rejects(Shipyard.insure(HARBOURS[0].id,ship.id,42),/还有 4 期/);
+ assert.deepEqual(Shipyard.policyOf(ship.id),oldPolicy);
+ assert.equal(Ledger.state.coins,oldBalance);
+ const junk=FLEET_SPECS.find(v=>v.id==='junk'), state=AccountSchema.fresh();
+ state.shipyard[junk.id]={...Shipyard.standard,helm:3,rig:3,hull:1,wardrobe:['indigo','madder']};
+ Object.assign(state.finance,{noClaimStreak:1,claimPenalty:1});
+ assert.equal(Shipyard.insuranceQuote(junk,state).total,731);
+ assert.equal(Shipyard.insuranceQuote(junk,state).premium,51,'50.0004 must still round up');
+}
+
 async function main(){
  const check=process.argv.includes('--check');
  const seeds=check?4:Number(process.argv.find(x=>x.startsWith('--seeds='))?.slice(8)??200);
  assert.ok(Number.isSafeInteger(seeds)&&seeds>=1&&seeds<=1000);
  const e=await sourceHost(), results={};const transactionProbe=await checkTransactions(e);const specialty=await specialtyTrials(e);
- if(check)await checkFirstSoup(e);
+ if(check){await checkFirstSoup(e);await checkInsuranceRounding(e);}
  if(process.argv.includes('--goods-only')){console.log(JSON.stringify({transactionProbe,specialty,actualImports:e.sourced},null,2));return;}
  let first;
  for(const k of Object.keys(profiles)){
