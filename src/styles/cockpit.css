@@ -38,6 +38,7 @@ html[data-direct-voyage] #departure,html[data-departing] #departure{visibility:h
 .cover-compass::after{inset:4px;background:linear-gradient(90deg,#fff1cc 50%,#cf9c62 50%);clip-path:polygon(50% 0,58% 40%,84% 50%,58% 59%,50% 100%,42% 59%,16% 50%,42% 40%);transform:rotate(24deg)}
 #departure-name{display:flex;align-items:baseline;gap:clamp(14px,1.65vw,28px)}
 #departure-title{margin:0;font:500 clamp(82px,8.75vw,150px)/1.12 var(--serif);letter-spacing:.045em;text-shadow:0 2px 18px #11242b40}
+#departure-title:lang(en){font-size:clamp(36px,min(13vw,18dvh),135px)}
 #departure-name>span{font:italic 400 clamp(22px,2.3vw,40px)/1 Georgia,var(--serif);color:var(--cover-brass);text-shadow:0 1px 8px #0a1a22b3}
 #departure-intro{min-height:2lh;margin:22px 0 0;padding-left:15px;border-left:2px solid var(--cover-brass);font:500 clamp(16px,1.2vw,19px)/1.7 var(--serif);letter-spacing:.025em;text-shadow:0 1px 6px #0a1a22}
 #departure-actions [hidden]{display:none!important}

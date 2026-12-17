@@ -14,37 +14,37 @@
 </head>
 <body>
 <div id="err" role="alert"></div>
-<canvas id="c" tabindex="-1" aria-label="航行海景"></canvas>
+<canvas id="c" tabindex="-1" aria-label="Sea view" data-startup-aria-label="seaView"></canvas>
 <div id="deck-veil" aria-hidden="true"></div>
 <div id="hud">
   <section id="departure" aria-labelledby="departure-title">
     <span id="departure-weather" hidden></span>
     <div id="departure-bearing" aria-hidden="true"><span class="cover-compass"></span></div>
-    <div id="departure-name"><h1 id="departure-title">孤帆</h1><span lang="en">LonelySail</span></div>
-    <p id="departure-intro">远处的灯塔守着归港的船。<br>再往外，便是你未曾见过的海。</p>
-    <noscript><p id="boot-noscript">请启用浏览器的 JavaScript，然后刷新页面启航。</p></noscript>
+    <div id="departure-name"><h1 id="departure-title" data-startup-text="brand">LonelySail</h1><span id="departure-subtitle" lang="en" hidden>LonelySail</span></div>
+    <p id="departure-intro"></p>
+    <noscript><p id="boot-noscript"><span lang="en">Enable JavaScript, then reload to cast off.</span><br><span lang="zh-Hans">请启用浏览器的 JavaScript，然后刷新页面启航。</span></p></noscript>
     <div id="departure-actions">
       <div class="departure-resume">
-        <button id="launch" type="button" title="启航并开启声音">启航 <span aria-hidden="true">→</span></button>
-        <button id="continue-hardcore" class="departure-choice" type="button" hidden>继续硬核航程<small>一条命</small></button>
+        <button id="launch" type="button" title="Cast off and enable sound" data-startup-title="castOffAudio" data-startup-label="castOff">Cast off <span aria-hidden="true">→</span></button>
+        <button id="continue-hardcore" class="departure-choice" type="button" data-startup-label="continueHardcore" hidden>Continue Hardcore<small data-startup-text="oneLife">One life</small></button>
       </div>
-      <div class="departure-modes" role="group" aria-label="其他开局">
-        <button id="new-game" class="departure-choice" type="button" aria-haspopup="dialog" hidden>开始新游戏<small>旧档先备份</small></button>
-        <button id="free-mode" class="departure-choice" type="button" hidden>自由模式<small>任选船只、天气与时辰</small></button>
-        <button id="hardcore-mode" class="departure-choice" type="button" hidden>硬核模式<small>一条命，沉船即清档</small></button>
+      <div class="departure-modes" role="group" data-startup-aria-label="otherStarts" aria-label="Other ways to start">
+        <button id="new-game" class="departure-choice" type="button" aria-haspopup="dialog" data-startup-label="newGame" hidden>New game<small data-startup-text="backupFirst">Backs up your story save</small></button>
+        <button id="free-mode" class="departure-choice" type="button" data-startup-label="freeMode" hidden>Free mode<small data-startup-text="freeOptions">Choose a boat, weather and time</small></button>
+        <button id="hardcore-mode" class="departure-choice" type="button" data-startup-label="hardcore" hidden>Hardcore<small data-startup-text="hardcoreRisk">One life. Sinking deletes the save.</small></button>
       </div>
-      <button id="keeper-call" class="hud-button" type="button" aria-haspopup="dialog" hidden><svg class="icon" aria-hidden="true"><use href="#i-sealed-letter"/></svg>灯岬来信</button>
+      <button id="keeper-call" class="hud-button" type="button" aria-haspopup="dialog" hidden><svg class="icon" aria-hidden="true"><use href="#i-sealed-letter"/></svg><span data-startup-text="keeperLetter">Letter from Beacon Cape</span></button>
     </div>
-    <p id="launch-hint"><span class="key-hint"><kbd>A</kbd> <kbd>D</kbd> 掌舵 <span class="hint-separator">·</span> <kbd>W</kbd> <kbd>S</kbd> 加减速</span><span class="touch-hint">左手拖舵转向 <span class="hint-separator">·</span> 右下「帆装」升降帆</span></p>
+    <p id="launch-hint"><span class="key-hint"><kbd>A</kbd> <kbd>D</kbd> <span data-startup-text="steer">Steer</span> <span class="hint-separator">·</span> <kbd>W</kbd> <kbd>S</kbd> <span data-startup-text="speed">Change speed</span></span><span class="touch-hint"><span data-startup-text="touchSteer">Drag the helm on the left to steer</span> <span class="hint-separator">·</span> <span data-startup-text="touchSails">Raise or lower sail with the control at bottom right</span></span></p>
   </section>
   <div id="departure-footer">
     <div id="boot-feedback">
-      <strong id="boot-heading"><span class="cover-compass" aria-hidden="true"></span>正在进入海域</strong>
-      <span id="boot-status" role="status" aria-live="polite" aria-atomic="true">正在读取航海资料</span>
+      <strong id="boot-heading"><span class="cover-compass" aria-hidden="true"></span><span data-startup-text="arrivalHeading">Preparing the sea</span></strong>
+      <span id="boot-status" role="status" aria-live="polite" aria-atomic="true" data-startup-text="initialStatus">Reading voyage data</span>
       <span id="boot-percent" aria-hidden="true" hidden></span>
-      <progress id="boot-progress" aria-label="海景准备进度"></progress>
-      <p id="boot-quote">云散以后，桅杆上方露出一片星空。</p>
-      <button id="boot-reload" type="button">重新加载</button>
+      <progress id="boot-progress" aria-label="Loading progress" data-startup-aria-label="loadProgress"></progress>
+      <p id="boot-quote"></p>
+      <button id="boot-reload" type="button" data-startup-text="reloadBoot">Reload</button>
     </div>
     <!-- discover-link -->
   </div>
@@ -55,7 +55,7 @@
     <output id="course-read"></output>
   </div>
   <nav id="actions" aria-label="航行工具">
-    <a id="practice-return" class="hud-button" href="?" hidden>正式航程</a>
+    <a id="practice-return" class="hud-button" href="?" data-startup-text="returnVoyage" hidden>Return to voyage</a>
     <button type="button" id="temple-look" class="hud-button" hidden title="潜入海底（V）"><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg><span class="tool-label">潜入海底</span><span class="shortcut" aria-hidden="true">V</span></button>
     <button type="button" id="fish-view" class="hud-button" hidden><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg><span class="tool-label">船尾视角</span><span class="shortcut" aria-hidden="true">C</span></button>
     <button type="button" id="free-open" class="hud-button" aria-haspopup="dialog" hidden><svg class="icon" aria-hidden="true"><use href="#pi-helm"/></svg><span class="tool-label">自由</span></button>
