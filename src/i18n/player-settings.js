@@ -69,7 +69,11 @@ export function initializeLanguageSettings() {
       ['living-fish-lure-title','livingFishLureTitle'], ['living-fish-lure-reel','livingFishLureReel'],
       ['living-fish-lure-flick','livingFishLureFlick'], ['living-fish-lure-strike','livingFishLureStrike'],
       ['living-fish-bottom-title','livingFishBottomTitle'], ['living-fish-bottom-sound','livingFishBottomSound'],
-      ['living-fish-bottom-strike','livingFishBottomStrike']
+      ['living-fish-bottom-strike','livingFishBottomStrike'],
+      ['living-fish-landing-title','livingFishLandingTitle'], ['living-fish-landing-run','livingFishLandingRun'],
+      ['living-fish-landing-drag','livingFishLandingDrag'], ['living-fish-landing-drop','livingFishLandingDrop'],
+      ['living-fish-landing-reel','livingFishLandingReel'], ['living-fish-landing-approach','livingFishLandingApproach'],
+      ['living-fish-landing-attempt','livingFishLandingAttempt']
     ]) {
       const node=byId(id), value=t('settings',word);
       node.lang=tag;
