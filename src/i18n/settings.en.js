@@ -4,6 +4,8 @@ export default {
   deckTools: 'Deck Tools',
   deckToolsSpyglass: 'Raise spyglass',
   deckToolsRest: 'Rest aboard',
+  deckToolsAnchor: 'Drop anchor',
+  deckToolsThreeGateTrial: 'Three-gate trial',
   deckToolsTitle: 'Shipyard, deck activities, spyglass, sea trials, and handbook',
   manual: 'Handbook',
   manualTitle: 'Handbook (H)',
