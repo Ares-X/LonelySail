@@ -81,7 +81,7 @@ async function dailyLog(browser,anchored) {
       await page.locator('#journal-day').selectOption('1');
     } else {
       const words=await row.locator('p').innerText();
-      for (const fact of ['起航港','公海','东','米','微风','测试守灯人']) assert.ok(words.includes(fact),words);
+      for (const fact of ['起航港','云镜海','东','米','微风','测试守灯人']) assert.ok(words.includes(fact),words);
       assert.doesNotMatch(await row.innerText(),/钓得|捞起/);
     }
     if (reload) assert.equal(await page.locator(field).inputValue(),'潮过了，灯还在。');
