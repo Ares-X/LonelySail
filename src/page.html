@@ -73,7 +73,7 @@
     <button type="button" id="provision-repair" class="hud-button" hidden><svg class="icon" aria-hidden="true"><use href="#pi-repair"/></svg><span class="tool-label">堵漏修补</span></button>
     <button type="button" id="provision-meal" class="hud-button" hidden><svg class="icon" aria-hidden="true"><use href="#pi-soup"/></svg><span class="tool-label">吃烤鱼</span></button>
     <button type="button" id="home-bay-open" class="hud-button"><svg class="icon" aria-hidden="true"><use href="#i-lighthouse"/></svg>归帆湾</button>
-    <button type="button" id="deck-walk" class="hud-button" aria-keyshortcuts="L"><svg class="icon" aria-hidden="true"><use href="#pi-helm"/></svg><span class="tool-label">甲板活动</span> <kbd class="shortcut" aria-hidden="true">L</kbd></button>
+    <button type="button" id="deck-walk" class="hud-button" aria-keyshortcuts="L"><svg class="icon" aria-hidden="true"><use href="#pi-helm"/></svg><span id="deck-walk-label" class="tool-label" lang="en">Walk the deck</span> <kbd class="shortcut" aria-hidden="true">L</kbd></button>
     <button type="button" id="cabin-open" class="hud-button" aria-controls="cabin-controls"><svg class="icon" aria-hidden="true"><use href="#pi-ship"/></svg><span class="tool-label">船上休息</span></button>
     <button type="button" id="trial-start" class="hud-button" ><svg class="icon" aria-hidden="true"><use href="#i-buoy"/></svg><span class="tool-label">绕标试航</span></button>
     <button type="button" id="view-toggle" class="hud-button" aria-keyshortcuts="U"><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg><span class="tool-label">观景</span> <kbd class="shortcut" aria-hidden="true">U</kbd></button>
@@ -86,19 +86,19 @@
     <section id="anchor-watch" class="hud-card" aria-label="锚泊" hidden><strong id="anchor-holding"></strong><div><button id="shore-land" type="button" hidden>登岸</button><button id="anchor-raise" type="button">起锚</button><button id="anchor-rest" type="button" aria-haspopup="dialog">休息至清晨</button></div></section>
     <section id="provision-repair-card" class="hud-card" aria-label="海上修补" hidden><strong id="provision-repair-text" role="status"></strong><div><button id="provision-repair-cancel" type="button">收起</button></div></section>
     <section id="shore-approach" class="hud-card" hidden><span id="shore-advice"></span> <button type="button" id="shore-go" hidden>去林边锚地</button></section>
-    <section id="deck-controls" aria-label="甲板活动" hidden>
-      <div role="group" aria-label="甲板位置">
-        <button type="button" data-deck-station="helm">舵位</button>
-        <button type="button" data-deck-station="bow">船头</button>
-        <button type="button" data-deck-station="mast">桅旁</button>
-        <button type="button" data-deck-station="stern">船尾</button>
+    <section id="deck-controls" aria-label="Deck stations" hidden>
+      <div id="deck-positions" role="group" aria-label="Deck positions" lang="en">
+        <button type="button" data-deck-station="helm">Helm</button>
+        <button type="button" data-deck-station="bow">Bow</button>
+        <button type="button" data-deck-station="mast">Mast</button>
+        <button type="button" data-deck-station="stern">Stern</button>
       </div>
-      <div role="group" aria-label="甲板用具">
-        <button type="button" id="deck-seat">坐下</button>
-        <button type="button" id="deck-glass">望远镜</button>
-        <button type="button" id="deck-light">船灯 · 自动</button>
+      <div id="deck-gear" role="group" aria-label="Deck gear">
+        <button type="button" id="deck-seat" lang="en">Sit</button>
+        <button type="button" id="deck-glass" lang="en">Raise spyglass</button>
+        <button type="button" id="deck-light" lang="en">Lantern · Auto</button>
         <button type="button" id="deck-hide-hud">隐藏界面</button>
-        <button type="button" id="deck-leave">离开甲板</button>
+        <button type="button" id="deck-leave" lang="en">Leave deck view</button>
       </div>
     </section>
     <section id="trial-panel" aria-label="绕标试航">

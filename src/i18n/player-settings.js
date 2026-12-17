@@ -37,6 +37,18 @@ export function initializeLanguageSettings() {
       if (attr) node.setAttribute(attr,value);
       else node.textContent=value;
     }
+    const positions=byId('deck-positions');
+    positions.lang=tag;
+    for (const button of positions.querySelectorAll('[data-deck-station]'))
+      button.textContent=t('deck-stations',button.dataset.deckStation);
+    for (const [id,word] of [['deck-controls','title'], ['deck-positions','positions'], ['deck-gear','gear']])
+      byId(id).setAttribute('aria-label',t('deck-stations',word));
+    for (const [id,word] of [['deck-walk-label','open'], ['deck-leave','leave']]) {
+      const node=byId(id);
+      node.lang=tag;
+      node.textContent=t('deck-stations',word);
+    }
+    for (const id of ['deck-seat','deck-glass','deck-light']) byId(id).lang=tag;
     byId('voyage-swim').lang=tag;
     byId('swim-title').textContent=t('swim-rescue','title');
     byId('voyage-climb').textContent=t('swim-rescue','climb');
