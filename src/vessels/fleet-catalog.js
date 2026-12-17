@@ -22,14 +22,14 @@ export const FLEET_SPECS = [
     inertia: 2.65, drive: 3.2, hullSpeed: 4.95, helm: 1.02, heel: .54, squareRig: true }
 ];
 
-export const shipRecord={
-  insuranceTerm:4, nameLimit:24,
-  cleanName(value) {
+export const insuranceTerm=4, nameLimit=24;
+export function cleanName(value) {
     if (typeof value!=='string') return '';
     // Strip control and bidi formatting characters, retaining joiners for
     // scripts and emoji. Render names as text and isolate their direction.
     return value.normalize('NFC')
       .replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\ufeff]/gu,'')
       .replace(/\s+/gu,' ').trim();
-  }
-};
+}
+
+export const shipRecord={insuranceTerm,nameLimit,cleanName};
