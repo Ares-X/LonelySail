@@ -4,6 +4,15 @@ import { languageName, preferredLanguage, setLanguage, t } from './language.js';
 
 const key = 'lone-sail.language';
 
+export function applyFleetCardLanguage(list) {
+  const tag = document.documentElement.dataset.gameLanguage==='zh' ? 'zh-Hans' : 'en';
+  for (const label of list.querySelectorAll('[data-fleet-stat]')) {
+    const {fleetStat,value} = label.dataset;
+    label.lang=tag;
+    label.textContent=t('fleet',fleetStat,{[fleetStat]:value});
+  }
+}
+
 export function initializeLanguageSettings() {
   const selector = byId('game-language');
   for (const option of selector.options) option.textContent = languageName(option.value);
@@ -48,6 +57,7 @@ export function initializeLanguageSettings() {
       node.lang=tag;
       node.textContent=t('storage',word);
     }
+    applyFleetCardLanguage(byId('fleet-list'));
   };
   apply(preferredLanguage(readLocal(key),navigator.language));
   selector.onchange=() => {

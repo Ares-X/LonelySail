@@ -1,4 +1,5 @@
 import { hailPacket } from '../voyage/passing-packet.js';
+import { applyFleetCardLanguage } from '../i18n/player-settings.js';
 import { VoyageEncounters } from '../world/voyage-encounters.js';
 import { harbourAt } from '../harbour/port.js';
 import { Activity } from '../voyage/activity.js';
@@ -57,6 +58,8 @@ import { activateVoyageAudio, applyVolume, unfoldPaper } from '../audio/voyage-a
 import { setSail } from '../voyage/aboard.js';
 
 /* ---------- HUD ---------- */
+const cargoUnit = ' 公斤';
+
 const UI = {
   t: 0, chartT: 0, quiet: 0, hidden: false, previewHotkeys: true,
   init() {
@@ -314,11 +317,12 @@ const UI = {
       const card = document.createElement('button'); card.className = 'fleet-ship';
       card.type='button';
       card.dataset.ship = ship.id;
+      const draft=keelDraft(ship).toFixed(2), rating=Math.round(ship.seaworthiness*100);
       card.innerHTML = `<canvas width="320" height="196" aria-hidden="true"></canvas>
         <span class="ship-profile"><span class="ship-state"><svg class="icon" aria-hidden="true"><use href="#pi-helm"/></svg>驾驶中</span>
           <bdi class="ship-name"></bdi><span class="ship-handling">${ship.handling}</span>
           <span class="ship-pills"></span>
-          <span class="ship-spec"><span class="ship-type">${Shipyard.grades[ship.grade]} · ${ship.type}</span><span class="ship-length">船长 ${ship.length} 米</span><span class="ship-length">空载 ${(waterplanes.get(ship).hydro.dryMassKg/1000).toFixed(1)} 吨</span><span class="ship-length">载重 ${ship.capacityKg} 公斤</span><span class="ship-length">吃水 ${keelDraft(ship).toFixed(2)} 米</span><span class="ship-length">抗浪 ${Math.round(ship.seaworthiness*100)}</span><span class="ship-length">舵效 ${Math.round(ship.helm*100/ship.inertia)}</span><span class="ship-length" data-load hidden></span></span>
+          <span class="ship-spec"><span class="ship-type">${Shipyard.grades[ship.grade]} · ${ship.type}</span><span class="ship-length">船长 ${ship.length} 米</span><span class="ship-length">空载 ${(waterplanes.get(ship).hydro.dryMassKg/1000).toFixed(1)} 吨</span><span class="ship-length">载重 ${ship.capacityKg}${cargoUnit}</span><span class="ship-length" data-fleet-stat="draft" data-value="${draft}">${draft}</span><span class="ship-length" data-fleet-stat="rating" data-value="${rating}">${rating}</span><span class="ship-length">舵效 ${Math.round(ship.helm*100/ship.inertia)}</span><span class="ship-length" data-load hidden></span></span>
           <span class="ship-note">${ship.note}</span><span class="ship-board"></span>
         </span>`;
       card.onclick = async () => {
@@ -352,6 +356,7 @@ const UI = {
       wrap.append(card, extra);
       list.append(wrap);
     }
+    applyFleetCardLanguage(list);
     this.markShip();
     addEventListener('ledgerchange',()=>{
       if (!this.fleetLoaded) {
@@ -556,7 +561,7 @@ const UI = {
       card.querySelector('.ship-board').textContent=block && !salvage?action+' · '+block:action;
       const load=card.querySelector('[data-load]');
       load.hidden=!aboard || !Freight.cargoKg;
-      if (!load.hidden) load.textContent='载货 '+Number(Freight.cargoKg.toFixed(2))+' 公斤';
+      if (!load.hidden) load.textContent='载货 '+Number(Freight.cargoKg.toFixed(2)) + cargoUnit;
 
       extra.replaceChildren();
       if (preview || !Ledger.loaded) {
