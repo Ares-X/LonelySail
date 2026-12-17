@@ -2,6 +2,7 @@ import { Activity } from './activity.js';
 import { bootRoot, graphicsRecoveryMode } from '../startup/cover-state.js';
 import { QS, fromRlyeh, voyage } from './catalog.js';
 import { byId, setReadout, setReadoutAttribute } from '../ui/dom.js';
+import { t } from '../i18n/language.js';
 
 import { PassagePilot } from '../navigation/pilotage.js';
 
@@ -31,7 +32,7 @@ const manualPace = {
   sync() {
     const button=byId('manual-pace');
     button.toggleAttribute('hidden', !this.available());
-    setReadout(button, this.fast?'快航 3×':'原速 1×');
+    setReadout(button, t('settings',this.fast ? 'manualPaceFast' : 'manualPaceNormal'));
     setReadoutAttribute(button, 'aria-pressed', String(this.fast));
   }
 };
