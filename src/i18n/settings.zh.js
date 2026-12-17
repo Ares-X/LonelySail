@@ -59,6 +59,8 @@ export default {
   helmTrialPractice: "从右上角「航具 → 绕标试航」在当前水域起航，依次穿过三道红白旗门。航向带金标指向当前旗门，小图青线记下本次航迹，过线后可看三段用时。",
   helmGustPatches: "水面成片密纹是阵风区。船稳时可以冲进去借风；侧倾压得太狠时按住 ",
   helmGustSpill: " 临时卸风，稳住了再松手。",
+  livingHarborApproach: "开局船在起航港水域。远处的红白灯塔在灯岬港旁，驶近灯岬港的航标后即可在邻港办事。",
+  livingAnchorAndRest: "在浅湾收帆减速，从「航具 → 抛锚」停船。船会随风浪在锚位附近摆动。可以在锚位垂钓或休息至清晨，再起锚升帆。",
   assistHeading: '航行辅助',
   assistPreset: '操船辅助',
   assistPresetNote: '只改变谁来调帆、收帆和稳舵，船的性能相同',
