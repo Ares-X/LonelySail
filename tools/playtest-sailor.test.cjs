@@ -296,6 +296,7 @@ function firstFisherCast({result='confirm'}={}){
     } finally {if(old===undefined)delete global.sailQA;else global.sailQA=old;}
    };
    p.evaluate=async(f,arg)=>{
+    if(f.name==='readEmptyFishingRig')return null;
     if(f.name==='browserSnapshot'){
       const x=await originalEval(f,arg);
       const phaseNow=phase==='cast'&&G.s>28?'wait':phase;
@@ -416,4 +417,115 @@ test('fisher and trader contracts stay separate, and report tail cannot count an
  assert.equal(summary.runs.find(x=>x.personality==='trader').hours[0].deliveries,1);
  assert.equal(summary.runs.find(x=>x.personality==='fisher').hours[0].deliveries,0);
  assert.equal(summary.runs.find(x=>x.personality==='trader').hours[0].fish,0);
+});
+
+const {readEmptyFishingRig,chooseVisibleBait}=require('./playtest-sailor.cjs');
+test('empty HUD must be visible and actually disabled; only ordinary owned visible stock is selected',()=>{
+ const win=global.window, doc=global.document;
+ const visible={getClientRects:()=>[{}]};
+ const bait=[{id:'shrimp',method:'float'},{id:'live-scad',method:'float',entryImpact:1},
+  {id:'worm',method:'float'},{id:'clam',method:'float'},{id:'minnow',method:'lure'}];
+ const f={Fishing:{phase:'ready',outOfBait:true,baitId:'shrimp',baits:bait,baitInStock:b=>b.id!=='shrimp'},
+   Ledger:{state:{fishMarket:{bait:{shrimp:0,worm:6,clam:3}}}}};
+ const action={...visible,disabled:true},note={...visible,textContent:'这种饵已用尽。'},options={...visible,options:bait.map(b=>({value:b.id}))};
+ try{
+  global.window={sailQA:f};global.document={querySelector:css=>css==='#fish-action'?action:css==='#fish-message'?note:options};
+  assert.deepEqual(readEmptyFishingRig(),{baitId:'shrimp',stock:0,message:note.textContent});
+  assert.equal(chooseVisibleBait('shrimp'),'worm');
+  options.options.find(o=>o.value==='worm').disabled=true;
+  assert.equal(chooseVisibleBait('shrimp'),'clam');
+  options.options.find(o=>o.value==='clam').disabled=true;
+  assert.equal(chooseVisibleBait('shrimp'),null);
+  action.disabled=false;assert.equal(readEmptyFishingRig(),null);
+ }finally{
+  if(win===undefined)delete global.window;else global.window=win;
+  if(doc===undefined)delete global.document;else global.document=doc;
+ }
+});
+
+function sixPacks({hasSpare=true,rejectChoice=false}={}){
+ const b=browserFixture(), base=b.browser.newContext;
+ let simThrows=0,bait='shrimp',book=false,choice=0,phase='off',lastAt=0,stow=0,menuOpens=0;
+ const G=b.G, stock=()=>bait==='shrimp'?Math.max(0,6-simThrows):16;
+ const currentPhase=()=>phase==='cast'&&G.s-lastAt>1?'ready':phase;
+ b.browser.newContext=async options=>{
+  const c=await base(options), make=c.newPage;
+  c.newPage=async()=>{
+   const p=await make(), ev=p.evaluate.bind(p), loc=p.locator.bind(p), wait=p.waitForFunction.bind(p);
+   p.locator=css=>{
+    const selectors={
+     '#fish-open':()=>G.underway&&G.s>=18&&!book,
+     '#fish-action':()=>currentPhase()==='ready'&&!book&&stock()>0,
+     '#fish-kit':()=>currentPhase()==='ready'&&!book,
+     '#fish-book[open]':()=>book,
+     '#fish-book[open] #fish-bait':()=>book,
+     '#fish-kit-done':()=>book
+    };
+    if(!(css in selectors))return loc(css);
+    return {first(){return this;},isVisible:async()=>selectors[css](),isEnabled:async()=>selectors[css](),
+     click:async()=>{
+       assert(selectors[css](),css);
+       if(css==='#fish-open'){
+         if(phase==='off')phase='ready';
+         else {stow++;phase='off';}
+       }
+       if(css==='#fish-action'){simThrows++;lastAt=G.s;phase='cast';}
+       if(css==='#fish-kit'){book=true;menuOpens++;}
+       if(css==='#fish-kit-done')book=false;
+     },
+     selectOption:async id=>{
+       assert(css==='#fish-book[open] #fish-bait'&&book);assert.equal(id,'worm');choice++;
+       if(!rejectChoice)bait=id;
+     }
+    };
+   };
+   p.waitForFunction=async(fn,arg,opt)=>{
+    if(fn.toString().includes('f.pendingCast')){
+      assert.equal(phase,'cast');
+      return {jsonValue:async()=>({state:'confirmed',method:'float',rangeM:12,baitId:bait}),dispose:async()=>{}};
+    }
+    return wait(fn,arg,opt);
+   };
+   p.evaluate=async(f,arg)=>{
+    if(f.name==='readEmptyFishingRig')
+     return currentPhase()==='ready'&&stock()===0?{baitId:bait,stock:0,message:'这种饵已用尽。'}:null;
+    if(f.name==='chooseVisibleBait'){assert(book);assert.equal(arg,'shrimp');return hasSpare?'worm':null;}
+    if(f.toString().includes("f.baitId===bait"))return bait===arg&&currentPhase()==='ready'&&stock()>0&&!book?{id:bait,stock:stock()}:null;
+    if(f.toString().includes("Fishing.phase==='off'"))return phase==='off';
+    if(f.name==='browserSnapshot'){
+       const x=await ev(f,arg);
+       return {...x,fish:currentPhase(),harbour:G.s>=18?null:'home',fishSpecies:null,fishReceipt:null,caughtEntries:[]};
+    }
+    return ev(f,arg);
+   };
+   return p;
+  };
+  return c;
+ };
+ return {get settings(){return {simThrows,choice,menuOpens,stow};},
+  run:()=>playOne(b.browser,'game.html','fisher',1763,{minutes:1,rate:8},b.helpers)};
+}
+test('after six synthetic casts, the seventh requires native tackle selection plus a separately confirmed cast',async()=>{
+ const b=sixPacks(), r=await b.run();
+ assert(r.completed,JSON.stringify(r.terminal));
+ const events=r.samples.flatMap(x=>x.events), casts=events.filter(e=>e.kind==='fish-cast');
+ assert.deepEqual(casts.slice(0,7).map(x=>x.bait),['shrimp','shrimp','shrimp','shrimp','shrimp','shrimp','worm']);
+ const change=events.find(e=>e.kind==='bait-changed');
+ assert.equal(change.from,'shrimp');assert.equal(change.item,'worm');assert.equal(change.notice,'这种饵已用尽。');assert.equal(change.previousStock,0);assert(change.stock>0);
+ assert(casts[6].atSeconds>=change.atSeconds);
+ assert(events.some(x=>x.kind==='attempt-succeeded'&&x.action==='cast'&&x.attemptId===casts[6].id));
+ assert.equal(b.settings.choice,1);assert.equal(b.settings.menuOpens,1);
+});
+test('no normal owned bait or invalid stock selection stops phantom fishing without retrying the same menu',async()=>{
+ for(const params of [{hasSpare:false},{rejectChoice:true}]){
+   const b=sixPacks(params), r=await b.run();
+   assert(r.completed,JSON.stringify(r.terminal));
+   const events=r.samples.flatMap(x=>x.events);
+   assert.equal(events.filter(e=>e.kind==='fish-cast').length,6);
+   assert.equal(events.filter(e=>e.kind==='fishing-supplies-needed').length,1);
+   assert.equal(events.filter(e=>e.kind==='bait-changed').length,0);
+   assert.equal(b.settings.menuOpens,1);
+   assert.equal(b.settings.stow,1);
+   assert.notEqual(r.samples.at(-1).activity,'fishing');
+ }
 });
