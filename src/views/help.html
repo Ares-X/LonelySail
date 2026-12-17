@@ -55,11 +55,11 @@
   </section>
   <section class="manual-page manual-settings" data-manual="settings" hidden>
     <div class="setting-row"><label id="game-language-label" for="game-language" lang="en">Language</label><select id="game-language"><option value="en" lang="en">English</option><option value="zh" lang="zh-Hans"></option></select></div>
-    <h3><svg class="icon" aria-hidden="true"><use href="#pi-helm"/></svg>航行辅助</h3>
-    <div class="setting-row"><label for="assist-preset">操船辅助<small>只改变谁来调帆、收帆和稳舵，船的性能相同</small></label><select id="assist-preset"><option value="casual">休闲</option><option value="standard">标准</option><option value="pro">专业</option><option value="custom" hidden>自定</option></select></div>
-    <div class="setting-row"><label for="assist-trim">启航时自动调帆<small>随时按 R 切换，按 Q / E 接管</small></label><input id="assist-trim" type="checkbox"></div>
-    <div class="setting-row"><label for="assist-reef">自动缩帆<small>风大时收帆，风小后放回你升到的帆量；按 W / S 立即接管</small></label><input id="assist-reef" type="checkbox"></div>
-    <div class="setting-row"><label for="assist-hold">保持航向<small>松开舵后稳住当时船头的方向；不会绕礁或换舷，转舵即解除</small></label><input id="assist-hold" type="checkbox"></div>
+    <h3><svg class="icon" aria-hidden="true"><use href="#pi-helm"/></svg><span id="assist-heading-label" lang="en">Sailing assistance</span></h3>
+    <div class="setting-row"><label for="assist-preset"><span id="assist-preset-label" lang="en">Assistance preset</span><small id="assist-preset-note" lang="en">Changes the help you get at the helm, not the boat’s sailing physics.</small></label><select id="assist-preset"><option value="casual" lang="en">Casual</option><option value="standard" lang="en">Standard</option><option value="pro" lang="en">Pro</option><option value="custom" hidden lang="en">Custom</option></select></div>
+    <div class="setting-row"><label for="assist-trim"><span id="assist-trim-label" lang="en">Auto-trim by default</span><small id="assist-trim-note" lang="en">R toggles auto-trim without changing this setting. Q sheets in; E sheets out. These keys take over from the passage pilot.</small></label><input id="assist-trim" type="checkbox"></div>
+    <div class="setting-row"><label for="assist-reef"><span id="assist-reef-label" lang="en">Auto-reef</span><small id="assist-reef-note" lang="en">Reefs in sustained strong wind and lets sail back out as the wind eases, up to what you set. Use W or S to raise or lower sail yourself.</small></label><input id="assist-reef" type="checkbox"></div>
+    <div class="setting-row"><label for="assist-hold"><span id="assist-hold-label" lang="en">Hold heading</span><small id="assist-hold-note" lang="en">Holds your heading when you stop steering. It won’t tack or steer around reefs. Steer again to take over.</small></label><input id="assist-hold" type="checkbox"></div>
     <div class="setting-row"><label for="fish-bite-reminder">咬口提醒<small>连续两竿空收后，下次吞饵时提醒一次。中鱼后重新计数。</small></label><input id="fish-bite-reminder" type="checkbox" checked></div>
     <h3><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg>声音与画质</h3>
     <div class="setting-row"><label for="volM">音乐<output for="volM" class="setting-value"></output></label><input id="volM" type="range" min="0" max="1" step=".01" value=".5"><button type="button" id="music-toggle" aria-pressed="true">播放音乐</button></div>
