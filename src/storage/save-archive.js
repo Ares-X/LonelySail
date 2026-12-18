@@ -136,10 +136,9 @@ const SaveArchive = {
   },
   async startOver() {
     const previous=await this.snapshot();
-    await Ledger.change((draft,store)=>store.put(previous,this.previousKey));
     const storage=Object.fromEntries(Object.entries(this.settings())
       .filter(([key])=>!this.progressKeys.some(name=>key.startsWith(slotPrefix('story')+name))));
-    await this.apply({format:this.format,version:this.version,account:AccountSchema.fresh(),storage},true,{newVoyage:true});
+    await this.apply({format:this.format,version:this.version,account:AccountSchema.fresh(),storage},true,{previousStory:previous});
   },
   async previous() {
     try { await Ledger.ready; }
@@ -161,7 +160,7 @@ const SaveArchive = {
       status.textContent=archiveFailure(err,'restorePreviousFailed');
     }
   },
-  async apply(data,reload=true,{newVoyage=false,repairOnly=false}={}) {
+  async apply(data,reload=true,{previousStory,repairOnly=false}={}) {
     if (voyageSlot!=='story') throw Error(t('storage','storyRestoreOnly'));
     const parsed=this.parse(typeof data==='string'?data:JSON.stringify(data)), undo=[];
     await Naturalist.verifyArchiveImages(parsed.account.journal);
@@ -194,13 +193,14 @@ const SaveArchive = {
         const {revision}=draft;
         for (const key of Object.keys(draft)) delete draft[key];
         Object.assign(draft,next,{revision});
+        if (previousStory) store.put(previousStory,this.previousKey);
         this.replaceSettings(parsed.storage,undo);
       },()=>{
         if (Ledger.damagedAccount) {
           Ledger.damagedAccount=Ledger.incompatibleAccount=false; Ledger.error=''; Ledger.ready=Promise.resolve();
         }
         if (reload) Ledger.prepareArchiveReload();
-      },repair);
+      },previousStory?undefined:repair);
     } catch (err) {
       // IndexedDB aborts the ledger and photos together. Undo just this import's
       // completed setting writes, leaving subsequent writes in another tab alone.
@@ -211,7 +211,7 @@ const SaveArchive = {
       throw err;
     }
     if (reload) {
-      writeSession(saveNoticeKey,newVoyage ? 'newVoyage' : 'restored');
+      writeSession(saveNoticeKey,previousStory ? 'newVoyage' : 'restored');
       location.reload();
     }
     return parsed;

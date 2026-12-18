@@ -168,6 +168,29 @@ async function repairDamagedAccount(browser,{previous=false}={}) {
     await confirmArchiveImport(page);
     await page.evaluate(()=>sailQA.render()); // Finish the fresh departure before corrupting its save.
     assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),120);
+    await page.evaluate(async()=>{
+      await sailQA.Ledger.change(d=>{d.coins=713;});
+      const previous=await sailQA.SaveArchive.previous(), readCaptain=()=>new Promise((resolve,reject)=>{
+        const req=sailQA.Ledger.transaction().objectStore('accounts').get('captain');
+        req.onsuccess=()=>resolve(req.result); req.onerror=()=>reject(req.error);
+      });
+      const captain=await readCaptain(), put=IDBObjectStore.prototype.put;
+      let aborted=false;
+      IDBObjectStore.prototype.put=function(value,key) {
+        const req=put.call(this,value,key);
+        if (key==='captain' && value.coins===120)
+          req.addEventListener('success',()=>{this.transaction.abort(); aborted=true;});
+        return req;
+      };
+      try {
+        let rejected=false;
+        try {await sailQA.SaveArchive.startOver();} catch {rejected=true;}
+        if (!aborted || !rejected) throw Error('The captain commit must abort and reject the new story');
+        if (JSON.stringify(await readCaptain())!==JSON.stringify(captain) ||
+            JSON.stringify(await sailQA.SaveArchive.previous())!==JSON.stringify(previous))
+          throw Error('Failed restart changed the current captain or the previous story');
+      } finally {IDBObjectStore.prototype.put=put;}
+    });
   }
   await page.evaluate(async()=>{
     await new Promise((resolve,reject)=>{
