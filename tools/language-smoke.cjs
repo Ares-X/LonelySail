@@ -86,6 +86,17 @@ async function readBoatyardIdentity(page,language) {
   assert.equal(await cloth.locator('option[value=original]').textContent(),words.original);
   assert.equal(await cloth.isDisabled(),true,'the isolated boat owns only original sailcloth');
   assert.equal(await save.isDisabled(),true);
+  const viewport=page.viewportSize();
+  await page.setViewportSize({width:390,height:844});
+  const metrics=await cloth.evaluate(select=>{
+    const style=getComputedStyle(select),ctx=document.createElement('canvas').getContext('2d');
+    ctx.font=style.fontWeight+' '+style.fontSize+' '+style.fontFamily;
+    const size=ctx.measureText(select.selectedOptions[0].text).width;
+    const room=select.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)-26;
+    return {size,room,height:select.getBoundingClientRect().height};
+  });
+  assert.ok(metrics.height>=44 && metrics.room>=metrics.size,JSON.stringify(metrics));
+  await page.setViewportSize(viewport);
   for (const value of ['Cove 四','']) {
     await name.fill(value);
     await save.click();
