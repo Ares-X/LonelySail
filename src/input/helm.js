@@ -328,7 +328,16 @@ function onHelmKeyDown(e) {
     if (!e.repeat) UI.togglePanel(k === 'g' ? 'chart' : k === 'b' ? 'fleet' : 'help');
     e.preventDefault(); return;
   }
-  if (document.querySelector('dialog[open]')) return;
+  if (document.querySelector('dialog[open]:not(#free-sail)') || e.target.closest?.('#free-sail')) return;
+  const free=byId('free-sail');
+  if (free.open) {
+    // The Free sheet is nonmodal. Outside its controls, the boat still answers the helm.
+    if (e.target.closest?.('input,[role="slider"]')) return;
+    if (k==='Escape' && !Cabin.active && !Activity.naturalist && !Activity.temple && !DeckWalk.previousView) {
+      e.preventDefault(); free.close(); byId('free-open').focus(); return;
+    }
+    if (!helmKeys.has(e.code)) return;
+  }
   if (k==='Escape' && Cabin.active){e.preventDefault(); Cabin.close(false); return;}
   if (k==='j' && !UI.hidden && !byId('quay-deliver').hidden) {
     if (!e.repeat) byId('quay-deliver').click();
