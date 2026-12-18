@@ -1,7 +1,7 @@
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
-const fs=require('node:fs/promises');
+const {buffer}=require('node:stream/consumers');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {launchBrowser} = require('./browser.cjs');
@@ -53,7 +53,7 @@ async function main() {
     },photo);
     await openBackup(page);
     const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#save-export').click()]);
-    const bytes=await fs.readFile(await download.path()), backup=JSON.parse(bytes);
+    const bytes=await buffer(await download.createReadStream()), backup=JSON.parse(bytes);
     assert.equal(backup.account.coins,271,'export must read the persisted account');
     assert.deepEqual(backup.account.journal.photos.map(p=>[p.id,p.image]),[photo,['second-'+photo[0],photo[1]]]);
     assert.equal(backup.version,3);
