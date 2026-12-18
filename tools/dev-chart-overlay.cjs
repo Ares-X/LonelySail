@@ -40,7 +40,7 @@ function installPrivateChart(root,copy){
     return [file,source];
   });
   for(const [file,source] of staged)fs.writeFileSync(file,source);
-  for(const name of ['dev-chart-placement.mjs','dev-chart-world.mjs','dev-chart-sight.mjs'])
+  for(const name of ['dev-chart-placement.mjs','dev-chart-world.mjs','dev-chart-sight.mjs','dev-chart-nearby-ui.mjs'])
     fs.copyFileSync(path.join(root,'tools',name),path.join(copy,name),fs.constants.COPYFILE_EXCL);
 }
 module.exports={installPrivateChart};

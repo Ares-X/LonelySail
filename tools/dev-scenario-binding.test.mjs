@@ -48,3 +48,21 @@ test('proof loss closes and never re-arms a realm; Exit revokes before external 
  assert.equal(e.check().exits,1);assert.equal(e.check().closed,1);
  assert.equal(e.b.adapter.leaveTest().ok,false);
 });
+
+test('search and selection need a user click and the current private lease',()=>{
+ let proof=true, searches=0, choices=[];
+ const binding=createScenarioBinding({base,prove:()=>proof,connect:()=>({close(){}}),
+   connectPlacement:()=>({searchNearby(){searches++;return {ok:true};},chooseNearby(...xs){choices.push(xs);return {ok:true};},close(){}})});
+ const a=binding.adapter, point={x:120,z:155};
+ assert.equal(a.searchNearby(click).ok,false);
+ assert.equal(binding.activate(click).ok,true);
+ assert.equal(a.searchNearby({isTrusted:false}).ok,false);
+ assert.equal(a.chooseNearby(undefined,point,true).ok,false);
+ assert.equal(a.searchNearby(click).ok,true);
+ assert.equal(a.chooseNearby(click,point,true).ok,true);
+ proof=false;
+ assert.equal(a.searchNearby(click).ok,false);
+ assert.equal(a.chooseNearby(click,point,true).ok,false);
+ assert.equal(searches,1);
+ assert.deepEqual(choices,[[point,true]]);
+});

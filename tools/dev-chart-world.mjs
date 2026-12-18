@@ -36,13 +36,19 @@ const canMove=()=>!holdingPlacement() && underway && rendererReady && !document.
   !CampShore.active && !Cabin.active && DeckWalk.previousView===null && !StoryCutscene.helm &&
   !PassagePilot.target && !HarbourContracts.towing && !FogVoyage.busy && !MailRelay.busy && !OffshoreMail.busy;
 const position=()=>({x:Weather.absX(),z:Weather.absZ()});
-function inspect(point){
-  const {x,z}=point, h=Islands.chartDepth(x,z), dx=Math.sin(Boat.heading),dz=Math.cos(Boat.heading);
+function inspect(point,h=Islands.chartDepth(point.x,point.z)){
+  const {x,z}=point, dx=Math.sin(Boat.heading),dz=Math.cos(Boat.heading);
   const l=Boat.ship.length/2,b=Boat.ship.beam/2;
   const grounded=dagonFootContact(x,z,dx,dz,Boat.ship) || harbourContact(x,z,dx,dz,l,b) || !Globe.clearLeg(x-dx*l,z-dz*l,x+dx*l,z+dz*l,b);
   return {point,depthMetres:Number.isFinite(h)&&h<0&&h!==-999?-h:null,chartless:fogChartless(z),
     blockedBy:h>=0?'land':!Number.isFinite(h)||grounded||!Globe.clearLeg(x,z,x,z)?'clearance':null};
 }
+function inspectNearby(point){
+  const h=Islands.chartDepth(point.x,point.z);
+  // The shared sailing corridor tests 4 m, but -999 is unknown, not measured deep water.
+  return h<=-4 && h!==-999 ? inspect(point,h) : null;
+}
+const wrapX=x=>Globe.xNear(x,DEPARTURE.x);
 async function place(point,active){
   // Commit in one turn; the stock RAF cannot count the gap as a frame of travel.
   if(!active()||!canMove()||inspect(point).blockedBy!==null)return false;
@@ -106,10 +112,10 @@ async function place(point,active){
 }
 export function connectChartPlacement(lease){
   const dialog=document.getElementById('chart'),open=document.getElementById('chart-open');
-  return createChartPlacement({lease,inspect,canMove,position,move:place,
+  return createChartPlacement({lease,inspect,inspectNearby,wrap:wrapX,canMove,position,move:place,
     openChart(){open.click();return dialog.open;},closeChart(){dialog.close();},
     listenPick(callback,cancel){
-      const pick=(event,view,{x,y})=>event.isTrusted && callback(projectChart(view,x,y,x=>Globe.xNear(x,DEPARTURE.x)));
+      const pick=(event,view,{x,y})=>event.isTrusted && callback(projectChart(view,x,y,wrapX));
       Chart.privateChartPick=pick;dialog.addEventListener('close',cancel);
       return ()=>{if(Chart.privateChartPick===pick)delete Chart.privateChartPick;dialog.removeEventListener('close',cancel);};
     }});
