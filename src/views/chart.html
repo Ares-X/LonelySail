@@ -3,14 +3,14 @@
   <div class="chart-imprint">
   <header class="panel-head">
     <div class="chart-title-block"><svg class="chart-seal" aria-hidden="true" viewBox="0 0 48 48" fill="none" stroke="currentColor"><circle cx="24" cy="24" r="22" stroke-width="1.2"/><circle cx="24" cy="24" r="19.5" stroke-dasharray="1 2"/><g stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="24" cy="13" r="2.5"/><path d="M24 16v20m-6-15h12M12 26q2 8 12 10 10-2 12-10m-24 0 .2 6m0-6 5 2m19-2-.2 6m0-6-5 2"/></g></svg>
-      <div><h2 id="chart-title">世界航海图</h2></div>
+      <div><h2 id="chart-title" lang="en" data-chart-title="worldChartTitle">World chart</h2></div>
     </div>
-    <div class="chart-scales"><div class="chart-catalog" role="group" aria-label="海图比例"><button id="chart-world" aria-pressed="true">世界</button><button id="chart-local" aria-pressed="false">近海</button></div></div>
+    <div class="chart-scales"><div id="chart-scale-group" class="chart-catalog" role="group" lang="en" aria-label="Chart view"><button id="chart-world" aria-pressed="true">World</button><button id="chart-local" aria-pressed="false">Coastal</button></div></div>
     <dl class="chart-readings"><div><dt>真风来向</dt><dd id="wind-reading">—</dd></div><div><dt>船首航向</dt><dd id="heading-reading">—</dd></div></dl>
     <button class="panel-close" aria-label="关闭海图">×</button>
   </header>
   <div class="chart-body"><div id="plot-wrap" data-view="world"><div class="chart-sheet"><canvas id="chart-plot" aria-label="海图上北朝上。点选海域查看详情，用按钮、滚轮或双指缩放，拖动空白处平移。罗盘青针指向来风。"></canvas></div>
-    <div class="chart-tools"><button id="chart-out" class="chart-control" aria-label="缩小海图">−</button><button id="chart-in" class="chart-control" aria-label="放大海图">+</button><button id="chart-center" class="chart-control" aria-label="定位本船" title="定位本船"><svg class="icon" aria-hidden="true"><use href="#i-locate"/></svg></button></div></div>
+    <div class="chart-tools"><button id="chart-out" class="chart-control" lang="en" aria-label="Zoom out">−</button><button id="chart-in" class="chart-control" lang="en" aria-label="Zoom in">+</button><button id="chart-center" class="chart-control" lang="en" aria-label="Center the coastal chart on your boat" title="Center the coastal chart on your boat"><svg class="icon" aria-hidden="true"><use href="#i-locate"/></svg></button></div></div>
     <aside class="chart-aside"><h3>航标目录</h3><button id="chart-survey-mode" type="button" aria-pressed="false">探索海图</button><p id="chart-survey-empty" hidden>驶近地标或海域后，名称和航标会记入海图。灰色为未探索水域。</p><div class="chart-catalog" role="group" aria-label="海图目录"><button id="chart-waters" aria-pressed="true">开放海域</button><button id="chart-coasts" aria-pressed="false">沿岸地标</button></div><div id="places"></div>
       <section id="chart-detail" aria-label="领航手记"><h3 id="chart-destination">选择目的地</h3><p id="chart-risk"></p><p id="pilot-note">在图上或目录中点选一处，标下目的地。</p>
         <div id="tack-options" role="group" aria-label="选择迎风航段" hidden><button id="tack-port" aria-pressed="false">左舷受风</button><button id="tack-starboard" aria-pressed="false">右舷受风</button></div>

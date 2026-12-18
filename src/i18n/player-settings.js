@@ -177,6 +177,23 @@ export function initializeLanguageSettings() {
       node.lang=tag;
       node.textContent=t('storage',word);
     }
+    for (const [id,word,attribute] of [
+      ['chart-world','worldChartView'], ['chart-local','coastalChartView'],
+      ['chart-scale-group','chartViewGroup','aria-label'],
+      ['chart-out','chartZoomOut','aria-label'], ['chart-in','chartZoomIn','aria-label'],
+      ['chart-center','chartCenterBoat','aria-label']
+    ]) {
+      const node=byId(id), label=t('navigation',word);
+      node.lang=tag;
+      if (attribute) node.setAttribute(attribute,label);
+      else node.textContent=label;
+      if (id==='chart-center') node.title=label;
+    }
+    const chartTitle=byId('chart-title'), titleWord=chartTitle.dataset.chartTitle;
+    if (titleWord) {
+      chartTitle.lang=tag;
+      chartTitle.textContent=t('navigation',titleWord);
+    }
     for (const [id,word] of [['chart-share-position','copyPositionLabel'], ['chart-share','copyMarkLabel']]) {
       const button=byId(id);
       button.lang=tag;
