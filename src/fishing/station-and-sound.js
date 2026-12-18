@@ -25,6 +25,7 @@ import { setSail, UI } from '../voyage/aboard.js';
 /* ---------- fishing from the port rail ---------- */
 const FishingStation = {
   aim: 0, fightView: null, lensScale:1,
+  landingMotion:matchMedia('(prefers-reduced-motion: reduce)'),
   get heavyFight() { return Activity.fishing === 'fight' && Fishing.fightClass !== 'small'; },
   chaseActive() { return this.heavyFight && (this.fightView ?? Fishing.fightClass === 'giant'); },
   toggleView() {
@@ -91,8 +92,8 @@ const FishingStation = {
     const overhead=smooth(.82,1.24,FishingRodMotion.pitch.x);
     let up = [0,1,0], fov = 2*Math.atan(Math.max(.45,.315/aspect))+.055*raised+.18*narrow*overhead;
     const alongside = Activity.fishing === 'landed' && Fishing.alongside(Fishing.catchFish);
-    if (alongside) {
-      const trophy = FishingVisual.trophyCamera();
+    const trophy = alongside && FishingVisual.trophyCamera();
+    if (trophy) {
       desiredEye = trophy.eye; focus = trophy.target;
     } else if (this.chaseActive()) {
       // Look across the line from the stern quarter. Keep fish and gunwale on opposite
@@ -159,6 +160,20 @@ const FishingStation = {
       desiredEye=mix3(desiredEye,close,atRail); focus=mix3(focus,aim,atRail);
       up=norm3(mix3(up,[0,1,0],atRail));
       fov=lerp(fov,2*Math.atan(Math.max(.46,(.36+.115*narrow)/aspect)),atRail);
+      // One look at the secured fish, ending with its 1.15 s pose transfer.
+      const show=Activity.fishing==='landed' && !this.landingMotion.matches
+        ? smooth(0,.55,Fishing.age)*(1-smooth(.61,1.15,Fishing.age)) : 0;
+      if(show>0){
+        const tanY=Math.max(alongside?.57:.46,.43/aspect);
+        const viewRange=Math.max(.86,(.74*fish.length+.20)/(tanY*Math.min(aspect,1.35)));
+        const viewEye=alongside ? mix3(desiredEye,trophy.eye,.75) :
+          add3(add3(pose.p,scale3(side,.76*viewRange)),scale3(along,-.56*viewRange));
+        if(!alongside)viewEye[1]+=.58+.40*viewRange;
+        viewEye[1]=Math.max(viewEye[1],Waves.height(viewEye[0],viewEye[2])+(alongside?.80:.95));
+        desiredEye=mix3(desiredEye,viewEye,show);
+        focus=mix3(focus,mix3(pose.p,grip,alongside?.06:.13),show);
+        fov=lerp(fov,2*Math.atan(tanY),show);
+      }
     }
     const frameTip=atRail<.01?raised:tipBlend<1?raised*tipBlend:0;
     if (!this.chaseActive() && frameTip>0 && Activity.fishing!=='landed') {
@@ -398,13 +413,14 @@ const FishingSound = {
       const cast=event==='cast', loaded=event==='hook';
       const travel=cast ? clamp(Fishing.throwRange/Fishing.rod.range,0,1) : 0;
       const flex=loaded ? smooth(.1,2.3,Fishing.catchFish?.length || 0) : travel;
-      // A loaded blank cuts the air sharply; line leaving the guides hisses for longer.
-      Snd.burst(Snd.pink,t,cast?.12+.10*travel:.11+.045*flex,(loaded?550-120*flex:690)*pitch,.88,
-        (loaded?.27+.09*flex:.16+.06*travel)*level,'bandpass',gear,.024,(cast?1900+1280*travel:2230)*pitch);
+      // Let the line load reach the hand before the blank rings back.
+      const swing=Snd.burst(Snd.pink,t,cast?.12+.10*travel:.11+.045*flex,(loaded?550-120*flex:690)*pitch,.88,
+        (loaded?.27+.09*flex:.16+.06*travel)*level,'bandpass',gear,loaded?.009:.024,(cast?1900+1280*travel:2230)*pitch);
       if (cast) Snd.burst(Snd.white,t+.044+.034*travel,.11+.14*travel,3150*pitch,.82,.12*level,'bandpass',gear,.035,1470*pitch);
       else if (loaded) {
-        Snd.burst(Snd.brown,t+.039+.028*flex,.062+.03*flex,760*pitch,.71,.37*level,'lowpass',gear,.004,250*pitch);
+        Snd.burst(Snd.brown,t+.015+.016*flex,.054+.025*flex,760*pitch,.71,.25*level,'lowpass',gear,.003,250*pitch);
         Snd.tone(t+.018,.073+.048*flex,690*pitch,410*pitch,(.029+.021*flex)*level,gear,'triangle',.003);
+        swing.s.onended=()=>gear.disconnect();
       } else {
         Snd.burst(Snd.white,t+.055,.09,1970*pitch,.85,.13*level,'bandpass',gear,.015,930*pitch);
       }
