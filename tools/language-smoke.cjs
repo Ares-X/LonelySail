@@ -164,7 +164,7 @@ async function readChartReadings(page,language) {
   assert.equal(readings.shownWind,from+' · '+(readings.windSpeed*1.944).toFixed(1)+(zh?' 节':' kn'));
   assert.ok(readings.level>=1 && readings.level<=4);
   const grade=['','I','II','III','IV'][readings.level];
-  assert.ok(readings.risk.includes(zh?'建议 '+grade+' 级船':'Class '+grade+' boat advised'));
+  assert.ok(readings.risk.includes(zh?'建议 '+grade+' 级船':'Recommended boat: Class '+grade));
   if (!zh) assert.doesNotMatch(readings.risk,/\p{Script=Han}/u);
 }
 
