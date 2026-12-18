@@ -68,7 +68,7 @@ function newerFishSample(candidate,previous) {
 }
 
 const Fishing = {
-  floatSetting:1.5, heavyFloat:false, wideHook:false, floatDepth:0, sinkerGrams:45, sinkerY:0, bottomState:'sinking', bottomExposed:false, waterGearHint:'',
+  floatSetting:1.5, heavyFloat:false, wideHook:false, floatDepth:0, floatScope:null, sinkerGrams:45, sinkerY:0, bottomState:'sinking', bottomExposed:false, waterGearHint:'',
   get phase() { return Activity.fishing; }, set phase(value) { Activity.fishing=value; },
   method:'float', rodId:'shore', baitId:'shrimp', readyBaitChoices:{}, held:false, biteWindow:2.25, take:null, spookedUntil:0,
   castRangeSetting:null, castPressAge:0, throwRange:0, flightTime:0, age:0, distance:0, tension:0, stamina:1, burst:0, flight:0, fishDepth:0, strikeDepth:0, leap:0,
@@ -169,6 +169,7 @@ const Fishing = {
       this.troll=null; this.trollSelected=false;
     }
     this.recoveredLure=this.lureHaul=this.lineBroken=false;
+    if (phase!=='wait' && phase!=='bite') this.floatScope=null;
     if (phase!=='fight' && phase!=='landed') this.rail=null;
     if (phase!=='bite') this.take=null;
     if (phase!=='retrieve' && phase!=='bite') this.pursuit=null;
@@ -1488,6 +1489,33 @@ const Fishing = {
       toast('鱼获未能保存 · '+error.message);
     });
   },
+  holdFloatRange(grip=FishingStation.grip) {
+    const [gx,gy,gz]=grip, [x,y,z]=FishingRodMotion.waterPoint();
+    const dx=x-gx, dy=y-gy, dz=z-gz, span=Math.hypot(dx,dy,dz), capacity=this.lineCapacity;
+    if (span>capacity) {
+      this.lose('余线已放尽。重新备竿，换个近些的钓位。','lift');
+      return false;
+    }
+    if (this.floatScope===null) {
+      // Give the cast a metre of loose line once it touches water. This is not the reel capacity.
+      if (Number.isFinite(span) && y>Islands.heightAt(x,z)) this.floatScope=Math.min(capacity,span+1);
+      return true;
+    }
+    if (!Number.isFinite(span) || span<=this.floatScope) return true;
+    const range=Math.hypot(dx,dz), reach=Math.sqrt(Math.max(0,this.floatScope**2-dy**2));
+    if (range<=reach || FishingStation.pierBetween(grip)) return true;
+    const pull=range-reach, shiftX=-dx*pull/range, shiftZ=-dz*pull/range;
+    const target={x:this.target.x+shiftX,z:this.target.z+shiftZ};
+    if (!this.overWater(target)) return true;
+    // Check the actual float's path rather than moving it through a dry crest or a shore.
+    const steps=Math.ceil(pull/.5);
+    for (let i=0;i<=steps;i++) {
+      const px=x+shiftX*i/steps, pz=z+shiftZ*i/steps, bed=Islands.heightAt(px,pz);
+      if (!(bed<-.38 && Waves.height(px,pz)>bed)) return true;
+    }
+    this.target=target;
+    return true;
+  },
   updateBottom(dt) {
     this.waterGearHint='';
     const wind=Weather.cur.wind, swell=Weather.cur.swell, mass=this.sinkerGrams;
@@ -1595,6 +1623,7 @@ const Fishing = {
         const bottom=this.method==='bottom';
         this.transition(this.method==='lure'?'retrieve':'wait',bottom?'铅坠正在落底。':
           this.method==='float'?'等浮漂沉稳没入，再扬竿。':this.troll?'前行带动米诺。':'按住收线，松手停顿，让拟饵游过鱼群。');
+        if (this.method==='float' && !this.holdFloatRange()) return;
         this.feedingWindow();
         const entry=bottom?.50+.57*smooth(15,90,this.sinkerGrams):(this.bait.entryImpact ?? .74);
         const impact=entry*(.50+.50*this.throwLoad);
@@ -1604,15 +1633,11 @@ const Fishing = {
     } else if (this.phase==='wait' && this.method==='bottom') {
       this.updateBottom(dt);
     } else if (this.phase==='wait') {
-      const drift=dt*.06;
+      const grip=FishingStation.grip, drift=dt*.06;
+      this.target.x=Globe.xNear(this.target.x,Waves.originX+grip[0]);
       const next={x:this.target.x+Math.sin(Waves.windAng)*drift,z:this.target.z+Math.cos(Waves.windAng)*drift};
       if (this.overWater(next)) this.target=next;
-      const [gx,gy,gz]=FishingStation.grip, [x,y,z]=FishingRodMotion.waterPoint();
-      // Use the same working grip and floated line point as the hook.
-      if (Math.hypot(x-gx,y-gy,z-gz)>this.lineCapacity) {
-        this.lose('余线已放尽。重新备竿，换个近些的钓位。','lift');
-        return;
-      }
+      if (!this.holdFloatRange(grip)) return;
       const water=this.waterColumn, bottom=Math.max(0,water-.10);
       this.floatDepth=Math.min(this.floatSetting,bottom,this.floatDepth+.93*dt);
       if (water===0) { this.waitForFloatWater(); return; }
