@@ -146,6 +146,28 @@ async function readPassageControls(page,language) {
   return {button,rate};
 }
 
+async function readChartReadings(page,language) {
+  const zh=language==='zh', tag=words[language].tag;
+  assert.equal(await page.locator('#chart-readings').getAttribute('lang'),tag);
+  assert.equal(await page.locator('#chart-wind-label').textContent(),zh?'真风来向':'True wind from');
+  assert.equal(await page.locator('#chart-heading-label').textContent(),zh?'船首航向':'Heading');
+  const readings=await page.evaluate(()=>{
+    const {heading,windFrom,windSpeed}=sailQA.Chart.lastPilot;
+    const get=id=>document.getElementById(id);
+    return {heading,windFrom,windSpeed,shownWind:get('wind-reading').textContent,shownHeading:get('heading-reading').textContent,
+      risk:get('chart-risk').textContent,level:Number(get('chart-risk').dataset.level)};
+  });
+  const points=zh?['北','东北','东','东南','南','西南','西','西北']:['N','NE','E','SE','S','SW','W','NW'];
+  const bearing=deg=>points[Math.round(deg/45)%8]+' '+String(Math.round(deg)%360).padStart(3,'0')+'°';
+  assert.equal(readings.shownHeading,bearing(readings.heading));
+  const from=readings.windFrom===null?(zh?'风微':'Light air'):bearing(readings.windFrom);
+  assert.equal(readings.shownWind,from+' · '+(readings.windSpeed*1.944).toFixed(1)+(zh?' 节':' kn'));
+  assert.ok(readings.level>=1 && readings.level<=4);
+  const grade=['','I','II','III','IV'][readings.level];
+  assert.ok(readings.risk.includes(zh?'建议 '+grade+' 级船':'Recommended boat: Class '+grade));
+  if (!zh) assert.doesNotMatch(readings.risk,/\p{Script=Han}/u);
+}
+
 const routeChartWords = {
   en:{close:'Close chart', section:'Pilot notes', choose:'Choose a destination', take:'Take the helm',
     clear:'Clear waypoint', notes:'Sea notes', tack:'Upwind tack', approach:'Mark the southern approach',
@@ -218,6 +240,7 @@ async function chooseLighthouse(page,language) {
   await page.locator('#chart-open').click();
   const {waterButton,coastButton}=await readDirectory(page,language,true);
   await readPlotLabel(page,language);
+  await readChartReadings(page,language);
   await readChartActions(page,language,false);
   const row=chartRow(page,mark.label[language]);
   await coastButton.click();
@@ -276,6 +299,7 @@ async function chooseLighthouse(page,language) {
         await page.locator('#chart-open').click();
         await readDirectory(page,next,false);
         await readPlotLabel(page,next);
+        await readChartReadings(page,next);
         await readChartActions(page,next,true);
         assert.deepEqual(await readLighthouse(page,lighthouseMarks[expected],next),marked);
         await page.reload();
@@ -289,6 +313,6 @@ async function chooseLighthouse(page,language) {
         await exerciseChartActions(page,next);
       } finally {await page.close();}
     }
-    console.log('Browser defaults, visible settings path, live switching, offline language/save persistence, helm compass, chart categories, waypoint actions and the same lighthouse chart target: 2/2.');
+    console.log('Browser defaults, visible settings path, live switching, offline language/save persistence, helm compass, chart readings, chart categories, waypoint actions and the same lighthouse chart target: 2/2.');
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});
