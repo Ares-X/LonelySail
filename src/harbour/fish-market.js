@@ -417,31 +417,42 @@ const FishMarket = {
       board.append(rules);
       return;
     }
-    const shop=group('码头钓具铺','store','shop');
+    const lang=t('port-office','tag');
+    const shop=group(t('provisions','tackleTitle'),'store','shop');
+    shop.previousElementSibling.lang=lang;
     const shelf=(list,selected,key,caption,detail)=>{
       const item=list.find(x=>x.id===selected), select=el('select');
+      select.lang=lang;
       select.setAttribute('aria-label',caption);
-      for (const entry of list) select.add(new Option(entry.name,entry.id));
+      for (const entry of list) {
+        const option=new Option(entry.name,entry.id);
+        option.lang='zh-Hans';
+        select.add(option);
+      }
       select.value=selected; select.id='market-'+key;
       const line=row(shop,'',detail(item));
-      const label=el('label',caption); label.htmlFor=select.id;
+      const note=line.querySelector('.port-copy small');
+      if (item.packPrice!==undefined) note.lang=lang;
+      const label=el('label',caption); label.htmlFor=select.id; label.lang=lang;
       const field=el('span','','market-field'); field.append(officeIcon(item.price?'rod':'bait'),label);
       line.querySelector('strong').replaceChildren(field,select);
       select.onchange=()=>{this[key]=select.value; PortOffice.refresh();};
       const owned=item.price && market.rods.includes(item.id);
       const price=item.price ?? item.packPrice;
-      const purchase=button(line,owned?'已入钓具箱':'买入 · '+price+' 银币',()=>this.buy(item.id,portId),
+      const purchase=button(line,owned?t('provisions','tackleOwned'):t('provisions','shopBuy',{silver:price}),()=>this.buy(item.id,portId),
         !port || coins<price || !!owned,'market-buy-'+key,item.name+(item.price?'已收入钓具箱。':'已补充。'));
+      purchase.lang=lang;
       if (port && item.packPrice!==undefined && coins<price) {
         const shortfall=el('span',t('provisions','purchaseShortfall',{silver:price-coins}));
         shortfall.id='market-bait-purchase-shortfall';
-        line.querySelector('.port-copy small').append(' · ',shortfall);
+        shortfall.lang=lang;
+        note.append(' · ',shortfall);
         purchase.setAttribute('aria-describedby',shortfall.id);
       }
     };
-    shelf(Fishing.baits.filter(b=>b.method==='float'),this.selectedBait,'selectedBait','购买饵料',
-      b=>'每包 '+this.packSize+' 份 · 随船 '+market.bait[b.id]+' 份');
-    shelf(Fishing.rods.filter(r=>r.price),this.selectedRod,'selectedRod','购买钓竿',r=>r.note);
+    shelf(Fishing.baits.filter(b=>b.method==='float'),this.selectedBait,'selectedBait',t('provisions','tackleBait'),
+      b=>t('provisions','tackleBaitPack',{pack:this.packSize,aboard:market.bait[b.id]}));
+    shelf(Fishing.rods.filter(r=>r.price),this.selectedRod,'selectedRod',t('provisions','tackleRod'),r=>r.note);
   }
 };
 
