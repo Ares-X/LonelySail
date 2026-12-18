@@ -48,10 +48,14 @@ function readProgress(page) {
   }));
 }
 
-async function buyAndReadSave(page) {
+async function buyAndReadSave(page,language) {
   await page.evaluate(()=>sailQA.Ledger.ready.then(()=>true));
   await page.locator('#port-open').click();
   await page.locator('button[data-office=shipyard]').click();
+  const boatyard=page.locator('button[data-shipyard=fleet]');
+  assert.equal(await boatyard.isVisible(),true);
+  assert.equal(await boatyard.textContent(),language==='zh'?'选购或换乘船只':'Open boatyard');
+  assert.equal(await boatyard.getAttribute('lang'),words[language].tag);
   await page.locator('button[data-shipyard=helm]').click();
   await page.waitForFunction(()=>sailQA.Ledger.state.coins===102 && sailQA.Shipyard.fit('sloop').helm===1);
   await page.keyboard.press('Escape');
@@ -161,7 +165,7 @@ async function chooseLighthouse(page,language) {
         const initial=await page.evaluate(()=>[navigator.language,document.documentElement.lang,
           document.documentElement.dataset.gameLanguage,localStorage.getItem('lone-sail.language')]);
         assert.deepEqual(initial,[locale || 'zh-CN','zh-CN',expected,null]);
-        const saved=await buyAndReadSave(page);
+        const saved=await buyAndReadSave(page,expected);
         const marked=await chooseLighthouse(page,expected);
         const select=await chooseSettings(page,expected);
         assert.equal(await select.inputValue(),expected);
