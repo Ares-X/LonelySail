@@ -6,6 +6,7 @@ export default {
   worldChartView:"World",
   coastalChartView:"Coastal",
   chartViewGroup:"Chart view",
+  chartPlotLabel:"North is up. Select a sea area for details. Use the buttons, scroll wheel or a two-finger pinch to zoom. Drag an empty part of the chart to pan. The teal compass needle points into the wind.",
   chartZoomOut:"Zoom out",
   chartZoomIn:"Zoom in",
   chartCenterBoat:"Center the coastal chart on your boat",
