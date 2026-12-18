@@ -29,6 +29,45 @@ test('every Free-mode preset has a distinct English label and keeps its Chinese 
   } finally {setLanguage('en');}
 });
 
+test('the helm compass relabels its existing ticks without moving the heading or marks',()=>{
+  const {buildSync}=require('esbuild'), {runInNewContext}=require('node:vm');
+  const script=buildSync({bundle:true,write:false,format:'iife',stdin:{resolveDir:process.cwd(),contents:`
+    import {CompassTape} from './src/ui/compass-tape.js';
+    import {setLanguage} from './src/i18n/language.js';
+    window.compass=CompassTape;
+    window.choose=language=>{document.documentElement.dataset.gameLanguage=language; setLanguage(language); CompassTape.localize();};
+  `}}).outputFiles[0].text;
+  const element=()=>({style:{},dataset:{},children:[],replaceChildren(...nodes){this.children=nodes;}});
+  const nodes={'compass-scale':element(),'compass-tape':{clientWidth:400},
+    'wind-mark':{style:{},hidden:true,classList:{toggle(){}}}};
+  const document={documentElement:element(),createElement:element,getElementById:id=>nodes[id]}, window={};
+  runInNewContext(script,{document,window,addEventListener(){}});
+  window.choose('zh'); // Language settings are initialized before the HUD is built.
+  window.compass.init();
+  window.compass.setHeading(89.91);
+  window.compass.mark('wind-mark',45);
+  const scale=nodes['compass-scale'], before=scale.children.slice(), transform=scale.style.transform, wind=nodes['wind-mark'].style.transform;
+  const labels=()=>scale.children.map(tick=>tick.textContent).slice(4,12);
+  assert.equal(scale.lang,'zh-Hans');
+  assert.equal(scale.children.length,17);
+  assert.equal(scale.style.width,'2160px');
+  assert.equal(transform,'translateX(-810px)');
+  assert.equal(wind,'translateX(135px)');
+  assert.deepEqual(labels(),['北','东北','东','东南','南','西南','西','西北']);
+  window.choose('en');
+  assert.equal(scale.lang,'en');
+  assert.deepEqual(labels(),['N','NE','E','SE','S','SW','W','NW']);
+  for(const [i,tick] of scale.children.entries()){
+    assert.equal(tick,before[i]);
+    assert.equal(tick.style.left,i*135+'px');
+    assert.equal(tick.className,i%2===0?'cardinal':undefined);
+  }
+  assert.equal(scale.style.transform,transform);
+  assert.equal(nodes['wind-mark'].style.transform,wind);
+  window.choose('zh');
+  assert.deepEqual(labels(),['北','东北','东','东南','南','西南','西','西北']);
+});
+
 test('Han literals and player text are found with line numbers, not comments', () => {
   const js="/* 注释 */\nexport const a='船';\nexport const b=\`港\${a}湾\`;\nexport const c='\\u6d77';";
   assert.deepEqual(strings('src/a.js',js),[

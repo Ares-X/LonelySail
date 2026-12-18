@@ -1,21 +1,31 @@
 import { byId } from './dom.js';
+import { t } from '../i18n/language.js';
 
 /* The heading tape is built once. Each update only moves the scale and bearing marks. */
 const DEG_PX = 3;
-const POINTS = ['北','东北','东','东南','南','西南','西','西北'];
+const POINTS = ['N','NE','E','SE','S','SW','W','NW'];
 const CompassTape = {
   half: 0, heading: null, marks: {},
   init() {
     const scale = byId('compass-scale');
-    let labels = '';
+    const labels = [];
     for (let d = -180; d <= 540; d += 45) {
-      const point = POINTS[((d % 360) + 360) % 360 / 45];
-      labels += '<span style="left:' + (d + 180) * DEG_PX + 'px"' + (d % 90 ? '' : ' class="cardinal"') + '>' + point + '</span>';
+      const label = document.createElement('span');
+      label.dataset.compassPoint = POINTS[((d % 360) + 360) % 360 / 45];
+      label.style.left = (d + 180) * DEG_PX + 'px';
+      if (d % 90 === 0) label.className = 'cardinal';
+      labels.push(label);
     }
-    scale.innerHTML = labels;
+    scale.replaceChildren(...labels);
+    this.localize();
     scale.style.width = 720 * DEG_PX + 'px';
     // Measured lazily: the tape has no width until the voyage is underway.
     addEventListener('resize', () => { this.half = 0; this.marks = {}; });
+  },
+  localize() {
+    const scale = byId('compass-scale');
+    scale.lang = document.documentElement.dataset.gameLanguage==='zh' ? 'zh-Hans' : 'en';
+    for (const label of scale.children) label.textContent = t('navigation','compass'+label.dataset.compassPoint);
   },
   /** Heading in compass degrees, 0 = north, clockwise. */
   setHeading(deg) {

@@ -16,6 +16,14 @@ const diagnosticWords = {
   zh:{title:"性能诊断",note:"在画面一侧显示帧率与耗时，可导出最近 30 秒报告；也可点画面右上角的淡色“性能”二字开关"}
 };
 
+async function readCompass(page,language) {
+  const scale=page.locator('#compass-scale');
+  assert.equal(await scale.getAttribute('lang'),words[language].tag);
+  const labels=await scale.locator('span').allTextContents();
+  assert.deepEqual(labels.slice(4,12),language==='en' ?
+    ['N','NE','E','SE','S','SW','W','NW'] : ['北','东北','东','东南','南','西南','西','西北']);
+}
+
 async function readDiagnostics(page,language) {
   const {title,note}=diagnosticWords[language], tag=words[language].tag;
   const row=page.locator('label[for="telemetry-toggle"]');
@@ -165,6 +173,7 @@ async function chooseLighthouse(page,language) {
         const initial=await page.evaluate(()=>[navigator.language,document.documentElement.lang,
           document.documentElement.dataset.gameLanguage,localStorage.getItem('lone-sail.language')]);
         assert.deepEqual(initial,[locale || 'zh-CN','zh-CN',expected,null]);
+        await readCompass(page,expected);
         const saved=await buyAndReadSave(page,expected);
         const marked=await chooseLighthouse(page,expected);
         const select=await chooseSettings(page,expected);
@@ -176,6 +185,7 @@ async function chooseLighthouse(page,language) {
         await select.selectOption(next);
         assert.equal(await page.locator('#game-language-label').textContent(),words[next].language);
         await readDiagnostics(page,next);
+        await readCompass(page,next);
         assert.deepEqual(await page.evaluate(()=>[performance.timeOrigin,localStorage.getItem('lone-sail.language')]),[clock,next]);
         assert.deepEqual(await readProgress(page),saved);
         assert.equal(await page.evaluate(()=>sailQA.SaveArchive.settings()['lone-sail.language']),next);
@@ -194,6 +204,6 @@ async function chooseLighthouse(page,language) {
         await page.getByRole('dialog',{name:words[next].manual,exact:true}).waitFor({state:'visible'});
       } finally {await page.close();}
     }
-    console.log('Browser defaults, visible settings path, live switching, offline language/save persistence, translated chart categories, and the same lighthouse chart target: 2/2.');
+    console.log('Browser defaults, visible settings path, live switching, offline language/save persistence, helm compass and chart categories, and the same lighthouse chart target: 2/2.');
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

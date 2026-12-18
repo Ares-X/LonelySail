@@ -1,4 +1,5 @@
 import { byId } from '../ui/dom.js';
+import { CompassTape } from '../ui/compass-tape.js';
 import { readLocal, writeLocal } from '../storage/keys.js';
 import { languageName, preferredLanguage, setLanguage, t } from './language.js';
 
@@ -39,6 +40,7 @@ export function initializeLanguageSettings() {
     setLanguage(language);
     selector.value = language;
     window.LoneSailCover.applyStartupLanguage(language);
+    CompassTape.localize();
     // The rest of the document is still mostly Chinese during the migration.
     const tag = language==='zh' ? 'zh-Hans' : 'en';
     for (const [id,word,attr] of [
