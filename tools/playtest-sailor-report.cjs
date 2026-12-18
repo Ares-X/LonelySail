@@ -196,15 +196,42 @@ function analyzeRun(run) {
     flags:flags.sort((a,b)=>a.startMinute-b.startMinute),incidents,faults,permanentStuck:stranded,possibleStuck};
 }
 
+function hasVerifiedTraderShortfall(run,log) {
+  if (run.personality!=='trader' || log.targetMinutes!==180 || !run.observed.full ||
+      run.observed.events!==run.observed.samples || run.observed.unknownEvents) return false;
+  // The collector drains the terminal queue at the same snapshot as the final minute.
+  const {terminal}=log, last=log.samples.at(-1);
+  if (terminal?.kind!=='completed' || !Array.isArray(terminal.events) || !nonnegative(last.simSeconds) ||
+      last.simSeconds+1e-6<180*60 || terminal.atSeconds!==last.simSeconds ||
+      !id(last.place) || terminal.place!==last.place) return false;
+  const unverifiedDelivery=e=>e?.kind==='attempt-unverified' && (e.action==='deliver' || !id(e.action));
+  const uncertainHours=new Set();
+  for (const {minute,events} of log.samples) for (const e of events) if (unverifiedDelivery(e)) {
+    uncertainHours.add(ceilHour(minute));
+    if (nonnegative(e.atSeconds)) uncertainHours.add(ceilHour(e.atSeconds/60));
+  }
+  // Do not add a tail receipt to the stock score, but it can invalidate a shortfall.
+  for (const e of terminal.events) if (e?.kind==='delivery-completed' || unverifiedDelivery(e)) {
+    if (!nonnegative(e.atSeconds) || e.atSeconds>terminal.atSeconds) return false;
+    uncertainHours.add(ceilHour(e.atSeconds/60));
+  }
+  return run.hours.some(h=>h.deliveries<2 && !uncertainHours.has(h.hour));
+}
+
 function analyzeRound(logs, reviews = []) {
   const runs=logs.map(analyzeRun);
   const distinct=new Set(runs.map(r=>[r.personality,r.seed].join(':')));
   if (distinct.size!==runs.length) throw Error('Duplicate sailor personality/seed');
   const each=Object.fromEntries(PERSONALITIES.map(p=>[p,runs.filter(r=>r.personality===p)]));
-  const full=runs.length===12 && Object.values(each).every(x=>x.length===3) &&
-    runs.every(r=>r.observed.full && r.targetMinutes===180);
+  const matrix=runs.length===12 && Object.values(each).every(x=>x.length===3);
+  const full=matrix && runs.every(r=>r.observed.full && r.targetMinutes===180);
   const has = k=>full && runs.every(r=>r.observed[k]===r.observed.samples);
   const events=has('events') && runs.every(r=>!r.observed.unknownEvents);
+  // Only a shared-seed matrix can be refuted before the full event gate.
+  const traderSeeds=new Set(each.trader.map(r=>r.seed));
+  const sameSeeds=matrix && logs.every(log=>log.targetMinutes===180) && runs.every(r=>traderSeeds.has(r.seed));
+  const traderMeetsRate=each.trader.every(r=>r.hours.every(h=>h.deliveries>=2));
+  const traderShortfall=(events || sameSeeds) && runs.some((r,i)=>hasVerifiedTraderShortfall(r,logs[i]));
   const faults=runs.flatMap(r=>r.faults);
   const active = runs.reduce((n,r)=>n+r.observed.activeMinutes/60,0);
   const bored=runs.flatMap(r=>r.flags.filter(f=>f.kind==='bored'));
@@ -252,7 +279,7 @@ function analyzeRound(logs, reviews = []) {
       boredom:failedOrKnown(worstBored>7 || boredomKnown && perHourBored>1,boredomKnown),
       secondAndThirdHourNovelty:check(runs.every(r=>[1,2].every(i=>r.hours[i]?.novelKinds.length>0)),events),
       fisherCatchRate:check(each.fisher.every(r=>r.hours.every(h=>h.fish>=6)),events),
-      traderDeliveryRate:check(each.trader.every(r=>r.hours.every(h=>h.deliveries>=2)),events),
+      traderDeliveryRate:check(traderMeetsRate,traderMeetsRate ? events : traderShortfall),
       shipwreckRate:check(shipwrecksPerThreeHours<=1,events),
       shipwreckWarnings:check(shipwrecks.every(e=>!!e.warning),events)
     }};
