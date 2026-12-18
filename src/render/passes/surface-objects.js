@@ -6,6 +6,7 @@ import { State, bindTexture, draw, drawPoints, fullscreen, makeTexture, setU } f
 import { Waves } from '../../world/waves.js';
 import { Sky } from '../../world/sky.js';
 import { MeshBuilder } from '../../vessels/geometry.js';
+import { addTrialBuoyBarrel } from '../../vessels/parts/trial-buoy-barrel.js';
 import { CabinFittings } from '../../vessels/cabin-fitout.js';
 import { Weather } from '../../world/weather.js';
 import {
@@ -37,21 +38,7 @@ import { FreeSeaEncounters, FogWater, CampLife, FogVoyage, Cabin, FishingVisual,
 function buildTrialBuoy(port) {
   const b = new MeshBuilder(), iron = [.105,.091,.072], oak = [.32,.193,.09];
   const paint = port ? [.69,.104,.038] : [.85,.76,.52];
-  const barrel = [[-.83,.42],[-.50,.65],[.09,.73],[.57,.66],[.82,.50]];
-  // Curved staves have individual faces and a narrow dark seam at each joint.
-  function stavePoint(angle, ring) {
-    return [ring[1]*Math.cos(angle),ring[0],ring[1]*Math.sin(angle)];
-  }
-  for (let i=0; i<16; i++) {
-    const a=i*TAU/16, end=(i+1)*TAU/16;
-    const shade=.80+.19*Math.sin(i*2.39);
-    for (let j=1; j<barrel.length; j++) {
-      const lo=barrel[j-1], hi=barrel[j], seam=end-.019;
-      const color=scale3(j<3 ? oak : paint,shade*(j===1?.54:1));
-      b.quad(stavePoint(a,lo),stavePoint(a,hi),stavePoint(seam,hi),stavePoint(seam,lo),color,15);
-      b.quad(stavePoint(seam,lo),stavePoint(seam,hi),stavePoint(end,hi),stavePoint(end,lo),iron,0);
-    }
-  }
+  addTrialBuoyBarrel(b,{oak,paint,iron});
   const ring=(y0,y1,r0,r1,col,mat=0)=>b.cyl([0,y0,0],[0,y1,0],r0,r1,16,col,mat,true);
   ring(-.25,-.15,.70,.71,iron);
   ring(.49,.56,.681,.671,iron);
