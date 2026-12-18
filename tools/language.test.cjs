@@ -332,7 +332,7 @@ test('the first pilot-lamp offer keeps the actual cargo, pay range and known ref
   const offer={kg:140,bonus:72}, en={from:'Setsail Harbor',to:'Beacon Cape',kg:140,condition:60};
   const zh={from:'起航港',to:'灯岬港',kg:140,condition:60};
   assert.equal(word('pier',offer,'en'),'140 kg · Deliver to the pier');
-  assert.match(word('offer',offer,'en'),/16–48 silver.*72 extra/);
+  assert.match(word('offer',offer,'en'),/16–48 silver.*plus 72 silver/);
   assert.equal(word('weightRoute',en,'en'),'Setsail Harbor → Beacon Cape · 140 kg · Cargo condition 60%');
   assert.equal(word('handover',undefined,'en'),'Deliver cargo');
   assert.equal(word('weightRoute',zh,'zh'),'起航港 → 灯岬港 · 140 公斤 · 货物成色 60%');

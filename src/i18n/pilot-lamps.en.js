@@ -4,7 +4,7 @@ export default {
   weightRoute: "{from} → {to} · {kg} kg · Cargo condition {condition}%",
   standalone: "{kg} kg · Deliver at the pier in Beacon Cape at 60% cargo condition or better to light the lamps.",
   pier: "{kg} kg · Deliver to the pier",
-  offer: "16–48 silver, depending on condition · {bonus} extra the first time the lamps are lit",
+  offer: "16–48 silver, depending on condition · plus {bonus} silver the first time the lamps are lit",
   offerShort: "16–48 silver (+{bonus} for lighting the lamps)",
   castOff: "Take the lamps and cast off",
   take: "Take the pilot lamps",
