@@ -127,6 +127,7 @@ export default {
   freeClockPause: 'Pause the clock',
   freeFleetLabel: 'Open boatyard',
   freeFleetNote: 'Choose a boat there.',
+  boatyardTitle: 'Boatyard',
   trialClockTitle: "Weather and the ship’s clock",
   trialClockStart: "Close the handbook before using these shortcuts. On practice voyages only, press ",
   trialClockPause: " to pause or resume the ship’s clock, ",
