@@ -36,6 +36,11 @@ export default {
   "glassTradeName": "Glass for resale",
   "glassTradeDelivery": "{cargo} · Delivery to {port}",
   "glassForecast": "Delivered intact: +{profit} silver · Delivered at 0% cargo condition: −{deliveredLoss} silver · Cargo lost: −{lostCost} silver · Break even at {breakEven}% cargo condition",
+  "glassDiscardTitle": "Discard this shipment",
+  "glassDiscardDetail": "Discard the glass you bought for resale.",
+  "glassDiscardAction": "Discard cargo",
+  "glassDiscardWarning": "Discard this glass? You won’t get back the purchase price or any insurance premium. Insurance won’t cover discarded cargo.",
+  "glassDiscardReceipt": "Glass discarded.",
   "occupiedBerth": "In port. You can sell fish and repair your ship. Finish the current shipment before taking another.",
   "tag": "en"
 };
