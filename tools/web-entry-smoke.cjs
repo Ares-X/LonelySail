@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const {createHash} = require('node:crypto');
 const http = require('node:http');
+const {buffer} = require('node:stream/consumers');
 const os = require('node:os');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
@@ -296,7 +297,7 @@ async function stalledStartup(page, site) {
     box.checked=true; box.dispatchEvent(new Event('change'));
     [...document.querySelectorAll('button')].find(button=>button.textContent==='下载 JSON').click();
   })]);
-  const {build}=JSON.parse(await fs.readFile(await download.path(),'utf8'));
+  const {build}=JSON.parse(await buffer(await download.createReadStream()));
   assert.equal(build.edition,'web');
   assert.equal('game.'+build.id+'.js', await page.locator('script[data-game]').getAttribute('data-game'));
   assert.equal(await page.locator('#boot-reload').isVisible(),false,'Reload action ends when the sea is ready');
