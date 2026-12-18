@@ -12,6 +12,8 @@ import {
 } from '../storage/provisions-record.js';
 import { Anchorage, CampShore, Fishing, Freight, Ledger, PortOffice, Treasury, VoyageSurvival } from '../voyage/aboard.js';
 
+const supplyName = id => t('provisions','supply-'+id);
+
 const Provisions = {
   repair: null,
   eating: false,
@@ -50,7 +52,7 @@ const Provisions = {
       }
       Treasury.post(draft, -item.price, '购买补给 · ' + item.name);
       draft.provisions[itemId]++;
-      return '已买入 1 份' + item.name + '，随船现有 ' + draft.provisions[itemId] + ' 份。';
+      return t('provisions','purchaseReceipt',{item:supplyName(itemId),count:1,aboard:draft.provisions[itemId]});
     });
   },
   startRepair() {
@@ -197,38 +199,42 @@ const Provisions = {
 
     const section = el('section', '', 'market-group provisions-shop');
     const heading = el('h3');
-    heading.append(officeIcon('crate'), '随船补给铺');
+    const lang = document.documentElement.dataset.gameLanguage === 'zh' ? 'zh-Hans' : 'en';
+    heading.lang = lang;
+    heading.append(officeIcon('crate'), t('provisions','shopTitle'));
     section.append(heading);
 
     const summary = el('dl', '', 'provisions-summary');
+    summary.lang = lang;
     const addMetric = (label, value) => {
       const wrap = el('div');
       wrap.append(el('dt', label), el('dd', value));
       summary.append(wrap);
     };
-    addMetric('补给格', slotsUsed + ' / ' + slotCap + ' 格');
-    addMetric('总载重', totalKg + ' / ' + ship.capacityKg + ' kg');
-    addMetric('油纸烤鱼', prov.meals.length + ' / ' + PROVISIONS_MEAL_LIMIT + ' 份');
+    addMetric(t('provisions','shopSlots'), t('provisions','shopSlotCount',{used:slotsUsed,limit:slotCap}));
+    addMetric(t('provisions','shopLoad'), totalKg + ' / ' + ship.capacityKg + ' kg');
+    addMetric(t('provisions','shopPackedMeals'), t('provisions','shopMealCount',{count:prov.meals.length,limit:PROVISIONS_MEAL_LIMIT}));
     section.append(summary);
 
     const list = el('div', '', 'port-list provisions-list');
     for (const item of Object.values(PROVISIONS_ITEMS)) {
       const owned = prov[item.id] || 0;
       const line = el('article', '', 'port-row provisions-row');
+      line.lang = lang;
       const copy = el('div', '', 'port-copy');
       copy.append(
-        el('strong', item.name + ' · 随船 ' + owned + ' 份'),
-        el('small', item.note + '（单份 ' + item.kg + ' kg）')
+        el('strong', t('provisions','shopOwned',{item:supplyName(item.id),count:owned})),
+        el('small', t('provisions','shopWeight',{note:item.note,kg:item.kg}))
       );
       const fullSlots = slotsUsed >= slotCap;
       const overweight = !Shipyard.canLoad(ship, freightKg + item.kg, state);
       const shortfall = item.price - state.coins;
       const disabled = !port || shortfall > 0 || fullSlots || overweight;
-      const label = !port ? '靠港购买'
-        : fullSlots ? '补给格已满'
-        : overweight ? '超出载重'
+      const label = !port ? t('provisions','shopDockOnly')
+        : fullSlots ? t('provisions','shopSlotsFull')
+        : overweight ? t('provisions','shopOverweight')
         : shortfall > 0 ? t('provisions','purchaseShortfall',{silver:shortfall})
-        : '买入 · ' + item.price + ' 银币';
+        : t('provisions','shopBuy',{silver:item.price});
       const btn = el('button', label, 'provisions-buy');
       btn.type = 'button';
       btn.id = 'provision-buy-' + item.id;
