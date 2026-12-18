@@ -1,5 +1,7 @@
 export default {
   "title": "船体改装（按 {grade} 级定价）",
+  "fleetOpenFree": "换船",
+  "fleetOpen": "选购或换乘船只",
   "helm-title": "转向 · 舵叶",
   "helm-detail": "加宽舵叶，每级增加 {percent}% 舵力。",
   "rig-title": "航速 · 帆装",

@@ -450,7 +450,9 @@ const Shipyard = {
     heading.firstElementChild.textContent=this.displayName(ship);
     root.append(heading);
     const fleet=document.createElement('button');
-    fleet.type='button'; fleet.dataset.shipyard='fleet'; fleet.textContent=voyageSlot==='free'?'换船':'选购或换乘船只';
+    const lang=document.documentElement.dataset.gameLanguage==='zh' ? 'zh-Hans' : 'en';
+    fleet.type='button'; fleet.dataset.shipyard='fleet'; fleet.lang=lang;
+    fleet.textContent=fittingWord(voyageSlot==='free'?'fleetOpenFree':'fleetOpen');
     fleet.onclick=()=>UI.togglePanel('fleet');
     root.append(fleet);
     const salvageRecords=Object.values(account.fleet?.salvage || {});
@@ -490,7 +492,6 @@ const Shipyard = {
       entry.append(mark,copy,button); list.append(entry);
       return title;
     };
-    const lang=document.documentElement.dataset.gameLanguage==='zh' ? 'zh-Hans' : 'en';
     const repairs=group(null,'repairs',lang);
     const repair=this.repairPrice(fit.condition,ship);
     const floodLine=this.floodThreshold(ship.id);

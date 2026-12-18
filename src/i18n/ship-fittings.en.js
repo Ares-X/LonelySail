@@ -1,5 +1,7 @@
 export default {
   "title": "Hull upgrades (Grade {grade} prices)",
+  "fleetOpenFree": "Open boatyard",
+  "fleetOpen": "Open boatyard",
   "helm-title": "Steering · Rudder blade",
   "helm-detail": "Widen the rudder blade. Each level adds {percent}% of base rudder force.",
   "rig-title": "Speed · Sail rig",
