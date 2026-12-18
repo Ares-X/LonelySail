@@ -402,18 +402,19 @@ const waveDifficultyLevels=[
   {roman:'Ⅳ',name:'风暴险道',tone:'danger'},
   {roman:'Ⅴ',name:'迷雾深渊',tone:'abyss'}
 ];
-function renderWaveDifficulty(spec) {
+function renderWaveDifficulty(spec,copy) {
   const level=clamp(spec?.level || 1,1,5), meta=waveDifficultyLevels[level];
   const bar=document.createElement('div');
   bar.className='wave-rating'; bar.dataset.level=String(level); bar.dataset.tone=meta.tone;
+  if (copy) bar.lang=copy.lang;
   const badge=document.createElement('span'); badge.className='wave-badge';
   const pips=document.createElement('span'); pips.className='wave-pips'; pips.setAttribute('aria-hidden','true');
   for (let i=1;i<=5;i++) {
     const pip=document.createElement('i'); if (i<=level) pip.className='wave-on'; pips.append(pip);
   }
-  badge.append(pips,document.createTextNode(meta.roman+' 浪 · '+meta.name));
+  badge.append(pips,document.createTextNode(copy?.badge(meta.roman) ?? meta.roman+' 浪 · '+meta.name));
   bar.append(badge);
-  for (const tag of spec?.tags || []) {
+  for (const tag of copy?.tags ?? spec?.tags ?? []) {
     const chip=document.createElement('span'); chip.className='wave-tag'; chip.textContent=tag; bar.append(chip);
   }
   return bar;

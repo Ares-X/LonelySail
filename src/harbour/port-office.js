@@ -234,7 +234,12 @@ const PortOffice = {
         title.textContent=mailOffer?t('port-office','letterOfferTitle'):job.name;
         note.textContent=detail || (mailOffer?t('port-office','letterOfferNote',{kg:job.kg,minutes:Freight.mailMinutes}):job.kg+' 公斤 · '+job.note);
       }
-      copy.className='cargo-copy'; copy.append(title,renderWaveDifficulty(Freight.difficulty(kind)),note);
+      const rating=renderWaveDifficulty(Freight.difficulty(kind),mailOffer ? {
+        lang:t('port-office','tag'),
+        badge:level=>t('port-office','letterWaveRating',{level}),
+        tags:[t('port-office','letterSwell'),t('port-office','letterFullPay',{minutes:Freight.mailMinutes})],
+      } : undefined);
+      copy.className='cargo-copy'; copy.append(title,rating,note);
       const footer=document.createElement('footer'), money=document.createElement('span');
       const feeText=mailOffer?t('port-office','balance',{coins:fee}):fee+' 银币';
       money.className='cargo-fee'; money.append(officeIcon('coin'),document.createTextNode(feeText));
