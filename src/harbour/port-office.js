@@ -218,7 +218,7 @@ const PortOffice = {
       name.textContent=title; note.textContent=detail; copy.append(name,note); row.append(officeIcon(icon),copy,action); parent.append(row);
       return note;
     };
-    const parcel=(list,kind,origin,detail,fee,action)=>{
+    const parcel=(list,kind,origin,detail,fee,action,mailOffer=false)=>{
       const card=document.createElement('article');
       card.className='port-row cargo-offer';
       const art=document.createElement('span'), copy=document.createElement('div');
@@ -230,11 +230,14 @@ const PortOffice = {
         title.textContent=t('port-office','glassTradeName'); note.textContent=detail;
       } else {
         const job=Freight.job(kind,origin);
-        title.textContent=job.name; note.textContent=detail || (job.kg+' 公斤 · '+job.note);
+        title.textContent=mailOffer?t('port-office','letterOfferTitle'):job.name;
+        note.textContent=detail || (mailOffer?t('port-office','letterOfferNote',{kg:job.kg,minutes:Freight.mailMinutes}):job.kg+' 公斤 · '+job.note);
       }
       copy.className='cargo-copy'; copy.append(title,renderWaveDifficulty(Freight.difficulty(kind)),note);
       const footer=document.createElement('footer'), money=document.createElement('span');
-      money.className='cargo-fee'; money.append(officeIcon('coin'),document.createTextNode(fee+' 银币'));
+      const feeText=mailOffer?t('port-office','balance',{coins:fee}):fee+' 银币';
+      money.className='cargo-fee'; money.append(officeIcon('coin'),document.createTextNode(feeText));
+      if (mailOffer) title.lang=note.lang=money.lang=action.lang=t('port-office','tag');
       footer.append(money,action); card.append(art,copy,footer); list.append(card);
     };
 
@@ -308,9 +311,11 @@ const PortOffice = {
       } else heading('发往'+dest.name,'crate');
       offers.className='freight-offers'; (other || root).append(offers);
       for (const kind of letter?['mail']:['mail','glass']) {
-        const feeText=kind==='mail'?'20–36':(!ledger.lensInstalled && port.id==='home'?'16–48 (+72)':'16–48');
+        const mail=kind==='mail';
+        const feeText=mail?'20–36':(!ledger.lensInstalled && port.id==='home'?'16–48 (+72)':'16–48');
         parcel(offers,kind,port.id,'',feeText,
-          button('accept-'+kind,kind==='mail'?'收下这封信':'接下货物',()=>this.run(()=>Freight.start(kind),kind==='mail'?'信已收好，收信港已标在罗盘上。':'货已装船，收货港已标在罗盘上。')));
+          button('accept-'+kind,mail?t('port-office','letterOfferAccept'):'接下货物',()=>this.run(()=>Freight.start(kind),
+            mail?t('port-office','letterOfferReceipt'):'货已装船，收货港已标在罗盘上。')),mail);
       }
       for (const kind of HarbourContracts.freightOffers(port)) {
         const job=Freight.job(kind,port.id), full=!Shipyard.canLoad(Boat.ship,job.kg);
