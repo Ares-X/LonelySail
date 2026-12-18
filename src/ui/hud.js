@@ -65,6 +65,21 @@ const UI = {
   t: 0, chartT: 0, quiet: 0, hidden: false, previewHotkeys: true,
   init() {
     CompassTape.init();
+    const sailingTop=byId('sailing-top'), actions=byId('actions');
+    // The tools can take a second row in a small viewport or another language.
+    // Keep their menu and the notices below the rows that actually exist.
+    const layout = new ResizeObserver(() => {
+      const top=sailingTop.getBoundingClientRect(), style=document.body.style;
+      if (top.height) {
+        style.setProperty('--sailing-top-bottom',top.bottom+'px');
+        style.setProperty('--sailing-tools-bottom',actions.getBoundingClientRect().bottom+'px');
+      } else {
+        style.removeProperty('--sailing-top-bottom');
+        style.removeProperty('--sailing-tools-bottom');
+      }
+    });
+    layout.observe(sailingTop);
+    layout.observe(actions);
     // Secondary readouts settle back after a few quiet seconds; any input brings them forward.
     const wake = () => { this.quiet = 0; };
     for (const type of ['pointerdown','pointermove','keydown','wheel']) addEventListener(type, wake, {passive:true});
