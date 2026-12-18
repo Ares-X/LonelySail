@@ -2,6 +2,7 @@ export default {
   meters:"{value} 米",
   nauticalMiles:"{value} 海里",
   lostFix:"海图之外 · 雾中无法测位",
+  chartFogBoundary:"海图之外",
   worldChartView:"世界",
   coastalChartView:"近海",
   chartViewGroup:"海图比例",
