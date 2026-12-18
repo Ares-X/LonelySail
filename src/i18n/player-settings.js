@@ -177,6 +177,16 @@ export function initializeLanguageSettings() {
       node.lang=tag;
       node.textContent=t('storage',word);
     }
+    for (const [id,word] of [['chart-share-position','copyPositionLabel'], ['chart-share','copyMarkLabel']]) {
+      const button=byId(id);
+      button.lang=tag;
+      button.textContent=t('navigation',word);
+    }
+    const shareLink=byId('chart-share-link'), shareStatus=byId('chart-share-status');
+    shareLink.lang=shareStatus.lang=tag;
+    shareLink.setAttribute('aria-label',t('navigation','shareLinkLabel'));
+    if (!shareStatus.hidden && shareStatus.dataset.navigationText)
+      shareStatus.textContent=t('navigation',shareStatus.dataset.navigationText);
     applyFleetCardLanguage(byId('fleet-list'));
   };
   apply(preferredLanguage(readLocal(key),navigator.language));
