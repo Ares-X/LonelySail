@@ -72,7 +72,7 @@ export default {
   "insuranceInForce": "If this boat sinks, pay 30% of its value to recover it with its upgrades and sailcloth. Time at the dock or in Free Sailing doesn’t use up coverage.",
   "insuranceNoCover": "If this boat sinks, you lose it and its upgrades for good. The wreck is marked on the chart.",
   "insuranceRate": "Base rate {rate}% · Covers {term} deliveries",
-  "insuranceStandard": "Standard rate. Each safe delivery adds a 5% discount, up to 35%.",
+  "insuranceStandard": "Standard rate. Your discount rises by 5 percentage points with each safe delivery, up to 35%.",
   "insuranceDiscount": "No-claims discount: {discount}% after {streak} safe deliveries.",
   "insuranceSurcharge": "Premiums cost 20% more after a claim. Purchases left at this rate: {penalty}.",
   "insuranceActive": "Covered · Deliveries left: {left}",
