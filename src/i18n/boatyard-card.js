@@ -16,3 +16,21 @@ export function boatyardBlockText(reason,language=document.documentElement.datas
   const key=blockWords.get(reason);
   return key ? boatyardText(key,undefined,language) : reason;
 }
+
+// Locale switches relabel the existing options without resetting an edit.
+export function applySailclothLanguage(select,language=document.documentElement.dataset.gameLanguage) {
+  const tag=language==='zh'?'zh-Hans':'en';
+  for (const option of select.options) {
+    option.lang=tag;
+    option.textContent=boatyardText('cloth-'+option.value,undefined,language);
+  }
+}
+
+const identityKeys=['identityWrongShip','identityDyeDock','identityDyeOwned','identityPreview','identityAboard','identityOtherTab'];
+const identityErrors=new Map(identityKeys.map(key=>[zh[key],key]));
+export function boatyardIdentityErrorText(reason,limit,language=document.documentElement.dataset.gameLanguage) {
+  const values={limit};
+  if (reason===boatyardText('identityNameTooLong',values,'zh')) return boatyardText('identityNameTooLong',values,language);
+  const key=identityErrors.get(reason);
+  return key ? boatyardText(key,undefined,language) : reason;
+}
