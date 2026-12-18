@@ -405,7 +405,7 @@ const Fishing = {
       const s=this.shoals[i];
       // Only a resident South Crown cell changes with the ice. Finish any present take or fight first.
       const ice=s.iceEdge;
-      if (ice && S.simT>=ice.next && !this.take && !this.pursuit && !this.catchFish) {
+      if (ice && S.simT>=ice.next && !this.take && !this.pursuit && this.phase!=='fight' && this.phase!=='bite') {
         ice.next=S.simT+2;
         const ground=fishingGroundAt({x:s.anchorX,z:s.anchorZ}).id;
         if (ground!==ice.ground) {

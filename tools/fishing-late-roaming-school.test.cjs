@@ -310,10 +310,12 @@ test('a resident South Crown cell follows its ice edge without losing identity o
     const take={species:cell.species};
     local.take=take;step();assert.deepEqual(shape(),occupied);assert.equal(local.take,take);
     local.take=null;local.pursuit={take};step();assert.deepEqual(shape(),occupied);assert.equal(local.pursuit.take,take);
-    local.pursuit=null;local.catchFish=take;step();assert.deepEqual(shape(),occupied);assert.equal(local.catchFish,take);
-    local.catchFish=null;cell.pressure=.42;step();assert.deepEqual(shape(),empty);assert.ok(cell.pressure>.4);
+    local.pursuit=null;local.phase='fight';local.catchFish=take;step();assert.deepEqual(shape(),occupied);assert.equal(local.catchFish,take);
+    // The result screen keeps its catch object, but no longer owns a live fish in this cell.
+    local.phase='landed';cell.pressure=.42;step();assert.deepEqual(shape(),empty);assert.ok(cell.pressure>.4);
+    assert.equal(local.catchFish,take);assert.equal(take.species.id,'bald-notothen');
     clock(63056.25);step();assert.deepEqual(shape(),empty);
     clock(63056.328125);assert.equal(fishingGroundAt(anchor).id,'south-polar-drift');step();assert.deepEqual(shape(),occupied);
-    assert.ok(cell.pressure>.4);assert.equal(cell.schoolId,'local:-68551:4861');
+    assert.ok(cell.pressure>.4);assert.equal(cell.schoolId,'local:-68551:4861');local.phase='off';
   } finally {hook.deregister();}
 });
