@@ -90,6 +90,7 @@ export default {
   chartForecastHere:"留在原地",
   chartForecastAlongRoute:"沿领航线",
   chartForecastHour:"+{hours} 小时",
+  chartForecastMarkHour:"+{hours} 时",
   chartForecastPreview:"当前为天气预览 · {preset}。恢复自然天气后可查预报。",
   chartForecastClearing:"正在恢复自然天气，等预览天气散去后可查预报。",
   chartForecastClock:"船钟恢复正常走时后可查预报。",

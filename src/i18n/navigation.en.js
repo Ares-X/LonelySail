@@ -90,6 +90,7 @@ export default {
   chartForecastHere:"Here",
   chartForecastAlongRoute:"Along route",
   chartForecastHour:"+{hours} h",
+  chartForecastMarkHour:"+{hours} h",
   chartForecastPreview:"Weather preview: {preset}. Return to natural weather to see the forecast.",
   chartForecastClearing:"Natural weather is returning. The forecast is available once the preview clears.",
   chartForecastClock:"The forecast returns when the ship’s clock runs normally again.",

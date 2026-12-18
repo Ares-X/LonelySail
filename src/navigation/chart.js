@@ -1348,7 +1348,7 @@ const Chart = {
         previousX=x;previousY=y;
         c.save();c.translate(x,y);
         c.beginPath();c.arc(0,0,3,0,TAU);c.fill();
-        const label='+'+mark.hours+' 时';
+        const label=navigationText('chartForecastMarkHour',{hours:mark.hours});
         c.fillText(label,7,9);
         annotations.push({left:x-4,right:x+10+c.measureText(label).width,top:y-4,bottom:y+16});
         if (mark.wind>=CALM_WIND) {

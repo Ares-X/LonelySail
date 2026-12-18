@@ -45,6 +45,17 @@ async function checkControls(page,language) {
   assert.match(await page.locator('#chart-weather-note').innerText(),words.routed);
   assert.match(await ahead.innerText(),words.breeze);
   assert.deepEqual(await page.evaluate(()=>sailQA.Chart.weatherMarks.map(mark=>mark.hours)),[1,3]);
+  const markLabels=await page.evaluate(()=>{
+    const {Chart}=sailQA, labels=[], ctx=Chart.ctx, fillText=ctx.fillText;
+    ctx.fillText=function(label,...args){
+      if (/^\+[13] /.test(label)) labels.push(label);
+      return fillText.call(this,label,...args);
+    };
+    try {Chart.draw();} finally {ctx.fillText=fillText;}
+    return labels;
+  });
+  assert.ok(markLabels.length>0,'Expected a real forecast marker on the chart');
+  for(const label of markLabels) assert.match(label,language==='en'?/^\+[13] h$/:/^\+[13] 时$/);
   assert.equal(await page.evaluate(()=>sailQA.PassagePilot.target),null);
   await page.keyboard.press('Escape');
   await page.keyboard.press('3');
