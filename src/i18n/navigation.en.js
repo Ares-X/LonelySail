@@ -25,6 +25,7 @@ export default {
   chartDirectoryWaters:"Open waters",
   chartDirectoryLandmarks:"Landmarks",
   chartClose:"Close chart",
+  chartBackToPort:"Return to port office",
   chartPilotNotes:"Pilot notes",
   chartChooseDestination:"Choose a destination",
   chartPickDestination:"Select a point on the chart or in the index to set a waypoint.",

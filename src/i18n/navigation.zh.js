@@ -25,6 +25,7 @@ export default {
   chartDirectoryWaters:"开放海域",
   chartDirectoryLandmarks:"沿岸地标",
   chartClose:"关闭海图",
+  chartBackToPort:"返回港务",
   chartPilotNotes:"领航手记",
   chartChooseDestination:"选择目的地",
   chartPickDestination:"在图上或目录中点选一处，标下目的地。",

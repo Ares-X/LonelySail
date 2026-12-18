@@ -211,7 +211,7 @@ export function initializeLanguageSettings() {
       ['chart-directory-title','chartDirectoryTitle'], ['chart-directory-group','chartDirectoryGroup','aria-label'],
       ['chart-waters','chartDirectoryWaters'], ['chart-coasts','chartDirectoryLandmarks'],
       ['chart-out','chartZoomOut','aria-label'], ['chart-in','chartZoomIn','aria-label'],
-      ['chart-center','chartCenterBoat','aria-label'], ['chart-close','chartClose','aria-label'],
+      ['chart-center','chartCenterBoat','aria-label'],
       ['chart-steer','chartTakeHelm'], ['clear-target','chartClearTarget'], ['chart-sea-notes','chartMarginalia'],
       ['tack-options','chartTackGroup','aria-label']
     ]) {
