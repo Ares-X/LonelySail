@@ -80,6 +80,18 @@ async function readDirectory(page,language,openWaters) {
   return {waterButton,coastButton};
 }
 
+const plotLabels = {
+  en:"North is up. Select a sea area for details. Use the buttons, scroll wheel or a two-finger pinch to zoom. Drag an empty part of the chart to pan. The teal compass needle points into the wind.",
+  zh:"海图上北朝上。点选海域查看详情，用按钮、滚轮或双指缩放，拖动空白处平移。罗盘青针指向来风。"
+};
+
+async function readPlotLabel(page,language) {
+  const plot=page.locator('#chart-plot');
+  assert.equal(await plot.isVisible(),true);
+  assert.equal(await plot.getAttribute('aria-label'),plotLabels[language]);
+  assert.equal(await plot.getAttribute('lang'),words[language].tag);
+}
+
 async function readLighthouse(page,mark,language) {
   await waitForReadableChartRow(page,mark.label[language]);
   assert.equal(await page.locator('#chart-destination').textContent(),mark.label[language]);
@@ -99,6 +111,7 @@ async function chooseLighthouse(page,language) {
   const mark=lighthouseMarks[language];
   await page.locator('#chart-open').click();
   const {waterButton,coastButton}=await readDirectory(page,language,true);
+  await readPlotLabel(page,language);
   const row=chartRow(page,mark.label[language]);
   await coastButton.click();
   await readDirectory(page,language,false);
@@ -146,6 +159,7 @@ async function chooseLighthouse(page,language) {
         await page.keyboard.press('Escape');
         await page.locator('#chart-open').click();
         await readDirectory(page,next,false);
+        await readPlotLabel(page,next);
         assert.deepEqual(await readLighthouse(page,lighthouseMarks[expected],next),marked);
         await page.reload();
         await waitForVoyageFrame(page);
