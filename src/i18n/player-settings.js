@@ -66,6 +66,7 @@ export function initializeLanguageSettings() {
       ['auto-quality-label','autoQuality'], ['manual-quality-label','manualQuality'],
       ['calm-interface-label','reduceInterfaceMotion'], ['calm-interface-note','reduceInterfaceMotionNote'],
       ['eco-quality-label','ecoQuality'], ['eco-quality-note','ecoQualityNote'],
+      ['telemetry-toggle-label','telemetryLabel'], ['telemetry-toggle-note','telemetryNote'],
       ['drift-lantern-label','lanternMode'],
       ['helm-intro-heading','helmIntroHeading'], ['helm-manual-pace','helmManualPace'],
       ['helm-steer-hold','helmSteerHold'], ['helm-steer-first-haul','helmSteerFirstHaul'],

@@ -11,6 +11,23 @@ const words = {
   zh:{tools:'航具', manual:'航海手册', settings:'设置', language:'语言', tag:'zh-Hans'}
 };
 
+const diagnosticWords = {
+  en:{title:"Performance diagnostics",note:"Shows frame rate and frame times in a side panel. You can export a report covering the last 30 seconds. The faint control in the top-right corner also turns diagnostics on or off."},
+  zh:{title:"性能诊断",note:"在画面一侧显示帧率与耗时，可导出最近 30 秒报告；也可点画面右上角的淡色“性能”二字开关"}
+};
+
+async function readDiagnostics(page,language) {
+  const {title,note}=diagnosticWords[language], tag=words[language].tag;
+  const row=page.locator('label[for="telemetry-toggle"]');
+  const heading=row.locator('#telemetry-toggle-label'), help=row.locator('#telemetry-toggle-note');
+  assert.equal(await row.isVisible(),true);
+  assert.equal(await heading.textContent(),title);
+  assert.equal(await help.textContent(),note);
+  assert.equal(await heading.getAttribute('lang'),tag);
+  assert.equal(await help.getAttribute('lang'),tag);
+  assert.equal(await page.locator('#telemetry-toggle').isChecked(),false);
+}
+
 async function chooseSettings(page,language) {
   const {tools,manual,settings,tag}=words[language];
   await page.getByRole('button',{name:tools,exact:true}).click();
@@ -19,6 +36,7 @@ async function chooseSettings(page,language) {
   await dialog.waitFor({state:'visible'});
   assert.equal(await dialog.locator('#help-title').getAttribute('lang'),tag);
   await dialog.getByRole('button',{name:settings,exact:true}).click();
+  await readDiagnostics(page,language);
   return dialog.locator('#game-language');
 }
 
@@ -153,6 +171,7 @@ async function chooseLighthouse(page,language) {
         const clock=await page.evaluate(()=>performance.timeOrigin);
         await select.selectOption(next);
         assert.equal(await page.locator('#game-language-label').textContent(),words[next].language);
+        await readDiagnostics(page,next);
         assert.deepEqual(await page.evaluate(()=>[performance.timeOrigin,localStorage.getItem('lone-sail.language')]),[clock,next]);
         assert.deepEqual(await readProgress(page),saved);
         assert.equal(await page.evaluate(()=>sailQA.SaveArchive.settings()['lone-sail.language']),next);

@@ -41,6 +41,8 @@ export default {
   reduceInterfaceMotionNote: '菜单、提示和按钮直接出现；镜头与海面跟随系统的“减少动态效果”',
   ecoQuality: '节能模式',
   ecoQualityNote: '画面上限 30 帧',
+  telemetryLabel: "性能诊断",
+  telemetryNote: "在画面一侧显示帧率与耗时，可导出最近 30 秒报告；也可点画面右上角的淡色“性能”二字开关",
   lanternMode: '雾中漂灯',
   'lanternMode-standard': '标准',
   'lanternMode-quiet': '低强度',
