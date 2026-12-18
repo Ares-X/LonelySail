@@ -46,7 +46,7 @@ function options(argv){
   const key=argv[i];
   if(key==='--self-check'){found.selfCheck=true;continue;}
   if(key==='--help'){found.help=true;continue;}
-  if(!['--minutes','--role','--seed','--game','--output','--captures','--chrome','--rate','--report','--reviews','--look-evidence'].includes(key)||!argv[i+1]||argv[i+1].startsWith('--'))
+  if(!['--minutes','--role','--seed','--game','--output','--captures','--chrome','--rate','--report','--reviews','--look-evidence','--fish-loss-evidence'].includes(key)||!argv[i+1]||argv[i+1].startsWith('--'))
     throw Error('Unknown/missing option '+key);
   const value=argv[++i];
   switch(key){
@@ -54,6 +54,7 @@ function options(argv){
    case '--role':found.roles=value.split(',');break;
    case '--seed':found.seeds=value.split(',').map(Number);break;
    case '--rate':found.rate=Number(value);break;
+   case '--fish-loss-evidence':found.fishLossEvidence=value;break;
    case '--look-evidence':found.lookEvidence=value;break;
    default:found[key.slice(2)]=value;
   }
@@ -64,10 +65,12 @@ function options(argv){
  assert([1,8,24].includes(found.rate),'--rate: 1, 8 or 24');
  if(found.lookEvidence)assert(found.roles.length===1&&SCOUT_ROLES.has(found.roles[0])&&found.seeds.length===1,
    '--look-evidence requires one wanderer/explorer seed');
+ if(found.fishLossEvidence)assert(found.fishLossEvidence.trim()&&found.roles.length===1&&found.roles[0]==='fisher'&&found.seeds.length===1,
+   '--fish-loss-evidence requires one fisher seed');
  return found;
 }
 
-function browserSnapshot(){
+function browserSnapshot(observeFishLoss=false){
  const q=window.sailQA;
  const {Boat,Chart,Weather,VoyageSurvival,Ledger,Anchorage,Fishing,Globe,SeaRegions,S,PassagePilot}=q;
  const account=Ledger.state;
@@ -78,6 +81,12 @@ function browserSnapshot(){
  const danger=document.getElementById('voyage-danger');
  const dangerText=danger && !danger.hidden && danger.getClientRects().length ? danger.innerText.trim() : null;
  const fish=Fishing.phase;
+ const lossNode=observeFishLoss&&fish==='lost'?document.getElementById('fish-message'):null;
+ const lossText=lossNode?.getClientRects().length&&lossNode.checkVisibility({opacityProperty:true,visibilityProperty:true})
+   ?lossNode.innerText.trim():null;
+ // Only pair text with this exact lost state, not an old wait/strike notice.
+ const reason=lossText?Fishing.message:null;
+ const verifiedLossText=reason&&(lossText===reason||S.clockSlowed&&lossText===reason+' 帧率过低，动作暂时放慢。')?lossText:null;
  const f=account?.freight, cargo=f?.cargo ? {id:f.cargo.id,kind:f.cargo.kind,origin:f.cargo.origin,destination:f.cargo.destination} : null;
  // Watch journal ids from the durable ledger and its current pending spool.
  // These are observations only; never flush, replay or seed the journal.
@@ -93,6 +102,7 @@ function browserSnapshot(){
    speedMps:Math.hypot(Boat.u,Boat.v), fish, hold:Fishing.held, strikeable:Boolean(Fishing.takeCue()?.ready),
    canLand:Boolean(Fishing.canLand), tension:Fishing.tension, fishSpecies:Fishing.catchFish?.species.id||null,
    fishReceipt:fish==='landed'?Fishing.catchFish?.voyageReceipt||null:null,
+   ...(observeFishLoss&&fish==='lost'?{fishLossText:verifiedLossText}:{}),
    caughtEntries, railNet:Number.isFinite(Fishing.rail?.netAge),lastFishReason:fish==='lost'?Fishing.message:null,
    underway:q.underway,paused:document.hidden,anchor:Boolean(Anchorage.point),
    pilot:PassagePilot.target?.id||null, target, cargo, sailedState:VoyageSurvival.phase,
@@ -114,7 +124,7 @@ function missingBindings(){
  return Object.keys(expected).filter(k=>!q||typeof q[k]!==expected[k]||q[k]===null);
 }
 
-function recorder(first,freightRows){
+function recorder(first,freightRows,fishLossRows){
  const freightTracker=freightRows ? createTraderPortWindows() : null;
  const known=new Set(first.journal.map(e=>e.id));
  const seenSpecies=new Set();
@@ -168,6 +178,9 @@ function recorder(first,freightRows){
      scoredCatches.add(e.id);
      add(s,'fish-caught',{id:e.id,attemptId:catchInfo.castId,item:catchInfo.species,reason:e.label});
    }
+   if(fishLossRows&&currentCast&&previous.fish!=='lost'&&s.fish==='lost')fishLossRows.push({
+     atSeconds:time(s),from:previous.fish,text:s.fishLossText??null
+   });
    if(s.fish==='off'||s.fish==='lost'||(s.fish==='ready'&&previous.fish==='landed'))currentCast=null;
  }
  function observe(s){
@@ -856,7 +869,7 @@ async function playOne(browser,file,personality,seed,settings,helpers){
    samples:[],terminal:null,captureMode:settings.captures?'minute-screenshots':'none'};
  const skipper=strategy(personality,settings.rate,settings.lookProbes);
  let context,page,session,observer,playWall=null,activity='departure',lastPlace=null,latestSeconds;
- const read=()=>page.evaluate(browserSnapshot);
+ const read=()=>settings.fishLossRows?page.evaluate(browserSnapshot,true):page.evaluate(browserSnapshot);
  try{
    context=await browser.newContext({viewport:{width:1280,height:720},locale:'zh-CN',offline:true});
    page=await context.newPage();page.setDefaultTimeout(7000);
@@ -876,7 +889,7 @@ async function playOne(browser,file,personality,seed,settings,helpers){
    await page.waitForFunction(()=>sailQA.underway);
    const first=await read();lastPlace=first.place;latestSeconds=0;
    if(personality==='trader')result.traderPortWindows=[];
-   observer=recorder(first,result.traderPortWindows);
+   observer=recorder(first,result.traderPortWindows,settings.fishLossRows);
    playWall=performance.now();
    session=await context.newCDPSession(page);
    await session.send('Performance.enable');
@@ -992,7 +1005,7 @@ function selfCheck(){
 async function main(argv){
  const o=options(argv);
  if(o.help){
-   console.log('node tools/playtest-sailor.cjs [--game OFFLINE_QA_HTML] [--role fisher,trader,wanderer,explorer] [--seed 1763,801,1649] [--minutes 180] [--rate 8] [--output FILE.json] [--captures DIR] [--chrome EXEC] [--report FILE.md] [--reviews FILE.json] [--self-check]');
+   console.log('node tools/playtest-sailor.cjs [--game OFFLINE_QA_HTML] [--role fisher,trader,wanderer,explorer] [--seed 1763,801,1649] [--minutes 180] [--rate 8] [--output FILE.json] [--captures DIR] [--chrome EXEC] [--report FILE.md] [--reviews FILE.json] [--fish-loss-evidence PRIVATE.json] [--self-check]');
    return;
  }
  if(o.selfCheck){selfCheck();return;}
@@ -1000,6 +1013,11 @@ async function main(argv){
    assert(![o.output,o.report,o.reviews,o.game].some(p=>p&&path.resolve(p)===path.resolve(o.lookEvidence))&&
      !fs.existsSync(o.lookEvidence),'--look-evidence needs a new, separate private path');
    o.lookProbes=[];
+ }
+ if(o.fishLossEvidence){
+   assert(![o.output,o.report,o.reviews,o.game].some(p=>p&&path.resolve(p)===path.resolve(o.fishLossEvidence))&&
+     !fs.existsSync(o.fishLossEvidence),'--fish-loss-evidence needs a new, separate private path');
+   o.fishLossRows=[];
  }
  const {launchBrowser}=require('./browser.cjs');
  const {waitForVoyageFrame}=require('./game-ready.cjs');
@@ -1034,8 +1052,13 @@ async function main(argv){
    fs.writeFileSync(o.lookEvidence,JSON.stringify({scope:'camera-probes-only',role:o.roles[0],seed:o.seeds[0],
      completedRun:run.completed,observations:rows.length?rows:null},null,2)+'\n',{flag:'wx',mode:0o600});
  }
+ if(o.fishLossEvidence){
+   const run=runs[0], rows=o.fishLossRows;
+   fs.writeFileSync(o.fishLossEvidence,JSON.stringify({scope:'fishing-loss-notices-only',role:'fisher',seed:o.seeds[0],
+     completedRun:run.completed,observations:rows.length?rows:null},null,2)+'\n',{flag:'wx',mode:0o600});
+ }
  if(runs.some(r=>!r.completed))process.exitCode=EXIT.operation;
 }
 
-module.exports={options,gameURL,recorder,minuteSample,stepBudget,strategy,reachedHorizon,simulateWindow,readSwimHud,readReboard,swimTowardHull,createRescueInput,readEmptyFishingRig,chooseVisibleBait,swapStockFishingBait,readBaitCounter,confirmBaitRestock,restockBait,readFreightDesk,confirmFreight,readBoatOffers,playOne,selfCheck};
+module.exports={browserSnapshot,options,gameURL,recorder,minuteSample,stepBudget,strategy,reachedHorizon,simulateWindow,readSwimHud,readReboard,swimTowardHull,createRescueInput,readEmptyFishingRig,chooseVisibleBait,swapStockFishingBait,readBaitCounter,confirmBaitRestock,restockBait,readFreightDesk,confirmFreight,readBoatOffers,playOne,selfCheck};
 if(require.main===module)main(process.argv.slice(2)).catch(e=>{console.error(e.message);process.exitCode=EXIT.configuration;});
