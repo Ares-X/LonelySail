@@ -219,13 +219,19 @@ const PortOffice = {
       return note;
     };
     const parcel=(list,kind,origin,detail,fee,action)=>{
-      const job=Freight.job(kind,origin), card=document.createElement('article');
+      const card=document.createElement('article');
       card.className='port-row cargo-offer';
       const art=document.createElement('span'), copy=document.createElement('div');
       art.className='cargo-art'; art.dataset.goods=kind==='mail' || kind==='survey' ? 'mail' : kind==='glass' && origin==='cape' ? 'float' : 'lens'; art.setAttribute('aria-hidden','true');
       if (art.dataset.goods==='lens') art.append(officeIcon('crate'));
       const title=document.createElement('strong'), note=document.createElement('small');
-      title.textContent=job.name; note.textContent=detail || (job.kg+' 公斤 · '+job.note);
+      if (kind==='trade') {
+        title.lang=t('port-office','tag');
+        title.textContent=t('port-office','glassTradeName'); note.textContent=detail;
+      } else {
+        const job=Freight.job(kind,origin);
+        title.textContent=job.name; note.textContent=detail || (job.kg+' 公斤 · '+job.note);
+      }
       copy.className='cargo-copy'; copy.append(title,renderWaveDifficulty(Freight.difficulty(kind)),note);
       const footer=document.createElement('footer'), money=document.createElement('span');
       money.className='cargo-fee'; money.append(officeIcon('coin'),document.createTextNode(fee+' 银币'));
@@ -356,7 +362,8 @@ const PortOffice = {
     const insured=!!this.tradeInsured;
     const terms=Freight.terms(lotId,insured), lot=Freight.lots[lotId];
     const card=document.createElement('section'); card.className='trade-offer'; root.append(card);
-    const title=document.createElement('strong'); title.textContent=Freight.job('glass',port.id).name+' · '+dest.name+'收货';
+    const title=document.createElement('strong'); title.lang=t('port-office','tag');
+    title.textContent=t('port-office','glassTradeDelivery',{cargo:t('port-office','glassTradeName'),port:t('port-office',dest.id)});
     const quota=Freight.tradeQuota(lotId);
     const tripsToNext=tripsPerSeason-(harbourTrip(Ledger.state).count%tripsPerSeason);
     const choices=document.createElement('div'); choices.className='trade-choices';
