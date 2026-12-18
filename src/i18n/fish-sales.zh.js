@@ -1,4 +1,5 @@
 export default {
+  "baitStolen": "鱼叼走了饵，钩上空了。重新抛竿。",
   "reservedError": "这批鱼要交给饭馆，退单后才能整批卖出。",
   "changedPrice": "鱼舱或收购价已有变动，请查看新报价。",
   "changedSeason": "航季收购已变动，请重看报价。",

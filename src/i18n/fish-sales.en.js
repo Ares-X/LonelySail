@@ -1,4 +1,5 @@
 export default {
+  "baitStolen": "The fish took your bait. Cast again.",
   "reservedError": "This lot is reserved for a restaurant order. Cancel the order before selling the lot.",
   "changedPrice": "The catch or its price has changed. Check the new offer.",
   "changedSeason": "That seasonal offer is no longer valid. Check the current offers.",
