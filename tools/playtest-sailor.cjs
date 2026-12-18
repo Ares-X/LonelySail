@@ -80,6 +80,10 @@ function browserSnapshot(observeFishLoss=false){
  const root=document.documentElement, pageError=document.getElementById('err')?.textContent.trim();
  const danger=document.getElementById('voyage-danger');
  const dangerText=danger && !danger.hidden && danger.getClientRects().length ? danger.innerText.trim() : null;
+ const hudRiskNotice=dangerText && !document.hidden &&
+   danger.checkVisibility?.({opacityProperty:true,visibilityProperty:true,contentVisibilityAuto:true}) &&
+   [...danger.getClientRects()].some(r=>r.width>0&&r.height>0&&r.right>0&&r.bottom>0&&r.left<window.innerWidth&&r.top<window.innerHeight)
+   ? dangerText : null;
  const fish=Fishing.phase;
  const lossNode=observeFishLoss&&fish==='lost'?document.getElementById('fish-message'):null;
  const lossText=lossNode?.getClientRects().length&&lossNode.checkVisibility({opacityProperty:true,visibilityProperty:true})
@@ -108,7 +112,7 @@ function browserSnapshot(observeFishLoss=false){
    pilot:PassagePilot.target?.id||null, target, cargo, sailedState:VoyageSurvival.phase,
    casualtyId:VoyageSurvival.pending?.id || account?.navigation?.casualty?.id || null,
    casualtyReason:VoyageSurvival.pending?.reason || account?.navigation?.casualty?.reason || VoyageSurvival.reason || null,
-   grounding:Boolean(Boat.ground),dangerText,halted:q.runtimeHalted,frameNotice:pageError||null,
+   grounding:Boolean(Boat.ground),dangerText,hudRiskNotice,halted:q.runtimeHalted,frameNotice:pageError||null,
    clockSlowed:Boolean(S.clockSlowed),scenePresented:root.hasAttribute('data-scene-presented'),
    discoveries,journal:[...logs,...pending].filter(e=>e?.id).map(({id,label})=>({id,label})),
    choices:[...document.querySelectorAll('button[data-office-key]:enabled, #shore-hooks button:enabled, #relay-watch button:enabled, #mail-watch button:enabled')]
@@ -195,8 +199,15 @@ function recorder(first,freightRows,fishLossRows){
    // If the exact casualty reason was visible earlier, link only that text.
    if(s.sailedState!==previous.sailedState){
      if(s.sailedState==='overboard')add(s,'overboard',{id:null,reason:s.casualtyReason,warningId:null});
-     if(s.sailedState==='wrecked')add(s,'shipwreck',{id:s.casualtyId,reason:s.casualtyReason,
-       warningId:warnings.get(s.casualtyReason)?.id??null});
+     if(s.sailedState==='wrecked'){
+       // Quote the immediately preceding visible HUD sample, never a causal link.
+       const atSeconds=time(previous), text=previous.hudRiskNotice;
+       const priorHudNotice=previous.sailedState==='aboard'&&previous.ship&&previous.ship===s.ship&&
+         previous.place===s.place&&Number.isFinite(s.simSeconds)&&typeof text==='string'&&text.trim()&&Number.isFinite(previous.simSeconds)&&previous.simSeconds>=origin&&atSeconds<time(s)
+         ? {source:'visible-voyage-danger',atSeconds,text} : null;
+       add(s,'shipwreck',{id:s.casualtyId,reason:s.casualtyReason,warningId:warnings.get(s.casualtyReason)?.id??null,
+         ...(priorHudNotice?{priorHudNotice}:{})});
+     }
    }
    if(s.grounding&&!previous.grounding)add(s,'grounded',{reason:null,warningId:null});
    if(s.place!==previous.place&&!seenPlaces.has(s.place)){

@@ -96,8 +96,12 @@ function analyzeRun(run) {
         } else if (INCIDENT.has(e.kind)) {
           const atSeconds = number(e.atSeconds), when = warnings.get(e.warningId);
           const earlier = when && (atSeconds !== null && when.atSeconds !== null ? when.atSeconds < atSeconds : when.minute < n);
+          const hud=e.priorHudNotice;
+          const priorHudNotice=e.kind==='shipwreck'&&hud?.source==='visible-voyage-danger'&&
+            typeof hud.text==='string'&&hud.text.trim()&&nonnegative(hud.atSeconds)&&atSeconds!==null&&hud.atSeconds<atSeconds
+            ? {source:hud.source,atSeconds:hud.atSeconds,text:hud.text} : null;
           incidents.push({kind:e.kind, minute:n, atSeconds, place, reason:id(e.reason)?e.reason:null,
-            warning:earlier ? when : null,...(partial?{partial}: {})});
+            warning:earlier ? when : null,...(priorHudNotice?{priorHudNotice}:{}),...(partial?{partial}: {})});
         } else if (isAttempt) {
           const current = attempted.get(e.action);
           if (e.kind === 'attempt-succeeded') {
@@ -333,7 +337,8 @@ function renderReport(round, logs = []) {
     }
   }
   lines.push('## 待看录像', ...round.reviewCandidates.map(x=>'- '+cell(x.key)+'：第 '+x.startMinute+'–'+x.endMinute+' 分钟'));
-  lines.push('## 风险时刻及原因', ...round.runs.flatMap(r=>r.incidents.map(e=>'- '+cell(r.personality+'/'+r.seed)+' '+observedWhen(e)+' '+cell(e.kind)+'（'+cell(e.place)+'）：'+cell(e.reason)+'；预警：'+cell(e.warning?.text))));
+  lines.push('## 风险时刻及原因', ...round.runs.flatMap(r=>r.incidents.map(e=>'- '+cell(r.personality+'/'+r.seed)+' '+observedWhen(e)+' '+cell(e.kind)+'（'+cell(e.place)+'）：'+cell(e.reason)+'；预警：'+cell(e.warning?.text)+
+    (e.priorHudNotice?'；上次采样可见风险提示（游戏第 '+fixed(e.priorHudNotice.atSeconds)+' 秒，未作因果关联）：'+cell(e.priorHudNotice.text):''))));
   const executionFaults=round.runs.flatMap(r=>[
     ...r.faults.map(x=>'- '+cell(r.personality+'/'+r.seed)+' '+observedWhen(x)+'页面报错：'+cell(x.error)),
     ...r.flags.filter(x=>x.kind==='stalled-frame').map(x=>'- '+cell(r.personality+'/'+r.seed)+' 第 '+x.startMinute+'–'+x.endMinute+' 分钟没有画面推进'),
