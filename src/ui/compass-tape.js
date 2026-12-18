@@ -4,6 +4,7 @@ import { t } from '../i18n/language.js';
 /* The heading tape is built once. Each update only moves the scale and bearing marks. */
 const DEG_PX = 3;
 const POINTS = ['N','NE','E','SE','S','SW','W','NW'];
+const directionText = point => t('navigation','compass'+point);
 const CompassTape = {
   half: 0, heading: null, marks: {},
   init() {
@@ -24,9 +25,10 @@ const CompassTape = {
   },
   localize() {
     const scale = byId('compass-scale');
-    scale.lang = document.documentElement.dataset.gameLanguage==='zh' ? 'zh-Hans' : 'en';
-    for (const label of scale.children) label.textContent = t('navigation','compass'+label.dataset.compassPoint);
+    scale.lang = byId('course-read').lang = document.documentElement.dataset.gameLanguage==='zh' ? 'zh-Hans' : 'en';
+    for (const label of scale.children) label.textContent = directionText(label.dataset.compassPoint);
   },
+  direction(deg) { return directionText(POINTS[Math.round(deg / 45) % POINTS.length]); },
   /** Heading in compass degrees, 0 = north, clockwise. */
   setHeading(deg) {
     const d = Math.round(deg * 4) / 4;

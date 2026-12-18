@@ -20,8 +20,14 @@ async function readCompass(page,language) {
   const scale=page.locator('#compass-scale');
   assert.equal(await scale.getAttribute('lang'),words[language].tag);
   const labels=await scale.locator('span').allTextContents();
-  assert.deepEqual(labels.slice(4,12),language==='en' ?
-    ['N','NE','E','SE','S','SW','W','NW'] : ['北','东北','东','东南','南','西南','西','西北']);
+  const points=language==='en' ?
+    ['N','NE','E','SE','S','SW','W','NW'] : ['北','东北','东','东南','南','西南','西','西北'];
+  assert.deepEqual(labels.slice(4,12),points);
+  await page.waitForFunction(({tag,points})=>{
+    const readout=document.getElementById('course-read');
+    const match=/^([0-9]{3})° (.+)$/.exec(readout.textContent);
+    return readout.lang===tag && match && match[2]===points[Math.round(Number(match[1])/45)%points.length];
+  },{tag:words[language].tag,points},{timeout:5000});
 }
 
 async function readDiagnostics(page,language) {

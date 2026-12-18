@@ -38,7 +38,7 @@ test('the helm compass relabels its existing ticks without moving the heading or
     window.choose=language=>{document.documentElement.dataset.gameLanguage=language; setLanguage(language); CompassTape.localize();};
   `}}).outputFiles[0].text;
   const element=()=>({style:{},dataset:{},children:[],replaceChildren(...nodes){this.children=nodes;}});
-  const nodes={'compass-scale':element(),'compass-tape':{clientWidth:400},
+  const nodes={'compass-scale':element(),'course-read':element(),'compass-tape':{clientWidth:400},
     'wind-mark':{style:{},hidden:true,classList:{toggle(){}}}};
   const document={documentElement:element(),createElement:element,getElementById:id=>nodes[id]}, window={};
   runInNewContext(script,{document,window,addEventListener(){}});
@@ -49,6 +49,9 @@ test('the helm compass relabels its existing ticks without moving the heading or
   const scale=nodes['compass-scale'], before=scale.children.slice(), transform=scale.style.transform, wind=nodes['wind-mark'].style.transform;
   const labels=()=>scale.children.map(tick=>tick.textContent).slice(4,12);
   assert.equal(scale.lang,'zh-Hans');
+  assert.equal(nodes['course-read'].lang,'zh-Hans');
+  assert.equal(window.compass.direction(99),'东');
+  assert.equal(window.compass.direction(22.5),'东北');
   assert.equal(scale.children.length,17);
   assert.equal(scale.style.width,'2160px');
   assert.equal(transform,'translateX(-810px)');
@@ -56,6 +59,10 @@ test('the helm compass relabels its existing ticks without moving the heading or
   assert.deepEqual(labels(),['北','东北','东','东南','南','西南','西','西北']);
   window.choose('en');
   assert.equal(scale.lang,'en');
+  assert.equal(nodes['course-read'].lang,'en');
+  assert.equal(window.compass.direction(99),'E');
+  assert.equal(window.compass.direction(22.5),'NE');
+  assert.equal(window.compass.direction(359.99),'N');
   assert.deepEqual(labels(),['N','NE','E','SE','S','SW','W','NW']);
   for(const [i,tick] of scale.children.entries()){
     assert.equal(tick,before[i]);
