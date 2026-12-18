@@ -149,7 +149,7 @@ test('boot failure closes isolated context and yields no fictitious voyage',asyn
  assert.equal(r.samples.length,0);assert(b.G.closed);
 });
 
-const {confirmFreight}=require('./playtest-sailor.cjs');
+const {confirmFreight,readFreightDesk}=require('./playtest-sailor.cjs');
 const voyageCargo={id:'glass-test-001',kind:'glass',origin:'home',destination:'cape'};
 const homeDesk={harbour:'home',cargo:null,completed:0,revision:13,turn:0,
  currentEntries:[],canAccept:true,cargoRoute:false,deliverReady:false,signal:'',error:false};
@@ -157,6 +157,67 @@ const loadedDesk={...homeDesk,cargo:voyageCargo,revision:14,canAccept:false,carg
 const receiverDesk={...loadedDesk,harbour:'cape',deliverReady:true,signal:'',revision:41};
 const settledDesk={...receiverDesk,cargo:null,revision:42,turn:1,completed:1,deliverReady:false,cargoRoute:false,
  signal:'交货收入 120 银币',currentEntries:[{label:'交单扣还船贷',amount:-8},{label:'引航灯运费与亮灯礼金',amount:120}]};
+
+// Exact rendered card bodies from port-office.js and its lamp/port dictionaries at 22a025a7.
+const lampRouteEn='Setsail Harbor → Beacon Cape · 140 kg · Cargo condition 100%';
+const lampRouteZh='起航港 → 灯岬港 · 140 公斤 · 货物成色 100%';
+const glassReturn='灯岬港 → 起航港 · 85 公斤 · 货物成色 100%';
+function sampleRenderedFreight(desk,text,{lang='',lensInstalled=false,hidden=false,detached=false}={}){
+ const places=[{kind:'harbour',id:'home',name:'起航港'},{kind:'harbour',id:'cape',name:'灯岬港'}];
+ const visible=()=>[{}], note={textContent:text,getClientRects:hidden?()=>[]:visible};
+ const button={disabled:!desk.deliverReady,getClientRects:visible,
+   closest:selector=>selector==='article'?{lang,querySelector:q=>q==='.cargo-copy small'&&!detached?note:null}:null};
+ const nodes={
+   '[data-office="freight"][aria-pressed="true"]':{},
+   '[data-office-key="accept-glass"]':{disabled:!desk.canAccept,getClientRects:visible},
+   '[data-office-key="deliver"]':desk.cargo&&button,
+   '#office-status':{dataset:{error:String(desk.error)},getClientRects:visible,textContent:desk.signal},
+   '.cargo-copy small':note // A route elsewhere in the office cannot prove this card.
+ };
+ const document={querySelector:s=>s==='#port-office[open]'?{querySelector:q=>nodes[q]}:null};
+ const state={freight:{cargo:desk.cargo,completed:desk.completed,lensInstalled},finance:{turn:desk.turn,
+   entries:desk.currentEntries.map(e=>({...e,turn:desk.turn}))},revision:desk.revision};
+ const window={sailQA:{Ledger:{loaded:true,state},Chart:{places},harbourAt:()=>({id:desk.harbour})}};
+ return require('node:vm').runInNewContext('('+readFreightDesk.toString()+')()',{window,document});
+}
+test('the same visible English first-lamps card confirms acceptance and payout through the original receipt checks',()=>{
+ const s=desk=>sampleRenderedFreight(desk,lampRouteEn,{lang:'en'});
+ const loaded=s({...loadedDesk,signal:'Pilot lamps aboard. Choose Follow waypoint to sail to Beacon Cape, or go ashore first.'});
+ assert.equal(loaded.cargoRoute,true);
+ const accepted=confirmFreight('accept-freight',s(homeDesk),loaded);
+ assert.equal(accepted.state,'confirmed');assert.equal(accepted.cargo.id,voyageCargo.id);
+ const delivery=confirmFreight('deliver',s(receiverDesk),s(settledDesk));
+ assert.equal(delivery.state,'confirmed');assert.equal(delivery.gross,120);
+});
+test('Chinese lamps and the untranslated return route retain their original visible proof',()=>{
+ assert.equal(confirmFreight('accept-freight',homeDesk,sampleRenderedFreight(loadedDesk,lampRouteZh,{lang:'zh-Hans'})).state,'confirmed');
+ const cargo={...voyageCargo,origin:'cape',destination:'home'};
+ const desk={...loadedDesk,harbour:'cape',cargo};
+ const observed=sampleRenderedFreight(desk,glassReturn,{lensInstalled:true});
+ assert.equal(confirmFreight('accept-freight',{...homeDesk,harbour:'cape'},observed).state,'confirmed');
+});
+test('an English label cannot stand in for the cargo identity, same visible card, correct berth or newer receipt',()=>{
+ for (const [desk,text,overrides] of [
+   [loadedDesk,lampRouteEn,{hidden:true}],[loadedDesk,lampRouteEn,{detached:true}],
+   [loadedDesk,lampRouteEn,{lang:'zh-Hans'}],[loadedDesk,lampRouteEn,{lensInstalled:true}],
+   [loadedDesk,'Beacon Cape → Setsail Harbor · 140 kg · Cargo condition 100%',{}],
+   [loadedDesk,'Setsail Harbor → Beacon Cape Road · 140 kg · Cargo condition 100%',{}],
+   [{...loadedDesk,cargo:{...voyageCargo,kind:'mail'}},lampRouteEn,{}],
+   [{...loadedDesk,cargo:{...voyageCargo,destination:'other-berth'}},lampRouteEn,{}],
+   [{...loadedDesk,harbour:'cape',cargo:{...voyageCargo,origin:'cape',destination:'home'}},lampRouteEn,{}]
+ ]){
+   const proof=sampleRenderedFreight(desk,text,{lang:'en',...overrides});
+   assert.equal(proof.cargoRoute,false);
+   assert.equal(confirmFreight('accept-freight',{...homeDesk,harbour:desk.harbour},proof).state,'unverified');
+ }
+ const s=desk=>sampleRenderedFreight(desk,lampRouteEn,{lang:'en'});
+ for (const desk of [{...loadedDesk,revision:13},{...loadedDesk,cargo:{...voyageCargo,id:''}},
+     {...loadedDesk,harbour:'cape'}])
+   assert.equal(confirmFreight('accept-freight',s(homeDesk),s(desk)).state,'unverified');
+ assert.equal(confirmFreight('deliver',s(receiverDesk),s({...settledDesk,currentEntries:[]})).state,'unverified');
+ assert.equal(confirmFreight('deliver',s(receiverDesk),s({...settledDesk,harbour:'home'})).state,'unverified');
+ assert.equal(confirmFreight('deliver',s(receiverDesk),s({...settledDesk,error:true})).state,'failed');
+});
 
 test('freight acceptance links the depot, persistent glass ID and visible destination from the first action',()=>{
  assert.deepEqual(confirmFreight('accept-freight',homeDesk,loadedDesk),{state:'confirmed',cargo:voyageCargo});

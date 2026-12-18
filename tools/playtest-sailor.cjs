@@ -377,16 +377,19 @@ function readFreightDesk(){
  const {freight,finance}=q.Ledger.state, {cargo}=freight;
  const harbour=q.harbourAt()?.id||null;
  const control=(key)=>panel.querySelector('[data-office-key="'+key+'"]');
- const deliver=control('deliver'), cargoLine=deliver?.closest('article')?.querySelector('.cargo-copy small');
+ const deliver=control('deliver'), card=deliver?.closest('article'), cargoLine=card?.querySelector('.cargo-copy small');
  const status=panel.querySelector('#office-status');
  const name=(id)=>q.Chart.places.find(p=>p.kind==='harbour'&&p.id===id)?.name;
  const start=name(cargo?.origin), end=name(cargo?.destination);
+ // The first outbound lamps card alone uses the English Port Office names.
+ const englishLamps=card?.lang==='en'&&cargo?.kind==='glass'&&cargo.origin==='home'&&cargo.destination==='cape'&&!freight.lensInstalled;
+ const route=start&&end&&(englishLamps?'Setsail Harbor → Beacon Cape':start+' → '+end);
  return {
    harbour,cargo:cargo && {id:cargo.id,kind:cargo.kind,origin:cargo.origin,destination:cargo.destination},
    completed:freight.completed, revision:q.Ledger.state.revision, turn:finance.turn,
    currentEntries:finance.entries.filter(x=>x.turn===finance.turn).map(x=>({label:x.label,amount:x.amount})),
    canAccept:Boolean(control('accept-glass')?.getClientRects().length&&!control('accept-glass').disabled),
-   cargoRoute:Boolean(start&&end&&cargoLine?.getClientRects().length&&cargoLine.textContent.startsWith(start+' → '+end+' · ')),
+   cargoRoute:Boolean(route&&cargoLine?.getClientRects().length&&cargoLine.textContent.startsWith(route+' · ')),
    deliverReady:Boolean(deliver?.getClientRects().length&&!deliver.disabled),
    signal:status?.getClientRects().length?status.textContent.trim():'',
    error:status?.dataset.error==='true'
