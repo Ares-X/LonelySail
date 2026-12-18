@@ -277,12 +277,15 @@ const PortOffice = {
         entry('helm','港口领航','沿标自动行驶，也可收起港务，亲自掌舵。',button('pilot','循标出港',()=>this.mark(dest,true)));
       } else entry('pin','收货泊位',dest.description,button('mark-receiver','标往收货港',()=>this.mark(dest)));
       const merchant=cargo.kind==='trade';
-      const cancel=button('cancel',merchant?'放弃货物':'撤单',async()=>{
-        if (merchant && !await confirmAction('放弃货物','扔掉这批玻璃？货本和保费不退，互保也不赔。','放弃货物')) return;
-        this.run(()=>Freight.cancel(cargo.id),merchant?'这批玻璃已弃置。':'运单已撤回');
+      const cancelLabel=merchant?t('port-office','glassDiscardAction'):'撤单';
+      const cancel=button('cancel',cancelLabel,async()=>{
+        if (merchant && !await confirmAction(cancelLabel,t('port-office','glassDiscardWarning'),cancelLabel)) return;
+        this.run(()=>Freight.cancel(cargo.id),merchant?t('port-office','glassDiscardReceipt'):'运单已撤回');
       },!live);
       cancel.className='office-cancel';
-      entry('back',merchant?'弃货止航':'撤回运单',merchant?'卸下这批玻璃，结束这趟买卖。':'撤回运单后，不再领取这趟运费。',cancel);
+      const discardNote=entry('back',merchant?t('port-office','glassDiscardTitle'):'撤回运单',
+        merchant?t('port-office','glassDiscardDetail'):'撤回运单后，不再领取这趟运费。',cancel);
+      if (merchant) discardNote.closest('.freight-entry').lang=t('port-office','tag');
     } else if (port) {
       const dest=HARBOURS.find(p=>p!==port), offers=document.createElement('div');
       const letter=this.keeperWaiting(port) && Activity.fishing==='off' && !Activity.naturalist && Activity.trial!=='sailing';
