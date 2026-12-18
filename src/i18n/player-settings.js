@@ -210,6 +210,12 @@ export function initializeLanguageSettings() {
       ['chart-plot','chartPlotLabel','aria-label'],
       ['chart-directory-title','chartDirectoryTitle'], ['chart-directory-group','chartDirectoryGroup','aria-label'],
       ['chart-waters','chartDirectoryWaters'], ['chart-coasts','chartDirectoryLandmarks'],
+      ['chart-survey-mode','chartSurveyMode'], ['chart-survey-empty','chartSurveyHint'],
+      ['chart-survey-alias-label','chartSurveyAlias'], ['chart-survey-alias','chartSurveyAliasPlaceholder','placeholder'],
+      ['chart-survey-alias-save','chartSurveyAliasSave'], ['chart-survey-coordinate-label','chartSurveyCoordinates'],
+      ['chart-survey-card','chartSurveyDownload'],
+      ['chart-key-boat','chartKeyBoat'], ['chart-key-wind','chartKeyWind'], ['chart-key-storm','chartKeyStorm'],
+      ['chart-key-own-track','chartKeyOwnTrack'], ['chart-key-escort','chartKeyEscort'], ['chart-key-pilot','chartKeyPilot'],
       ['chart-out','chartZoomOut','aria-label'], ['chart-in','chartZoomIn','aria-label'],
       ['chart-center','chartCenterBoat','aria-label'],
       ['chart-steer','chartTakeHelm'], ['clear-target','chartClearTarget'], ['chart-sea-notes','chartMarginalia'],
@@ -223,7 +229,7 @@ export function initializeLanguageSettings() {
       else node.textContent=label;
       if (id==='chart-center') node.title=label;
     }
-    for (const id of ['chart-destination','chart-nearest','southern-approach','chart-readings','chart-risk','chart-weather']) byId(id).lang=tag;
+    for (const id of ['chart-destination','chart-nearest','southern-approach','chart-readings','chart-risk','chart-weather','chart-drag-hint','chart-survey-status']) byId(id).lang=tag;
     for (const hours of [1,3]) byId('chart-weather-hour-'+hours).textContent=t('navigation','chartForecastHour',{hours});
     byId('chart-detail').setAttribute('aria-label',t('navigation','chartPilotNotes'));
     const passageStart=byId('passage-start'), passageRate=byId('passage-rate');
