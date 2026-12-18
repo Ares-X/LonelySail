@@ -107,6 +107,12 @@
 #voyage-danger{position:fixed;z-index:3;top:calc(var(--hud-top) + var(--band-top));left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 28px);padding:7px 14px;
   border-left:3px solid var(--hud-alert);border-radius:2px;background:#2d140fd9;color:#ffe1cc;font:600 13px/1.4 var(--sans);letter-spacing:.04em;text-align:center;white-space:pre-line;pointer-events:none}
 body:has(>#voyage-danger[data-lines="2"]:not([hidden])){--band-drop:60px}
+/* The English crest orders wrap on narrow screens. Leave room above the next card. */
+@media(max-width:620px){
+  [data-game-language=en] body:has(>#voyage-danger[data-crest]:not([hidden])){--band-drop:60px}
+  [data-game-language=en] body:has(>#voyage-danger[data-crest][data-lines="2"]:not([hidden])){--band-drop:78px}
+}
+
 
 /* One priority rule for everything that talks to the helm.
    0 Urgent band (#voyage-danger): what can sink the ship, an incoming crest and a
