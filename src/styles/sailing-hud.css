@@ -107,10 +107,16 @@
 #voyage-danger{position:fixed;z-index:3;top:calc(var(--hud-top) + var(--band-top));left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 28px);padding:7px 14px;
   border-left:3px solid var(--hud-alert);border-radius:2px;background:#2d140fd9;color:#ffe1cc;font:600 13px/1.4 var(--sans);letter-spacing:.04em;text-align:center;white-space:pre-line;pointer-events:none}
 body:has(>#voyage-danger[data-lines="2"]:not([hidden])){--band-drop:60px}
-/* The English crest orders wrap on narrow screens. Leave room above the next card. */
+/* The wider English crest orders need to clear the corner switch and the cards. */
 @media(max-width:620px){
-  [data-game-language=en] body:has(>#voyage-danger[data-crest]:not([hidden])){--band-drop:60px}
+  [data-game-language=en] body:has(>#voyage-danger[data-crest]:not([hidden])){
+    --band-drop:60px;--crest-switch-height:22px;
+    --crest-top:calc(max(var(--hud-top) + 38px,var(--sailing-top-bottom,0px) + 4px) + var(--crest-switch-height) + 4px)
+  }
   [data-game-language=en] body:has(>#voyage-danger[data-crest][data-lines="2"]:not([hidden])){--band-drop:78px}
+}
+@media(max-width:620px) and (pointer:coarse){
+  [data-game-language=en] body:has(>#voyage-danger[data-crest]:not([hidden])){--crest-switch-height:36px}
 }
 
 
@@ -195,8 +201,8 @@ body:has(>#voyage-danger:not([hidden])) #toast,#hud:has(#deck-controls:not([hidd
   #compass{position:relative;top:auto;left:auto;transform:none;grid-area:2/1/3/3;justify-self:center}
   #deck-tools{top:calc(var(--sailing-tools-bottom,var(--hud-top)) + 8px);
     max-height:calc(100dvh - var(--sailing-tools-bottom,var(--hud-top)) - 16px)}
-  #sail-orders,#voyage-danger{top:calc(var(--sailing-top-bottom,var(--hud-top)) + 8px)}
-  body:has(>#voyage-danger:not([hidden])) #sail-orders{top:calc(var(--sailing-top-bottom,var(--hud-top)) + 8px + var(--band-drop))}
+  #sail-orders,#voyage-danger{top:var(--crest-top,calc(var(--sailing-top-bottom,var(--hud-top)) + 8px))}
+  body:has(>#voyage-danger:not([hidden])) #sail-orders{top:calc(var(--crest-top,var(--sailing-top-bottom,var(--hud-top)) + 8px) + var(--band-drop))}
 }
 
 /* Narrow portrait keeps the original icons and button sizes. */
