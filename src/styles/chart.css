@@ -60,7 +60,8 @@
 #tack-options,.passage-controls{display:flex;align-items:stretch;gap:4px;margin:5px 0}
 #tack-options button,.passage-controls :is(button,select){flex:1;min-width:0;border:1px solid #9caa9f;color:#29434a;border-radius:4px;background:#f8f6ef;padding:6px 4px;font:600 12px/1.3 var(--sans)}
 #tack-options button[aria-pressed=true],.passage-controls #chart-steer{background:#294e57;border-color:#294e57;color:#fff4d9}
-.passage-controls :is(button,select){min-height:39px}
+.passage-controls{flex-wrap:wrap}
+.passage-controls :is(button,select){min-width:min(100%,6rem);min-height:39px}
 .passage-controls #passage-rate{flex:.95}
 .passage-controls button:disabled{color:#818c88;background:#e1e3d9}
 #chart-detail details summary{cursor:pointer;color:#51636a;font:12px/1.5 var(--sans);padding:4px 0}
