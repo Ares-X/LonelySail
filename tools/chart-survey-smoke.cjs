@@ -10,6 +10,49 @@ const {pathToFileURL}=require('node:url');
 const {launchBrowser} = require('./browser.cjs');
 const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?test';
 
+const chartWords={
+  zh:{lang:'zh-Hans',settings:'设置',mode:'探索海图',hint:/灰色为未探索水域/,world:'点选海域查看详情',
+    coastal:'拖动空白处平移',legend:['本船','来风','风暴区','我的航迹','同行船','领航线'],
+    name:'本机别名',placeholder:'保留原名',coords:'坐标',save:'保存',card:'下载海图明信片'},
+  en:{lang:'en',settings:'Settings',mode:'Exploration chart',hint:/Gray water hasn’t been explored/,world:'Select a sea area for details',
+    coastal:'Drag a blank area to pan',legend:['Your boat','Wind','Storm area','My track','Escort boat','Planned route'],
+    name:'Local name',placeholder:'Keep original name',coords:'Coordinates',save:'Save',card:'Download chart postcard'}
+};
+
+async function readChartLanguage(page,language) {
+  const words=chartWords[language];
+  for (const [id,label] of [['chart-survey-mode',words.mode], ['chart-drag-hint',words.world],
+    ...['boat','wind','storm','own-track','escort','pilot'].map((key,index)=>['chart-key-'+key,words.legend[index]])]) {
+    const node=page.locator('#'+id);
+    assert.equal(await node.textContent(),label);
+    assert.equal(await node.getAttribute('lang'),words.lang);
+  }
+  assert.equal(await page.locator('#chart-survey-empty').isVisible(),true);
+  assert.match(await page.locator('#chart-survey-empty').textContent(),words.hint);
+}
+
+async function readSurveyForm(page,language) {
+  const words=chartWords[language];
+  const form=page.locator('#chart-survey-place');
+  assert.equal(await form.isVisible(),true);
+  assert.equal(await form.getByRole('textbox',{name:words.name,exact:true}).isVisible(),true);
+  assert.equal(await form.getByRole('textbox',{name:words.coords,exact:true}).isVisible(),true);
+  assert.equal(await form.getByRole('button',{name:words.save,exact:true}).isVisible(),true);
+  assert.equal(await form.getByRole('button',{name:words.card,exact:true}).isVisible(),true);
+  assert.equal(await page.locator('#chart-survey-alias').getAttribute('placeholder'),words.placeholder);
+}
+
+async function switchLanguage(page,from,to) {
+  await page.keyboard.press('h');
+  const help=page.locator('#help');
+  await help.getByRole('button',{name:chartWords[from].settings,exact:true}).click();
+  const choice=help.locator('#game-language');
+  assert.equal(await choice.inputValue(),from);
+  await choice.selectOption(to);
+  await page.keyboard.press('Escape');
+  await help.waitFor({state:'hidden'});
+}
+
 (async()=>{
   const browser=await launchBrowser();
   try {
@@ -28,6 +71,7 @@ const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?te
     assert.deepEqual(await page.evaluate(()=>sailQA.Ledger.state.exploration),{cells:'',places:{}});
     await mode.click();
     assert.equal(await mode.getAttribute('aria-pressed'),'true');
+    await readChartLanguage(page,'zh');
     assert.equal(await basin.isVisible(),false);
     assert.equal(await page.evaluate(()=>sailQA.Chart.hits.some(hit=>hit.I.id==='squall-passage')),false);
     const washed=await page.evaluate(()=>{
@@ -54,10 +98,25 @@ const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?te
     assert.equal(await home.isVisible(),true);
     await home.click();
     await page.locator('#chart-marginalia summary').click();
+    await readSurveyForm(page,'zh');
+    const coordinates=await page.locator('#chart-survey-coordinate').inputValue();
+    await close();
+    await switchLanguage(page,'zh','en');
+    await open();
+    assert.equal(await mode.getAttribute('aria-pressed'),'true');
+    await page.locator('#chart-world').click();
+    await readChartLanguage(page,'en');
+    await page.locator('#chart-local').click();
+    assert.equal(await page.locator('#chart-drag-hint').textContent(),chartWords.en.coastal);
+    const notes=page.locator('#chart-marginalia');
+    if (await notes.getAttribute('open')===null) await notes.locator('summary').click();
+    await readSurveyForm(page,'en');
+    assert.equal(await page.locator('#chart-survey-coordinate').inputValue(),coordinates);
     await page.locator('#chart-survey-alias').fill('回帆湾');
     await page.locator('#chart-survey-alias-form button').click();
     await page.waitForFunction(()=>sailQA.Ledger.state.exploration.places.home==='回帆湾');
     assert.equal(await page.locator('#chart-destination').textContent(),'回帆湾');
+    await page.waitForFunction(()=>document.getElementById('chart-survey-status').textContent==='Chart alias saved.');
     assert.match(await page.locator('#chart-survey-coordinate').inputValue(),/°[NS].*°[EW]/);
     const cardDownload=page.waitForEvent('download');
     await page.locator('#chart-survey-card').click();
@@ -67,6 +126,12 @@ const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?te
     assert.equal(png.toString('ascii',1,4),'PNG');
     assert.equal(png.readUInt32BE(16),960);
     if (process.env.CHART_SURVEY_CAPTURE) await page.locator('#chart').screenshot({path:process.env.CHART_SURVEY_CAPTURE});
+    await close();
+    await switchLanguage(page,'en','zh');
+    await open();
+    assert.equal(await mode.getAttribute('aria-pressed'),'true');
+    assert.equal(await page.locator('#chart-destination').textContent(),'回帆湾');
+    assert.equal(await page.locator('#chart-survey-status').textContent(),'海图别名已保存。');
     await close();
     const result=await page.evaluate(async()=>{
       await sailQA.ChartSurvey.flush();
@@ -117,6 +182,6 @@ const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?te
     assert.equal(await mode.getAttribute('aria-pressed'),'true');
     assert.equal(await page.evaluate(()=>sailQA.Ledger.state.exploration.cells),result.saved);
     assert.deepEqual(errors,[]);
-    console.log('Chart survey passed: default, opt-in ink, aliases, PNG postcard, wrapped cells, reload and backup restore.');
+    console.log('Chart survey passed: default, opt-in ink, bilingual legend/form, aliases, PNG postcard, wrapped cells, reload and backup restore.');
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});
