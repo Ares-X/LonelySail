@@ -64,6 +64,7 @@ export default {
   locale:"zh-CN",
   meters:"{number} 米",
   nauticalMiles:"{number} 海里",
+  sailedDistance:"航过 {distance}",
   postcardTitle:"海上明信片",
   backToAlbum:"返回图册",
   preview:"明信片预览",
