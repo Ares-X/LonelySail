@@ -119,7 +119,18 @@ const VoyageJournal = {
     search.setAttribute('aria-label',journalText('searchLabel')); search.value=this.search;
     const history=document.createElement('div');
     history.className='voyage-log-history';
-    const eventTitle=e=>e.id.startsWith('photo:') ? e.label.replace(/^拍下/,'记下') : e.label;
+    const eventTitle=e=>{
+      if (e.id.startsWith('photo:')) return e.label.replace(/^拍下/,'记下');
+      if (/^leg:[1-9]\d*$/.test(e.id)) {
+        const distance=/^航过 (\d+) (米|m)$|^航过 (\d+\.\d{2}) (海里|nm)$/.exec(e.label);
+        if (distance) return journalText('sailedDistance',{
+          distance:distance[1]
+            ? journalText('meters',{number:distance[1]})
+            : journalText('nauticalMiles',{number:distance[3]})
+        });
+      }
+      return e.label;
+    };
     const draw=()=>{
       const needle=search.value.trim().toLocaleLowerCase();
       const match=Ledger.state.logbook.voyages.filter(v=>!needle ||

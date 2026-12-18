@@ -64,6 +64,7 @@ export default {
   locale:"en-US",
   meters:"{number} m",
   nauticalMiles:"{number} nm",
+  sailedDistance:"Sailed {distance}",
   postcardTitle:"Voyage postcard",
   backToAlbum:"Back to album",
   preview:"Postcard preview",
