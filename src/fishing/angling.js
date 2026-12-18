@@ -299,7 +299,11 @@ const Fishing = {
       const old=this.shoals.find(t=>t.anchorX===s.x && t.anchorZ===s.z);
       if (old) schools.push(old);
       else {
-        Object.assign(s,schoolProfile(fishingGroundAt(s).id,s.seed,Boolean(s.seed&2),Boolean(s.seed&1)));
+        const ground=fishingGroundAt(s).id, seed=s.seed;
+        // These two habitats share the same chart cell; one holds ice-edge fish and one does not.
+        if (ground==='south-polar-drift' || ground==='south-polar-open-water')
+          s.iceEdge={ground,seed,next:S.simT+2};
+        Object.assign(s,schoolProfile(ground,seed,Boolean(seed&2),Boolean(seed&1)));
         FishingEcology.attach(s);
         schools.push(s);
       }
@@ -399,6 +403,17 @@ const Fishing = {
     }
     for (let i=this.shoals.length-1;i>=0;i--) {
       const s=this.shoals[i];
+      // Only a resident South Crown cell changes with the ice. Finish any present take or fight first.
+      const ice=s.iceEdge;
+      if (ice && S.simT>=ice.next && !this.take && !this.pursuit && this.phase!=='fight' && this.phase!=='bite') {
+        ice.next=S.simT+2;
+        const ground=fishingGroundAt({x:s.anchorX,z:s.anchorZ}).id;
+        if (ground!==ice.ground) {
+          ice.ground=ground;
+          const seed=ice.seed, pressure=s.pressure;
+          Object.assign(s,schoolProfile(ground,seed,Boolean(seed&2),Boolean(seed&1)),{pressure});
+        }
+      }
       const previousX=s.x, previousZ=s.z, hasVelocity=s.vx!==undefined;
       if (s.source) {
         if (!Schools.list.includes(s.source)) {
@@ -832,12 +847,15 @@ const Fishing = {
     if (take.elapsed<0) return null;
     const t=take.elapsed/take.duration;
     const tap=(start,width)=>smooth(start,start+width*.35,t)*(1-smooth(start+width*.35,start+width,t));
-    let strength,travel=0,text;
+    let strength,travel=0,text,peckGrip=false;
     switch (kind) {
-      case 'shoal':
-        strength=.48*tap(0,.28)+.73*tap(.40,.36);
+      case 'shoal': {
+        const second=tap(.40,.36);
+        peckGrip=second>.5;
+        strength=.48*tap(0,.28)+.73*second;
         text=floating?(t<.4?'漂尖轻点又浮起，先稳住竿。':'漂尖接着点了一下，鱼还在啄饵。'):'竿梢传来细碎点触，保持收饵节奏。';
         break;
+      }
       case 'bottom':
         strength=.82*smooth(0,.60,t)*(1-.32*smooth(.68,1,t));
         text=floating?'漂肚慢慢露出水面，等它重新吃水。':'线忽然轻了，鱼托起了饵。等竿梢重新吃重。';
@@ -865,11 +883,15 @@ const Fishing = {
       if (kind==='shoal') text='竿尖轻轻连点，先让鱼含住饵。';
       else if (kind==='leap' || kind==='run') text='线向一侧收紧，等竿梢持续吃重。';
     }
-    return {kind,ready,strength,side:take.side*travel,text};
+    return {kind,ready,strength,side:take.side*travel,text,peckGrip};
   },
   retryBait(early) {
     const fish=this.take;
     if (voyageSlot!=='free' || fish.retryMessage || !this.currentFeed.pool.includes(fish.species)) return false;
+    // Pulling against a filefish holding soft bait loosens it on the hook.
+    // A bump, an idle miss, or a tug between the two pecks leaves it attached.
+    if (early && this.method==='float' && this.rigBait==='baited' && !FirstBiteLesson.session &&
+        fish.species.pecksOff?.includes(this.baitId) && this.takeCue()?.peckGrip) fish.loosenedBait=true;
     // Keep the rig in the water. Re-entering wait through transition would drop the sinker again.
     this.held=false;
     this.catchFish=null;
@@ -880,6 +902,11 @@ const Fishing = {
     this.nextFeedCheck=0;
     FishingSound.play('spit');
     return true;
+  },
+  loseBait() {
+    this.catchFish=null;
+    this.lose(t('fish-sales','baitStolen'),'spit');
+    this.rigBait='stolen';
   },
   spookTake(message='饵从鱼嘴边蹿开了。缓收一段，还有机会引来下一尾。') {
     this.spookMessage=message;
@@ -986,6 +1013,12 @@ const Fishing = {
     }
     if (this.take) {
       this.take.elapsed+=dt;
+      // The same fish must return and grip the loosened bait again. No new roll.
+      if (this.take.loosenedBait && this.takeCue()?.peckGrip) {
+        FirstBiteLesson.emptyCast();
+        this.loseBait();
+        return;
+      }
       if (this.take.elapsed>=this.take.duration) this.commitTake();
       else this.message=this.takeCue()?.text ?? this.take.retryMessage;
       return;
@@ -1755,9 +1788,7 @@ const Fishing = {
           FirstBiteLesson.emptyCast();
           // The fish had the bait in its mouth, but the strike window closed without a hook.
           if (this.rigBait==='baited' && this.take && this.catchFish && !FirstBiteLesson.session) {
-            this.catchFish=null;
-            this.lose(t('fish-sales','baitStolen'),'spit');
-            this.rigBait='stolen';
+            this.loseBait();
           } else this.lose('鱼吐饵游走了，重新抛竿。','spit');
         }
       }

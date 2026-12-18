@@ -2,14 +2,14 @@ const DENIED=Object.freeze({ok:false,reason:'write-isolation-unverified'});
 const blocked=()=>DENIED;
 // This factory is called only by private compiled code. The trusted proof
 // provider is lexical, not a UI command, URL, storage value or game global.
-export function createScenarioBinding({prove=()=>false,connect,base,readActual,onExit}){
+export function createScenarioBinding({prove=()=>false,connect,base,readActual,onExit,connectPlacement}){
   let active=null, closed=false;
   const valid=()=>{try{return !closed && prove()===true;}catch{return false;}};
   const revoke=()=>{
     if(closed)return;
     closed=true;
     const old=active;active=null;
-    old?.editor?.close();
+    old?.placement?.close(); old?.editor?.close();
   };
   function leaseRead(){
     if(!valid()){revoke();return null;}
@@ -23,6 +23,7 @@ export function createScenarioBinding({prove=()=>false,connect,base,readActual,o
       const editor=connect({lease,writableSession:leaseRead});
       if(!editor || leaseRead()!==lease){editor?.close();revoke();return DENIED;}
       slot.editor=editor;
+      slot.placement=connectPlacement?.(()=>leaseRead()===lease);
       return Object.freeze({ok:true,applied:false});
     }catch{revoke();return DENIED;}
   }
@@ -48,12 +49,16 @@ export function createScenarioBinding({prove=()=>false,connect,base,readActual,o
     getState(){
       const stock=base.getState(), measured=view();
       return Object.freeze({...stock,active:measured!==null,editable:measured!==null,canPick:false,chartPicking:false,
-        selectedPosition:null,view:measured,...(active?{windSpeed:null,windFrom:null}:{})});
+        selectedPosition:null,...(measured && active?.placement?.state()),view:measured,...(active?{windSpeed:null,windFrom:null}:{})});
     },
     subscribe:base.subscribe,
     apply:patch=>run('apply',patch),
     restoreNatural:()=>run('restoreNatural'),
-    armChartPick:blocked,placeSelected:blocked,
+    armChartPick:()=>base.canOpen() && leaseRead() && active?.placement ? active.placement.armChartPick() : blocked(),
+    placeSelected(){
+      if(!base.canOpen() || !leaseRead() || !active?.placement)return blocked();
+      return active.placement.placeSelected().then(result=>result?.ok ? {...result,view:view()} : result);
+    },
     leaveTest(){
       if(!active?.editor || !leaseRead() || !base.canOpen())return DENIED;
       revoke(); // Deny old store/frames before leaving the disposable realm.
