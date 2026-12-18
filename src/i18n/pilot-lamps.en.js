@@ -1,7 +1,9 @@
 export default {
   letter: "A letter from Beacon Cape",
   cargo: "Pilot lamps",
-  weightRoute: "{from} → {to} · {kg} kg · Cargo condition {condition}%",
+  weightRoute: "{from} → {to} · {kg} kg · {condition}",
+  cargoCondition: "Cargo condition {percent}%",
+  belowFirstLight: "Cargo condition: Below 60%",
   standalone: "{kg} kg · Deliver at the pier in Beacon Cape at 60% cargo condition or better to light the lamps.",
   pier: "{kg} kg · Deliver to the pier",
   offer: "16–48 silver, depending on condition · plus {bonus} silver the first time the lamps are lit",
