@@ -1,7 +1,7 @@
 import { harbourAt } from '../harbour/port.js';
 import { Activity } from '../voyage/activity.js';
 import { Boat, noGoAngle } from '../vessels/boat-state.js';
-import { Globe, chartLeg } from '../world/geography.js';
+import { Globe, HARBOURS, chartLeg } from '../world/geography.js';
 import { byId, setReadout, setReadoutAttribute, toast } from '../ui/dom.js';
 import { TAU, angWrap, clamp, smooth, radiansPerDegree, bearingDeg } from '../core/math.js';
 import { Weather } from '../world/weather.js';
@@ -10,6 +10,7 @@ import { Cam } from '../voyage/camera.js';
 import { HomeBay } from '../voyage/home-bay.js';
 import { Chart, helmRoom, passageRoom } from './chart.js';
 import { navigationText } from './text.js';
+import { t } from '../i18n/language.js';
 import { FogWater } from '../harbour/fog-water.js';
 import { TempleView } from '../voyage/temple-view.js';
 import { input, keyHelm, keyHalyard } from '../input/helm.js';
@@ -171,7 +172,7 @@ const PassagePilot = {
     for(const rate of [1,8,24]) this.picker.add(new Option(rate===1?'原速航行':'最高 '+rate+' 倍',String(rate)));
     this.picker.value=String(this.rate);
     this.picker.onchange=()=>{this.rate=Number(this.picker.value); this.nextFix=0;};
-    this.button.onclick=()=>this.target ? this.stop('已结束循标远航') : this.start();
+    this.button.onclick=()=>this.target ? this.stop(navigationText('pilotEnded')) : this.start();
     byId('chart').addEventListener('click',()=>this.sync());
   },
   rateSeconds:0, rateAdvance:0, measuredRate:null,
@@ -257,7 +258,12 @@ const PassagePilot = {
     if (mail?.stage==='tow' && Chart.target.kind==='harbour') this.sail=.82;
     else if (Chart.target.kind==='harbour' && (returningCrew || returningBag)) this.sail=.95;
     this.sync();
-    toast(this.waiting?'海面无风，守航等下一阵风':'循标前往'+this.target.name+' · 手舵可随时接管');
+    if (this.waiting) toast(navigationText('pilotStartedWaiting'));
+    else {
+      const target=this.target;
+      const destination=target.id==='cape' && HARBOURS.includes(target) ? t('port-office','cape') : target.name;
+      toast(navigationText('pilotStartedSailing',{destination}));
+    }
   },
   stop(reason) {
     if(!this.target) return;
