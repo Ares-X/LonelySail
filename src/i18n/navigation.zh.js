@@ -1,4 +1,12 @@
 export default {
+  helmRudderCentered:"中舵",
+  helmRudderPort:"左舵 {degrees}°",
+  helmRudderStarboard:"右舵 {degrees}°",
+  helmSailFull:"满帆 {percent}%",
+  helmSailDown:"落帆 {percent}%",
+  helmSailRaising:"升帆 {percent}%",
+  helmSailLowering:"降帆 {percent}%",
+  helmSailSet:"帆 {percent}%",
   hudSpeedAndSea:"航速与海况",
   hudSpeedAstern:"倒航",
   hudSpeedUnit:"节",

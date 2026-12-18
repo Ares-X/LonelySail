@@ -41,6 +41,14 @@ async function readSailingSpeed(page,language) {
   assert.match(await instruments.locator('#speed-value').textContent(),/^-?\d+\.\d$/);
 }
 
+async function readHelmReadout(page,language) {
+  const zh=language==='zh', readout=page.locator('#helm-read');
+  assert.equal(await readout.getAttribute('lang'),words[language].tag);
+  const text=(await readout.textContent()).replaceAll('\u00a0',' ');
+  assert.match(text,zh ? /^(?:中舵|[左右]舵 \d+°) · (?:满帆|落帆|升帆|降帆|帆) \d+%$/ :
+    /^(?:Centered|\d+° (?:port|starboard)) · (?:Full sail|Sail down|Raising sail|Lowering sail|Sail) \d+%$/);
+}
+
 async function readDiagnostics(page,language) {
   const {title,note}=diagnosticWords[language], tag=words[language].tag;
   const row=page.locator('label[for="telemetry-toggle"]');
@@ -354,6 +362,7 @@ async function chooseLighthouse(page,language) {
         assert.deepEqual(initial,[locale || 'zh-CN','zh-CN',expected,null]);
         await readCompass(page,expected);
         await readSailingSpeed(page,expected);
+        await readHelmReadout(page,expected);
         await readBoatyard(page,expected);
         const saved=await buyAndReadSave(page,expected);
         const marked=await chooseLighthouse(page,expected);
@@ -368,6 +377,7 @@ async function chooseLighthouse(page,language) {
         await readDiagnostics(page,next);
         await readCompass(page,next);
         await readSailingSpeed(page,next);
+        await readHelmReadout(page,next);
         const {rate}=await readPassageControls(page,next);
         assert.equal(await rate.inputValue(),'24');
         assert.deepEqual(await page.evaluate(()=>[performance.timeOrigin,localStorage.getItem('lone-sail.language')]),[clock,next]);
@@ -392,6 +402,6 @@ async function chooseLighthouse(page,language) {
         await exerciseChartActions(page,next);
       } finally {await page.close();}
     }
-    console.log('Browser defaults, visible settings path, live switching, offline language/save persistence, helm compass, sailing speed, chart readings, chart categories, waypoint actions and the same lighthouse chart target: 2/2.');
+    console.log('Browser defaults, visible settings path, live switching, offline language/save persistence, helm compass, sailing speed, rudder and sail readout, chart readings, chart categories, waypoint actions and the same lighthouse chart target: 2/2.');
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

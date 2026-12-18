@@ -394,3 +394,24 @@ test('the sailing status keeps directionless wind, force, wave height, distance 
     }
   } finally {setLanguage('en');}
 });
+
+test('the helm readout preserves rudder direction, rounding and sail end stops in both languages',async ()=>{
+  const {setLanguage}=await import('../src/i18n/language.js');
+  const {helmReadoutText}=await import('../src/navigation/text.js');
+  const cases=[
+    [0,56,0,'中舵 · 帆 56%','Centered · Sail 56%'],
+    [.49,0,1,'中舵 · 落帆 0%','Centered · Sail down 0%'],
+    [-.49,100,-1,'中舵 · 满帆 100%','Centered · Full sail 100%'],
+    [.51,1,1,'左舵 1° · 升帆 1%','1° port · Raising sail 1%'],
+    [-.51,99,-1,'右舵 1° · 降帆 99%','1° starboard · Lowering sail 99%'],
+    [12.1,75,-.14,'左舵 12° · 降帆 75%','12° port · Lowering sail 75%'],
+    [-49.91,25,.14,'右舵 50° · 升帆 25%','50° starboard · Raising sail 25%']
+  ];
+  try {
+    for(const [angle,percent,order,zh,en] of cases) {
+      const reading={rudder:angle*Math.PI/180,percent,order};
+      setLanguage('zh'); assert.equal(helmReadoutText(reading),zh);
+      setLanguage('en'); assert.equal(helmReadoutText(reading).replaceAll('\u00a0',' '),en);
+    }
+  } finally {setLanguage('en');}
+});
