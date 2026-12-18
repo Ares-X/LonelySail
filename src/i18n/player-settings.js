@@ -86,6 +86,8 @@ export function initializeLanguageSettings() {
       ['living-fish-ready-aim','livingFishReadyAim'], ['living-fish-aim-distance','livingFishAimDistance'],
       ['living-fish-cast','livingFishCast'], ['living-fish-float-heading','livingFishFloatHeading'],
       ['living-fish-float-sign','livingFishFloatSign'],
+      ['fish-float-depth-label','tackleFloatDepth'], ['fish-float-note','tackleFloatDepthNote'],
+      ['fish-float-weight-label','tackleFloatWeight'], ['fish-float-weight-note','tackleFloatWeightNote'],
       ['living-fish-troll-title','livingFishTrollTitle'], ['living-fish-troll-start','livingFishTrollStart'],
       ['living-fish-troll-steer','livingFishTrollSteer'], ['living-fish-troll-strike','livingFishTrollStrike'],
       ['living-fish-lure-title','livingFishLureTitle'], ['living-fish-lure-reel','livingFishLureReel'],
@@ -145,6 +147,12 @@ export function initializeLanguageSettings() {
     portOpen.lang=tag;
     portOpen.title=t('port-office','toolbarTitle');
     byId('port-open-label').textContent=t('port-office','toolbarLabel');
+    const floatDepth=byId('fish-float-depth'), floatWeight=byId('fish-float-weight');
+    floatDepth.lang=floatWeight.lang=tag;
+    for (const option of floatDepth.options)
+      option.textContent=t('navigation','meters',{value:option.value});
+    for (const option of floatWeight.options)
+      option.textContent=t('settings','tackleFloatWeight-'+option.value);
     const positions=byId('deck-positions');
     positions.lang=tag;
     for (const button of positions.querySelectorAll('[data-deck-station]'))
