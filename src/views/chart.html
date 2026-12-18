@@ -51,13 +51,13 @@
         </div></details>
         <input id="chart-share-link" type="url" lang="en" aria-label="Chart share link" readonly hidden>
         <p id="chart-share-status" role="status" lang="en" hidden></p>
-        <details id="chart-weather"><summary>短期天气预报</summary>
+        <details id="chart-weather" lang="en"><summary id="chart-weather-title">Short-term forecast</summary>
           <p id="chart-weather-note"></p>
-          <table id="chart-weather-table" aria-label="未来船时天气估计" hidden>
-            <thead><tr><th scope="col">船时</th><th scope="col">留在原地</th><th scope="col" id="chart-weather-route">沿领航线</th></tr></thead>
+          <table id="chart-weather-table" aria-label="Weather estimates by ship time" hidden>
+            <thead><tr><th scope="col" id="chart-weather-time">Ship time</th><th scope="col" id="chart-weather-here">Here</th><th scope="col" id="chart-weather-route">Along route</th></tr></thead>
             <tbody>
-              <tr><th scope="row">+1 小时</th><td id="chart-weather-stay-1"></td><td id="chart-weather-ahead-1"></td></tr>
-              <tr><th scope="row">+3 小时</th><td id="chart-weather-stay-3"></td><td id="chart-weather-ahead-3"></td></tr>
+              <tr><th scope="row" id="chart-weather-hour-1">+1 h</th><td id="chart-weather-stay-1"></td><td id="chart-weather-ahead-1"></td></tr>
+              <tr><th scope="row" id="chart-weather-hour-3">+3 h</th><td id="chart-weather-stay-3"></td><td id="chart-weather-ahead-3"></td></tr>
             </tbody>
           </table>
         </details>

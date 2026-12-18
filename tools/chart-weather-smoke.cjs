@@ -8,7 +8,18 @@ const {pathToFileURL}=require('node:url');
 const {launchBrowser} = require('./browser.cjs');
 const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?test&nostart';
 
-async function checkControls(page) {
+const forecastWords={
+  en:{title:'Short-term forecast',label:'Weather estimates by ship time',time:'Ship time',here:'Here',route:'Along route',
+    offsets:['+1 h','+3 h'],stationary:/^Forecast for this spot\./,routed:/^Route estimate at \d+ kn\./,
+    breeze:/Light air|Wind from (?:N|NE|E|SE|S|SW|W|NW), \d+ kn/,
+    preview:/^Weather preview: Very heavy rain\./,clearing:/^Natural weather is returning\./,clock:/^The forecast returns when the ship’s clock runs normally again\.$/},
+  zh:{title:'短期天气预报',label:'未来船时天气估计',time:'船时',here:'留在原地',route:'沿领航线',
+    offsets:['+1 小时','+3 小时'],stationary:/原地天气/,routed:/沿图上航线/,
+    breeze:/风微|来风/,preview:/天气预览 · 暴雨/,clearing:/正在恢复自然天气/,clock:/船钟恢复正常/}
+};
+
+async function checkControls(page,language) {
+  const words=forecastWords[language];
   await page.goto(url);
   await waitForVoyageFrame(page);
   await page.evaluate(()=>sailQA.Ledger.ready.then(()=>true));
@@ -17,27 +28,42 @@ async function checkControls(page) {
   assert.ok(await readings.isHidden());
   await page.locator('#chart-weather summary').click();
   await readings.waitFor();
-  assert.match(await page.locator('#chart-weather-note').innerText(),/原地天气/);
+  assert.equal(await page.locator('#chart-weather').getAttribute('lang'),language==='en'?'en':'zh-Hans');
+  assert.equal(await page.locator('#chart-weather-title').innerText(),words.title);
+  assert.equal(await readings.getAttribute('aria-label'),words.label);
+  assert.deepEqual(await readings.locator('th[scope=col]').allTextContents(),[words.time,words.here,words.route]);
+  assert.deepEqual(await readings.locator('th[scope=row]').allTextContents(),words.offsets);
+  assert.match(await page.locator('#chart-weather-note').innerText(),words.stationary);
   assert.ok(await ahead.isHidden());
+  for (const hours of [1,3]) {
+    const row=await page.locator('#chart-weather-stay-'+hours).innerText();
+    assert.match(row,words.breeze);
+    if (language==='en') assert.doesNotMatch(row,/\p{Script=Han}/u);
+  }
   await page.locator('#chart-coasts').click();
   await page.getByRole('button',{name:/灯岬港/}).click();
-  assert.match(await page.locator('#chart-weather-note').innerText(),/沿图上航线/);
-  assert.match(await ahead.innerText(),/风微|来风/);
-  assert.equal(await page.evaluate(()=>sailQA.Chart.weatherMarks.length),2);
+  assert.match(await page.locator('#chart-weather-note').innerText(),words.routed);
+  assert.match(await ahead.innerText(),words.breeze);
+  assert.deepEqual(await page.evaluate(()=>sailQA.Chart.weatherMarks.map(mark=>mark.hours)),[1,3]);
   assert.equal(await page.evaluate(()=>sailQA.PassagePilot.target),null);
   await page.keyboard.press('Escape');
   await page.keyboard.press('3');
   await page.keyboard.press('g');
   assert.ok(await readings.isHidden());
-  assert.match(await page.locator('#chart-weather-note').innerText(),/天气预览 · 暴雨/);
+  assert.match(await page.locator('#chart-weather-note').innerText(),words.preview);
+  // Exercise the real weather transition while the game frame loop is held for testing.
+  await page.evaluate(()=>sailQA.Weather.advancePreview(30));
   await page.keyboard.press('Escape');
   await page.keyboard.press('0');
-  // Exercise the real weather transition while the game frame loop is held for testing.
+  await page.keyboard.press('g');
+  assert.ok(await readings.isHidden());
+  assert.match(await page.locator('#chart-weather-note').innerText(),words.clearing);
+  await page.keyboard.press('Escape');
   await page.evaluate(()=>sailQA.Weather.advancePreview(150));
   await page.keyboard.press('t');
   await page.keyboard.press('g');
   assert.ok(await readings.isHidden());
-  assert.match(await page.locator('#chart-weather-note').innerText(),/船钟恢复正常/);
+  assert.match(await page.locator('#chart-weather-note').innerText(),words.clock);
   await page.keyboard.press('Escape');
   await page.keyboard.press('t');
   await page.keyboard.press('g');
@@ -147,12 +173,12 @@ async function checkWeatherMap(page) {
 (async()=>{
   const browser=await launchBrowser();
   try {
-    for (const viewport of [{width:1120,height:760},{width:390,height:844}]) {
-      const page=await browser.newPage({viewport,hasTouch:viewport.width<400});
+    for (const [width,height,language] of [[1120,760,'zh'],[390,844,'zh'],[390,844,'en']]) {
+      const page=await browser.newPage({viewport:{width,height},hasTouch:width<400,locale:language==='en'?'en-US':'zh-CN'});
       const errors=[];page.on('pageerror',error=>errors.push(error.message));
       try {
-        await checkControls(page);
-        if (viewport.width>400) {await checkForecast(page); await checkWeatherMap(page); await checkLampMist(page); await checkNightWater(page);}
+        await checkControls(page,language);
+        if (width>400) {await checkForecast(page); await checkWeatherMap(page); await checkLampMist(page); await checkNightWater(page);}
         assert.deepEqual(errors,[]);
       } finally {await page.close();}
     }

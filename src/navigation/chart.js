@@ -9,7 +9,7 @@ import { Boat, noGoAngle } from '../vessels/boat-state.js';
 import { DEPARTURE, Globe, HARBOURS, harbourNear, chartLeg, SeaRegions, homeBayBerth, templeSite } from '../world/geography.js';
 import { byId, setReadout, setReadoutAttribute } from '../ui/dom.js';
 import { voyages } from '../voyage/catalog.js';
-import { TAU, angWrap, clamp, lerp, mulberry32, smooth, radiansPerDegree, bearingDeg, compassPoint } from '../core/math.js';
+import { TAU, angWrap, clamp, lerp, mulberry32, smooth, radiansPerDegree, bearingDeg } from '../core/math.js';
 import { CALM_WIND, OVR, SeaRisk, Weather, vnJ } from '../world/weather.js';
 import { ISL_CELL, Islands, islHeightJ, islShapeJ, outerSkerries, islandSightRange } from '../world/coastlines.js';
 import { harbourContact } from '../world/landmarks.js';
@@ -34,7 +34,8 @@ import { FogVoyage } from '../harbour/fog-voyage.js';
 import { Anchorage, CampShore, setSail, UI } from '../voyage/aboard.js';
 import { HarbourContracts } from '../harbour/contracts.js';
 
-import { chartSteeringText, navigationText } from './text.js';
+import { chartForecastSky, chartSteeringText, navigationText } from './text.js';
+import { t } from '../i18n/language.js';
 
 /* ---------- Nautical chart (north = +Z, east = -X) ---------- */
 const speedReading = () => Boat.backing ? '倒航 ' + (-Boat.u*1.944).toFixed(1) : (Math.max(Boat.u,0)*1.944).toFixed(1);
@@ -1120,10 +1121,10 @@ const Chart = {
     const table=byId('chart-weather-table'), note=byId('chart-weather-note');
     let unavailable='';
     if (fogChartless(Weather.absZ())) unavailable=lostFix();
-    else if (Weather.ovr>=0) unavailable='当前为天气预览 · '+OVR[Weather.ovr].name+'。恢复自然天气后可查预报。';
-    else if (Weather.preview.amount>.02) unavailable='正在恢复自然天气，等预览天气散去后可查预报。';
-    else if (Weather.paused || Weather.hourTgt!==null) unavailable='船钟恢复正常走时后可查预报。';
-    else if (FogVoyage.live && !FogVoyage.live.rest) unavailable='当前航程的近岸雾情以同行渔船的观察为准。';
+    else if (Weather.ovr>=0) unavailable=navigationText('chartForecastPreview',{preset:t('settings',OVR[Weather.ovr].labelKey)});
+    else if (Weather.preview.amount>.02) unavailable=navigationText('chartForecastClearing');
+    else if (Weather.paused || Weather.hourTgt!==null) unavailable=navigationText('chartForecastClock');
+    else if (FogVoyage.live && !FogVoyage.live.rest) unavailable=navigationText('chartForecastEscort');
     table.hidden=!!unavailable;
     if (unavailable) {setReadout(note,unavailable);return [];}
 
@@ -1132,13 +1133,13 @@ const Chart = {
     const points=hasRoute ? (pilot.turn ? [pilot.turn,...pilot.points] : pilot.points) : [];
     const speed=Boat.u>.5 ? Boat.u : 2;
     byId('chart-weather-route').hidden=!hasRoute;
-    const windKnots=wind=>Math.round(wind*1.944)+' 节';
-    setReadout(note,hasRoute ? '按 '+windKnots(speed)+' 沿图上航线估算。阵风、减速和改道会影响实际天气。' :
-      '估算原地天气。标出可航路线后可比较沿途天气。');
+    const windKnots=wind=>navigationText('chartKnots',{speed:Math.round(wind*1.944)});
+    setReadout(note,hasRoute ? navigationText('chartForecastRouteNote',{speed:windKnots(speed)}) : navigationText('chartForecastHereNote'));
     const format=weather=>{
       const {wind,windFrom,swell}=weather;
-      const breeze=wind<CALM_WIND ? '风微' : compassPoint(windFrom)+'来风 '+windKnots(wind);
-      return skyReading(weather,0)[1]+' · '+breeze+(swell>=2.5?' · 大涌浪':'');
+      const breeze=wind<CALM_WIND ? navigationText('chartLightAir') :
+        navigationText('chartForecastWindFrom',{direction:CompassTape.direction(windFrom),speed:windKnots(wind)});
+      return chartForecastSky(skyReading(weather,0))+' · '+breeze+(swell>=2.5?' · '+navigationText('chartForecastSwell'):'');
     };
     const marks=[];
     for (const hours of [1,3]) {

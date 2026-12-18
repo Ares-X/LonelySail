@@ -78,6 +78,24 @@ test('the helm compass relabels its existing ticks without moving the heading or
   assert.deepEqual(labels(),['北','东北','东','东南','南','西南','西','西北']);
 });
 
+test('chart forecasting keeps the existing sky classes and does not confuse snow with light rain',async ()=>{
+  const {setLanguage}=await import('../src/i18n/language.js');
+  const {chartForecastSky}=await import('../src/navigation/text.js');
+  const cases=[
+    ['storm','雷暴','Thunderstorm'], ['tempest','风暴','Storm'], ['drizzle','飘雪','Light snow'],
+    ['downpour','暴雨','Very heavy rain'], ['heavyRain','大雨','Heavy rain'], ['rain','中雨','Moderate rain'],
+    ['drizzle','小雨','Light rain'], ['fog','有雾','Fog'], ['gale','大风','Strong wind'], ['calm','无风','No wind'],
+    ['breeze','微风','Light breeze'], ['overcast','阴天','Overcast'], ['cloud','多云','Cloudy'],
+    ['night','晴夜','Clear night'], ['clear','晴朗','Clear skies']
+  ];
+  try {
+    for (const [icon,zh,en] of cases) {
+      setLanguage('en');assert.equal(chartForecastSky([icon,zh]),en);
+      setLanguage('zh');assert.equal(chartForecastSky([icon,zh]),zh);
+    }
+  } finally {setLanguage('en');}
+});
+
 test('chart steering keeps the wrap, hold threshold, and reversed helm under sternway in both languages',async ()=>{
   const {setLanguage}=await import('../src/i18n/language.js');
   const {chartSteeringText}=await import('../src/navigation/text.js');
