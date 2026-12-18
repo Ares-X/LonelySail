@@ -134,6 +134,24 @@ test('page errors, frozen frames and hourly heap trend are reported; 20% exactly
   assert.equal(result.metrics.stalledFrames,1);
   assert.match(renderReport(result),/第 3 分钟页面报错：bad pipe/);
 });
+test('an over-limit heap run is reported even when the middle point dips from a peak or is missing',()=>{
+  const r=full();
+  const over = r.filter(run=>run.personality==='trader').slice(0,2);
+  for (const [i,run] of over.entries()) {
+    run.samples[60].heapBytes=1000000;
+    run.samples[120].heapBytes=i===0?1600000:null;
+    run.samples[180].heapBytes=1496200;
+  }
+  const truncated=r.find(run=>run.personality==='explorer'&&run.seed===3);
+  truncated.completed=false;
+  truncated.samples.length=144;
+  const result=analyzeRound(r), report=renderReport(result);
+  assert.equal(result.gates.memory,'fail');
+  assert.match(report,/trader\/1 JS 已用堆超限：第 1／2／3 小时末 1000000 \/ 1600000 \/ 1496200 B；首尾 \+49\.62%/);
+  assert.match(report,/trader\/2 JS 已用堆超限：第 1／2／3 小时末 1000000 \/ 未测 \/ 1496200 B；首尾 \+49\.62%/);
+  assert.doesNotMatch(report,/trader\/3 JS 已用堆超限|explorer\/3 JS 已用堆超限/);
+});
+
 test('round needs four personalities × three different seeds × completed three hours; missing heap does not pass',()=>{
   const r=full();
   assert.equal(analyzeRound(r).full,true);
