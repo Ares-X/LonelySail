@@ -1,7 +1,9 @@
 import { hailPacket } from '../voyage/passing-packet.js';
 import { applyFleetCardLanguage, applyTrialSceneLinkLanguage, applyTrialSurgeLanguage, automaticQualityReadout } from '../i18n/player-settings.js';
 import { t } from '../i18n/language.js';
-import { boatyardBlockText, boatyardText as fleetWord } from '../i18n/boatyard-card.js';
+import {
+  applySailclothLanguage, boatyardBlockText, boatyardIdentityErrorText, boatyardText as fleetWord
+} from '../i18n/boatyard-card.js';
 import { VoyageEncounters } from '../world/voyage-encounters.js';
 import { harbourAt } from '../harbour/port.js';
 import { Activity } from '../voyage/activity.js';
@@ -321,9 +323,9 @@ const UI = {
         if (Boat.ship===ship) {
           this.markShip(true);
           if (dyeEdit!==undefined && byId('fleet').open) showDockModels();
-          status.textContent='船只档案已保存。';
+          status.textContent=fleetWord('identitySaved');
         }
-      } catch (error) { status.textContent=error.message; }
+      } catch (error) { status.textContent=boatyardIdentityErrorText(error.message,Shipyard.nameLimit); }
       finally { delete form.dataset.saving; this.syncFleetIdentity(); }
     };
     const stat=(key,value,style='ship-length')=>
@@ -659,7 +661,8 @@ const UI = {
     const owned=Array.isArray(fit.wardrobe)?fit.wardrobe:[];
     const colors=Object.keys(Shipyard.dyes).filter(id=>id==='original' || owned.includes(id));
     if (colors.join(',')!==dye.dataset.colors) {
-      dye.replaceChildren(...colors.map(id=>new Option(Shipyard.dyes[id].name,id)));
+      dye.replaceChildren(...colors.map(id=>new Option('',id)));
+      applySailclothLanguage(dye);
       dye.dataset.colors=colors.join(',');
       dye.value=fit.dye;
     }
