@@ -6,6 +6,7 @@ export default {
   worldChartView:"世界",
   coastalChartView:"近海",
   chartViewGroup:"海图比例",
+  chartPlotLabel:"海图上北朝上。点选海域查看详情，用按钮、滚轮或双指缩放，拖动空白处平移。罗盘青针指向来风。",
   chartZoomOut:"缩小海图",
   chartZoomIn:"放大海图",
   chartCenterBoat:"定位本船",
