@@ -10,6 +10,7 @@ import { Islands } from '../world/coastlines.js';
 import { Sky } from '../world/sky.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { addFishingReelSpool } from '../vessels/parts/reel-spool.js';
+import { addFishingRodGrip } from '../vessels/parts/rod-grip.js';
 import { addFishingFloat } from '../vessels/parts/rod-float.js';
 import { addSoundingLeadBody, leadEyeHeight } from '../vessels/parts/sounding-lead.js';
 import { vesselMesh } from '../vessels/vessel-mesh.js';
@@ -908,8 +909,7 @@ const FishingVisual = {
     const b=new MeshBuilder(), L=def.length, blank=this.color(def.color), brass=[.60,.41,.17],
       dark=[.049,.060,.057], cork=[.53,.32,.145],silk=[.24,.068,.040];
     const sleeve=(a,c,r0,r1,col,mat=0)=>b.cyl([0,0,a],[0,0,c],r0,r1,12,col,mat,true);
-    sleeve(-.29,-.25,.028,.029,dark);sleeve(-.25,.085,.025,.021,cork,4);
-    sleeve(.085,.19,.020,.018,dark);sleeve(.19,.27,.024,.018,cork,4);
+    addFishingRodGrip(b,dark,cork);
     for(let i=0;i<15;i++){
       const u=i/15,v=(i+1)/15;
       sleeve(.27+(L-.27)*u,.27+(L-.27)*v,lerp(.015,.003,u),lerp(.015,.003,v),blank);
