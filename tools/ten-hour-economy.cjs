@@ -355,6 +355,37 @@ function summarise(rows) {
     firstMajorityNoWant:hourly.find(h=>h.noWanted>=Math.ceil(n/2))?.hour??null};
 }
 
+// Compare settled operating income within the same hour and seed, not the
+// ten-hour average or differences between two cohort medians. Freight pays
+// on arrival, so a zero/negative reference is not a meaningful multiplier.
+function compareHourlyEarnings(series) {
+  const freight=series.freight;
+  const delta=(tick,i)=>tick[i]-(i?tick[i-1]:0);
+  return Object.fromEntries(Object.entries(series).filter(([id])=>id!=='freight').map(([id,runs])=>[id,
+    Array.from({length:hours},(_,i)=>{
+      let net=0, reference=0, positiveReferences=0, aboveTwice=0, previousAlsoAbove=0, toDateAbove=0, largest=null;
+      const observed=[];
+      for(let seed=0;seed<runs.length;seed++){
+        const ours=delta(runs[seed],i), ordinary=delta(freight[seed],i);
+        net+=ours;reference+=ordinary;
+        if(freight[seed][i]>0&&runs[seed][i]>2*freight[seed][i])toDateAbove++;
+        if(ordinary>0){
+          positiveReferences++;
+          if(ours>2*ordinary){
+            aboveTwice++;
+            if(i&&delta(freight[seed],i-1)>0&&delta(runs[seed],i-1)>2*delta(freight[seed],i-1))previousAlsoAbove++;
+            if(!largest||ours*largest.ordinary>largest.ours*ordinary)largest={seed:seed+1,ours,ordinary};
+          }
+          observed.push(ours/ordinary);
+        }
+      }
+      return {hour:i+1,modelRuns:runs.length,operatingNet:net,ordinaryOperatingNet:reference,
+        pooledRatio:reference>0?round(net/reference):null,
+        positiveReferences,nonpositiveReferences:runs.length-positiveReferences,aboveTwice,previousAlsoAbove,toDateAbove,largestAboveTwice:largest,
+        pairedRatio:observed.length?distrib(observed):null};
+    })]));
+}
+
 function trophySensitivity(e, ordinaryRate){
   const samples=[
     {id:'greater-amberjack',kg:44.67,swallow:42.8,fight:89.2},
@@ -390,7 +421,7 @@ async function main(){
     assert.equal(extension,'--extend-evernight=2','pass --extend-evernight=2 for the two-hour cohort');
     assert.ok(!only||only==='money','Evernight follow-up uses the stock money policy');
   }
-  const e=await sourceHost(), transactions=await checkTransactions(e), results={}, trace=[];
+  const e=await sourceHost(), transactions=await checkTransactions(e), results={}, trace=[], hourlySeries={};
   if(extension){
     const rows=[];
     for(let seed=1;seed<=n;seed++)rows.push({seed,...await simulate(e,'money',seed,true)});
@@ -408,6 +439,7 @@ async function main(){
     }
     trace.push({key,seed:1,...rows[0]});
     results[key]=summarise(rows);
+    if(!only)hourlySeries[key]=rows.map(row=>row.samples.map(s=>s.ongoing));
   }
   const ordinary=Object.fromEntries(Object.entries(results.freight?.freight??{}).filter(([key])=>key.endsWith(':glass')).map(([key,v])=>[key.split(':')[0],v.perHour]));
   if(process.argv.includes('--trace'))for(const row of trace)console.error(JSON.stringify(row));
@@ -419,6 +451,7 @@ async function main(){
     spend:'declared role-specific wishlists, keeps one repair kit price in reserve, uses true prerequisites; cash and actual counter differ',
     ongoing:'income minus expense adding back ship/fitting/dye capital, subtracting first light/crown salvage/first offshore proceeds; includes bait and repairs',
     comparison:'same hull rates use full settled cargo legs only; count and time supplied; not all game activities or preferences'
-  },results,trophy:trophySensitivity(e,ordinary)},null,2));
+  },results,...(only?{}:{hourlyComparison:{unit:'One simulated hour. Net is recognised at settlement, not an accrued voyage rate; hulls and policies may diverge across the same seed. Local freight is the reference. A nonpositive reference has no paired ratio.',byPolicy:compareHourlyEarnings(hourlySeries)}}),
+    trophy:trophySensitivity(e,ordinary)},null,2));
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});
