@@ -38,7 +38,7 @@ import { chartForecastSky, chartSteeringText, navigationText } from './text.js';
 import { t } from '../i18n/language.js';
 
 /* ---------- Nautical chart (north = +Z, east = -X) ---------- */
-const speedReading = () => Boat.backing ? '倒航 ' + (-Boat.u*1.944).toFixed(1) : (Math.max(Boat.u,0)*1.944).toFixed(1);
+const speedReading = (asternPrefix='倒航 ') => Boat.backing ? asternPrefix + (-Boat.u*1.944).toFixed(1) : (Math.max(Boat.u,0)*1.944).toFixed(1);
 const bearingText = deg => String(Math.round(deg) % 360).padStart(3, '0') + '°';
 const distanceText = (m, precision=1) => m < 1000 ? navigationText('meters',{value:Math.round(m)}) :
   navigationText('nauticalMiles',{value:(m / 1852).toFixed(precision)});

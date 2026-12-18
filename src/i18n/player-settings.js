@@ -207,6 +207,7 @@ export function initializeLanguageSettings() {
       node.textContent=t('storage',word);
     }
     for (const [id,word,attribute] of [
+      ['instruments','hudSpeedAndSea','aria-label'], ['speed-astern','hudSpeedAstern'], ['speed-unit','hudSpeedUnit'],
       ['chart-world','worldChartView'], ['chart-local','coastalChartView'],
       ['chart-scale-group','chartViewGroup','aria-label'],
       ['chart-plot','chartPlotLabel','aria-label'],
