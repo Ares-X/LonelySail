@@ -22,6 +22,7 @@ export default {
   pilotStartedWaiting:"Waiting for enough wind to sail.",
   pilotEnded:"Stopped following the waypoint.",
   pilotShallowHelm:"Shallow water. Take the helm.",
+  trimSailDown:"Sail down",
   copyPositionLabel:"Copy current boat position link",
   copyMarkLabel:"Copy chart mark link",
   shareLinkLabel:"Chart share link",
