@@ -3,6 +3,7 @@
 // #1065: Interpret private browser observations; never drive the game or infer success from silence.
 // Minute samples are logical play time, not wall time. Dense 0..180 and observed [] are distinct from unknown/null.
 const {portPaymentEvidence} = require('./playtest-sailor-port-receipts.cjs');
+const MEMORY_GROWTH_LIMIT = .2;
 const PERSONALITIES = ['fisher', 'trader', 'wanderer', 'explorer'];
 const EXEMPT = new Set(['fishing', 'overnight', 'waiting-cargo']);
 const INCIDENT = new Set(['shipwreck', 'overboard', 'grounded']);
@@ -247,7 +248,7 @@ function analyzeRound(logs, reviews = []) {
       pageErrors:failedOrKnown(faults.length>0,has('pageErrors')),
       stalledFrames:failedOrKnown(frameFlags.length>0,full && runs.every(r=>r.observed.frame===r.targetMinutes)),
       permanentStuck:failedOrKnown(runs.some(r=>r.permanentStuck),has('targets') && has('presence') && clearStuck),
-      memory:failedOrKnown(growth.some(x=>x!==null && x > .2),full && growth.every(x=>x!==null)),
+      memory:failedOrKnown(growth.some(x=>x!==null && x > MEMORY_GROWTH_LIMIT),full && growth.every(x=>x!==null)),
       boredom:failedOrKnown(worstBored>7 || boredomKnown && perHourBored>1,boredomKnown),
       secondAndThirdHourNovelty:check(runs.every(r=>[1,2].every(i=>r.hours[i]?.novelKinds.length>0)),events),
       fisherCatchRate:check(each.fisher.every(r=>r.hours.every(h=>h.fish>=6)),events),
@@ -309,7 +310,10 @@ function renderReport(round, logs = []) {
   const executionFaults=round.runs.flatMap(r=>[
     ...r.faults.map(x=>'- '+cell(r.personality+'/'+r.seed)+' '+observedWhen(x)+'页面报错：'+cell(x.error)),
     ...r.flags.filter(x=>x.kind==='stalled-frame').map(x=>'- '+cell(r.personality+'/'+r.seed)+' 第 '+x.startMinute+'–'+x.endMinute+' 分钟没有画面推进'),
-    ...(r.memory.climbedAtAllThreeHours?['- '+cell(r.personality+'/'+r.seed)+' 内存小时末逐次上涨：'+r.memory.hourEndBytes.join(' / ')+' B']:[])
+    ...(r.memory.growth > MEMORY_GROWTH_LIMIT ?
+      ['- '+cell(r.personality+'/'+r.seed)+' JS 已用堆超限：第 1／2／3 小时末 '+
+        r.memory.hourEndBytes.map(cell).join(' / ')+' B；首尾 +'+fixed(100*r.memory.growth)+'%（点采样）'] :
+      r.memory.climbedAtAllThreeHours?['- '+cell(r.personality+'/'+r.seed)+' 内存小时末逐次上涨：'+r.memory.hourEndBytes.join(' / ')+' B']:[])
   ]);
   if (executionFaults.length) lines.push('## 页面、画面、内存',...executionFaults);
   return lines.join('\n')+'\n';
