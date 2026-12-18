@@ -373,3 +373,20 @@ test('the crest warning retains the original bearing, countdown and steering adv
     }
   } finally {setLanguage('en');}
 });
+
+test('the sailing status keeps directionless wind, force, wave height, distance and clock state', async () => {
+  const {setLanguage,t}=await import('../src/i18n/language.js');
+  const {seaStatusText}=await import('../src/navigation/text.js');
+  const cases={
+    zh:['风微 0 级 · 浪高 0.4 米 · 已航 980 米','西南风 12 级 · 浪高 9.8 米 · 已航 12.30 海里 · 航行时钟已减速'],
+    en:['Light wind, force 0 · Waves 0.4 m · Sailed 980 m','SW wind, force 12 · Waves 9.8 m · Sailed 12.30 nm · Voyage time running slow']
+  };
+  try {
+    for(const [locale,messages] of Object.entries(cases)){
+      setLanguage(locale);
+      assert.equal(seaStatusText({direction:null,force:0,waveHeight:.36,distance:t('navigation','meters',{value:980}),clockSlowed:false}),messages[0]);
+      const direction=t('navigation','compassSW'), distance=t('navigation','nauticalMiles',{value:'12.30'});
+      assert.equal(seaStatusText({direction,force:12,waveHeight:9.8,distance,clockSlowed:true}),messages[1]);
+    }
+  } finally {setLanguage('en');}
+});
