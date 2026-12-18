@@ -328,9 +328,9 @@ test('hull insurance translates the live quote and UI receipt without changing t
 });
 
 test('the first pilot-lamp offer keeps the actual cargo, pay range and known refusal text in both languages',async()=>{
-  const {pilotLampWord:word,pilotLampError:describe}=await import('../src/i18n/pilot-lamps.js');
-  const offer={kg:140,bonus:72}, en={from:'Setsail Harbor',to:'Beacon Cape',kg:140,condition:60};
-  const zh={from:'起航港',to:'灯岬港',kg:140,condition:60};
+  const {pilotLampWord:word,pilotLampError:describe,pilotLampCondition:condition}=await import('../src/i18n/pilot-lamps.js');
+  const offer={kg:140,bonus:72}, en={from:'Setsail Harbor',to:'Beacon Cape',kg:140,condition:condition(.6,true,'en')};
+  const zh={from:'起航港',to:'灯岬港',kg:140,condition:condition(.6,true,'zh')};
   assert.equal(word('pier',offer,'en'),'140 kg · Deliver to the pier');
   assert.match(word('offer',offer,'en'),/16–48 silver.*plus 72 silver/);
   assert.equal(word('weightRoute',en,'en'),'Setsail Harbor → Beacon Cape · 140 kg · Cargo condition 60%');
@@ -340,4 +340,17 @@ test('the first pilot-lamp offer keeps the actual cargo, pay range and known ref
   assert.equal(describe('把货送到收货港再交。','en'),'Take the cargo to the receiving port before you hand it over.');
   assert.equal(describe('超出本船的装载上限。','zh'),'超出本船的装载上限。');
   assert.equal(describe('Ledger I/O failed','en'),'Ledger I/O failed');
+});
+
+test('only a first-light quote that rounds up to 60% says the cargo is still below 60%',async()=>{
+  const {pilotLampCondition}=await import('../src/i18n/pilot-lamps.js');
+  const raw=[.5,.5949,.595,.599,.59999,.60,.6001,.61];
+  const normal=[50,59,60,60,60,60,60,61];
+  for(const [lang,prefix,below] of [
+    ['en','Cargo condition ','Cargo condition: Below 60%'],
+    ['zh','货物成色 ','货物成色未到 60%'],
+  ]){
+    assert.deepEqual(raw.map(n=>pilotLampCondition(n,false,lang)),normal.map(n=>prefix+n+'%'));
+    assert.deepEqual(raw.map(n=>pilotLampCondition(n,true,lang)),normal.map((n,i)=>i>=2&&i<=4?below:prefix+n+'%'));
+  }
 });

@@ -29,7 +29,7 @@ import { underway } from '../voyage/state.js';
 import { StoryEvents } from '../story/events.js';
 import { t } from '../i18n/language.js';
 import { boatyardInsurance } from '../i18n/boatyard-card.js';
-import { pilotLampError, pilotLampWord as lamps } from '../i18n/pilot-lamps.js';
+import { pilotLampCondition, pilotLampError, pilotLampWord as lamps } from '../i18n/pilot-lamps.js';
 
 const PortOffice = {
   tab:'freight', busy:false,
@@ -274,10 +274,11 @@ const PortOffice = {
       const mark=Freight.nextMark(cargo), station=mark.kind==='sounding', pilotLamps=firstLights(cargo.kind,cargo.origin);
       const freightTitle=heading(pilotLamps?lamps('inTransit'):cargo.kind==='trade'?'自购玻璃 · 在途':'在途运单','route');
       if (pilotLamps) freightTitle.lang=officeLang;
+      const condition=pilotLampCondition(cargo.condition,pilotLamps,pilotLamps?undefined:'zh');
       const status=cargo.kind==='mail' ? '已用 '+Math.floor(cargo.elapsed/60)+' / '+Freight.mailMinutes+' 分钟' : cargo.kind==='survey' ?
-        (station?'待测深':'已记水深 '+cargo.station.depth+' 米') : '货物成色 '+Math.round(cargo.condition*100)+'%';
+        (station?'待测深':'已记水深 '+cargo.station.depth+' 米') : condition;
       const leg=from.name+' → '+(station?mark.name+' → ':'')+dest.name, kg=Number(Freight.manifestKg(cargo).toFixed(2));
-      const receiptText=pilotLamps ? lamps('weightRoute',{from:portName(from),to:portName(dest),kg,condition:Math.round(cargo.condition*100)})
+      const receiptText=pilotLamps ? lamps('weightRoute',{from:portName(from),to:portName(dest),kg,condition})
         : leg+' · '+kg+' 公斤 · '+status;
       const describeError=pilotLamps?pilotLampError:undefined;
       const tag=(note)=>{if (pilotLamps) note.closest('.freight-entry').lang=officeLang;};
