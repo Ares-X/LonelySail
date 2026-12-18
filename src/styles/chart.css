@@ -10,6 +10,9 @@
   overflow:hidden;color:var(--chart-ink);background:#e9d7ae;user-select:none;-webkit-user-select:none;border:1px solid #657073;border-radius:10px;
 }
 .chart-leaf,.chart-imprint{position:relative}
+/* Let the chart body give up space when the translated footer wraps. */
+.chart-imprint{display:flex;flex-direction:column;max-height:calc(100dvh - 18px)}
+#chart .panel-head,#chart-foot{flex:none}
 #chart .panel-head{gap:17px;padding:12px 18px;background:#142d39;border:0;color:#fff3d9}
 .chart-title-block{display:flex;align-items:center;gap:12px}
 .chart-seal{width:38px;height:38px;color:#e5c68e;flex:none}
@@ -20,7 +23,7 @@
 .chart-readings dt{color:#bcc8ca}.chart-readings dd{font-variant-numeric:tabular-nums;white-space:nowrap}
 #chart .panel-close,.chart-control{min-width:40px;min-height:40px;border-radius:5px;padding:0 6px}
 #chart .panel-close{color:#f4e9d3;border:1px solid #9ca8a766;font:25px/1 var(--sans)}
-.chart-body{display:grid;grid-template-columns:minmax(0,1fr) clamp(245px,22vw,300px);height:clamp(240px,calc(100dvh - 116px),1000px)}
+.chart-body{display:grid;grid-template-columns:minmax(0,1fr) clamp(245px,22vw,300px);height:clamp(240px,calc(100dvh - 116px),1000px);min-height:0}
 #plot-wrap{position:relative;min-width:0;min-height:0;overflow:hidden}
 .chart-sheet{position:absolute;inset:0;isolation:isolate;background:radial-gradient(ellipse at 48% 46%,#f4e8c7 32%,#e4cc9c 74%,#bf9b63);box-shadow:inset 0 0 70px #6b4a2a59,inset 0 0 14px #5a3c2040}
 .chart-sheet::before{content:"";position:absolute;inset:0;background:var(--chart-paper,none) center/110% 110% no-repeat;pointer-events:none;z-index:-1;opacity:.34;mix-blend-mode:multiply}
