@@ -945,3 +945,79 @@ test('lens evidence is opt-in, separate from the original export/score and disti
  const empty=await launch(['--look-evidence','private.json'],{minutes:1});
  assert.equal(JSON.parse(empty.writes.get('private.json').data).observations,null);
 });
+
+const {browserSnapshot:hudBrowserSnapshot}=require('./playtest-sailor.cjs');
+const {runInNewContext}=require('node:vm');
+const waterNotice='船舱进水 93% · 仍在上涨，进港修船';
+
+function hudNoticeState(simSeconds,{text=null,visible=true,onScreen=true,hidden=false,phase='aboard',place='cape',ship='sloop'}={}){
+ const root={hasAttribute:()=>true};
+ const rect={left:onScreen?3:901,right:onScreen?300:1198,top:4,bottom:30,width:297,height:26};
+ const node=text===null?null:{hidden:false,innerText:text,checkVisibility:options=>{
+   assert(options.opacityProperty&&options.visibilityProperty);return visible;
+ },getClientRects:()=>[rect]};
+ const window={innerWidth:800,innerHeight:600,sailQA:{
+   Boat:{ship:{id:ship},u:1,v:0},Chart:{target:null},Weather:{absX:()=>0,absZ:()=>0},VoyageSurvival:{
+     phase,pending:phase==='wrecked'?{id:'wreck-actual',reason:'船舱进水，船只沉没'}:null
+   },Ledger:{state:{coins:120}},Anchorage:{},Fishing:{phase:'off',takeCue:()=>null},Globe:{},SeaRegions:{},
+   S:{simT:simSeconds},PassagePilot:{},harbourAt:()=>({id:place}),VoyageLog:{pending:[]}
+ }};
+ const document={hidden,documentElement:root,getElementById:id=>id==='voyage-danger'?node:null,querySelectorAll:()=>[]};
+ return runInNewContext('('+hudBrowserSnapshot.toString()+')()',{window,document});
+}
+
+test('the current recorder quotes the last actually visible own-ship HUD notice strictly before a wreck',()=>{
+ const opening=hudNoticeState(0), before=hudNoticeState(12,{text:waterNotice}), wreck=hudNoticeState(16,{phase:'wrecked'});
+ assert.equal(before.hudRiskNotice,waterNotice);
+ const observed=(prev,ending=wreck,{after,unrelated=false}={})=>{
+   const r=recorder(opening);
+   for(const state of prev)r.observe(state);
+   if(unrelated)r.add(before,'attempt-failed',{action:'anchor',attemptId:'not-a-hud-notice',reason:waterNotice});
+   r.observe(ending);if(after)r.observe(after);
+   return r.consume().find(e=>e.kind==='shipwreck');
+ };
+ const positive=observed([before]);
+ assert.deepEqual(positive.priorHudNotice,{source:'visible-voyage-danger',atSeconds:12,text:waterNotice});
+ assert.equal(positive.warningId,null,'the original causal match is not relaxed');
+ for(const [why,prev,end,options] of [
+   ['hidden CSS',[hudNoticeState(12,{text:waterNotice,visible:false})]],
+   ['not in viewport',[hudNoticeState(12,{text:waterNotice,onScreen:false})]],
+   ['hidden document',[hudNoticeState(12,{text:waterNotice,hidden:true})]],
+   ['no previous HUD',[]],
+   ['same text only in another action',[],wreck,{unrelated:true}],
+   ['same text only in terminal snapshot',[],hudNoticeState(16,{phase:'wrecked',text:waterNotice})],
+   ['showed then stopped',[before,hudNoticeState(14)]],
+   ['another ship',[hudNoticeState(12,{text:waterNotice,ship:'junk'})]],
+   ['another water context',[hudNoticeState(12,{text:waterNotice,place:'home'})]],
+   ['same-time notice',[hudNoticeState(16,{text:waterNotice})]],
+   ['future notice',[hudNoticeState(17,{text:waterNotice})]],
+   ['post-wreck notice',[],wreck,{after:hudNoticeState(17,{phase:'wrecked',text:waterNotice})}]
+ ]){
+   assert.equal(Object.hasOwn(observed(prev,end,options),'priorHudNotice'),false,why);
+ }
+});
+
+test('the report prints prior HUD context separately and only from a qualifying shipwreck record',()=>{
+ const {analyzeRound,renderReport}=require('./playtest-sailor-report.cjs');
+ const r=recorder(hudNoticeState(0));r.observe(hudNoticeState(12,{text:waterNotice}));r.observe(hudNoticeState(16,{phase:'wrecked'}));
+ const emitted=r.consume(), wreck=emitted.find(e=>e.kind==='shipwreck');
+ const capture=events=>analyzeRound([{personality:'explorer',seed:154,targetMinutes:1,completed:false,
+   samples:[{minute:0,activity:'sailing',place:'cape',speedMps:1,money:120,events:[],pageErrors:[]}],
+   terminal:{kind:'shipwreck',place:'cape',atSeconds:16,events,pageErrors:[]}}]);
+ const plain=emitted.map(({priorHudNotice,...others})=>others), old=capture(plain), next=capture(emitted);
+ const rendered=renderReport(next);
+ assert.equal(next.runs[0].incidents[0].warning,null);
+ assert.equal(next.runs[0].incidents[0].priorHudNotice.atSeconds,12);
+ assert.deepEqual(next.gates,old.gates,'prior display is not warning success');
+ assert.equal(rendered.replace('；上次采样可见风险提示（游戏第 12.00 秒，未作因果关联）：'+waterNotice,''),renderReport(old));
+ const without=entry=>assert.doesNotMatch(renderReport(capture(entry)),/上次采样可见风险提示/);
+ without(plain);
+ without([...plain,{kind:'warning',id:'unrelated-terminal',atSeconds:13,playerVisible:true,reason:waterNotice}]);
+ for(const altered of [
+   {...wreck,priorHudNotice:{...wreck.priorHudNotice,atSeconds:16}}, // same timestamp
+   {...wreck,priorHudNotice:{...wreck.priorHudNotice,atSeconds:17}}, // future timestamp
+   {...wreck,priorHudNotice:{...wreck.priorHudNotice,atSeconds:-1}},
+   {...wreck,priorHudNotice:{...wreck.priorHudNotice,source:'another-ui-event'}},
+   {...wreck,kind:'grounded'}
+ ])without([altered]);
+});
