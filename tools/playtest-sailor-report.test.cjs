@@ -34,7 +34,11 @@ const payload=(p,seed)=>{
     }
   }
   changes[60].heapBytes=100;changes[120].heapBytes=110;changes[180].heapBytes=120;
-  return make(changes,{personality:p,seed});
+  const run=make(changes,{personality:p,seed});
+  const last=run.samples.at(-1);
+  last.simSeconds=180*60;
+  run.terminal={kind:'completed',atSeconds:last.simSeconds,place:last.place,events:[],pageErrors:[]};
+  return run;
 };
 const full=()=>people.flatMap(p=>[1,2,3].map(s=>payload(p,s)));
 
@@ -200,6 +204,88 @@ test('separate each-hour fish/delivery and hours 2 & 3 novelty, do not average a
   for(let m=121;m<=180;m++)r[10].samples[m].events=[];
   const g=analyzeRound(r).gates;
   assert.deepEqual([g.fisherCatchRate,g.traderDeliveryRate,g.secondAndThirdHourNovelty,g.boredom],['fail','fail','fail','fail']);
+});
+test('a shared-seed matrix can prove a fully observed trader shortfall before all runs finish',()=>{
+  const r=full(), completeTrader=r[3], secondHour=completeTrader.samples[62];
+  for (const run of [r[4],r[5],r[9],r[10]]) {
+    run.completed=false;
+    run.samples.length=145;
+  }
+  const gate=(logs=r)=>analyzeRound(logs).gates.traderDeliveryRate;
+  assert.equal(gate(),'unverified');
+  secondHour.events=secondHour.events.filter(e=>e.kind!=='delivery-completed');
+  assert.equal(gate(),'fail');
+  assert.equal(gate([completeTrader]),'unverified');
+  r[8].seed=4;
+  assert.equal(gate(),'unverified');
+  r[8].seed=3;
+  const short=r[10];
+  r[10]=make({}, {personality:short.personality,seed:short.seed,targetMinutes:60,completed:false});
+  assert.equal(gate(),'unverified');
+  r[10]=short;
+  assert.throws(()=>gate([...r,completeTrader]),/Duplicate sailor personality\/seed/);
+  const observed=secondHour.events;
+  secondHour.events=null;
+  assert.equal(gate(),'unverified');
+  secondHour.events=observed;
+  completeTrader.completed=false;
+  assert.equal(gate(),'unverified');
+});
+test('an unresolved delivery prevents proving a shortage in that hour, not in other observed hours',()=>{
+  const r=full(), trader=r[3], secondHour=trader.samples[62];
+  const unresolved=(atSeconds,action='deliver')=>({kind:'attempt-unverified',action,attemptId:'ambiguous',atSeconds});
+  const gate=()=>analyzeRound(r).gates.traderDeliveryRate;
+  secondHour.events.push(unresolved(3690));
+  assert.equal(gate(),'pass');
+  secondHour.events=secondHour.events.filter(e=>e.kind!=='delivery-completed');
+  assert.equal(gate(),'unverified');
+  r[9].completed=false;
+  assert.equal(gate(),'unverified');
+  secondHour.events.pop();
+  secondHour.events.push(unresolved(3690,'accept-freight'));
+  assert.equal(gate(),'fail');
+  trader.samples[120].events.push(unresolved(7201));
+  assert.equal(gate(),'unverified');
+  trader.samples[120].events.pop();
+  trader.samples[110].events.push(unresolved(6500));
+  trader.samples[130].events.push(unresolved(7790));
+  assert.equal(gate(),'unverified');
+  trader.samples[110].events.pop();
+  assert.equal(gate(),'fail');
+  trader.terminal.events=[unresolved(undefined)];
+  assert.equal(gate(),'unverified');
+  trader.terminal.atSeconds=trader.samples.at(-1).simSeconds=10800.5;
+  trader.terminal.events=[unresolved(10800.25)];
+  assert.equal(gate(),'fail');
+});
+test('a trader shortfall requires a matching terminal drain and no in-horizon terminal payment',()=>{
+  const r=full(), trader=r[3], terminal=trader.terminal;
+  const gate=()=>analyzeRound(r).gates.traderDeliveryRate;
+  delete trader.terminal;
+  assert.equal(gate(),'pass');
+  const thirdHour=trader.samples[122];
+  thirdHour.events=thirdHour.events.filter(e=>e.kind!=='delivery-completed');
+  assert.equal(gate(),'unverified');
+  for (const incomplete of [
+    {...terminal,events:null}, {...terminal,events:undefined},
+    {...terminal,kind:'runner-error'}, {...terminal,atSeconds:10799.9},
+    {...terminal,place:'cape'}
+  ]) {
+    trader.terminal=incomplete;
+    assert.equal(gate(),'unverified');
+  }
+  trader.terminal={...terminal,events:[em('delivery-completed','independent-last-delivery',{atSeconds:10799.9})]};
+  assert.equal(gate(),'unverified');
+  assert.equal(analyzeRound(r).runs[3].hours[2].deliveries,1);
+  const last=trader.samples.at(-1);
+  for (const place of [undefined,null,'']) {
+    last.place=place;
+    trader.terminal={...terminal,place};
+    assert.equal(gate(),'unverified');
+  }
+  last.place=terminal.place;
+  trader.terminal=terminal;
+  assert.equal(gate(),'fail');
 });
 test('shipwrecks need causal warnings and the limit is one per three aggregate hours',()=>{
   const r=full();
