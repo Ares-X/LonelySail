@@ -23,6 +23,8 @@ function select(files, mode) {
   return labels.sort();
 }
 
+const localNames = files => pickSmokes(files).run.map(({name}) => name);
+
 let fullRelease;
 function releaseLabels() {
   return fullRelease ??= Object.freeze(select([], 'main'));
@@ -51,6 +53,36 @@ test('chart style changes exercise entry and chart interaction', () => {
   assert.ok(chart.includes('web-entry / offline'));
 });
 
+test('each dedicated sounding or chart-survey smoke selects its own job only', () => {
+  for (const name of ['sounding', 'chart-survey']) {
+    const file = 'tools/' + name + '-smoke.cjs';
+    assert.deepEqual(selectorOutput([file]).include, [{label:name, check:name}]);
+    assert.deepEqual(localNames([file]), [name]);
+  }
+});
+
+test('the sounding lead changes select its real exercise inside the local cap', () => {
+  const files = ['src/fishing/tackle-renderer.js', 'src/vessels/parts/sounding-lead.js'];
+  assert.deepEqual(select(files), ['castoff', 'fish-take', 'sounding']);
+  assert.deepEqual(localNames(files), ['sounding', 'fish-take', 'castoff']);
+  const mixed = pickSmokes([...files, 'website/ost-player.js']);
+  assert.deepEqual(mixed.run.map(({name}) => name), ['wiki', 'sounding', 'fish-take']);
+  assert.deepEqual(mixed.skipped, ['castoff']);
+  assert.deepEqual(select(['src/fishing/catch-journal.js']), ['fish-take', 'sounding']);
+  assert.deepEqual(select(['src/fishing/angling.js']), ['fish-take']);
+  assert.deepEqual(localNames(['src/fishing/angling.js']), ['fish-take']);
+});
+
+test('survey-owned code and chart view run the dedicated survey exercise', () => {
+  for (const file of ['src/navigation/chart-survey.js', 'src/navigation/chart-paper.js']) {
+    assert.deepEqual(select([file]), ['chart-share', 'chart-survey'], file);
+  }
+  for (const file of ['src/navigation/chart.js', 'src/views/chart.html', 'src/styles/chart.css']) {
+    assert.ok(select([file]).includes('chart-survey'), file);
+  }
+  assert.deepEqual(select(['website/ost-player.js']), ['wiki']);
+});
+
 test('mixed changes preserve independent website checks without duplicate groups', () => {
   assert.deepEqual(select(['src/audio/soundscape.js', 'website/en/index.html']),
     ['bird-night-audio', 'sail-audio', 'wiki']);
@@ -64,7 +96,9 @@ test('documentation and selector-test edits stay light; all release groups remai
   assert.deepEqual(select(['.github/pull_request_template.md', 'docs/PULL_REQUEST_TEMPLATE/release.md']), []);
   assert.deepEqual(select(['tools/boat-state-check.cjs', 'tools/crest-lookout-check.cjs']), []);
   const release = releaseLabels();
-  assert.equal(release.length, 28);
+  assert.equal(release.length, 30);
+  assert.ok(release.includes('sounding'));
+  assert.ok(release.includes('chart-survey'));
   assert.ok(release.includes('language'));
   assert.deepEqual(select(['src/i18n/language.js']), ['language']);
   assert.ok(release.includes('wiki'));
