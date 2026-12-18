@@ -128,6 +128,24 @@ async function readPlotLabel(page,language) {
   assert.equal(await plot.getAttribute('lang'),words[language].tag);
 }
 
+const pilotWords = {
+  en:{button:/^(Follow waypoint|Stop following waypoint|Weigh anchor to follow|Unmoor to follow|Wait for wind)$/,
+    rate:'Waypoint time multiplier', options:['Normal speed','Up to 8×','Up to 24×']},
+  zh:{button:/^(循标远航|结束循标远航|起锚后可循标|解缆后可循标|守航候风)$/,
+    rate:'远航倍速', options:['原速航行','最高 8 倍','最高 24 倍']}
+};
+
+async function readPassageControls(page,language) {
+  const button=page.locator('#passage-start'), rate=page.locator('#passage-rate');
+  const expected=pilotWords[language], tag=words[language].tag;
+  assert.match(await button.textContent(),expected.button);
+  assert.equal(await rate.getAttribute('aria-label'),expected.rate);
+  assert.deepEqual([await button.getAttribute('lang'),await rate.getAttribute('lang')],[tag,tag]);
+  assert.deepEqual(await rate.locator('option').allTextContents(),expected.options);
+  assert.deepEqual(await rate.locator('option').evaluateAll(options=>options.map(option=>option.value)),['1','8','24']);
+  return {button,rate};
+}
+
 async function readLighthouse(page,mark,language) {
   await waitForReadableChartRow(page,mark.label[language]);
   assert.equal(await page.locator('#chart-destination').textContent(),mark.label[language]);
@@ -160,6 +178,10 @@ async function chooseLighthouse(page,language) {
   await page.locator('#chart-marginalia summary').click();
   await waitForReadableChartRow(page,mark.label[language]);
   await page.locator('#chart-share').click();
+  const {button,rate}=await readPassageControls(page,language);
+  assert.equal(await button.isVisible(),true);
+  assert.equal(await rate.inputValue(),'8');
+  await rate.selectOption('24');
   const state=await readLighthouse(page,mark,language);
   await page.locator('#chart .panel-close').click();
   return state;
@@ -192,6 +214,8 @@ async function chooseLighthouse(page,language) {
         assert.equal(await page.locator('#game-language-label').textContent(),words[next].language);
         await readDiagnostics(page,next);
         await readCompass(page,next);
+        const {rate}=await readPassageControls(page,next);
+        assert.equal(await rate.inputValue(),'24');
         assert.deepEqual(await page.evaluate(()=>[performance.timeOrigin,localStorage.getItem('lone-sail.language')]),[clock,next]);
         assert.deepEqual(await readProgress(page),saved);
         assert.equal(await page.evaluate(()=>sailQA.SaveArchive.settings()['lone-sail.language']),next);
