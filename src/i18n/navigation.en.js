@@ -1,4 +1,7 @@
 export default {
+  hudSpeedAndSea:"Speed and sea state",
+  hudSpeedAstern:"Astern",
+  hudSpeedUnit:"kn",
   compassN:"N",
   compassNE:"NE",
   compassE:"E",

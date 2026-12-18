@@ -1,4 +1,7 @@
 export default {
+  hudSpeedAndSea:"航速与海况",
+  hudSpeedAstern:"倒航",
+  hudSpeedUnit:"节",
   compassN:"北",
   compassNE:"东北",
   compassE:"东",

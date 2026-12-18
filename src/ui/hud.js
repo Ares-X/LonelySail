@@ -846,7 +846,8 @@ const UI = {
     }
     c.stroke();
     c.restore();
-    setReadout(byId('speed-read').firstElementChild, speedReading());
+    byId('speed-astern').toggleAttribute('hidden', !Boat.backing);
+    setReadout(byId('speed-value'), speedReading(''));
     const rudderDeg=Math.round(Math.abs(Boat.rudder)*180/Math.PI);
     const blade=rudderDeg ? (Boat.rudder>0 ? '左舵 ' : '右舵 ')+rudderDeg+'°' : '中舵';
     const area=Math.round(100*Boat.area);
