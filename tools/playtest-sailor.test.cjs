@@ -2,9 +2,9 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {playOne}=require('./playtest-sailor.cjs');
+const {options,playOne}=require('./playtest-sailor.cjs');
 
-function browserFixture({stopAt=null, failStart=false}={}){
+function browserFixture({stopAt=null, failStart=false, drawn=()=>true, failScreenshot=false, fish='off'}={}){
  const calls=[], hooks={}, G={s:0,underway:false,closed:false,base:18,v:'aboard'};
  const v={
    get phase(){return G.v;},
@@ -12,7 +12,7 @@ function browserFixture({stopAt=null, failStart=false}={}){
  };
  const raw=(x={})=>({
    simSeconds:G.base+G.s, sailedM:G.s*1.2, x:2,z:4,place:G.s>0?'cloud-mirror':'home', harbour:G.s>0?null:'home',
-   money:120,speedMps:1.2,fish:'off',underway:G.underway,sailState:'aboard',sailedState:G.v,
+   money:120,speedMps:1.2,fish,underway:G.underway,sailState:'aboard',sailedState:G.v,
    journal:[],choices:[],halted:false,grounding:false,anchor:false,pilot:null,target:null,
    scenePresented:true,...x
  });
@@ -22,6 +22,10 @@ function browserFixture({stopAt=null, failStart=false}={}){
    waitForFunction:async()=>({}),
    goto:async url=>calls.push(['goto',url]),
    isClosed:()=>false,
+   async screenshot({path,timeout}){
+     calls.push(['screenshot',path,G.s,timeout]);
+     if(failScreenshot)throw Error('image read failed');
+   },
    locator(selector){return{first(){return this;},isVisible:async()=>false,isEnabled:async()=>false,click:async()=>{
      assert.equal(selector,'#launch');G.underway=true;calls.push(['click',selector]);
    }};},
@@ -37,7 +41,7 @@ function browserFixture({stopAt=null, failStart=false}={}){
          if(stopAt!==null && G.s>=stopAt && G.v!=='wrecked'){
            hooks.pageerror?.(new Error('diagnostic page fault'));G.v='wrecked';
          }
-       },render:()=>true};
+       },render:()=>drawn(G.s)};
        try {return f(arg);} finally {if(previous===undefined)delete global.sailQA;else global.sailQA=previous;}
      }
      throw Error('Unmodeled browser operation: '+f.toString().slice(0,120));
@@ -70,6 +74,56 @@ test('ordinary free launch and real simulation clock drive minute samples in run
  assert.equal(boot.searchParams.get('voyage'),'free');
  assert.deepEqual(b.calls.filter(x=>x[0]==='click'),[['click','#launch']]);
 });
+const witnessOpts=value=>options(['--minutes','1','--role','wanderer','--seed','801','--witness',value]).witness;
+
+test('optional witness bounds one game-time window on a single run',()=>{
+ const witness=witnessOpts('12:24:frames');
+ assert.equal(witness.startSeconds,12);
+ assert.equal(witness.endSeconds,24);
+ assert.throws(()=>witnessOpts('2:61:frames'),/within the run/);
+ assert.throws(()=>witnessOpts('30:20:frames'),/within the run/);
+ assert.throws(()=>options(['--role','wanderer','--seed','801','--witness','0:241:frames']),/within the run/);
+ assert.throws(()=>options(['--role','wanderer','--witness','0:60:frames']),/one role and seed/);
+ assert.throws(()=>options(['--role','wanderer','--seed','801','--witness','0:60:frames','--captures','minute']),/only evidence capture/);
+});
+
+test('witness selects already-drawn in-window frames and does not change inputs or scored samples in the fixture',async()=>{
+ // The fixture advances in 5s chunks, with an unrendered and an unknown frame.
+ const drawn=t=>t===15?false:t===25?undefined:true;
+ const original=browserFixture({drawn}), captured=browserFixture({drawn}), witness=witnessOpts('6:36:frames');
+ const a=await run(original,1);
+ const b=await playOne(captured.browser,'qa.html','wanderer',801,{minutes:1,rate:8,witness},captured.helpers);
+ assert.deepEqual(witness.frames,[
+   {file:'frame-001.png',atSeconds:10},{file:'frame-002.png',atSeconds:20},
+   {file:'frame-003.png',atSeconds:30},{file:'frame-004.png',atSeconds:35}
+ ]);
+ assert.deepEqual(captured.calls.filter(c=>c[0]==='screenshot').map(c=>c.slice(2)),[[10,3000],[20,3000],[30,3000],[35,3000]]);
+ assert.deepEqual(captured.calls.filter(c=>c[0]!=='screenshot'),original.calls);
+ const comparable=({timing,...r})=>({...r,samples:r.samples.map(({wallSeconds,...row})=>row)});
+ assert.deepEqual(comparable(b),comparable(a));
+});
+
+test('witness does not capture every rapid step while a line is out',async()=>{
+ const b=browserFixture({fish:'wait'}), witness=witnessOpts('1:9:frames');
+ const result=await playOne(b.browser,'qa.html','wanderer',801,{minutes:1,rate:8,witness},b.helpers);
+ assert(result.completed);
+ const seconds=witness.frames.map(f=>f.atSeconds);
+ assert.equal(seconds.length,4);
+ assert(seconds.every(at=>at>=1&&at<=9));
+ assert(seconds.every((at,i)=>i===0||at-seconds[i-1]>=2));
+});
+
+test('witness ignores a screenshot failure in voyage scoring and stops capturing',async()=>{
+ const b=browserFixture({failScreenshot:true}), witness=witnessOpts('9:29:frames');
+ const result=await playOne(b.browser,'qa.html','wanderer',801,{minutes:1,rate:8,witness},b.helpers);
+ assert.equal(result.completed,true);
+ assert.deepEqual(result.samples.flatMap(s=>s.pageErrors),[]);
+ assert.deepEqual(result.terminal.pageErrors,[]);
+ assert.deepEqual(witness.frames,[]);
+ assert.equal(witness.captureError,'image read failed');
+ assert.equal(b.calls.filter(c=>c[0]==='screenshot').length,1);
+});
+
 test('mid-minute sinking preserves real tail incident and error without claiming another minute',async()=>{
  const b=browserFixture({stopAt:19}),r=await run(b,180);
  assert.equal(r.started,true);assert.equal(r.completed,false);
