@@ -65,6 +65,8 @@ export default {
   meters:"{number} m",
   nauticalMiles:"{number} nm",
   sailedDistance:"Sailed {distance}",
+  circuitPoles:"Crossed both poles and returned to Setsail Harbor",
+  circuitLongitude:"Sailed a full east–west circuit and returned to Setsail Harbor",
   postcardTitle:"Voyage postcard",
   backToAlbum:"Back to album",
   preview:"Postcard preview",
