@@ -97,6 +97,22 @@ function browserSnapshot(observeFishLoss=false){
    danger.checkVisibility?.({opacityProperty:true,visibilityProperty:true,contentVisibilityAuto:true}) &&
    [...danger.getClientRects()].some(r=>r.width>0&&r.height>0&&r.right>0&&r.bottom>0&&r.left<window.innerWidth&&r.top<window.innerHeight)
    ? dangerText : null;
+ // The orange mark is the visible offset from the center of the heading strip.
+ // Do not steer from the private crest model or from an obscured/hidden mark.
+ const waveCue=hudRiskNotice?.startsWith('巨浪 ') && !document.querySelector('dialog[open], :popover-open');
+ let waveTurn=null;
+ if(waveCue){
+   const mark=document.getElementById('wave-mark'), tape=document.getElementById('compass-tape');
+   if(mark?.checkVisibility({opacityProperty:true,visibilityProperty:true})){
+     const m=mark.getBoundingClientRect(), t=tape.getBoundingClientRect();
+     if(m.width>0&&m.height>0&&m.left>=Math.max(0,t.left)&&m.right<=Math.min(window.innerWidth,t.right)&&
+         m.top>=Math.max(0,t.top)&&m.bottom<=Math.min(window.innerHeight,t.bottom)){
+       const x=(m.left+m.right-t.left-t.right)/2;
+       // At 3 CSS pixels per degree, leave eight degrees for the rudder to settle.
+       if(Math.abs(x)>24)waveTurn=x<0?'a':'d';
+     }
+   }
+ }
  const fish=Fishing.phase;
  const lossNode=observeFishLoss&&fish==='lost'?document.getElementById('fish-message'):null;
  const lossText=lossNode?.getClientRects().length&&lossNode.checkVisibility({opacityProperty:true,visibilityProperty:true})
@@ -125,7 +141,7 @@ function browserSnapshot(observeFishLoss=false){
    pilot:PassagePilot.target?.id||null, target, cargo, sailedState:VoyageSurvival.phase,
    casualtyId:VoyageSurvival.pending?.id || account?.navigation?.casualty?.id || null,
    casualtyReason:VoyageSurvival.pending?.reason || account?.navigation?.casualty?.reason || VoyageSurvival.reason || null,
-   grounding:Boolean(Boat.ground),dangerText,hudRiskNotice,halted:q.runtimeHalted,frameNotice:pageError||null,
+   grounding:Boolean(Boat.ground),dangerText,hudRiskNotice,waveCue,waveTurn,halted:q.runtimeHalted,frameNotice:pageError||null,
    clockSlowed:Boolean(S.clockSlowed),scenePresented:root.hasAttribute('data-scene-presented'),
    discoveries,journal:[...logs,...pending].filter(e=>e?.id).map(({id,label})=>({id,label})),
    choices:[...document.querySelectorAll('button[data-office-key]:enabled, #shore-hooks button:enabled, #relay-watch button:enabled, #mail-watch button:enabled')]
@@ -670,8 +686,31 @@ function createRescueInput(){
  return {act,release,settling:(seconds)=>seconds<settledUntil};
 }
 
+function watchWave(personality,s){
+ return personality==='explorer'&&s.sailedState==='aboard'&&s.underway&&!s.halted&&!s.paused&&
+   !s.harbour&&!s.anchor&&!s.grounding&&s.fish==='off';
+}
+
 function strategy(personality,rate,lookProbes){
  const rescue=createRescueInput();
+ let lowering=false,waveHelm=null,steeredForWave=false;
+ async function releaseWave(page){
+   if(waveHelm){await page.keyboard.up(waveHelm);waveHelm=null;}
+   if(lowering){await page.keyboard.up('s');lowering=false;}
+ }
+ async function faceWave(page,s,r){
+   const pressed=[];
+   if(!lowering){await page.keyboard.down('s');lowering=true;pressed.push('s');}
+   if(waveHelm&&s.waveTurn!==waveHelm){await page.keyboard.up(waveHelm);waveHelm=null;}
+   // A crossing or missing mark ends the one turn; do not chase the
+   // compass across the bow while the same continuous warning is up.
+   if(!steeredForWave&&s.waveTurn){
+     await page.keyboard.down(s.waveTurn);waveHelm=s.waveTurn;steeredForWave=true;pressed.push(waveHelm);
+   }
+   // This is a dispatched player input, never a successful manoeuvre or a scored discovery.
+   if(pressed.length)r.add(s,'wave-helm-input',{keys:pressed,source:'visible-voyage-danger'});
+ }
+
  // Let the first leg leave the harbour before looking for a normal cast.
  let nextNavigation=0, nextFish=20, nextOffice=0, nextMove=0, fishStart=0, fishing=false, retainingFight=false, held=false, attempt=0, net=null;
  let baitNeed=null;
@@ -873,6 +912,14 @@ function strategy(personality,rate,lookProbes){
  }
  return {
    async act(page,s,r){
+     // A briefly obscured marker is not a new wave. Wait for an actual gap
+     // in the published HUD warning before permitting another turn.
+     if(steeredForWave&&!s.paused&&!s.dangerText?.startsWith('巨浪 '))steeredForWave=false;
+     if(watchWave(personality,s)&&s.waveCue&&!s.pilot&&!rescue.settling(r.time(s))){
+       await faceWave(page,s,r);
+       return 'sailing-manual';
+     }
+     if(lowering||waveHelm)await releaseWave(page);
      if(s.sailedState==='overboard'&&!s.halted&&s.underway){
        await releaseFishing(page);
        fishing=false;retainingFight=false;net=null;
@@ -912,7 +959,7 @@ function strategy(personality,rate,lookProbes){
      if(s.anchor)return 'anchored';
      return 'sailing-manual';
    },
-   async release(page){await releaseFishing(page);await rescue.release(page);},
+   async release(page){await releaseWave(page);await releaseFishing(page);await rescue.release(page);},
    wishes(s){
      if(!quote||quote.ship!==s.ship)return null;
      return quote.offers.slice(0,1);
@@ -920,18 +967,22 @@ function strategy(personality,rate,lookProbes){
  };
 }
 
-async function simulateWindow(page,limit){
+async function simulateWindow(page,limit,noticeWave=false){
  // Run the repository's ordinary frame budget. Small bursts give IndexedDB
  // transactions, input and rendering normal event-loop opportunities.
- return page.evaluate(limit=>{
+ return page.evaluate(({limit,noticeWave})=>{
    const q=sailQA, from=q.S.simT, phase=q.VoyageSurvival.phase;
+   const warning=noticeWave?document.getElementById('voyage-danger'):null;
    for(let count=0;count<120&&q.S.simT-from<limit&&!q.runtimeHalted;count++){
      q.advanceFrame(Math.min(.25,limit),20);
      if(q.VoyageSurvival.phase==='wrecked'||phase==='aboard'&&q.VoyageSurvival.phase==='overboard')break;
+     // Let the normal frame draw a newly published HUD cue before the next
+     // input, rather than jumping another five simulated seconds over it.
+     if(warning&&!warning.hidden&&warning.textContent.startsWith('巨浪 '))break;
    }
    const rendered=q.render();
    return {simulated:q.S.simT-from,rendered:typeof rendered==='boolean'?rendered:null};
- },limit);
+ },{limit,noticeWave});
 }
 
 function minuteSample(state,activity,record,minute,extra={}){
@@ -1009,7 +1060,8 @@ async function playOne(browser,file,personality,seed,settings,helpers){
    while(minute<=settings.minutes){
      activity=await skipper.act(page,lastView,observer);
      const target=minute*60-observer.time(lastView);
-     const simulated=await simulateWindow(page,stepBudget(activity,lastView,target));
+     const lookout=watchWave(personality,lastView), budget=stepBudget(activity,lastView,target);
+     const simulated=await simulateWindow(page,lookout&&lastView.waveCue?Math.min(.5,budget):budget,lookout&&!lastView.waveCue);
      const s=await read(); lastPlace=s.place; latestSeconds=observer.time(s); observer.observe(s);
      if(simulated.simulated<.001)stagnant++;
      else stagnant=0;
