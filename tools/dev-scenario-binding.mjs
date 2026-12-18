@@ -55,6 +55,14 @@ export function createScenarioBinding({prove=()=>false,connect,base,readActual,o
     apply:patch=>run('apply',patch),
     restoreNatural:()=>run('restoreNatural'),
     armChartPick:()=>base.canOpen() && leaseRead() && active?.placement ? active.placement.armChartPick() : blocked(),
+    searchNearby(event){
+      if(event?.isTrusted!==true || !base.canOpen() || !leaseRead() || !active?.placement)return blocked();
+      return active.placement.searchNearby();
+    },
+    chooseNearby(event,point,use){
+      if(event?.isTrusted!==true || !base.canOpen() || !leaseRead() || !active?.placement)return blocked();
+      return active.placement.chooseNearby(point,use);
+    },
     placeSelected(){
       if(!base.canOpen() || !leaseRead() || !active?.placement)return blocked();
       return active.placement.placeSelected().then(result=>result?.ok ? {...result,view:view()} : result);
