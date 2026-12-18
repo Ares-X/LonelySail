@@ -85,7 +85,7 @@
 #spill-wind[aria-pressed=true]{background:var(--hud-brass);border-color:transparent;color:#13262c;text-shadow:none}
 #sheet-controls,#helm{display:none}
 @media(hover:hover) and (pointer:fine){
-  #sail-trim::after{content:"U 观景";grid-column:1/-1;margin-top:6px;color:var(--hud-dim);font:10px var(--mono);letter-spacing:.08em;opacity:.75}
+  #sail-trim::after{content:attr(data-hud-shortcut);grid-column:1/-1;margin-top:6px;color:var(--hud-dim);font:10px var(--mono);letter-spacing:.08em;opacity:.75}
 }
 
 /* Quiet after a few seconds without input: secondary readouts recede, urgent ones stay. */

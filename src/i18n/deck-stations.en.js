@@ -1,4 +1,7 @@
 export default {
+  viewMode:'Hide interface',
+  hideInterface:'Hide interface',
+  showInterface:'Show interface',
   open:'Walk the deck',
   title:'Deck stations',
   positions:'Deck positions',
