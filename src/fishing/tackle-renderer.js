@@ -9,6 +9,7 @@ import { Waves } from '../world/waves.js';
 import { Islands } from '../world/coastlines.js';
 import { Sky } from '../world/sky.js';
 import { MeshBuilder } from '../vessels/geometry.js';
+import { addFishingReelSpool } from '../vessels/parts/reel-spool.js';
 import { vesselMesh } from '../vessels/vessel-mesh.js';
 import { Weather } from '../world/weather.js';
 import { Fish } from '../wildlife/flying-fish.js';
@@ -935,9 +936,7 @@ const FishingVisual = {
     b.cyl([0,-.008,.12],[0,-.085,.076],.011,.013,7,dark,3);
     b.cyl([0,-.083,.069],[0,-.105,.125],.032,.043,10,dark,3,true);
     const spoolBegin=b.p.length/3;
-    for(const [a,c,r0,r1,col] of [[.119,.133,.047,.051,brass],[.133,.183,.040,.040,[.39,.47,.39]],[.183,.192,.048,.051,brass]]){
-      b.cyl([0,-.106,a],[0,-.106,c],r0,r1,16,col,3,true);
-    }
+    addFishingReelSpool(b,brass);
     b.cyl([.040,-.106,.138],[.040,-.106,.173],.0023,.0023,5,brass,3);
     const rotorBegin=b.p.length/3;
     let prev=[.052,-.106,.137];
