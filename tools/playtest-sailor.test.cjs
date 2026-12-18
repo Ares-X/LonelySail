@@ -840,7 +840,7 @@ function navigationUiFixture(witness=null,role='fisher',refusal=null) {
    keyboard:{async press(key){
      G.calls.push(key);
      if(key==='g'&&G.mode!=='chart-closed')G.chart=true;
-   }},
+   },async down(key){G.calls.push(['down',key]);},async up(key){G.calls.push(['up',key]);}},
    ...(witness||refusal?{async evaluateHandle(fn){
      if(refusal&&fn.toString().includes("'toast'")){
        refusal.readBefore=(refusal.readBefore??0)+1;
@@ -849,6 +849,7 @@ function navigationUiFixture(witness=null,role='fisher',refusal=null) {
      return {remote:{},async dispose(){if(witness)witness.disposed=(witness.disposed??0)+1;}};
    }}:{}),
    async evaluate(fn,arg){
+     if(fn.name==='readSwimHud')return null;
      if(refusal&&fn.name==='readWaveRefusal'){
        assert.equal(G.chart,false,'the stock chart hides the toast while open');
        const note={firstChild:toastNode,innerText:refusal.text??'眼下有巨浪 · 请掌舵',
@@ -894,7 +895,7 @@ function navigationUiFixture(witness=null,role='fisher',refusal=null) {
      try{return fn(arg);}finally{if(previous===undefined)delete global.sailQA;else global.sailQA=previous;}
    },
  };
- return {G,record,step:(at,fields)=>captain.act(page,state(at,fields),record)};
+ return {G,record,step:(at,fields)=>captain.act(page,state(at,fields),record),release:()=>captain.release(page)};
 }
 
 for(const [mode,reason,calls] of [
@@ -1146,7 +1147,8 @@ const {browserSnapshot:hudBrowserSnapshot}=require('./playtest-sailor.cjs');
 const {runInNewContext}=require('node:vm');
 const waterNotice='船舱进水 93% · 仍在上涨，进港修船';
 
-function hudNoticeState(simSeconds,{text=null,visible=true,onScreen=true,hidden=false,phase='aboard',place='cape',ship='sloop'}={}){
+function hudNoticeState(simSeconds,{text=null,visible=true,onScreen=true,hidden=false,phase='aboard',place='cape',ship='sloop',
+ waveX,markVisible=true,overlay=false}={}){
  const root={hasAttribute:()=>true};
  const rect={left:onScreen?3:901,right:onScreen?300:1198,top:4,bottom:30,width:297,height:26};
  const node=text===null?null:{hidden:false,innerText:text,checkVisibility:options=>{
@@ -1158,7 +1160,13 @@ function hudNoticeState(simSeconds,{text=null,visible=true,onScreen=true,hidden=
    },Ledger:{state:{coins:120}},Anchorage:{},Fishing:{phase:'off',takeCue:()=>null},Globe:{},SeaRegions:{},
    S:{simT:simSeconds},PassagePilot:{},harbourAt:()=>({id:place}),VoyageLog:{pending:[]}
  }};
- const document={hidden,documentElement:root,getElementById:id=>id==='voyage-danger'?node:null,querySelectorAll:()=>[]};
+ const elements={'voyage-danger':node,
+   'wave-mark':waveX===undefined?null:{checkVisibility:()=>markVisible,getBoundingClientRect:()=>({
+     left:293+waveX,right:307+waveX,top:5,bottom:15,width:14,height:10
+   })},
+   'compass-tape':{getBoundingClientRect:()=>({left:200,right:400,top:5,bottom:35})}};
+ const document={hidden,documentElement:root,getElementById:id=>elements[id],querySelectorAll:()=>[],
+   querySelector:()=>overlay?{}:null};
  return runInNewContext('('+hudBrowserSnapshot.toString()+')()',{window,document});
 }
 
@@ -1191,6 +1199,95 @@ test('the current recorder quotes the last actually visible own-ship HUD notice 
  ]){
    assert.equal(Object.hasOwn(observed(prev,end,options),'priorHudNotice'),false,why);
  }
+});
+
+test('the orange wave marker only orders a turn within the visible compass tape',()=>{
+ const text='巨浪 024° · 约 3 秒 · 收帆迎浪';
+ for(const [opts,cue,turn] of [
+   [{waveX:45},true,'d'],[{waveX:-45},true,'a'],[{waveX:8},true,null],
+   [{},true,null],[{waveX:204},true,null],[{waveX:45,markVisible:false},true,null],
+   [{onScreen:false},false,null],[{hidden:true},false,null],[{overlay:true},false,null]
+ ]){
+   const view=hudNoticeState(12,{text,...opts});
+   assert.equal(Boolean(view.waveCue),cue);
+   assert.equal(view.waveTurn,turn);
+ }
+});
+
+test('an explorer lowers sail and corrects only a visible live wave; same tick is not sent twice',async()=>{
+ const before=navigationUiFixture(null,'explorer'), actual=navigationUiFixture(null,'explorer');
+ const text='巨浪 024° · 约 3 秒 · 收帆迎浪';
+ const at=(time,turn,fields={})=>actual.step(time,{harbour:null,place:'flying-fish',hudRiskNotice:text,
+   dangerText:text,waveCue:true,waveTurn:turn,...fields});
+ await at(20,null);
+ await at(20,null);
+ await at(20.5,'d');
+ await at(20.5,'d');
+ await at(21,'a'); // The mark crossed the bow; release D but don't countersteer.
+ await at(21.5,null);
+ await at(21.75,'d');
+ assert.deepEqual(actual.G.calls,[['down','s'],['down','d'],['up','d']]);
+ const inputs=actual.record.consume();
+ assert.deepEqual(inputs.map(e=>[e.kind,e.keys]),[['wave-helm-input',['s']],['wave-helm-input',['d']]]);
+ await actual.step(22,{harbour:null});
+ await before.step(22,{harbour:null});
+ assert.deepEqual(actual.G.calls.slice(3),[['up','s'],...before.G.calls],
+   'after releasing sail, the calm queue is exactly the original buttons');
+ const normal=actual.record.consume();
+ assert.deepEqual(normal,before.record.consume(),'the wave inputs do not advance the attempt counter');
+ const {analyzeRound}=require('./playtest-sailor-report.cjs');
+ const run=events=>analyzeRound([{personality:'explorer',seed:801,targetMinutes:180,completed:false,
+   samples:[{minute:0,activity:'sailing',place:'flying-fish',speedMps:1,money:120,events:[],pageErrors:[]}],
+   terminal:{kind:'shipwreck',place:'flying-fish',atSeconds:29,events,pageErrors:[]}}]);
+ // The report retains original terminal rows verbatim beside computed results.
+ const scores=({runs,...round})=>({...round,runs:runs.map(({terminal,...computed})=>computed)});
+ assert.deepEqual(scores(run([...inputs,...normal])),scores(run(normal)),
+   'real input receipts are not successful manoeuvres or qualified warnings');
+ const reset=navigationUiFixture(null,'explorer');
+ const open={harbour:null,dangerText:text,waveCue:true};
+ await reset.step(10,{...open,waveTurn:'d'});
+ await reset.step(10.5,{...open,waveTurn:null}); // Missing mark, same still-published cue.
+ await reset.step(11,{...open,waveTurn:'a'});
+ assert.deepEqual(reset.G.calls,[['down','s'],['down','d'],['up','d']]);
+ await reset.step(11.5,{harbour:null,pilot:'flying-fish'}); // Genuine gap without a new navigation request.
+ await reset.step(12,{...open,waveTurn:'a'});
+ assert.deepEqual(reset.G.calls.slice(3),[['up','s'],['down','s'],['down','a']]);
+});
+
+test('a lost helm or state ends wave keys before any rescue input, without grabbing active pilot',async()=>{
+ const probe=navigationUiFixture(null,'explorer');
+ const visible={harbour:null,dangerText:'巨浪 024° · 约 3 秒 · 收帆迎浪',waveCue:true,waveTurn:'d'};
+ await probe.step(4,{...visible,pilot:'star-tide'});
+ assert.deepEqual(probe.G.calls,[]);
+ await probe.step(5,visible);
+ await probe.step(5.5,{...visible,sailedState:'overboard'});
+ await probe.release();
+ assert.deepEqual(probe.G.calls,[['down','s'],['down','d'],['up','d'],['up','s']]);
+ for(const extra of [{paused:true},{anchor:true},{grounding:true},{fish:'wait'},{halted:true}]){
+   const b=navigationUiFixture(null,'explorer');
+   await b.step(4,{...visible,...extra});
+   assert(!b.G.calls.some(([method])=>method==='down'));
+ }
+});
+
+test('the existing frame loop exits on the first published wave only when the explorer is watching',async()=>{
+ const {runInNewContext:run}=require('node:vm');
+ const sample=async (noticeWave,hidden)=>{
+   const view={hidden:true,textContent:'巨浪 024° · 约 3 秒 · 收帆迎浪'}, amounts=[];
+   const sailQA={S:{simT:0},VoyageSurvival:{phase:'aboard'},runtimeHalted:false,advanceFrame(n){
+     amounts.push(n);this.S.simT+=n;
+     if(this.S.simT>=.75)view.hidden=hidden;
+   },render:()=>true};
+   const document={getElementById:id=>id==='voyage-danger'?view:null};
+   const page={evaluate:(fn,args)=>run('('+fn.toString()+')(args)',{args,document,sailQA})};
+   return {amounts,...await simulateWindow(page,5,noticeWave)};
+ };
+ const early=await sample(true,false);
+ assert.equal(early.simulated,.75);assert.equal(early.rendered,true);
+ assert.deepEqual(early.amounts,[.25,.25,.25]);
+ const normal=await sample(false,false);
+ assert.equal(normal.simulated,5);assert.equal(normal.amounts.length,20);
+ assert.deepEqual(await sample(true,true),normal,'stale hidden text does not shorten a normal window');
 });
 
 test('the report prints prior HUD context separately and only from a qualifying shipwreck record',()=>{
