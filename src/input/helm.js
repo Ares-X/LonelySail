@@ -137,6 +137,11 @@ function releaseSailingKey(code, source='shortcut', cancelled=false) {
   if (cancelled && before && !after) keyHalyard.target=null;
   if (cancelled && rudderBefore!==keyHelm.pressedSide()) keyHelm.pending=keyHelm.pressedSide();
 }
+function releaseSailingShortcut(code) {
+  if (trollingShortcuts.delete(code)) releaseSailingKey(code,trollingShortcut);
+  retiredTrollingKeys.delete(code);
+  releaseSailingKey(code);
+}
 function cancelButtonOrder(code, keepPointers=false) {
   for (const source of sailingKeySources.get(code) || []) {
     if (source==='shortcut' || source===trollingShortcut || (keepPointers && typeof source==='number')) continue;
@@ -234,6 +239,8 @@ const TouchHelm = {
     thumb.onkeyup=e=>{
       if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
       e.preventDefault(); e.stopPropagation();
+      // Focus may have moved here after the global shortcut received keydown.
+      releaseSailingShortcut(e.code);
       if(this.pointer===null) this.release();
     };
     thumb.onblur=()=>{if(this.pointer===null) this.release();};
@@ -378,9 +385,7 @@ function onHelmKeyDown(e) {
 function onHelmKeyUp(e) {
   CampShore.releaseKey(e.code);
   if (VoyageSurvival.keyboard(e,false)) return;
-  if (trollingShortcuts.delete(e.code)) releaseSailingKey(e.code,trollingShortcut);
-  retiredTrollingKeys.delete(e.code);
-  releaseSailingKey(e.code);
+  releaseSailingShortcut(e.code);
   if (FishingHUD.sideKeys.has(e.code)) FishingHUD.sideKey(e.code,false);
   if (e.code === 'Space' && Activity.fishing !== 'off' && !document.querySelector('dialog[open]')) {
     if (FishingHUD.pointer === null) Fishing.actionUp(true);
