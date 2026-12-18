@@ -490,18 +490,19 @@ const Shipyard = {
       entry.append(mark,copy,button); list.append(entry);
       return title;
     };
-    const repairs=group(null,'repairs');
+    const lang=document.documentElement.dataset.gameLanguage==='zh' ? 'zh-Hans' : 'en';
+    const repairs=group(null,'repairs',lang);
     const repair=this.repairPrice(fit.condition,ship);
     const floodLine=this.floodThreshold(ship.id);
     const conditionTitle=row(repairs,'repair',officeIcon('repair'),'船况 '+fit.condition+'%',
-      '巨浪与触礁会伤船。低于七成降速，低于 '+floodLine+'% 开始持续进水。',
-      repair?'修理 · '+repair+' 银币':'船况完好',repair,repair>0,current=>{
+      fittingWord('repairNote',{floodLine}),
+      fittingWord(repair?'repairPrice':'repairNone',{price:repair}),repair,repair>0,current=>{
         if (current.condition!==fit.condition || !repair) throw Error('船况刚变了，重看一次报价。');
         return {...current,condition:100,leakSealed:false};
-      });
+      },{title:fittingWord('repairCondition',{condition:fit.condition}),dockOnly:fittingWord('repairDockOnly'),insufficient:fittingWord('insufficient')});
     const meter=document.createElement('meter');
     meter.className='yard-condition'; meter.min=0; meter.max=100; meter.low=70; meter.optimum=100; meter.value=fit.condition;
-    meter.setAttribute('aria-label','船身成色'); conditionTitle.append(meter);
+    meter.setAttribute('aria-label',fittingWord('repairMeter')); conditionTitle.append(meter);
 
     const val=this.valuation(ship);
     const insBox=document.createElement('section'); insBox.className='yard-policy-card';
@@ -534,7 +535,6 @@ const Shipyard = {
     }
     root.append(insBox);
 
-    const lang=document.documentElement.dataset.gameLanguage==='zh' ? 'zh-Hans' : 'en';
     const upgrades=group(fittingWord('title',{grade:ship.grade}),'upgrades',lang);
     const partIcons={helm:'helm',rig:'sail',hull:'hull'};
     const dockOnly=fittingWord('dockOnly'), insufficient=fittingWord('insufficient');
