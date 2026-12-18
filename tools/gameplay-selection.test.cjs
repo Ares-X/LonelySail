@@ -23,6 +23,11 @@ function select(files, mode) {
   return labels.sort();
 }
 
+let fullRelease;
+function releaseLabels() {
+  return fullRelease ??= Object.freeze(select([], 'main'));
+}
+
 test('HUD and shared DOM changes exercise actual interface input', () => {
   for (const file of ['src/ui/hud.js', 'src/ui/dom.js', 'src/ui/voyage-pause.js']) {
     assert.deepEqual(select([file]), ['interface-input'], file);
@@ -30,7 +35,7 @@ test('HUD and shared DOM changes exercise actual interface input', () => {
 });
 
 test('a formal asset release exercises the complete game and offline matrix', () => {
-  assert.deepEqual(select(['assets.lock.json']), select([], 'main'));
+  assert.deepEqual(select(['assets.lock.json']), releaseLabels());
 });
 
 test('bird scheduling and soundscape changes exercise actual seabird audio', () => {
@@ -40,9 +45,10 @@ test('bird scheduling and soundscape changes exercise actual seabird audio', () 
 });
 
 test('chart style changes exercise entry and chart interaction', () => {
-  assert.ok(select(['src/styles/chart.css']).includes('chart-share'));
+  const chart = select(['src/styles/chart.css']);
+  assert.ok(chart.includes('chart-share'));
   assert.ok(select(['src/navigation/pilotage.js']).includes('upwind-tacking'));
-  assert.ok(select(['src/styles/chart.css']).includes('web-entry / offline'));
+  assert.ok(chart.includes('web-entry / offline'));
 });
 
 test('mixed changes preserve independent website checks without duplicate groups', () => {
@@ -57,7 +63,7 @@ test('documentation and selector-test edits stay light; all release groups remai
   assert.deepEqual(select(['tools/gameplay-selection.test.cjs']), []);
   assert.deepEqual(select(['.github/pull_request_template.md', 'docs/PULL_REQUEST_TEMPLATE/release.md']), []);
   assert.deepEqual(select(['tools/boat-state-check.cjs', 'tools/crest-lookout-check.cjs']), []);
-  const release = select([], 'main');
+  const release = releaseLabels();
   assert.equal(release.length, 28);
   assert.ok(release.includes('language'));
   assert.deepEqual(select(['src/i18n/language.js']), ['language']);
@@ -68,7 +74,7 @@ test('documentation and selector-test edits stay light; all release groups remai
 });
 
 test('shared browser harness and selector changes trigger the full matrix', () => {
-  const expected = select([], 'main');
+  const expected = releaseLabels();
   for (const file of ['tools/browser.cjs','.github/workflows/check.yml','.github/ci/select-gameplay.cjs']) {
     assert.deepEqual(select([file]), expected, file);
   }
@@ -121,7 +127,7 @@ test('only the two Golden diagnostics get a CPU check instead of unrelated brows
   for (const file of ['docs/webgpu/golden-scenes.md', 'tools/webgpu/compare-copy.cjs', 'tools/wgsl-sources.cjs']) {
     assert.equal(selectorOutput([file], '--golden-tools'), false);
   }
-  assert.deepEqual(select(['tools/webgpu/compare-copy.cjs']), select([], 'main'));
+  assert.deepEqual(select(['tools/webgpu/compare-copy.cjs']), releaseLabels());
 });
 
 test('Golden CPU checks add to mixed routes without taking away runtime or release coverage', () => {
@@ -134,13 +140,13 @@ test('Golden CPU checks add to mixed routes without taking away runtime or relea
     assert.deepEqual(select([golden, ...files]), select(files));
     assert.deepEqual(pickSmokes([golden, ...files]), pickSmokes(files));
   }
-  assert.deepEqual(select([golden], 'main'), select([], 'main'));
+  assert.deepEqual(select([golden], 'main'), releaseLabels());
 });
 
 test('known gameplay stays focused; shared and unknown paths always keep both independent lanes', () => {
   assert.deepEqual(select(['src/ui/hud.js']), ['interface-input']);
   for (const file of ['tools/minify-wgsl.cjs', 'tools/web-analytics.cjs', 'tools/story-content.cjs', '.github/cloudflare/_headers', 'src/future-new-domain/render.js', 'tools/new-bundler.cjs']) {
-    assert.deepEqual(select([file]), select([], 'main'), file);
+    assert.deepEqual(select([file]), releaseLabels(), file);
     const local = [{name:'wiki'}, {name:'web-entry', group:'departure'}];
     if (file === 'tools/minify-wgsl.cjs') local.push({name:'observer'});
     if (file === 'tools/story-content.cjs') local.push({name:'story-pipeline'});
