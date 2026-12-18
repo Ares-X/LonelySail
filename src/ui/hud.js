@@ -6,7 +6,7 @@ import { harbourAt } from '../harbour/port.js';
 import { Activity } from '../voyage/activity.js';
 import { Boat, noGoAngle } from '../vessels/boat-state.js';
 import { CompassTape } from './compass-tape.js';
-import { byId, closeDeckTools, deckToolsOpen, setReadout, setReadoutAttribute, settle, toast, toastClock } from './dom.js';
+import { byId, closeDeckTools, deckToolsOpen, localizedToast, setReadout, setReadoutAttribute, settle, toast, toastClock } from './dom.js';
 import { QS, fromRlyeh, isVoyagePreview, rainLighthouseTrial, voyage, voyages } from '../voyage/catalog.js';
 import { rainCue, rainWords } from '../voyage/rain-lighthouse.js';
 import { graphicsRecoveryKey, graphicsRecoveryMode } from '../startup/cover-state.js';
@@ -698,6 +698,10 @@ const UI = {
     UI.toast(Snd.musicOn?'音乐开启':'音乐静音');
   },
   toast,
+  cameraViewToast(mode) {
+    const lang=document.documentElement.dataset.gameLanguage==='zh' ? 'zh-Hans' : 'en';
+    localizedToast(t('settings',['trialViewChase','trialViewDistant','trialViewDeck'][mode]),lang);
+  },
   updateRainLighthouse() {
     const guide=byId('rain-lighthouse-guide');
     guide.hidden=VoyageSurvival.phase!=='aboard' || Fishing.phase!=='off' ||

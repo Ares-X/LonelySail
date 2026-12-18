@@ -27,7 +27,7 @@ export let
   Snd={ready:false,ctx:null},
   StoryCutscene={helm:false},
   TempleView={active:false},
-  UI={hidden:false,toast:nothing},
+  UI={hidden:false,toast:nothing,cameraViewToast:nothing},
   VoyageSurvival={phase:'aboard',flood:0,swimmer:null,shift:nothing},
   isDeparturePreview=()=>false,
   keyHalyard={rate:.3},

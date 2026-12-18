@@ -9,9 +9,7 @@ import { Islands } from '../world/coastlines.js';
 import { vessel } from '../render/scene-resources.js';
 import { RT } from '../render/targets.js';
 import { underway } from './state.js';
-import { TempleView, FogVoyage, Cabin, CampShore, MailRelay, OffshoreMail, VoyageSurvival, FishingStation, Naturalist, isDeparturePreview, DeckWalk, PassagePilot } from './aboard.js';
-import { t } from '../i18n/language.js';
-import { localizedToast } from '../ui/dom.js';
+import { UI, TempleView, FogVoyage, Cabin, CampShore, MailRelay, OffshoreMail, VoyageSurvival, FishingStation, Naturalist, isDeparturePreview, DeckWalk, PassagePilot } from './aboard.js';
 
 /* ---------- camera ---------- */
 const Cam = {
@@ -37,8 +35,7 @@ const Cam = {
     this.mode=mode;
     this.yawOff=mode===0 && !PassagePilot.target ? this.yawRest : 0;
     this.first=true;
-    const lang=document.documentElement.dataset.gameLanguage==='zh' ? 'zh-Hans' : 'en';
-    localizedToast(t('settings',['trialViewChase','trialViewDistant','trialViewDeck'][mode]),lang);
+    UI.cameraViewToast(mode);
   },
   enterPassage() {
     Cabin.close();
