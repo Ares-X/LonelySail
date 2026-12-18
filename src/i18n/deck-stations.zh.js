@@ -1,4 +1,7 @@
 export default {
+  viewMode:'观景',
+  hideInterface:'隐藏界面',
+  showInterface:'显示界面',
   open:'甲板活动',
   title:'甲板活动',
   positions:'甲板位置',

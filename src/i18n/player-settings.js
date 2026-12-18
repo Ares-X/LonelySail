@@ -159,7 +159,12 @@ export function initializeLanguageSettings() {
       button.textContent=t('deck-stations',button.dataset.deckStation);
     for (const [id,word] of [['deck-controls','title'], ['deck-positions','positions'], ['deck-gear','gear']])
       byId(id).setAttribute('aria-label',t('deck-stations',word));
-    for (const [id,word] of [['deck-walk-label','open'], ['deck-leave','leave']]) {
+    const viewToggle=byId('view-toggle'), viewLabel=t('deck-stations','viewMode');
+    viewToggle.lang=tag;
+    viewToggle.querySelector('.tool-label').textContent=viewLabel;
+    byId('sail-trim').dataset.hudShortcut='U '+viewLabel;
+    for (const [id,word] of [['deck-walk-label','open'], ['deck-leave','leave'],
+      ['deck-hide-hud','hideInterface'], ['deck-show-hud','showInterface']]) {
       const node=byId(id);
       node.lang=tag;
       node.textContent=t('deck-stations',word);
