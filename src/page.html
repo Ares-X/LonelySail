@@ -159,7 +159,7 @@
       <button type="button" id="voyage-climb" aria-keyshortcuts="Space">Climb aboard</button>
     </div>
   </section>
-  <section id="instruments" aria-label="航速与海况"><div id="speed-read"><span></span> <small>节</small> <button id="manual-pace" type="button" hidden aria-pressed="false" title="Switch how fast time passes: 1× or 3×. The speed readout still shows the boat’s actual speed." lang="en">Normal 1×</button></div><div id="status"></div><div id="voyage-waterline" hidden></div></section>
+  <section id="instruments"><div id="speed-read"><span><span id="speed-astern" hidden></span> <span id="speed-value"></span></span> <small id="speed-unit"></small> <button id="manual-pace" type="button" hidden aria-pressed="false" title="Switch how fast time passes: 1× or 3×. The speed readout still shows the boat’s actual speed." lang="en">Normal 1×</button></div><div id="status"></div><div id="voyage-waterline" hidden></div></section>
   <section id="sail-trim" aria-label="帆况" data-hud-shortcut="U Hide interface"><canvas id="gauge" width="190" height="186" aria-label="帆角与风向仪"></canvas><div id="trim-read"></div>
     <div id="helm-read"></div>
     <div id="rig-controls" role="group" aria-label="帆装控制" hidden>

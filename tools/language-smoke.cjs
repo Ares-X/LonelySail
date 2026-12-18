@@ -30,6 +30,17 @@ async function readCompass(page,language) {
   },{tag:words[language].tag,points},{timeout:5000});
 }
 
+async function readSailingSpeed(page,language) {
+  const zh=language==='zh', tag=words[language].tag;
+  const instruments=page.locator('#instruments');
+  const unit=instruments.locator('#speed-unit'), astern=instruments.locator('#speed-astern');
+  assert.equal(await instruments.getAttribute('aria-label'),zh?'航速与海况':'Speed and sea state');
+  assert.equal(await unit.textContent(),zh?'节':'kn');
+  assert.equal(await astern.textContent(),zh?'倒航':'Astern');
+  assert.deepEqual([await instruments.getAttribute('lang'),await unit.getAttribute('lang'),await astern.getAttribute('lang')],[tag,tag,tag]);
+  assert.match(await instruments.locator('#speed-value').textContent(),/^-?\d+\.\d$/);
+}
+
 async function readDiagnostics(page,language) {
   const {title,note}=diagnosticWords[language], tag=words[language].tag;
   const row=page.locator('label[for="telemetry-toggle"]');
@@ -342,6 +353,7 @@ async function chooseLighthouse(page,language) {
           document.documentElement.dataset.gameLanguage,localStorage.getItem('lone-sail.language')]);
         assert.deepEqual(initial,[locale || 'zh-CN','zh-CN',expected,null]);
         await readCompass(page,expected);
+        await readSailingSpeed(page,expected);
         await readBoatyard(page,expected);
         const saved=await buyAndReadSave(page,expected);
         const marked=await chooseLighthouse(page,expected);
@@ -355,6 +367,7 @@ async function chooseLighthouse(page,language) {
         assert.equal(await page.locator('#game-language-label').textContent(),words[next].language);
         await readDiagnostics(page,next);
         await readCompass(page,next);
+        await readSailingSpeed(page,next);
         const {rate}=await readPassageControls(page,next);
         assert.equal(await rate.inputValue(),'24');
         assert.deepEqual(await page.evaluate(()=>[performance.timeOrigin,localStorage.getItem('lone-sail.language')]),[clock,next]);
@@ -379,6 +392,6 @@ async function chooseLighthouse(page,language) {
         await exerciseChartActions(page,next);
       } finally {await page.close();}
     }
-    console.log('Browser defaults, visible settings path, live switching, offline language/save persistence, helm compass, chart readings, chart categories, waypoint actions and the same lighthouse chart target: 2/2.');
+    console.log('Browser defaults, visible settings path, live switching, offline language/save persistence, helm compass, sailing speed, chart readings, chart categories, waypoint actions and the same lighthouse chart target: 2/2.');
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});
