@@ -267,4 +267,8 @@
   .fleet-ship[aria-pressed=true] .ship-state{float:none;display:flex;font-size:11px}
   .ship-extra{padding:6px 9px}
 }
+@media(max-width:520px){
+  #fleet-identity{grid-template-columns:minmax(0,1fr) auto}
+  #fleet-identity label:first-child{grid-column:1/-1}
+}
 @media(max-height:450px){.fleet-ship canvas{height:74px}#fleet .panel-head{padding:3px 10px}}

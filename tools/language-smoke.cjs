@@ -69,6 +69,44 @@ const fleetWords={
     capacity:/^载重 \d+ 公斤$/,buy:/^商行直购 · 840 银币 · 银币不足$/}
 };
 
+const identityWords={
+  en:{name:'Ship name',cloth:'Sailcloth',save:'Save',original:'Original sailcloth',saved:'Ship details saved.'},
+  zh:{name:'船名',cloth:'帆布',save:'保存',original:'原装帆布',saved:'船只档案已保存。'}
+};
+
+async function readBoatyardIdentity(page,language) {
+  const words=identityWords[language], form=page.locator('#fleet-identity');
+  const name=form.getByRole('textbox',{name:words.name,exact:true});
+  const cloth=form.getByRole('combobox',{name:words.cloth,exact:true});
+  const save=form.getByRole('button',{name:words.save,exact:true});
+  const status=form.getByRole('status');
+  assert.equal(await name.getAttribute('placeholder'),'白鹭');
+  assert.equal(await name.inputValue(),'');
+  assert.equal(await cloth.inputValue(),'original');
+  assert.equal(await cloth.locator('option[value=original]').textContent(),words.original);
+  assert.equal(await cloth.isDisabled(),true,'the isolated boat owns only original sailcloth');
+  assert.equal(await save.isDisabled(),true);
+  const viewport=page.viewportSize();
+  await page.setViewportSize({width:390,height:844});
+  const metrics=await cloth.evaluate(select=>{
+    const style=getComputedStyle(select),ctx=document.createElement('canvas').getContext('2d');
+    ctx.font=style.fontWeight+' '+style.fontSize+' '+style.fontFamily;
+    const size=ctx.measureText(select.selectedOptions[0].text).width;
+    const room=select.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)-26;
+    return {size,room,height:select.getBoundingClientRect().height};
+  });
+  assert.ok(metrics.height>=44 && metrics.room>=metrics.size,JSON.stringify(metrics));
+  await page.setViewportSize(viewport);
+  for (const value of ['Cove 四','']) {
+    await name.fill(value);
+    await save.click();
+    await page.waitForFunction(expected=>document.getElementById('fleet-identity-status').textContent===expected,words.saved);
+    assert.equal(await name.inputValue(),value);
+    assert.equal(await page.locator('#fleet .fleet-ship[aria-pressed=true] .ship-name').textContent(),value||'白鹭');
+    assert.equal(await cloth.inputValue(),'original');
+  }
+}
+
 async function readBoatyard(page,language) {
   await page.keyboard.press('b');
   const panel=page.locator('#fleet');
@@ -83,6 +121,7 @@ async function readBoatyard(page,language) {
   const corsair=panel.locator('.fleet-ship[data-ship=corsair]');
   assert.equal(await corsair.isDisabled(),true);
   assert.match(await corsair.locator('.ship-board').textContent(),words.buy);
+  await readBoatyardIdentity(page,language);
   await panel.getByRole('button',{name:words.close,exact:true}).click();
   await panel.waitFor({state:'hidden'});
 }

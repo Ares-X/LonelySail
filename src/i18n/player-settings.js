@@ -1,5 +1,5 @@
 import { byId } from '../ui/dom.js';
-import { boatyardText } from './boatyard-card.js';
+import { applySailclothLanguage, boatyardText } from './boatyard-card.js';
 import { CompassTape } from '../ui/compass-tape.js';
 import { passageRateText } from '../navigation/text.js';
 import { readLocal, writeLocal } from '../storage/keys.js';
@@ -258,6 +258,14 @@ export function initializeLanguageSettings() {
     const closeFleet=byId('fleet-close');
     closeFleet.lang=tag;
     closeFleet.setAttribute('aria-label',boatyardText('close'));
+    for (const [id,key] of [['fleet-name-label','identityName'], ['fleet-dye-label','identityCloth'],
+      ['fleet-identity-save','identitySave'], ['fleet-name-hint','identityHint']]) {
+      const field=byId(id);
+      field.textContent=boatyardText(key);
+      field.lang=tag;
+    }
+    byId('fleet-identity-status').lang=tag;
+    applySailclothLanguage(byId('fleet-dye'),language);
   };
   apply(preferredLanguage(readLocal(key),navigator.language));
   selector.onchange=() => {

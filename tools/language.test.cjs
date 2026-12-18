@@ -147,6 +147,30 @@ test('boatyard specs and boarding retain numbers and distinguish localized hull 
   } finally {setLanguage('en');}
 });
 
+test('boatyard identity re-labels sailcloth in place and keeps save limits and unknown errors intact',async()=>{
+  const {applySailclothLanguage,boatyardIdentityErrorText,boatyardText}=await import('../src/i18n/boatyard-card.js');
+  const {nameLimit}=await import('../src/vessels/fleet-catalog.js');
+  const options=['original','indigo','madder'].map(value=>({value}));
+  const select={options,value:'indigo'};
+  applySailclothLanguage(select,'en');
+  assert.deepEqual(options.map(o=>[o.value,o.textContent,o.lang]),[
+    ['original','Original sailcloth','en'],['indigo','Sea indigo','en'],['madder','Madder red','en']]);
+  assert.equal(select.options,options);
+  assert.equal(select.value,'indigo');
+  applySailclothLanguage(select,'zh');
+  assert.deepEqual(options.map(o=>[o.value,o.textContent,o.lang]),[
+    ['original','原装帆布','zh-Hans'],['indigo','海靛蓝帆','zh-Hans'],['madder','茜草红帆','zh-Hans']]);
+  assert.equal(select.options,options);
+  assert.equal(select.value,'indigo');
+  assert.equal(boatyardText('identitySaved',undefined,'en'),'Ship details saved.');
+  assert.equal(boatyardText('identitySaved',undefined,'zh'),'船只档案已保存。');
+  const tooLong='船名最多 '+nameLimit+' 个字符。';
+  assert.equal(boatyardIdentityErrorText(tooLong,nameLimit,'en'),'Use no more than '+nameLimit+' characters for the ship name.');
+  assert.equal(boatyardIdentityErrorText(tooLong,nameLimit,'zh'),tooLong);
+  assert.equal(boatyardIdentityErrorText('靠港后才可更换帆布。',nameLimit,'en'),'Dock before changing sailcloth.');
+  assert.equal(boatyardIdentityErrorText('Storage interrupted',nameLimit,'en'),'Storage interrupted');
+});
+
 test('Han literals and player text are found with line numbers, not comments', () => {
   const js="/* 注释 */\nexport const a='船';\nexport const b=\`港\${a}湾\`;\nexport const c='\\u6d77';";
   assert.deepEqual(strings('src/a.js',js),[
