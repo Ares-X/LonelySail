@@ -31,5 +31,10 @@ export default {
   shopOverweight: 'Over cargo limit',
   shopBuy: 'Buy · {silver} silver',
   purchaseReceipt: 'Bought: {item} × {count}. {aboard} aboard.',
+  tackleTitle: 'Tackle shop',
+  tackleBait: 'Bait',
+  tackleRod: 'Fishing rod',
+  tackleOwned: 'Owned',
+  tackleBaitPack: '{pack} per pack · {aboard} aboard',
   purchaseShortfall: '{silver} silver short'
 };

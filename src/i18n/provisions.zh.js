@@ -31,5 +31,10 @@ export default {
   shopOverweight: '超出载重',
   shopBuy: '买入 · {silver} 银币',
   purchaseReceipt: '已买入 {count} 份{item}，随船现有 {aboard} 份。',
+  tackleTitle: '码头钓具铺',
+  tackleBait: '购买饵料',
+  tackleRod: '购买钓竿',
+  tackleOwned: '已入钓具箱',
+  tackleBaitPack: '每包 {pack} 份 · 随船 {aboard} 份',
   purchaseShortfall: '还差 {silver} 银币'
 };
