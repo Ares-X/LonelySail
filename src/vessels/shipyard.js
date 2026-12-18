@@ -476,7 +476,7 @@ const Shipyard = {
       const title=document.createElement('strong'), note=document.createElement('small'), button=document.createElement('button');
       title.textContent=display?.title ?? name; title.className='yard-item-title'; title.id='yard-item-'+id; note.textContent=detail;
       button.type='button'; button.dataset.shipyard=id; button.setAttribute('aria-describedby',title.id);
-      button.textContent=buttonText; button.disabled=!port || !available || balance<price;
+      button.textContent=display?.buttonText ?? buttonText; button.disabled=!port || !available || balance<price;
       if (available && !port) button.title=display?.dockOnly ?? '靠港后才能办';
       else if (balance<price) button.title=display?.insufficient ?? '银币不够';
       button.onclick=()=>PortOffice.run(()=>Ledger.change(draft=>{
@@ -556,16 +556,16 @@ const Shipyard = {
       rank.append(level+'/'+max); title.append(rank);
     }
     if (vessel.lanternCover) {
-      const covers=group('灯具','lantern');
+      const covers=group(fittingWord('lanternGroup'),'lantern',lang);
       const removed=fit.sternLanternCover===false;
       row(covers,'stern-lantern-cover',officeIcon('repair'),'艉灯外罩',
-        '在港拆装灯罩顶。灯体留在船上，仍可照常开关。',removed?'装回':'拆下',0,true,current=>{
+        fittingWord('lanternDetail'),removed?'装回':'拆下',0,true,current=>{
           if ((current.sternLanternCover===false)!==removed) throw Error('灯具刚动过，刷新后再试。');
           const next={...current};
           if (removed) delete next.sternLanternCover;
           else next.sternLanternCover=false;
           return next;
-        });
+        },{title:fittingWord('lanternTitle'),buttonText:fittingWord(removed?'lanternRefit':'lanternRemove')});
     }
     const dyes=group('帆色','dyes');
     const dyeNote=document.createElement('p'); dyeNote.textContent='主帆与前帆一并染制，购买后立即更换帆色。已收入本船帆柜的颜色可在港免费更换，并计入本船总费用估值。';
