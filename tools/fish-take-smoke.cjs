@@ -122,6 +122,9 @@ async function main() {
     await waitForVoyageFrame(page);
     await page.locator('#fish-open').click();
     await page.evaluate(()=>sailQA.Ledger.ready);
+    const language=await page.locator('html').getAttribute('data-game-language');
+    assert.ok(language==='en' || language==='zh');
+    const stolenMessage=language==='zh'?'鱼叼走了饵，钩上空了。重新抛竿。':'The fish took your bait. Cast again.';
     const beforeCast=await page.evaluate(()=>({coins:sailQA.Ledger.state.coins,
       bait:sailQA.Ledger.state.fishMarket.bait[sailQA.Fishing.baitId]}));
     await page.locator('#fish-action').click();
@@ -141,7 +144,7 @@ async function main() {
         stock,coins:state.coins,rig:f.rigBait,noFish:!f.take && !f.catchFish,message:f.message};
     });
     assert.deepEqual(retry,{pause:true,returned:true,phase:'lost',sameStock:true,catchCount:0,
-      stock:beforeCast.bait-1,coins:beforeCast.coins,rig:'stolen',noFish:true,message:'鱼叼走了饵，钩上空了。重新抛竿。'});
+      stock:beforeCast.bait-1,coins:beforeCast.coins,rig:'stolen',noFish:true,message:stolenMessage});
     await contact(page,'fishing-ledge','scad','shrimp');
     await page.evaluate(()=>sailQA.warm(.15)); await page.keyboard.press('Space');
     const early=await page.evaluate(()=>[sailQA.Fishing.phase,sailQA.Fishing.takeCue(),sailQA.Fishing.catchFish,Object.keys(sailQA.Fishing.records).length]);

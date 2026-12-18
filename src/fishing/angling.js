@@ -1,4 +1,5 @@
 import { toast } from '../ui/dom.js';
+import { t } from '../i18n/language.js';
 import { Activity } from '../voyage/activity.js';
 import { randomId } from '../core/voyage-random.js';
 import { Boat, noGoAngle } from '../vessels/boat-state.js';
@@ -1755,7 +1756,7 @@ const Fishing = {
           // The fish had the bait in its mouth, but the strike window closed without a hook.
           if (this.rigBait==='baited' && this.take && this.catchFish && !FirstBiteLesson.session) {
             this.catchFish=null;
-            this.lose('鱼叼走了饵，钩上空了。重新抛竿。','spit');
+            this.lose(t('fish-sales','baitStolen'),'spit');
             this.rigBait='stolen';
           } else this.lose('鱼吐饵游走了，重新抛竿。','spit');
         }
