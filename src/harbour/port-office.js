@@ -28,6 +28,7 @@ import { compassPoint } from '../core/math.js';
 import { underway } from '../voyage/state.js';
 import { StoryEvents } from '../story/events.js';
 import { t } from '../i18n/language.js';
+import { boatyardInsurance } from '../i18n/boatyard-card.js';
 
 const PortOffice = {
   tab:'freight', busy:false,
@@ -158,9 +159,9 @@ const PortOffice = {
       Provisions.render(this.content);
       FishMarket.render(this.content,'tackle');
     } else if (['market','fishhold'].includes(this.tab)) FishMarket.render(this.content,this.tab);
-    else if (this.tab==='shipyard') Shipyard.render(this.content,(key,values)=>t('ship-fittings',key,values));
+    else if (this.tab==='shipyard') Shipyard.render(this.content,(key,values)=>t('ship-fittings',key,values),boatyardInsurance);
     else if (contract) contract.office(this.content,port);
-    else if (this.tab==='finance') renderTreasury(this.content,shareOpen);
+    else if (this.tab==='finance') renderTreasury(this.content,shareOpen,boatyardInsurance);
     else if (this.tab==='journal') {
       Naturalist.render(this.content);
       Archaeology.render(this.content,port);

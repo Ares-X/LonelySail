@@ -2,7 +2,7 @@ import { hailPacket } from '../voyage/passing-packet.js';
 import { applyFleetCardLanguage, applyTrialSceneLinkLanguage, applyTrialSurgeLanguage, automaticQualityReadout } from '../i18n/player-settings.js';
 import { t } from '../i18n/language.js';
 import {
-  applySailclothLanguage, boatyardBlockText, boatyardIdentityErrorText, boatyardText as fleetWord
+  applySailclothLanguage, boatyardBlockText, boatyardIdentityErrorText, boatyardInsurance, boatyardText as fleetWord
 } from '../i18n/boatyard-card.js';
 import { VoyageEncounters } from '../world/voyage-encounters.js';
 import { harbourAt } from '../harbour/port.js';
@@ -563,10 +563,10 @@ const UI = {
         if (salvage) {
           addPill('待打捞 · 30% = '+salvage.fee+' 银币','salvage');
         } else if (owned && ship.price>0) {
-          addPill(policy?'已投保 · 余 '+policy.remaining+'/'+policy.total+' 期':'未投保 · 海难即失船', policy?'insured':'uninsured');
-          addPill('总值 '+val.total+' · 捞 '+val.salvageFee,'value');
+          addPill(policy?fleetWord('insuranceCovered',{left:policy.remaining,total:policy.total}):fleetWord('insuranceUncovered'), policy?'insured':'uninsured');
+          addPill(fleetWord('insuranceValue',{total:val.total,fee:val.salvageFee}),'value');
         } else if (owned && !ship.price) {
-          addPill('免费备船','free');
+          addPill(fleetWord('insuranceFreeBadge'),'free');
         } else if (ship.price>0) {
           addPill(unlock.unlocked?'优待凭照已解锁':'可直接购买', unlock.unlocked?'voucher':'direct');
           if (!unlock.unlocked) addPill('优待价 '+unlock.price,'muted');
@@ -617,20 +617,20 @@ const UI = {
         }
       } else if (owned && ship.price>0) {
         extra.hidden=false;
-        const bar=document.createElement('div'); bar.className='ship-policy-bar';
+        const bar=document.createElement('div'); bar.className='ship-policy-bar'; bar.lang=lang;
         const info=document.createElement('small');
         const quote=Shipyard.insuranceQuote(ship,account);
         info.textContent=policy
-          ? '本船保险剩余 '+policy.remaining+'/'+policy.total+' 期 · 总费用 '+val.total+'（30% 打捞 '+val.salvageFee+'）'
-          : '未投保 · 总费用 '+val.total+' 银币（投保 4 期需 '+quote.premium+' 银币，沉船可花 '+val.salvageFee+' 打捞）';
+          ? fleetWord('insuranceFleetActive',{left:policy.remaining,terms:policy.total,total:val.total,fee:val.salvageFee})
+          : fleetWord('insuranceFleetQuote',{...quote,fee:val.salvageFee});
         bar.append(info);
         if (!policy || policy.remaining<=1) {
           const ins=document.createElement('button'); ins.type='button'; ins.className='ship-insure-btn';
           ins.dataset.fleetInsure=ship.id;
-          ins.textContent=(policy?'续保 ':'投保 ')+quote.premium+' 银币';
+          ins.textContent=fleetWord(policy?'insuranceRenew':'insuranceBuy',quote);
           ins.setAttribute('aria-label',Shipyard.displayName(ship)+' · '+ins.textContent);
           ins.disabled=!port || this.fleetBusy || account.coins<quote.premium;
-          ins.onclick=()=>runFleetAction(()=>Shipyard.insure(port.id,ship.id,quote.premium));
+          ins.onclick=()=>runFleetAction(()=>boatyardInsurance.buy(()=>Shipyard.insure(port.id,ship.id,quote.premium),quote));
           bar.append(ins);
         }
         extra.append(bar);
@@ -647,7 +647,7 @@ const UI = {
     this.syncFleetIdentity(resetIdentity);
     const name=Shipyard.displayName(Boat.ship);
     const activePolicy=Boat.ship.price>0 ? Shipyard.policyOf(Boat.ship.id) : null;
-    const riskSuffix=!preview && Ledger.loaded && Boat.ship.price>0 ? (activePolicy?' · 已投保':' · 未投保') : '';
+    const riskSuffix=!preview && Ledger.loaded && Boat.ship.price>0 ? ' · '+fleetWord(activePolicy?'insuranceInsuredShort':'insuranceNone') : '';
     byId('fleet-open').title = '船坞（B） · ' + name + ' · ' + Boat.ship.type + riskSuffix;
     setReadout(byId('deck-vessel'),name);
   },
