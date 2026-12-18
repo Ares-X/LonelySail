@@ -10,6 +10,7 @@ import { Islands } from '../world/coastlines.js';
 import { Sky } from '../world/sky.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { addFishingReelSpool } from '../vessels/parts/reel-spool.js';
+import { addFishingFloat } from '../vessels/parts/rod-float.js';
 import { vesselMesh } from '../vessels/vessel-mesh.js';
 import { Weather } from '../world/weather.js';
 import { Fish } from '../wildlife/flying-fish.js';
@@ -983,13 +984,7 @@ const FishingVisual = {
       return b.build();
     }
     if(kind==='float'){
-      const dark=[.039,.032,.023], ivory=[.88,.77,.52], orange=[.97,.088,.013];
-      const rings=[[-.18,.006],[-.085,.010,dark],[-.050,.034,dark],[.014,.047,ivory],[.080,.032,ivory],
-        [.108,.015,dark],[.163,.014,orange],[.202,.014,dark],[.234,.015,ivory],[.284,.016,orange],[.292,.003,orange]];
-      for(let i=1;i<rings.length;i++){
-        const [a,r0]=rings[i-1],[c,r1,color]=rings[i];
-        b.cyl([0,a,0],[0,c,0],r0,r1,12,color,color===orange?6:0);
-      }
+      addFishingFloat(b);
     }else if(['shrimp','worm','sardine','live-scad','clam','squid'].includes(kind)){
       // The baited leader is visible below the stem while the rig hangs free.
       b.cyl([0,-.179,0],[0,-.305,0],.0014,.0014,4,[.54,.57,.51],0);
