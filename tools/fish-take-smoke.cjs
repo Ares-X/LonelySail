@@ -121,6 +121,8 @@ async function main() {
     await page.goto(game.href+'?test&voyage=free&seed=1');
     await waitForVoyageFrame(page);
     await page.locator('#fish-open').click();
+    const beforeCast=await page.evaluate(()=>({coins:sailQA.Ledger.state.coins,
+      bait:sailQA.Ledger.state.fishMarket.bait[sailQA.Fishing.baitId]}));
     await page.locator('#fish-action').click();
     await page.waitForFunction(()=>sailQA.Fishing.phase==='cast');
     const retry=await page.evaluate(()=>{
@@ -128,13 +130,17 @@ async function main() {
       for(let i=0;i<1800 && !f.take;i++) sailQA.step(1/30);
       const first=f.take, stock=sailQA.Ledger.state.fishMarket.bait[f.baitId];
       f.actionDown(); f.actionUp(true);
-      const pause=f.phase==='wait' && !f.takeCue() && !f.catchFish;
+      const pause=f.phase==='wait' && f.rigBait==='baited' && !f.takeCue() && !f.catchFish;
       for(let i=0;i<300 && f.phase==='wait';i++) sailQA.step(1/30);
-      const returned=f.phase==='bite' && f.take===first && f.biteWindow>first.window;
+      const returned=f.phase==='bite' && f.rigBait==='baited' && f.take===first && f.biteWindow>first.window;
       sailQA.warm(f.biteWindow+1);
-      return {pause,returned,phase:f.phase,sameStock:stock===sailQA.Ledger.state.fishMarket.bait[f.baitId],catchCount:Object.keys(f.records).length};
+      sailQA.warm(.3);
+      const state=sailQA.Ledger.state;
+      return {pause,returned,phase:f.phase,sameStock:stock===state.fishMarket.bait[f.baitId],catchCount:Object.keys(f.records).length,
+        stock,coins:state.coins,rig:f.rigBait,noFish:!f.take && !f.catchFish,message:f.message};
     });
-    assert.deepEqual(retry,{pause:true,returned:true,phase:'lost',sameStock:true,catchCount:0});
+    assert.deepEqual(retry,{pause:true,returned:true,phase:'lost',sameStock:true,catchCount:0,
+      stock:beforeCast.bait-1,coins:beforeCast.coins,rig:'stolen',noFish:true,message:'鱼叼走了饵，钩上空了。重新抛竿。'});
     await contact(page,'fishing-ledge','scad','shrimp');
     await page.evaluate(()=>sailQA.warm(.15)); await page.keyboard.press('Space');
     const early=await page.evaluate(()=>[sailQA.Fishing.phase,sailQA.Fishing.takeCue(),sailQA.Fishing.catchFish,Object.keys(sailQA.Fishing.records).length]);

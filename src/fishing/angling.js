@@ -70,7 +70,7 @@ function newerFishSample(candidate,previous) {
 const Fishing = {
   floatSetting:1.5, heavyFloat:false, wideHook:false, floatDepth:0, floatScope:null, sinkerGrams:45, sinkerY:0, bottomState:'sinking', bottomExposed:false, waterGearHint:'',
   get phase() { return Activity.fishing; }, set phase(value) { Activity.fishing=value; },
-  method:'float', rodId:'shore', baitId:'shrimp', readyBaitChoices:{}, held:false, biteWindow:2.25, take:null, spookedUntil:0,
+  method:'float', rodId:'shore', baitId:'shrimp', rigBait:'none', readyBaitChoices:{}, held:false, biteWindow:2.25, take:null, spookedUntil:0,
   castRangeSetting:null, castPressAge:0, throwRange:0, flightTime:0, age:0, distance:0, tension:0, stamina:1, burst:0, flight:0, fishDepth:0, strikeDepth:0, leap:0,
   target:null, school:null, shoals:[], ground:null, catchFish:null, records:{}, angle:0, message:'', recoveredLure:false, lineBroken:false,
   // Every open voyage owns one log entry. Simultaneous catches in two tabs cannot overwrite one another.
@@ -170,6 +170,7 @@ const Fishing = {
     }
     this.recoveredLure=this.lureHaul=this.lineBroken=false;
     if (phase!=='wait' && phase!=='bite') this.floatScope=null;
+    if (phase!=='wait' && phase!=='bite') this.rigBait='none';
     if (phase!=='fight' && phase!=='landed') this.rail=null;
     if (phase!=='bite') this.take=null;
     if (phase!=='retrieve' && phase!=='bite') this.pursuit=null;
@@ -483,7 +484,7 @@ const Fishing = {
       this.baitId=(remembered ?? compatible.find(b=>this.baitInStock(b)) ?? compatible[0]).id;
     }
   },
-  beginCast(attempt) {
+  beginCast(attempt, rigBait='none') {
     const {angle,range,startLoad,point,quick}=attempt;
     this.angle=angle; this.castFrom=FishingStation.origin; this.castTo=point;
     this.throwRange=Math.hypot(point.x-this.castFrom.x,point.z-this.castFrom.z);
@@ -497,6 +498,7 @@ const Fishing = {
     this.target={...this.castFrom}; this.interest=0; this.threshold=2.8+voyageRandom()*2.2;
     this.reelAge=0; this.pauseAge=0; this.flash=0; this.lureDepth=0; this.waterGearHint='';
     this.transition('cast','饵线出手');
+    this.rigBait=rigBait;
     FishingHUD.update(0);
   },
   requestCast() {
@@ -537,7 +539,7 @@ const Fishing = {
       // The accepted throw and its debit start together. While the store commits,
       // the line may fly but the hook cannot start fishing.
       draft.fishMarket.bait[bait.id]--;
-      this.beginCast(attempt);
+      this.beginCast(attempt,'baited');
     }).catch(error=>{
       if (this.pendingCast===attempt) {
         if (this.phase==='cast') this.reset();
@@ -1750,7 +1752,12 @@ const Fishing = {
       } else {
         if (!this.retryBait(false)) {
           FirstBiteLesson.emptyCast();
-          this.lose('鱼吐饵游走了，重新抛竿。','spit');
+          // The fish had the bait in its mouth, but the strike window closed without a hook.
+          if (this.rigBait==='baited' && this.take && this.catchFish && !FirstBiteLesson.session) {
+            this.catchFish=null;
+            this.lose('鱼叼走了饵，钩上空了。重新抛竿。','spit');
+            this.rigBait='stolen';
+          } else this.lose('鱼吐饵游走了，重新抛竿。','spit');
         }
       }
     } else if (this.phase==='fight') this.fight(dt);
