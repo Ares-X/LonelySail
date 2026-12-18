@@ -1,5 +1,6 @@
 import { byId } from '../ui/dom.js';
 import { CompassTape } from '../ui/compass-tape.js';
+import { passageRateText } from '../navigation/text.js';
 import { readLocal, writeLocal } from '../storage/keys.js';
 import { languageName, preferredLanguage, setLanguage, t } from './language.js';
 
@@ -218,6 +219,11 @@ export function initializeLanguageSettings() {
       else node.textContent=label;
       if (id==='chart-center') node.title=label;
     }
+    const passageStart=byId('passage-start'), passageRate=byId('passage-rate');
+    passageStart.lang=passageRate.lang=tag;
+    passageStart.textContent=t('navigation',passageStart.dataset.navigationText ?? 'pilotFollow');
+    passageRate.setAttribute('aria-label',t('navigation','pilotRateLabel'));
+    for (const option of passageRate.options) option.textContent=passageRateText(Number(option.value));
     const chartTitle=byId('chart-title'), titleWord=chartTitle.dataset.chartTitle;
     if (titleWord) {
       chartTitle.lang=tag;
