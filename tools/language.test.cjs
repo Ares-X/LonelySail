@@ -373,3 +373,24 @@ test('the crest warning retains the original bearing, countdown and steering adv
     }
   } finally {setLanguage('en');}
 });
+
+test('the sailing status keeps directionless wind, force, wave height, distance and clock state', async () => {
+  const {setLanguage,t}=await import('../src/i18n/language.js');
+  const {seaStatusText}=await import('../src/navigation/text.js');
+  const cases={
+    zh:['风微 0 级 · 浪高 0.4 米 · 已航 980 米','西南风 12 级 · 浪高 9.8 米 · 已航 12.30 海里 · 航行时钟已减速'],
+    en:['Calm (force 0) · Waves\u00a00.4\u00a0m · Sailed\u00a0980\u00a0m','SW wind, force 12 · Waves\u00a09.8\u00a0m · Sailed\u00a012.30\u00a0nm · Simulation running slow']
+  };
+  try {
+    for(const [locale,messages] of Object.entries(cases)){
+      setLanguage(locale);
+      assert.equal(seaStatusText({direction:null,force:0,waveHeight:.36,distance:t('navigation','meters',{value:980}),clockSlowed:false}),messages[0]);
+      const light=seaStatusText({direction:null,force:1,waveHeight:.36,distance:t('navigation','meters',{value:980}),clockSlowed:false});
+      assert.equal(light,locale==='zh' ? '风微 1 级 · 浪高 0.4 米 · 已航 980 米' : 'Wind force 1 · Waves\u00a00.4\u00a0m · Sailed\u00a0980\u00a0m');
+      const stronger=seaStatusText({direction:null,force:6,waveHeight:.36,distance:t('navigation','meters',{value:980}),clockSlowed:false});
+      assert.equal(stronger,locale==='zh' ? '风微 6 级 · 浪高 0.4 米 · 已航 980 米' : 'Wind force 6 · Waves\u00a00.4\u00a0m · Sailed\u00a0980\u00a0m');
+      const direction=t('navigation','compassSW'), distance=t('navigation','nauticalMiles',{value:'12.30'});
+      assert.equal(seaStatusText({direction,force:12,waveHeight:9.8,distance,clockSlowed:true}),messages[1]);
+    }
+  } finally {setLanguage('en');}
+});
