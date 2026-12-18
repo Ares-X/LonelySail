@@ -1436,9 +1436,9 @@ const Chart = {
       title.removeAttribute('lang');
       setReadout(title,ChartSurvey.name(this.region));
     }
-    setReadout(byId('chart-drag-hint'),overview?'点选海域查看详情':'拖动空白处平移');
+    setReadout(byId('chart-drag-hint'),navigationText(overview?'chartPickSeaHint':'chartDragChartHint'));
     const region=SeaRegions.at(ax,az), risk=SeaRisk.at(ax,az);
-    const water=ChartSurvey.enabled ? (region && ChartSurvey.knows(region) ? ChartSurvey.name(region) : '公海') : risk.name;
+    const water=ChartSurvey.enabled ? (region && ChartSurvey.knows(region) ? ChartSurvey.name(region) : navigationText('chartUnchartedWater')) : risk.name;
     const lon=-Globe.dx(ax-DEPARTURE.x)*360/Globe.width,lat=Globe.latitude(az)*90;
     setReadout(byId('chart-position'),fixKnown ? water+' · '+Math.abs(lat).toFixed(1)+'°'+(lat<0?'S':'N')+
       ' '+Math.abs(lon).toFixed(1)+'°'+(lon<0?'W':'E') : lostFix());
