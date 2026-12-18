@@ -1,4 +1,12 @@
 export default {
+  compassN:"N",
+  compassNE:"NE",
+  compassE:"E",
+  compassSE:"SE",
+  compassS:"S",
+  compassSW:"SW",
+  compassW:"W",
+  compassNW:"NW",
   meters:"{value} m",
   nauticalMiles:"{value} nm",
   lostFix:"Off the chart · No position fix in fog",

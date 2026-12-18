@@ -1,4 +1,12 @@
 export default {
+  compassN:"北",
+  compassNE:"东北",
+  compassE:"东",
+  compassSE:"东南",
+  compassS:"南",
+  compassSW:"西南",
+  compassW:"西",
+  compassNW:"西北",
   meters:"{value} 米",
   nauticalMiles:"{value} 海里",
   lostFix:"海图之外 · 雾中无法测位",
