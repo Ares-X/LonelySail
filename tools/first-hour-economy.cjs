@@ -1,6 +1,6 @@
 'use strict';
 // #209: CPU-only economic transaction simulation; explicitly scenario inputs, not player telemetry.
-// node tools/first-hour-economy.cjs [--seeds=200] | node tools/first-hour-economy.cjs --check
+// node tools/first-hour-economy.cjs [--seeds=200] [--port-gates] | node tools/first-hour-economy.cjs --check
 const assert=require('node:assert/strict'), path=require('node:path'), vm=require('node:vm'), {build}=require('esbuild');
 const root=path.resolve(__dirname,'..');
 const nothing='const noop=()=>{};\n';
@@ -134,7 +134,7 @@ const profiles={
 };
 const quantile=(s,q)=>[...s].sort((a,b)=>a-b)[Math.floor((s.length-1)*q)];
 const distribution=s=>Object.fromEntries([['p10',.10],['p50',.50],['p90',.90]].map(([k,q])=>[k,quantile(s,q)]));
-async function run(e,kind,seed,exhausted=false){
+async function run(e,kind,seed,exhausted=false,portGates=false){
  const {AccountSchema,Ledger,Shipyard,FishMarket,Freight,ShoreSalvage,Provisions,Treasury,Boat,
    Weather,S,Globe,HARBOURS,chartLeg,lerp,mulberry32,fishingSpecies,feedingWeight,fishingConditions,
    pickFeedingFish,FLEET_SPECS,VoyageSurvival,PROVISIONS_ITEMS,PROVISIONS_REPAIR_DURATION}=e;
@@ -159,6 +159,7 @@ async function run(e,kind,seed,exhausted=false){
  const fit=Shipyard.fittingPrice(sloop,'helm',0);
  const loanTarget=()=>Shipyard.unlockStatus(FLEET_SPECS.find(x=>x.grade===2),ledger()).activePrice;
  const balance=[], counts={helm:0,catches:0,freight:0,salvage:0,provisions:0,repairs:0,loans:0,denied:0};
+ const gateStates=portGates?{}:null;
  let t=0,firstUseful=null,firstEarned=null,firstPurchased=null,firstBoat=null,recovery=null,debtClearedAt=null,site=home,port=home,marks=0;
  const stroke=(a,b)=>lerp(a,b,random());
  const place=p=>{site=p;Boat.x=p.x;Boat.z=p.z;};
@@ -173,21 +174,28 @@ async function run(e,kind,seed,exhausted=false){
    Weather.hour=(6.52+t/60)%24;S.simT=S.t=t;
    Weather.cur={storm:0,rain:0,fogA:0,wind:7,cloud:.18};
  }
- function wait(seconds){
+ const gateState=(point)=>({point:{x:point.x,z:point.z},account:structuredClone(ledger()),freight:counts.freight});
+ function wait(seconds,positionAt=()=>site){
    const end=t+seconds;
+   if(gateStates) for(const at of [20*minute,40*minute]){
+     // Half-open: an actual operation completed exactly on the mark is
+     // visible in the next interval, not before the operation commits.
+     if(t<=at&&at<end)gateStates[at]=gateState(positionAt(at));
+   }
    while(marks<times.length&&times[marks]<end) { balance.push(ledger().coins);marks++; }
    t=end;weather();
    return t<=horizon;
  }
  place(home);watch();
+ if(gateStates)gateStates.opening=gateState(home);
  const other=()=>port===home?lift:home;
  const speed=()=>Boat.ship.hullSpeed*stroke(...profile.boatFactor);
  async function cruise(to,cargo=false,lossy=false){
-   const from=site, seconds=Math.max(15,range(from,to)/speed()),dt=seconds/Math.ceil(seconds/90);
-   for(let n=0;n<Math.ceil(seconds/90);n++){
-     if(!wait(dt))return false;
-     const f=(n+1)/Math.ceil(seconds/90);
-     place({x:from.x+Globe.dx(to.x-from.x)*f,z:lerp(from.z,to.z,f)});
+   const from=site, started=t, seconds=Math.max(15,range(from,to)/speed()),steps=Math.ceil(seconds/90),dt=seconds/steps;
+   const position=f=>({x:from.x+Globe.dx(to.x-from.x)*f,z:lerp(from.z,to.z,f)});
+   for(let n=0;n<steps;n++){
+     if(!wait(dt,at=>position((at-started)/seconds)))return false;
+     place(position((n+1)/steps));
      if(cargo){
        // Weather/handling witness inputs, not a model of the sailing physics.
        Boat.roll=stroke(0,lossy?.43:.26);
@@ -330,7 +338,7 @@ async function run(e,kind,seed,exhausted=false){
  assert.ok(balance.every(Number.isSafeInteger));assert.ok(v.coins>=0&&v.finance.debt>=0);
  return {balance,firstUseful,firstEarned,firstPurchased,firstBoat,recovery,debtClearedAt,counts,
    gross:v.finance.income,net,debt:v.finance.debt,openingCash:exhausted?0:starting,usefulPartCoins:fit,secondVesselCoins:loanTarget(),
-   harbourRangeM:range(home,lift),paidPortTurns:v.finance.turn};
+   harbourRangeM:range(home,lift),paidPortTurns:v.finance.turn,...gateStates&&{gateStates}};
 }
 function summarise(rows){
  const time=k=>{const reached=rows.map(r=>r[k]).filter(v=>v!==null);return {reached:reached.length,p50Minutes:reached.length?+(quantile(reached,.5)/60).toFixed(2):null};};
@@ -338,6 +346,97 @@ function summarise(rows){
    firstUseful:time('firstUseful'),firstEarned:time('firstEarned'),firstPurchased:time('firstPurchased'),secondVessel:time('firstBoat'),
    gross:distribution(rows.map(r=>r.gross)),net:distribution(rows.map(r=>r.net)),finalDebt:distribution(rows.map(r=>r.debt)),
    actions:Object.fromEntries(Object.keys(rows[0].counts).map(key=>[key,rows.reduce((sum,r)=>sum+r.counts[key],0)]))};
+}
+// Reopen each quote on a fresh copy of the SAME simulated arrival. These
+// are alternative payments, not sequential actions on the same wallet.
+function openGate(e,snap){
+ const {Boat,Freight,FLEET_SPECS,VoyageSurvival,Ledger,harbourAt}=e;
+ Object.assign(Boat,{ship:FLEET_SPECS[0],...snap.point,u:0,v:0,roll:0,ground:0});
+ Object.assign(VoyageSurvival,{canAct:true,flood:0});
+ Freight.voyage=null;
+ memoryAccount(e,structuredClone(snap.account));
+ return {port:harbourAt(),wallet:Ledger.state.coins};
+}
+async function portChoices(e,snap){
+ if(!snap)return null;
+ const {Boat,Freight,Ledger,Shipyard}=e;
+ const {port,wallet}=openGate(e,snap);
+ const rig=Shipyard.fit(Boat.ship.id).rig, rigCost=Shipyard.fittingPrice(Boat.ship,'rig',rig);
+ const terms=Freight.terms('small',true), glassCost=terms.cost+terms.premium;
+ const rigPaid=await workshop(e,'rig',true);
+ if(rigPaid){
+   await workshop(e,'rig');
+   assert.equal(Shipyard.fit(Boat.ship.id).rig,rig+1);
+   assert.equal(Ledger.state.coins,wallet-rigCost);
+ }
+ openGate(e,snap);
+ const before=Ledger.state, quota=Freight.tradeQuota('small').left;
+ // The Port Office's Buy glass action calls this transaction.
+ let insuredGlassPaid=false;
+ try{
+   await Freight.start('trade',{size:'small',insured:true,origin:port?.id});
+   const cargo=Ledger.state.freight.cargo;
+   assert.equal(cargo.kind,'trade');
+   assert.equal(cargo.terms.premium,terms.premium);
+   assert.equal(Freight.tradeQuota('small').left,quota-1);
+   assert.equal(Ledger.state.coins,wallet-glassCost);
+   insuredGlassPaid=true;
+ }catch(error){
+   if(!/^(先卸下眼下的货|本航季小批玻璃配额已售罄|随身银币不够货本和保费|超出本船的装载上限)/.test(error.message))throw error;
+   assert.strictEqual(Ledger.state,before);
+ }
+ return {port:port?.id??null,wallet,rigCost,glassCost,rigPaid,insuredGlassPaid,cargo:!!before.freight.cargo,
+   quota,freightPreviouslyPaid:snap.freight};
+}
+async function portGatesRow(e,row){
+ const {opening,[20*minute]:twenty,[40*minute]:forty}=row.gateStates;
+ openGate(e,opening);
+ const helmAvailableAtStart=await workshop(e,'helm',true);
+ let helmAvailableAt20=null;
+ if(twenty){
+   openGate(e,twenty);
+   helmAvailableAt20=e.Shipyard.fit(e.Boat.ship.id).helm===0&&await workshop(e,'helm',true);
+ }
+ return {helmAvailableAtStart,helmAvailableAt20,firstAffordable:row.firstUseful,firstPaid:row.firstPurchased,
+   forty:await portChoices(e,forty)};
+}
+function summarisePortGates(rows){
+ const n=f=>rows.filter(f).length;
+ const time=(k)=>{const reached=rows.map(r=>r[k]).filter(v=>v!==null);
+   return {observed:reached.length,earliestMinutes:reached.length?+(Math.min(...reached)/minute).toFixed(2):null,
+     p50Minutes:reached.length?+(quantile(reached,.5)/minute).toFixed(2):null};};
+ return {firstAffordable:time('firstAffordable'),firstActualPayment:time('firstPaid'),
+  at20Minutes:{
+   helmOfferedAtStart:n(r=>r.helmAvailableAtStart),
+   walletCouldPayByThen:n(r=>r.firstAffordable!==null&&r.firstAffordable<=20*minute),
+   actuallyPaidByThen:n(r=>r.firstPaid!==null&&r.firstPaid<=20*minute),
+   helmStillOfferedAtMark:n(r=>r.helmAvailableAt20),unknownAtMark:n(r=>r.helmAvailableAt20===null)
+  },
+  at40Minutes:{
+   unknownAtMark:n(r=>!r.forty),inPort:n(r=>r.forty?.port),
+   walletEnoughForEither:n(({forty:v})=>v&&v.wallet>=Math.max(v.rigCost,v.glassCost)),
+   rigPaymentAccepted:n(r=>r.forty?.rigPaid),insuredGlassPaymentAccepted:n(r=>r.forty?.insuredGlassPaid),
+   bothPaymentsWouldBeAccepted:n(r=>r.forty?.rigPaid&&r.forty.insuredGlassPaid),
+   bothAfterOneFreightPayment:n(r=>r.forty?.rigPaid&&r.forty.insuredGlassPaid&&r.forty.freightPreviouslyPaid>0)
+  }};
+}
+async function checkPortChoices(e){
+ const {AccountSchema,HARBOURS,Freight,Ledger}=e, home=HARBOURS.find(p=>p.id==='home');
+ const atHome={point:home,account:AccountSchema.fresh(),freight:0};
+ const homeOptions=await portChoices(e,atHome);
+ assert.deepEqual([homeOptions.port,homeOptions.rigPaid,homeOptions.insuredGlassPaid],[home.id,true,true]);
+ const glassOnlyCash={...atHome.account,coins:homeOptions.glassCost};
+ const alternatives=await portChoices(e,{...atHome,account:glassOnlyCash});
+ assert.ok(alternatives.wallet<homeOptions.rigCost+homeOptions.glassCost);
+ assert.deepEqual([alternatives.rigPaid,alternatives.insuredGlassPaid],[true,true]);
+ const outside=await portChoices(e,{...atHome,point:{x:home.x+home.radius+10,z:home.z}});
+ assert.equal(outside.wallet,homeOptions.wallet);
+ assert.deepEqual([outside.port,outside.rigPaid,outside.insuredGlassPaid],[null,false,false]);
+ openGate(e,atHome);
+ await Freight.start('glass');
+ const occupied=await portChoices(e,{...atHome,account:Ledger.state});
+ assert.deepEqual([occupied.wallet,occupied.cargo,occupied.rigPaid,occupied.insuredGlassPaid],[homeOptions.wallet,true,true,false]);
+ assert.equal(await portChoices(e,null),null);
 }
 async function checkTransactions(e){
  const {Ledger,AccountSchema,Shipyard,Boat,FLEET_SPECS,HARBOURS,Provisions,VoyageSurvival,Treasury,Freight,PROVISIONS_REPAIR_DURATION}=e;
@@ -596,18 +695,25 @@ function checkFirstPilotLamps({AccountSchema,Freight,Ledger}){
 }
 
 async function main(){
- const check=process.argv.includes('--check');
+ const check=process.argv.includes('--check'),portGates=process.argv.includes('--port-gates');
  const seeds=check?4:Number(process.argv.find(x=>x.startsWith('--seeds='))?.slice(8)??200);
  assert.ok(Number.isSafeInteger(seeds)&&seeds>=1&&seeds<=1000);
  const e=await sourceHost(), results={};const transactionProbe=await checkTransactions(e);const specialty=await specialtyTrials(e);
  if(check){await checkFirstSoup(e);await checkInsuranceRounding(e);checkFirstPilotLamps(e);}
  if(process.argv.includes('--goods-only')){console.log(JSON.stringify({transactionProbe,specialty,actualImports:e.sourced},null,2));return;}
+ if(portGates)await checkPortChoices(e);
  let first;
+ const gateReport={};
  for(const k of Object.keys(profiles)){
-   const rows=[];
-   for(let seed=1;seed<=seeds;seed++)rows.push(await run(e,k,seed));
+   const rows=[],gates=[];
+   for(let seed=1;seed<=seeds;seed++){
+     const row=await run(e,k,seed,false,portGates);
+     if(portGates)gates.push(await portGatesRow(e,row));
+     rows.push(row);
+   }
    first??=rows[0];
    results[k]=summarise(rows);
+   if(portGates)gateReport[k]=summarisePortGates(gates);
  }
  const adverse=[];
  for(let seed=1;seed<=seeds;seed++)adverse.push(await run(e,'salvage',seed,true));
@@ -623,7 +729,9 @@ async function main(){
    cash:'wallet at 10/30/60; gross and net are operating entries, exclude loan draw and principal repayments',
    useful:'first working helm upgrade; policy bought only once earned operating net can cover it, via actual workshop button; second vessel quote is checked, never bought',
    recovery:'at valid berth with zero cash/bait and outstanding loan; salvaging access not proof for every world state'},
-   strategies:results,recovery:{runs:adverse.length,recovered:adverse.filter(x=>x.recovery!==null).length,
+   strategies:results,...portGates&&{portGates:{
+    scope:'CPU model only, not actual player decisions, passage or browser UI. First working helm fitting; 40:00 rig and insured small glass, each tried on an independent copy of the same account.',
+    strategies:gateReport}},recovery:{runs:adverse.length,recovered:adverse.filter(x=>x.recovery!==null).length,
    firstGearAffordableMinutes:distribution(adverse.map(x=>+(x.recovery/60).toFixed(2))),debtClearedMinutes:distribution(adverse.map(x=>+(x.debtClearedAt/60).toFixed(2))),endingBalance:distribution(adverse.map(x=>x.balance[2]))}},null,check?0:2));
 }
 module.exports={sourceHost,memoryAccount,workshop,checkTransactions};
