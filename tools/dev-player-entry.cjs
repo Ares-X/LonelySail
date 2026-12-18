@@ -60,9 +60,9 @@ module.exports=function developerPlayerEntry(authorization) {
     },
     apply:denied,armChartPick:denied,placeSelected:denied,restoreNatural:denied,leaveTest:denied
   });
-  ${scenario?`const [{createScenarioBinding},{connectWeatherScenario},{Waves},{bearingDeg}]=await Promise.all([
+  ${scenario?`const [{createScenarioBinding},{connectWeatherScenario},{Waves},{bearingDeg},{connectChartPlacement}]=await Promise.all([
     import('./dev-scenario-binding.mjs'),import('./src/dev/scenario-weather-runtime.js'),
-    import('./src/world/waves.js'),import('./src/core/math.js')]);
+    import('./src/world/waves.js'),import('./src/core/math.js'),import('./dev-chart-world.mjs')]);
   let liveUntil=0, stopped=false, armed=false;
   let timer=null, activeProbe=null;
   const ownLocation=()=>location.origin===p.origin && location.pathname==='/' &&
@@ -74,7 +74,7 @@ module.exports=function developerPlayerEntry(authorization) {
     performance.now()<liveUntil;
   const halt=()=>{stopped=true;clearTimeout(timer);activeProbe?.abort();binding.revoke();};
   const status=document.createElement('p');status.setAttribute('role','status');
-  const binding=createScenarioBinding({prove,connect:connectWeatherScenario,
+  const binding=createScenarioBinding({prove,connect:connectWeatherScenario,connectPlacement:connectChartPlacement,
     base:{...adapter,getState(){return {...adapter.getState(),weatherOptions:[
       {value:-1,label:locale()==='zh'?'自然':'Natural'},...OVR.map((x,value)=>({value,label:x.name}))]};}},
     readActual(){

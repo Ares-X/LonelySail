@@ -30,6 +30,7 @@ module.exports = function bundleGame(root, {diagnostics = false, entry, programs
     if (developerPlayer) {
       if(developerPlayer.scenario===true){
         require('./dev-scenario-overlay.cjs').installPrivateScenario(copy,require('./dev-scenario-sources.json'));
+        require('./dev-chart-overlay.cjs').installPrivateChart(root,copy);
         fs.copyFileSync(path.join(root,'tools/dev-scenario-binding.mjs'),path.join(copy,'dev-scenario-binding.mjs'));
       }
       fs.copyFileSync(path.join(root,'tools/dev-panel-core.cjs'),path.join(copy,'dev-panel-core.cjs'));
