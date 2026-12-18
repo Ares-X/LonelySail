@@ -587,9 +587,11 @@ function checkFirstPilotLamps({AccountSchema,Freight,Ledger}){
   Ledger.state=before;
   assert.equal(Freight.job(cargo.kind,cargo.origin).kg,140);
   assert.equal(Freight.firstLightBonus,72);
-  assert.deepEqual([0,.599,.60,1].map(condition=>Freight.payment({...cargo,condition},before)),[16,35,107,120]);
+  const conditions=[0,.5,.5949,.595,.599,.59999,.60,.6001,1];
+  assert.deepEqual(conditions.map(condition=>Freight.payment({...cargo,condition},before)),[16,32,35,35,35,35,107,107,120]);
   before.freight.lensInstalled=true;
-  assert.equal(Freight.payment({...cargo,condition:1},before),48,'repeat deliveries do not award the first-light bonus');
+  assert.deepEqual(conditions.map(condition=>Freight.payment({...cargo,condition},before)),[16,32,35,35,35,35,35,35,48],
+    'repeat deliveries do not award the first-light bonus');
  } finally { Ledger.state=saved; }
 }
 

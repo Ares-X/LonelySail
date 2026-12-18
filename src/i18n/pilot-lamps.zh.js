@@ -1,7 +1,9 @@
 export default {
   letter: "灯岬的来信",
   cargo: "引航灯",
-  weightRoute: "{from} → {to} · {kg} 公斤 · 货物成色 {condition}%",
+  weightRoute: "{from} → {to} · {kg} 公斤 · {condition}",
+  cargoCondition: "货物成色 {percent}%",
+  belowFirstLight: "货物成色未到 60%",
   standalone: "{kg} 公斤 · 灯岬的栈桥还在等这箱灯。保住六成完好，两盏引航灯就能亮起来。",
   pier: "{kg} 公斤 · 送到栈桥",
   offer: "按成色付 16–48 银币 · 首次亮灯另赠 {bonus} 银币",
