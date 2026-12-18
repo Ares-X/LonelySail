@@ -354,3 +354,22 @@ test('only a first-light quote that rounds up to 60% says the cargo is still bel
     assert.deepEqual(raw.map(n=>pilotLampCondition(n,true,lang)),normal.map((n,i)=>i>=2&&i<=4?below:prefix+n+'%'));
   }
 });
+
+test('the crest warning retains the original bearing, countdown and steering advice in both languages', async () => {
+  const {setLanguage,t}=await import('../src/i18n/language.js');
+  const cases={
+    zh:['巨浪 359° · 约 13 秒 · 收帆迎浪','巨浪 359° · 约 13 秒 · 退出船钓，收帆迎浪','眼下有巨浪 · 请掌舵'],
+    en:['Breaking wave from 359° · ~13s · Lower sail; head into it',
+      'Breaking wave from 359° · ~13s · Stop fishing; lower sail and head into it','Breaking wave nearby · Take the helm']
+  };
+  try {
+    for(const [locale,messages] of Object.entries(cases)) {
+      setLanguage(locale);
+      for(const [index,key] of ['headIntoWave','leavingFishing'].entries()) {
+        const action=t('voyage-warning',key);
+        assert.equal(t('voyage-warning','crest',{bearing:'359°',seconds:13,action}),messages[index]);
+      }
+      assert.equal(t('voyage-warning','takeHelm'),messages[2]);
+    }
+  } finally {setLanguage('en');}
+});

@@ -30,6 +30,8 @@ import enShipFittings from './ship-fittings.en.js';
 import zhShipFittings from './ship-fittings.zh.js';
 import enDeckStations from './deck-stations.en.js';
 import zhDeckStations from './deck-stations.zh.js';
+import enVoyageWarning from './voyage-warning.en.js';
+import zhVoyageWarning from './voyage-warning.zh.js';
 
 const messages = {
   en:{settings:enSettings, lighthouses:enLighthouses, storage:enStorage, community:enCommunity, camping:enCamping, journal:enJournal, navigation:enNavigation, 'fish-sales':enFishSales, 'weather-survey':enWeatherSurvey, provisions:enProvisions, 'port-office':enPortOffice, 'cabin-notebook':enCabinNotebook, 'swim-rescue':enSwimRescue, 'deck-stations':enDeckStations},
@@ -39,6 +41,8 @@ messages.en.fleet = enFleet;
 messages.zh.fleet = zhFleet;
 messages.en['ship-fittings'] = enShipFittings;
 messages.zh['ship-fittings'] = zhShipFittings;
+messages.en['voyage-warning'] = enVoyageWarning;
+messages.zh['voyage-warning'] = zhVoyageWarning;
 const names = {en,zh};
 let locale = 'en';
 

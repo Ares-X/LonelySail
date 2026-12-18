@@ -673,8 +673,8 @@ const VoyageSurvival = {
     const lines=[];
     if (crest) {
       const degrees=Math.round((360-a.bearing/radiansPerDegree%360)%360);
-      const action=Fishing.phase==='off'?'收帆迎浪':'退出船钓，收帆迎浪';
-      lines.push(`巨浪 ${bearingText(degrees)} · 约 ${Math.ceil(a.seconds)} 秒 · ${action}`);
+      const action=t('voyage-warning',Fishing.phase==='off'?'headIntoWave':'leavingFishing');
+      lines.push(t('voyage-warning','crest',{bearing:bearingText(degrees),seconds:Math.ceil(a.seconds),action}));
     }
     if (flooding) {
       const rising=condition<Shipyard.floodThreshold(Boat.ship.id) && !this.leakSealed;
@@ -682,6 +682,7 @@ const VoyageSurvival = {
     }
     CompassTape.mark('wave-mark',crest?-(a.bearing-Boat.heading)/radiansPerDegree:null);
     notice.hidden=!lines.length;
+    notice.toggleAttribute('data-crest',!!crest);
     if (lines.length) { setReadout(notice,lines.join('\n')); setReadoutAttribute(notice,'data-lines',String(lines.length)); }
     const water=byId('voyage-waterline');
     water.hidden=!aboard || condition>=95;
