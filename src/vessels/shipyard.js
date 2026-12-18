@@ -2,6 +2,7 @@ import { harbourAt, requireHarbour } from '../harbour/port.js';
 import { Activity } from '../voyage/activity.js';
 import { Boat, stayAngle, yardAngle } from './boat-state.js';
 import { voyageSlot } from '../storage/keys.js';
+import { t } from '../i18n/language.js';
 import { isVoyagePreview } from '../voyage/catalog.js';
 import { confirmAction, officeIcon } from '../ui/dom.js';
 import { clamp, lerp, mix3, scale3, smooth } from '../core/math.js';
@@ -214,14 +215,14 @@ const Shipyard = {
     if (account.fleet.active!==Boat.ship.id) throw Error('当前船只已在另一标签页变更。请刷新航程。');
   },
   berthBlock(ship,account=Ledger.state) {
-    if (account.navigation?.casualty || !VoyageSurvival.canAct) return '请先回到船上或完成海难结算';
-    if (Anchorage.point) return '先起锚，再换船';
-    if (!harbourAt()) return '靠港后才能换船';
+    if (account.navigation?.casualty || !VoyageSurvival.canAct) return t('fleet','recoverBeforeBoarding');
+    if (Anchorage.point) return t('fleet','weighAnchor');
+    if (!harbourAt()) return t('fleet','atHarbor');
     if (account.freight.cargo || account.offshoreMail.active || account.mailRelay.active || account.fogVoyage.active)
-      return '先交接或撤销在途委托';
-    if (account.fleet.salvage?.[ship.id]) return '该船待打捞';
-    if (!this.canLoad(ship,0,account)) return '现有鱼获与补给超过这艘船的装载上限';
-    if (Provisions.slotsUsed(account.provisions)>Provisions.slotCap(ship)) return '随船补给超过这艘船的补给格上限';
+      return t('fleet','contractActive');
+    if (account.fleet.salvage?.[ship.id]) return t('fleet','awaitingSalvage');
+    if (!this.canLoad(ship,0,account)) return t('fleet','overweight');
+    if (Provisions.slotsUsed(account.provisions)>Provisions.slotCap(ship)) return t('fleet','overSlotCap');
     return '';
   },
   // Claim the recorded boat and the contract in one transaction. The epoch

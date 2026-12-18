@@ -15,7 +15,7 @@ export function applyFleetCardLanguage(list) {
   for (const label of list.querySelectorAll('[data-fleet-stat]')) {
     const {fleetStat,value} = label.dataset;
     label.lang=tag;
-    label.textContent=t('fleet',fleetStat,{[fleetStat]:value});
+    label.textContent=t('fleet',fleetStat,{value});
   }
 }
 
@@ -253,6 +253,9 @@ export function initializeLanguageSettings() {
     if (!shareStatus.hidden && shareStatus.dataset.navigationText)
       shareStatus.textContent=t('navigation',shareStatus.dataset.navigationText);
     applyFleetCardLanguage(byId('fleet-list'));
+    const closeFleet=byId('fleet-close');
+    closeFleet.lang=tag;
+    closeFleet.setAttribute('aria-label',t('fleet','close'));
   };
   apply(preferredLanguage(readLocal(key),navigator.language));
   selector.onchange=() => {
