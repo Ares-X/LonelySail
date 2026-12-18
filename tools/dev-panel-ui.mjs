@@ -83,7 +83,8 @@ export function initManualTestPanel({adapter,host,opener,fallbackFocus,locale}) 
 #manual-test-panel :is(input:not([type=checkbox]),select){min-width:0;width:100%;font:inherit}
 #manual-test-panel .manual-test-actions{display:flex;flex-wrap:wrap;gap:6px}
 #manual-test-position{overflow-wrap:anywhere}
-#manual-test-badge{position:fixed;z-index:9;inset:auto var(--hud-right,12px) calc(var(--hud-foot,12px) + 8px) auto;pointer-events:auto}
+#actions #manual-test-opener[data-test-state]::after{content:'●';position:absolute;inset-block-start:5px;inset-inline-end:5px;color:var(--hud-brass);font:9px/1 var(--sans);letter-spacing:0;pointer-events:none}
+#actions #manual-test-opener[data-test-state=pending]::after{content:'!'}
 @media(max-width:620px){#manual-test-panel:not([hidden]){inset:auto 12px calc(var(--hud-foot,12px) + 54px);width:auto;max-height:min(75dvh,35rem)}#manual-test-panel .hud-button{min-height:44px}}
 `});
   const panel=make(host,'aside',{id:'manual-test-panel',hidden:true,tabIndex:-1});
@@ -121,12 +122,9 @@ export function initManualTestPanel({adapter,host,opener,fallbackFocus,locale}) 
   const hint=make(panel,'p',{className:'manual-test-hint'});
   const problem=make(panel,'p',{className:'manual-test-message',hidden:true});
   problem.setAttribute('role','status');
-  const badge=button(host);
-  badge.id='manual-test-badge'; badge.hidden=true;
-  for (const source of [opener,badge]) {
-    source.setAttribute('aria-controls',panel.id);
-    source.setAttribute('aria-expanded','false');
-  }
+  // Show status in the existing toolbar button without adding a second hit area.
+  opener.id='manual-test-opener';
+  opener.setAttribute('aria-controls',panel.id);
 
   function textTo(node,text) {
     if (node.textContent!==text) node.textContent=text;
@@ -136,8 +134,12 @@ export function initManualTestPanel({adapter,host,opener,fallbackFocus,locale}) 
     const state=adapter.getState();
     const lang=locale()==='zh' ? 'zh' : 'en', t=labels[lang];
     panel.lang=lang==='zh' ? 'zh-Hans' : 'en';
-    textTo(title,t.title); textTo(badge,unconfirmed ? t.pendingReadback : t.active); textTo(hint,t.hint);
-    opener.setAttribute('aria-label',t.title);
+    textTo(title,t.title); textTo(hint,t.hint);
+    const status=unconfirmed ? t.pendingReadback : state.active ? t.active : '';
+    if (status) opener.dataset.testState=unconfirmed ? 'pending' : 'active';
+    else delete opener.dataset.testState;
+    opener.setAttribute('aria-label',status ? t.title+': '+status : t.title);
+    opener.title=opener.getAttribute('aria-label');
     opener.hidden=!adapter.canOpen();
     closeButton.setAttribute('aria-label',t.close);
     for (const [key,{name}] of Object.entries(inputs)) textTo(name,t[key==='clock' && state.editable===true ? 'clockTarget' : key]);
@@ -185,10 +187,9 @@ export function initManualTestPanel({adapter,host,opener,fallbackFocus,locale}) 
     restore.disabled=pending || !writable;
     leave.disabled=pending || !editable || unconfirmed?.kind==='leave';
     restore.hidden=hint.hidden=!state.active;
-    leave.hidden=badge.hidden=!(state.active || unconfirmed);
+    leave.hidden=!(state.active || unconfirmed);
     for (const {control} of Object.values(inputs)) control.disabled=pending || !writable;
-    const expanded=String(!panel.hidden);
-    for (const source of [opener,badge]) source.setAttribute('aria-expanded',expanded);
+    opener.setAttribute('aria-expanded',String(!panel.hidden));
   }
 
   function close() {
@@ -276,7 +277,7 @@ export function initManualTestPanel({adapter,host,opener,fallbackFocus,locale}) 
   restore.addEventListener('click',()=>perform(()=>adapter.restoreNatural(),null,'restore'),options);
   leave.addEventListener('click',()=>perform(()=>adapter.leaveTest(),close,'leave'),options);
   closeButton.addEventListener('click',close,options);
-  for (const source of [opener,badge]) source.addEventListener('click',toggle,options);
+  opener.addEventListener('click',toggle,options);
 
   panel.addEventListener('keydown',e=>{
     // Keep field and button defaults, but don't send their keys to the helm.
@@ -304,6 +305,6 @@ export function initManualTestPanel({adapter,host,opener,fallbackFocus,locale}) 
   const unsubscribe=adapter.subscribe(()=>render());
   render();
   return ()=>{
-    listeners.abort(); unsubscribe(); opener.hidden=true; panel.remove(); badge.remove(); style.remove();
+    listeners.abort(); unsubscribe(); opener.hidden=true; panel.remove(); style.remove();
   };
 }
