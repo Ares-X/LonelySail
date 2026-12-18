@@ -1,4 +1,6 @@
 import { UI } from './aboard.js';
+import enHomeBay from '../i18n/home-bay.en.js';
+import zhHomeBay from '../i18n/home-bay.zh.js';
 import { Activity } from './activity.js';
 import { homeBayOrnaments } from '../storage/account-records.js';
 import { Boat } from '../vessels/boat-state.js';
@@ -26,8 +28,11 @@ import { Ledger } from '../storage/ledger.js';
 import { Freight } from '../harbour/freight.js';
 import { Anchorage } from './anchorage.js';
 
+const homeBayLanguage=()=>document.documentElement.dataset.gameLanguage==='zh';
+const homeBayCopy=()=>homeBayLanguage() ? zhHomeBay : enHomeBay;
+
 const HomeBay={
-  tiedShip:null, writing:false, bellWatch:-1,
+  tiedShip:null, writing:false, bellWatch:-1, feedback:null,
   get state() { return Ledger.state?.homeBay; },
   get range() { return Math.hypot(Globe.dx(homeBayBerth.x-Weather.absX()),homeBayBerth.z-Weather.absZ()); },
   get held() { return this.tiedShip===Boat.ship && this.range<21; },
@@ -50,22 +55,34 @@ const HomeBay={
     worldPropCollectors.add((pass,objects,lights)=>this.collect(pass,objects,lights));
     this.panel=byId('home-bay-panel');
     this.panel.querySelector('.panel-close').onclick=()=>this.panel.close();
-    byId('home-bay-open').onclick=()=>{
+    this.opener=byId('home-bay-open');
+    this.opener.onclick=()=>{
       if (this.range>80) {UI.locateOnChart(homeBayBerth);return;}
       this.refresh();
       UI.togglePanel('home-bay-panel');
     };
     byId('home-bay-mark').onclick=()=>UI.locateOnChart(homeBayBerth);
     byId('home-bay-tie').onclick=()=>this.toggleTie();
-    byId('home-bay-claim').onclick=()=>this.edit(state=>{state.owned=true;},'已记下这处归航泊位。');
+    byId('home-bay-claim').onclick=()=>this.edit(state=>{state.owned=true;},'claimed');
     byId('home-bay-light').onclick=()=>this.edit(state=>{
       if (state.owned) state.lit=!state.lit;
-    },'灯火设置已保存。');
+    },'lightSaved');
     byId('home-bay-ornament').onchange=event=>{
       const ornament=event.target.value;
-      if (homeBayOrnaments.includes(ornament)) this.edit(state=>{if (state.owned) state.ornament=ornament;},'纪念品已摆好。');
+      if (homeBayOrnaments.includes(ornament)) this.edit(state=>{if (state.owned) state.ornament=ornament;},'ornamentSaved');
     };
+    byId('game-language').addEventListener('change',()=>queueMicrotask(()=>this.localize()));
     addEventListener('ledgerchange',()=>{if(this.panel.open)this.refresh();});
+    this.localize();
+  },
+  localize() {
+    const copy=homeBayCopy(), tag=homeBayLanguage() ? 'zh-Hans' : 'en';
+    this.panel.lang=this.opener.lang=tag;
+    setReadout(this.opener.lastChild,copy.title);
+    this.panel.querySelector('.panel-close').setAttribute('aria-label',copy.close);
+    for (const node of this.panel.querySelectorAll('[data-home-bay-text]'))
+      setReadout(node,copy[node.dataset.homeBayText]);
+    if (this.panel.open) this.refresh();
   },
   release() { this.tiedShip=null; },
   toggleTie() {
@@ -77,29 +94,31 @@ const HomeBay={
     this.refresh();
   },
   refresh() {
-    const held=this.held || this.anchored, state=this.state;
-    setReadout(byId('home-bay-note'), held ? '船已停稳，风浪仍从船底经过。' : this.range<18 ?
-      '收帆并等船慢下来，即可系在外侧浮标。' : '从西北侧驶向泊位浮标。浅滩上的木栈桥不能穿过。');
+    const held=this.held || this.anchored, state=this.state, copy=homeBayCopy();
+    setReadout(byId('home-bay-note'),held ? copy.held : this.range<18 ? copy.near : copy.approach);
     const tie=byId('home-bay-tie');
     tie.disabled=!this.held && !this.canTie();
-    setReadout(tie,this.held?'解开缆绳':'系在泊位浮标');
+    setReadout(tie,this.held?copy.untie:copy.tie);
     const claim=byId('home-bay-claim'); claim.hidden=!!state?.owned;
     claim.disabled=!Ledger.loaded || !held || this.writing;
     byId('home-bay-fittings').hidden=!state?.owned;
     const lamp=byId('home-bay-light');lamp.disabled=!held || this.writing;
-    setReadout(lamp,state?.lit?'熄灯':'点亮灯塔');
+    setReadout(lamp,state?.lit?copy.extinguish:copy.light);
     lamp.setAttribute('aria-pressed',String(!!state?.lit));
     const decoration=byId('home-bay-ornament');decoration.disabled=!held || this.writing;
     decoration.value=state?.ornament || 'none';
+    if (this.feedback) {
+      const {key, reason}=this.feedback;
+      setReadout(byId('home-bay-status'),key==='writeFailed' ? copy[key].replace('{reason}',()=>reason) : copy[key]);
+    }
   },
-  async edit(change,message) {
+  async edit(change,key) {
     if (this.writing || !Ledger.loaded || !(this.held || this.anchored)) return;
     this.writing=true;this.refresh();
-    const status=byId('home-bay-status');
     try {
       await Ledger.change(account=>change(account.homeBay));
-      setReadout(status,message);
-    } catch (error) {setReadout(status,'归航记录未写入 · '+error.message);}
+      this.feedback={key};
+    } catch (error) {this.feedback={key:'writeFailed',reason:error.message};}
     finally {this.writing=false;this.refresh();}
   },
   updateSound() {

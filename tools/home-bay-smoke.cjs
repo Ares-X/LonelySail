@@ -14,9 +14,23 @@ const href=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+
   try {
     const page=await browser.newPage({viewport:{width:880,height:580},offline:true});
     const errors=[];page.on('pageerror',error=>{errors.push(error.message);console.error(error);});
-    const open=async()=>{
+    const open=async(title)=>{
       await page.locator('#deck-tools-toggle').click();
-      await page.locator('#home-bay-open').click();
+      const opener=page.locator('#home-bay-open');
+      if (title) {
+        assert.equal(await opener.textContent(),title);
+        assert.equal(await opener.locator("svg use").getAttribute("href"),"#i-lighthouse");
+      }
+      await opener.click();
+    };
+    const panel=page.locator('#home-bay-panel');
+    const close=()=>panel.locator('.panel-close').click();
+    const language=async value=>{
+      await page.locator('#deck-tools-toggle').click();
+      await page.locator('#help-open').click();
+      await page.locator('#help button[data-manual="settings"]').click();
+      await page.locator('#game-language').selectOption(value);
+      await page.locator('#help-close').click();
     };
     await page.goto(href);
     await page.evaluate(()=>sailQA.Ledger.ready);
@@ -49,8 +63,9 @@ const href=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+
       sailQA.Boat.area=.02; sailQA.Boat.u=.25; sailQA.Boat.v=0;
       sailQA.Waves.originX=sailQA.homeBayBerth.x-sailQA.Boat.x;sailQA.Waves.originZ=sailQA.homeBayBerth.z-sailQA.Boat.z;
     });
-    await open();
+    await open('归帆湾');
     assert.equal(await page.locator('#home-bay-claim').isDisabled(),true);
+    assert.equal(await page.locator('#home-bay-note').textContent(),'收帆并等船慢下来，即可系在外侧浮标。');
     await page.locator('#home-bay-tie').click();
     await page.locator('#home-bay-claim').click();
     await page.waitForFunction(()=>sailQA.HomeBay.state.owned);
@@ -60,7 +75,28 @@ const href=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+
     await page.waitForFunction(()=>sailQA.HomeBay.state.ornament==='shell');
     const data=await page.evaluate(()=>sailQA.SaveArchive.snapshot());
     assert.deepEqual(data.account.homeBay,{owned:true,lit:true,ornament:'shell'});
-    await page.locator('#home-bay-panel .panel-close').click();
+    await close();
+    await language('en');
+    await open('Homesail Cove');
+    assert.equal(await panel.getAttribute('lang'),'en');
+    assert.equal(await panel.locator('.panel-close').getAttribute('aria-label'),'Close Homesail Cove');
+    assert.equal(await page.locator('#home-bay-note').textContent(),'You’re moored. Waves still move beneath the hull.');
+    assert.equal(await page.locator('#home-bay-tie').textContent(),'Untie the mooring line');
+    assert.equal(await page.locator('#home-bay-light').textContent(),'Put out the light');
+    assert.equal(await page.locator('#home-bay-ornament').inputValue(),'shell');
+    assert.deepEqual(await page.locator('#home-bay-ornament option').allTextContents(),['Leave empty','Teal pennant','Seashell']);
+    assert.equal(await page.locator('#home-bay-status').textContent(),'Keepsake set in place.');
+    assert.doesNotMatch(await panel.innerText(),/\p{Script=Han}/u);
+    await page.setViewportSize({width:390,height:844});
+    assert.ok(await panel.evaluate(dialog=>dialog.scrollWidth<=dialog.clientWidth));
+    await page.setViewportSize({width:880,height:580});
+    await close();
+    await language('zh');
+    await open('归帆湾');
+    assert.equal(await panel.getAttribute('lang'),'zh-Hans');
+    assert.equal(await page.locator('#home-bay-status').textContent(),'纪念品已摆好。');
+    assert.deepEqual(await page.evaluate(()=>sailQA.HomeBay.state),data.account.homeBay);
+    await close();
     await page.locator('#fish-open').click();
     const tied=await page.evaluate(()=>{
       const {Boat,Fishing,HomeBay,Weather}=sailQA;

@@ -1,0 +1,21 @@
+export default {
+  title: 'Homesail Cove',
+  close: 'Close Homesail Cove',
+  mark: 'Mark the mooring on the chart',
+  tie: 'Tie up at the buoy',
+  untie: 'Untie the mooring line',
+  claim: 'Make this your home cove',
+  light: 'Light the lighthouse',
+  extinguish: 'Put out the light',
+  ornament: 'Keepsake outside the cottage',
+  none: 'Leave empty',
+  pennant: 'Teal pennant',
+  shell: 'Seashell',
+  held: 'You’re moored. Waves still move beneath the hull.',
+  near: 'Lower your sail and slow down before tying up at the outer buoy.',
+  approach: 'Approach the mooring buoy from the northwest. The wooden pier over the shallows blocks the way.',
+  claimed: 'Mooring saved.',
+  lightSaved: 'Light setting saved.',
+  ornamentSaved: 'Keepsake set in place.',
+  writeFailed: 'Couldn’t save changes to Homesail Cove. {reason}'
+};

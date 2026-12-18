@@ -1,0 +1,21 @@
+export default {
+  title: '归帆湾',
+  close: '关闭归帆湾',
+  mark: '在海图标出泊位',
+  tie: '系在泊位浮标',
+  untie: '解开缆绳',
+  claim: '记作归航海湾',
+  light: '点亮灯塔',
+  extinguish: '熄灯',
+  ornament: '屋前纪念品',
+  none: '留空',
+  pennant: '青帆小旗',
+  shell: '贝壳',
+  held: '船已停稳，风浪仍从船底经过。',
+  near: '收帆并等船慢下来，即可系在外侧浮标。',
+  approach: '从西北侧驶向泊位浮标。浅滩上的木栈桥不能穿过。',
+  claimed: '已记下这处归航泊位。',
+  lightSaved: '灯火设置已保存。',
+  ornamentSaved: '纪念品已摆好。',
+  writeFailed: '归航记录未写入 · {reason}'
+};
