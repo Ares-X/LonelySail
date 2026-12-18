@@ -22,6 +22,7 @@ export default {
   pilotStartedWaiting:"海面无风，守航等下一阵风",
   pilotEnded:"已结束循标远航",
   pilotShallowHelm:"近岸浅水，请接管船舵",
+  trimSailDown:"帆已落下",
   copyPositionLabel:"复制本船航点链接",
   copyMarkLabel:"复制航标链接",
   shareLinkLabel:"航点分享链接",
