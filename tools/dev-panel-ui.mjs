@@ -8,13 +8,13 @@ const labels = {
     natural:'自然', clock:'船钟', clockTarget:'目标船钟', simulationRate:'目标模拟倍速（×）', simulationPaused:'暂停模拟',
     pick:'在海图上选点', picking:'请在海图上选一个位置。', place:'移船到选点',
     restore:'恢复自然条件', leave:'退出测试', noPosition:'尚未选点。', moveUnavailable:'此版本不能在海图移船。', coordinates:'选点坐标（米）',
-    land:'陆地，不能放船', unknownDepth:'水深未测', depth:'水深（米）', clear:'满足放船净空',
+    land:'陆地，不能放船', unknownDepth:'水深未测', depth:'水深（米）', placed:'船已移至选点',clear:'满足放船净空',
     clearance:'水深、周围净空或海图边界不满足放船条件', unavailable:'暂不能判断能否放船',
     chartless:'这片海域在正常航行中无法用海图定位。',
     actualRate:'实效倍率', actualWind:'实况风速', actualFrom:'实况来向', unmeasured:'未测',
     rejected:'操作未应用', committed:'已应用，但暂时读不到结果。请勿重复操作。',
     exitCommitted:'退出已应用，但暂时读不到结果。请勿再次点击退出。',
-    uncertain:'无法确认操作是否应用。请勿重复操作。', pendingReadback:'结果待确认'
+    uncertain:'无法确认操作是否应用。请勿重复操作；移船后若画面未就绪，请关闭测试窗口。', pendingReadback:'结果待确认'
   },
   en: {
     title:'Manual testing', close:'Close manual test panel', active:'Isolated test',
@@ -25,17 +25,19 @@ const labels = {
     pick:'Pick a spot on the chart', picking:'Choose a position on the chart.', place:'Move boat to this spot',
     restore:'Restore natural conditions', leave:'Exit testing', noPosition:'No position selected.', moveUnavailable:'You can’t move the boat on the chart in this version.', coordinates:'Selected position (m)',
     land:'On land. Cannot place the boat.', unknownDepth:'Depth not measured', depth:'Water depth (m)',
-    clear:'Clearance confirmed', clearance:'This spot fails the depth, clearance or chart boundary check.',
+    placed:'Boat moved to the selected spot',clear:'Clearance confirmed', clearance:'This spot fails the depth, clearance or chart boundary check.',
     unavailable:'Boat placement has not been confirmed.', chartless:'This area has no chart fix during normal sailing.',
     actualRate:'Effective simulation speed', actualWind:'Actual wind speed', actualFrom:'Actual wind from', unmeasured:'Not measured',
     rejected:'Not applied', committed:'Applied, but the result could not be read back. Do not repeat it.',
     exitCommitted:'Exit was applied, but the result could not be read back. Do not exit again.',
-    uncertain:'Could not confirm whether this action was applied. Do not repeat it.', pendingReadback:'Result not confirmed'
+    uncertain:'Could not confirm the action. Do not repeat it. If the chart move did not settle, close this test window.', pendingReadback:'Result not confirmed'
   }
 };
 
 const reasons = {
   'write-isolation-unverified':['还未确认测试改动与原档隔离','Save isolation has not been verified'],
+  'placement-unavailable':['请先收竿、起锚并回到手动操船，再在海图选点','Return to manual sailing before choosing a chart position'],
+  'unsafe-placement':['选点没有足够净空；船仍在原处','The boat stayed put: insufficient clearance at this position'],
   'operation-in-progress':['另一项操作仍在进行','Another action is in progress'],
   'invalid-controls':['请检查输入','Check the control values'],
   'empty-controls':['没有待应用的改动','No changes to apply'],
@@ -170,7 +172,7 @@ export function initManualTestPanel({adapter,host,opener,fallbackFocus,locale}) 
       const coords=t.coordinates+': X '+String(point.x)+' · Z '+String(point.z);
       const depth=blockedBy==='land' ? t.land : Number.isFinite(depthMetres) ? t.depth+': '+String(depthMetres) : t.unknownDepth;
       const validity=blockedBy===null ? t.clear : blockedBy==='clearance' ? t.clearance : blockedBy==='land' ? '' : t.unavailable;
-      textTo(position,[coords,depth,validity,chartless ? t.chartless : '',state.chartPicking ? t.picking : ''].filter(Boolean).join(' · '));
+      textTo(position,[coords,depth,validity,samePoint(state.placedPosition??{},point)?t.placed:'',chartless ? t.chartless : '',state.chartPicking ? t.picking : ''].filter(Boolean).join(' · '));
     } else textTo(position,state.chartPicking ? t.picking : t.noPosition);
     const receipt=unconfirmed ? (unconfirmed.committed ? (unconfirmed.kind==='leave' ? t.exitCommitted : t.committed) : t.uncertain) : '';
     const problemText=problemState ? [problemState.rejected ? t.rejected : '',problemState.rejected ? reasonText(problemState.reason,lang) : problemState.reason].filter(Boolean).join(': ') : '';
