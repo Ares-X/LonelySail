@@ -1,5 +1,6 @@
 import { hailPacket } from '../voyage/passing-packet.js';
 import { applyFleetCardLanguage, applyTrialSceneLinkLanguage, applyTrialSurgeLanguage, automaticQualityReadout } from '../i18n/player-settings.js';
+import { t } from '../i18n/language.js';
 import { VoyageEncounters } from '../world/voyage-encounters.js';
 import { harbourAt } from '../harbour/port.js';
 import { Activity } from '../voyage/activity.js';
@@ -823,7 +824,10 @@ const UI = {
     const windward = Boat.apparent[0] > 0 ? '右舷' : '左舷';
     const reach = Boat.awa > 2.66 ? '顺风' : windward + (Boat.awa < 1.21 ? '迎风' : Boat.awa < 1.94 ? '横风' : '斜顺风');
     setReadoutAttribute(byId('spill-wind'), 'aria-pressed', String(input.spill));
-    setReadout(byId('trim-read'), Boat.area < .02 ? '帆已落下' : Boat.aws < .8 ? '风微 · 等待来风'
+    const trimRead = byId('trim-read');
+    const sailDown = Boat.area < .02;
+    setReadoutAttribute(trimRead,'lang',sailDown && document.documentElement.dataset.gameLanguage!=='zh' ? 'en' : 'zh-Hans');
+    setReadout(trimRead, sailDown ? t('navigation','trimSailDown') : Boat.aws < .8 ? '风微 · 等待来风'
       : Boat.spill > .03 ? (input.spill ? (ship.squareRig ? '正提下层横帆脚' : '主帆索已松开') : (ship.squareRig ? '下层横帆重新展开' : '主帆重新吃风'))
       : S.gust.k > 1.08 && Boat.heel > .30 && Math.abs(Boat.roll) > .24 ? '阵风压舷 · 可卸风'
       : Boat.awa < noGo ? '迎风失速 · 偏离来风' : Boat.trimErr === 1 ? '帆在抖 · 收紧帆索'
