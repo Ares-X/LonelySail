@@ -1,7 +1,9 @@
 // Only bundled in an origin-proved, disposable player. Picking never moves the boat.
 export function projectChart(view, x, y, wrap) {
-  if (!view || ![x,y,view.cx,view.cz,view.w,view.h,view.scale].every(Number.isFinite) ||
-      view.scale<=0 || x<0 || x>=view.w || y<0 || y>=view.h) return null;
+  if (!view || ![x,y,view.cx,view.cz,view.w,view.h,view.scale,view.l,view.r,view.t,view.b].every(Number.isFinite) ||
+      view.scale<=0 || x<0 || x>=view.w || y<0 || y>=view.h ||
+      x<view.l || x>=view.r || y<view.t || y>=view.b) return null;
+  // The paper outside the chart's own clip has no world longitude to wrap.
   return {x:wrap(view.cx-(x-view.w/2)/view.scale), z:view.cz-(y-view.h/2)/view.scale};
 }
 

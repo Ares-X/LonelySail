@@ -4,10 +4,25 @@ import {projectChart,createChartPlacement} from './dev-chart-placement.mjs';
 import {beginPlacement,initialCoast,initialCell,initialPlace} from './dev-chart-sight.mjs';
 const wrap=x=>((x+180)%360+360)%360-180;
 test('invert real CSS chart coordinates; no integer rounding, grid lookup or edge snap',()=>{
-  const v={w:400,h:300,cx:-179.5,cz:100,scale:2};
+  const v={w:400,h:300,l:45,r:355,t:18,b:282,cx:-179.5,cz:100,scale:2};
   assert.deepEqual(projectChart(v,202,148.5,wrap),{x:179.5,z:100.75});
   assert.equal(projectChart(v,400,0,wrap),null);
   assert.equal(projectChart({...v,scale:0},200,150,wrap),null);
+});
+test('paper margins have no world point, cannot select, wrap or move; an interior pick still works',async()=>{
+ const v={w:800,h:400,l:148,r:652,t:16,b:384,cx:170,cz:100,scale:2};
+ const s=setup();s.c.armChartPick();
+ let wrapCount=0;const worldX=x=>{wrapCount++;return wrap(x);};
+ for(const [x,y] of [[147.5,200],[652.5,200],[400,15.5],[400,384.5],[652,200],[400,384]]) {
+  const point=projectChart(v,x,y,worldX);assert.equal(point,null);
+  assert.equal(s.pick(point),false);assert.equal(s.c.state().selectedPosition,null);
+  assert.equal((await s.c.placeSelected()).ok,false);assert.equal(s.calls(),0);
+ }
+ assert.equal(wrapCount,0);
+ const interior=projectChart(v,399,198,worldX);
+ assert.deepEqual(interior,{x:170.5,z:101});assert.equal(s.pick(interior),true);
+ assert.ok((await s.c.placeSelected()).ok);assert.equal(s.calls(),1);
+ assert.equal(projectChart({...v,r:NaN},399,198,worldX),null);
 });
 function setup(){
   let permit=true,allowed=true,water=true,opened=false,onPick,onCancel,calls=0,pos={x:0,z:0},result=true;

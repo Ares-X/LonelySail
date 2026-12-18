@@ -12,3 +12,5 @@
 - 未看过实现的评审仅凭实机截图辨认出坐标、到达提示和浮在水面的船。右下“隔离测试中”挡住部分原有帆控：基线 #1185 的徽标定位、交互与候选相同，移船改动不改此处；面板布局需另处跟进。
 
 复跑定向测试：`node --test tools/dev-chart-{placement.test.mjs,build.test.cjs} tools/dev-panel-core.test.cjs tools/dev-player-boot.test.cjs tools/dev-scenario-binding.test.mjs`。
+
+纸边回归（实机记录之后的改动）：原点选投影把图外空白经经度折返为合法海点；例如 800×400 的画布，实绘左边界 x=148，在 x=147.5 曾算出（−63.75，100）。现在用绘图自身的 l/r/t/b 裁剪，图外点击不能选点、不能移船；图内选点仍可转移。定向检查 17 过、0 败；上面的三模式原生实测对应 f03fd993，不把它算作新版纸边的原生验证。
