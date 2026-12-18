@@ -7,7 +7,7 @@ const labels = {
     weather:'天气预设', windSpeed:'目标风速（米/秒）', windFrom:'目标来向（°，0° 为北）',
     natural:'自然', clock:'船钟', clockTarget:'目标船钟', simulationRate:'目标模拟倍速（×）', simulationPaused:'暂停模拟',
     pick:'在海图上选点', picking:'请在海图上选一个位置。', place:'移船到选点',
-    restore:'恢复自然条件', leave:'退出测试', noPosition:'尚未选点。', coordinates:'选点坐标（米）',
+    restore:'恢复自然条件', leave:'退出测试', noPosition:'尚未选点。', moveUnavailable:'此版本不能在海图移船。', coordinates:'选点坐标（米）',
     land:'陆地，不能放船', unknownDepth:'水深未测', depth:'水深（米）', clear:'满足放船净空',
     clearance:'水深、周围净空或海图边界不满足放船条件', unavailable:'暂不能判断能否放船',
     chartless:'这片海域在正常航行中无法用海图定位。',
@@ -23,7 +23,7 @@ const labels = {
     weather:'Weather preset', windSpeed:'Target wind speed (m/s)', windFrom:'Target wind from (°, 0° is north)',
     natural:'Natural', clock:'Ship clock', clockTarget:'Target ship time', simulationRate:'Target simulation speed (×)', simulationPaused:'Pause simulation',
     pick:'Pick a spot on the chart', picking:'Choose a position on the chart.', place:'Move boat to this spot',
-    restore:'Restore natural conditions', leave:'Exit testing', noPosition:'No position selected.', coordinates:'Selected position (m)',
+    restore:'Restore natural conditions', leave:'Exit testing', noPosition:'No position selected.', moveUnavailable:'You can’t move the boat on the chart in this version.', coordinates:'Selected position (m)',
     land:'On land. Cannot place the boat.', unknownDepth:'Depth not measured', depth:'Water depth (m)',
     clear:'Clearance confirmed', clearance:'This spot fails the depth, clearance or chart boundary check.',
     unavailable:'Boat placement has not been confirmed.', chartless:'This area has no chart fix during normal sailing.',
@@ -47,6 +47,8 @@ const reasons = {
 };
 const reasonText=(reason,lang)=>typeof reason==='string' && Object.hasOwn(reasons,reason) ? reasons[reason][lang==='zh' ? 0 : 1] : '';
 
+const measuredDecimal=new Intl.NumberFormat('en',{useGrouping:false,maximumFractionDigits:2});
+const measuredBearing=new Intl.NumberFormat('en',{useGrouping:false,maximumFractionDigits:0});
 const clockText = minutes=>String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0');
 const clockMinutes = value=>{
   const [hour, minute]=value.split(':').map(Number);
@@ -157,12 +159,13 @@ export function initManualTestPanel({adapter,host,opener,fallbackFocus,locale}) 
     bindValue(rate,String(chosen('simulationRate') ?? ''));
     paused.checked=chosen('simulationPaused')===true;
     const actual=state.view===undefined ? state.effective : state.view?.effective;
-    const reading=(label,value,unit)=>label+': '+(Number.isFinite(value) && value>=0 ? String(value)+unit : t.unmeasured);
+    const reading=(label,value,unit,format=measuredDecimal)=>label+': '+(Number.isFinite(value) && value>=0 ? format.format(value===0 ? 0 : value)+unit : t.unmeasured);
     textTo(effective,[reading(t.actualRate,actual?.simulationRate,'×'),
-      reading(t.actualWind,actual?.windSpeed,' m/s'),reading(t.actualFrom,actual?.windFrom,'°')].join(' · '));
+      reading(t.actualWind,actual?.windSpeed,' m/s'),reading(t.actualFrom,actual?.windFrom,'°',measuredBearing)].join(' · '));
     textTo(pick,t.pick); textTo(place,t.place); textTo(restore,t.restore); textTo(leave,t.leave);
     const selected=state.selectedPosition, point=selected?.point;
-    if (isPoint(point)) {
+    if (state.canPick===false) textTo(position,t.moveUnavailable);
+    else if (isPoint(point)) {
       const {depthMetres,blockedBy,chartless}=selected;
       const coords=t.coordinates+': X '+String(point.x)+' · Z '+String(point.z);
       const depth=blockedBy==='land' ? t.land : Number.isFinite(depthMetres) ? t.depth+': '+String(depthMetres) : t.unknownDepth;
