@@ -93,6 +93,32 @@ test('three distinct failed attempts alert; retries printed twice, mixed actions
   assert.deepEqual(flags(r,'repeated-failure').map(f=>[f.action,f.count,f.startMinute,f.endMinute,f.unresolved]),
     [['anchor',3,1,4,false]]);
 });
+test('three committed casts without a catch are not three failed cast actions or measured boredom',()=>{
+  const names=['cast-a','cast-b','cast-c'];
+  const cast=(id,index)=>[
+    em('fish-cast',id,{atSeconds:120+index*21,rangeM:10,method:'float',bait:'shrimp'}),
+    em('attempt-succeeded',null,{action:'cast',attemptId:id,atSeconds:120+index*21})
+  ];
+  // The native witness saw three wait→lost samples, but did not establish a
+  // cause. No loss is an action failure in the collector's original events.
+  const r=make(Object.fromEntries(Array.from({length:7},(_,minute)=>[
+    minute,{activity:'fishing',eligibleChoices:null,targetId:null,targetDistanceM:null}
+  ])),{targetMinutes:6});
+  r.samples[2].events=cast(names[0],0);
+  r.samples[3].events=names.slice(1).flatMap((id,i)=>cast(id,i+1));
+  const round=analyzeRound([r]);
+  assert.equal(round.runs[0].hours[0].fish,0);
+  assert.equal(round.runs[0].flags.some(f=>f.kind==='repeated-failure'||f.kind==='bored'),false);
+  assert.equal(round.metrics.boredPerHour,null);
+  assert.equal(round.gates.boredom,'unverified');
+
+  const fail=id=>em('attempt-failed',null,{action:'cast',attemptId:id,reason:'cast-not-dispatched'});
+  r.samples[2].events=[fail(names[0]),fail(names[0])];
+  r.samples[3].events=[fail(names[1])];
+  assert.equal(flags(r,'repeated-failure').length,0);
+  r.samples[3].events.push(fail(names[2]));
+  assert.deepEqual(flags(r,'repeated-failure').map(({action,count})=>[action,count]),[['cast',3]]);
+});
 test('failed-attempt chain cannot cross an unobserved minute',()=>{
   const fail=(a)=>em('attempt-failed',null,{action:'anchor',attemptId:a});
   const r=make({1:{events:[fail('a')]},2:{events:null},3:{events:[fail('b')]},4:{events:[fail('c')]}},{targetMinutes:4});
