@@ -188,6 +188,8 @@ export function initializeLanguageSettings() {
     for (const [id,word,attribute] of [
       ['chart-world','worldChartView'], ['chart-local','coastalChartView'],
       ['chart-scale-group','chartViewGroup','aria-label'],
+      ['chart-directory-title','chartDirectoryTitle'], ['chart-directory-group','chartDirectoryGroup','aria-label'],
+      ['chart-waters','chartDirectoryWaters'], ['chart-coasts','chartDirectoryLandmarks'],
       ['chart-out','chartZoomOut','aria-label'], ['chart-in','chartZoomIn','aria-label'],
       ['chart-center','chartCenterBoat','aria-label']
     ]) {
