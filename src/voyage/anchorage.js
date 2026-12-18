@@ -11,6 +11,7 @@ import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { addAnchorRollerCheek } from '../vessels/parts/anchor-roller-cheek.js';
+import { addAnchorRollerDrum } from '../vessels/parts/anchor-roller-drum.js';
 import { vesselMaterial } from '../vessels/materials.js';
 import { hullData } from '../vessels/hull-data.js';
 import { holdAnchorRode } from '../vessels/anchor-rode.js';
@@ -77,7 +78,7 @@ function anchorTackle() {
   }
   // Stopper passes through the first (upright) link, between both cheeks.
   roller.cyl([-.44,.057,-.078],[-.44,.057,.078],.009,.009,7,edge,forgedIron,true);
-  roller.cyl([-.049,0,-.08],[-.049,0,.08],.048,.048,10,edge,forgedIron,true);
+  addAnchorRollerDrum(roller,edge);
   for(let i=0;i<9;i++)link(roller,a=>{
     const u=.016*Math.cos(a), x=-.44+i*linkPitch+.029*Math.sin(a);
     return i%2 ? [x,.057+u,0] : [x,.057,u];
