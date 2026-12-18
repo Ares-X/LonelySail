@@ -35,6 +35,7 @@ import { TempleView } from '../voyage/temple-view.js';
 import { Fishing } from '../fishing/angling.js';
 import { HomeBay } from '../voyage/home-bay.js';
 import { Chart, bearingText, distanceText, speedReading } from '../navigation/chart.js';
+import { seaStatusText } from '../navigation/text.js';
 
 import { ASSIST_PRESETS, HelmAssist, PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import {
@@ -775,12 +776,13 @@ const UI = {
     setReadout(byId('weather-read'), skyReading(W)[1]);
     const pilot = Chart.pilotage();
     PassagePilot.sync(pilot);
-    const windName = pilot.windFrom === null ? '风微 ' : compassPoint(pilot.windFrom+180*S.polarCompass) + '风 ';
     const water = harbourAt()?.name || SeaRegions.at(Weather.absX(),Weather.absZ())?.name || '公海';
     setReadout(byId('deck-location'), water);
     setReadout(byId('deck-vessel'), Shipyard.displayName(Boat.ship));
-    const clockNote=S.clockSlowed ? ' · 航行时钟已减速' : '';
-    setReadout(byId('status'), windName + (bft < 0 ? 12 : bft) + ' 级 · 浪高 ' + Waves.Hs.toFixed(1) + ' 米 · 已航 ' + distanceText(S.dist,2) + clockNote);
+    const status=byId('status');
+    const direction=pilot.windFrom===null ? null : CompassTape.direction(pilot.windFrom+180*S.polarCompass);
+    setReadout(status,seaStatusText({direction,force:bft<0 ? 12 : bft,waveHeight:Waves.Hs,distance:distanceText(S.dist,2),clockSlowed:S.clockSlowed}));
+    setReadoutAttribute(status,'lang',document.documentElement.dataset.gameLanguage==='zh' ? 'zh-Hans' : 'en');
     Chart.updateRoute(pilot); this.gauge(); manualPace.sync(); this.trialReadout();
   },
   gauge() {
