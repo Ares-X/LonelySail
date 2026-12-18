@@ -4,6 +4,14 @@ import navigationZh from '../i18n/navigation.zh.js';
 
 export const navigationText=(key,values)=>t('navigation',key,values);
 
+export function helmReadoutText({rudder,percent,order}) {
+  const degrees=Math.round(Math.abs(rudder)*180/Math.PI);
+  const blade=degrees===0 ? 'helmRudderCentered' : rudder>0 ? 'helmRudderPort' : 'helmRudderStarboard';
+  const sail=percent===100 ? 'helmSailFull' : percent===0 ? 'helmSailDown' :
+    order>0 ? 'helmSailRaising' : order<0 ? 'helmSailLowering' : 'helmSailSet';
+  return navigationText(blade,{degrees})+' · '+navigationText(sail,{percent});
+}
+
 export function seaStatusText({direction,force,waveHeight,distance,clockSlowed}) {
   const windKey=direction===null ? (force===0 ? 'seaStatusCalm' : 'seaStatusNoBearing') : 'seaStatusWind';
   const wind=navigationText(windKey,{direction,force});

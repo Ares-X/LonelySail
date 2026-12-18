@@ -1,4 +1,12 @@
 export default {
+  helmRudderCentered:"Centered",
+  helmRudderPort:"{degrees}°\u00a0port",
+  helmRudderStarboard:"{degrees}°\u00a0starboard",
+  helmSailFull:"Full\u00a0sail\u00a0{percent}%",
+  helmSailDown:"Sail\u00a0down\u00a0{percent}%",
+  helmSailRaising:"Raising\u00a0sail\u00a0{percent}%",
+  helmSailLowering:"Lowering\u00a0sail\u00a0{percent}%",
+  helmSailSet:"Sail\u00a0{percent}%",
   hudSpeedAndSea:"Speed and sea state",
   hudSpeedAstern:"Astern",
   hudSpeedUnit:"kn",
