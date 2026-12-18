@@ -2,6 +2,7 @@ export default {
   meters:"{value} m",
   nauticalMiles:"{value} nm",
   lostFix:"Off the chart · No position fix in fog",
+  chartFogBoundary:"Off the chart",
   worldChartView:"World",
   coastalChartView:"Coastal",
   chartViewGroup:"Chart view",

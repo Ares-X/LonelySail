@@ -1411,7 +1411,7 @@ const Chart = {
       if (fogBottom-fogTop>=15) {
         c.save(); c.textAlign='center'; c.textBaseline='middle';
         c.font=(compact ? 11 : 13)+'px '+this.quill; c.fillStyle='#263b35';
-        c.fillText('海图之外', (l+r)/2,(fogTop+fogBottom)/2);
+        c.fillText(navigationText('chartFogBoundary'), (l+r)/2,(fogTop+fogBottom)/2);
         c.restore();
       }
       this.drawFrame(c,X,l,r,t,b,overview,compact);
