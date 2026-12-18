@@ -16,6 +16,19 @@ test('a saved locale wins, otherwise only a Chinese browser defaults to Chinese'
   setLanguage('zh'); assert.equal(t('settings','tab'),'设置');
 });
 
+test('every Free-mode preset has a distinct English label and keeps its Chinese name', async () => {
+  const {OVR}=await import('../src/world/weather-presets.js');
+  const {setLanguage,t}=await import('../src/i18n/language.js');
+  try {
+    setLanguage('zh');
+    assert.deepEqual(OVR.map(({labelKey})=>t('settings',labelKey)),OVR.map(({name})=>name));
+    setLanguage('en');
+    const labels=OVR.map(({labelKey})=>t('settings',labelKey));
+    assert.ok(labels.every(label=>typeof label==='string' && label.length>0 && !/\p{Script=Han}/u.test(label)));
+    assert.equal(new Set(labels).size,OVR.length);
+  } finally {setLanguage('en');}
+});
+
 test('Han literals and player text are found with line numbers, not comments', () => {
   const js="/* 注释 */\nexport const a='船';\nexport const b=\`港\${a}湾\`;\nexport const c='\\u6d77';";
   assert.deepEqual(strings('src/a.js',js),[

@@ -299,7 +299,11 @@ const Fishing = {
       const old=this.shoals.find(t=>t.anchorX===s.x && t.anchorZ===s.z);
       if (old) schools.push(old);
       else {
-        Object.assign(s,schoolProfile(fishingGroundAt(s).id,s.seed,Boolean(s.seed&2),Boolean(s.seed&1)));
+        const ground=fishingGroundAt(s).id, seed=s.seed;
+        // These two habitats share the same chart cell; one holds ice-edge fish and one does not.
+        if (ground==='south-polar-drift' || ground==='south-polar-open-water')
+          s.iceEdge={ground,seed,next:S.simT+2};
+        Object.assign(s,schoolProfile(ground,seed,Boolean(seed&2),Boolean(seed&1)));
         FishingEcology.attach(s);
         schools.push(s);
       }
@@ -399,6 +403,17 @@ const Fishing = {
     }
     for (let i=this.shoals.length-1;i>=0;i--) {
       const s=this.shoals[i];
+      // Only a resident South Crown cell changes with the ice. Finish any present take or fight first.
+      const ice=s.iceEdge;
+      if (ice && S.simT>=ice.next && !this.take && !this.pursuit && this.phase!=='fight' && this.phase!=='bite') {
+        ice.next=S.simT+2;
+        const ground=fishingGroundAt({x:s.anchorX,z:s.anchorZ}).id;
+        if (ground!==ice.ground) {
+          ice.ground=ground;
+          const seed=ice.seed, pressure=s.pressure;
+          Object.assign(s,schoolProfile(ground,seed,Boolean(seed&2),Boolean(seed&1)),{pressure});
+        }
+      }
       const previousX=s.x, previousZ=s.z, hasVelocity=s.vx!==undefined;
       if (s.source) {
         if (!Schools.list.includes(s.source)) {
