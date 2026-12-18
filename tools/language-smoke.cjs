@@ -63,6 +63,23 @@ async function waitForReadableChartRow(page,label) {
   },label,{timeout:5000});
 }
 
+const directoryWords = {
+  en:{title:'Chart index', group:'Chart categories', waters:'Open waters', coasts:'Landmarks'},
+  zh:{title:'航标目录', group:'海图目录', waters:'开放海域', coasts:'沿岸地标'}
+};
+
+async function readDirectory(page,language,openWaters) {
+  const {title,group,waters,coasts}=directoryWords[language];
+  const directory=page.getByRole('group',{name:group,exact:true});
+  const waterButton=directory.getByRole('button',{name:waters,exact:true});
+  const coastButton=directory.getByRole('button',{name:coasts,exact:true});
+  assert.equal(await page.getByRole('heading',{name:title,exact:true}).getAttribute('lang'),words[language].tag);
+  assert.equal(await directory.getAttribute('lang'),words[language].tag);
+  assert.deepEqual([await waterButton.getAttribute('aria-pressed'),await coastButton.getAttribute('aria-pressed')],
+    [String(openWaters),String(!openWaters)]);
+  return {waterButton,coastButton};
+}
+
 async function readLighthouse(page,mark,language) {
   await waitForReadableChartRow(page,mark.label[language]);
   assert.equal(await page.locator('#chart-destination').textContent(),mark.label[language]);
@@ -81,8 +98,16 @@ async function readLighthouse(page,mark,language) {
 async function chooseLighthouse(page,language) {
   const mark=lighthouseMarks[language];
   await page.locator('#chart-open').click();
-  await page.locator('#chart-coasts').click();
-  await chartRow(page,mark.label[language]).click();
+  const {waterButton,coastButton}=await readDirectory(page,language,true);
+  const row=chartRow(page,mark.label[language]);
+  await coastButton.click();
+  await readDirectory(page,language,false);
+  assert.equal(await row.isVisible(),true);
+  await waterButton.click();
+  await readDirectory(page,language,true);
+  assert.equal(await row.isHidden(),true);
+  await coastButton.click();
+  await row.click();
   await page.locator('#chart-marginalia summary').click();
   await waitForReadableChartRow(page,mark.label[language]);
   await page.locator('#chart-share').click();
@@ -120,6 +145,7 @@ async function chooseLighthouse(page,language) {
         assert.equal(await page.evaluate(()=>sailQA.SaveArchive.settings()['lone-sail.language']),next);
         await page.keyboard.press('Escape');
         await page.locator('#chart-open').click();
+        await readDirectory(page,next,false);
         assert.deepEqual(await readLighthouse(page,lighthouseMarks[expected],next),marked);
         await page.reload();
         await waitForVoyageFrame(page);
@@ -131,6 +157,6 @@ async function chooseLighthouse(page,language) {
         await page.getByRole('dialog',{name:words[next].manual,exact:true}).waitFor({state:'visible'});
       } finally {await page.close();}
     }
-    console.log('Browser defaults, visible settings path, live switching, offline language/save persistence, and the same lighthouse chart target: 2/2.');
+    console.log('Browser defaults, visible settings path, live switching, offline language/save persistence, translated chart categories, and the same lighthouse chart target: 2/2.');
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});
