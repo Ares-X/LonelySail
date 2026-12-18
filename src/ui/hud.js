@@ -743,8 +743,7 @@ const UI = {
     // World bearings turn at the pole; the tape follows over two seconds.
     S.polarCompass=Math.max(0,S.polarCompass-dt/2);
     const deg = bearingDeg(-Boat.heading+Math.PI*S.polarCompass);
-    setReadout(byId('course-read'), bearingText(deg) + ' ' + CompassTape.direction(deg));
-    CompassTape.setHeading(deg);
+    CompassTape.setHeading(deg,bearingText(deg));
     setReadout(byId('clock-read'), shipClock() + (Weather.paused ? ' Ⅱ' : ''));
     setReadout(byId('weather-read'), skyReading(W)[1]);
     const pilot = Chart.pilotage();

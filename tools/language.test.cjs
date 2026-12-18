@@ -44,12 +44,13 @@ test('the helm compass relabels its existing ticks without moving the heading or
   runInNewContext(script,{document,window,addEventListener(){}});
   window.choose('zh'); // Language settings are initialized before the HUD is built.
   window.compass.init();
-  window.compass.setHeading(89.91);
+  window.compass.setHeading(89.91,'090°');
   window.compass.mark('wind-mark',45);
   const scale=nodes['compass-scale'], before=scale.children.slice(), transform=scale.style.transform, wind=nodes['wind-mark'].style.transform;
   const labels=()=>scale.children.map(tick=>tick.textContent).slice(4,12);
   assert.equal(scale.lang,'zh-Hans');
   assert.equal(nodes['course-read'].lang,'zh-Hans');
+  assert.equal(nodes['course-read'].textContent,'090° 东');
   assert.equal(window.compass.direction(99),'东');
   assert.equal(window.compass.direction(22.5),'东北');
   assert.equal(scale.children.length,17);
@@ -60,6 +61,7 @@ test('the helm compass relabels its existing ticks without moving the heading or
   window.choose('en');
   assert.equal(scale.lang,'en');
   assert.equal(nodes['course-read'].lang,'en');
+  assert.equal(nodes['course-read'].textContent,'090° E');
   assert.equal(window.compass.direction(99),'E');
   assert.equal(window.compass.direction(22.5),'NE');
   assert.equal(window.compass.direction(359.99),'N');
@@ -72,6 +74,7 @@ test('the helm compass relabels its existing ticks without moving the heading or
   assert.equal(scale.style.transform,transform);
   assert.equal(nodes['wind-mark'].style.transform,wind);
   window.choose('zh');
+  assert.equal(nodes['course-read'].textContent,'090° 东');
   assert.deepEqual(labels(),['北','东北','东','东南','南','西南','西','西北']);
 });
 

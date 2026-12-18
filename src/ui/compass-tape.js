@@ -1,4 +1,4 @@
-import { byId } from './dom.js';
+import { byId, setReadout } from './dom.js';
 import { t } from '../i18n/language.js';
 
 /* The heading tape is built once. Each update only moves the scale and bearing marks. */
@@ -7,6 +7,7 @@ const POINTS = ['N','NE','E','SE','S','SW','W','NW'];
 const directionText = point => t('navigation','compass'+point);
 const CompassTape = {
   half: 0, heading: null, marks: {},
+  courseDegrees: null, courseBearing: '',
   init() {
     const scale = byId('compass-scale');
     const labels = [];
@@ -27,10 +28,19 @@ const CompassTape = {
     const scale = byId('compass-scale');
     scale.lang = byId('course-read').lang = document.documentElement.dataset.gameLanguage==='zh' ? 'zh-Hans' : 'en';
     for (const label of scale.children) label.textContent = directionText(label.dataset.compassPoint);
+    // Settings can change while the voyage frame loop is paused.
+    this.refreshCourse();
   },
   direction(deg) { return directionText(POINTS[Math.round(deg / 45) % POINTS.length]); },
+  refreshCourse() {
+    if (this.courseDegrees!==null)
+      setReadout(byId('course-read'), this.courseBearing + ' ' + this.direction(this.courseDegrees));
+  },
   /** Heading in compass degrees, 0 = north, clockwise. */
-  setHeading(deg) {
+  setHeading(deg, bearing) {
+    this.courseDegrees = deg;
+    this.courseBearing = bearing;
+    this.refreshCourse();
     const d = Math.round(deg * 4) / 4;
     if (d === this.heading) return;
     this.heading = d;
