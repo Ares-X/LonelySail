@@ -8,6 +8,7 @@ const bundleGame = require('./bundle-game.cjs');
 const {bundleObserver, isOnDemand, mediaReference, pageTemplate, runtimeAssets} = require('./game-runtime.cjs');
 const {addGameSeo} = require('./web-seo.cjs');
 const {webAnalytics} = require('./web-analytics.cjs');
+const {assertPlayerRelease} = require('./dev-panel-core.cjs');
 const {websiteFiles} = require('./build-website.cjs');
 const {addLocalCache} = require('./local-cache.cjs');
 const {sceneCatalog, sceneOrigin} = require('../src/world/vantage-scenes.js');
@@ -116,6 +117,8 @@ function renderEdition(online, code, glsl, {page, startup, readAsset}, previewSi
 }
 
 function renderBuild(online, options = {}) {
+  if(options.developerPlayer && (online || options.checkSources))
+    throw Error('Developer player is an offline-only private artifact');
   const game = bundleGame(root, options);
   const shell = assemble();
   shell.readAsset = readChestAssets(assetReader(root));
@@ -162,6 +165,7 @@ async function main() {
   }
   await prepareAssets(root);
   const files = renderBuild(true, {checkSources: true});
+  assertPlayerRelease(files);
   if (command === '--check') {
     require('./check-source.cjs')(files);
     return;
