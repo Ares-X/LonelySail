@@ -264,10 +264,34 @@ function readChartedBaitPort(fallback){
  return nearest;
 }
 
+function readBlockedChartNote({id,previousDraw}){
+ const q=window.sailQA, chart=document.getElementById('chart');
+ if (!chart?.open || document.hidden || !q?.underway || q.runtimeHalted!==false ||
+     q.VoyageSurvival?.phase!=='aboard' || q.QS?.get('voyage')!=='free' ||
+     !q.QS.has('test') || q.QS.has('scene') || q.isVoyagePreview?.()!==false ||
+     q.PassagePilot?.target || q.Chart?.target?.id!==id ||
+     !q.Chart.lastPilot || q.Chart.lastPilot===previousDraw) return null;
+ const row=q.Chart.rows?.get(id), start=chart.querySelector('#passage-start');
+ if (row?.getAttribute('aria-pressed')!=='true' || !chart.contains(row) ||
+     start && !start.matches(':disabled')) return null;
+ const note=chart.querySelector('#chart-detail #pilot-note');
+ if (!note || note.closest('[aria-hidden="true"], [inert]') ||
+     !note.checkVisibility?.({opacityProperty:true,visibilityProperty:true,contentVisibilityAuto:true})) return null;
+ const range=document.createRange();
+ range.selectNodeContents(note);
+ const lines=[...range.getClientRects()].filter(({width,height})=>width>0&&height>0);
+ if (!lines.length || lines.some(({left,right,top,bottom})=>
+   left<0||top<0||right>window.innerWidth||bottom>window.innerHeight||
+   [.05,.5,.95].some(t=>!note.contains(document.elementFromPoint(left+(right-left)*t,(top+bottom)/2))))) return null;
+ const text=Array.from(note.innerText.trim()).slice(0,180).join('');
+ return text?{source:'visible-pilot-note',text}:null;
+}
+
 async function sailTo(page,{id,name,kind},rate,restock=false){
  await page.keyboard.press('g');
  if(!await visible(page,BUTTON.chart))return {attempted:false,active:false,reason:'chart-not-open'};
  const scope=page.locator(BUTTON.chart);
+ let previousDraw;
  try {
    if(kind==='sea')await activate(page,BUTTON.waters);
    else await activate(page,BUTTON.coasts);
@@ -278,14 +302,20 @@ async function sailTo(page,{id,name,kind},rate,restock=false){
    const row=scope.locator('#places button.place').filter({has:page.getByText(name,{exact:true})});
    if(await row.count()!==1||!await row.isVisible()||!await row.isEnabled())
      return {targetId:id,attempted:false,active:false,reason:'destination-not-selectable'};
+   // The selected row repaints the stock note; an unchanged chart draw is not evidence.
+   previousDraw=await page.evaluateHandle?.(()=>window.sailQA.Chart.lastPilot).catch(()=>null);
    await row.click();
    if(await page.evaluate(id=>sailQA.Chart.target?.id!==id,id))
      return {targetId:id,attempted:true,active:false,reason:'destination-did-not-mark'};
    if(await visible(page,BUTTON.pace))await page.locator(BUTTON.pace).selectOption(String(rate));
    const attempted=await activate(page,BUTTON.pilot);
    const active=await page.evaluate(id=>sailQA.PassagePilot.target?.id===id,id);
-   return {targetId:id,attempted,active,reason:active?null:attempted?'pilot-unavailable-or-rejected':'pilot-control-unavailable'};
+   const chartNotice=!active&&!attempted&&previousDraw
+     ? await page.evaluate(readBlockedChartNote,{id,previousDraw}).catch(()=>null) : null;
+   return {targetId:id,attempted,active,reason:active?null:attempted?'pilot-unavailable-or-rejected':'pilot-control-unavailable',
+     ...(chartNotice?{chartNotice}:{})};
  } finally {
+   if(previousDraw)await previousDraw.dispose().catch(()=>{});
    if(await visible(page,BUTTON.chart))await activate(page,BUTTON.closeChart);
  }
 }
@@ -654,7 +684,8 @@ function strategy(personality,rate,lookProbes){
    const targetId=move.targetId??id;
    if(move.attempted)await sayAttempt(r,s,'navigate',keyId(),move.active,move.reason,targetId);
    // Only an observed UI blocker, not a dispatched or failed voyage.
-   else if(!move.active)r.add(s,'navigation-ui-unverified',{targetId,harbour:s.harbour,reason:move.reason});
+   else if(!move.active)r.add(s,'navigation-ui-unverified',{targetId,harbour:s.harbour,reason:move.reason,
+      ...(move.chartNotice?{chartNotice:move.chartNotice}:{})});
    if(move.active&&targetId===id)leg++;
  }
  async function trade(page,s,r){

@@ -756,7 +756,7 @@ test('normal strategy rescues through original controls; later renderer stop pre
  assert(!run.samples.concat(run.terminal).flatMap(m=>m.events).some(e=>e.kind==='shipwreck'));
 });
 
-function navigationUiFixture() {
+function navigationUiFixture(witness=null) {
  const {strategy}=require('./playtest-sailor.cjs');
  const G={mode:'success',chart:false,mark:null,pilot:null,calls:[]};
  const captain=strategy('fisher',8);
@@ -766,7 +766,7 @@ function navigationUiFixture() {
  const locator=(selector)=>({
    first(){return this;},locator,filter(){return this;},
    count:async()=>G.mode==='bad-row'?0:1,
-   isVisible:async()=>selector==='#chart'?G.chart:selector!=='#port-office',
+   isVisible:async()=>selector==='#chart'?G.chart:selector!=='#port-office'&&!(selector==='#passage-start'&&G.mode==='missing-pilot-button'),
    isEnabled:async()=>selector!=='#passage-start'||G.mode!=='no-pilot-button'&&G.mode!=='active-without-button',
    async click(){
      G.calls.push(selector);
@@ -783,8 +783,33 @@ function navigationUiFixture() {
      G.calls.push(key);
      if(key==='g'&&G.mode!=='chart-closed')G.chart=true;
    }},
+   ...(witness?{async evaluateHandle(){
+     return {remote:{},async dispose(){witness.disposed=(witness.disposed??0)+1;}};
+   }}:{}),
    async evaluate(fn,arg){
      // Call the original collector's closures, not a duplicate route model.
+     if(witness&&fn.name==='readBlockedChartNote'){
+       assert.equal(G.chart,true,'read before the real chart closes');
+       witness.reads=(witness.reads??0)+1;
+       const hit={}, row={getAttribute:()=>witness.rowUnselected?'false':'true'};
+       const note={innerText:witness.text??'风太轻，等帆吃风后再定航向。',textContent:'hidden text must not be copied',
+         closest:()=>witness.inert?{}:null,checkVisibility:()=>!witness.noteHidden,contains:el=>el===hit};
+       const chart={open:!witness.closed,contains:el=>el===row,querySelector:sel=>sel==='#passage-start'
+         ? G.mode==='missing-pilot-button'?null:{matches:()=>!witness.buttonNowEnabled}
+         : sel==='#chart-detail #pilot-note'?note:null};
+       const width=1280, rect={left:10,right:witness.outOfFrame?width+1:180,top:30,bottom:44,width:170,height:14};
+       const q={underway:true,runtimeHalted:false,VoyageSurvival:{phase:'aboard'},
+         QS:new URLSearchParams(witness.query??'test=&voyage=free'),isVoyagePreview:()=>Boolean(witness.preview),
+         PassagePilot:{target:witness.nowActive?{id:'home'}:null},
+         Chart:{target:{id:witness.otherTarget?'cape':G.mark},lastPilot:witness.stale?arg.previousDraw.remote:{},rows:new Map([['home',row]])}};
+       const oldDoc=global.document, oldWin=global.window;
+       global.window={sailQA:q,innerWidth:width,innerHeight:720};
+       global.document={hidden:Boolean(witness.background),getElementById:()=>chart,
+         createRange:()=>({selectNodeContents:node=>assert.equal(node,note),getClientRects:()=>witness.noTextRects?[]:[rect]}),
+         elementFromPoint:(x)=>witness.covered&&x>100?{}:hit};
+       try{return fn({...arg,previousDraw:arg.previousDraw.remote});}
+       finally{global.document=oldDoc;global.window=oldWin;}
+     }
      const previous=global.sailQA;
      global.sailQA={
        Chart:{places:G.mode==='missing'?[]:[{id:'home',name:'起航港',kind:'harbour'}],
@@ -853,23 +878,68 @@ test('genuine attempted failures and pre-act navigation guards are not relabeled
  assert.deepEqual(record.consume(),[],'actually active is not UI blocked even if button never clicked');
 });
 
+test('real blocked route snapshot adds only bounded visible chart text to the generic unverified event',async()=>{
+ const sentence='风太轻，等帆吃风后再定航向。';
+ for(const [mode,witness,expected] of [
+   ['no-pilot-button',{},sentence],
+   ['missing-pilot-button',{text:'🌊'.repeat(200)},'🌊'.repeat(180)],
+ ]){
+   const {G,record,step}=navigationUiFixture(witness);
+   G.mode=mode;
+   assert.equal(await step(0),'sailing-manual');
+   assert.deepEqual(record.consume(),[{kind:'navigation-ui-unverified',atSeconds:0,targetId:'home',harbour:'cape',
+     reason:'pilot-control-unavailable',chartNotice:{source:'visible-pilot-note',text:expected}}]);
+   assert.equal(witness.reads,1);
+   assert.equal(witness.disposed,1);
+   assert(!G.calls.includes('#passage-start'));
+   assert.equal(G.chart,false);
+ }
+});
+
+test('chart witness refuses stale, nonvisible, mismatched, non-Free and actually enabled or active cases',async()=>{
+ for(const opts of [
+   {stale:true},{noteHidden:true},{closed:true},{background:true},{inert:true},{outOfFrame:true},
+   {covered:true},{noTextRects:true},{otherTarget:true},{rowUnselected:true},{preview:true},
+   {query:'test=&voyage=hc'},{query:'voyage=free'},{query:'test=&voyage=free&scene=rose-swell'},
+   {buttonNowEnabled:true},{nowActive:true},{text:'   '},
+ ]){
+   const {G,record,step}=navigationUiFixture(opts);
+   G.mode='no-pilot-button';
+   await step(0);
+   assert.deepEqual(record.consume(),[{kind:'navigation-ui-unverified',atSeconds:0,targetId:'home',
+     harbour:'cape',reason:'pilot-control-unavailable'}],JSON.stringify(opts));
+   assert.equal(opts.disposed,1);
+ }
+ const witness={};
+ const {G,record,step}=navigationUiFixture(witness);
+ G.mode='active-without-button';
+ await step(0);
+ assert.deepEqual(record.consume(),[]);
+ assert.equal(witness.reads,undefined);
+ assert.equal(witness.disposed,1);
+});
+
 test('unverified starter UI diagnostic is absent from gameplay scoring and printed report',()=>{
  const {analyzeRound,renderReport}=require('./playtest-sailor-report.cjs');
  const open={simSeconds:0,place:'cape',target:{id:'home',distanceM:2400},x:10,z:20,sailedM:0,
    money:71,sailedState:'aboard',anchor:false,grounding:false,journal:[],choices:[]};
- const model=extra=>{
+ const model=(extra,chartNotice)=>{
    const r=recorder(open);
    const samples=Array.from({length:5},(_,minute)=>{
      const s={...open,simSeconds:60*minute};
-     if(minute&&extra)r.add(s,'navigation-ui-unverified',{targetId:'home',harbour:'cape',reason:'pilot-control-unavailable'});
+     if(minute&&extra)r.add(s,'navigation-ui-unverified',{targetId:'home',harbour:'cape',
+       reason:'pilot-control-unavailable',...(chartNotice?{chartNotice}:{})});
      return minuteSample(s,'sailing-manual',r,minute,{frameStalled:false});
    });
    return {personality:'fisher',seed:317,targetMinutes:4,completed:true,samples,
      terminal:{kind:'completed',atSeconds:240,events:[],pageErrors:[]}};
  };
  const plain=analyzeRound([model(false)],[]), noted=analyzeRound([model(true)],[]);
+ const detailed=analyzeRound([model(true,{source:'visible-pilot-note',text:'读到一行，但不能作因果判断。'})],[]);
  assert.deepEqual(noted,plain);
+ assert.deepEqual(detailed,plain);
  assert.equal(renderReport(noted),renderReport(plain));
+ assert.equal(renderReport(detailed),renderReport(plain));
 });
 
 test('lens evidence is opt-in, separate from the original export/score and distinguishes missing probes',async()=>{
