@@ -41,6 +41,8 @@ export default {
   reduceInterfaceMotionNote: 'Menus, prompts, and buttons appear without animation, while camera and sea motion still follow your system’s Reduce Motion setting.',
   ecoQuality: 'Eco mode',
   ecoQualityNote: 'Caps the frame rate at 30 FPS.',
+  telemetryLabel: "Performance diagnostics",
+  telemetryNote: "Shows frame rate and frame times in a side panel. You can export a report covering the last 30 seconds. The faint control in the top-right corner also turns diagnostics on or off.",
   lanternMode: 'Drifting lanterns in fog',
   'lanternMode-standard': 'Standard',
   'lanternMode-quiet': 'Reduced',
