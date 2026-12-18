@@ -78,6 +78,26 @@ test('the helm compass relabels its existing ticks without moving the heading or
   assert.deepEqual(labels(),['北','东北','东','东南','南','西南','西','西北']);
 });
 
+test('chart steering keeps the wrap, hold threshold, and reversed helm under sternway in both languages',async ()=>{
+  const {setLanguage}=await import('../src/i18n/language.js');
+  const {chartSteeringText}=await import('../src/navigation/text.js');
+  const cases=[
+    [2,359,false,'Hold course','保持航向'],
+    [4,0,false,'Turn 4° to starboard','右转 4°'],
+    [1,355,false,'Turn 6° to starboard','右转 6°'],
+    [355,1,false,'Turn 6° to port','左转 6°'],
+    [1,355,true,'Backing · Helm to port','倒航 · 压左舵'],
+    [355,1,true,'Backing · Helm to starboard','倒航 · 压右舵'],
+    [92,90,true,'Hold course','保持航向']
+  ];
+  try {
+    for (const [language,index] of [['en',3],['zh',4]]) {
+      setLanguage(language);
+      for (const row of cases) assert.equal(chartSteeringText(...row.slice(0,3)),row[index]);
+    }
+  } finally {setLanguage('en');}
+});
+
 test('Han literals and player text are found with line numbers, not comments', () => {
   const js="/* 注释 */\nexport const a='船';\nexport const b=\`港\${a}湾\`;\nexport const c='\\u6d77';";
   assert.deepEqual(strings('src/a.js',js),[
