@@ -300,11 +300,23 @@ function readBlockedChartNote({id,previousDraw}){
  return text?{source:'visible-pilot-note',text}:null;
 }
 
-async function sailTo(page,{id,name,kind},rate,restock=false){
+function readWaveRefusal(previousText){
+ const toast=document.getElementById('toast');
+ // The chart hides the toast. Observe its freshly replaced text only once
+ // back on the normal HUD, not a previous click or an unchecked guard flag.
+ if(document.hidden||document.querySelector('dialog[open]')||!toast?.firstChild||toast.firstChild===previousText||
+   !toast.checkVisibility({opacityProperty:true,visibilityProperty:true,contentVisibilityAuto:true}))return null;
+ const {left,top,right,bottom,width,height}=toast.getBoundingClientRect();
+ if(width<=0||height<=0||left<0||top<0||right>window.innerWidth||bottom>window.innerHeight)return null;
+ const text=toast.innerText.trim();
+ return text==='眼下有巨浪 · 请掌舵'?{source:'visible-pilot-refusal',text}:null;
+}
+
+async function sailTo(page,{id,name,kind},rate,{restock,witnessWave}={}){
  await page.keyboard.press('g');
  if(!await visible(page,BUTTON.chart))return {attempted:false,active:false,reason:'chart-not-open'};
  const scope=page.locator(BUTTON.chart);
- let previousDraw;
+ let previousDraw, previousToast, result;
  try {
    if(kind==='sea')await activate(page,BUTTON.waters);
    else await activate(page,BUTTON.coasts);
@@ -321,16 +333,26 @@ async function sailTo(page,{id,name,kind},rate,restock=false){
    if(await page.evaluate(id=>sailQA.Chart.target?.id!==id,id))
      return {targetId:id,attempted:true,active:false,reason:'destination-did-not-mark'};
    if(await visible(page,BUTTON.pace))await page.locator(BUTTON.pace).selectOption(String(rate));
+   if(witnessWave)previousToast=await page.evaluateHandle(()=>document.getElementById('toast')?.firstChild??null).catch(()=>null);
    const attempted=await activate(page,BUTTON.pilot);
    const active=await page.evaluate(id=>sailQA.PassagePilot.target?.id===id,id);
    const chartNotice=!active&&!attempted&&previousDraw
      ? await page.evaluate(readBlockedChartNote,{id,previousDraw}).catch(()=>null) : null;
-   return {targetId:id,attempted,active,reason:active?null:attempted?'pilot-unavailable-or-rejected':'pilot-control-unavailable',
+   result={targetId:id,attempted,active,reason:active?null:attempted?'pilot-unavailable-or-rejected':'pilot-control-unavailable',
      ...(chartNotice?{chartNotice}:{})};
  } finally {
    if(previousDraw)await previousDraw.dispose().catch(()=>{});
-   if(await visible(page,BUTTON.chart))await activate(page,BUTTON.closeChart);
+   try {
+     if(await visible(page,BUTTON.chart))await activate(page,BUTTON.closeChart);
+     if(previousToast&&result?.attempted&&!result.active){
+       const receipt=await page.evaluate(readWaveRefusal,previousToast).catch(()=>null);
+       if(receipt)result.pilotWaveRefusal=receipt;
+     }
+   }finally{
+     if(previousToast)await previousToast.dispose().catch(()=>{});
+   }
  }
+ return result;
 }
 
 function readFreightDesk(){
@@ -676,8 +698,8 @@ function strategy(personality,rate,lookProbes){
  async function releaseFishing(page){
    if(held){await page.keyboard.up('Space');held=false;}
  }
- async function sayAttempt(r,s,action,id,success,reason,targetId){
-   r.add(s,success?'attempt-succeeded':'attempt-failed',{action,attemptId:id,reason,...(targetId?{targetId}:{})});
+ async function sayAttempt(r,s,action,id,success,reason,details){
+   r.add(s,success?'attempt-succeeded':'attempt-failed',{action,attemptId:id,reason,...details});
  }
  async function navigate(page,s,r){
    if(r.time(s)<nextNavigation||s.pilot||s.grounding||s.anchor)return;
@@ -693,9 +715,12 @@ function strategy(personality,rate,lookProbes){
    if(!target)return;
    // Running out of bait is a supply trip, not the next leg of the scenic circuit.
    const restock=Boolean(baitNeed&&!baitNeed.tried&&!s.harbour);
-   const move=await sailTo(page,target,rate,restock);
+   const witnessWave=personality==='explorer'&&s.hudRiskNotice?.startsWith('巨浪 ');
+   const move=await sailTo(page,target,rate,{restock,witnessWave});
    const targetId=move.targetId??id;
-   if(move.attempted)await sayAttempt(r,s,'navigate',keyId(),move.active,move.reason,targetId);
+   if(move.attempted)await sayAttempt(r,s,'navigate',keyId(),move.active,move.reason,{
+     targetId,...(move.pilotWaveRefusal?{pilotWaveRefusal:move.pilotWaveRefusal}:{})
+   });
    // Only an observed UI blocker, not a dispatched or failed voyage.
    else if(!move.active)r.add(s,'navigation-ui-unverified',{targetId,harbour:s.harbour,reason:move.reason,
       ...(move.chartNotice?{chartNotice:move.chartNotice}:{})});

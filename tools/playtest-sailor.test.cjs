@@ -810,9 +810,10 @@ test('normal strategy rescues through original controls; later renderer stop pre
  assert(!run.samples.concat(run.terminal).flatMap(m=>m.events).some(e=>e.kind==='shipwreck'));
 });
 
-function navigationUiFixture(witness=null,role='fisher') {
+function navigationUiFixture(witness=null,role='fisher',refusal=null) {
  const {strategy}=require('./playtest-sailor.cjs');
  const G={mode:'success',chart:false,mark:null,pilot:null,calls:[]};
+ let toastNode={};
  const places=[{id:'home',name:'起航港',kind:'harbour'},
    {id:'flying-fish',name:'长屿海',kind:'sea'},{id:'star-tide',name:'星潮海',kind:'sea'}];
  const captain=strategy(role,8);
@@ -829,6 +830,7 @@ function navigationUiFixture(witness=null,role='fisher') {
      if(selector==='#places button.place'&&G.mode!=='mark-failed')G.mark=places.find(p=>p.name===G.rowName)?.id;
      if(selector==='#places button.place'&&G.mode==='active-without-button')G.pilot='home';
      if(selector==='#passage-start'&&G.mode!=='start-rejected')G.pilot=G.mark;
+     if(selector==='#passage-start'&&G.mode==='start-rejected'&&refusal&&!refusal.stale)toastNode={};
      if(selector==='#chart .panel-close')G.chart=false;
    },
    selectOption:async value=>G.calls.push(['pace',value]),
@@ -839,10 +841,26 @@ function navigationUiFixture(witness=null,role='fisher') {
      G.calls.push(key);
      if(key==='g'&&G.mode!=='chart-closed')G.chart=true;
    }},
-   ...(witness?{async evaluateHandle(){
-     return {remote:{},async dispose(){witness.disposed=(witness.disposed??0)+1;}};
+   ...(witness||refusal?{async evaluateHandle(fn){
+     if(refusal&&fn.toString().includes("'toast'")){
+       refusal.readBefore=(refusal.readBefore??0)+1;
+       return {remote:toastNode,async dispose(){refusal.disposed=(refusal.disposed??0)+1;}};
+     }
+     return {remote:{},async dispose(){if(witness)witness.disposed=(witness.disposed??0)+1;}};
    }}:{}),
    async evaluate(fn,arg){
+     if(refusal&&fn.name==='readWaveRefusal'){
+       assert.equal(G.chart,false,'the stock chart hides the toast while open');
+       const note={firstChild:toastNode,innerText:refusal.text??'眼下有巨浪 · 请掌舵',
+         checkVisibility:()=>!refusal.hidden,getBoundingClientRect:()=>({
+           width:200,height:32,left:100,top:500,right:300,bottom:refusal.offscreen?730:532
+         })};
+       const oldDoc=global.document,oldWin=global.window;
+       global.window={innerWidth:1280,innerHeight:720};
+       global.document={hidden:Boolean(refusal.background),querySelector:()=>refusal.overlay?{}:null,
+         getElementById:()=>note};
+       try{return fn(arg.remote);}finally{global.document=oldDoc;global.window=oldWin;}
+     }
      // Call the original collector's closures, not a duplicate route model.
      if(witness&&fn.name==='readBlockedChartNote'){
        assert.equal(G.chart,true,'read before the real chart closes');
@@ -950,6 +968,40 @@ test('genuine attempted failures and pre-act navigation guards are not relabeled
  await step(103);
  assert.equal(G.pilot,'home');
  assert.deepEqual(record.consume(),[],'actually active is not UI blocked even if button never clicked');
+});
+
+test('explorer witnesses only a fresh visible wave refusal from the original attempted pilot button',async()=>{
+ const cue='巨浪 158° · 约 14 秒 · 收帆迎浪';
+ for(const [refusal,fields,mode,witnessed,role] of [
+   [{},{hudRiskNotice:cue},'start-rejected',true,'explorer'],
+   [{stale:true},{hudRiskNotice:cue},'start-rejected',false,'explorer'],
+   [{hidden:true},{hudRiskNotice:cue},'start-rejected',false,'explorer'],
+   [{offscreen:true},{hudRiskNotice:cue},'start-rejected',false,'explorer'],
+   [{overlay:true},{hudRiskNotice:cue},'start-rejected',false,'explorer'],
+   [{background:true},{hudRiskNotice:cue},'start-rejected',false,'explorer'],
+   [{text:'眼下找不到安全航线'},{hudRiskNotice:cue},'start-rejected',false,'explorer'],
+   [{},{hudRiskNotice:'船舱进水 29% · 正在排出'},'start-rejected',false,'explorer'],
+   [{},{hudRiskNotice:cue},'success',false,'explorer'],
+   [{},{hudRiskNotice:cue},'no-pilot-button',false,'explorer'],
+   [{},{hudRiskNotice:cue},'start-rejected',false,'fisher']
+ ]){
+   const {G,record,step}=navigationUiFixture(null,role,refusal);
+   G.mode=mode;
+   await step(8304.02,fields);
+   const control=navigationUiFixture(null,role,{});
+   control.G.mode=mode;
+   await control.step(8304.02);
+   const controls=calls=>calls.filter(call=>!Array.isArray(call)||call[0]!=='read');
+   assert.deepEqual(controls(G.calls),controls(control.G.calls),'observation does not add or reorder controls');
+   const rows=record.consume();
+   assert.equal(rows.length,1);
+   assert.equal(rows[0].kind,mode==='start-rejected'?'attempt-failed':mode==='success'?'attempt-succeeded':'navigation-ui-unverified');
+   if(mode==='start-rejected')assert.equal(rows[0].reason,'pilot-unavailable-or-rejected');
+   assert.deepEqual(rows[0].pilotWaveRefusal,witnessed?{source:'visible-pilot-refusal',text:'眼下有巨浪 · 请掌舵'}:undefined);
+   assert.equal(G.calls.filter(x=>x==='#passage-start').length,mode==='no-pilot-button'?0:1);
+   assert.equal(refusal.disposed??0,refusal.readBefore??0);
+   if(!fields.hudRiskNotice.startsWith('巨浪 ')||role!=='explorer')assert.equal(refusal.readBefore,undefined);
+ }
 });
 
 test('real blocked route snapshot adds only bounded visible chart text to the generic unverified event',async()=>{
