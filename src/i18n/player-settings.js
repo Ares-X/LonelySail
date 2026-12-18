@@ -213,7 +213,9 @@ export function initializeLanguageSettings() {
       ['chart-out','chartZoomOut','aria-label'], ['chart-in','chartZoomIn','aria-label'],
       ['chart-center','chartCenterBoat','aria-label'],
       ['chart-steer','chartTakeHelm'], ['clear-target','chartClearTarget'], ['chart-sea-notes','chartMarginalia'],
-      ['tack-options','chartTackGroup','aria-label'], ['chart-wind-label','chartTrueWindFrom'], ['chart-heading-label','chartHeading']
+      ['tack-options','chartTackGroup','aria-label'], ['chart-wind-label','chartTrueWindFrom'], ['chart-heading-label','chartHeading'],
+      ['chart-weather-title','chartForecastTitle'], ['chart-weather-table','chartForecastTable','aria-label'],
+      ['chart-weather-time','chartForecastShipTime'], ['chart-weather-here','chartForecastHere'], ['chart-weather-route','chartForecastAlongRoute']
     ]) {
       const node=byId(id), label=t('navigation',word);
       node.lang=tag;
@@ -221,7 +223,8 @@ export function initializeLanguageSettings() {
       else node.textContent=label;
       if (id==='chart-center') node.title=label;
     }
-    for (const id of ['chart-destination','chart-nearest','southern-approach','chart-readings','chart-risk']) byId(id).lang=tag;
+    for (const id of ['chart-destination','chart-nearest','southern-approach','chart-readings','chart-risk','chart-weather']) byId(id).lang=tag;
+    for (const hours of [1,3]) byId('chart-weather-hour-'+hours).textContent=t('navigation','chartForecastHour',{hours});
     byId('chart-detail').setAttribute('aria-label',t('navigation','chartPilotNotes'));
     const passageStart=byId('passage-start'), passageRate=byId('passage-rate');
     passageStart.lang=passageRate.lang=tag;

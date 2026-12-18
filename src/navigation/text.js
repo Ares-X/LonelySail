@@ -1,5 +1,6 @@
 import { angWrap, radiansPerDegree } from '../core/math.js';
 import { t } from '../i18n/language.js';
+import navigationZh from '../i18n/navigation.zh.js';
 
 export const navigationText=(key,values)=>t('navigation',key,values);
 
@@ -13,4 +14,21 @@ export function chartSteeringText(aim, heading, backing) {
   // When making sternway, the helm goes the opposite way from the desired turn.
   if (backing) return navigationText(error>0?'chartBackPort':'chartBackStarboard');
   return navigationText(error>0?'chartTurnStarboard':'chartTurnPort',{degrees:Math.round(Math.abs(error))});
+}
+
+const forecastPresetKeys={
+  storm:'freeWeatherThunderstorm',tempest:'freeWeatherStorm',downpour:'freeWeatherDownpour',
+  heavyRain:'freeWeatherHeavyRain',rain:'freeWeatherModerateRain',drizzle:'freeWeatherLightRain',
+  gale:'freeWeatherStrongWind',calm:'freeWeatherCalm',breeze:'freeWeatherLightBreeze',
+  overcast:'freeWeatherOvercast',clear:'freeWeatherClear'
+};
+
+export function chartForecastSky([icon,label]) {
+  // The HUD uses the same drizzle icon for snow and light rain. Keep the sky
+  // classifier's actual reading without duplicating its thresholds.
+  if (icon==='drizzle' && label===navigationZh.chartForecastSnow) return navigationText('chartForecastSnow');
+  if (icon==='fog') return navigationText('chartForecastFog');
+  if (icon==='cloud') return navigationText('chartForecastCloud');
+  if (icon==='night') return navigationText('chartForecastNight');
+  return t('settings',forecastPresetKeys[icon]);
 }
