@@ -34,3 +34,18 @@ export function boatyardIdentityErrorText(reason,limit,language=document.documen
   const key=identityErrors.get(reason);
   return key ? boatyardText(key,undefined,language) : reason;
 }
+
+const insuranceErrors=new Map(['insuranceOwn','insuranceRequote'].map(key=>[zh[key],key]));
+export const boatyardInsurance={
+  word:boatyardText,
+  async buy(action,{term,premium},language=document.documentElement.dataset.gameLanguage) {
+    try {
+      const message=await action();
+      return language==='zh' ? message : boatyardText('insurancePaid',{term,premium},language);
+    } catch (error) {
+      const key=insuranceErrors.get(error.message);
+      if (!key || language==='zh') throw error;
+      throw Error(boatyardText(key,undefined,language),{cause:error});
+    }
+  }
+};

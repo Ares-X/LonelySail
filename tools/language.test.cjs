@@ -302,3 +302,27 @@ test('a saved fallback reason remains evidence, not the active language of the f
   assert.doesNotMatch(main,/\p{Script=Han}/u);
   assert.equal(details.children[1].textContent,native);
 });
+
+test('hull insurance translates the live quote and UI receipt without changing the transaction',async()=>{
+  const {boatyardText,boatyardInsurance}=await import('../src/i18n/boatyard-card.js');
+  const quote={term:4,premium:42,total:600,hull:600,fittings:0,dyes:0,fee:180};
+  for(const [locale,active,uninsured,fee] of [
+    ['en','1/4 deliveries left','Uninsured','Salvage costs 180 silver (30%).'],
+    ['zh','余 1/4 期','未投保','沉船打捞费 30% = 180 银币'],
+  ]){
+    assert.equal(boatyardText('insuranceLeft',{left:1,total:4},locale),active);
+    assert.equal(boatyardText('insuranceNone',undefined,locale),uninsured);
+    assert.ok(boatyardText('insuranceBreakdown',quote,locale).endsWith(fee));
+    const bank=boatyardText('insuranceBankInfo',quote,locale);
+    assert.ok(bank.includes('4') && bank.includes('30%') && !bank.includes('undefined'));
+    assert.ok(boatyardText('insuranceBankAboard',{name:'Cove 四'},locale).startsWith('Cove 四'));
+  }
+  const original='Cove 四 已续保 4 期船险，付了 42 银币。';
+  let calls=0;
+  assert.equal(await boatyardInsurance.buy(async()=>{calls++;return original;},quote,'en'),'Hull insured for 4 deliveries. Paid 42 silver.');
+  assert.equal(calls,1);
+  assert.equal(await boatyardInsurance.buy(async()=>original,quote,'zh'),original);
+  await assert.rejects(boatyardInsurance.buy(async()=>{throw Error('船险保费刚变动，重看一次报价。');},quote,'en'),/premium has changed/);
+  const native=Error('Native ledger I/O failed');
+  await assert.rejects(boatyardInsurance.buy(async()=>{throw native;},quote,'en'),error=>error===native);
+});

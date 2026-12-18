@@ -420,20 +420,26 @@ function renderWaveDifficulty(spec,copy) {
   return bar;
 }
 
-function renderFleetInsurance(root, account, port) {
-  const ncd=root.querySelector('.treasury-ncd');
-  if (ncd) ncd.textContent=Shipyard.ncdText(account);
+function renderFleetInsurance(root, account, port, insurance) {
+  const word=insurance.word;
+  const heading=root.querySelector('#treasury-ins-title'), intro=root.querySelector('.treasury-ins-note');
+  const discount=root.querySelector('.treasury-ncd');
+  const lang=document.documentElement.dataset.gameLanguage==='zh'?'zh-Hans':'en';
+  heading.lang=intro.lang=discount.lang=lang;
+  heading.textContent=word('insuranceBankTitle');
+  intro.textContent=word('insuranceBankInfo',{term:Shipyard.insuranceTerm});
+  discount.textContent=Shipyard.ncdText(account,word);
   const salvageBox=root.querySelector('.treasury-salvage');
   if (salvageBox) {
     const count=Shipyard.renderSalvageEntries(salvageBox,account,port,'treasury');
     salvageBox.hidden=!count;
   }
   const list=root.querySelector('.treasury-policies');
-  if (!list) return;
+  list.lang=lang;
   const owned=FLEET.filter(ship=>ship.price>0 && account.fleet.owned[ship.id]).sort((a,b)=>a.price-b.price);
   if (!owned.length) {
     const empty=document.createElement('p'); empty.className='treasury-empty';
-    empty.textContent='当前只有免费白鹭（海难后船坞另备新船，免投保）。购入丹霞或更高级船后可在此按船投保。';
+    empty.textContent=word('insuranceBankEmpty');
     list.append(empty);
     return;
   }
@@ -443,20 +449,20 @@ function renderFleetInsurance(root, account, port) {
     const row=document.createElement('div'); row.className='treasury-option treasury-policy-row';
     const copy=document.createElement('div'); copy.className='treasury-policy-copy';
     const head=document.createElement('strong');
-    head.textContent=name+(aboard?'（驾驶中）':'');
-    head.append(' ',Shipyard.policyPips(policy));
+    head.textContent=aboard?word('insuranceBankAboard',{name}):name;
+    head.append(' ',Shipyard.policyPips(policy,word));
     const note=document.createElement('small');
     note.id='policy-note-'+ship.id;
-    note.textContent='总费用 '+quote.total+'（船体 '+quote.hull+' + 改装 '+quote.fittings+(quote.dyes?' + 帆布 '+quote.dyes:'')+'）· 30% 打捞费 '+quote.salvageFee+' 银币';
+    note.textContent=word(quote.dyes?'insuranceBankBreakdownDyes':'insuranceBankBreakdown',{...quote,fee:quote.salvageFee});
     copy.append(head,note);
     const canBuy=!policy || policy.remaining<=1;
     const btn=document.createElement('button');
     btn.type='button'; btn.dataset.officeKey='insure-'+ship.id;
     btn.setAttribute('aria-describedby',note.id);
-    btn.textContent=!canBuy?'余 '+policy.remaining+' 期':(policy?'续保 ':'投保 ')+quote.premium;
+    btn.textContent=!canBuy ? word('insuranceBankLeft',{left:policy.remaining}) : word(policy?'insuranceBankRenew':'insuranceBankBuy',quote);
     btn.setAttribute('aria-label',name+' · '+btn.textContent);
     btn.disabled=!port || !canBuy || account.coins<quote.premium;
-    btn.onclick=()=>PortOffice.run(()=>Shipyard.insure(port.id,ship.id,quote.premium));
+    btn.onclick=()=>PortOffice.run(()=>insurance.buy(()=>Shipyard.insure(port.id,ship.id,quote.premium),quote));
     row.append(copy,btn);
     list.append(row);
   }
@@ -503,7 +509,7 @@ function renderPartnership(details,account,port,wasOpen) {
   }
 }
 
-function renderTreasury(root,shareOpen) {
+function renderTreasury(root,shareOpen,insurance) {
   const account=Ledger.state, {finance,coins}=account, {debt,turn}=finance;
   const port=harbourAt(), terms=Treasury.terms(account);
   root.append(byId('treasury-page').content.cloneNode(true));
@@ -554,7 +560,7 @@ function renderTreasury(root,shareOpen) {
     }
   }
 
-  renderFleetInsurance(field('.treasury-insurance'),account,port);
+  renderFleetInsurance(field('.treasury-insurance'),account,port,insurance);
   renderPartnership(field('.treasury-share'),account,port,shareOpen);
   field('.treasury-totals').textContent='一共进账 '+number(finance.income)+' · 花出 '+number(finance.expense)+' 银币';
   const table=field('.treasury-log table'), body=table.tBodies[0];
