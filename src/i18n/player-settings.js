@@ -211,7 +211,9 @@ export function initializeLanguageSettings() {
       ['chart-directory-title','chartDirectoryTitle'], ['chart-directory-group','chartDirectoryGroup','aria-label'],
       ['chart-waters','chartDirectoryWaters'], ['chart-coasts','chartDirectoryLandmarks'],
       ['chart-out','chartZoomOut','aria-label'], ['chart-in','chartZoomIn','aria-label'],
-      ['chart-center','chartCenterBoat','aria-label']
+      ['chart-center','chartCenterBoat','aria-label'], ['chart-close','chartClose','aria-label'],
+      ['chart-steer','chartTakeHelm'], ['clear-target','chartClearTarget'], ['chart-sea-notes','chartMarginalia'],
+      ['tack-options','chartTackGroup','aria-label']
     ]) {
       const node=byId(id), label=t('navigation',word);
       node.lang=tag;
@@ -219,6 +221,8 @@ export function initializeLanguageSettings() {
       else node.textContent=label;
       if (id==='chart-center') node.title=label;
     }
+    for (const id of ['chart-destination','chart-nearest','southern-approach']) byId(id).lang=tag;
+    byId('chart-detail').setAttribute('aria-label',t('navigation','chartPilotNotes'));
     const passageStart=byId('passage-start'), passageRate=byId('passage-rate');
     passageStart.lang=passageRate.lang=tag;
     passageStart.textContent=t('navigation',passageStart.dataset.navigationText ?? 'pilotFollow');
