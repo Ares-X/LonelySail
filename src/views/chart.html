@@ -7,14 +7,14 @@
     </div>
     <div class="chart-scales"><div id="chart-scale-group" class="chart-catalog" role="group" lang="en" aria-label="Chart view"><button id="chart-world" aria-pressed="true">World</button><button id="chart-local" aria-pressed="false">Coastal</button></div></div>
     <dl class="chart-readings"><div><dt>真风来向</dt><dd id="wind-reading">—</dd></div><div><dt>船首航向</dt><dd id="heading-reading">—</dd></div></dl>
-    <button class="panel-close" aria-label="关闭海图">×</button>
+    <button class="panel-close" id="chart-close" lang="en" aria-label="Close chart">×</button>
   </header>
   <div class="chart-body"><div id="plot-wrap" data-view="world"><div class="chart-sheet"><canvas id="chart-plot" lang="en" aria-label="North is up. Select a sea area for details. Use the buttons, scroll wheel or a two-finger pinch to zoom. Drag an empty part of the chart to pan. The teal compass needle points into the wind."></canvas></div>
     <div class="chart-tools"><button id="chart-out" class="chart-control" lang="en" aria-label="Zoom out">−</button><button id="chart-in" class="chart-control" lang="en" aria-label="Zoom in">+</button><button id="chart-center" class="chart-control" lang="en" aria-label="Center the coastal chart on your boat" title="Center the coastal chart on your boat"><svg class="icon" aria-hidden="true"><use href="#i-locate"/></svg></button></div></div>
     <aside class="chart-aside"><h3 id="chart-directory-title" lang="en">Chart index</h3><button id="chart-survey-mode" type="button" aria-pressed="false">探索海图</button><p id="chart-survey-empty" hidden>驶近地标或海域后，名称和航标会记入海图。灰色为未探索水域。</p><div id="chart-directory-group" class="chart-catalog" role="group" lang="en" aria-label="Chart categories"><button id="chart-waters" aria-pressed="true">Open waters</button><button id="chart-coasts" aria-pressed="false">Landmarks</button></div><div id="places"></div>
-      <section id="chart-detail" aria-label="领航手记"><h3 id="chart-destination">选择目的地</h3><p id="chart-risk"></p><p id="pilot-note">在图上或目录中点选一处，标下目的地。</p>
-        <div id="tack-options" role="group" aria-label="选择迎风航段" hidden><button id="tack-port" aria-pressed="false">左舷受风</button><button id="tack-starboard" aria-pressed="false">右舷受风</button></div>
-        <div class="passage-controls"><button id="chart-steer" type="button" hidden>亲自掌舵</button><button id="passage-start" type="button" hidden>循标远航</button><button id="chart-teleport" type="button" lang="en" hidden>Teleport</button><select id="passage-rate" aria-label="远航倍速" hidden></select></div>
+      <section id="chart-detail" aria-label="Pilot notes"><h3 id="chart-destination" lang="en">Choose a destination</h3><p id="chart-risk"></p><p id="pilot-note">Select a point on the chart or in the index to set a waypoint.</p>
+        <div id="tack-options" lang="en" role="group" aria-label="Upwind tack" hidden><button id="tack-port" aria-pressed="false"></button><button id="tack-starboard" aria-pressed="false"></button></div>
+        <div class="passage-controls"><button id="chart-steer" type="button" lang="en" hidden>Take the helm</button><button id="passage-start" type="button" hidden>循标远航</button><button id="chart-teleport" type="button" lang="en" hidden>Teleport</button><select id="passage-rate" aria-label="远航倍速" hidden></select></div>
         <button id="chart-share-position" type="button" lang="en">Copy current boat position link</button>
         <button id="sea-bottles-open" type="button" aria-haspopup="dialog" hidden>漂流瓶</button>
         <details id="chart-encounters" hidden>
@@ -42,7 +42,7 @@
           </div>
           <p id="encounter-chart-status" role="status"></p>
         </details>
-        <button id="chart-nearest" type="button" hidden></button><details id="chart-marginalia" hidden><summary>海域笔记</summary><p id="chart-note"></p><button type="button" id="southern-approach" hidden>标出南侧转舷处</button><a id="sea-depart" target="_blank" rel="noopener" title="在新标签页开始航行" hidden>从这里启航 ↗</a><a id="rlyeh-depart" href="?encounter=rlyeh" target="_blank" rel="noopener" title="在新标签页开始航行" hidden>从雾海外缘启航 ↗</a> <button id="clear-target" hidden>撤下航标</button>
+        <button id="chart-nearest" type="button" lang="en" hidden></button><details id="chart-marginalia" hidden><summary id="chart-sea-notes" lang="en">Sea notes</summary><p id="chart-note"></p><button type="button" id="southern-approach" lang="en" hidden>Mark the southern approach</button><a id="sea-depart" target="_blank" rel="noopener" title="在新标签页开始航行" hidden>从这里启航 ↗</a><a id="rlyeh-depart" href="?encounter=rlyeh" target="_blank" rel="noopener" title="在新标签页开始航行" hidden>从雾海外缘启航 ↗</a> <button id="clear-target" lang="en" hidden>Clear waypoint</button>
           <button id="chart-share" type="button" lang="en" hidden>Copy chart mark link</button>
         <div id="chart-survey-place" hidden>
           <form id="chart-survey-alias-form"><label for="chart-survey-alias">本机别名</label><input id="chart-survey-alias" maxlength="24" autocomplete="off" placeholder="保留原名"><button type="submit">保存</button></form>

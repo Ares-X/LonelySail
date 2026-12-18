@@ -685,8 +685,9 @@ const UI = {
       for (const other of document.querySelectorAll('dialog[open]')) other.close();
     }
     if (id==='chart') {
-      const close=panel.querySelector('.panel-close');
-      close.title=fromOffice?'返回港务':'关闭海图';
+      const close=byId('chart-close');
+      close.lang=document.documentElement.dataset.gameLanguage==='zh'?'zh-Hans':'en';
+      close.title=t('navigation',fromOffice?'chartBackToPort':'chartClose');
       close.setAttribute('aria-label',close.title);
     }
     resetInput(); this.hidden = false; byId('hud').classList.remove('hud-hidden');

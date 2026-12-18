@@ -146,6 +146,58 @@ async function readPassageControls(page,language) {
   return {button,rate};
 }
 
+const routeChartWords = {
+  en:{close:'Close chart', section:'Pilot notes', choose:'Choose a destination', take:'Take the helm',
+    clear:'Clear waypoint', notes:'Sea notes', tack:'Upwind tack', approach:'Mark the southern approach',
+    south:'Southern approach', remark:/^Mark the harbor again$/, approachNote:/Check the wind here, then use Sea notes to mark the harbor again\.$/},
+  zh:{close:'关闭海图', section:'领航手记', choose:'选择目的地', take:'亲自掌舵',
+    clear:'撤下航标', notes:'海域笔记', tack:'选择迎风航段', approach:'标出南侧转舷处',
+    south:'南侧转舷处', remark:/^改标.+$/, approachNote:/到这里再看风向，从海域笔记改标收件港。$/}
+};
+
+async function readChartActions(page,language,selected) {
+  const expected=routeChartWords[language], tag=words[language].tag;
+  const chart=page.locator('#chart');
+  const helm=chart.locator('#chart-steer'), clear=chart.locator('#clear-target');
+  assert.equal(await chart.locator('#chart-close').getAttribute('aria-label'),expected.close);
+  assert.equal(await chart.locator('#chart-detail').getAttribute('aria-label'),expected.section);
+  assert.equal(await chart.locator('#tack-options').getAttribute('aria-label'),expected.tack);
+  assert.equal(await chart.locator('#chart-sea-notes').textContent(),expected.notes);
+  assert.deepEqual([await helm.textContent(),await clear.textContent()],[expected.take,expected.clear]);
+  assert.deepEqual([await helm.getAttribute('lang'),await clear.getAttribute('lang')],[tag,tag]);
+  assert.equal(await helm.isVisible(),selected);
+  if (!selected) assert.equal(await chart.locator('#chart-destination').textContent(),expected.choose);
+  return {helm,clear};
+}
+
+async function exerciseChartActions(page,language) {
+  const chart=page.locator('#chart'), expected=routeChartWords[language];
+  await page.keyboard.press('Escape');
+  await page.locator('#chart-open').click();
+  const {coastButton}=await readDirectory(page,language,true);
+  await coastButton.click();
+  const harbor=chartRow(page,'起航港');
+  await harbor.click();
+  const original=await page.locator('#chart-destination').textContent();
+  const detour=chart.locator('#southern-approach'), destination=chart.locator('#chart-destination');
+  await chart.locator('#chart-sea-notes').click();
+  assert.equal(await detour.textContent(),expected.approach);
+  await detour.click();
+  assert.equal(await destination.textContent(),expected.south);
+  assert.match(await chart.locator('#chart-note').textContent(),expected.approachNote);
+  await chart.locator('#chart-sea-notes').click();
+  assert.match(await detour.textContent(),expected.remark);
+  await detour.click();
+  assert.equal(await destination.textContent(),original);
+  await chart.locator('#chart-sea-notes').click();
+  const {helm,clear}=await readChartActions(page,language,true);
+  await clear.click();
+  await readChartActions(page,language,false);
+  await harbor.click();
+  await helm.click();
+  await chart.waitFor({state:'hidden'});
+}
+
 async function readLighthouse(page,mark,language) {
   await waitForReadableChartRow(page,mark.label[language]);
   assert.equal(await page.locator('#chart-destination').textContent(),mark.label[language]);
@@ -166,6 +218,7 @@ async function chooseLighthouse(page,language) {
   await page.locator('#chart-open').click();
   const {waterButton,coastButton}=await readDirectory(page,language,true);
   await readPlotLabel(page,language);
+  await readChartActions(page,language,false);
   const row=chartRow(page,mark.label[language]);
   await coastButton.click();
   await readDirectory(page,language,false);
@@ -223,6 +276,7 @@ async function chooseLighthouse(page,language) {
         await page.locator('#chart-open').click();
         await readDirectory(page,next,false);
         await readPlotLabel(page,next);
+        await readChartActions(page,next,true);
         assert.deepEqual(await readLighthouse(page,lighthouseMarks[expected],next),marked);
         await page.reload();
         await waitForVoyageFrame(page);
@@ -232,8 +286,9 @@ async function chooseLighthouse(page,language) {
         await page.keyboard.press('Escape');
         await page.keyboard.press('h');
         await page.getByRole('dialog',{name:words[next].manual,exact:true}).waitFor({state:'visible'});
+        await exerciseChartActions(page,next);
       } finally {await page.close();}
     }
-    console.log('Browser defaults, visible settings path, live switching, offline language/save persistence, helm compass and chart categories, and the same lighthouse chart target: 2/2.');
+    console.log('Browser defaults, visible settings path, live switching, offline language/save persistence, helm compass, chart categories, waypoint actions and the same lighthouse chart target: 2/2.');
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});
