@@ -138,7 +138,7 @@ export default {
   seaStatusWind:"{direction} wind, force {force}",
   seaStatusCalm:"Calm (force {force})",
   seaStatusNoBearing:"Wind force {force}",
-  seaStatus:"{wind} · Waves {height} m · Sailed {distance}",
+  seaStatus:"{wind} · Waves\u00a0{height}\u00a0m · Sailed\u00a0{distance}",
   seaStatusSlowClock:"Simulation running slow",
   voyageDistance:"Distance sailed {distance}",
   chartSurveyMode:"Exploration chart",

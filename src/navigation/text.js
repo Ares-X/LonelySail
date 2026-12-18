@@ -7,7 +7,9 @@ export const navigationText=(key,values)=>t('navigation',key,values);
 export function seaStatusText({direction,force,waveHeight,distance,clockSlowed}) {
   const windKey=direction===null ? (force===0 ? 'seaStatusCalm' : 'seaStatusNoBearing') : 'seaStatusWind';
   const wind=navigationText(windKey,{direction,force});
-  const line=navigationText('seaStatus',{wind,height:waveHeight.toFixed(1),distance});
+  // Keep a measurement together in this HUD line; other chart distances retain their own spacing.
+  const joinedDistance=distance.replace(/ (n?m)$/, '\u00a0$1');
+  const line=navigationText('seaStatus',{wind,height:waveHeight.toFixed(1),distance:joinedDistance});
   return clockSlowed ? line+' · '+navigationText('seaStatusSlowClock') : line;
 }
 
