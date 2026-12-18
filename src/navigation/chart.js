@@ -1423,7 +1423,16 @@ const Chart = {
     byId('chart-in').toggleAttribute('disabled',this.zoom===3);
     byId('chart-out').toggleAttribute('disabled',overview || !this.region && this.zoom===-3);
     if (panOnly) return; // The directory follows the vessel, independently of the paper's position.
-    setReadout(byId('chart-title'),overview?'世界航海图':this.region?ChartSurvey.name(this.region):'近海航行图');
+    const title=byId('chart-title'), titleWord=overview?'worldChartTitle':this.region?'':'coastalChartTitle';
+    if (titleWord) {
+      setReadoutAttribute(title,'data-chart-title',titleWord);
+      setReadoutAttribute(title,'lang',document.documentElement.dataset.gameLanguage==='zh'?'zh-Hans':'en');
+      setReadout(title,navigationText(titleWord));
+    } else {
+      title.removeAttribute('data-chart-title');
+      title.removeAttribute('lang');
+      setReadout(title,ChartSurvey.name(this.region));
+    }
     setReadout(byId('chart-drag-hint'),overview?'点选海域查看详情':'拖动空白处平移');
     const region=SeaRegions.at(ax,az), risk=SeaRisk.at(ax,az);
     const water=ChartSurvey.enabled ? (region && ChartSurvey.knows(region) ? ChartSurvey.name(region) : '公海') : risk.name;
