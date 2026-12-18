@@ -73,6 +73,17 @@ test('documentation and selector-test edits stay light; all release groups remai
   assert.deepEqual(select(['src/game-entry.js']), release);
 });
 
+test('the first-hour CPU economy check does not pull a browser into an otherwise CPU-only change', () => {
+  const economy = 'tools/first-hour-economy.cjs';
+  assert.deepEqual(select([economy]), []);
+  assert.deepEqual(pickSmokes([economy]).run, []);
+  assert.deepEqual(select([economy, 'src/harbour/freight.js']), select(['src/harbour/freight.js']));
+  assert.deepEqual(select([economy, 'website/en/index.html']), ['wiki']);
+  assert.deepEqual(select([economy], 'main'), releaseLabels());
+  // The standalone ten-hour report has no mandatory CPU smoke; do not exempt it by name pattern.
+  assert.deepEqual(select(['tools/ten-hour-economy.cjs']), releaseLabels());
+});
+
 test('shared browser harness and selector changes trigger the full matrix', () => {
   const expected = releaseLabels();
   for (const file of ['tools/browser.cjs','.github/workflows/check.yml','.github/ci/select-gameplay.cjs']) {

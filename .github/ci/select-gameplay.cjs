@@ -27,9 +27,11 @@ const entry = ['src/page.html', 'src/startup/', 'src/styles/', 'src/views/',
   'tools/web-entry-smoke.cjs', 'tools/web-seo.cjs'];
 const wiki = ['website/', 'tools/build-website.cjs', 'tools/website-locales.cjs',
   'tools/website-check.cjs', 'tools/website-ost.test.cjs', 'tools/wiki-smoke.cjs', '.github/workflows/cloudflare-wiki.yml'];
-// Node unit tests that npm run check already runs, by name or as listed in its `node --test` step.
-const nodeTests = new Set(JSON.parse(fs.readFileSync(require.resolve('../../package.json'), 'utf8'))
-  .scripts['check:steps'].split(' && ').at(-1).split(' ').slice(2));
+// Source checks exercise these files without a browser.
+const checkSteps = JSON.parse(fs.readFileSync(require.resolve('../../package.json'), 'utf8')).scripts['check:steps'].split(' && ');
+const nodeTests = new Set(checkSteps.at(-1).split(' ').slice(2));
+const firstHour = 'tools/first-hour-economy.cjs';
+if (checkSteps.includes('node ' + firstHour + ' --check')) nodeTests.add(firstHour);
 // These diagnostics ship nowhere; Source checks runs their CPU self-test instead of browser smokes.
 const goldenTools = new Set(['tools/webgpu/compare.cjs', 'tools/webgpu/golden-scenes.cjs']);
 // No build reads Markdown, so documentation and templates never need a browser.
