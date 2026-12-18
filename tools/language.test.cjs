@@ -326,3 +326,18 @@ test('hull insurance translates the live quote and UI receipt without changing t
   const native=Error('Native ledger I/O failed');
   await assert.rejects(boatyardInsurance.buy(async()=>{throw native;},quote,'en'),error=>error===native);
 });
+
+test('the first pilot-lamp offer keeps the actual cargo, pay range and known refusal text in both languages',async()=>{
+  const {pilotLampWord:word,pilotLampError:describe}=await import('../src/i18n/pilot-lamps.js');
+  const offer={kg:140,bonus:72}, en={from:'Setsail Harbor',to:'Beacon Cape',kg:140,condition:60};
+  const zh={from:'起航港',to:'灯岬港',kg:140,condition:60};
+  assert.equal(word('pier',offer,'en'),'140 kg · Deliver to the pier');
+  assert.match(word('offer',offer,'en'),/16–48 silver.*plus 72 silver/);
+  assert.equal(word('weightRoute',en,'en'),'Setsail Harbor → Beacon Cape · 140 kg · Cargo condition 60%');
+  assert.equal(word('handover',undefined,'en'),'Deliver cargo');
+  assert.equal(word('weightRoute',zh,'zh'),'起航港 → 灯岬港 · 140 公斤 · 货物成色 60%');
+  assert.equal(word('offerShort',offer,'zh'),'16–48 (+72) 银币');
+  assert.equal(describe('把货送到收货港再交。','en'),'Take the cargo to the receiving port before you hand it over.');
+  assert.equal(describe('超出本船的装载上限。','zh'),'超出本船的装载上限。');
+  assert.equal(describe('Ledger I/O failed','en'),'Ledger I/O failed');
+});

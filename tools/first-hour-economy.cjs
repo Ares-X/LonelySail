@@ -580,12 +580,25 @@ async function checkInsuranceRounding(e){
  assert.equal(Shipyard.insuranceQuote(junk,state).premium,51,'50.0004 must still round up');
 }
 
+function checkFirstPilotLamps({AccountSchema,Freight,Ledger}){
+ const before=AccountSchema.fresh(), cargo={kind:'glass',origin:'home',destination:'cape'};
+ const saved=Ledger.state;
+ try {
+  Ledger.state=before;
+  assert.equal(Freight.job(cargo.kind,cargo.origin).kg,140);
+  assert.equal(Freight.firstLightBonus,72);
+  assert.deepEqual([0,.599,.60,1].map(condition=>Freight.payment({...cargo,condition},before)),[16,35,107,120]);
+  before.freight.lensInstalled=true;
+  assert.equal(Freight.payment({...cargo,condition:1},before),48,'repeat deliveries do not award the first-light bonus');
+ } finally { Ledger.state=saved; }
+}
+
 async function main(){
  const check=process.argv.includes('--check');
  const seeds=check?4:Number(process.argv.find(x=>x.startsWith('--seeds='))?.slice(8)??200);
  assert.ok(Number.isSafeInteger(seeds)&&seeds>=1&&seeds<=1000);
  const e=await sourceHost(), results={};const transactionProbe=await checkTransactions(e);const specialty=await specialtyTrials(e);
- if(check){await checkFirstSoup(e);await checkInsuranceRounding(e);}
+ if(check){await checkFirstSoup(e);await checkInsuranceRounding(e);checkFirstPilotLamps(e);}
  if(process.argv.includes('--goods-only')){console.log(JSON.stringify({transactionProbe,specialty,actualImports:e.sourced},null,2));return;}
  let first;
  for(const k of Object.keys(profiles)){
