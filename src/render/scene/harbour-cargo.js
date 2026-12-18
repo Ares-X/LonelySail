@@ -23,17 +23,20 @@ function cargoContactMesh(specs,deck,look) {
   const rounded=(value,power)=>Math.sign(value)*Math.pow(Math.abs(value),power);
   for(const {x,z,yaw,footprint:[width,depth,rounding]} of specs) {
     const start=opacity.length, cos=Math.cos(yaw), sin=Math.sin(yaw);
-    for(const [ring,[scale,alpha]] of [[0,.30],[.76,.30],[1,.15],[1.33,0]].entries()) {
+    // The centre needs one vertex, not a ring of collapsed faces.
+    positions.push(x,deck+.004,z);
+    opacity.push(.30);
+    for(const [ring,[scale,alpha]] of [[.76,.30],[1,.15],[1.33,0]].entries()) {
+      const first=start+1+ring*sides;
       for(let i=0;i<sides;i++) {
         const angle=i*Math.PI*2/sides;
         const u=scale*width*rounded(Math.cos(angle),rounding);
         const v=scale*depth*rounded(Math.sin(angle),rounding);
         positions.push(x+u*cos+v*sin,deck+.004,z-u*sin+v*cos);
         opacity.push(alpha);
-        if(ring) {
-          const a=start+ring*sides+i, b=start+ring*sides+(i+1)%sides;
-          indices.push(a-sides,a,b,b,b-sides,a-sides);
-        }
+        const a=first+i, b=first+(i+1)%sides;
+        if(ring===0) indices.push(start,a,b);
+        else indices.push(a-sides,a,b,b,b-sides,a-sides);
       }
     }
   }
