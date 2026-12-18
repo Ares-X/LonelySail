@@ -5,7 +5,8 @@ import navigationZh from '../i18n/navigation.zh.js';
 export const navigationText=(key,values)=>t('navigation',key,values);
 
 export function seaStatusText({direction,force,waveHeight,distance,clockSlowed}) {
-  const wind=direction===null ? navigationText('seaStatusLightWind',{force}) : navigationText('seaStatusWind',{direction,force});
+  const windKey=direction===null ? (force===0 ? 'seaStatusCalm' : 'seaStatusNoBearing') : 'seaStatusWind';
+  const wind=navigationText(windKey,{direction,force});
   const line=navigationText('seaStatus',{wind,height:waveHeight.toFixed(1),distance});
   return clockSlowed ? line+' · '+navigationText('seaStatusSlowClock') : line;
 }
