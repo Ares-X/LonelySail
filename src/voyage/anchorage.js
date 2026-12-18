@@ -10,6 +10,7 @@ import { State, draw, setU } from '../render/gpu.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
 import { MeshBuilder } from '../vessels/geometry.js';
+import { addAnchorRollerCheek } from '../vessels/parts/anchor-roller-cheek.js';
 import { vesselMaterial } from '../vessels/materials.js';
 import { hullData } from '../vessels/hull-data.js';
 import { holdAnchorRode } from '../vessels/anchor-rode.js';
@@ -69,8 +70,7 @@ function anchorTackle() {
   tail.cyl([0,0,splice],[0,0,1],.018,.018,7,metal,forgedIron);
   for(const side of [-1,1]){
     const z=side*.055;
-    roller.box(-.46,-.079,z-.012,-.035,.007,z+.012,metal,forgedIron);
-    roller.box(-.462,-.016,z-.012,-.417,.081,z+.012,metal,forgedIron);
+    addAnchorRollerCheek(roller,z,metal);
     roller.cyl([-.067,0,z],[0,0,z],.013,.013,6,edge,forgedIron,true);
     iron.cyl([0,-.56,0],[side*.18,-.49,.02],.040,.035,6,metal,forgedIron);
     iron.cyl([side*.18,-.49,.02],[side*.26,-.33,.06],.035,.012,6,metal,forgedIron,true);
