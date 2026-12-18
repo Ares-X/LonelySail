@@ -25,7 +25,7 @@ import { setSail, UI } from '../voyage/aboard.js';
 /* ---------- fishing from the port rail ---------- */
 const FishingStation = {
   aim: 0, fightView: null, lensScale:1,
-  landingMotion:matchMedia('(prefers-reduced-motion: reduce)'),
+  landingMotion:globalThis.matchMedia?.('(prefers-reduced-motion: reduce)') ?? {matches:true},
   get heavyFight() { return Activity.fishing === 'fight' && Fishing.fightClass !== 'small'; },
   chaseActive() { return this.heavyFight && (this.fightView ?? Fishing.fightClass === 'giant'); },
   toggleView() {
