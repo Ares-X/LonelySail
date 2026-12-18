@@ -36,6 +36,11 @@ export default {
   "glassTradeName": "自购玻璃",
   "glassTradeDelivery": "{cargo} · {port}收货",
   "glassForecast": "完好交货赚 {profit} 银币 · 成色 0% 仍交货亏 {deliveredLoss} · 货物遗失亏 {lostCost} · 保本需 {breakEven}% 成色",
+  "glassDiscardTitle": "弃货止航",
+  "glassDiscardDetail": "卸下这批玻璃，结束这趟买卖。",
+  "glassDiscardAction": "放弃货物",
+  "glassDiscardWarning": "扔掉这批玻璃？货本和保费不退，互保也不赔。",
+  "glassDiscardReceipt": "这批玻璃已弃置。",
   "occupiedBerth": "船在本港水域，可卖鱼、修船。当前运单处理完后可接新货。",
   "tag": "zh-Hans"
 };
