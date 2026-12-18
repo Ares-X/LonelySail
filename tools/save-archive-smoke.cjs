@@ -155,6 +155,40 @@ async function restoredTabs(context,page) {
   assert.deepEqual(after.slice(1),[after[2],after[2],604,1,null]);
 }
 
+async function changedStoryDuringRestart(context,page) {
+  const peer=await voyage(context);
+  try {
+    await page.exposeFunction('commitOtherTabStoryRevision',()=>peer.evaluate(async()=>{
+      await sailQA.Ledger.change(d=>{d.coins++;});
+      return sailQA.Ledger.state.revision;
+    }));
+    await page.evaluate(async()=>{
+      const {Ledger,SaveArchive,Naturalist}=sailQA;
+      const previous=await SaveArchive.previous(), captured=await SaveArchive.snapshot();
+      const archiveId=Ledger.state.archiveId, key='lone-sail.ship', original=localStorage.getItem(key);
+      localStorage.setItem(key,'junker');
+      const verify=Naturalist.verifyArchiveImages;
+      let peerRevision;
+      Naturalist.verifyArchiveImages=async function(...args) {
+        await verify.apply(this,args);
+        peerRevision=await window.commitOtherTabStoryRevision();
+      };
+      try {
+        const failure=await SaveArchive.startOver().then(()=>'',error=>error.message);
+        if (!/存档已更新.*刷新/.test(failure)) throw Error('Same-story write should make the restart ask for a refresh');
+        await Ledger.reload();
+        if (peerRevision!==captured.account.revision+1 || Ledger.state.archiveId!==archiveId ||
+            Ledger.state.revision!==peerRevision || Ledger.state.coins!==captured.account.coins+1 ||
+            localStorage.getItem(key)!=='junker' || JSON.stringify(await SaveArchive.previous())!==JSON.stringify(previous))
+          throw Error('Stale restart changed the updated captain, previous story or local settings');
+      } finally {
+        Naturalist.verifyArchiveImages=verify;
+        if (original===null) localStorage.removeItem(key); else localStorage.setItem(key,original);
+      }
+    });
+  } finally {await peer.close();}
+}
+
 async function repairDamagedAccount(browser,{previous=false}={}) {
   const context=await browser.newContext(), page=await voyage(context);
   const backup=await page.evaluate(async()=>{
@@ -191,6 +225,7 @@ async function repairDamagedAccount(browser,{previous=false}={}) {
           throw Error('Failed restart changed the current captain or the previous story');
       } finally {IDBObjectStore.prototype.put=put;}
     });
+    await changedStoryDuringRestart(context,page);
   }
   await page.evaluate(async()=>{
     await new Promise((resolve,reject)=>{
