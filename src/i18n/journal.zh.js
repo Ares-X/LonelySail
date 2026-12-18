@@ -65,6 +65,8 @@ export default {
   meters:"{number} 米",
   nauticalMiles:"{number} 海里",
   sailedDistance:"航过 {distance}",
+  circuitPoles:"环球老帆 · 越过两极回到起航港",
+  circuitLongitude:"环球老帆 · 绕过经线回到起航港",
   postcardTitle:"海上明信片",
   backToAlbum:"返回图册",
   preview:"明信片预览",

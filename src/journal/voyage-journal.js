@@ -5,6 +5,7 @@ import { UI, ShoreSalvage } from '../voyage/aboard.js';
 import { distanceText } from '../navigation/chart.js';
 import { Naturalist } from './naturalist.js';
 import { journalText } from './text.js';
+import zhJournal from '../i18n/journal.zh.js';
 import { VoyageLog } from './voyage-log.js';
 import { Ledger } from '../storage/ledger.js';
 import { PortOffice } from '../harbour/port-office.js';
@@ -129,6 +130,9 @@ const VoyageJournal = {
             : journalText('nauticalMiles',{number:distance[3]})
         });
       }
+      const circuit=e.id==='world-circuit:poles' ? 'circuitPoles' :
+        e.id==='world-circuit:longitude' ? 'circuitLongitude' : null;
+      if (circuit && e.label===zhJournal[circuit]) return journalText(circuit);
       return e.label;
     };
     const draw=()=>{
