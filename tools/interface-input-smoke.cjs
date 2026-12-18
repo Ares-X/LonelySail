@@ -48,6 +48,60 @@ async function checkTitlePanels(page) {
     assert.ok(await toast.isVisible());
   }
 }
+async function checkSailingTop(page) {
+  for (const language of ['zh','en']) {
+    if (language==='en') {
+      await page.setViewportSize({width:390,height:844});
+      await page.locator('#deck-tools-toggle').press('Enter');
+      await page.locator('#help-open').press('Enter');
+      await page.getByRole('button',{name:'设置',exact:true}).click();
+      await page.locator('#game-language').selectOption('en');
+      await page.keyboard.press('Escape');
+    }
+    assert.equal(await page.locator('html').getAttribute('data-game-language'),language);
+    for (const width of [320,390,800,1024,1440]) {
+      await page.setViewportSize({width,height:width<621?844:width<1440?550:900});
+      await page.waitForFunction(()=>{
+        const head=document.getElementById('sailing-top').getBoundingClientRect();
+        return Math.abs(parseFloat(getComputedStyle(document.body).getPropertyValue('--sailing-top-bottom'))-head.bottom)<.5;
+      });
+      const failures=await page.evaluate(()=>{
+        const rect=el=>el.getBoundingClientRect();
+        const buttons=[...document.querySelectorAll('#actions .hud-button')].filter(el=>rect(el).height);
+        const heading=rect(document.getElementById('compass'));
+        const mast=rect(document.getElementById('masthead'));
+        const telemetry=rect(document.getElementById('telemetry-corner'));
+        const overlap=(a,b)=>Math.min(a.right,b.right)>Math.max(a.left,b.left)+.5 &&
+          Math.min(a.bottom,b.bottom)>Math.max(a.top,b.top)+.5;
+        const labels=buttons.flatMap(el=>{
+          const bounds=rect(el), label=document.createRange();
+          label.selectNodeContents(el);
+          return [...label.getClientRects()].some(r=>r.width && (r.left<bounds.left-.5||r.right>bounds.right+.5))?[el.id]:[];
+        });
+        const controls=buttons.filter(el=>{
+          const b=rect(el);
+          return b.left<0||b.right>innerWidth||b.width<44||b.height<44||overlap(b,heading)||overlap(b,mast)||overlap(b,telemetry)||
+            !el.contains(document.elementFromPoint(b.left+b.width/2,b.top+b.height/2));
+        }).map(el=>el.id);
+        const warningTop=parseFloat(getComputedStyle(document.getElementById('voyage-danger')).top);
+        const toastTop=rect(document.getElementById('toast')).top;
+        return [buttons.length,overlap(heading,mast),heading.bottom<=Math.min(warningTop,toastTop),controls,labels,document.documentElement.scrollWidth-innerWidth];
+      });
+      assert.deepEqual(failures,[6,false,true,[],[],0],language+' sailing HUD at '+width);
+    }
+    console.log(language+' sailing HUD: 5 widths passed');
+  }
+  await page.setViewportSize({width:800,height:550});
+  const menu=page.locator('#deck-tools'), toggle=page.locator('#deck-tools-toggle');
+  await toggle.press('Enter');
+  await menu.waitFor({state:'visible'});
+  const [menuBox,toggleBox]=await Promise.all([menu.boundingBox(),toggle.boundingBox()]);
+  assert.ok(menuBox.y>=toggleBox.y+toggleBox.height && menuBox.y+menuBox.height<=550,
+    'the keyboard-opened menu stays below its trigger and inside the viewport');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'deck-tools-toggle');
+}
+
 // A modeless Free sheet leaves the sea live without trapping the helm outside it (#1173).
 async function checkFreePanelHelm(browser) {
   const page=await browser.newPage({viewport:{width:800,height:550}});
@@ -57,6 +111,7 @@ async function checkFreePanelHelm(browser) {
     const open=page.locator('#free-open'), panel=page.locator('#free-sail'), launch=page.locator('#launch');
     if (!await page.evaluate(()=>sailQA.underway)) await launch.click();
     await page.locator('html[data-underway]').waitFor({state:'attached'});
+    await checkSailingTop(page);
     await open.click();
     await panel.waitFor({state:'visible'});
     assert.deepEqual(await panel.evaluate(el=>[el.matches(':modal'),document.activeElement.id]),[false,'free-weather']);
