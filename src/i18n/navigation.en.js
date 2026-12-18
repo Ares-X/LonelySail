@@ -43,7 +43,7 @@ export default {
   chartMarkSouthernApproach:"Mark the southern approach",
   chartRemarkHarbor:"Mark the harbor again",
   chartSouthernApproach:"Southern approach",
-  chartSouthernApproachNote:"The water by the berth is shallow. There’s room to tack in open water to the south. Check the wind here, then mark the receiving harbor again from Sea notes.",
+  chartSouthernApproachNote:"The water by the berth is shallow. There’s room to tack in open water to the south. Check the wind here, then use Sea notes to mark the harbor again.",
   pilotFollow:"Follow waypoint",
   pilotStop:"Stop following waypoint",
   pilotWeighAnchor:"Weigh anchor to follow",

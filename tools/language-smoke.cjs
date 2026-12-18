@@ -149,7 +149,7 @@ async function readPassageControls(page,language) {
 const routeChartWords = {
   en:{close:'Close chart', section:'Pilot notes', choose:'Choose a destination', take:'Take the helm',
     clear:'Clear waypoint', notes:'Sea notes', tack:'Upwind tack', approach:'Mark the southern approach',
-    south:'Southern approach', remark:/^Mark the harbor again$/, approachNote:/Check the wind here, then mark the receiving harbor again from Sea notes\.$/},
+    south:'Southern approach', remark:/^Mark the harbor again$/, approachNote:/Check the wind here, then use Sea notes to mark the harbor again\.$/},
   zh:{close:'关闭海图', section:'领航手记', choose:'选择目的地', take:'亲自掌舵',
     clear:'撤下航标', notes:'海域笔记', tack:'选择迎风航段', approach:'标出南侧转舷处',
     south:'南侧转舷处', remark:/^改标.+$/, approachNote:/到这里再看风向，从海域笔记改标收件港。$/}
