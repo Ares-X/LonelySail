@@ -1,6 +1,7 @@
 import { hailPacket } from '../voyage/passing-packet.js';
 import { applyFleetCardLanguage, applyTrialSceneLinkLanguage, applyTrialSurgeLanguage, automaticQualityReadout } from '../i18n/player-settings.js';
 import { t } from '../i18n/language.js';
+import { boatyardBlockText, boatyardText as fleetWord } from '../i18n/boatyard-card.js';
 import { VoyageEncounters } from '../world/voyage-encounters.js';
 import { harbourAt } from '../harbour/port.js';
 import { Activity } from '../voyage/activity.js';
@@ -59,8 +60,6 @@ import { activateVoyageAudio, applyVolume, unfoldPaper } from '../audio/voyage-a
 import { setSail } from '../voyage/aboard.js';
 
 /* ---------- HUD ---------- */
-const fleetWord=(key,values)=>t('fleet',key,values);
-
 const UI = {
   t: 0, chartT: 0, quiet: 0, hidden: false, previewHotkeys: true,
   init() {
@@ -366,7 +365,7 @@ const UI = {
           byId('fleet').close();
           this.toast(Shipyard.displayName(ship)+' · '+fleetWord(preview?'trial':purchase && !free?'bought':'boarded'));
         } catch(error) {
-          byId('fleet-status').textContent=error.message;
+          byId('fleet-status').textContent=boatyardBlockText(error.message);
         } finally {
           this.fleetBusy=false;
           this.markShip();
@@ -583,7 +582,7 @@ const UI = {
       else action=fleetWord('buyDirect',{price:unlock.directPrice});
       const buttonLabel=card.querySelector('.ship-board'),load=card.querySelector('[data-load]');
       buttonLabel.lang=load.lang=lang;
-      buttonLabel.textContent=block && !salvage?action+' · '+block:action;
+      buttonLabel.textContent=block && !salvage?action+' · '+boatyardBlockText(block):action;
       load.hidden=!aboard || !Freight.cargoKg;
       if (!load.hidden) load.textContent=fleetWord('cargoAboard',{weight:Number(Freight.cargoKg.toFixed(2))});
 
