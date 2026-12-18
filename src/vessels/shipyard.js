@@ -18,6 +18,7 @@ import { RIG_SIDES, RIG_SPANS, rigSpans, runningRigLayout, sheetColor } from './
 import { insuranceTerm, nameLimit, cleanName } from './fleet-catalog.js';
 import { Anchorage, CampShore, ChartSurvey, Fishing, FishMarket, Freight, HomeBay, Ledger, PortOffice, Provisions, readGraphicsVoyage, StoryEvents, Treasury, UI, VoyageSurvival } from '../voyage/aboard.js';
 
+
 const standardFit={helm:0, rig:0, hull:0, condition:100, dye:'original', wardrobe:[], policy:null};
 const sailDyes={
     original:{name:'原装帆布', price:0},
@@ -41,9 +42,9 @@ const Shipyard = {
   scrapRate:.10,
   standard:standardFit,
   fittings:{
-    helm:{name:'转向 · 舵叶', detail:'加宽舵叶，每级增加 22% 舵力。', prices:[36,64,96]},
-    rig:{name:'航速 · 帆装', detail:'每级增加 12% 帆面推进力，并减轻高速航行的阻力。', prices:[48,78,118]},
-    hull:{name:'强度 · 船肋', detail:'加固船肋，降低拍浪与触礁损伤，并每级压低 4% 进水线。', prices:[40,68,98]}
+    helm:{name:'转向 · 舵叶', benefit:22, prices:[36,64,96]},
+    rig:{name:'航速 · 帆装', benefit:12, prices:[48,78,118]},
+    hull:{name:'强度 · 船肋', benefit:4, prices:[40,68,98]}
   },
   dyes:sailDyes,
   displayName(ship, account=Ledger.state) { return account?.shipyard?.[ship.id]?.name || ship.name; },
@@ -82,7 +83,9 @@ const Shipyard = {
     const penalty=account?.finance?.claimPenalty || 0;
     const discount=Math.min(.35, streak*.05);
     const penaltyFactor=penalty>0 ? 1.2 : 1;
-    const premium=Math.max(8, Math.ceil(value.total*baseRate*(1-discount)*penaltyFactor));
+    // Apply the published percentages as integers before the single upward rounding.
+    const percentProduct=Math.round(baseRate*100)*(100-Math.round(discount*100))*Math.round(penaltyFactor*100);
+    const premium=Math.max(8, Math.ceil(value.total*percentProduct/1_000_000));
     return {
       ...value, baseRate, premium, term:this.insuranceTerm,
       streak, discount, ncdPercent:Math.round(discount*100), penalty, penaltyFactor
@@ -440,14 +443,16 @@ const Shipyard = {
       if (applied) UI.toast('触礁 · '+this.displayName(ship)+' 船况 '+this.fit(shipId).condition+'%');
     } catch(error) { UI.toast('船况没记下来 · '+error.message); }
   },
-  render(root) {
+  render(root,fittingWord) {
     const account=Ledger.state, ship=Boat.ship, fit=this.fit(ship.id), balance=account.coins, port=harbourAt();
     const heading=document.createElement('h3');
     heading.append(document.createElement('bdi'), ' · '+this.grades[ship.grade]+' · '+ship.type);
     heading.firstElementChild.textContent=this.displayName(ship);
     root.append(heading);
     const fleet=document.createElement('button');
-    fleet.type='button'; fleet.dataset.shipyard='fleet'; fleet.textContent=voyageSlot==='free'?'换船':'选购或换乘船只';
+    const lang=document.documentElement.dataset.gameLanguage==='zh' ? 'zh-Hans' : 'en';
+    fleet.type='button'; fleet.dataset.shipyard='fleet'; fleet.lang=lang;
+    fleet.textContent=fittingWord(voyageSlot==='free'?'fleetOpenFree':'fleetOpen');
     fleet.onclick=()=>UI.togglePanel('fleet');
     root.append(fleet);
     const salvageRecords=Object.values(account.fleet?.salvage || {});
@@ -457,24 +462,25 @@ const Shipyard = {
       this.renderSalvageEntries(box,account,port,'yard');
       root.append(box);
     }
-    const group=(title,kind)=>{
+    const group=(title,kind,lang)=>{
       const section=document.createElement(title?'section':'div');
       section.className='yard-section yard-'+kind;
+      if (lang) section.lang=lang;
       if (title) {
         const h=document.createElement('h3'); h.textContent=title; section.append(h);
       }
       const list=document.createElement('div'); list.className='port-list'; section.append(list);
       root.append(section); return list;
     };
-    const row=(list,id,mark,name,detail,buttonText,price,available,change)=>{
+    const row=(list,id,mark,name,detail,buttonText,price,available,change,display)=>{
       const entry=document.createElement('div'), copy=document.createElement('div');
       entry.className='port-row yard-row'; copy.className='port-copy';
       const title=document.createElement('strong'), note=document.createElement('small'), button=document.createElement('button');
-      title.textContent=name; title.className='yard-item-title'; title.id='yard-item-'+id; note.textContent=detail;
+      title.textContent=display?.title ?? name; title.className='yard-item-title'; title.id='yard-item-'+id; note.textContent=detail;
       button.type='button'; button.dataset.shipyard=id; button.setAttribute('aria-describedby',title.id);
-      button.textContent=buttonText; button.disabled=!port || !available || balance<price;
-      if (available && !port) button.title='靠港后才能办';
-      else if (balance<price) button.title='银币不够';
+      button.textContent=display?.buttonText ?? buttonText; button.disabled=!port || !available || balance<price;
+      if (available && !port) button.title=display?.dockOnly ?? '靠港后才能办';
+      else if (balance<price) button.title=display?.insufficient ?? '银币不够';
       button.onclick=()=>PortOffice.run(()=>Ledger.change(draft=>{
         this.requireVoyage(draft);
         if (!port || harbourAt()?.id!==port.id || Boat.ship.id!==ship.id) throw Error('得开到这座港里才能办。');
@@ -486,18 +492,18 @@ const Shipyard = {
       entry.append(mark,copy,button); list.append(entry);
       return title;
     };
-    const repairs=group(null,'repairs');
+    const repairs=group(null,'repairs',lang);
     const repair=this.repairPrice(fit.condition,ship);
     const floodLine=this.floodThreshold(ship.id);
     const conditionTitle=row(repairs,'repair',officeIcon('repair'),'船况 '+fit.condition+'%',
-      '巨浪与触礁会伤船。低于七成降速，低于 '+floodLine+'% 开始持续进水。',
-      repair?'修理 · '+repair+' 银币':'船况完好',repair,repair>0,current=>{
+      fittingWord('repairNote',{floodLine}),
+      fittingWord(repair?'repairPrice':'repairNone',{price:repair}),repair,repair>0,current=>{
         if (current.condition!==fit.condition || !repair) throw Error('船况刚变了，重看一次报价。');
         return {...current,condition:100,leakSealed:false};
-      });
+      },{title:fittingWord('repairCondition',{condition:fit.condition}),dockOnly:fittingWord('repairDockOnly'),insufficient:fittingWord('insufficient')});
     const meter=document.createElement('meter');
     meter.className='yard-condition'; meter.min=0; meter.max=100; meter.low=70; meter.optimum=100; meter.value=fit.condition;
-    meter.setAttribute('aria-label','船身成色'); conditionTitle.append(meter);
+    meter.setAttribute('aria-label',fittingWord('repairMeter')); conditionTitle.append(meter);
 
     const val=this.valuation(ship);
     const insBox=document.createElement('section'); insBox.className='yard-policy-card';
@@ -530,16 +536,19 @@ const Shipyard = {
     }
     root.append(insBox);
 
-    const upgrades=group('船体改装（按 '+this.grades[ship.grade]+' 定价）','upgrades');
+    const upgrades=group(fittingWord('title',{grade:ship.grade}),'upgrades',lang);
     const partIcons={helm:'helm',rig:'sail',hull:'hull'};
+    const dockOnly=fittingWord('dockOnly'), insufficient=fittingWord('insufficient');
     for (const [id,part] of Object.entries(this.fittings)) {
-      const level=fit[id], max=part.prices.length, price=level<max?this.fittingPrice(ship,id,level):0;
-      const extra=id==='hull' ? (level<max?' 当前进水线 '+floodLine+'%，升后 '+Math.max(20,floodLine-4)+'%。':' 当前进水线 '+floodLine+'%。') : '';
-      const title=row(upgrades,id,officeIcon(partIcons[id]),part.name,part.detail+extra,level<max?'升级 · '+price+' 银币':'已到顶',
-        price,level<max,current=>{
+      const level=fit[id], max=part.prices.length, available=level<max;
+      const price=available?this.fittingPrice(ship,id,level):0;
+      const extra=id==='hull' ? ' '+fittingWord(available?'nextFlood':'flood',{floodLine,next:Math.max(20,floodLine-part.benefit)}) : '';
+      const detail=fittingWord(id+'-detail',{percent:part.benefit})+extra;
+      const title=row(upgrades,id,officeIcon(partIcons[id]),part.name,detail,fittingWord(available?'upgrade':'maximum',{price}),
+        price,available,current=>{
           if (level>=max || current[id]!==level) throw Error('这项改装刚动过，刷新后再试。');
           return {...current,[id]:level+1};
-        });
+        },{title:fittingWord(id+'-title'),dockOnly,insufficient});
       const rank=document.createElement('span'); rank.className='yard-rank';
       for (let i=0;i<max;i++) {
         const pip=document.createElement('i'); if (i<level) pip.className='yard-filled';
@@ -548,16 +557,16 @@ const Shipyard = {
       rank.append(level+'/'+max); title.append(rank);
     }
     if (vessel.lanternCover) {
-      const covers=group('灯具','lantern');
+      const covers=group(fittingWord('lanternGroup'),'lantern',lang);
       const removed=fit.sternLanternCover===false;
       row(covers,'stern-lantern-cover',officeIcon('repair'),'艉灯外罩',
-        '在港拆装灯罩顶。灯体留在船上，仍可照常开关。',removed?'装回':'拆下',0,true,current=>{
+        fittingWord('lanternDetail'),removed?'装回':'拆下',0,true,current=>{
           if ((current.sternLanternCover===false)!==removed) throw Error('灯具刚动过，刷新后再试。');
           const next={...current};
           if (removed) delete next.sternLanternCover;
           else next.sternLanternCover=false;
           return next;
-        });
+        },{title:fittingWord('lanternTitle'),buttonText:fittingWord(removed?'lanternRefit':'lanternRemove')});
     }
     const dyes=group('帆色','dyes');
     const dyeNote=document.createElement('p'); dyeNote.textContent='主帆与前帆一并染制，购买后立即更换帆色。已收入本船帆柜的颜色可在港免费更换，并计入本船总费用估值。';

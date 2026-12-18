@@ -1,4 +1,5 @@
 import { advanceNight, restByFire } from '../camping/night.js';
+import { campText } from '../camping/text.js';
 import { CampLife, CampCooking, VoyageLog, HelmAssist } from './aboard.js';
 import { Activity } from './activity.js';
 import { Boat, noGoAngle } from '../vessels/boat-state.js';
@@ -256,10 +257,12 @@ const Anchorage = {
     if (this.exposed(point)) { toast('风浪太大，眼下不宜休息'); return; }
     const ashore=CampShore.active;
     if (ashore && (!CampLife.inReach() || CampLife.sample().fire.state==='out')) return;
-    if (ashore && CampCooking.round) { toast('先收起烤架再休息'); return; }
-    const place=ashore ? '你会在岸边的营地醒来，船仍停在锚位。' : '你会在船上醒来，船仍停在锚位。';
-    if (!await confirmAction(ashore?'在火边休息至清晨':'休息至清晨',
-      place+'船钟和海况转至清晨。货运只计实际航行与停泊时间。','休息')) return;
+    if (ashore && CampCooking.round) { toast(campText('putAwayBeforeRest')); return; }
+    const confirmed=ashore
+      ? await confirmAction(campText('rest'),campText('restConfirm'),campText('restButton'))
+      : await confirmAction('休息至清晨','你会在船上醒来，船仍停在锚位。'+
+        '船钟和海况转至清晨。货运只计实际航行与停泊时间。','休息');
+    if (!confirmed) return;
     if (ashore!==CampShore.active) return;
     if (point!==this.point || !VoyageSurvival.canAct || this.exposed(point)) return;
     VoyageLog.update(true);

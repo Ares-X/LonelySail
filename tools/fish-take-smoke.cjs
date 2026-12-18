@@ -8,8 +8,8 @@ const {pathToFileURL}=require('node:url');
 const {launchBrowser} = require('./browser.cjs');
 const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
 
-async function contact(page,scene,id,bait,nextFish,floatWeight) {
-  await page.goto(game.href+'?test&scene='+scene+'&seed=31');
+async function contact(page,scene,id,bait,nextFish,floatWeight,free=false) {
+  await page.goto(game.href+'?test&scene='+scene+'&seed=31'+(free?'&voyage=free':''));
   await waitForVoyageFrame(page);
   // Each species/presentation case starts on an unworked patch. Miss and
   // recapture steps inside a case retain pressure from their own cast.
@@ -121,6 +121,12 @@ async function main() {
     await page.goto(game.href+'?test&voyage=free&seed=1');
     await waitForVoyageFrame(page);
     await page.locator('#fish-open').click();
+    await page.evaluate(()=>sailQA.Ledger.ready);
+    const language=await page.locator('html').getAttribute('data-game-language');
+    assert.ok(language==='en' || language==='zh');
+    const stolenMessage=language==='zh'?'鱼叼走了饵，钩上空了。重新抛竿。':'The fish took your bait. Cast again.';
+    const beforeCast=await page.evaluate(()=>({coins:sailQA.Ledger.state.coins,
+      bait:sailQA.Ledger.state.fishMarket.bait[sailQA.Fishing.baitId]}));
     await page.locator('#fish-action').click();
     await page.waitForFunction(()=>sailQA.Fishing.phase==='cast');
     const retry=await page.evaluate(()=>{
@@ -128,13 +134,33 @@ async function main() {
       for(let i=0;i<1800 && !f.take;i++) sailQA.step(1/30);
       const first=f.take, stock=sailQA.Ledger.state.fishMarket.bait[f.baitId];
       f.actionDown(); f.actionUp(true);
-      const pause=f.phase==='wait' && !f.takeCue() && !f.catchFish;
+      const pause=f.phase==='wait' && f.rigBait==='baited' && !f.takeCue() && !f.catchFish;
       for(let i=0;i<300 && f.phase==='wait';i++) sailQA.step(1/30);
-      const returned=f.phase==='bite' && f.take===first && f.biteWindow>first.window;
+      const returned=f.phase==='bite' && f.rigBait==='baited' && f.take===first && f.biteWindow>first.window;
       sailQA.warm(f.biteWindow+1);
-      return {pause,returned,phase:f.phase,sameStock:stock===sailQA.Ledger.state.fishMarket.bait[f.baitId],catchCount:Object.keys(f.records).length};
+      sailQA.warm(.3);
+      const state=sailQA.Ledger.state;
+      return {pause,returned,phase:f.phase,sameStock:stock===state.fishMarket.bait[f.baitId],catchCount:Object.keys(f.records).length,
+        stock,coins:state.coins,rig:f.rigBait,noFish:!f.take && !f.catchFish,message:f.message};
     });
-    assert.deepEqual(retry,{pause:true,returned:true,phase:'lost',sameStock:true,catchCount:0});
+    assert.deepEqual(retry,{pause:true,returned:true,phase:'lost',sameStock:true,catchCount:0,
+      stock:beforeCast.bait-1,coins:beforeCast.coins,rig:'stolen',noFish:true,message:stolenMessage});
+    // In an eligible feeding pool, draw one filefish. Only the second, loaded peck
+    // can loosen the shrimp; once the fish returns no second lift is involved.
+    await contact(page,'rose-swell','filefish','shrimp',null,null,true);
+    const stripped=await page.evaluate(()=>{
+      const f=sailQA.Fishing, stock=()=>JSON.stringify([sailQA.Ledger.state.fishMarket,
+        sailQA.Ledger.state.coins,f.records,sailQA.Ledger.state.story.facts]);
+      const before=stock(), fish=f.take;
+      for(let i=0;i<360 && f.phase==='wait' && !f.takeCue()?.peckGrip;i++) sailQA.step(1/120);
+      if(!f.takeCue()?.peckGrip || f.phase!=='wait') throw Error('no loaded filefish peck');
+      f.actionDown(); f.actionUp(true);
+      const kept=f.take===fish && f.rigBait==='baited' && !f.catchFish;
+      for(let i=0;i<720 && f.phase==='wait';i++) sailQA.step(1/120);
+      return [kept,f.phase,f.rigBait,!!f.catchFish,f.tryLand(),stock()===before];
+    });
+    assert.deepEqual(stripped,[true,'lost','stolen',false,false,true],
+      '同一尾马面鲀再次衔住松饵才空钩，不重复扣饵，也不入账');
     await contact(page,'fishing-ledge','scad','shrimp');
     await page.evaluate(()=>sailQA.warm(.15)); await page.keyboard.press('Space');
     const early=await page.evaluate(()=>[sailQA.Fishing.phase,sailQA.Fishing.takeCue(),sailQA.Fishing.catchFish,Object.keys(sailQA.Fishing.records).length]);

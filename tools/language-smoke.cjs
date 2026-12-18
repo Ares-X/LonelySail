@@ -11,6 +11,37 @@ const words = {
   zh:{tools:'航具', manual:'航海手册', settings:'设置', language:'语言', tag:'zh-Hans'}
 };
 
+const diagnosticWords = {
+  en:{title:"Performance diagnostics",note:"Shows frame rate and frame times in a side panel. You can export a report covering the last 30 seconds. The faint control in the top-right corner also turns diagnostics on or off."},
+  zh:{title:"性能诊断",note:"在画面一侧显示帧率与耗时，可导出最近 30 秒报告；也可点画面右上角的淡色“性能”二字开关"}
+};
+
+async function readCompass(page,language) {
+  const scale=page.locator('#compass-scale');
+  assert.equal(await scale.getAttribute('lang'),words[language].tag);
+  const labels=await scale.locator('span').allTextContents();
+  const points=language==='en' ?
+    ['N','NE','E','SE','S','SW','W','NW'] : ['北','东北','东','东南','南','西南','西','西北'];
+  assert.deepEqual(labels.slice(4,12),points);
+  await page.waitForFunction(({tag,points})=>{
+    const readout=document.getElementById('course-read');
+    const match=/^([0-9]{3})° (.+)$/.exec(readout.textContent);
+    return readout.lang===tag && match && match[2]===points[Math.round(Number(match[1])/45)%points.length];
+  },{tag:words[language].tag,points},{timeout:5000});
+}
+
+async function readDiagnostics(page,language) {
+  const {title,note}=diagnosticWords[language], tag=words[language].tag;
+  const row=page.locator('label[for="telemetry-toggle"]');
+  const heading=row.locator('#telemetry-toggle-label'), help=row.locator('#telemetry-toggle-note');
+  assert.equal(await row.isVisible(),true);
+  assert.equal(await heading.textContent(),title);
+  assert.equal(await help.textContent(),note);
+  assert.equal(await heading.getAttribute('lang'),tag);
+  assert.equal(await help.getAttribute('lang'),tag);
+  assert.equal(await page.locator('#telemetry-toggle').isChecked(),false);
+}
+
 async function chooseSettings(page,language) {
   const {tools,manual,settings,tag}=words[language];
   await page.getByRole('button',{name:tools,exact:true}).click();
@@ -19,6 +50,7 @@ async function chooseSettings(page,language) {
   await dialog.waitFor({state:'visible'});
   assert.equal(await dialog.locator('#help-title').getAttribute('lang'),tag);
   await dialog.getByRole('button',{name:settings,exact:true}).click();
+  await readDiagnostics(page,language);
   return dialog.locator('#game-language');
 }
 
@@ -30,10 +62,14 @@ function readProgress(page) {
   }));
 }
 
-async function buyAndReadSave(page) {
+async function buyAndReadSave(page,language) {
   await page.evaluate(()=>sailQA.Ledger.ready.then(()=>true));
   await page.locator('#port-open').click();
   await page.locator('button[data-office=shipyard]').click();
+  const boatyard=page.locator('button[data-shipyard=fleet]');
+  assert.equal(await boatyard.isVisible(),true);
+  assert.equal(await boatyard.textContent(),language==='zh'?'选购或换乘船只':'Open boatyard');
+  assert.equal(await boatyard.getAttribute('lang'),words[language].tag);
   await page.locator('button[data-shipyard=helm]').click();
   await page.waitForFunction(()=>sailQA.Ledger.state.coins===102 && sailQA.Shipyard.fit('sloop').helm===1);
   await page.keyboard.press('Escape');
@@ -63,6 +99,35 @@ async function waitForReadableChartRow(page,label) {
   },label,{timeout:5000});
 }
 
+const directoryWords = {
+  en:{title:'Chart index', group:'Chart categories', waters:'Open waters', coasts:'Landmarks'},
+  zh:{title:'航标目录', group:'海图目录', waters:'开放海域', coasts:'沿岸地标'}
+};
+
+async function readDirectory(page,language,openWaters) {
+  const {title,group,waters,coasts}=directoryWords[language];
+  const directory=page.getByRole('group',{name:group,exact:true});
+  const waterButton=directory.getByRole('button',{name:waters,exact:true});
+  const coastButton=directory.getByRole('button',{name:coasts,exact:true});
+  assert.equal(await page.getByRole('heading',{name:title,exact:true}).getAttribute('lang'),words[language].tag);
+  assert.equal(await directory.getAttribute('lang'),words[language].tag);
+  assert.deepEqual([await waterButton.getAttribute('aria-pressed'),await coastButton.getAttribute('aria-pressed')],
+    [String(openWaters),String(!openWaters)]);
+  return {waterButton,coastButton};
+}
+
+const plotLabels = {
+  en:"North is up. Select a sea area for details. Use the buttons, scroll wheel or a two-finger pinch to zoom. Drag an empty part of the chart to pan. The teal compass needle points into the wind.",
+  zh:"海图上北朝上。点选海域查看详情，用按钮、滚轮或双指缩放，拖动空白处平移。罗盘青针指向来风。"
+};
+
+async function readPlotLabel(page,language) {
+  const plot=page.locator('#chart-plot');
+  assert.equal(await plot.isVisible(),true);
+  assert.equal(await plot.getAttribute('aria-label'),plotLabels[language]);
+  assert.equal(await plot.getAttribute('lang'),words[language].tag);
+}
+
 async function readLighthouse(page,mark,language) {
   await waitForReadableChartRow(page,mark.label[language]);
   assert.equal(await page.locator('#chart-destination').textContent(),mark.label[language]);
@@ -81,8 +146,17 @@ async function readLighthouse(page,mark,language) {
 async function chooseLighthouse(page,language) {
   const mark=lighthouseMarks[language];
   await page.locator('#chart-open').click();
-  await page.locator('#chart-coasts').click();
-  await chartRow(page,mark.label[language]).click();
+  const {waterButton,coastButton}=await readDirectory(page,language,true);
+  await readPlotLabel(page,language);
+  const row=chartRow(page,mark.label[language]);
+  await coastButton.click();
+  await readDirectory(page,language,false);
+  assert.equal(await row.isVisible(),true);
+  await waterButton.click();
+  await readDirectory(page,language,true);
+  assert.equal(await row.isHidden(),true);
+  await coastButton.click();
+  await row.click();
   await page.locator('#chart-marginalia summary').click();
   await waitForReadableChartRow(page,mark.label[language]);
   await page.locator('#chart-share').click();
@@ -105,7 +179,8 @@ async function chooseLighthouse(page,language) {
         const initial=await page.evaluate(()=>[navigator.language,document.documentElement.lang,
           document.documentElement.dataset.gameLanguage,localStorage.getItem('lone-sail.language')]);
         assert.deepEqual(initial,[locale || 'zh-CN','zh-CN',expected,null]);
-        const saved=await buyAndReadSave(page);
+        await readCompass(page,expected);
+        const saved=await buyAndReadSave(page,expected);
         const marked=await chooseLighthouse(page,expected);
         const select=await chooseSettings(page,expected);
         assert.equal(await select.inputValue(),expected);
@@ -115,11 +190,15 @@ async function chooseLighthouse(page,language) {
         const clock=await page.evaluate(()=>performance.timeOrigin);
         await select.selectOption(next);
         assert.equal(await page.locator('#game-language-label').textContent(),words[next].language);
+        await readDiagnostics(page,next);
+        await readCompass(page,next);
         assert.deepEqual(await page.evaluate(()=>[performance.timeOrigin,localStorage.getItem('lone-sail.language')]),[clock,next]);
         assert.deepEqual(await readProgress(page),saved);
         assert.equal(await page.evaluate(()=>sailQA.SaveArchive.settings()['lone-sail.language']),next);
         await page.keyboard.press('Escape');
         await page.locator('#chart-open').click();
+        await readDirectory(page,next,false);
+        await readPlotLabel(page,next);
         assert.deepEqual(await readLighthouse(page,lighthouseMarks[expected],next),marked);
         await page.reload();
         await waitForVoyageFrame(page);
@@ -131,6 +210,6 @@ async function chooseLighthouse(page,language) {
         await page.getByRole('dialog',{name:words[next].manual,exact:true}).waitFor({state:'visible'});
       } finally {await page.close();}
     }
-    console.log('Browser defaults, visible settings path, live switching, offline language/save persistence, and the same lighthouse chart target: 2/2.');
+    console.log('Browser defaults, visible settings path, live switching, offline language/save persistence, helm compass and chart categories, and the same lighthouse chart target: 2/2.');
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

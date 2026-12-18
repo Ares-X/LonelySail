@@ -47,7 +47,7 @@ const SaveArchive = {
     if (keys.some(key=>!market.receipts?.includes(key))) throw Error(t('storage','catchSettling'));
     return keys;
   },
-  async snapshot() {
+  async snapshot({forRestart=false}={}) {
     if (voyageSlot!=='story') throw Error(t('storage','storyBackupOnly'));
     await Ledger.ready;
     if (VoyageSurvival.settling || VoyageSurvival.wreckReceipt()) await VoyageSurvival.settle();
@@ -64,10 +64,12 @@ const SaveArchive = {
           Ledger.checkArchive(account);
           this.settledSlips(account.fishMarket);
           delete account.fishMarket.receipts;
+          const {archiveId}=account;
           delete account.archiveId;
           const storage=this.settings();
           await Naturalist.attachArchiveImages(account.journal,store);
-          resolve({format:this.format,version:this.version,exportedAt:new Date().toISOString(),account,storage});
+          const backup={format:this.format,version:this.version,exportedAt:new Date().toISOString(),account,storage};
+          resolve(forRestart ? {backup,archiveId} : backup);
         } catch (err) {reject(err);}
       };
     });
@@ -135,11 +137,10 @@ const SaveArchive = {
     location.reload();
   },
   async startOver() {
-    const previous=await this.snapshot();
-    await Ledger.change((draft,store)=>store.put(previous,this.previousKey));
+    const previousStory=await this.snapshot({forRestart:true});
     const storage=Object.fromEntries(Object.entries(this.settings())
       .filter(([key])=>!this.progressKeys.some(name=>key.startsWith(slotPrefix('story')+name))));
-    await this.apply({format:this.format,version:this.version,account:AccountSchema.fresh(),storage},true,{newVoyage:true});
+    await this.apply({format:this.format,version:this.version,account:AccountSchema.fresh(),storage},true,{previousStory});
   },
   async previous() {
     try { await Ledger.ready; }
@@ -161,7 +162,7 @@ const SaveArchive = {
       status.textContent=archiveFailure(err,'restorePreviousFailed');
     }
   },
-  async apply(data,reload=true,{newVoyage=false,repairOnly=false}={}) {
+  async apply(data,reload=true,{previousStory,repairOnly=false}={}) {
     if (voyageSlot!=='story') throw Error(t('storage','storyRestoreOnly'));
     const parsed=this.parse(typeof data==='string'?data:JSON.stringify(data)), undo=[];
     await Naturalist.verifyArchiveImages(parsed.account.journal);
@@ -185,6 +186,9 @@ const SaveArchive = {
       await Ledger.write((draft,store)=>{
         // The damaged page may not yet know another tab has restored a readable account.
         if (repairOnly && !damagedSlips) throw Error(t('storage','saveChanged'));
+        // Another tab can write a newer revision between the snapshot and this transaction.
+        if (previousStory && (draft.archiveId!==previousStory.archiveId ||
+            draft.revision!==previousStory.backup.account.revision)) throw Error(t('storage','saveChanged'));
         const next=parsed.account;
         next.fishMarket.receipts=damagedSlips || this.settledSlips(draft.fishMarket);
         next.archiveId=archiveId;
@@ -194,13 +198,14 @@ const SaveArchive = {
         const {revision}=draft;
         for (const key of Object.keys(draft)) delete draft[key];
         Object.assign(draft,next,{revision});
+        if (previousStory) store.put(previousStory.backup,this.previousKey);
         this.replaceSettings(parsed.storage,undo);
       },()=>{
         if (Ledger.damagedAccount) {
           Ledger.damagedAccount=Ledger.incompatibleAccount=false; Ledger.error=''; Ledger.ready=Promise.resolve();
         }
         if (reload) Ledger.prepareArchiveReload();
-      },repair);
+      },previousStory?undefined:repair);
     } catch (err) {
       // IndexedDB aborts the ledger and photos together. Undo just this import's
       // completed setting writes, leaving subsequent writes in another tab alone.
@@ -211,7 +216,7 @@ const SaveArchive = {
       throw err;
     }
     if (reload) {
-      writeSession(saveNoticeKey,newVoyage ? 'newVoyage' : 'restored');
+      writeSession(saveNoticeKey,previousStory ? 'newVoyage' : 'restored');
       location.reload();
     }
     return parsed;

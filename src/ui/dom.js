@@ -9,10 +9,20 @@ function setReadoutAttribute(el, name, value) {
 // Kinds: '' note, 'success', 'warn' (an action was refused), 'danger' (loss or failure), 'landmark'.
 const toastClock = {left: 0};
 const toastHold = {warn: 3.6, danger: 5};
-function toast(s,kind='') {
-  const c=byId('toast'); c.dataset.kind=kind; c.textContent=s; c.style.opacity=1;
+function showToast(c,kind) {
+  c.style.opacity=1;
   c.setAttribute('role',kind==='danger'?'alert':'status');
   toastClock.left=toastHold[kind] ?? 2.4;
+}
+function toast(s,kind='') {
+  const c=byId('toast'); c.dataset.kind=kind; c.textContent=s;
+  showToast(c,kind);
+}
+export function localizedToast(s,lang) {
+  const c=byId('toast'), text=document.createElement('span');
+  text.lang=lang; text.textContent=s;
+  c.dataset.kind=''; c.replaceChildren(text);
+  showToast(c,'');
 }
 function deckToolsOpen() {
   const menu=byId('deck-tools');

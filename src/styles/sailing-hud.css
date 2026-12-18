@@ -14,6 +14,7 @@
 }
 #hud.underway::before{content:"";pointer-events:none;position:absolute;inset:0;z-index:-1;
   background:linear-gradient(180deg,#06151b8c 0,#06151b38 8%,transparent 17%),linear-gradient(0deg,#06151b94 0,#06151b38 10%,transparent 22%)}
+#sailing-top{display:contents}
 #masthead,#compass,#actions,#instruments,#sail-trim{position:absolute;color:var(--hud-ink);text-shadow:var(--hud-shadow)}
 
 /* Where: water, vessel, ship's clock, sky. */
@@ -85,7 +86,7 @@
 #spill-wind[aria-pressed=true]{background:var(--hud-brass);border-color:transparent;color:#13262c;text-shadow:none}
 #sheet-controls,#helm{display:none}
 @media(hover:hover) and (pointer:fine){
-  #sail-trim::after{content:"U 观景";grid-column:1/-1;margin-top:6px;color:var(--hud-dim);font:10px var(--mono);letter-spacing:.08em;opacity:.75}
+  #sail-trim::after{content:attr(data-hud-shortcut);grid-column:1/-1;margin-top:6px;color:var(--hud-dim);font:10px var(--mono);letter-spacing:.08em;opacity:.75}
 }
 
 /* Quiet after a few seconds without input: secondary readouts recede, urgent ones stay. */
@@ -94,7 +95,7 @@
 
 /* Transient notes and the urgent band below the compass. */
 #sail-orders{position:absolute;top:calc(var(--hud-top) + 58px);left:var(--hud-left);max-width:calc(100vw - 32px);display:grid;justify-items:start;gap:8px}
-#toast{position:fixed;left:50%;top:19%;transform:translateX(-50%);max-width:min(80vw,560px);padding:10px 30px;color:var(--hud-ink);text-align:center;text-shadow:var(--hud-shadow);
+#toast{position:fixed;left:50%;top:max(19%,calc(var(--sailing-top-bottom,0px) + 8px));transform:translateX(-50%);max-width:min(80vw,560px);padding:10px 30px;color:var(--hud-ink);text-align:center;text-shadow:var(--hud-shadow);
   font:500 14px/1.5 var(--sans);letter-spacing:.04em;background:radial-gradient(closest-side,#06151b8c,#06151b00);opacity:0;transition:opacity .4s}
 #toast:is([data-kind=success],[data-kind=warn],[data-kind=danger])::before{display:inline-grid;place-items:center;width:18px;height:18px;margin-right:8px;border-radius:50%;
   font:700 12px/1 var(--sans);vertical-align:1px;text-shadow:none}
@@ -119,6 +120,7 @@ body:has(>#voyage-danger[data-lines="2"]:not([hidden])){--band-drop:60px}
    every lower tier recedes and moves below it. */
 .hud-card{box-sizing:border-box;max-width:min(300px,calc(100vw - 32px));padding:9px 12px 9px 13px;color:var(--hud-ink);
   background:linear-gradient(90deg,#08191fdb,#08191fa8);border:0;border-left:2px solid var(--hud-brass);border-radius:2px;box-shadow:none;text-shadow:none;font:13px/1.45 var(--sans)}
+#provision-repair-cancel{background:#1d3b48;border-color:var(--deck-outline)}
 :is(#fog-watch,#mail-watch,#relay-watch,#shore-watch,#archaeology-watch){width:min(290px,calc(100vw - 32px))}
 :is(#route,#quay-reply){border-left-color:var(--hud-wind)}
 :is(#anchor-watch,#shore-approach,#archaeology-watch,#encounter-watch){border-left-color:var(--hud-line)}
@@ -129,6 +131,7 @@ body:has(>#voyage-danger[data-lines="2"]:not([hidden])){--band-drop:60px}
 body:has(>#voyage-danger:not([hidden])) #sail-orders{top:calc(var(--hud-top) + var(--band-top) + var(--band-drop))}
 body:has(>#voyage-danger:not([hidden])) #sail-orders>:not(#toast){opacity:.6;transition:opacity .3s}
 body:has(>#voyage-danger:not([hidden])) #sail-orders>:not(#toast):is(:hover,:focus-within){opacity:1}
+body:has(>#voyage-danger:not([hidden])) #sail-orders>#provision-repair-card:not([hidden]){opacity:1}
 /* Where a centred note could run into the card column, it joins the column instead. */
 body:has(>#voyage-danger:not([hidden])) #toast,#hud:has(#deck-controls:not([hidden])) #toast{position:static;transform:none;justify-self:start;text-align:left;padding-inline:0 12px}
 @media(max-width:1100px),(max-height:440px){
@@ -176,19 +179,33 @@ body:has(>#voyage-danger:not([hidden])) #toast,#hud:has(#deck-controls:not([hidd
   #sail-trim{grid-template-columns:auto 46px}#gauge{width:46px;height:45px}
 }
 
-/* Narrow portrait: the compass drops to a second row under the masthead and tools. */
+/* Compact screens let the tools wrap alongside the masthead; the compass
+   gets its own centered row. Anchored panels follow the measured rows. */
+@media(max-width:1560px){
+  #sailing-top{position:absolute;inset:var(--hud-top) var(--hud-right) auto var(--hud-left);display:grid;
+    grid-template-columns:minmax(min(36vw,16ch),1fr) minmax(0,max-content);gap:7px 8px;align-items:start}
+  #masthead{position:static;grid-area:1/1;min-width:0;justify-self:start}
+  #actions{position:static;grid-area:1/2;min-width:0;margin-top:-12px;flex-wrap:wrap;justify-content:flex-end}
+  #compass{position:relative;top:auto;left:auto;transform:none;grid-area:2/1/3/3;justify-self:center}
+  #deck-tools{top:calc(var(--sailing-tools-bottom,var(--hud-top)) + 8px);
+    max-height:calc(100dvh - var(--sailing-tools-bottom,var(--hud-top)) - 16px)}
+  #sail-orders,#voyage-danger{top:calc(var(--sailing-top-bottom,var(--hud-top)) + 8px)}
+  body:has(>#voyage-danger:not([hidden])) #sail-orders{top:calc(var(--sailing-top-bottom,var(--hud-top)) + 8px + var(--band-drop))}
+}
+
+/* Narrow portrait keeps the original icons and button sizes. */
 @media(max-width:620px){
   :root{--hud-edge:12px;--hud-top:max(12px,env(safe-area-inset-top));--band-top:104px}
   #masthead{max-width:44vw}
   #deck-location{font-size:17px}
   #deck-log{font-size:11px}
-  #compass{top:calc(var(--hud-top) + 50px);width:min(72vw,280px)}
-  #actions{top:calc(var(--hud-top) - 10px)}
+  #compass{width:min(72vw,280px)}
+  #actions{margin-top:-10px}
   #actions .hud-button{flex-direction:column;justify-content:center;gap:1px;padding:2px 6px;font:500 11px/1.1 var(--sans)}
   #actions .hud-button:not([hidden])~.hud-button::before{display:none}
   #actions .icon{display:block;width:18px;height:18px}
-  #sail-orders{top:calc(var(--hud-top) + 112px)}
-  #deck-tools{inset:calc(var(--hud-top) + 46px) var(--hud-right) auto auto}
+  #actions #port-open:lang(en){padding-inline:0}
+  #actions #port-open:lang(en) .tool-label{max-inline-size:44px;white-space:normal;text-align:center}
   #speed-read{font-size:32px}
   #status{max-width:52vw;font-size:11px}
   #sail-trim{grid-template-columns:auto 44px;column-gap:8px;max-width:46vw}
@@ -196,8 +213,8 @@ body:has(>#voyage-danger:not([hidden])) #toast,#hud:has(#deck-controls:not([hidd
   #trim-read{font-size:12px}
   #helm-read{font-size:11px}
   #sail-hands{flex-wrap:wrap}
-  #toast{top:28%}
+  #toast{top:max(28%,calc(var(--sailing-top-bottom,0px) + 8px))}
 }
 @media(max-width:450px){
-  #actions #temple-look:not([hidden]){position:absolute;right:0;top:calc(100% + 5px);flex-direction:row;gap:6px}
+  #actions #temple-look:not([hidden]){flex-direction:row;gap:6px}
 }

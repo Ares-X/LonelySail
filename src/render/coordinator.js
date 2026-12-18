@@ -1,6 +1,6 @@
 import { haltVoyage, runtimeHalted } from '../startup/runtime-status.js';
 import {
-  bootRoot, bootStatus, graphicsRecoveryMode, bootWork, consumeRecoveredDeparture, getAssetsReady, isDepartureQueued, startupError
+  bootRoot, bootReadyStatus, graphicsRecoveryMode, bootWork, consumeRecoveredDeparture, getAssetsReady, isDepartureQueued, startupError
 } from '../startup/cover-state.js';
 import { COLOR_FORMAT_NAME, adapterInfo, graphics } from './context.js';
 import { byId } from '../ui/dom.js';
@@ -34,7 +34,7 @@ function finishVoyageStartup() {
   consumeRecoveredDeparture();
   bootRoot.removeAttribute('data-departing');
   window.removeEventListener('error',startupError);
-  bootStatus('海面就绪',100,100);
+  bootReadyStatus();
 }
 
 function markScenePresented() {

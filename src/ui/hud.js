@@ -1,10 +1,12 @@
 import { hailPacket } from '../voyage/passing-packet.js';
+import { applyFleetCardLanguage, applyTrialSceneLinkLanguage, applyTrialSurgeLanguage, automaticQualityReadout } from '../i18n/player-settings.js';
+import { t } from '../i18n/language.js';
 import { VoyageEncounters } from '../world/voyage-encounters.js';
 import { harbourAt } from '../harbour/port.js';
 import { Activity } from '../voyage/activity.js';
 import { Boat, noGoAngle } from '../vessels/boat-state.js';
 import { CompassTape } from './compass-tape.js';
-import { byId, closeDeckTools, deckToolsOpen, setReadout, setReadoutAttribute, settle, toast, toastClock } from './dom.js';
+import { byId, closeDeckTools, deckToolsOpen, localizedToast, setReadout, setReadoutAttribute, settle, toast, toastClock } from './dom.js';
 import { QS, fromRlyeh, isVoyagePreview, rainLighthouseTrial, voyage, voyages } from '../voyage/catalog.js';
 import { rainCue, rainWords } from '../voyage/rain-lighthouse.js';
 import { graphicsRecoveryKey, graphicsRecoveryMode } from '../startup/cover-state.js';
@@ -57,10 +59,27 @@ import { activateVoyageAudio, applyVolume, unfoldPaper } from '../audio/voyage-a
 import { setSail } from '../voyage/aboard.js';
 
 /* ---------- HUD ---------- */
+const cargoUnit = ' 公斤';
+
 const UI = {
   t: 0, chartT: 0, quiet: 0, hidden: false, previewHotkeys: true,
   init() {
     CompassTape.init();
+    const sailingTop=byId('sailing-top'), actions=byId('actions');
+    // The tools can take a second row in a small viewport or another language.
+    // Keep their menu and the notices below the rows that actually exist.
+    const layout = new ResizeObserver(() => {
+      const top=sailingTop.getBoundingClientRect(), style=document.body.style;
+      if (top.height) {
+        style.setProperty('--sailing-top-bottom',top.bottom+'px');
+        style.setProperty('--sailing-tools-bottom',actions.getBoundingClientRect().bottom+'px');
+      } else {
+        style.removeProperty('--sailing-top-bottom');
+        style.removeProperty('--sailing-tools-bottom');
+      }
+    });
+    layout.observe(sailingTop);
+    layout.observe(actions);
     // Secondary readouts settle back after a few quiet seconds; any input brings them forward.
     const wake = () => { this.quiet = 0; };
     for (const type of ['pointerdown','pointermove','keydown','wheel']) addEventListener(type, wake, {passive:true});
@@ -263,8 +282,9 @@ const UI = {
     }
     course.append(mythCourses,seaCourses);
     if (voyage) {
-      course.value = voyage.id; depart.target = '_self'; depart.textContent = '切换航线';
+      course.value = voyage.id; depart.target = '_self';
     }
+    applyTrialSceneLinkLanguage(depart);
     const routeLink = () => {
       const url = new URL(location.href);
       url.searchParams.delete('encounter'); url.searchParams.delete('voyage'); url.searchParams.set('scene', course.value);
@@ -278,7 +298,7 @@ const UI = {
       byId('help').close();
       setSail(); Waves.startSurge();
       this.surgeButton.disabled = true;
-      this.surgeButton.textContent = '海啸长浪经过中';
+      applyTrialSurgeLanguage(this.surgeButton);
       UI.toast('海啸长浪正在从外海传来');
     };
     OVR.forEach((preset,i) => mode.add(new Option(preset.name, i)));
@@ -314,11 +334,12 @@ const UI = {
       const card = document.createElement('button'); card.className = 'fleet-ship';
       card.type='button';
       card.dataset.ship = ship.id;
+      const draft=keelDraft(ship).toFixed(2), rating=Math.round(ship.seaworthiness*100);
       card.innerHTML = `<canvas width="320" height="196" aria-hidden="true"></canvas>
         <span class="ship-profile"><span class="ship-state"><svg class="icon" aria-hidden="true"><use href="#pi-helm"/></svg>驾驶中</span>
           <bdi class="ship-name"></bdi><span class="ship-handling">${ship.handling}</span>
           <span class="ship-pills"></span>
-          <span class="ship-spec"><span class="ship-type">${Shipyard.grades[ship.grade]} · ${ship.type}</span><span class="ship-length">船长 ${ship.length} 米</span><span class="ship-length">空载 ${(waterplanes.get(ship).hydro.dryMassKg/1000).toFixed(1)} 吨</span><span class="ship-length">载重 ${ship.capacityKg} 公斤</span><span class="ship-length">吃水 ${keelDraft(ship).toFixed(2)} 米</span><span class="ship-length">抗浪 ${Math.round(ship.seaworthiness*100)}</span><span class="ship-length">舵效 ${Math.round(ship.helm*100/ship.inertia)}</span><span class="ship-length" data-load hidden></span></span>
+          <span class="ship-spec"><span class="ship-type">${Shipyard.grades[ship.grade]} · ${ship.type}</span><span class="ship-length">船长 ${ship.length} 米</span><span class="ship-length">空载 ${(waterplanes.get(ship).hydro.dryMassKg/1000).toFixed(1)} 吨</span><span class="ship-length">载重 ${ship.capacityKg}${cargoUnit}</span><span class="ship-length" data-fleet-stat="draft" data-value="${draft}">${draft}</span><span class="ship-length" data-fleet-stat="rating" data-value="${rating}">${rating}</span><span class="ship-length">舵效 ${Math.round(ship.helm*100/ship.inertia)}</span><span class="ship-length" data-load hidden></span></span>
           <span class="ship-note">${ship.note}</span><span class="ship-board"></span>
         </span>`;
       card.onclick = async () => {
@@ -352,6 +373,7 @@ const UI = {
       wrap.append(card, extra);
       list.append(wrap);
     }
+    applyFleetCardLanguage(list);
     this.markShip();
     addEventListener('ledgerchange',()=>{
       if (!this.fleetLoaded) {
@@ -556,7 +578,7 @@ const UI = {
       card.querySelector('.ship-board').textContent=block && !salvage?action+' · '+block:action;
       const load=card.querySelector('[data-load]');
       load.hidden=!aboard || !Freight.cargoKg;
-      if (!load.hidden) load.textContent='载货 '+Number(Freight.cargoKg.toFixed(2))+' 公斤';
+      if (!load.hidden) load.textContent='载货 '+Number(Freight.cargoKg.toFixed(2)) + cargoUnit;
 
       extra.replaceChildren();
       if (preview || !Ledger.loaded) {
@@ -691,6 +713,10 @@ const UI = {
     UI.toast(Snd.musicOn?'音乐开启':'音乐静音');
   },
   toast,
+  cameraViewToast(mode) {
+    const lang=document.documentElement.dataset.gameLanguage==='zh' ? 'zh-Hans' : 'en';
+    localizedToast(t('settings',['trialViewChase','trialViewDistant','trialViewDeck'][mode]),lang);
+  },
   updateRainLighthouse() {
     const guide=byId('rain-lighthouse-guide');
     guide.hidden=VoyageSurvival.phase!=='aboard' || Fishing.phase!=='off' ||
@@ -722,7 +748,7 @@ const UI = {
     if (rainLighthouseTrial) this.updateRainLighthouse();
     if (this.surgeButton.disabled && !Waves.surge) {
       this.surgeButton.disabled = false;
-      this.surgeButton.textContent = '试一次海啸长浪';
+      applyTrialSurgeLanguage(this.surgeButton);
     }
     if (Activity.naturalist) Naturalist.update();
     FogVoyage.hud();
@@ -732,9 +758,7 @@ const UI = {
     // World bearings turn at the pole; the tape follows over two seconds.
     S.polarCompass=Math.max(0,S.polarCompass-dt/2);
     const deg = bearingDeg(-Boat.heading+Math.PI*S.polarCompass);
-    const dir = compassPoint(deg);
-    setReadout(byId('course-read'), bearingText(deg) + ' ' + dir);
-    CompassTape.setHeading(deg);
+    CompassTape.setHeading(deg,bearingText(deg));
     setReadout(byId('clock-read'), shipClock() + (Weather.paused ? ' Ⅱ' : ''));
     setReadout(byId('weather-read'), skyReading(W)[1]);
     const pilot = Chart.pilotage();
@@ -817,7 +841,10 @@ const UI = {
     const windward = Boat.apparent[0] > 0 ? '右舷' : '左舷';
     const reach = Boat.awa > 2.66 ? '顺风' : windward + (Boat.awa < 1.21 ? '迎风' : Boat.awa < 1.94 ? '横风' : '斜顺风');
     setReadoutAttribute(byId('spill-wind'), 'aria-pressed', String(input.spill));
-    setReadout(byId('trim-read'), Boat.area < .02 ? '帆已落下' : Boat.aws < .8 ? '风微 · 等待来风'
+    const trimRead = byId('trim-read');
+    const sailDown = Boat.area < .02;
+    setReadoutAttribute(trimRead,'lang',sailDown && document.documentElement.dataset.gameLanguage!=='zh' ? 'en' : 'zh-Hans');
+    setReadout(trimRead, sailDown ? t('navigation','trimSailDown') : Boat.aws < .8 ? '风微 · 等待来风'
       : Boat.spill > .03 ? (input.spill ? (ship.squareRig ? '正提下层横帆脚' : '主帆索已松开') : (ship.squareRig ? '下层横帆重新展开' : '主帆重新吃风'))
       : S.gust.k > 1.08 && Boat.heel > .30 && Math.abs(Boat.roll) > .24 ? '阵风压舷 · 可卸风'
       : Boat.awa < noGo ? '迎风失速 · 偏离来风' : Boat.trimErr === 1 ? '帆在抖 · 收紧帆索'
@@ -829,9 +856,9 @@ const UI = {
   }
 };
 
-// Sliders show the value they hold; manual quality reads 自动 while the renderer chooses.
+// Sliders show the value they hold; the disabled quality slider reads Auto while the renderer chooses.
 function showSetting(slider) {
-  slider.labels[0].querySelector('output').value=slider.disabled?'自动':Math.round(slider.value*100)+'%';
+  slider.labels[0].querySelector('output').value=slider.disabled?automaticQualityReadout():Math.round(slider.value*100)+'%';
 }
 
 export { UI };

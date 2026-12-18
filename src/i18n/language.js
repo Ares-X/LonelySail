@@ -4,17 +4,45 @@ import enLighthouses from './lighthouses.en.js';
 import zhLighthouses from './lighthouses.zh.js';
 import enStorage from './storage.en.js';
 import zhStorage from './storage.zh.js';
+import enCommunity from './community.en.js';
+import zhCommunity from './community.zh.js';
+import enCamping from './camping.en.js';
+import zhCamping from './camping.zh.js';
+import enJournal from './journal.en.js';
+import zhJournal from './journal.zh.js';
+import enNavigation from './navigation.en.js';
+import zhNavigation from './navigation.zh.js';
+import enFishSales from './fish-sales.en.js';
+import zhFishSales from './fish-sales.zh.js';
+import enWeatherSurvey from './weather-survey.en.js';
+import zhWeatherSurvey from './weather-survey.zh.js';
+import enProvisions from './provisions.en.js';
+import zhProvisions from './provisions.zh.js';
+import enPortOffice from './port-office.en.js';
+import zhPortOffice from './port-office.zh.js';
+import enCabinNotebook from './cabin-notebook.en.js';
+import zhCabinNotebook from './cabin-notebook.zh.js';
+import enSwimRescue from './swim-rescue.en.js';
+import zhSwimRescue from './swim-rescue.zh.js';
+import enFleet from './fleet.en.js';
+import zhFleet from './fleet.zh.js';
+import enShipFittings from './ship-fittings.en.js';
+import zhShipFittings from './ship-fittings.zh.js';
+import enDeckStations from './deck-stations.en.js';
+import zhDeckStations from './deck-stations.zh.js';
 
 const messages = {
-  en:{settings:enSettings, lighthouses:enLighthouses, storage:enStorage},
-  zh:{settings:zhSettings, lighthouses:zhLighthouses, storage:zhStorage}
+  en:{settings:enSettings, lighthouses:enLighthouses, storage:enStorage, community:enCommunity, camping:enCamping, journal:enJournal, navigation:enNavigation, 'fish-sales':enFishSales, 'weather-survey':enWeatherSurvey, provisions:enProvisions, 'port-office':enPortOffice, 'cabin-notebook':enCabinNotebook, 'swim-rescue':enSwimRescue, 'deck-stations':enDeckStations},
+  zh:{settings:zhSettings, lighthouses:zhLighthouses, storage:zhStorage, community:zhCommunity, camping:zhCamping, journal:zhJournal, navigation:zhNavigation, 'fish-sales':zhFishSales, 'weather-survey':zhWeatherSurvey, provisions:zhProvisions, 'port-office':zhPortOffice, 'cabin-notebook':zhCabinNotebook, 'swim-rescue':zhSwimRescue, 'deck-stations':zhDeckStations}
 };
+messages.en.fleet = enFleet;
+messages.zh.fleet = zhFleet;
+messages.en['ship-fittings'] = enShipFittings;
+messages.zh['ship-fittings'] = zhShipFittings;
 const names = {en,zh};
 let locale = 'en';
 
-export function preferredLanguage(saved, browser) {
-  return Object.hasOwn(messages,saved) ? saved : /^zh(?:-|$)/i.test(browser) ? 'zh' : 'en';
-}
+export {preferredLanguage} from './locale-choice.js';
 
 export function languageName(language) {
   return names[language];

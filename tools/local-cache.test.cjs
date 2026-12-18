@@ -119,9 +119,14 @@ test('manifest is deterministic, fingerprinted and opt-in for web only', () => {
   assert.throws(()=>addLocalCache(new Map([['game.0000000000000000.js','wrong']]),'<body></body>',['game.0000000000000000.js']),/Invalid fingerprinted/);
 });
 
+let publishedFiles;
+function publishedBuild() {
+  return publishedFiles ??= require('./build-game.cjs').renderBuild(true,{previewWebsite:false});
+}
+
 test('only the published web game installs the service worker', () => {
   const {renderBuild} = require('./build-game.cjs');
-  const web = renderBuild(true,{previewWebsite:false});
+  const web = publishedBuild();
   const diagnostics = renderBuild(true,{diagnostics:true,previewWebsite:false});
   assert.ok(web.has('sw.js'));
   assert.match(web.get('index.html'), /register\('\/sw\.js'/);
@@ -203,8 +208,7 @@ test('a cache write failure after verification cannot evict the previous working
 });
 
 test('published WebGL2 GLSL is fetched only on use and matches data-glsl', async () => {
-  const {renderBuild} = require('./build-game.cjs');
-  const files = renderBuild(true,{previewWebsite:false});
+  const files = publishedBuild();
   const shell = files.get('index.html');
   const [,shaders] = shell.match(/data-glsl="(glsl[.][a-f0-9]{16}[.]json)"/);
   assert.equal(createHash('sha256').update(files.get(shaders)).digest('hex').slice(0,16),shaders.split('.')[1]);
@@ -310,6 +314,7 @@ test('the published telescope retries new bad bytes once, without bypassing an e
   const {readFileSync} = require('node:fs');
   const {join} = require('node:path');
   const shell=readFileSync(join(__dirname,'../src/startup/web-entry.js'),'utf8');
+  const {default:words}=await import('../src/i18n/startup.zh.js');
   const build=fixture('telescope',null,true), env=environment();
   const {game,spyglass}=build, model='assets/vessels/cabin-spyglass.glb';
   const fileURL=new URL(spyglass,origin).href;
@@ -325,7 +330,7 @@ test('the published telescope retries new bad bytes once, without bypassing an e
     const bootRoot={style:{},dataset:{boot:'ready'},setAttribute(){}};
     vm.runInNewContext(shell,{
       window:{LoneSailCover:{bootRoot,bootQuery:new URLSearchParams(),bootWork(){},showError:assert.fail,
-        installAssets(value){reader=value;}}},
+        installAssets(value){reader=value;},startupText:key=>words[key]}},
       document:{currentScript:{dataset:{game,gameBytes:String(Buffer.byteLength(build.files.get(game))),assets:JSON.stringify([spyglass]),images:'[]',
         models:JSON.stringify({[model]:spyglass}),onDemand:JSON.stringify([spyglass])}},
         querySelectorAll:()=>[],createElement:()=>({}),head:{appendChild(script){script.onload();}}},

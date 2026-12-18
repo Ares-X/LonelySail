@@ -16,6 +16,68 @@ test('a saved locale wins, otherwise only a Chinese browser defaults to Chinese'
   setLanguage('zh'); assert.equal(t('settings','tab'),'设置');
 });
 
+test('every Free-mode preset has a distinct English label and keeps its Chinese name', async () => {
+  const {OVR}=await import('../src/world/weather-presets.js');
+  const {setLanguage,t}=await import('../src/i18n/language.js');
+  try {
+    setLanguage('zh');
+    assert.deepEqual(OVR.map(({labelKey})=>t('settings',labelKey)),OVR.map(({name})=>name));
+    setLanguage('en');
+    const labels=OVR.map(({labelKey})=>t('settings',labelKey));
+    assert.ok(labels.every(label=>typeof label==='string' && label.length>0 && !/\p{Script=Han}/u.test(label)));
+    assert.equal(new Set(labels).size,OVR.length);
+  } finally {setLanguage('en');}
+});
+
+test('the helm compass relabels its existing ticks without moving the heading or marks',()=>{
+  const {buildSync}=require('esbuild'), {runInNewContext}=require('node:vm');
+  const script=buildSync({bundle:true,write:false,format:'iife',stdin:{resolveDir:process.cwd(),contents:`
+    import {CompassTape} from './src/ui/compass-tape.js';
+    import {setLanguage} from './src/i18n/language.js';
+    window.compass=CompassTape;
+    window.choose=language=>{document.documentElement.dataset.gameLanguage=language; setLanguage(language); CompassTape.localize();};
+  `}}).outputFiles[0].text;
+  const element=()=>({style:{},dataset:{},children:[],replaceChildren(...nodes){this.children=nodes;}});
+  const nodes={'compass-scale':element(),'course-read':element(),'compass-tape':{clientWidth:400},
+    'wind-mark':{style:{},hidden:true,classList:{toggle(){}}}};
+  const document={documentElement:element(),createElement:element,getElementById:id=>nodes[id]}, window={};
+  runInNewContext(script,{document,window,addEventListener(){}});
+  window.choose('zh'); // Language settings are initialized before the HUD is built.
+  window.compass.init();
+  window.compass.setHeading(89.91,'090°');
+  window.compass.mark('wind-mark',45);
+  const scale=nodes['compass-scale'], before=scale.children.slice(), transform=scale.style.transform, wind=nodes['wind-mark'].style.transform;
+  const labels=()=>scale.children.map(tick=>tick.textContent).slice(4,12);
+  assert.equal(scale.lang,'zh-Hans');
+  assert.equal(nodes['course-read'].lang,'zh-Hans');
+  assert.equal(nodes['course-read'].textContent,'090° 东');
+  assert.equal(window.compass.direction(99),'东');
+  assert.equal(window.compass.direction(22.5),'东北');
+  assert.equal(scale.children.length,17);
+  assert.equal(scale.style.width,'2160px');
+  assert.equal(transform,'translateX(-810px)');
+  assert.equal(wind,'translateX(135px)');
+  assert.deepEqual(labels(),['北','东北','东','东南','南','西南','西','西北']);
+  window.choose('en');
+  assert.equal(scale.lang,'en');
+  assert.equal(nodes['course-read'].lang,'en');
+  assert.equal(nodes['course-read'].textContent,'090° E');
+  assert.equal(window.compass.direction(99),'E');
+  assert.equal(window.compass.direction(22.5),'NE');
+  assert.equal(window.compass.direction(359.99),'N');
+  assert.deepEqual(labels(),['N','NE','E','SE','S','SW','W','NW']);
+  for(const [i,tick] of scale.children.entries()){
+    assert.equal(tick,before[i]);
+    assert.equal(tick.style.left,i*135+'px');
+    assert.equal(tick.className,i%2===0?'cardinal':undefined);
+  }
+  assert.equal(scale.style.transform,transform);
+  assert.equal(nodes['wind-mark'].style.transform,wind);
+  window.choose('zh');
+  assert.equal(nodes['course-read'].textContent,'090° 东');
+  assert.deepEqual(labels(),['北','东北','东','东南','南','西南','西','西北']);
+});
+
 test('Han literals and player text are found with line numbers, not comments', () => {
   const js="/* 注释 */\nexport const a='船';\nexport const b=\`港\${a}湾\`;\nexport const c='\\u6d77';";
   assert.deepEqual(strings('src/a.js',js),[
@@ -60,4 +122,90 @@ test('the same lighthouse mark can change language without changing its location
     assert.match(marks[2].description,/Former light pattern: long flash, short flash, short flash \(every 11 seconds\)/);
     assert.ok(marks.every(m=>!/\p{Script=Han}/u.test(m.name+m.description)));
   } finally {setLanguage('en');}
+});
+
+test('the pre-game cover uses the saved locale before any game module and keeps a native failure intact',async()=>{
+  const {buildSync}=require('esbuild');
+  const {runInNewContext}=require('node:vm');
+  const script=buildSync({entryPoints:[require.resolve('../src/startup/cover.js')],
+    bundle:true,format:'iife',target:'es2022',write:false}).outputFiles[0].text;
+  const buildNode=(dataset={})=>({
+    dataset, firstChild:{textContent:''}, children:[],setAttribute(){},removeAttribute(){},hasAttribute(){return false;},
+    toggleAttribute(){},replaceChildren(...children){this.children=children;},append(...children){this.children.push(...children);}
+  });
+  for(const [language,opposite,words] of [
+    ['en','zh-CN',['LonelySail','Reload page','Copy diagnostic report','Technical details']],
+    ['zh','en-US',['孤帆','刷新页面','复制诊断报告','技术细节']]
+  ]) {
+    const root=buildNode({boot:'loading'}),title=buildNode({startupText:'brand'}),subtitle=buildNode();
+    const alert=buildNode(),report=[];
+    const document={documentElement:root,querySelectorAll:()=>[title],addEventListener(){},createElement:()=>buildNode(),
+      getElementById:id=>({'err':alert,'departure-subtitle':subtitle})[id]};
+    const native='Apple WebGPU: fixture device negotiation failure';
+    const window={addEventListener(){},removeEventListener(){}};
+    runInNewContext(script,{URLSearchParams,document,window,location:{search:'',origin:'file:',pathname:'/isolated.html'},
+      sessionStorage:{getItem:()=>null},localStorage:{getItem:()=>language},
+      performance:{now:()=>1},screen:{width:800,height:550},devicePixelRatio:1,
+      navigator:{language:opposite,gpu:{requestAdapter:async()=>{throw Error(native);}},clipboard:{writeText:async value=>report.push(JSON.parse(value))}}});
+    const cover=window.LoneSailCover;
+    cover.applyStartupLanguage();
+    assert.equal(root.dataset.gameLanguage,language);
+    assert.equal(title.textContent,words[0]);
+    assert.equal(subtitle.hidden,language==='en');
+    cover.startGraphics(()=>assert.fail('a failed adapter cannot start the game'));
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(root.dataset.boot,'error');
+    const [,details,reload,copy]=alert.children;
+    assert.deepEqual([reload.textContent,copy.textContent,details.children[0].textContent],words.slice(1));
+    assert.match(details.children[1].textContent,/Apple WebGPU: fixture device negotiation failure/);
+    await copy.onclick();
+    assert.equal(report[0].schema,'lonelysail-failure/1');
+    assert.equal(report[0].failStage,'scene');
+    assert.match(report[0].cause,/Apple WebGPU: fixture device negotiation failure/);
+  }
+});
+
+test('the final sea-ready label switches languages without reopening the voyage or changing 100%',()=>{
+  const {buildSync}=require('esbuild');
+  const {runInNewContext}=require('node:vm');
+  const script=buildSync({entryPoints:[require.resolve('../src/startup/cover.js')],
+    bundle:true,format:'iife',target:'es2022',write:false}).outputFiles[0].text;
+  const root={dataset:{boot:'ready'},toggleAttribute(){}},status={dataset:{}},subtitle={},percent={hidden:false};
+  const progress={value:99,max:100,hasAttribute:()=>true};
+  const nodes={'boot-status':status,'boot-progress':progress,'boot-percent':percent,'departure-subtitle':subtitle};
+  const window={addEventListener(){}};
+  const document={documentElement:root,addEventListener(){},getElementById:id=>nodes[id],
+    querySelectorAll:()=>status.dataset.startupText?[status]:[]};
+  runInNewContext(script,{URLSearchParams,window,document,location:{search:''},navigator:{language:'en-US'},
+    sessionStorage:{getItem:()=>null},localStorage:{getItem:()=>null}});
+  const cover=window.LoneSailCover;
+  cover.bootReadyStatus();
+  assert.deepEqual([status.textContent,status.lang,progress.value,progress.max,percent.hidden],['Ready to sail','en',100,100,true]);
+  cover.applyStartupLanguage('zh');
+  assert.deepEqual([status.textContent,status.lang,root.dataset.boot,progress.value],['海面就绪','zh-Hans','ready',100]);
+  cover.applyStartupLanguage('en');
+  assert.equal(status.textContent,'Ready to sail');
+});
+
+test('a saved fallback reason remains evidence, not the active language of the failure notice',async()=>{
+  const {buildSync}=require('esbuild');
+  const {runInNewContext}=require('node:vm');
+  const script=buildSync({entryPoints:[require.resolve('../src/startup/cover.js')],
+    bundle:true,format:'iife',target:'es2022',write:false}).outputFiles[0].text;
+  const native='WebGPU 未能编译启动管线：ocean WGSL device error 734';
+  const element=()=>({children:[],append(...children){this.children.push(...children);},replaceChildren(...children){this.children=children;}});
+  const alert=element(),root={dataset:{boot:'loading'},setAttribute(){},removeAttribute(){},hasAttribute(){return false;},toggleAttribute(){}};
+  const window={addEventListener(){},removeEventListener(){}};
+  const document={documentElement:root,addEventListener(){},createElement:element,getElementById:id=>({
+    err:alert,c:{getContext(kind){assert.equal(kind,'webgl2');return null;}}
+  })[id]};
+  runInNewContext(script,{URLSearchParams,document,window,location:{search:''},localStorage:{getItem:()=> 'en'},
+    sessionStorage:{getItem:key=>key==='lone-sail.graphics-api' ? native : null},
+    navigator:{language:'zh-CN',gpu:{requestAdapter:()=>assert.fail('the existing fallback must not reopen WebGPU')}}});
+  window.LoneSailCover.startGraphics(()=>assert.fail('neither graphics API is usable'));
+  await new Promise(resolve=>setImmediate(resolve));
+  const [main,details]=alert.children;
+  assert.match(main,/WebGPU could not start earlier in this tab/);
+  assert.doesNotMatch(main,/\p{Script=Han}/u);
+  assert.equal(details.children[1].textContent,native);
 });

@@ -23,14 +23,14 @@ const surfaces = {
       return roll;
     };`,
   'ui/dom.js': 'export const byId=id=>globalThis.__floatTargetNodes.get(id),closeDeckTools=()=>{},settle=()=>{},toast=()=>{};', 'render/gpu.js': 'export const State={}, destroyAfterSubmit=()=>{throw Error("unexpected GPU destruction during ecology fixture");}, makeMesh=()=>({}), vertexLayout=()=>{throw Error("unexpected GPU layout during ecology fixture");}, bindTexture=()=>{}, linear=()=>{}, makeIndex=()=>{}, makeTexture=()=>{}, setU=()=>{}, writeTexture=()=>{}, draw=()=>{}, beginPass=()=>{}, bindBlock=()=>{}, endPass=()=>{}, generateMips=()=>{}, makeBuffer=()=>{}, makeTarget=()=>{}, textureView=()=>{}, trilinear=()=>{}, updateBuffer=()=>{};',
-  'shaders/undersea.js': 'sleeperEye sleeperNeck sleeperSight', 'shaders/vessels.js': 'coastMaterial',
+  'shaders/undersea.js': 'sleeperEye sleeperNeck sleeperSight', 'shaders/vessels.js': 'coastMaterial farPierLens pearlFinish shoreCanvas',
   'shaders/sky.js': `const SWELL_BANDS = 3, WIND_SET_END = 12, SURGE_WAVE = 16, NW = SURGE_WAVE + 1, ND = 16; // surface waves, then normal-only detail
 const BAKED_RIPPLES = 12, RIPPLE_TILE = 32;
 const SHOWER_INV_WIDTH=.435;
 export {BAKED_RIPPLES, ND, NW, RIPPLE_TILE, SURGE_WAVE, SWELL_BANDS, WIND_SET_END, SHOWER_INV_WIDTH};`, 'shaders/ocean.js': `const PASSAGE_FRONTS=6, PASSAGE_WAVE_SPEED=17.5;
 const STORM_WAVE_TRAINS=2, STORM_WAVE_SPACING=216, STORM_WAVE_WIDTH=14, STORM_WAVE_SPEED=11.6;
 export {PASSAGE_FRONTS,PASSAGE_WAVE_SPEED,STORM_WAVE_SPACING,STORM_WAVE_SPEED,STORM_WAVE_TRAINS,STORM_WAVE_WIDTH};`, 'world/sky.js': 'export const Sky={sunDir:[0,1,0]};', 'world/shore-propagation.js': 'export const ShorePropagation={correction:()=>0};',
-  'world/landmarks.js': 'addShoreBoulder buildDagonTablet harbourContact placeShoreRocks', 'vessels/geometry.js': 'MeshBuilder',
+  'vessels/geometry.js': 'MeshBuilder',
   'vessels/helmsman-geometry.js': 'addSeatedHelmsman', 'vessels/sail-plan.js': 'measureCanvas',
   'vessels/sailing.js': 'export const Spray={emit(){}}, splash=()=>{};',
   'wildlife/flying-fish.js': 'export const Fish={surfaceRing(){}};',
@@ -69,7 +69,7 @@ function loadFixture(url, ctx, next) {
   return {format:'module', shortCircuit:true, source};
 }
 
-test('late roaming groups inform only the next ordinary fish picker',()=>{
+test('late roaming groups inform only the next ordinary fish picker',t=>{
  globalThis[key]=probe;
  const mock=new Map();
  for(const id of ['fish-book','fish-target-note','fish-water'])mock.set(id,{open:false,textContent:'',hidden:false});
@@ -100,6 +100,8 @@ test('late roaming groups inform only the next ordinary fish picker',()=>{
  S.t=S.simT=15; Waves.update(S.t); Islands.prepareChart();
  Object.assign(Fishing,{phase:'ready',rodId:'shore',method:'float',baitId:'shrimp',floatSetting:.5,floatDepth:.5,age:0,take:null,threshold:100,interest:0});
  FishingStation.aim=0;
+ const originalResidents=Fishing.residentSchools;
+ t.after(()=>{Fishing.residentSchools=originalResidents;});
  Fishing.residentSchools=require('./fishing-lagoon-fixture.cjs');
  Fishing.findSchool();
 
@@ -274,4 +276,46 @@ test('south polar open water does not register an empty school or send hunting b
     loader.deregister();
     delete globalThis[key];
   }
+});
+
+test('a resident South Crown cell follows its ice edge without losing identity or interrupting a fish',()=>{
+  const hook=registerHooks({load:loadFixture});
+  try {
+    const {Fishing}=require('../src/fishing/angling.js');
+    const {Waves}=require('../src/world/waves.js'), {Islands}=require('../src/world/coastlines.js');
+    const {Weather}=require('../src/world/weather.js'), {S}=require('../src/voyage/state.js');
+    const {Boat}=require('../src/vessels/boat-state.js'), {fishingGroundAt}=require('../src/fishing/grounds-and-gear.js');
+    const {sloopSpecification}=require('../src/vessels/sloop-geometry.js'), {M4}=require('../src/core/math.js');
+    const point={x:-274212,z:19456};
+    Object.assign(Boat,{x:0,z:0,heading:0,ship:sloopSpecification,model:M4.trs([0,0,0],0,0,0)});
+    Object.assign(Waves,{originX:point.x,originZ:point.z});
+    Waves.init(154);Islands.prepareChart();
+    const local=Object.create(Fishing);
+    Object.assign(local,{shoals:[],take:null,pursuit:null,catchFish:null,surveyOrigin:null});
+    local.phase='off';
+    function clock(t) {
+      S.wt=t;Weather.hour=(t/60)%24;Weather.cur=Weather.forecastAt(point.x,point.z,t,Weather.hour);
+    }
+    S.simT=S.t=15;
+    clock(40623.671875);
+    local.findSchool(true);
+    const cell=local.shoals.find(s=>s.schoolId==='local:-68551:4861');
+    const anchor={x:cell.anchorX,z:cell.anchorZ};
+    const shape=()=>[cell.species?.id??null,cell.species?cell.count:0];
+    const occupied=['bald-notothen',5],empty=[null,0];
+    assert.deepEqual(shape(),occupied);assert.equal(fishingGroundAt(anchor).id,'south-polar-drift');
+    const step=()=>{S.simT+=2.01;S.t=S.simT;local.updateShoals(1/60);assert.ok(local.shoals.includes(cell));};
+    // Same anchor, around five game-clock seconds across the natural 3.8°C boundary, not a change of sea.
+    clock(40623.75);assert.equal(fishingGroundAt(anchor).id,'south-polar-open-water');
+    const take={species:cell.species};
+    local.take=take;step();assert.deepEqual(shape(),occupied);assert.equal(local.take,take);
+    local.take=null;local.pursuit={take};step();assert.deepEqual(shape(),occupied);assert.equal(local.pursuit.take,take);
+    local.pursuit=null;local.phase='fight';local.catchFish=take;step();assert.deepEqual(shape(),occupied);assert.equal(local.catchFish,take);
+    // The result screen keeps its catch object, but no longer owns a live fish in this cell.
+    local.phase='landed';cell.pressure=.42;step();assert.deepEqual(shape(),empty);assert.ok(cell.pressure>.4);
+    assert.equal(local.catchFish,take);assert.equal(take.species.id,'bald-notothen');
+    clock(63056.25);step();assert.deepEqual(shape(),empty);
+    clock(63056.328125);assert.equal(fishingGroundAt(anchor).id,'south-polar-drift');step();assert.deepEqual(shape(),occupied);
+    assert.ok(cell.pressure>.4);assert.equal(cell.schoolId,'local:-68551:4861');local.phase='off';
+  } finally {hook.deregister();}
 });

@@ -1,6 +1,7 @@
 import { UI } from './aboard.js';
 import { Activity } from './activity.js';
 import { byId, closeDeckTools } from '../ui/dom.js';
+import { t } from '../i18n/language.js';
 import { lerp } from '../core/math.js';
 import { Snd } from '../audio/soundscape.js';
 import { vessel } from '../render/scene-resources.js';
@@ -35,6 +36,7 @@ const DeckWalk = {
       this.lantern=this.lantern===null ? 1 : this.lantern===1 ? 0 : null;
       this.sync();
     };
+    byId('game-language').addEventListener('change',()=>queueMicrotask(()=>this.syncActionCopy()));
     this.sync();
   },
   toggle() {
@@ -121,10 +123,13 @@ const DeckWalk = {
     for(const button of this.stations) button.setAttribute('aria-pressed',String(button.dataset.deckStation===this.station));
     this.seat.disabled=this.station==='helm';
     this.seat.setAttribute('aria-pressed',String(this.sitting));
-    this.seat.textContent=this.sitting?'站起':'坐下';
     this.glass.setAttribute('aria-pressed',String(this.spyglass));
-    this.glass.textContent=this.spyglass?'收起望远镜':'望远镜';
-    this.light.textContent='船灯 · '+(this.lantern===null?'自动':this.lantern?'亮':'灭');
+    this.syncActionCopy();
+  },
+  syncActionCopy() {
+    this.seat.textContent=t('deck-stations',this.sitting?'stand':'sit');
+    this.glass.textContent=t('deck-stations',this.spyglass?'lowerGlass':'glass');
+    this.light.textContent=t('deck-stations',this.lantern===null?'lightAuto':this.lantern?'lightOn':'lightOff');
   },
   eye(dt) {
     const point=vessel.attach[`crew.${this.station}.feet`];
