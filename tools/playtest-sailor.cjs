@@ -686,7 +686,10 @@ function strategy(personality,rate,lookProbes){
    // Only an observed UI blocker, not a dispatched or failed voyage.
    else if(!move.active)r.add(s,'navigation-ui-unverified',{targetId,harbour:s.harbour,reason:move.reason,
       ...(move.chartNotice?{chartNotice:move.chartNotice}:{})});
-   if(move.active&&targetId===id)leg++;
+   // An explorer can follow the chart's visible advice and try the next listed sea.
+   // A disabled button on its own could just be light wind; keep that destination.
+   const otherMark=personality==='explorer'&&move.chartNotice?.text.includes('换个航标');
+   if(targetId===id&&(move.active||otherMark))leg++;
  }
  async function trade(page,s,r){
    const recheck=returnDeskBerth!==null&&returnDeskBerth===s.harbour;

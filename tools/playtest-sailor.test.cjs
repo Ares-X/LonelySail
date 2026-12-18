@@ -756,23 +756,25 @@ test('normal strategy rescues through original controls; later renderer stop pre
  assert(!run.samples.concat(run.terminal).flatMap(m=>m.events).some(e=>e.kind==='shipwreck'));
 });
 
-function navigationUiFixture(witness=null) {
+function navigationUiFixture(witness=null,role='fisher') {
  const {strategy}=require('./playtest-sailor.cjs');
  const G={mode:'success',chart:false,mark:null,pilot:null,calls:[]};
- const captain=strategy('fisher',8);
+ const places=[{id:'home',name:'起航港',kind:'harbour'},
+   {id:'flying-fish',name:'长屿海',kind:'sea'},{id:'star-tide',name:'星潮海',kind:'sea'}];
+ const captain=strategy(role,8);
  const state=(simSeconds,fields={})=>({simSeconds,sailedState:'aboard',underway:true,place:'cape',
    harbour:'cape',fish:'off',pilot:G.pilot,grounding:false,anchor:false,journal:[],...fields});
  const record=recorder(state(0));
  const locator=(selector)=>({
-   first(){return this;},locator,filter(){return this;},
+   first(){return this;},locator,filter({has}){G.rowName=has;return this;},
    count:async()=>G.mode==='bad-row'?0:1,
    isVisible:async()=>selector==='#chart'?G.chart:selector!=='#port-office'&&!(selector==='#passage-start'&&G.mode==='missing-pilot-button'),
    isEnabled:async()=>selector!=='#passage-start'||G.mode!=='no-pilot-button'&&G.mode!=='active-without-button',
    async click(){
      G.calls.push(selector);
-     if(selector==='#places button.place'&&G.mode!=='mark-failed')G.mark='home';
+     if(selector==='#places button.place'&&G.mode!=='mark-failed')G.mark=places.find(p=>p.name===G.rowName)?.id;
      if(selector==='#places button.place'&&G.mode==='active-without-button')G.pilot='home';
-     if(selector==='#passage-start'&&G.mode!=='start-rejected')G.pilot='home';
+     if(selector==='#passage-start'&&G.mode!=='start-rejected')G.pilot=G.mark;
      if(selector==='#chart .panel-close')G.chart=false;
    },
    selectOption:async value=>G.calls.push(['pace',value]),
@@ -801,7 +803,7 @@ function navigationUiFixture(witness=null) {
        const q={underway:true,runtimeHalted:false,VoyageSurvival:{phase:'aboard'},
          QS:new URLSearchParams(witness.query??'test=&voyage=free'),isVoyagePreview:()=>Boolean(witness.preview),
          PassagePilot:{target:witness.nowActive?{id:'home'}:null},
-         Chart:{target:{id:witness.otherTarget?'cape':G.mark},lastPilot:witness.stale?arg.previousDraw.remote:{},rows:new Map([['home',row]])}};
+         Chart:{target:{id:witness.otherTarget?'cape':G.mark},lastPilot:witness.stale?arg.previousDraw.remote:{},rows:new Map([[G.mark,row]])}};
        const oldDoc=global.document, oldWin=global.window;
        global.window={sailQA:q,innerWidth:width,innerHeight:720};
        global.document={hidden:Boolean(witness.background),getElementById:()=>chart,
@@ -812,7 +814,7 @@ function navigationUiFixture(witness=null) {
      }
      const previous=global.sailQA;
      global.sailQA={
-       Chart:{places:G.mode==='missing'?[]:[{id:'home',name:'起航港',kind:'harbour'}],
+       Chart:{places:G.mode==='missing'?[]:places,
          target:G.mark?{id:G.mark}:null},
        PassagePilot:{target:G.pilot?{id:G.pilot}:null},
      };
@@ -852,6 +854,24 @@ test('return UI observation leaves retry timing, attempt identity, and genuine H
  ]);
  assert.equal(await step(200),'sailing');
  assert.deepEqual(record.consume(),[]);
+});
+
+test('explorer tries a different charted sea only after the chart actually suggests changing marks',async()=>{
+ const blocked='眼下没法直穿过去，先开向开阔水面，或换个航标。';
+ for(const [witness,next] of [
+   [{text:blocked},'star-tide'],
+   [{text:blocked,covered:true},'flying-fish'],
+   [{text:'风太轻，等帆吃风后再定航向。'},'flying-fish'],
+ ]){
+   const {G,record,step}=navigationUiFixture(witness,'explorer');
+   G.mode='no-pilot-button';await step(0);
+   assert.equal(G.mark,'flying-fish');assert.equal(G.pilot,null);
+   assert(!G.calls.includes('#passage-start'));
+   assert.deepEqual(record.consume().map(e=>[e.kind,e.targetId]),[['navigation-ui-unverified','flying-fish']]);
+   G.mode='success';await step(99);assert.equal(G.pilot,null);
+   await step(100);assert.equal(G.pilot,next);
+   assert.deepEqual(record.consume().map(e=>[e.kind,e.targetId]),[['attempt-succeeded',next]]);
+ }
 });
 
 test('genuine attempted failures and pre-act navigation guards are not relabeled',async()=>{
