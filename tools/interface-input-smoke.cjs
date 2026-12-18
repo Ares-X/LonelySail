@@ -48,6 +48,60 @@ async function checkTitlePanels(page) {
     assert.ok(await toast.isVisible());
   }
 }
+// A modeless Free sheet leaves the sea live without trapping the helm outside it (#1173).
+async function checkFreePanelHelm(browser) {
+  const page=await browser.newPage({viewport:{width:800,height:550}});
+  try {
+    await page.goto(url+'?voyage=free');
+    await waitForVoyageFrame(page);
+    const open=page.locator('#free-open'), panel=page.locator('#free-sail'), launch=page.locator('#launch');
+    if (!await page.evaluate(()=>sailQA.underway)) await launch.click();
+    await page.locator('html[data-underway]').waitFor({state:'attached'});
+    await open.click();
+    await panel.waitFor({state:'visible'});
+    assert.deepEqual(await panel.evaluate(el=>[el.matches(':modal'),document.activeElement.id]),[false,'free-weather']);
+
+    // Native focus within the sheet must not send helm shortcuts, even from a range
+    // (not already filtered by the global select/text-field guard).
+    await page.keyboard.press('Tab');
+    const hour=page.locator('#free-hour');
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'free-hour');
+    const hourBefore=await hour.inputValue();
+    await page.keyboard.down('a');
+    try { assert.equal(await page.evaluate(()=>!!sailQA.Keys.KeyA),false); }
+    finally { await page.keyboard.up('a'); }
+    assert.equal(await hour.inputValue(),hourBefore);
+
+    // Leave the nonmodal sheet open and give the actual sea canvas focus.
+    const focusSea=async()=>{
+      await page.locator('#c').click({position:{x:370,y:215}});
+      assert.equal(await page.evaluate(()=>document.activeElement.id),'c');
+      assert.ok(await panel.isVisible());
+    };
+    await focusSea();
+    const started=await page.evaluate(()=>sailQA.S.simT);
+    await page.keyboard.down('a');
+    try {
+      await page.waitForFunction(t=>sailQA.S.simT>t+.12,started);
+      assert.deepEqual(await page.evaluate(()=>[!!sailQA.Keys.KeyA,sailQA.input.steer>0]),[true,true]);
+    } finally { await page.keyboard.up('a'); }
+    await page.keyboard.press('Escape');
+    await panel.waitFor({state:'hidden'});
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'free-open');
+
+    // Keep the old true-modal pause and shortcut guard.
+    await page.keyboard.press('h');
+    await page.waitForSelector('#help[open]');
+    const paused=await page.evaluate(()=>sailQA.S.simT);
+    await page.keyboard.down('a');
+    try {
+      await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+      assert.deepEqual(await page.evaluate(()=>[sailQA.S.simT,!!sailQA.Keys.KeyA]),[paused,false]);
+    } finally { await page.keyboard.up('a'); }
+    await page.keyboard.press('Escape');
+    await page.locator('#help').waitFor({state:'hidden'});
+  } finally { await page.close(); }
+}
 async function checkLegacyDeckTools(browser) {
   const page=await browser.newPage({hasTouch:true,viewport:{width:390,height:844}});
   const errors=[]; page.on('pageerror',e=>errors.push(e.message));
@@ -256,6 +310,7 @@ async function main() {
     await page.waitForFunction(time=>sailQA.S.simT>time,paused);
     assert.deepEqual(errors,[]);
     await page.close(); await checkLegacyDeckTools(browser);
+    await checkFreePanelHelm(browser);
     console.log('Manual panels pause, pilot chart sails, shortcuts and focus hold, pinch zoom works in sailing, fishing and diving.');
   } finally {await browser.close();}
 }
