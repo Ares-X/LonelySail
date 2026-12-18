@@ -48,8 +48,10 @@ export function initializeLanguageSettings() {
       ['cabin-seat','deckRestTea'], ['cabin-steady','deckRestSteady'],
       ['helm','touchHelmGroup','aria-label'], ['helm-axis','touchHelmAxis','aria-label'],
       ['manual-pace','manualPaceHint','title'],
+      ['free-open-label','freeToolbar'], ['free-weather-label','freeWeather'], ['free-sail-close','freeClose','aria-label'],
       ['free-hour-label','freeClockTime'], ['free-pause-label','freeClockPause'],
       ['free-fleet-label','freeFleetLabel'], ['free-fleet-note','freeFleetNote'],
+      ['free-chart-label','freeTeleport'], ['free-chart-note','freeTeleportNote'], ['chart-teleport','freeTeleport'],
       ['fleet-title','boatyardTitle'],
       ['help-open','manualTitle','title'], ['help-open-label','manual'],
       ['help-title','manual'], ['help-close','manualClose','aria-label'],
@@ -152,6 +154,10 @@ export function initializeLanguageSettings() {
     portOpen.lang=tag;
     portOpen.title=t('port-office','toolbarTitle');
     byId('port-open-label').textContent=t('port-office','toolbarLabel');
+    const freeWeather=byId('free-weather');
+    freeWeather.lang=tag;
+    for (const option of freeWeather.options)
+      option.textContent=t('settings',option.dataset.weatherLabel);
     const floatDepth=byId('fish-float-depth'), floatWeight=byId('fish-float-weight');
     floatDepth.lang=floatWeight.lang=tag;
     for (const option of floatDepth.options)

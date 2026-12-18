@@ -10,7 +10,9 @@ const storyContent = require('./story-content.cjs');
 // The bundle is built from a copy of the sources in which the WGSL modules are minified and, for an entry that draws
 // only some of the shader programs (the website observer), limited to those: esbuild's synchronous API takes no plugins
 // to do that on the way in. The copy sits inside the repository so package imports resolve as usual.
-module.exports = function bundleGame(root, {diagnostics = false, entry, programs, observerScenes, rehearsal} = {}) {
+module.exports = function bundleGame(root, {diagnostics = false, entry, programs, observerScenes, rehearsal, developerPlayer} = {}) {
+  if (developerPlayer && (diagnostics || entry || programs || observerScenes || rehearsal))
+    throw Error('Developer player cannot share another bundle entry');
   const license = fs.readFileSync(path.resolve(path.dirname(require.resolve('three')), '../LICENSE'), 'utf8');
   const inkLicense = fs.readFileSync(path.resolve(path.dirname(require.resolve('inkjs')), '../LICENSE.md'), 'utf8');
   fs.mkdirSync(path.join(root, 'output'), {recursive:true});
@@ -24,9 +26,21 @@ module.exports = function bundleGame(root, {diagnostics = false, entry, programs
       fs.writeFileSync(path.join(copy,'src/world/vantage-scenes.js'),exports.join('\n')+'\n');
     }
     stageShaders(path.join(root, 'src/shaders/wgsl'), path.join(copy, 'src/shaders/wgsl'), programs);
+    let developerEntry;
+    if (developerPlayer) {
+      if(developerPlayer.scenario===true){
+        require('./dev-scenario-overlay.cjs').installPrivateScenario(copy,require('./dev-scenario-sources.json'));
+        require('./dev-chart-overlay.cjs').installPrivateChart(root,copy);
+        fs.copyFileSync(path.join(root,'tools/dev-scenario-binding.mjs'),path.join(copy,'dev-scenario-binding.mjs'));
+      }
+      fs.copyFileSync(path.join(root,'tools/dev-panel-core.cjs'),path.join(copy,'dev-panel-core.cjs'));
+      fs.copyFileSync(path.join(root,'tools/dev-panel-ui.mjs'),path.join(copy,'dev-panel-ui.mjs'));
+      developerEntry={sourcefile:'developer-player-entry.js',resolveDir:copy,
+        contents:require('./dev-player-entry.cjs')(developerPlayer)};
+    }
     const options = {
       absWorkingDir: copy,
-      ...(entry ? {stdin: {...entry, resolveDir:copy}} : {entryPoints: ['src/game-entry.js']}),
+      ...(developerEntry ? {stdin:developerEntry} : entry ? {stdin: {...entry, resolveDir:copy}} : {entryPoints: ['src/game-entry.js']}),
       bundle: true,
       format: 'iife',
       target: 'es2022',
