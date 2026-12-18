@@ -50,6 +50,7 @@ export function initializeLanguageSettings() {
       ['manual-pace','manualPaceHint','title'],
       ['free-hour-label','freeClockTime'], ['free-pause-label','freeClockPause'],
       ['free-fleet-label','freeFleetLabel'], ['free-fleet-note','freeFleetNote'],
+      ['free-chart-label','freeTeleport'], ['free-chart-note','freeTeleportNote'], ['chart-teleport','freeTeleport'],
       ['fleet-title','boatyardTitle'],
       ['help-open','manualTitle','title'], ['help-open-label','manual'],
       ['help-title','manual'], ['help-close','manualClose','aria-label'],

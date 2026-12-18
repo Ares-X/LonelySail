@@ -129,6 +129,8 @@ export default {
   freeClockPause: '停住时间',
   freeFleetLabel: '换船',
   freeFleetNote: '船坞里任选一艘',
+  freeTeleport: '传送',
+  freeTeleportNote: '在海图上点选地点',
   boatyardTitle: '船坞选船',
   trialClockTitle: "天气与船钟",
   trialClockStart: "先合上手册再用这些快捷键。仅在试航中，按 ",
