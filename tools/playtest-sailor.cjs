@@ -46,7 +46,7 @@ function options(argv){
   const key=argv[i];
   if(key==='--self-check'){found.selfCheck=true;continue;}
   if(key==='--help'){found.help=true;continue;}
-  if(!['--minutes','--role','--seed','--game','--output','--captures','--chrome','--rate','--report','--reviews','--look-evidence','--fish-loss-evidence'].includes(key)||!argv[i+1]||argv[i+1].startsWith('--'))
+  if(!['--minutes','--role','--seed','--game','--output','--captures','--chrome','--rate','--report','--reviews','--look-evidence','--fish-loss-evidence','--witness'].includes(key)||!argv[i+1]||argv[i+1].startsWith('--'))
     throw Error('Unknown/missing option '+key);
   const value=argv[++i];
   switch(key){
@@ -56,6 +56,12 @@ function options(argv){
    case '--rate':found.rate=Number(value);break;
    case '--fish-loss-evidence':found.fishLossEvidence=value;break;
    case '--look-evidence':found.lookEvidence=value;break;
+   case '--witness':{
+    const parts=/^(\d+):(\d+):(.+)$/.exec(value);
+    assert(parts&&parts[3].trim(),'--witness requires START:END:NEW_DIRECTORY (game seconds)');
+    found.witness={startSeconds:Number(parts[1]),endSeconds:Number(parts[2]),directory:path.resolve(parts[3]),frames:[],captureError:null};
+    break;
+   }
    default:found[key.slice(2)]=value;
   }
  }
@@ -63,6 +69,13 @@ function options(argv){
  assert(found.roles.length&&found.roles.every(x=>PERSONALITIES.includes(x))&&new Set(found.roles).size===found.roles.length,'Invalid or duplicate role');
  assert(found.seeds.length&&found.seeds.every(x=>Number.isSafeInteger(x)&&x>0&&x<=0xffffffff)&&new Set(found.seeds).size===found.seeds.length,'Invalid or duplicate seed');
  assert([1,8,24].includes(found.rate),'--rate: 1, 8 or 24');
+ if(found.witness){
+   const {startSeconds,endSeconds}=found.witness;
+   assert(found.roles.length===1&&found.seeds.length===1,'--witness requires one role and seed');
+   assert(startSeconds<endSeconds&&endSeconds<=found.minutes*60&&endSeconds-startSeconds<=240,
+     '--witness window must be within the run and at most 240 game seconds');
+   assert(!found.captures&&!found.lookEvidence&&!found.fishLossEvidence,'--witness must be the only evidence capture');
+ }
  if(found.lookEvidence)assert(found.roles.length===1&&SCOUT_ROLES.has(found.roles[0])&&found.seeds.length===1,
    '--look-evidence requires one wanderer/explorer seed');
  if(found.fishLossEvidence)assert(found.fishLossEvidence.trim()&&found.roles.length===1&&found.roles[0]==='fisher'&&found.seeds.length===1,
@@ -907,6 +920,21 @@ function minuteSample(state,activity,record,minute,extra={}){
     frameNotice:state.frameNotice,clockSlowed:state.clockSlowed,sailedM:state.sailedM}};
 }
 
+async function witnessFrame(page,witness,atSeconds,rendered){
+ // Only sample the frame already drawn by the ordinary loop. Do not insert
+ // steps to meet this cadence: missing or sparse frames stay visible in the index.
+ if(rendered!==true||atSeconds<witness.startSeconds||atSeconds>witness.endSeconds||
+   atSeconds-(witness.frames.at(-1)?.atSeconds??-Infinity)<2)return;
+ const file='frame-'+String(witness.frames.length+1).padStart(3,'0')+'.png';
+ try{
+   await page.screenshot({path:path.join(witness.directory,file),timeout:3000});
+   witness.frames.push({file,atSeconds});
+ }catch(error){
+   // Unavailable evidence does not mean the game halted.
+   witness.captureError=error.message;
+ }
+}
+
 async function playOne(browser,file,personality,seed,settings,helpers){
  const startWall=performance.now();
  const game=gameURL(file,seed), errors=[];
@@ -980,6 +1008,7 @@ async function playOne(browser,file,personality,seed,settings,helpers){
        result.terminal={kind:'scene-unavailable',atSeconds:observer.time(s),place:s.place,events:observer.consume(),pageErrors:errors.splice(0)};
        return result;
      }
+     if(settings.witness&&!settings.witness.captureError)await witnessFrame(page,settings.witness,latestSeconds,simulated.rendered);
      lastView=s;
    }
    assert(reachedHorizon(result),'Cannot finish before consecutive simulation-minute samples');
@@ -1050,7 +1079,7 @@ function selfCheck(){
 async function main(argv){
  const o=options(argv);
  if(o.help){
-   console.log('node tools/playtest-sailor.cjs [--game OFFLINE_QA_HTML] [--role fisher,trader,wanderer,explorer] [--seed 1763,801,1649] [--minutes 180] [--rate 8] [--output FILE.json] [--captures DIR] [--chrome EXEC] [--report FILE.md] [--reviews FILE.json] [--fish-loss-evidence PRIVATE.json] [--self-check]');
+   console.log('node tools/playtest-sailor.cjs [--game OFFLINE_QA_HTML] [--role fisher,trader,wanderer,explorer] [--seed 1763,801,1649] [--minutes 180] [--rate 8] [--output FILE.json] [--captures DIR] [--chrome EXEC] [--report FILE.md] [--reviews FILE.json] [--fish-loss-evidence PRIVATE.json] [--witness START:END:NEW_DIRECTORY] [--self-check]');
    return;
  }
  if(o.selfCheck){selfCheck();return;}
@@ -1069,6 +1098,7 @@ async function main(argv){
  const file=o.game||require('./qa-build.cjs').qaGamePath();
  if(!fs.statSync(file).isFile())throw Error('Offline diagnostic HTML required');
  if(o.captures)fs.mkdirSync(o.captures,{recursive:true});
+ if(o.witness)fs.mkdirSync(o.witness.directory,{mode:0o700});
  const startWall=performance.now();
  const browser=await launchBrowser(o.chrome?{channel:undefined,executablePath:path.resolve(o.chrome)}:{});
  const runs=[];
@@ -1101,6 +1131,12 @@ async function main(argv){
    const run=runs[0], rows=o.fishLossRows;
    fs.writeFileSync(o.fishLossEvidence,JSON.stringify({scope:'fishing-loss-notices-only',role:'fisher',seed:o.seeds[0],
      completedRun:run.completed,observations:rows.length?rows:null},null,2)+'\n',{flag:'wx',mode:0o600});
+ }
+ if(o.witness){
+   const {directory,startSeconds,endSeconds,frames,captureError}=o.witness;
+   fs.writeFileSync(path.join(directory,'witness.json'),JSON.stringify({
+     scope:'drawn-frames-only',role:o.roles[0],seed:o.seeds[0],startSeconds,endSeconds,frames,captureError
+   },null,2)+'\n',{flag:'wx',mode:0o600});
  }
  if(runs.some(r=>!r.completed))process.exitCode=EXIT.operation;
 }
