@@ -205,6 +205,7 @@ const PortOffice = {
     const heading=(title,icon,parent=root)=>{
       const h=document.createElement('h3');
       h.className='freight-section-title'; h.append(officeIcon(icon),document.createTextNode(title)); parent.append(h);
+      return h;
     };
     const button=(key,label,action,disabled=false)=>{
       const b=document.createElement('button');
@@ -349,10 +350,11 @@ const PortOffice = {
         entry(icon,label,notice.detail,button(notice.key,notice.action,()=>this.visit(tab)));
       }
     }
-    heading('沿岸泊位','anchor',berths);
+    const berthLang=t('port-office','tag');
+    heading(t('port-office','coastalBerths'),'anchor',berths).lang=berthLang;
     for (const p of HARBOURS) {
-      const here=p===port, nav=courseTo(p), action=button('mark-'+p.id,here?'本船所在':'设为航标',()=>this.mark(p),here);
-      action.className='office-secondary';
+      const here=p===port, nav=courseTo(p), action=button('mark-'+p.id,t('port-office',here?'berthHere':'berthWaypoint'),()=>this.mark(p),here);
+      action.className='office-secondary'; action.lang=berthLang;
       const occupied=here && !!cargo;
       const detail=here ? (occupied ? t('port-office','occupiedBerth') : '船在本港水域，能接货、卖鱼、修船。') :
         compassPoint(nav.bearing)+' '+bearingText(nav.bearing)+' · '+distanceText(nav.range)+' · '+p.description;
