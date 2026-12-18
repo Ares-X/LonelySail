@@ -43,6 +43,10 @@ const distanceText = (m, precision=1) => m < 1000 ? navigationText('meters',{val
   navigationText('nauticalMiles',{value:(m / 1852).toFixed(precision)});
 const harbourApproachRange=1800;
 const lostFix=()=>navigationText('lostFix');
+function writeShareStatus(status,key) {
+  status.dataset.navigationText=key;
+  setReadout(status,navigationText(key));
+}
 // The frigate grounds in 3.72 m. Sound the centreline and both sides of a
 // turning ship, using the same seabed as the keel, including across 180°.
 const passageRoom = 16;
@@ -763,7 +767,7 @@ const Chart = {
     if (!this.canMarkSharedWaypoint(x,z)) {
       this.clearShareLink();
       const status=byId('chart-share-status');
-      status.textContent=fogChartless(z) ? lostFix() : navigationText('unsafeWaypoint');
+      writeShareStatus(status,fogChartless(z) ? 'lostFix' : 'unsafeWaypoint');
       status.hidden=false;
       return;
     }
@@ -779,14 +783,14 @@ const Chart = {
     try {
       await navigator.clipboard.writeText(url.href);
       if (this.shareRequest!==url) return;
-      status.textContent=navigationText(copiedKey);
+      writeShareStatus(status,copiedKey);
     } catch {
       if (this.shareRequest!==url) return;
       input.value=url.href;
       input.hidden=false;
       input.focus();
       input.select();
-      status.textContent=navigationText('manualCopy');
+      writeShareStatus(status,'manualCopy');
     }
     status.hidden=false;
     this.revealTargetRow();
