@@ -1,6 +1,7 @@
 import { hailPacket } from '../voyage/passing-packet.js';
 import { applyFleetCardLanguage, applyTrialSceneLinkLanguage, applyTrialSurgeLanguage, automaticQualityReadout } from '../i18n/player-settings.js';
 import { t } from '../i18n/language.js';
+import { boatyardBlockText, boatyardText as fleetWord } from '../i18n/boatyard-card.js';
 import { VoyageEncounters } from '../world/voyage-encounters.js';
 import { harbourAt } from '../harbour/port.js';
 import { Activity } from '../voyage/activity.js';
@@ -59,8 +60,6 @@ import { activateVoyageAudio, applyVolume, unfoldPaper } from '../audio/voyage-a
 import { setSail } from '../voyage/aboard.js';
 
 /* ---------- HUD ---------- */
-const cargoUnit = ' 公斤';
-
 const UI = {
   t: 0, chartT: 0, quiet: 0, hidden: false, previewHotkeys: true,
   init() {
@@ -327,6 +326,8 @@ const UI = {
       } catch (error) { status.textContent=error.message; }
       finally { delete form.dataset.saving; this.syncFleetIdentity(); }
     };
+    const stat=(key,value,style='ship-length')=>
+      `<span class="${style}" data-fleet-stat="${key}" data-value="${value}"></span>`;
     for (const ship of [...FLEET].sort((a,b)=>a.price-b.price)) {
       const wrap = document.createElement('article');
       wrap.className = 'fleet-card';
@@ -336,10 +337,13 @@ const UI = {
       card.dataset.ship = ship.id;
       const draft=keelDraft(ship).toFixed(2), rating=Math.round(ship.seaworthiness*100);
       card.innerHTML = `<canvas width="320" height="196" aria-hidden="true"></canvas>
-        <span class="ship-profile"><span class="ship-state"><svg class="icon" aria-hidden="true"><use href="#pi-helm"/></svg>驾驶中</span>
-          <bdi class="ship-name"></bdi><span class="ship-handling">${ship.handling}</span>
+        <span class="ship-profile"><span class="ship-state"><svg class="icon" aria-hidden="true"><use href="#pi-helm"/></svg><span data-fleet-stat="aboard"></span></span>
+          <bdi class="ship-name"></bdi>${stat('handling-'+ship.id,ship.handling,'ship-handling')}
           <span class="ship-pills"></span>
-          <span class="ship-spec"><span class="ship-type">${Shipyard.grades[ship.grade]} · ${ship.type}</span><span class="ship-length">船长 ${ship.length} 米</span><span class="ship-length">空载 ${(waterplanes.get(ship).hydro.dryMassKg/1000).toFixed(1)} 吨</span><span class="ship-length">载重 ${ship.capacityKg}${cargoUnit}</span><span class="ship-length" data-fleet-stat="draft" data-value="${draft}">${draft}</span><span class="ship-length" data-fleet-stat="rating" data-value="${rating}">${rating}</span><span class="ship-length">舵效 ${Math.round(ship.helm*100/ship.inertia)}</span><span class="ship-length" data-load hidden></span></span>
+          <span class="ship-spec"><span class="ship-type"><span data-fleet-stat="grade-${ship.grade}"></span> · <span data-fleet-stat="type-${ship.id}" data-value="${ship.type}"></span></span>
+            ${stat('length',ship.length)}${stat('lightWeight',(waterplanes.get(ship).hydro.dryMassKg/1000).toFixed(1))}
+            ${stat('capacity',ship.capacityKg)}${stat('draft',draft)}${stat('rating',rating)}${stat('rudder',Math.round(ship.helm*100/ship.inertia))}
+            <span class="ship-length" data-load hidden></span></span>
           <span class="ship-note">${ship.note}</span><span class="ship-board"></span>
         </span>`;
       card.onclick = async () => {
@@ -347,7 +351,7 @@ const UI = {
         if (ship===Boat.ship) {byId('fleet').close(); return;}
         if (Anchorage.point && ship!==Boat.ship) {
           byId('fleet').close();
-          this.toast('先起锚，再换船','warn');
+          this.toast(fleetWord('weighAnchor'),'warn');
           return;
         }
         this.fleetBusy=true;
@@ -359,9 +363,9 @@ const UI = {
           this.board(ship);
           writeLocal(voyageProgressPrefix()+'ship',ship.id);
           byId('fleet').close();
-          this.toast(Shipyard.displayName(ship)+' · '+(preview?'试航':purchase && !free?'已购并换乘':'已换乘'));
+          this.toast(Shipyard.displayName(ship)+' · '+fleetWord(preview?'trial':purchase && !free?'bought':'boarded'));
         } catch(error) {
-          byId('fleet-status').textContent=error.message;
+          byId('fleet-status').textContent=boatyardBlockText(error.message);
         } finally {
           this.fleetBusy=false;
           this.markShip();
@@ -501,6 +505,7 @@ const UI = {
   markShip(resetIdentity=false) {
     const list=byId('fleet-list'), seaStrip=byId('fleet-seamanship');
     const preview=isVoyagePreview(), free=voyageSlot==='free', account=Ledger.state, port=harbourAt();
+    const lang=document.documentElement.dataset.gameLanguage==='zh' ? 'zh-Hans' : 'en';
     const runFleetAction=async fn=>{
       if (this.fleetBusy) return;
       this.fleetBusy=true; this.markShip();
@@ -566,19 +571,20 @@ const UI = {
         }
       }
       const needCoins=!owned && !salvage && account.coins<unlock.activePrice;
-      const block=!preview && !free && (salvage?'沉船待打捞':(Shipyard.berthBlock(ship,account) || (needCoins?'银币不足':'')));
+      const block=!preview && !free && (salvage || Shipyard.berthBlock(ship,account) || (needCoins?fleetWord('notEnoughSilver'):''));
       card.disabled=!aboard && (this.fleetBusy || (!preview && (!Ledger.loaded || !!block)));
       let action;
-      if (preview) action='试航';
-      else if (free) action='换乘';
-      else if (salvage) action='沉没待打捞 · '+salvage.fee+' 银币';
-      else if (owned) action='已购 · 换乘';
-      else if (unlock.unlocked) action='优待购船 · '+unlock.price+' 银币';
-      else action='商行直购 · '+unlock.directPrice+' 银币';
-      card.querySelector('.ship-board').textContent=block && !salvage?action+' · '+block:action;
-      const load=card.querySelector('[data-load]');
+      if (preview) action=fleetWord('trial');
+      else if (free) action=fleetWord('board');
+      else if (salvage) action=fleetWord('pendingSalvage',{price:salvage.fee});
+      else if (owned) action=fleetWord('boardOwned');
+      else if (unlock.unlocked) action=fleetWord('buyVoucher',{price:unlock.price});
+      else action=fleetWord('buyDirect',{price:unlock.directPrice});
+      const buttonLabel=card.querySelector('.ship-board'),load=card.querySelector('[data-load]');
+      buttonLabel.lang=load.lang=lang;
+      buttonLabel.textContent=block && !salvage?action+' · '+boatyardBlockText(block):action;
       load.hidden=!aboard || !Freight.cargoKg;
-      if (!load.hidden) load.textContent='载货 '+Number(Freight.cargoKg.toFixed(2)) + cargoUnit;
+      if (!load.hidden) load.textContent=fleetWord('cargoAboard',{weight:Number(Freight.cargoKg.toFixed(2))});
 
       extra.replaceChildren();
       if (preview || !Ledger.loaded) {
@@ -700,7 +706,9 @@ const UI = {
     }
     if (id === 'chart') Chart.draw();
     if (id === 'fleet') {
-      byId('fleet-status').textContent=isVoyagePreview()?'试航场景':'持有 '+Ledger.state.coins+' 银币';
+      const fleetStatus=byId('fleet-status');
+      fleetStatus.lang=document.documentElement.dataset.gameLanguage==='zh' ? 'zh-Hans' : 'en';
+      fleetStatus.textContent=isVoyagePreview()?fleetWord('trialContext'):fleetWord('balance',{silver:Ledger.state.coins});
       byId('fleet-identity-status').textContent='';
       this.markShip(true);
       panel.querySelector('[aria-pressed=true]').focus();

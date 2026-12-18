@@ -116,6 +116,37 @@ test('chart steering keeps the wrap, hold threshold, and reversed helm under ste
   } finally {setLanguage('en');}
 });
 
+test('boatyard specs and boarding retain numbers and distinguish localized hull types',async()=>{
+  const {setLanguage,t}=await import('../src/i18n/language.js');
+  const {boatyardText,boatyardBlockText}=await import('../src/i18n/boatyard-card.js');
+  const {FLEET_SPECS}=await import('../src/vessels/fleet-catalog.js');
+  const names=FLEET_SPECS.map(ship=>ship.name);
+  try {
+    setLanguage('en');
+    const en=(key,values)=>boatyardText(key,values,'en'), zh=(key,values)=>boatyardText(key,values,'zh');
+    assert.equal(t('fleet','draft',{draft:1.48}),'Unladen draft 1.48 m');
+    assert.equal(t('fleet','rating',{rating:100}),'Seaworthiness 100');
+    assert.equal(boatyardBlockText('靠港后才能换船','en'),'Dock before switching boats');
+    assert.equal(boatyardBlockText('靠港后才能换船','zh'),'靠港后才能换船');
+    assert.equal(boatyardBlockText('Unrelated error','en'),'Unrelated error');
+    assert.deepEqual(FLEET_SPECS.map(({id,type})=>en('type-'+id,{value:type})),[
+      'Gaff-rigged fishing sloop','Two-masted square-rigger','Chinese junk',
+      'Wooden catamaran','Three-masted, black-sailed ship'
+    ]);
+    assert.equal(en('capacity',{value:900}),'Capacity 900 kg');
+    assert.equal(en('cargoAboard',{weight:8.25}),'Cargo aboard 8.25 kg');
+    assert.equal(en('buyDirect',{price:840}),'Buy at full price · 840 silver');
+    assert.equal(en('buyVoucher',{price:600}),'Buy with voucher · 600 silver');
+    setLanguage('zh');
+    assert.deepEqual(FLEET_SPECS.map(({id,handling})=>zh('handling-'+id,{value:handling})),
+      FLEET_SPECS.map(ship=>ship.handling));
+    assert.equal(zh('capacity',{value:900}),'载重 900 公斤');
+    assert.equal(zh('cargoAboard',{weight:8.25}),'载货 8.25 公斤');
+    assert.equal(zh('buyDirect',{price:840}),'商行直购 · 840 银币');
+    assert.deepEqual(FLEET_SPECS.map(ship=>ship.name),names);
+  } finally {setLanguage('en');}
+});
+
 test('Han literals and player text are found with line numbers, not comments', () => {
   const js="/* 注释 */\nexport const a='船';\nexport const b=\`港\${a}湾\`;\nexport const c='\\u6d77';";
   assert.deepEqual(strings('src/a.js',js),[

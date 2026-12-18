@@ -1,4 +1,5 @@
 import { byId } from '../ui/dom.js';
+import { boatyardText } from './boatyard-card.js';
 import { CompassTape } from '../ui/compass-tape.js';
 import { passageRateText } from '../navigation/text.js';
 import { readLocal, writeLocal } from '../storage/keys.js';
@@ -15,7 +16,8 @@ export function applyFleetCardLanguage(list) {
   for (const label of list.querySelectorAll('[data-fleet-stat]')) {
     const {fleetStat,value} = label.dataset;
     label.lang=tag;
-    label.textContent=t('fleet',fleetStat,{[fleetStat]:value});
+    label.textContent=fleetStat==='draft' || fleetStat==='rating' ?
+      t('fleet',fleetStat,{[fleetStat]:value}) : boatyardText(fleetStat,{value});
   }
 }
 
@@ -253,6 +255,9 @@ export function initializeLanguageSettings() {
     if (!shareStatus.hidden && shareStatus.dataset.navigationText)
       shareStatus.textContent=t('navigation',shareStatus.dataset.navigationText);
     applyFleetCardLanguage(byId('fleet-list'));
+    const closeFleet=byId('fleet-close');
+    closeFleet.lang=tag;
+    closeFleet.setAttribute('aria-label',boatyardText('close'));
   };
   apply(preferredLanguage(readLocal(key),navigator.language));
   selector.onchange=() => {

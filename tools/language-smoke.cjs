@@ -62,6 +62,31 @@ function readProgress(page) {
   }));
 }
 
+const fleetWords={
+  en:{close:'Close boatyard',handling:'Quick to turn',length:/^Length \d+(?:\.\d+)? m$/,
+    capacity:/^Capacity \d+ kg$/,buy:/^Buy at full price · 840 silver · Not enough silver$/},
+  zh:{close:'关闭船坞',handling:'灵活转舵',length:/^船长 \d+(?:\.\d+)? 米$/,
+    capacity:/^载重 \d+ 公斤$/,buy:/^商行直购 · 840 银币 · 银币不足$/}
+};
+
+async function readBoatyard(page,language) {
+  await page.keyboard.press('b');
+  const panel=page.locator('#fleet');
+  const words=fleetWords[language];
+  await panel.waitFor({state:'visible'});
+  const current=panel.locator('.fleet-ship[aria-pressed=true]');
+  assert.equal(await current.locator('.ship-name').textContent(),'白鹭');
+  assert.equal(await current.locator('.ship-handling').textContent(),words.handling);
+  assert.equal(await current.locator('.ship-handling').getAttribute('lang'),language==='zh'?'zh-Hans':'en');
+  assert.match(await current.locator('[data-fleet-stat=length]').textContent(),words.length);
+  assert.match(await current.locator('[data-fleet-stat=capacity]').textContent(),words.capacity);
+  const corsair=panel.locator('.fleet-ship[data-ship=corsair]');
+  assert.equal(await corsair.isDisabled(),true);
+  assert.match(await corsair.locator('.ship-board').textContent(),words.buy);
+  await panel.getByRole('button',{name:words.close,exact:true}).click();
+  await panel.waitFor({state:'hidden'});
+}
+
 async function buyAndReadSave(page,language) {
   await page.evaluate(()=>sailQA.Ledger.ready.then(()=>true));
   await page.locator('#port-open').click();
@@ -278,6 +303,7 @@ async function chooseLighthouse(page,language) {
           document.documentElement.dataset.gameLanguage,localStorage.getItem('lone-sail.language')]);
         assert.deepEqual(initial,[locale || 'zh-CN','zh-CN',expected,null]);
         await readCompass(page,expected);
+        await readBoatyard(page,expected);
         const saved=await buyAndReadSave(page,expected);
         const marked=await chooseLighthouse(page,expected);
         const select=await chooseSettings(page,expected);
@@ -296,6 +322,7 @@ async function chooseLighthouse(page,language) {
         assert.deepEqual(await readProgress(page),saved);
         assert.equal(await page.evaluate(()=>sailQA.SaveArchive.settings()['lone-sail.language']),next);
         await page.keyboard.press('Escape');
+        await readBoatyard(page,next);
         await page.locator('#chart-open').click();
         await readDirectory(page,next,false);
         await readPlotLabel(page,next);
