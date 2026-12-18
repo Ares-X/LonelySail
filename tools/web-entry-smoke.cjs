@@ -11,7 +11,6 @@ const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {setTimeout: delay} = require('node:timers/promises');
 const {launchBrowser} = require('./browser.cjs');
-const {renderBuild} = require('./build-game.cjs');
 const {observeBrowserAudio} = require('./observe-browser-audio.cjs');
 const {observeBoot,assertBootProgress} = require('./observe-boot.cjs');
 
@@ -19,8 +18,7 @@ const fileTypes = {'.html':'text/html; charset=utf-8', '.js':'text/javascript', 
   '.webp':'image/webp', '.woff2':'font/woff2', '.glb':'model/gltf-binary', '.mp4':'video/mp4', '.mp3':'audio/mpeg'};
 const isRecording = name => /^assets\/audio\/[^/]+\.mp3$/.test(name);
 
-async function startSite() {
-  const files = renderBuild(true, {previewWebsite:true});
+async function startSite(files = require('./build-game.cjs').renderBuild(true, {previewWebsite:true})) {
   const requests = [];
   const state = {requests, scriptFailure:null, audioFailure:false};
   const server = http.createServer((req, res) => {

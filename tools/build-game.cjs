@@ -166,10 +166,7 @@ async function main() {
   await prepareAssets(root);
   const files = renderBuild(true, {checkSources: true});
   assertPlayerRelease(files);
-  if (command === '--check') {
-    require('./check-source.cjs')(files);
-    return;
-  }
+  if (command === '--check') return require('./check-source.cjs')(files);
   const record = path.join(root, '.pages-files.json');
   if (fs.existsSync(record)) {
     // Remove only preview pages and fingerprinted assets recorded by the previous build.
