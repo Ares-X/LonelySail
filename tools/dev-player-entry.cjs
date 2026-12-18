@@ -60,9 +60,9 @@ module.exports=function developerPlayerEntry(authorization) {
     },
     apply:denied,armChartPick:denied,placeSelected:denied,restoreNatural:denied,leaveTest:denied
   });
-  ${scenario?`const [{createScenarioBinding},{connectWeatherScenario},{Waves},{bearingDeg},{connectChartPlacement}]=await Promise.all([
+  ${scenario?`const [{createScenarioBinding},{connectWeatherScenario},{Waves},{bearingDeg},{connectChartPlacement},{mountNearbyWater}]=await Promise.all([
     import('./dev-scenario-binding.mjs'),import('./src/dev/scenario-weather-runtime.js'),
-    import('./src/world/waves.js'),import('./src/core/math.js'),import('./dev-chart-world.mjs')]);
+    import('./src/world/waves.js'),import('./src/core/math.js'),import('./dev-chart-world.mjs'),import('./dev-chart-nearby-ui.mjs')]);
   let liveUntil=0, stopped=false, armed=false;
   let timer=null, activeProbe=null;
   const ownLocation=()=>location.origin===p.origin && location.pathname==='/' &&
@@ -99,6 +99,8 @@ module.exports=function developerPlayerEntry(authorization) {
   }
   const cleanup=initManualTestPanel({adapter:binding.adapter,host,opener,fallbackFocus:document.getElementById('c')||opener,locale});
   const panel=document.getElementById('manual-test-panel');
+  const stopNearby=mountNearbyWater({panel,adapter:binding.adapter,locale});
+  window.addEventListener('pagehide',stopNearby,{once:true});
   const enable=document.createElement('button');enable.type='button';enable.className='hud-button';
   const sync=()=>{enable.textContent=locale()==='zh'?'启用测试':'Enable testing';
     enable.disabled=!document.documentElement.hasAttribute('data-underway')||!binding.canActivate();

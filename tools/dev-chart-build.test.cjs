@@ -20,7 +20,7 @@ test('only the origin-proved local scenario gets chart transport; ordinary game 
   for(const n of ['dev-scenario-binding.mjs','dev-panel-ui.mjs','dev-panel-core.cjs'])fs.copyFileSync(path.join(root,'tools',n),path.join(copy,n));
   const local=buildSync({...opts,stdin:{resolveDir:copy,contents:entry(auth)}});
   const inputs=Object.keys(local.metafile.inputs);
-  for(const f of ['dev-chart-world.mjs','dev-chart-placement.mjs','dev-chart-sight.mjs','src/navigation/chart.js','src/voyage/simulation.js','src/render/coordinator.js'])assert.ok(inputs.includes(f),f);
+  for(const f of ['dev-chart-world.mjs','dev-chart-placement.mjs','dev-chart-sight.mjs','dev-chart-nearby-ui.mjs','dev-chart-water-safety.mjs','src/navigation/chart.js','src/voyage/simulation.js','src/render/coordinator.js'])assert.ok(inputs.includes(f),f);
   assert.ok(local.outputFiles[0].text.includes('privateChartPick'));
   assert.ok(!entry({...auth,scenario:false}).includes('dev-chart-world'));
  }finally{fs.rmSync(copy,{recursive:true,force:true});}

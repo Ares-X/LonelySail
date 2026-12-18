@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {projectChart,createChartPlacement} from './dev-chart-placement.mjs';
+import {projectChart,createChartPlacement,nearbyWater} from './dev-chart-placement.mjs';
 import {beginPlacement,initialCoast,initialCell,initialPlace} from './dev-chart-sight.mjs';
 const wrap=x=>((x+180)%360+360)%360-180;
 test('invert real CSS chart coordinates; no integer rounding, grid lookup or edge snap',()=>{
@@ -57,4 +57,64 @@ test('initial coast and survey area are not credited; leave and re-enter legitim
  assert.equal(initialCell(survey,0,100,60,5,5),true);assert.equal(initialCell(survey,12,100,60,120,0),false);assert.equal(initialCell(survey,0,100,60,5,5),false);
  const sight=(x,z)=>Math.hypot(x,z)<50;
  assert.equal(initialPlace('cape',sight,5,5),true);assert.equal(initialPlace('cape',sight,100,20),false);assert.equal(initialPlace('cape',sight,5,5),false);
+});
+
+test('nearby search has a bounded nearest sampled radius, deterministic tie and wrapped longitude',()=>{
+ let probes=0;
+ assert.equal(nearbyWater({x:0,z:0},x=>x,()=>{probes++;return null;}),false);
+ assert.equal(probes,320);
+ const origin={x:179,z:0};
+ const proposal=nearbyWater(origin,wrap,p=>p.x<0 && p.z>0 && Math.hypot(wrap(p.x-origin.x),p.z)>60.01?
+   {point:p,blockedBy:null,depthMetres:12}:null);
+ assert.equal(proposal.distance,120);
+ assert.ok(Math.abs(Math.hypot(wrap(proposal.spot.point.x-origin.x),proposal.spot.point.z)-120)<1e-9);
+ assert.ok(proposal.spot.point.x<0);
+});
+function withRecommendation(){
+ let pick,moved=[],water=true,lease=true,hullFree=true,position={x:0,z:0};
+ const original={x:0,z:50};
+ const control=createChartPlacement({lease:()=>lease,canMove:()=>hullFree,openChart:()=>true,closeChart(){},
+   listenPick(fn){pick=fn;return ()=>{};},
+   inspect:p=>({point:p,blockedBy:p.z<=50?'land':null}),
+   inspectNearby:p=>water && p.z>=110?{point:p,blockedBy:null,depthMetres:18}:null,wrap:x=>x,
+   move:async p=>{moved.push(p);position=p;return true;},position:()=>position});
+ assert.equal(control.armChartPick().ok,true);assert.equal(pick(original),true);
+ return {control,original,moved,pick,dry:()=>{water=false;},deny:()=>{lease=false;},busy:()=>{hullFree=false;}};
+}
+test('search and choose leave the boat alone; only explicit place can move to that exact candidate',async()=>{
+ const {control,original,moved}=withRecommendation();
+ assert.equal((await control.placeSelected()).ok,false);
+ assert.equal(control.searchNearby().ok,true);
+ const recommendation=control.state().nearbySuggestion;
+ const point=recommendation.spot.point;
+ assert.deepEqual(point,{x:0,z:110});assert.equal(recommendation.distance,60);
+ assert.equal((await control.placeSelected()).ok,false);
+ assert.equal(control.chooseNearby({x:0,z:109},true).ok,false);
+ assert.equal(control.chooseNearby(point,true).ok,true);
+ assert.deepEqual(control.state().originalPosition.point,original);
+ assert.deepEqual(control.state().selectedPosition.point,point);
+ assert.deepEqual(moved,[]);
+ assert.equal(control.chooseNearby(point,false).ok,true);
+ assert.equal((await control.placeSelected()).ok,false);
+ assert.deepEqual(moved,[]);
+ assert.equal(control.chooseNearby(point,true).ok,true);
+ assert.deepEqual(await control.placeSelected(),{ok:true,applied:true,point});
+ assert.deepEqual(moved,[point]);
+});
+test('if the recommendation, hull state or lease changes do not switch to a substitute',async()=>{
+ for(const broken of ['dry','deny','busy']){
+  const s=withRecommendation(),c=s.control;
+  c.searchNearby();
+  assert.equal(c.chooseNearby(c.state().nearbySuggestion.spot.point,true).ok,true);
+  s[broken]();
+  assert.equal((await c.placeSelected()).ok,false);
+  assert.deepEqual(s.moved,[]);
+  assert.deepEqual(c.state().originalPosition.point,s.original);
+ }
+ const stale=withRecommendation(),c=stale.control;
+ c.searchNearby();const old=c.state().nearbySuggestion.spot.point;
+ c.armChartPick();stale.pick({x:20,z:55});
+ assert.equal(c.searchNearby().ok,false);
+ assert.equal(c.chooseNearby(old,true).ok,false);
+ assert.deepEqual(stale.moved,[]);
 });
