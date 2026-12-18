@@ -49,6 +49,7 @@
     <!-- discover-link -->
   </div>
   <!-- departure-passages -->
+  <div id="sailing-top">
   <header id="masthead"><strong id="deck-location">起航港</strong><span id="deck-log"><bdi id="deck-vessel"></bdi><span class="sep" aria-hidden="true">·</span><span id="clock-read"></span><span class="sep" aria-hidden="true">·</span><span id="weather-read"></span></span></header>
   <div id="compass" role="group" aria-label="航向">
     <div id="compass-tape" aria-hidden="true"><div id="compass-scale"></div><i id="course-mark" class="compass-mark" hidden></i><i id="wind-mark" class="compass-mark" hidden></i><i id="wave-mark" class="compass-mark" hidden></i></div>
@@ -65,6 +66,7 @@
     <div id="story-people"></div>
     <button type="button" id="deck-tools-toggle" class="hud-button" popovertarget="deck-tools" aria-controls="deck-tools" aria-expanded="false" title="Deck Tools" lang="en"><svg class="icon" aria-hidden="true"><use href="#i-deck-tools"/></svg><span id="deck-tools-label" class="tool-label">Deck Tools</span></button>
   </nav>
+  </div>
   <button type="button" id="telemetry-corner" aria-pressed="false" aria-label="性能诊断" title="性能诊断：帧率与耗时">性能</button>
   <div id="deck-tools" popover="auto" role="group" aria-labelledby="deck-tools-label">
     <button type="button" id="fleet-open" class="hud-button" autofocus aria-haspopup="dialog" title="船坞（B）"><svg class="icon" aria-hidden="true"><use href="#pi-ship"/></svg><span class="tool-label">船坞</span> <kbd class="shortcut" aria-hidden="true">B</kbd></button>

@@ -1,6 +1,7 @@
 #shore-approach{margin:0}
 #shore-controls[hidden],#shore-controls [hidden],#shore-land[hidden],#shore-approach[hidden] {display:none}
-html[data-ashore] #hud > :is(#masthead,#compass,#actions,#deck-tools,#instruments,#sail-trim,#helm),
+html[data-ashore] #sailing-top,
+html[data-ashore] #hud > :is(#deck-tools,#instruments,#sail-trim,#helm),
 html[data-ashore] #sail-orders > :not(#toast),
 html[data-ashore] #fish-lesson-start {display:none}
 #shore-controls {
