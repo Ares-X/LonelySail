@@ -121,6 +121,7 @@ async function main() {
     await page.goto(game.href+'?test&voyage=free&seed=1');
     await waitForVoyageFrame(page);
     await page.locator('#fish-open').click();
+    await page.evaluate(()=>sailQA.Ledger.ready);
     const beforeCast=await page.evaluate(()=>({coins:sailQA.Ledger.state.coins,
       bait:sailQA.Ledger.state.fishMarket.bait[sailQA.Fishing.baitId]}));
     await page.locator('#fish-action').click();
