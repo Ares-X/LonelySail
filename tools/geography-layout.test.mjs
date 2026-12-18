@@ -28,6 +28,18 @@ test('authored place ids are unique and all offsets resolve without a cycle',()=
   }
 });
 
+test('the weather-survey marks do not depend on sea slot order',async()=>{
+  const {weatherSurveyBook:{sites}}=await import('../src/harbour/contract-books.js');
+  const order=SeaRegions.places;
+  SeaRegions.places=[...order.slice(1),order[0]];
+  try {
+    const {weatherSurveyBook}=await import('../src/harbour/contract-books.js?rotated-sea-slots');
+    assert.deepEqual(weatherSurveyBook.sites,sites);
+  } finally {
+    SeaRegions.places=order;
+  }
+});
+
 test('published port, landmark and chart-mark coordinates do not move',()=>{
   const home={x:-275712,z:54016}, cape={x:-277804,z:55202};
   assert.deepEqual(worldDatum,{...home,width:67200,south:39600,north:21600,equatorOffset:-14400});
