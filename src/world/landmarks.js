@@ -6,6 +6,7 @@ import { coastMaterial, farPierLens, pearlFinish, shoreCanvas } from '../shaders
 import { pearlDeckMaterial, vesselMaterial } from '../vessels/materials.js';
 import { PINE_HEIGHT_WIDTH } from '../shaders/composite.js';
 import { Waves } from './waves.js';
+import { addCapeStageDeck, addCapeGangwayDeck } from '../vessels/parts/cape-deck.js';
 import { addWhale } from '../wildlife/whale-geometry.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { fbmJ, vnJ } from './weather.js';
@@ -330,11 +331,7 @@ function buildHarbourWorks(id) {
       for(let i=0;i<12;i++)B.tri(rim[i+1],rim[i],[x,cap,z],capTone,timber);
     }
     const ties=[-8.4,-3,3,8.4],px=w-.39;
-    for(let i=0;i<80;i++){
-      const z=-l+i*2*l/80;
-      B.box(-w,top,z,w,deck,z+2*l/80-.010,scale3(greyOak,.84+.28*r()),timber);
-    }
-    for(const x of [-px,0,px])B.box(x-.13,top-.26,-l,x+.13,top,l,joist,timber);
+    addCapeStageDeck(B,{halfLength:l,halfWidth:w,top,pileX:px,random:r,oak:greyOak,joist,timber});
     for(const z of ties){
       B.box(-w+.05,top-.53,z-.19,w-.05,top-.26,z+.19,scale3(joist,1.18),timber);
       for(const side of [-1,1]){
@@ -359,12 +356,7 @@ function buildHarbourWorks(id) {
     let landing=-w;
     while(landing> -work.gangway && bed(landing,0)<.12)landing-=.25;
     const bays=Math.ceil((-landing-w)/3.75),bay=(-landing-w)/bays;
-    const boards=Math.round((-landing-w)/.23),board=(-landing-w)/boards;
-    for(let i=0;i<boards;i++){
-      const x=landing+i*board;
-      B.box(x,top,-1.14,x+board-.012,deck,1.14,scale3(greyOak,.78+.27*r()),timber);
-    }
-    for(const z of [-.88,.88])B.box(landing,top-.24,z-.105,-w,top,z+.105,joist,timber);
+    addCapeGangwayDeck(B,{landing,outerEdge:-w,top,random:r,oak:greyOak,joist,timber});
     for(let i=0;i<=bays;i++){
       const x=landing+i*bay;
       B.box(x-.14,top-.45,-1.22,x+.14,top-.24,1.22,joist,timber);
