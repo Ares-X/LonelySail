@@ -139,6 +139,8 @@ async function main() {
       const held=Number.isFinite(sailQA.PassagePilot.departureHeading) && sailQA.input.steer!==0;
       return [sailQA.voyage?.id,sailQA.underway,held,sailQA.Boat.waterborne,document.querySelector('#err').textContent];
     }),['squall-passage',true,true,true,'']);
+    // Release both desktop canvases before allocating the next device.
+    await desktop.close();
     const mobile=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
     const phone=await mobile.newPage();
     phone.on('pageerror',e=>errors.push(e.message));
@@ -166,6 +168,9 @@ async function main() {
     await phone.locator('#rig-toggle').tap();
     assert.ok(await phone.locator('[data-steer=KeyW]').isHidden());
     assert.deepEqual(errors,[]);
-  } finally { await browser.close(); }
+  } finally {
+    try { await Promise.all(browser.contexts().map(context=>context.close())); }
+    finally { await browser.close(); }
+  }
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});

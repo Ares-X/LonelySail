@@ -93,6 +93,7 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, ima
   const sector=Waves.windAng*8/Math.PI, first=Math.floor(sector);
   const bearing=i=>[Math.round(13*Math.sin(i*Math.PI/8))/256,Math.round(13*Math.cos(i*Math.PI/8))/256];
   setU(P,'uCombAxes',[...bearing(first),...bearing(first+1)]);
+  setU(P,'uWesterly',W.westerly*smooth(3.5,8.2,breakingWind));
   setU(P,'uCombSea',[storm,smooth(0,1,sector-first)]);
   const daySea=daySeaLight(W);
   setU(P,'uDaySea',[daySea,smooth(.55,6.9,W.wind),smooth(.43,.92,W.cloud)]);

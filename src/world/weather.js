@@ -96,6 +96,7 @@ const tideSea=weatherSeas.get('star-tide'), shoalSea=weatherSeas.get('flying-fis
 const gyreSea=weatherSeas.get('lantern-gyre'), passageSea=weatherSeas.get('squall-passage');
 const atollSea=weatherSeas.get('verdant-atoll'), polarSea=weatherSeas.get('polar-drift');
 const copperSea=weatherSeas.get('copper-current'), roaringSea=weatherSeas.get('roaring-westerlies');
+const southIceSea=weatherSeas.get('south-polar-drift');
 const riskAnchors={'home-bay-shore':homeBayShore,'sleeper-bank':sleeperBank,'ink-sea':inkSeaMark};
 const calmFloors=new Map(weatherRiskOverlays.filter(area=>area.calmFloor!==undefined).map(area=>[area.id,area.calmFloor]));
 
@@ -210,7 +211,7 @@ const SeaRisk = {
 
 const SHELTER_WIND_MAX = 9.5;
 const CALM_WIND = .7; // m/s, upper bound of the calm weather reading
-const W_NUM = ['wind', 'swell', 'chop', 'ripple', 'cloud', 'dark', 'cirrus', 'rain', 'snow', 'iceSeason', 'solarSeason', 'lightning', 'mist', 'fog', 'skyFog', 'bio', 'rainbow', 'fish', 'expo', 'sat', 'warm', 'moisture', 'waterC', 'storm', 'fogA'];
+const W_NUM = ['wind', 'swell', 'chop', 'ripple', 'cloud', 'dark', 'cirrus', 'rain', 'snow', 'iceSeason', 'solarSeason', 'lightning', 'mist', 'fog', 'skyFog', 'bio', 'rainbow', 'fish', 'expo', 'sat', 'warm', 'moisture', 'waterC', 'storm', 'fogA', 'ink', 'westerly', 'squallWater', 'iceShelf'];
 const W_VEC = ['water', 'sss', 'shallow', 'lift', 'gain'];
 const mixClimate = (w, cold, temp, warm) => w < 0.5 ? mix3(cold, temp, w * 2) : mix3(temp, warm, (w - 0.5) * 2);
 const NATURAL_PREVIEW = {amount:0, cover:0, storm:0, fog:0, calm:0, windOffset:0, swellOffset:0, electric:0};
@@ -514,6 +515,16 @@ const Weather = {
     // loses saturation first, without recolouring the foam or the whole frame.
     const tint=mixClimate(smooth(7,26,F.waterC), [.023,.055,.059], [.006,.042,.072], [0,.185,.147]);
     o.water = mix3(tint, [.01,.035,.04], s);
+    // Ocean and atmosphere share the same soft borders, including the
+    // narrow volcanic trough inside the much broader passage weather.
+    const dx=Globe.dx(this.absX()-inkSeaMark.x), dz=this.absZ()-inkSeaMark.z;
+    const along=(.86*dx+.51*dz)/inkSeaMark.along, across=(.86*dz-.51*dx)/inkSeaMark.across;
+    o.ink=1-smooth(.11,1,along*along+across*across);
+    o.westerly=SeaRegions.weights[roaringSea.slot];
+    o.squallWater=SeaRegions.weights[passageSea.slot]*(1-o.ink);
+    o.iceShelf=SeaRegions.weights[southIceSea.slot];
+    o.water=mix3(o.water,[.008,.149,.099],o.westerly);
+    o.water=mix3(o.water,[.013,.107,.154],o.iceShelf);
     o.sss = mix3(mixClimate(F.warm, [0.05, 0.19, 0.16], [0.04, 0.24, 0.26], [0.02, 0.48, 0.4]), [0.06, 0.2, 0.17], s);
     o.shallow = mixClimate(F.warm, [0.05, 0.16, 0.13], [0.07, 0.3, 0.3], [0.12, 0.6, 0.52]);
     o.expo = 1.0 + 0.25 * s + 0.1 * fogA;
