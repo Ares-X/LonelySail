@@ -81,10 +81,8 @@ const handbook = [
 const launchWitness=['#launch[data-startup-label=newGame]',/^New game\s*→$/u,/^开始新游戏\s*→$/u];
 const floatDepthWitness=['#fish-float-depth-label','Depth below float','钓棚'];
 const harborScreens=harborDeskIds.map(id=>'harbor-'+id);
-const chartScreens=['world-chart','coastal-chart','boatyard'];
 const handbookScreens=handbook.map(([key])=>'handbook-'+key);
 const fishScreens=['tackle-aboard','fish-guide'];
-const commonScreensOnly=['start','underway',...handbookScreens,...fishScreens];
 const screens=['start','underway',...harborScreens,'world-chart','coastal-chart',...handbookScreens,
   'boatyard',...fishScreens,'camp','wreck'];
 const widths=[{width:1280,height:800},{width:800,height:850},{width:390,height:844}];
@@ -482,18 +480,14 @@ function parseArgs(args) {
   for (const arg of args) {
     const i=arg.indexOf('=');
     if (i===-1) {
-      if(arg==='--remaining') result.remaining=true;
-      else {
-        assert.ok(['--postcard','--matrix','--photo','--mail','--daily','--handbook-mobile'].includes(arg),arg);
-        result.mode=arg.slice(2);
-      }
+      assert.ok(['--postcard','--matrix','--photo','--mail','--daily','--handbook-mobile'].includes(arg),arg);
+      result.mode=arg.slice(2);
     } else {
       const key=arg.slice(2,i);
       assert.ok(['screenshots','wreck-backup','mail-backup','daily-backup'].includes(key) && arg.startsWith('--') && arg.slice(i+1),arg);
       result[key]=arg.slice(i+1);
     }
   }
-  assert.ok(!result.remaining || !result.mode || result.mode==='matrix','--remaining is only a matrix selection.');
   return result;
 }
 
@@ -502,23 +496,10 @@ function reviewMatrix(rows,expected=screens) {
   return expected.filter(place=>!visited.has(place));
 }
 
-// Only inputs to the actual browser phases are selected, never their checks.
-// The original full matrix still needs every screen of the same complete run.
-function matrixScope(language,width,remaining,wreck) {
-  const harbor=!remaining || language==='zh' && width!==1280;
-  const chartsAndCamp=!remaining || language==='zh';
-  const expected=remaining ? [
-    ...commonScreensOnly,...(harbor?harborScreens:[]),...(chartsAndCamp?[...chartScreens,'camp']:[]),...(wreck?['wreck']:[])
-  ] : screens;
-  return {harbor,chartsAndCamp,expected,
-    unselected:remaining?screens.filter(place=>place!=='wreck'&&!expected.includes(place)):[],
-    unexercised:wreck?[]:['wreck (no qualifying project archive supplied)']};
-}
-
-async function matrix(browser,site,{screenshots,wreck,remaining}) {
+async function matrix(browser,site,{screenshots,wreck}) {
   const results=[];
   for(const language of ['en','zh']) for(const viewport of widths) {
-    const rows=[],errors=[], scope=matrixScope(language,viewport.width,remaining,wreck);
+    const rows=[],errors=[];
     const measure=async(page,view,witnesses)=>rows.push(await audit(page,language,view,witnesses,screenshots));
     const phase=async(name,run)=>{
       try { await run(); }
@@ -526,7 +507,7 @@ async function matrix(browser,site,{screenshots,wreck,remaining}) {
     };
     await phase('start, underway, handbook and fishing',()=>isolated(browser,site,language,viewport,
       page=>commonScreens(page,site,language,(...args)=>measure(page,...args),phase)));
-    if(scope.harbor) await phase('nine ordinary harbor desks',async()=>{
+    await phase('nine ordinary harbor desks',async()=>{
       const run=await visitHarbour(browser,site,language,viewport,screenshots);
       for (const row of run.report) {
         assert.deepEqual(row.findings,[],JSON.stringify(row));
@@ -535,8 +516,8 @@ async function matrix(browser,site,{screenshots,wreck,remaining}) {
         if (row.desk) rows.push({...row,place:'harbor-'+row.desk});
       }
     });
-    if(scope.chartsAndCamp) await phase('world sheet, local sheet and ordinary boatyard',async()=>{
-      const run=await visitWorld(browser,site,language,viewport,screenshots,{zhBoatyard:false});
+    await phase('world sheet, local sheet and ordinary boatyard',async()=>{
+      const run=await visitWorld(browser,site,language,viewport,screenshots);
       if(run.failure) errors.push({phase:'chart and boatyard',...run.failure});
       for (const row of run.report) {
         if (!['world-chart','coastal-chart','boatyard'].includes(row.place)) continue;
@@ -547,12 +528,12 @@ async function matrix(browser,site,{screenshots,wreck,remaining}) {
         rows.push(row);
       }
     });
-    if(scope.chartsAndCamp) await phase('camp via an ordinary landing',()=>isolated(browser,site,language,viewport,
+    await phase('camp via an ordinary landing',()=>isolated(browser,site,language,viewport,
       page=>campScreen(page,site,language,(...args)=>measure(page,...args))));
     if(wreck) await phase('legacy Story wreck via its archive dialog',()=>isolated(browser,site,language,viewport,
       page=>wreckFromBackup(page,site,language,(...args)=>measure(page,...args),wreck)));
-    const missing=reviewMatrix(rows,scope.expected);
-    results.push({language,viewport,rows,missing,errors,...(remaining?{unselected:scope.unselected,unexercised:scope.unexercised}:{})});
+    const missing=reviewMatrix(rows);
+    results.push({language,viewport,rows,missing,errors});
     console.log(JSON.stringify(results.at(-1)));
   }
   assert.deepEqual(results.flatMap(({language,viewport,missing,errors})=>missing.length||errors.length?
@@ -576,8 +557,8 @@ async function main(args=[]) {
     else if(options.mode==='daily') await historicDailyLog(browser,site,options['daily-backup']);
     else if(options.mode==='handbook-mobile') await mobileHandbook(browser,site,options.screenshots);
     else {
-      await matrix(browser,site,{screenshots:options.screenshots,wreck:options['wreck-backup'],remaining:options.remaining});
-      if(options.screenshots && !options.remaining) await contactSheet(options.screenshots);
+      await matrix(browser,site,{screenshots:options.screenshots,wreck:options['wreck-backup']});
+      if(options.screenshots) await contactSheet(options.screenshots);
     }
   } finally {
     if(browser) await browser.close();
@@ -586,5 +567,5 @@ async function main(args=[]) {
 }
 
 module.exports={chartPostcard,readChartCard,readAlbumPhoto,openOrdinaryStory,openRestoredMailPaper,main,reviewMatrix,screens,
-  launchWitness,floatDepthWitness,matrixScope};
+  launchWitness,floatDepthWitness};
 if(require.main===module) main(process.argv.slice(2)).catch(error=>{console.error(error);process.exitCode=1;});

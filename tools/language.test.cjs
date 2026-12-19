@@ -1574,7 +1574,7 @@ test('the coastal audit waits for a larger paper after closing the index with th
 });
 
 test('the strict boatyard smoke uses the existing heading, five catalogued names and length in both locales',async()=>{
-  const {readFileSync}=require('node:fs'),{main,boatyardWitnesses}=require('./world-chart-language.cjs');
+  const {readFileSync}=require('node:fs'),{boatyardWitnesses}=require('./world-chart-language.cjs');
   const {FLEET_SPECS}=await import('../src/vessels/fleet-catalog.js');
   const {portVesselName,boatyardText}=await import('../src/i18n/boatyard-card.js');
   const [en,zh]=await Promise.all(['en','zh'].map(language=>import('../src/i18n/settings.'+language+'.js')));
@@ -1590,8 +1590,6 @@ test('the strict boatyard smoke uses the existing heading, five catalogued names
   const value=FLEET_SPECS.find(ship=>ship.id==='sloop').length;
   assert.match(boatyardText('length',{value},'en'),length[1]);
   assert.match(boatyardText('length',{value},'zh'),length[2]);
-  // Reject two narrowing modes together rather than silently giving one priority.
-  await assert.rejects(main(undefined,{remaining:true,zhBoatyard:true}),/Choose either --remaining or --zh-boatyard/u);
 });
 
 test('the real galley paint keeps drawing and updates both heat readouts in either language',async()=>{
@@ -1703,22 +1701,6 @@ test('ordinary review observes the new-game button and the actual float-depth fi
     assert.doesNotMatch(start[index].default.castOff+' →',launchWitness[index+1]);
     assert.equal(settings[index].default.tackleFloatDepth,floatDepthWitness[index+1]);
   }
-});
-
-test('a focused ordinary review lists unselected views and never applies them to the full matrix',()=>{
-  const {reviewMatrix,screens,matrixScope}=require('./final-language.cjs');
-  const english=matrixScope('en',390,true);
-  assert.equal(english.expected.length,9);
-  assert.equal(english.unselected.length,13);
-  assert.ok(english.unselected.includes('harbor-weather-survey'));
-  assert.deepEqual(english.unexercised,['wreck (no qualifying project archive supplied)']);
-  const rows=english.expected.map(place=>({place}));
-  assert.deepEqual(reviewMatrix(rows,english.expected),[]);
-  assert.equal(reviewMatrix(rows).length,14);
-  assert.deepEqual(matrixScope('zh',1280,true).unselected,screens.filter(place=>place.startsWith('harbor-')));
-  assert.deepEqual(matrixScope('zh',390,true).unselected,[]);
-  assert.equal(matrixScope('zh',390,true,true).expected.length,23);
-  assert.deepEqual(matrixScope('en',390,false).expected,screens);
 });
 
 test('the narrow handbook gives the route option a full row and confines range corrections to the handbook',()=>{

@@ -424,10 +424,9 @@ async function chooseLighthouse(page,language) {
 if (process.argv[2]==='--final') require('./final-language.cjs').main(process.argv.slice(3)).catch(error=>{console.error(error);process.exitCode=1;});
 else if (process.argv[2]==='--harbor') require('./harbour-language.cjs').main(process.argv[3]).catch(error=>{console.error(error);process.exitCode=1;});
 else if (process.argv[2]==='--world') {
-  const args=process.argv.slice(3), modes=['--remaining','--zh-boatyard'];
-  require('./world-chart-language.cjs').main(args.find(arg=>!modes.includes(arg)),
-    {remaining:args.includes(modes[0]),zhBoatyard:args.includes(modes[1])})
-    .catch(error=>{console.error(error);process.exitCode=1;});
+  if (process.argv.slice(3).length>1 || process.argv[3]?.startsWith('--')) {
+    console.error('Usage: node tools/language-smoke.cjs --world [screenshots-folder]');process.exitCode=2;
+  } else require('./world-chart-language.cjs').main(process.argv[3]).catch(error=>{console.error(error);process.exitCode=1;});
 }
 else (async () => {
   // Foundation only: the full screen/message coverage grows with the module translations.
