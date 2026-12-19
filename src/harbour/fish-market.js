@@ -14,6 +14,8 @@ import { Ledger } from '../storage/ledger.js';
 import { localKeys, parseJSON, readLocal, removeLocal, voyageProgressPrefix, writeLocal } from '../storage/keys.js';
 import { PortOffice } from './port-office.js';
 import { t } from '../i18n/language.js';
+import { Freight } from './freight.js';
+import { Shipyard } from '../vessels/shipyard.js';
 
 const baitPackCounts=[1,2,4];
 
@@ -39,18 +41,28 @@ const FishMarket = {
       // the open guide combines the new ledger with this tab's pending catches.
       return Ledger.change(draft=>{
         if (draft.archiveId!==slip.archiveId) return;
-        this.credit(draft.fishMarket,slip,draft.navigation);
+        const receipt=this.creditCatch(draft,slip);
         if (log) VoyageLog.merge(draft.logbook,log);
+        return receipt;
       },()=>Fishing.pendingNotes.delete(key));
     }
-    return Ledger.ready.then(()=>this.settle([key]));
+    return Ledger.ready.then(async()=> (await this.settle([key])).get(key) ?? null);
+  },
+  creditCatch(draft,slip) {
+    const {capacityKg}=Shipyard.active(draft);
+    const beforeKg=Freight.loadKg(draft);
+    const kept=this.credit(draft.fishMarket,slip,draft.navigation);
+    const afterKg=kept ? Freight.loadKg(draft) : beforeKg;
+    const limit=capacityKg+1e-6;
+    return {kept,beforeKg,afterKg,capacityKg,crossedRating:kept && beforeKg<=limit && afterKg>limit};
   },
   credit(market,slip,navigation=Ledger.state.navigation) {
     if (slip.note) Fishing.addSpecimen(market.log ||= {},slip.species,slip.note);
-    if (slip.kept===false || (slip.cargoLoss ?? 0)!==navigation.cargoLoss || navigation.casualty) return;
+    if (slip.kept===false || (slip.cargoLoss ?? 0)!==navigation.cargoLoss || navigation.casualty) return false;
     const {species,value}=slip, lot=market.hold[species] ||= {count:0,value:0,kg:0};
     lot.kg+=this.lotKg(species,{count:1,value,kg:slip.kg});
     lot.count++; lot.value+=value;
+    return true;
   },
   async restore() {
     const keys=localKeys(this.receiptPrefix);
@@ -59,12 +71,14 @@ const FishMarket = {
   async settle(keys) {
     // A landed fish stays on the delivery slip through a reload. Its receipt
     // and hold balance commit together, including when a second tab gets here first.
-    const settled=await Ledger.write(({fishMarket,archiveId,logbook,navigation},store)=>{
+    const settled=await Ledger.write((draft,store)=>{
+      const {fishMarket,archiveId,logbook}=draft;
       const receipts=(fishMarket.receipts || []).filter(key=>readLocal(key)!==null);
-      const done=[];
+      const done=new Map();
       for (const key of keys) {
         const raw=readLocal(key);
-        if (raw===null) continue;
+        if (raw===null || done.has(key)) continue;
+        done.set(key,null);
         if (!receipts.includes(key)) {
           const slip=parseJSON(raw);
           const id=slip?.species, note=slip?.note;
@@ -75,26 +89,25 @@ const FishMarket = {
           if (!valid) {
             // Retain the original slip for recovery, outside the pending queue.
             store.put(raw,'rejected-fish:'+key.slice(this.receiptPrefix.length));
-            done.push(key);
             continue;
           }
           // Skip a previous voyage's catch if it landed during restoration. Keep
           // the receipt until localStorage cleanup succeeds, as for credited fish.
           if (slip.archiveId===archiveId) {
-            this.credit(fishMarket,slip,navigation);
+            done.set(key,this.creditCatch(draft,slip));
             const log=slip.log;
             // Fish settlement is authoritative even if optional history data is damaged.
             if (log && VoyageLog.validVoyage(log) && log.events.length<=1) VoyageLog.merge(logbook,log);
           }
           receipts.push(key);
         }
-        done.push(key);
       }
       fishMarket.receipts=receipts;
       return done;
     });
     // If the browser denies cleanup, the committed receipt still prevents re-credit.
-    for (const key of settled) removeLocal(key);
+    for (const key of settled.keys()) removeLocal(key);
+    return settled;
   },
   // The buyer pays the blended price for an entire lot. Each successive fish
   // uses the next demand step, including when one boat unloads the whole hold.

@@ -35,7 +35,7 @@ const standins={
 };
 const entry=[
  ['harbour/freight','Freight SpecialtyFreight'],['harbour/fish-market','FishMarket'],['harbour/provisions','Provisions'],
- ['i18n/language','setLanguage t'],['i18n/boatyard-card','boatyardInsurance'],
+ ['i18n/language','setLanguage t'],['i18n/boatyard-card','boatyardInsurance'],['i18n/angling','anglingText'],
  ['harbour/contracts','HarbourContracts'],['harbour/port','harbourAt'],['harbour/specialty-cargo','specialtyCargo'],['vessels/hull-dynamics','initializeWaterplanes waterplanes seaDensity'],
  ['harbour/shore-salvage','ShoreSalvage'],['harbour/treasury','Treasury'],['vessels/shipyard','Shipyard'],
  ['storage/ledger','Ledger'],['storage/account-schema','AccountSchema'],
@@ -443,6 +443,64 @@ async function checkFirstSoup(e){
  }
 }
 
+async function checkCatchLoad(e){
+ const {AccountSchema,Boat,FishMarket,Freight,FLEET_SPECS,HARBOURS,Ledger,Provisions,VoyageSurvival,fishingSpecies,anglingText}=e;
+ const ship=FLEET_SPECS[0], sardine=fishingSpecies.find(f=>f.id==='sardine');
+ const key=id=>FishMarket.receiptPrefix+'load-'+id;
+ const setup=port=>{
+   memoryAccount(e,AccountSchema.fresh());
+   Object.assign(Boat,{ship,x:port.x,z:port.z});
+   Object.assign(VoyageSurvival,{canAct:true,epoch:0,flood:0});
+   Object.assign(Freight,{voyage:null,weighedAccount:null,lostCargoId:null});
+ };
+ const fish=(id,weight,kept=true)=>FishMarket.recordCatch(key(id),{species:sardine,weight},null,kept);
+ setup(HARBOURS.find(p=>p.id==='cape'));
+ await Provisions.buy('repairKit','cape');
+ await Provisions.buy('repairKit','cape');
+ await Provisions.buy('firestarter','cape');
+ await Freight.start('obsidian');
+ assert.equal(Freight.cargoKg,239);
+ const silver=Ledger.state.coins,slips=new Map();
+ // Keep the committed receipt so a second settlement of the same slip is exercised.
+ localStorage={getItem:k=>slips.get(k)??null,setItem:(k,v)=>slips.set(k,v),removeItem(){}};
+ const released=await fish('release',3,false);
+ assert.deepEqual(released,{kept:false,beforeKg:239,afterKg:239,capacityKg:240,crossedRating:false});
+ const [exact,crossed]=await Promise.all([fish('equal',1),fish('cross',2.3)]);
+ assert.deepEqual(exact,{kept:true,beforeKg:239,afterKg:240,capacityKg:240,crossedRating:false});
+ assert.deepEqual(crossed,{kept:true,beforeKg:240,afterKg:242.3,capacityKg:240,crossedRating:true});
+ const above=await fish('already-over',.7);
+ assert.deepEqual(above,{kept:true,beforeKg:242.3,afterKg:243,capacityKg:240,crossedRating:false});
+ assert.equal(Freight.cargoKg,243);
+ const duplicate=await FishMarket.settle([key('cross'),key('cross')]);
+ assert.equal(duplicate.get(key('cross')),null);
+ const slip=JSON.parse(slips.get(key('cross')));
+ slips.set(key('older-trip'),JSON.stringify({...slip,archiveId:'previous-archive'}));
+ assert.equal((await FishMarket.settle([key('older-trip')])).get(key('older-trip')),null);
+ const damage=Ledger.change(draft=>{draft.navigation.cargoLoss++;});
+ const missed=fish('stale-load',.4);
+ await damage;
+ const lost=await missed;
+ assert.deepEqual(lost,{kept:false,beforeKg:243,afterKg:243,capacityKg:240,crossedRating:false});
+ const lot=Ledger.state.fishMarket.hold.sardine;
+ assert.equal(lot.count,3);
+ assert.equal(lot.kg,4);
+ assert.equal(lot.value,3*FishMarket.baseValue[sardine.rarity]+[1,2.3,.7].reduce((sum,kg)=>sum+Math.round(4*kg),0));
+ assert.equal(Ledger.state.coins,silver);
+ assert.match(anglingText('catchOverload',{load:242.3,limit:240},'en'),/242\.3 kg.+240 kg/);
+ assert.match(anglingText('catchOverload',{load:242.3,limit:240},'zh'),/242\.3 千克.+240 千克/);
+ // With no localStorage, the draft receipt uses the same live melting cargo as the HUD.
+ setup(HARBOURS.find(p=>p.id==='home'));
+ await Freight.start('glacier-ice');
+ Freight.current().elapsed=1800;
+ const iceLoad=Freight.cargoKg;
+ assert.equal(Ledger.state.freight.cargo.elapsed,0);
+ assert.ok(Math.abs(iceLoad-113.1)<1e-8);
+ const melting=await fish('without-slip',.7);
+ assert.deepEqual(melting,{kept:true,beforeKg:iceLoad,afterKg:iceLoad+.7,capacityKg:240,crossedRating:false});
+ assert.equal(Freight.cargoKg,melting.afterKg);
+ return {released,exact,crossed,above,lost,melting,duplicateAndPreviousArchiveSkipped:true,unchangedSilver:true};
+}
+
 async function specialtyTrials(e){
  const {Ledger,AccountSchema,FLEET_SPECS,HARBOURS,Boat,VoyageSurvival,Freight,FishMarket,fishingSpecies,SpecialtyFreight,HarbourContracts,
    Shipyard,Provisions,S,specialtyCargo,initializeWaterplanes,waterplanes,seaDensity}=e;
@@ -600,6 +658,7 @@ async function main(){
  const seeds=check?4:Number(process.argv.find(x=>x.startsWith('--seeds='))?.slice(8)??200);
  assert.ok(Number.isSafeInteger(seeds)&&seeds>=1&&seeds<=1000);
  const e=await sourceHost(), results={};const transactionProbe=await checkTransactions(e);const specialty=await specialtyTrials(e);
+ const catchLoad=check ? await checkCatchLoad(e) : undefined;
  if(check){await checkFirstSoup(e);await checkInsuranceRounding(e);checkFirstPilotLamps(e);}
  if(process.argv.includes('--goods-only')){console.log(JSON.stringify({transactionProbe,specialty,actualImports:e.sourced},null,2));return;}
  let first;
@@ -616,7 +675,7 @@ async function main(){
    assert.equal(Object.keys(results).length,5);assert.ok(results.freight.actions.freight>0&&results.fishing.actions.catches>0);
    assert.ok(Object.values(results).every(x=>x.firstUseful.reached===seeds&&x.firstUseful.p50Minutes===0));
  }
- console.log(JSON.stringify({seeds, specialty,transactionProbe,actualImports:e.sourced,openingCash:first.openingCash,firstUsefulPartCoins:first.usefulPartCoins,
+ console.log(JSON.stringify({seeds, specialty,transactionProbe,catchLoad,actualImports:e.sourced,openingCash:first.openingCash,firstUsefulPartCoins:first.usefulPartCoins,
    harbourRangeM:first.harbourRangeM,assumptions:{profiles,route:'chart chord divided by hull-speed factor; no sail/wave solver',
    hours:'6:31 at start, one in-game hour per simulated minute for tariff-free feeding scenario',
    fishing:'controlled cast/landing rates; feeding ground sampled at boat position (no drift or cast trajectory), original bait prices, species masses and market settlement',
