@@ -198,8 +198,13 @@ export function initManualTestPanel({adapter,host,opener,fallbackFocus,locale}) 
     problemState=null;
     render();
     if (!restoreFocus || document.querySelector('dialog:modal')) return;
-    const target=previousFocus?.isConnected && previousFocus.getClientRects().length ? previousFocus : fallbackFocus;
-    target.focus({preventScroll:true});
+    // A voyage opened by keyboard often starts on body. Focusing it can leave
+    // the hidden field as the next keystroke's target until the next frame.
+    if (previousFocus!==document.body && previousFocus?.isConnected && previousFocus.getClientRects().length) {
+      previousFocus.focus({preventScroll:true});
+      if (document.activeElement===previousFocus) return;
+    }
+    fallbackFocus.focus({preventScroll:true});
   }
 
   function toggle() {
