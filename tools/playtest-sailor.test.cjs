@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 const test=require('node:test');
-const {advanceWindow,addSpans,heapAfterGC,options,framePlan,reviewBudget,captureFrames,recorder,matchedFrameEvent,noteRender,voyageStop,chooseBaitPacks,restockBait,playOne}=require('./playtest-sailor.cjs');
+const {advanceWindow,addSpans,heapAfterGC,options,framePlan,reviewBudget,captureFrames,recorder,matchedFrameEvent,noteRender,voyageStop,chooseBaitPacks,restockBait,playOne,checkClockBoundary}=require('./playtest-sailor.cjs');
 const {summarize,topFive,report}=require('./playtest-sailor-report.cjs');
 const clock=()=>({player:0,sea:0,rates:[]});
 const base=(changes={})=>({schemaVersion:2,personality:'trader',seed:1763,minutes:90,terminal:'completed',
@@ -14,10 +14,10 @@ test('defaults: same three seeds across four skippers, 90 player minutes; obsole
  assert.throws(()=>options(['--seed','3,3']));assert.throws(()=>options(['--review','old.json']));
 });
 test('clock integrates substeps, including a real 24→1→24 transition within one collection window',()=>{
- const c=clock(),q={S:{simT:67},PassagePilot:{target:{id:'cape'}},VoyageSurvival:{phase:'aboard'},render:()=>true};
+ const c=clock(),q={S:{t:1,simT:67},Ledger:{state:{navigation:{epoch:0}}},PassagePilot:{target:{id:'cape'}},VoyageSurvival:{phase:'aboard'},render:()=>true};
  let n=0,rates=[24,24,1,1,24];
  q.voyageRate=()=>rates[Math.min(n,rates.length-1)];
- q.advanceFrame=(dt)=>{q.S.simT+=dt*q.voyageRate();n++;};
+ q.advanceFrame=(dt)=>{q.S.t+=dt*q.voyageRate();q.S.simT+=dt*q.voyageRate();n++;};
  global.window={sailQA:q};
  try{
    const win=advanceWindow({playerBudget:.12,seaBudget:2,watch:false});
@@ -30,13 +30,13 @@ test('clock integrates substeps, including a real 24→1→24 transition within 
  }finally{delete global.window;}
 });
 test('time cap accepts truncated steps, rejects a crossed rate boundary',()=>{
- const q={S:{simT:0},PassagePilot:{target:null},VoyageSurvival:{phase:'aboard'},voyageRate:()=>1,render:()=>true,
-   advanceFrame(dt){this.S.simT+=dt/2;}};
+ const q={S:{t:0,simT:0},Ledger:{state:{navigation:{epoch:0}}},PassagePilot:{target:null},VoyageSurvival:{phase:'aboard'},voyageRate:()=>1,render:()=>true,
+   advanceFrame(dt){this.S.t+=dt/2;this.S.simT+=dt/2;}};
  global.window={sailQA:q};
  try{
    const c=clock(),w=advanceWindow({playerBudget:.1,seaBudget:.2,watch:false});addSpans(c,w.spans);
    assert.ok(c.player<=.1&&c.player>.09999);
-   q.advanceFrame=()=>{q.S.simT+=1;};assert.throws(()=>advanceWindow({playerBudget:.01,seaBudget:1,watch:false}),/beyond/);
+   q.advanceFrame=()=>{q.S.t+=1;q.S.simT+=1;};assert.throws(()=>advanceWindow({playerBudget:.01,seaBudget:1,watch:false}),/beyond/);
  }finally{delete global.window;}
 });
 test('GC is awaited immediately before reading heap; no raw estimate on failure',async()=>{
@@ -187,4 +187,33 @@ test('a crashed tab needs no key release and a failing context close must not er
  assert.deepEqual(run.cleanupErrors,['context close: Context already gone']);
  const md=report([summarize(run)],['browser close: disconnected']);
  assert.match(md,/Target crashed.*Context already gone/);assert.match(md,/browser close: disconnected/);
+});
+
+test('an applied delayed rescue save restores wave phase without altering elapsed physics or player time',()=>{
+ const q={S:{t:11,simT:100},Ledger:{state:{navigation:{epoch:8,position:{waveTime:98,swimmer:{id:'rescue'}}}}},
+   VoyageSurvival:{phase:'aboard',epoch:8},PassagePilot:{target:null},voyageRate:()=>1,
+   advanceFrame(dt){this.S.t+=dt;this.S.simT+=dt;},render:()=>true};
+ global.window={sailQA:q};
+ try{
+   const elapsed=clock(),w=advanceWindow({playerBudget:.12,seaBudget:.12,watch:false});
+   addSpans(elapsed,w.spans);
+   // Actual IndexedDB oncomplete runs between evaluations, after the skipper was already aboard.
+   q.Ledger.state.navigation={epoch:9,position:{waveTime:100,swimmer:null}};
+   q.VoyageSurvival.epoch=9;q.S.simT=q.Ledger.state.navigation.position.waveTime;
+   const after={simSeconds:q.S.t,waveTime:q.S.simT,savedWaveTime:100,epoch:9,appliedEpoch:9};
+   const restores=[];
+   const observation=(before,s,dt)=>checkClockBoundary(before,s,dt,detail=>restores.push(detail));
+   assert.throws(()=>observation(w.start,{...after,epoch:8,appliedEpoch:8},.12),/without an applied ledger position/);
+   assert.throws(()=>observation(w.start,{...after,savedWaveTime:99},.12),/without an applied ledger position/);
+   assert.throws(()=>observation(w.start,{...after,simSeconds:q.S.t+.25},.12),/outside measured substeps/);
+   assert.throws(()=>observation(w.start,{...after,simSeconds:q.S.t-.25},.12),/outside measured substeps/);
+   observation(w.start,after,.12);
+   assert.equal(restores.length,1);assert.equal(restores[0].savedWaveTime,100);
+   assert.ok(Math.abs(restores[0].adjustment+.12)<1e-8);
+   assert.ok(Math.abs(elapsed.player-.12)<1e-8&&Math.abs(elapsed.sea-.12)<1e-8);
+   q.advanceFrame=()=>{q.S.t-=.001;};
+   assert.throws(()=>advanceWindow({playerBudget:.04,seaBudget:.04,watch:false}),/regressed/);
+   q.advanceFrame=()=>{q.S.simT+=.02;};
+   assert.throws(()=>advanceWindow({playerBudget:.04,seaBudget:.04,watch:false}),/Wave clock moved inside/);
+ }finally{delete global.window;}
 });
