@@ -20,6 +20,14 @@ export function quayClinkText(label) {
   return key ? navigationText(key) : label;
 }
 
+export function rigReadoutText({auto,percent,square,angle,heel}) {
+  const gauge=navigationText(square?'rigYardAngle':'rigSailAngle',{degrees:angle});
+  return {
+    gauge, mode:navigationText(auto?'rigAuto':'rigManual',{percent}),
+    angles:navigationText('rigHeel',{angle:gauge,degrees:heel})
+  };
+}
+
 export function helmReadoutText({rudder,percent,order}) {
   const degrees=Math.round(Math.abs(rudder)*180/Math.PI);
   const blade=degrees===0 ? 'helmRudderCentered' : rudder>0 ? 'helmRudderPort' : 'helmRudderStarboard';
