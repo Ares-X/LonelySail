@@ -3,7 +3,8 @@ import { harbourTrip, tripsPerSeason } from './voyage-trips.js';
 import { Activity } from '../voyage/activity.js';
 import { randomId } from '../core/voyage-random.js';
 import { Boat } from '../vessels/boat-state.js';
-import { DEPARTURE, HARBOURS, sleeperBank, chartLeg } from '../world/geography.js';
+import { HARBOURS, sleeperBank, chartLeg } from '../world/geography.js';
+import { placePoint } from '../world/layout.js';
 import { byId, confirmAction, toast } from '../ui/dom.js';
 import { specialtyCargo, specialtyMass, specialtyPay, wearSpecialty } from './specialty-cargo.js';
 import { clamp, lerp, smooth } from '../core/math.js';
@@ -25,8 +26,9 @@ import { Ledger } from '../storage/ledger.js';
 import { provisionsRecord } from '../storage/provisions-record.js';
 import { PortOffice } from './port-office.js';
 
+const cloudMirror=placePoint('cloud-mirror');
 const offshoreFreightMark={id:'offshore-freight',kind:'sounding',name:'云镜海口转运标',
-  x:DEPARTURE.x-800,z:DEPARTURE.z+1100,R:8,radius:95,description:'驶入航标范围，在港务核对补给箱封条。'};
+  x:cloudMirror.x,z:cloudMirror.z-700,R:8,radius:95,description:'驶入航标范围，在港务核对补给箱封条。'};
 const rlyehSurveyMark={
   id:'rlyeh-soundings',kind:'sounding',name:'拉莱耶外礁测深点',
   x:sleeperBank.x-376,z:sleeperBank.z-976,R:8,radius:60,description:'进外礁水道后收帆减速，在港务记下这处水深。'
