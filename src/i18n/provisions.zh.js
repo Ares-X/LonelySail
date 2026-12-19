@@ -35,6 +35,9 @@ export default {
   tackleBait: '购买饵料',
   tackleRod: '购买钓竿',
   tackleOwned: '已入钓具箱',
+  tackleQuantity: '购买份数',
+  tackleChooseQuantity: '请选择要买的饵料份数。',
+  tackleBoughtBait: '已补充 {count} 份，随船现有 {aboard} 份。',
   tackleBaitPack: '每包 {pack} 份 · 随船 {aboard} 份',
   purchaseShortfall: '还差 {silver} 银币'
 };

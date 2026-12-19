@@ -35,6 +35,9 @@ export default {
   tackleBait: 'Bait',
   tackleRod: 'Fishing rod',
   tackleOwned: 'Owned',
+  tackleQuantity: 'Quantity',
+  tackleChooseQuantity: 'Choose a bait quantity.',
+  tackleBoughtBait: 'Bought {count}. You now have {aboard} aboard.',
   tackleBaitPack: '{pack} per pack · {aboard} aboard',
   purchaseShortfall: '{silver} silver short'
 };
