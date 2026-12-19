@@ -1172,7 +1172,11 @@ test('the masthead translates known ports and default hulls without changing a s
   const {showMastheadLocation,showMastheadVessel}=await import('../src/ui/masthead.js');
   const {SeaRegions}=await import('../src/world/geography.js');
   const prior=Object.fromEntries(['document','dispatchEvent','localStorage','navigator','window'].map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));
-  const location={},vessel={},nodes={'deck-location':location,'deck-vessel':vessel};
+  const {readFileSync}=require('node:fs');
+  const fleet=readFileSync('src/views/fleet.html','utf8');
+  const attributes={'aria-label':fleet.match(/id="fleet-seamanship"[^>]*aria-label="([^"]+)"/u)[1]};
+  const seamanship={setAttribute:(key,value)=>{attributes[key]=value;}};
+  const location={},vessel={},nodes={'deck-location':location,'deck-vessel':vessel,'fleet-seamanship':seamanship};
   const element=()=>({dataset:{},children:[],options:[],firstChild:{},labels:[{querySelector:()=>({})}],
     querySelector:element,querySelectorAll:()=>[],getAttribute:()=>null,setAttribute(){}});
   const shown=()=>[location.textContent,vessel.textContent];
@@ -1206,9 +1210,14 @@ test('the masthead translates known ports and default hulls without changing a s
       return shown();
     };
     assert.deepEqual(read(),['Setsail Harbor','Egret']);
+    assert.equal(attributes['aria-label'],'Voyage progress');
+    assert.equal(seamanship.lang,'en');
     choose('zh');
     assert.deepEqual(shown(),['起航港','白鹭'],'relabels the same place and boat before any voyage frame');
+    assert.equal(attributes['aria-label'],'三线海历');
+    assert.equal(seamanship.lang,'zh-Hans');
     choose('en'); assert.deepEqual(shown(),['Setsail Harbor','Egret']);
+    assert.equal(attributes['aria-label'],'Voyage progress');
     assert.equal(Shipyard.displayName(egret),'白鹭','untranslated name still used by saved records');
     showMastheadVessel(evernight); assert.equal(vessel.textContent,'Evernight');
     showMastheadVessel(yeya); assert.equal(vessel.textContent,'Yeya');
@@ -1391,6 +1400,35 @@ test('the harbor audit finds cropped native select text and nested pane overflow
   assert.equal(record.selects[0].room,54);
   assert.equal(record.selects[0].size,66);
   assert.equal(record.canvas.length,0);
+});
+
+test('the narrow chart hit audit rejects another row and a clipped label, but accepts the real target',()=>{
+  const {compileFunction}=require('node:vm');
+  const {directoryPointer}=require('./world-chart-language.cjs');
+  const bounds=(left,top,right,bottom)=>({getBoundingClientRect:()=>({toJSON:()=>({left,top,right,bottom})})});
+  const aside={...bounds(18,444,374,741),scrollTop:6}, list={...bounds(25,484,365,570),scrollTop:312,scrollHeight:740,clientHeight:86};
+  const target={...bounds(198,501,365,559),dataset:{place:'south-polar-drift'},clientWidth:167,scrollWidth:171};
+  const label={...bounds(238,514,352,552),closest:()=>target,tagName:'SPAN'};
+  const pineRow={...bounds(202,535,365,581),dataset:{place:'pine-camp'},clientWidth:163,scrollWidth:163};
+  const pine={...bounds(236,524,356,570),closest:()=>pineRow,tagName:'SPAN'};
+  Object.assign(target,{closest:selector=>selector==='#places'?list:aside,querySelector:()=>label,contains:node=>node===label});
+  Object.assign(list,{contains:node=>node===label || node===pine || node===list});
+  let hovered=pine;
+  const document={elementFromPoint:(x,y)=>x===194&&y===527?list : hovered};
+  const observe=compileFunction('return ('+directoryPointer.toString()+')(row);',['document','innerWidth','innerHeight','row']);
+  const blocked=observe(document,390,844,target);
+  assert.equal(blocked.clear,false);
+  assert.equal(blocked.blocker.id,'pine-camp');
+  assert.deepEqual(blocked.blocker.rect,{left:236,top:524,right:356,bottom:570});
+  assert.equal(blocked.scrollTop,312);
+  assert.equal(blocked.overflow,4);
+  assert.deepEqual(blocked.wheel,{x:194,y:527});
+  hovered=label;
+  assert.equal(observe(document,390,844,target).clear,true);
+  Object.assign(label,bounds(238,560,352,605));
+  const clipped=observe(document,390,844,target);
+  assert.equal(clipped.inside,false);
+  assert.equal(clipped.clear,false);
 });
 
 test('the real galley paint keeps drawing and updates both heat readouts in either language',async()=>{

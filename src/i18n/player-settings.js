@@ -299,6 +299,9 @@ export function initializeLanguageSettings() {
     const closeFleet=byId('fleet-close');
     closeFleet.lang=tag;
     closeFleet.setAttribute('aria-label',boatyardText('close'));
+    const seamanship=byId('fleet-seamanship');
+    seamanship.lang=tag;
+    seamanship.setAttribute('aria-label',boatyardText('seamanshipLabel'));
     for (const [id,key] of [['fleet-name-label','identityName'], ['fleet-dye-label','identityCloth'],
       ['fleet-identity-save','identitySave'], ['fleet-name-hint','identityHint']]) {
       const field=byId(id);

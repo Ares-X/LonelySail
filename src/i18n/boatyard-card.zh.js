@@ -132,6 +132,7 @@ export default {
   "insuranceOwn": "只能为已购自用船办理船险。",
   "insuranceRequote": "船险保费刚变动，重看一次报价。",
   "insuranceFreeBadge": "免费备船",
+  "seamanshipLabel": "三线海历",
   "seamHelm": "领航历",
   "seamCatch": "渔火历",
   "seamLore": "博物历",

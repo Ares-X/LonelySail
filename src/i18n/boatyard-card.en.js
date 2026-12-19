@@ -132,6 +132,7 @@ export default {
   "insuranceOwn": "You can only insure a boat you’ve bought.",
   "insuranceRequote": "The premium has changed. Check the new quote.",
   "insuranceFreeBadge": "Starter boat",
+  "seamanshipLabel": "Voyage progress",
   "seamHelm": "Pilotage",
   "seamCatch": "Fishing",
   "seamLore": "Discoveries",

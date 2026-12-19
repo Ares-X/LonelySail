@@ -20,6 +20,54 @@ const southernSeas=[
   ['roaring-westerlies','Roaring Westerlies','咆哮西风带'],['south-polar-drift','Southcrown Ice Sea','南冠浮冰海']
 ];
 
+function directoryPointer(row) {
+  const list=row.closest('#places'), aside=row.closest('#chart-aside');
+  const label=row.querySelector('.place-name');
+  const rect=node=>node?.getBoundingClientRect().toJSON() ?? null;
+  const lr=rect(list), ar=rect(aside), target=rect(label), button=rect(row);
+  const clip={left:Math.max(0,lr.left,ar.left),right:Math.min(innerWidth,lr.right-1,ar.right),
+    top:Math.max(0,lr.top,ar.top),bottom:Math.min(innerHeight,lr.bottom,ar.bottom)};
+  const point={x:Math.floor((target.left+target.right)/2),y:Math.floor((target.top+target.bottom)/2)};
+  const inside=point.x>clip.left && point.x<clip.right && point.y>clip.top && point.y<clip.bottom;
+  const hit=document.elementFromPoint(point.x,point.y);
+  const hitRow=hit?.closest('[data-place]');
+  const wheel={x:Math.floor((clip.left+clip.right)/2),y:Math.floor((clip.top+clip.bottom)/2)};
+  return {point,inside,clear:inside && row.contains(hit),
+    wheel:clip.right>clip.left && clip.bottom>clip.top && list.contains(document.elementFromPoint(wheel.x,wheel.y)) ? wheel : null,
+    delta:point.y-wheel.y,scrollTop:list.scrollTop,maxScroll:list.scrollHeight-list.clientHeight,
+    asideScrollTop:aside.scrollTop,button,target,clip,list:lr,aside:ar,overflow:row.scrollWidth-row.clientWidth,
+    blocker:hit && !row.contains(hit) ? {id:hitRow?.dataset.place ?? null,tag:hit.tagName,rect:rect(hit),owner:rect(hitRow),
+      overflow:hitRow ? hitRow.scrollWidth-hitRow.clientWidth : null} : null};
+}
+
+async function selectDirectoryPlace(page,row,id) {
+  const trace=[];
+  for (let step=0;step<24;step++) {
+    const observation=await row.evaluate(directoryPointer);
+    const {point,wheel,delta,scrollTop,maxScroll,clear,blocker}=observation;
+    trace.push({scrollTop,asideScrollTop:observation.asideScrollTop,delta,blocker:blocker?.id});
+    if (clear) {
+      await page.mouse.click(point.x,point.y);
+      try { await row.and(page.locator('[aria-pressed=true]')).waitFor({state:'visible',timeout:1500}); }
+      catch (cause) {
+        throw Error('Directory click did not select its verified target: '+JSON.stringify({id,observation,
+          after:await row.evaluate(directoryPointer),trace}),{cause});
+      }
+      return;
+    }
+    if (!wheel || Math.abs(delta)<4 || (delta<0 ? scrollTop<=0 : scrollTop>=maxScroll)) {
+      throw Error('Directory target is not clickable: '+JSON.stringify({id,observation,trace}));
+    }
+    // Reproduce a player's wheel over the list, not Playwright's nested
+    // auto-scroll or a script changing scrollTop. The click must still hit.
+    await page.mouse.move(wheel.x,wheel.y);
+    await page.mouse.wheel(0,Math.sign(delta)*Math.min(60,Math.max(12,Math.abs(delta))));
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  }
+  throw Error('Directory target is not clickable after normal scrolling: '+
+    JSON.stringify({id,observation:await row.evaluate(directoryPointer),trace}));
+}
+
 async function visit(browser,site,language,viewport,folder) {
   const labels=view[language], report=[], errors=[];
   const context=await browser.newContext({locale:language==='en'?'en-US':'zh-CN',viewport});
@@ -37,6 +85,10 @@ async function visit(browser,site,language,viewport,folder) {
     assert.equal(await tab.getAttribute('aria-pressed'),'true');
     await office.locator('#office-content [data-shipyard=fleet]').click();
     await fleet.waitFor({state:'visible'});
+    const progress=fleet.getByRole('region',{name:locale==='en'?'Voyage progress':'三线海历',exact:true});
+    await progress.waitFor({state:'visible'});
+    assert.equal(await progress.getAttribute('id'),'fleet-seamanship');
+    assert.equal(await progress.getAttribute('lang'),locale==='en'?'en':'zh-Hans');
   }
   const watch=selector=>page.evaluate(selector=>window.harborReadout.watch(selector),selector);
   async function collect(place,selector,witnesses,canvasExpected=[]) {
@@ -78,7 +130,7 @@ async function visit(browser,site,language,viewport,folder) {
     const south=[];
     for (const [id,en,zh] of southernSeas) {
       const row=chart.locator('#places button[data-place='+id+']');
-      await row.click();
+      await selectDirectoryPlace(page,row,id);
       assert.equal(await row.getAttribute('aria-pressed'),'true');
       assert.equal(await plot.getAttribute('data-view'),'region');
       const names=await checkContent(chart,[
@@ -138,7 +190,7 @@ async function visit(browser,site,language,viewport,folder) {
   } finally {await context.close();}
 }
 
-async function main(folder) {
+async function main(folder,{remaining=false}={}) {
   if(folder) await fs.mkdir(folder,{recursive:true});
   const site=await startSite();
   let browser;
@@ -146,6 +198,7 @@ async function main(folder) {
     browser=await launchBrowser({args:[...defaultBrowserArgs(),'--mute-audio']});
     const rows=[];
     for(const language of ['en','zh']) for(const viewport of [{width:1280,height:800},{width:800,height:850},{width:390,height:844}]) {
+      if (remaining && language==='en' && viewport.width!==390) continue;
       const row=await visit(browser,site,language,viewport,folder);
       rows.push(row);
       console.log(JSON.stringify(row));
@@ -153,11 +206,13 @@ async function main(folder) {
     const failures=rows.flatMap(row=>row.report.filter(stage=>stage.findings?.length || stage.clipped?.length ||
       Object.values(stage.overflow || {}).some(value=>value>1)).map(stage=>({...stage,locale:row.language,width:row.viewport})));
     assert.deepEqual(failures,[],'World chart, coastal chart or boatyard has visible Han, provisional names or clipping');
-    console.log('Ordinary charts and boatyard: 18/18 chart and port-boatyard visits, real text on both chart canvases, 24 southern index labels. Custom name survives language change and reload in the masthead and boatyard.');
+    const visits=rows.length*3, labels=rows.length*southernSeas.length;
+    console.log('Ordinary charts and boatyard: '+visits+'/'+visits+' chart and port-boatyard visits, real text on both chart canvases, '+labels+' southern index labels.'+
+      (remaining?' This run covered EN390 and all three Chinese widths.':' Custom name survives language change and reload in the masthead and boatyard.'));
   } finally {
     if(browser) await browser.close();
     await new Promise(resolve=>site.server.close(resolve));
   }
 }
 
-module.exports={main};
+module.exports={main,directoryPointer};
