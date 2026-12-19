@@ -1,5 +1,6 @@
 import { provisionsRecord } from '../storage/provisions-record.js';
-import { Globe, SeaRegions } from '../world/geography.js';
+import { Globe } from '../world/geography.js';
+import { placePoint } from '../world/layout.js';
 
 // Each commission's ledger section: its blank form and what a stored one must hold.
 // The commission spreads its book into the object it registers in contracts.js.
@@ -15,6 +16,7 @@ export const offshoreMailBook={
   section:'offshoreMail',
   fresh() { return {active:null,log:{},last:null}; }
 };
+const squallPassage=placePoint('squall-passage');
 export const weatherSurveyBook={
   section:'weatherSurvey',
   id:'squall-observation-v1', portId:'cape', pay:260,
@@ -23,7 +25,7 @@ export const weatherSurveyBook={
       description:'驶入海峡风口。雨墙和涌浪变化快，靠近前先看短期预报。'},
     {id:'south-station', name:'海峡南缘测候区', dx:3100, dz:-4400,
       description:'沿海峡南缘绕过风口，也能交回有效记录。'}
-  ].map(({dx,dz,...site})=>({...site,x:SeaRegions.places[5].x+dx,z:SeaRegions.places[5].z+dz,
+  ].map(({dx,dz,...site})=>({...site,x:squallPassage.x+dx,z:squallPassage.z+dz,
     kind:'sounding', journalMark:true, R:240, radius:240})),
   fresh() { return {version:1,active:null,receipt:null}; },
   site(id) {return this.sites.find(site=>site.id===id);},
