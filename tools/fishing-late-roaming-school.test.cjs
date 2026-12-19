@@ -319,3 +319,78 @@ test('a resident South Crown cell follows its ice edge without losing identity o
     assert.ok(cell.pressure>.4);assert.equal(cell.schoolId,'local:-68551:4861');local.phase='off';
   } finally {hook.deregister();}
 });
+
+test('a cast uses the current South Crown source habitat even before the resident survey',()=>{
+  globalThis[key]=probe;
+  const hook=registerHooks({load:loadFixture});
+  try {
+    const {Fishing:f}=require('../src/fishing/angling.js');
+    const {FishingEcology:ecology}=require('../src/fishing/school-ecology.js');
+    const {FishingStation:station}=require('../src/fishing/station-and-sound.js');
+    const {FishingHUD}=require('../src/fishing/catch-journal.js');
+    const {Waves}=require('../src/world/waves.js'), {Islands}=require('../src/world/coastlines.js');
+    const {Weather}=require('../src/world/weather.js'), {S}=require('../src/voyage/state.js');
+    const {Boat}=require('../src/vessels/boat-state.js'), {M4}=require('../src/core/math.js');
+    const {sloopSpecification}=require('../src/vessels/sloop-geometry.js');
+    const {fishingGroundAt}=require('../src/fishing/grounds-and-gear.js');
+    const {Fish}=require('../src/wildlife/flying-fish.js');
+    const P={x:-274212,z:19456}, id='local:-68551:4861', normal='south-polar-drift', open='south-polar-open-water';
+    const hud=FishingHUD.update, ring=Fish.surfaceRing;
+    let rings=0;
+    FishingHUD.update=()=>{};
+    Fish.surfaceRing=()=>{rings++;};
+    try {
+      Object.assign(Boat,{x:0,z:0,heading:0,ship:sloopSpecification,model:M4.ident()});
+      Object.assign(Waves,{originX:P.x,originZ:P.z});
+      Waves.init(1); Islands.prepareChart(); probe.random=()=>.4;
+      const clock=wt=>{
+        S.wt=wt;Weather.hour=(wt/60)%24;Weather.cur=Weather.forecastAt(P.x,P.z,wt,Weather.hour);
+      };
+      for(const hz of [30,60,120])for(const [start,aim,source,atHook] of [
+        [40617,-.947,normal,normal], [40623.16,-.947,open,open],
+        [40623.16,-.972,open,normal], [40621.91,-.897,normal,open],
+      ]){
+        S.t=S.simT=15;clock(start);
+        Waves.windAng=Math.PI/2;
+        Waves.setSea(Weather.cur.wind,Weather.cur.swell,.45,Weather.cur.ripple);Waves.update(S.t);
+        Object.assign(f,{phase:'ready',rodId:'shore',method:'float',baitId:'shrimp',floatSetting:.5,shoals:[],
+          surveyOrigin:null,school:null,take:null,pursuit:null,pendingCast:null,age:0});
+        f.setRange(13);ecology.records=new Map();rings=0;
+        f.findSchool();f.updateShoals(0);station.aim=aim;
+        const cell=f.shoals.find(s=>s.schoolId===id), point=f.castPoint();
+        const anchor={x:cell.anchorX,z:cell.anchorZ};
+        assert.equal(cell.species.id,'bald-notothen');
+        assert.ok(f.overWater(point) && Math.abs(aim)<=station.aimLimit);
+        ecology.disturb(cell,.23);const prior=ecology.records.get(id);
+        f.beginCast({angle:station.bearing,range:13,startLoad:0,point,quick:true},'baited');
+        for(let i=1;i<=hz*3 && f.phase==='cast';i++){
+          S.t=S.simT=15+i/hz;clock(start+i/hz);Waves.update(S.t);f.update(1/hz);
+        }
+        assert.equal(f.phase,'wait');
+        assert.equal(f.closestSchool(f.target.x,f.target.z),cell);
+        assert.ok(S.simT<cell.iceEdge.next,'the normal periodic survey is not due');
+        assert.equal(fishingGroundAt(anchor).id,source);
+        assert.equal(fishingGroundAt(f.target).id,atHook);
+        assert.equal(f.currentFeed.pool.some(s=>s.id==='bald-notothen'),atHook===normal);
+        assert.equal(rings,1,'the bait still lands in water');
+        const record=ecology.records.get(id);
+        if(source===normal) assert.ok(ecology.pressure(record)>ecology.pressure(prior)+.20);
+        else {
+          assert.equal(record,prior,'the warm source must not gain old-species pressure');
+          f.phase='off';
+          const advance=()=>{S.simT+=1/hz;S.t=S.simT;f.updateShoals(1/hz);};
+          while(S.simT<17.02) advance();
+          assert.equal(cell.species,null);
+          clock(63056.328125);
+          while(S.simT<19.06) advance();
+          assert.equal(cell.schoolId,id);assert.equal(cell.species.id,'bald-notothen');
+          assert.equal(ecology.records.get(id),prior);
+          assert.ok(Math.abs(ecology.pressure(prior)-cell.pressure)<1e-9);
+        }
+      }
+    } finally {
+      FishingHUD.update=hud;Fish.surfaceRing=ring;
+      delete probe.random;
+    }
+  } finally {hook.deregister();delete globalThis[key];}
+});
