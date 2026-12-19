@@ -1,3 +1,4 @@
+import { drawSeas } from './chart-seas.js';
 import { DEPARTURE, Globe } from '../world/geography.js';
 import { clamp, mulberry32, TAU } from '../core/math.js';
 
@@ -46,10 +47,18 @@ function pattern(c,width,height,paint) {
 }
 function breakers(c,random){
   c.lineCap='round';
-  for(let i=0;i<143;i++){
+  for(let i=0;i<186;i++){
     const x=random()*352,y=random()*256;
     const length=5+random()*24;
-    c.strokeStyle=i%5?'#61391655':'#6736118c';c.lineWidth=.48+random()*.45;
+    if(i%6===0){
+      c.strokeStyle='#61391661';c.lineWidth=.59;c.beginPath();
+      for(let j=0;j<13;j++){
+        const u=x+1.83*j,v=y+3*Math.cos(j*.38);
+        c.moveTo(u,v);c.lineTo(u-3.5,v+3+random()*6);
+      }
+      c.stroke();
+    }
+    c.strokeStyle=i%5?'#61391665':'#673611a0';c.lineWidth=.53+random()*.5;
     c.beginPath();
     for(let k=0;k<(i%4===0?3:1);k++){
       const left=x+random()*7,top=y+3*k;
@@ -99,10 +108,10 @@ function print(c,pattern,path,x,y,k){
 }
 
 let previous,inks;
-export function drawAtlas(sheet,ctx,view){
+export function drawAtlas(sheet,ctx,view,survey){
   const {cx,cz,scale,w,h,l,r,t,b}=view;
   const {width,height}=ctx.canvas;
-  if(!previous || sheet.width!==width || sheet.height!==height ||
+  if(!previous || previous.count!==survey?.count || previous.places!==survey?.places || sheet.width!==width || sheet.height!==height ||
      previous.cx!==cx || previous.cz!==cz || previous.scale!==scale || previous.w!==w || previous.h!==h){
     if(sheet.width!==width)sheet.width=width;
     if(sheet.height!==height)sheet.height=height;
@@ -128,6 +137,7 @@ export function drawAtlas(sheet,ctx,view){
       c.moveTo(x,y);c.lineTo(x+Math.cos(angle)*period*2,y+Math.sin(angle)*period*2);
     }
     c.stroke();
+    drawSeas(c,view,survey);
     const coast=new Path2D(),ice=new Path2D(),hills=new Path2D(),visible=[];
     for(const plate of plates){
       const radius=plate.r*scale, reach=radius*1.68+10;
@@ -157,13 +167,13 @@ export function drawAtlas(sheet,ctx,view){
     c.fill(hills);c.stroke(hills);
     coast.addPath(ice);c.clip(coast);
     topography(c,visible,scale,w,h);
-    c.restore();previous=view;
+    c.restore();previous={...view,count:survey?.count,places:survey?.places};
   }
   ctx.drawImage(sheet,0,0,w,h);
 }
 
-export function drawHarbour(c,scale){
-  const size=clamp(scale*350,54,141);
+export function drawHarbour(c,scale,home){
+  const size=home ? clamp(scale*350,62,161) : clamp(scale*214,38,112);
   c.save();c.scale(size/100,size/100);c.translate(0,17);
   c.strokeStyle=brown;c.lineJoin='round';c.lineWidth=.95;
   line(c,'M-49 1Q-37 -6 -29 -5L-10 -14L12 -15L42 -3L49 -2M-46 4L42 3M-34 7L-4 6M7 7L49 5');
@@ -173,6 +183,10 @@ export function drawHarbour(c,scale){
     wash(c,'M-2 1L3 -6H12L16 1Z','#875331');
     line(c,'M1 0L4 -5L7 0V10M3 10V5H5V10M10 3v3m2 -3v3');c.restore();
   }
+  c.lineWidth=.7;
+  for(let i=0;i<27;i++)line(c,'M'+(-35+i*2.6)+' 4l-3 4');
+  line(c,'M-48 9H35M-39 12H-19M-5 12H43M13 15H35M-43 1v9m14 -8v9m59 -9v10M-49 1l7 -4M35 2l5 -4');
+  c.lineWidth=1.05;
   line(c,'M1 -38V-48l10 3 -10 2M-40 1v-17l-7 14h7M35 -2v-17l9 15h-8M-26 2h58');
   c.restore();return size;
 }
@@ -191,12 +205,17 @@ export function drawTemple(c,radius){
 export function drawVessel(c,compact){
   if(compact)c.scale(.84,.84);
   c.lineJoin='round';
-  const hull=new Path2D('M0 -17Q11 -5 6 13L0 11L-6 13Q-11 -5 0 -17Z');
+  c.lineCap='round';
+  c.strokeStyle='#743b24';c.lineWidth=.85;
+  line(c,'M-8 6Q-8 11 -14 17M8 7Q9 12 15 17M-6 11L-10 18M6 12L10 19M-4 14L-6 18M4 14L6 19');
+  const hull=new Path2D('M0 -19Q12 -5 6 13L0 11L-6 13Q-12 -5 0 -19Z');
   c.strokeStyle='#fff0ca';c.lineWidth=4;c.stroke(hull);
   c.fillStyle='#913421';c.fill(hull);c.strokeStyle='#582014';c.lineWidth=1.3;c.stroke(hull);
   c.setLineDash([3,3]);line(c,'M0 -20V-33');c.setLineDash([]);
   wash(c,'M0 -12Q-7 -6 -8 3L0 -1ZM1 -6Q10 0 9 10L1 5Z','#fff1ca');
-  line(c,'M0 -14V9M-4 7L4 9');
+  line(c,'M0 -20V9M-4 7L4 9M-6 5L-1 3M2 7L5 10');
+  c.lineWidth=.58;
+  line(c,'M-1 -10Q-3 -4 -6 1M2 -4Q5 4 8 9M-1 -7L-4 0M2 -2L5 6M-5 10L4 11');
 }
 
 // Marginal engravings stay outside the ruled chart so they cannot be mistaken
@@ -245,5 +264,28 @@ function marginalia(c,{w,h,l}){
     c.beginPath();c.moveTo(x,-23+(x+38)**2*.0046);c.lineTo(x-4,-16+(x+38)**2*.0038);c.stroke();
   }
   line(c,'M-63 0q10 -3 18 0t21 1q9 -4 16 0t22 1t18 -1t20 1M-48 5q12 -3 20 0t24 1m10 0l33 -2M-35 9h20m4 1h31');
+  c.restore();
+}
+
+let fogInk;
+export function drawFogBank(c,l,r,top,bottom,north,south,gx){
+  fogInk??=pattern(c,268,98,(pen,rng)=>{
+    pen.strokeStyle='#7546238a';pen.lineWidth=.69;
+    for(let i=0;i<23;i++){
+      const x=rng()*268,y=rng()*98,k=.45+rng()*.55;
+      for(const offset of [-268,0,268]){
+        pen.save();pen.translate(x+offset,y);pen.scale(k,.63);
+        line(pen,'M-45 0h18q0 -5 9 -4q2 -14 17 -11q11 0 13 8q12 -3 15 6h19M-38 4h32m6 0h30M-17 -7q11 -9 19 -1M-3 -12q10 2 8 7');
+        pen.restore();
+      }
+    }
+  });
+  c.save();
+  const wash=c.createLinearGradient(0,north,0,south);
+  wash.addColorStop(0,'#f1dcaf');wash.addColorStop(.52,'#dbc396');wash.addColorStop(1,'#f1dcaf');
+  const bank=new Path2D();bank.rect(l,top,r-l,bottom-top);
+  c.fillStyle=wash;c.fill(bank);
+  c.globalAlpha=Math.min(.85,(south-north)/64);
+  print(c,fogInk,bank,gx,north,1);
   c.restore();
 }

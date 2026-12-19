@@ -210,7 +210,9 @@ async function checkControls(context, base, record) {
   for (const [id,name] of [['pine-camp','风剪松岛 · 林边锚地'],['glass-lagoon','白沙浅湾'],['ink-sea','弦月列岛北槽']]) {
     assert.equal(waterMarks.get(id),name);
   }
-  assert.deepEqual(await listings.allTextContents(), [...waters,...soundings].map(([,name]) => name));
+  const {polarMouths}=require('../src/world/polar-passages.js');
+  assert.deepEqual(await listings.allTextContents(), [...waters,...soundings].map(([,name]) => name)
+    .concat(polarMouths.map(mark=>mark.name)));
   for(const [id,name] of soundings){
     await free.locator('#places').getByText(name,{exact:true}).click();
     assert.equal(await free.locator('#sea-depart').getAttribute('href'),'?scene='+id);
@@ -230,7 +232,7 @@ async function checkControls(context, base, record) {
     sailQA.Chart.draw();
     return sailQA.Chart.hits.filter(hit=>hit.rise>0).map(hit=>hit.I.kind).sort();
   });
-  assert.deepEqual(islands,['arch','harbour','lighthouse','needles','pines']);
+  assert.deepEqual(islands,['arch','harbour','harbour','lighthouse','needles','pines']);
   const plot=await free.locator('#chart-plot').boundingBox();
   const x=plot.x+plot.width/2, y=plot.y+plot.height/2;
   await free.mouse.move(x,y); await free.mouse.down();
@@ -238,7 +240,7 @@ async function checkControls(context, base, record) {
   assert.ok(await free.evaluate(()=>sailQA.Chart.pan && sailQA.Chart.target?.kind==='sea'));
   await free.locator('#chart-center').click();
   assert.ok(await free.evaluate(()=>!sailQA.Chart.pan && sailQA.Chart.focus===sailQA.Boat));
-  record.push('近海可见起航港和四座岛的地标，拖图保留航标，定位键返回本船。');
+  record.push('近海可见起航港、灯岬港和四座岛的地标，拖图保留航标，定位键返回本船。');
   await free.getByRole('button',{name:/达贡碑礁/}).click();
   const beforeTack = await free.evaluate(() => {
     const bearing = sailQA.courseTo(sailQA.Chart.target).bearing * Math.PI / 180;
@@ -268,7 +270,9 @@ async function checkControls(context, base, record) {
   await free.locator('#chart .panel-close').click();
   await selectCourse(free, '04');
   const values = await free.locator('#scene-course option').evaluateAll(options => options.map(o => o.value).filter(v => /^\d{2}$/.test(v)));
-  assert.deepEqual(values, Array.from({length:20}, (_,i) => String(i+1).padStart(2,'0')));
+  // 14 starts in Star Tide and appears with the other regional voyages.
+  assert.equal(await free.locator('#scene-course optgroup[data-world-group="waters"] option[value="14"]').count(),1);
+  assert.deepEqual(values.sort(), Array.from({length:20}, (_,i) => String(i+1).padStart(2,'0')));
   const opened = context.waitForEvent('page');
   await free.locator('#scene-sail').click();
   const scene = await opened;
@@ -319,7 +323,7 @@ async function checkControls(context, base, record) {
   record.push('海图上的各片开放海域均可设航标。直接启航后船在对应海域内行进，自然天气和航行正常。');
   await scene.close();
   await checkPocketChart(context.browser(),base);
-  record.push('390×844 触屏图上八个海盆符号逐个点中正确航标，并可回到本船近海图。');
+  record.push('390×844 触屏图上各海域和水道标记逐个点中正确航标，并可回到本船近海图。');
   await checkChartSeam(free,base);
   record.push('过经线同一物理船位的双舷航向和里程一致，两段实测可通航。外缘继续领航，进入观景核心才抵达。');
   await free.goto(base + '?test&encounter=rlyeh');

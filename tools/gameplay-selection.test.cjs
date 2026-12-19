@@ -74,7 +74,7 @@ test('the sounding lead changes select its real exercise inside the local cap', 
 });
 
 test('survey-owned code and chart view run the dedicated survey exercise', () => {
-  for (const file of ['src/navigation/chart-survey.js', 'src/navigation/chart-paper.js', 'src/navigation/chart-ink.js']) {
+  for (const file of ['src/navigation/chart-survey.js', 'src/navigation/chart-paper.js', 'src/navigation/chart-ink.js', 'src/navigation/chart-seas.js']) {
     assert.deepEqual(select([file]), ['chart-share', 'chart-survey'], file);
   }
   for (const file of ['src/navigation/chart.js', 'src/views/chart.html', 'src/styles/chart.css']) {
