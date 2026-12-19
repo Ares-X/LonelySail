@@ -322,6 +322,33 @@ test('explicit smoke keywords select before the local cap without silently accep
   assert.ok(listAll.log.includes('deck-cargo-smoke.cjs'));
 });
 
+test('fish market closes its voyage context before the parent retires the browser, including on navigation failure',async()=>{
+  const vm=require('node:vm'), mod={exports:{}};
+  const source=fs.readFileSync(path.join(__dirname,'fish-market-smoke.cjs'),'utf8');
+  const host={
+    './qa-build.cjs':{qaGamePath:()=>'/unused/fish-market.html'},
+    './browser.cjs':{}, './fishing-smoke.cjs':{}, './fleet-fixture.cjs':{}
+  };
+  vm.runInNewContext(source,{module:mod,require:name=>host[name]??require(name),process:{argv:[]}});
+  const failed=Error('navigation failed before the first port control');
+  const events=[];
+  let closing,finish;
+  const beganClose=new Promise(resolve=>{closing=resolve;});
+  const closed=new Promise(resolve=>{finish=resolve;});
+  const page={on(){},async goto(){events.push('goto');throw failed;}};
+  const context={async newPage(){return page;},async close(){events.push('context.close');closing();await closed;}};
+  const browser={async newContext(){return context;}};
+  const voyage=mod.exports.checkMarketVoyage(browser);
+  const recorded=assert.rejects(voyage,error=>error===failed);
+  let returned=false;
+  const settled=recorded.then(()=>{returned=true;});
+  await Promise.race([beganClose,settled]);
+  assert.deepEqual(events,['goto','context.close']);
+  assert.equal(returned,false,'the parent must not retire the browser while this context is closing');
+  finish();
+  await settled;
+});
+
 test('a dead smoke client leaves the supervisor responsible through browser exit and profile removal', async t => {
   const {EventEmitter}=require('node:events');
   const {superviseBrowsers}=require('./smoke-browser.cjs');

@@ -6,6 +6,7 @@ const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {launchBrowser} = require('./browser.cjs');
 const {cast,findBite,land}=require('./fishing-smoke.cjs');
+const {ensureUnderway}=require('./fleet-fixture.cjs');
 const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
 
 async function market(page,desk='market') {
@@ -287,11 +288,12 @@ async function checkSeasonalBuyer(browser) {
   } finally {await context.close();}
 }
 
-async function main() {
-  const browser=await launchBrowser();
+async function checkMarketVoyage(browser) {
+  const context=await browser.newContext({viewport:{width:950,height:700}});
+  const errors=[];
+  let caughtKg=0;
   try {
-    const context=await browser.newContext({viewport:{width:950,height:700}});
-    const page=await context.newPage(), errors=[];
+    const page=await context.newPage();
     page.on('pageerror',e=>errors.push(e.message));
     await page.goto(game.href+'?test&seed=154');
     await page.evaluate(()=>sailQA.Ledger.change(({fishMarket})=>{
@@ -317,6 +319,7 @@ async function main() {
     assert.equal(afterShop,120-68-6,'购买钓竿和六份沙蚕正确扣款');
 
     await page.keyboard.press('Escape');
+    await ensureUnderway(page);
     await page.locator('#fish-open').click();
     await page.locator('#fish-kit').click();
     await page.locator('#fish-rod').selectOption('surf');
@@ -361,7 +364,6 @@ async function main() {
       sailQA.pickFeedingFish=(weight,random,pool)=>draw(weight,()=>0,pool);
     });
     const berth=await page.evaluate(()=>({x:sailQA.Weather.absX(),z:sailQA.Weather.absZ(),heading:sailQA.Boat.heading}));
-    let caughtKg=0;
     for(let count=1;count<=2;count++) {
       await cast(page,'float');
       await findBite(page,'float');
@@ -382,6 +384,7 @@ async function main() {
         assert.equal(await page.evaluate(async()=>{await sailQA.Ledger.ready; return sailQA.Ledger.state.fishMarket.hold.sardine?.count}),2,
           '航海账本就绪时已经加回待入舱鱼获');
         await checkCargoMass(page,caughtKg,'跨页重开仅入舱一次，船体增加实际鱼重');
+        await ensureUnderway(page);
         await page.locator('#fish-open').click();
         assert.equal(await page.evaluate(()=>sailQA.Fishing.records.sardine.count),2,'立即重开，图鉴和鱼舱各有两尾');
         assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),null,'确认入舱后撤下凭据');
@@ -442,6 +445,22 @@ async function main() {
     assert.ok(await page.locator('#market-order-grill').isDisabled(),'海上只能查看饭馆委托');
     await market(page,'tackle');
     assert.ok(await page.locator('#market-buy-selectedBait').isDisabled(),'海上不能购买饵料');
+    await page.evaluate(()=>sailQA.Ledger.change(d=>{
+      d.fishMarket.hold={sardine:{count:2,kg:.3125,value:11},scad:{count:1,kg:.25,value:5}};
+      d.fishMarket.bait.sardine=0;
+    }));
+    await market(page,'fishhold');
+    const cut='market-cut-sardine';
+    assert.equal(await page.locator('#market-cut-scad').count(),0);
+    await page.locator('#'+cut).click();
+    await page.waitForFunction(()=>sailQA.Ledger.state.fishMarket.bait.sardine===3);
+    assert.match(await page.locator('#office-status').innerText(),/3 份沙丁鱼片/);
+    await page.reload(); await market(page,'fishhold');
+    assert.deepEqual(await page.evaluate(()=>sailQA.Ledger.state.fishMarket.hold.sardine),{count:1,kg:.15625,value:5});
+    assert.equal(await page.evaluate(()=>sailQA.Ledger.state.fishMarket.bait.sardine),3,'切片结果和减重都写在同一份存档');
+    await page.locator('#'+cut).click();
+    await page.waitForFunction(()=>sailQA.Ledger.state.fishMarket.bait.sardine===6);
+    assert.equal(await page.locator('#'+cut).count(),0,'用完最后一尾后不再提供切饵');
     const phone=await browser.newPage({viewport:{width:320,height:568},hasTouch:true});
     await phone.goto(game.href+'?test&seed=154');
     await market(phone,'tackle');
@@ -453,6 +472,14 @@ async function main() {
     });
     assert.deepEqual(layout,{overflow:0,tappable:true},'窄屏页签与钓具选择可点按');
     await phone.close();
+  } finally { await context.close(); }
+  return {caughtKg,errors};
+}
+
+async function main() {
+  const browser=await launchBrowser();
+  try {
+    const {caughtKg,errors}=await checkMarketVoyage(browser);
     await checkPrices(browser);
     await checkCurrentAccount(browser);
     await checkSeasonalBuyer(browser);
@@ -461,4 +488,5 @@ async function main() {
     console.log(`两尾鱼实重 ${caughtKg.toFixed(4)} kg；双标签交餐后 ${(caughtKg/2).toFixed(4)} kg，售空 0 kg。鱼舱与新票据合计 1.75 kg。`);
   } finally { await browser.close(); }
 }
-main().catch(error=>{console.error(error);process.exitCode=1;});
+if (require.main===module) main().catch(error=>{console.error(error);process.exitCode=1;});
+module.exports={checkMarketVoyage};

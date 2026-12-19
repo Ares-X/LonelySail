@@ -1,5 +1,9 @@
 export default {
   "baitStolen": "鱼叼走了饵，钩上空了。重新抛竿。",
+  "cutBait": "切一尾做 {portions} 份饵",
+  "cutBaitDone": "做了 {portions} 份沙丁鱼片，已放进饵盒。",
+  "cutBaitChanged": "鱼舱已变动，重新选一尾。",
+  "cutBaitReserved": "这批鱼留给饭馆，不能切作鱼饵。",
   "reservedError": "这批鱼要交给饭馆，退单后才能整批卖出。",
   "changedPrice": "鱼舱或收购价已有变动，请查看新报价。",
   "changedSeason": "航季收购已变动，请重看报价。",
