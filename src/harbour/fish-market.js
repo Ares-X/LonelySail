@@ -15,6 +15,7 @@ import { Ledger } from '../storage/ledger.js';
 import { localKeys, parseJSON, readLocal, removeLocal, voyageProgressPrefix, writeLocal } from '../storage/keys.js';
 import { PortOffice } from './port-office.js';
 import { t } from '../i18n/language.js';
+import { fishName as catalogueFishName } from '../i18n/fishing-journal.js';
 import { Freight } from './freight.js';
 import { Shipyard } from '../vessels/shipyard.js';
 
@@ -345,7 +346,10 @@ const FishMarket = {
       const hold=group(t('fish-sales','hold'),'fish','hold');
       const portName=id=>t('fish-sales','port-'+id);
       const gradeName=id=>t('fish-sales','grade-'+id);
-      const holdFishName=id=>{const fish=species(id);return fish ? fish.name : t('fish-sales','unlisted');};
+      const holdFishName=id=>{
+        const fish=species(id);
+        return fish ? catalogueFishName(fish) ?? fish.name : t('fish-sales','unlisted');
+      };
       const order=market.order, reserved=this.reservation(market), soupOffer=this.firstSoupOffer(Ledger.state,portId);
       const season=this.season(Ledger.state), buyer=HARBOURS.find(h=>h.id===season.port);
       const seasonIndex=season.index%this.seasons.length, seasonName=t('fish-sales','season-'+seasonIndex);
