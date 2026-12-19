@@ -32,6 +32,6 @@ test('a new harbour commission supplies its own station, chart and voyage hooks'
   catalogue.update(.02);
   catalogue.checkpoint();
   assert.deepEqual(seen,['init',.02,'checkpoint']);
-  assert.throws(()=>createHarbourContracts(()=>[charter,{...charter,section:'other'}]).entries,/重复/);
-  assert.throws(()=>createHarbourContracts(()=>[charter,{...charter,station:{tab:'other'}}]).entries,/重复/);
+  assert.throws(()=>createHarbourContracts(()=>[charter,{...charter,section:'other'}]).entries,{message:'Duplicate harbor station or account section: island-charter/other'});
+  assert.throws(()=>createHarbourContracts(()=>[charter,{...charter,station:{tab:'other'}}]).entries,{message:'Duplicate harbor station or account section: other/islandCharter'});
 });

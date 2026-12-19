@@ -42,5 +42,12 @@ export default {
   "dyeBuy": "染帆 · {price} 银币",
   "dyeDockOnly": "靠港后才能更换帆布。",
   "dyeFitted": "{ship} · {dye}装好了。",
-  "dyeBought": "{ship} · {dye}装好了，付了 {price} 银币。"
+  "dyeBought": "{ship} · {dye}装好了，付了 {price} 银币。",
+  "wrongHarbor": "得开到这座港里才能办。",
+  "upgradeChanged": "这项改装刚动过，刷新后再试。",
+  "lanternChanged": "灯具刚动过，刷新后再试。",
+  "dyeChanged": "帆色刚换过，刷新后再看。",
+  "upgradeReceipt": "{ship} · {part}装好了，付了 {price} 银币。",
+  "coverRemoved": "{ship} · 艉灯外罩拆下。",
+  "coverFitted": "{ship} · 艉灯外罩装回。"
 };

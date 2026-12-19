@@ -306,9 +306,10 @@ async function run(e,kind,seed,exhausted=false){
  }
  if(exhausted){
    // Same legitimate recovery policy, independent of the speculative catch rate.
-   await assert.rejects(Provisions.buy('repairKit',home.id),/银币不够/);
+   await assert.rejects(Provisions.buy('repairKit',home.id),{message:'Not enough silver, or the amount is invalid.'});
    assert.equal(ledger().coins,0);
-   await assert.rejects(Treasury.borrow(home.id,40),/先还清/);
+   await assert.rejects(Treasury.borrow(home.id,40),{message:'Pay off this loan before taking another.'});
+   assert.deepEqual([ledger().coins,ledger().finance.debt],[0,state.finance.debt]);
    assert.ok(await salvage());
    assert.equal(ledger().finance.debt,state.finance.debt);
    assert.ok(await salvage());
@@ -351,7 +352,10 @@ async function checkTransactions(e){
  applyPort(home);
  const amount=Treasury.quote(state,40);await Treasury.borrow(home.id,40);
  assert.equal(Ledger.state.coins,state.coins+40);assert.equal(Ledger.state.finance.debt,amount.total);
- await assert.rejects(Treasury.borrow(home.id,40),/先还清/);
+ const loanSnapshot=structuredClone(Ledger.state.finance);
+ await assert.rejects(Treasury.borrow(home.id,40),{message:'Pay off this loan before taking another.'});
+ assert.deepEqual(Ledger.state.finance,loanSnapshot);
+ assert.equal(Ledger.state.coins,state.coins+40);
  await Provisions.buy('repairKit',home.id);
  const kit=Ledger.state.provisions.repairKit;
  await Ledger.change(a=>{a.shipyard.sloop={...Shipyard.fit('sloop'),condition:40};}); // adverse starting health, not randomness
@@ -415,7 +419,7 @@ async function checkFirstSoup(e){
      await FishMarket.finish(ticket,true,fish);
      assert.equal(offer(port.id),null);
      assert.equal(Ledger.state.coins,before+quote.quote);
-     await assert.rejects(FishMarket.finish(ticket,true,fish),/已结束/);
+     await assert.rejects(FishMarket.finish(ticket,true,fish),{message:'That restaurant order is closed.'});
      assert.equal(Ledger.state.coins,before+quote.quote);
      assert.equal(Ledger.state.finance.turn,0);
      assert.equal(Ledger.state.fishMarket.mealTrips[port.id],0);

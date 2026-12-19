@@ -39,4 +39,8 @@ export default {
   errorNearCargo: "靠近货物上次记录的船位后可接续",
   errorChanged: "运单已经变更",
   errorResumeFirst: "先接回这批货再撤。",
+  "letterOpening": "昨夜有条船摸黑进港，我提着风灯在栈桥等了半宿。",
+  "letterRequest": "驳船上有一箱引航灯。若你往灯岬来，烦你带上。夜里回来的船用得着。",
+  "letterSignature": "灯岬栈桥　阿岚",
+  "letterPostmark": "鸬鹚灯岬　托驳船转交"
 };

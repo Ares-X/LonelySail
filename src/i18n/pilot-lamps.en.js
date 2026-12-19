@@ -39,4 +39,8 @@ export default {
   errorNearCargo: "Come closer to the last recorded position to resume the delivery.",
   errorChanged: "This delivery has changed.",
   errorResumeFirst: "Resume this delivery before cancelling it.",
+  "letterOpening": "A boat felt its way into port in the dark last night. I spent half the night on the pier with my lantern.",
+  "letterRequest": "There’s a crate of pilot lamps on the barge. If you’re bound for Beacon Cape, please bring them. The boats coming home after dark can use them.",
+  "letterSignature": "Ruth, Beacon Cape pier",
+  "letterPostmark": "Beacon Cape · Sent by barge"
 };

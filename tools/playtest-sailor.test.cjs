@@ -222,7 +222,7 @@ test('the fisher stocks at an actual berth on departure and does not stall or cl
      assert.equal(events.filter(e=>e.kind==='bait-stock-restored').length,0,name);
      if(packets)assert.deepEqual(state().finance.entries.map(e=>e.amount),[-price*packets]);
      else assert.deepEqual(state().finance.entries,[]);
-     if(reject) assert.match(error.message,/回原来那座港/);
+     if(reject) assert.deepEqual({code:error.code,message:error.message},{code:'wrong-harbor',message:'Return to the original port.'});
      const once=clicks;
      await skipper.act(page,snap(),record);
      assert.equal(clicks,once,name+' must not repeat at the same berth; a rejection also uses the visit');

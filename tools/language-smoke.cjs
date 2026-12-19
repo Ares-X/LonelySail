@@ -188,7 +188,7 @@ async function buyAndReadSave(page,language) {
   assert.equal(await boatyard.textContent(),language==='zh'?'选购或换乘船只':'Open boatyard');
   assert.equal(await boatyard.getAttribute('lang'),words[language].tag);
   const heading=page.locator('#office-content > h3').first(), fleetText=fleetWords[language];
-  assert.equal(await heading.textContent(),'白鹭 · '+fleetText.tier+' · '+fleetText.hull);
+  assert.equal(await heading.textContent(),(language==='zh'?'白鹭':'Egret')+' · '+fleetText.tier+' · '+fleetText.hull);
   assert.equal(await page.locator('.yard-dyes h3').textContent(),language==='zh'?'帆色':'Sail colours');
   assert.equal(await page.locator('#yard-item-indigo').textContent(),language==='zh'?'海靛蓝帆':'Sea indigo');
   assert.equal(await page.locator('[data-shipyard=indigo]').textContent(),language==='zh'?'染帆 · 28 银币':'Dye sails · 28 silver');
@@ -419,7 +419,8 @@ async function chooseLighthouse(page,language) {
   return state;
 }
 
-(async () => {
+if (process.argv[2]==='--harbor') require('./harbour-language.cjs').main(process.argv[3]).catch(error=>{console.error(error);process.exitCode=1;});
+else (async () => {
   // Foundation only: the full screen/message coverage grows with the module translations.
   const url = pathToFileURL(qaGamePath()).href+'?test';
   const browser = await launchBrowser();

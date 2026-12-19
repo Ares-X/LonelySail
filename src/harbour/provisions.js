@@ -3,6 +3,9 @@ import { Boat } from '../vessels/boat-state.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { byId, closeDeckTools, officeIcon, setReadout, setReadoutAttribute, toast } from '../ui/dom.js';
 import { t } from '../i18n/language.js';
+import { fishName } from '../i18n/fishing-journal.js';
+import original from '../i18n/provisions.zh.js';
+import { portVesselName } from '../i18n/boatyard-card.js';
 import { Activity } from '../voyage/activity.js';
 import { isVoyagePreview } from '../voyage/catalog.js';
 import { underway } from '../voyage/state.js';
@@ -37,20 +40,21 @@ const Provisions = {
   },
   buy(itemId, portId) {
     const item = PROVISIONS_ITEMS[itemId];
-    if (!item) return Promise.reject(Error('没有这件补给。'));
+    if (!item) return Promise.reject(Error(t('provisions','missingSupply')));
     return Ledger.change(draft => {
       requireHarbour(portId);
       Shipyard.requireVoyage(draft);
       const ship = Shipyard.active(draft);
       const cap = provisionsRecord.slotCap(ship);
       if (provisionsRecord.slotsUsed(draft.provisions) + 1 > cap) {
-        throw Error('随船补给格已满（' + ship.name + '上限 ' + cap + ' 格）。');
+        const name=portVesselName(ship,draft.shipyard[ship.id]?.name);
+        throw Error(t('provisions','noSlot',{ship:name,cap}));
       }
       const cargoKg = draft.freight.cargo ? Freight.manifestKg(draft.freight.cargo) : 0;
       if (!Shipyard.canLoad(ship, cargoKg + item.kg, draft)) {
-        throw Error('超出本船的装载上限（' + ship.capacityKg + ' kg）。');
+        throw Error(t('provisions','noLoad',{kg:ship.capacityKg}));
       }
-      Treasury.post(draft, -item.price, '购买补给 · ' + item.name);
+      Treasury.post(draft, -item.price, original.entrySupply.replace('{item}',()=>item.name));
       draft.provisions[itemId]++;
       return t('provisions','purchaseReceipt',{item:supplyName(itemId),count:1,aboard:draft.provisions[itemId]});
     });
@@ -122,17 +126,17 @@ const Provisions = {
     if (this.eating || isVoyagePreview() || !Ledger.loaded || !VoyageSurvival.canAct) return Promise.resolve(false);
     const meals = Ledger.state?.provisions?.meals;
     if (!meals?.length) {
-      toast('船上没有打包好的油纸烤鱼。');
+      toast(t('provisions','missingMeal'));
       return Promise.resolve(false);
     }
     this.eating = true;
     return Ledger.change(draft => {
       Shipyard.requireVoyage(draft);
-      if (!draft.provisions.meals.length) throw Error('船上已没有油纸烤鱼。');
+      if (!draft.provisions.meals.length) throw Error(t('provisions','lastMeal'));
       return draft.provisions.meals.shift();
     }).then(meal => {
       const fish = Fishing.species.find(s => s.id === meal.fish);
-      toast('吃下一份油纸烤' + (fish?.name || '海鱼') + '，身上暖和了许多。');
+      toast(t('provisions','ateMeal',{fish:fish ? fishName(fish) : t('provisions','mealFish')}));
       return true;
     }).catch(error => {
       toast(error.message);
@@ -168,7 +172,7 @@ const Provisions = {
     setReadout(this.repairLabel, this.repair ? t('provisions','patching') : t('provisions','patchReady',{kits}));
     if (this.repairButton.disabled !== !!this.repair) this.repairButton.disabled = !!this.repair;
     if (this.mealButton.hidden !== hideMeal) this.mealButton.hidden = hideMeal;
-    setReadout(this.mealLabel, '吃烤鱼 ×' + meals);
+    setReadout(this.mealLabel,t('provisions','mealHud',{count:meals}));
     if (this.mealButton.disabled !== this.eating) this.mealButton.disabled = this.eating;
     if (this.repairCard.hidden !== !this.repair) this.repairCard.hidden = !this.repair;
     if (this.repair) {
@@ -247,14 +251,17 @@ const Provisions = {
 
     const mealLine = el('article', '', 'port-row provisions-row provisions-meals');
     const mealCopy = el('div', '', 'port-copy');
-    const mealNames = prov.meals.map(m => (Fishing.species.find(s => s.id === m.fish)?.name || '烤鱼') + ' ' + m.kg.toFixed(2) + 'kg');
+    const mealNames = prov.meals.map(m => {
+      const fish=Fishing.species.find(s=>s.id===m.fish);
+      return (fish ? fishName(fish) : t('provisions','mealUnknown')) + ' ' + m.kg.toFixed(2) + ' kg';
+    });
     mealCopy.append(
-      el('strong', '油纸烤鱼便当 · ' + prov.meals.length + ' / ' + PROVISIONS_MEAL_LIMIT + ' 份'),
-      el('small', prov.meals.length ? '已打包：' + mealNames.join('、') + '。可在航具菜单随时取用。' : '在风剪松岛营火烤熟鲜鱼后，可「油纸打包带船」（最多 3 份，随船计重）。')
+      el('strong', t('provisions','mealTitle',{count:prov.meals.length,limit:PROVISIONS_MEAL_LIMIT})),
+      el('small', prov.meals.length ? t('provisions','mealList',{meals:mealNames.join(t('provisions','mealListSeparator'))}) : t('provisions','mealHint',{limit:PROVISIONS_MEAL_LIMIT}))
     );
     mealLine.append(mealCopy);
     if (prov.meals.length && underway) {
-      const eatBtn = el('button', '吃一份', 'office-secondary provisions-buy');
+      const eatBtn = el('button', t('provisions','eat'), 'office-secondary provisions-buy');
       eatBtn.type = 'button';
       eatBtn.id = 'provision-office-eat';
       eatBtn.dataset.officeKey = 'provision-office-eat';

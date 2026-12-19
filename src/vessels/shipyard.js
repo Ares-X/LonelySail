@@ -448,7 +448,8 @@ const Shipyard = {
     const lang=document.documentElement.dataset.gameLanguage==='zh' ? 'zh-Hans' : 'en';
     const insuranceWord=insurance.word;
     const heading=document.createElement('h3'), name=document.createElement('bdi');
-    name.textContent=this.displayName(ship);
+    const presentedName=fit.name || fittingWord('repairShip-'+ship.id) || ship.name;
+    name.textContent=presentedName;
     heading.append(name);
     for (const key of ['grade-'+ship.grade,'type-'+ship.id]) {
       const label=document.createElement('span');
@@ -490,7 +491,7 @@ const Shipyard = {
       else if (balance<price) button.title=display?.insufficient ?? '银币不够';
       button.onclick=()=>PortOffice.run(()=>Ledger.change(draft=>{
         this.requireVoyage(draft);
-        if (!port || harbourAt()?.id!==port.id || Boat.ship.id!==ship.id) throw Error(display?.wrongPort ?? '得开到这座港里才能办。');
+        if (!port || harbourAt()?.id!==port.id || Boat.ship.id!==ship.id) throw Error(display?.wrongPort ?? fittingWord('wrongHarbor'));
         const current=this.fit(ship.id,draft.shipyard);
         draft.shipyard[ship.id]=change(current);
         Treasury.post(draft,-price,ship.name+' · '+name);
@@ -557,9 +558,9 @@ const Shipyard = {
       const detail=fittingWord(id+'-detail',{percent:part.benefit})+extra;
       const title=row(upgrades,id,officeIcon(partIcons[id]),part.name,detail,fittingWord(available?'upgrade':'maximum',{price}),
         price,available,current=>{
-          if (level>=max || current[id]!==level) throw Error('这项改装刚动过，刷新后再试。');
+          if (level>=max || current[id]!==level) throw Error(fittingWord('upgradeChanged'));
           return {...current,[id]:level+1};
-        },{title:fittingWord(id+'-title'),dockOnly,insufficient});
+        },{title:fittingWord(id+'-title'),dockOnly,insufficient,success:fittingWord('upgradeReceipt',{ship:presentedName,part:fittingWord(id+'-title'),price})});
       const rank=document.createElement('span'); rank.className='yard-rank';
       for (let i=0;i<max;i++) {
         const pip=document.createElement('i'); if (i<level) pip.className='yard-filled';
@@ -572,12 +573,12 @@ const Shipyard = {
       const removed=fit.sternLanternCover===false;
       row(covers,'stern-lantern-cover',officeIcon('repair'),'艉灯外罩',
         fittingWord('lanternDetail'),removed?'装回':'拆下',0,true,current=>{
-          if ((current.sternLanternCover===false)!==removed) throw Error('灯具刚动过，刷新后再试。');
+          if ((current.sternLanternCover===false)!==removed) throw Error(fittingWord('lanternChanged'));
           const next={...current};
           if (removed) delete next.sternLanternCover;
           else next.sternLanternCover=false;
           return next;
-        },{title:fittingWord('lanternTitle'),buttonText:fittingWord(removed?'lanternRefit':'lanternRemove')});
+        },{title:fittingWord('lanternTitle'),buttonText:fittingWord(removed?'lanternRefit':'lanternRemove'),success:fittingWord(removed?'coverFitted':'coverRemoved',{ship:presentedName})});
     }
     const dyes=group(fittingWord('dyeGroup'),'dyes',lang);
     const dyeNote=document.createElement('p'); dyeNote.textContent=fittingWord('dyeDetail');
@@ -592,10 +593,10 @@ const Shipyard = {
       const title=fittingWord('dye-'+id);
       row(dyes,id,swatch,dye.name,'',
         fittingWord(equipped?'dyeEquipped':owned?'dyeChoose':'dyeBuy',{price:dye.price}),owned?0:dye.price,!equipped,current=>{
-          if (current.dye===id || (id!=='original' && current.wardrobe.includes(id)!==owned)) throw Error('帆色刚换过，刷新后再看。');
+          if (current.dye===id || (id!=='original' && current.wardrobe.includes(id)!==owned)) throw Error(fittingWord('dyeChanged'));
           return {...current, dye:id, wardrobe:owned?current.wardrobe:[...current.wardrobe,id]};
         },{title,dockOnly:fittingWord('dyeDockOnly'),insufficient,
-          success:fittingWord(owned?'dyeFitted':'dyeBought',{ship:ship.name,dye:title,price:dye.price})});
+          success:fittingWord(owned?'dyeFitted':'dyeBought',{ship:presentedName,dye:title,price:dye.price})});
     }
   }
 };

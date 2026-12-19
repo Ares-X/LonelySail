@@ -1,18 +1,19 @@
 import { t } from '../i18n/language.js';
+import original from '../i18n/provisions.zh.js';
 // Pure data and schema validation for Gate-1 P0 ship provisions (#206).
 // Runs headless in Node without DOM or renderer dependencies.
 // The harbor still uses item.name as part of its saved ledger text. Localize it there, not here.
 export const PROVISIONS_ITEMS = Object.freeze({
   repairKit: Object.freeze({
     id: 'repairKit',
-    name: '堵漏修补包',
+    name: original['supply-repairKit'],
     price: 18,
     kg: 8,
     get note() { return t('storage','repairKitNote'); },
   }),
   firestarter: Object.freeze({
     id: 'firestarter',
-    name: '干柴与火石',
+    name: original['supply-firestarter'],
     price: 8,
     kg: 5,
     get note() { return t('storage','firestarterNote'); },

@@ -1,11 +1,18 @@
 import en from './boatyard-card.en.js';
 import zh from './boatyard-card.zh.js';
+import namesEn from './ship-fittings.en.js';
+import namesZh from './ship-fittings.zh.js';
 
 // Only the interactive game's boatyard needs this copy. The read-only observer
 // shares shipyard state and geometry with the game, but never opens this panel.
 export function boatyardText(key,values,language=document.documentElement.dataset.gameLanguage) {
   const label=(language==='zh'?zh:en)[key];
   return values ? label.replace(/\{(\w+)\}/g,(_,name)=>values[name]) : label;
+}
+
+export function portVesselName(ship,customName,language=document.documentElement.dataset.gameLanguage) {
+  const key='repairShip-'+ship.id;
+  return customName || (language!=='zh' && namesZh[key]===ship.name ? namesEn[key] : ship.name);
 }
 
 export function applyFleetShortcutLanguage(button,language=document.documentElement.dataset.gameLanguage) {

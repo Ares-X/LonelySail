@@ -11,6 +11,8 @@ import { Islands } from '../world/coastlines.js';
 import { Globe, HARBOURS, moonGateIsland, moonGateSight } from '../world/geography.js';
 import { Waves } from '../world/waves.js';
 import { Weather } from '../world/weather.js';
+import original from '../i18n/harbour-services.zh.js';
+import fish from '../i18n/fishing-species.zh.js';
 
 // The same tidal cut, rear sight and sea-floor survey are used from the chart and the deck.
 const FogWater = (() => {
@@ -21,24 +23,24 @@ const FogWater = (() => {
     const c=Math.cos(moonGateSight.angle), s=Math.sin(moonGateSight.angle);
     return {x:moonGateIsland.x+c*u+s*v,z:moonGateIsland.z-s*u+c*v,name};
   }
-  const look=onArch(-36,116,'月门岩北望位');
-  const landmark=onArch(moonGateSight.u,moonGateSight.v,'拱后的白岩尖');
-  const meet=point(488,603,'收网的赭帆船');
+  const look=onArch(-36,116,original['point.northArch']);
+  const landmark=onArch(moonGateSight.u,moonGateSight.v,original['point.whiteTip']);
+  const meet=point(488,603,original['point.fishingBoat']);
   const routes={
-    inner:[point(393,560,'东湾口'),point(338,518,'东岸浅棚'),point(324,466,'贴岸弯'),point(311,415,'出湾角'),cape],
-    outer:[point(562,561,'外海转向处'),point(598,431,'迎涌水道'),point(560,327,'岩外宽水'),point(300,98,'灯岬外水'),cape]
+    inner:[point(393,560,original['point.eastBay']),point(338,518,original['point.shelf']),point(324,466,original['point.bend']),point(311,415,original['point.bayHead']),cape],
+    outer:[point(562,561,original['point.offshoreTurn']),point(598,431,original['point.swellChannel']),point(560,327,original['point.waterBeyond']),point(300,98,original['point.capeWaters']),cape]
   };
   // Both fishing runs leave the keeper's berth. The guide turns at the headland
   // and heaves to if her guest falls behind. The fishing ground itself stays on the chart.
   const fishingRuns={
-    inner:{name:'塔背沙槽',bait:'worm',baitName:'沙蚕',fish:'牙鲆',
-      course:[point(39,37),point(42,116),point(9,173)], invitation:'上回你贴岸领我回家。塔背有条沙槽，牙鲆伏在礁脚，我带你认认。'},
-    outer:{name:'岬外鲭线',bait:'sardine',baitName:'沙丁鱼片',fish:'青花鲭',
-      course:[point(54,-36),point(103,-114),point(99,-232)], invitation:'上回你肯绕外水等我。岬外两股水碰头，常有鲭鱼追小鱼，我们去看一眼。'}
+    inner:{name:original['point.innerGround'],bait:'worm',baitName:fish['bait.worm'],fish:fish['fish.japanese-flounder'],
+      course:[point(39,37),point(42,116),point(9,173)], invitation:original['point.invitationInner']},
+    outer:{name:original['point.outerGround'],bait:'sardine',baitName:fish['bait.sardine'],fish:fish['fish.mackerel'],
+      course:[point(54,-36),point(103,-114),point(99,-232)], invitation:original['point.invitationOuter']}
   };
   for (const [route,run] of Object.entries(fishingRuns)) {
     run.mark={...run.course.at(-1),kind:'sounding',id:'crew-fishing-'+route,R:8,radius:25,
-      name:run.name,description:run.baitName+'适合在这里钓'+run.fish+'。'};
+      name:run.name,description:original[route==='inner'?'point.innerGroundNote':'point.outerGroundNote']};
   }
   function lead(dt,t,gap){
     const crew=t.crew, course=fishingRuns[t.route].course;
