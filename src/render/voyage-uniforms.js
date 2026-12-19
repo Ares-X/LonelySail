@@ -35,6 +35,7 @@ function common(P, eye=Cam.pos) {
     setU(P,'uCloudWeather',[shear,smooth(.10,.83,W.lightning),smooth(0,1,sector-i),W.rain]);
     setU(P,'uCloudAxes',[a[0],a[1],b[0],b[1]]);
   }
+  setU(P,'uPassageRain',W.squallWater*smooth(.38,.84,W.cloud));
   setU(P, 'uStratus', Sky.stratus); setU(P,'uPineDawn',Sky.pineDawn);
   setU(P,'uShower',Weather.showers);
   if(P.u.uShowerBlend){

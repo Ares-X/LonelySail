@@ -50,6 +50,7 @@ struct gl_DefaultUniformBlock {
     uMythBank: vec4<f32>,
     uCoastalBank: vec4<f32>,
     uPineDawn: f32,
+    uPassageRain: f32,
     uNearestShower: f32,
     uWeatherEye: vec3<f32>,
     uShowerBlend: array<Padded_f32, 16>,
@@ -3080,6 +3081,20 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withClouds: ptr<function, bool>) -> ve
         let bankHorizonSample = bankHorizon(&bankHorizonD);
         col_3 = mix(col3Value, bankHorizonSample, vec3(coast_1 * 0.91f));
         skyT = skyT * (1f - coast_1 * 0.91f);
+    }
+    // Parallel curtains under the strait's low cloud deck. Wind shears
+    // each shaft away from its base; the fringe dissolves into the cloud.
+    if (unnamed.uPassageRain>0.001f && y_5<0.28f) {
+        let slope = (*d_11).xz - unnamed.uCloudWind * y_5 * 0.66f;
+        let shear = dot(slope,vec2<f32>(0.79f,-0.61f)) + unnamed.uTime * 0.002f;
+        var edge = vec3<f32>(shear*5.1f+0.73f,1.3f+y_5*1.7f,0.51f);
+        var thread = vec3<f32>(shear*236f+4f*y_5*y_5,3.1f+y_5*4f,0.6f);
+        var curl = vec3<f32>(shear*22f,0.6f+y_5*4f,1f);
+        let density = bankNoise(&edge) + 0.073f*bankNoise(&thread) + 0.18f*bankNoise(&curl);
+        let veil = unnamed.uPassageRain * smoothstep(0.42f,0.84f,density)
+            * smoothstep(-0.07f,0.05f,y_5) * (1f-smoothstep(0.07f,0.28f,y_5));
+        col_3 = mix(col_3,unnamed.uFogCol*vec3<f32>(0.14f,0.18f,0.31f),0.8f*veil);
+        skyT *= 1f - 0.8f*veil;
     }
     // Snow surrounds the camera, in front of even the low coastal clouds.
     let whiteout = smoothstep(.01, .05, unnamed.uFogDen);
