@@ -5,7 +5,7 @@ import { compileFunction } from 'node:vm';
 import { transformSync } from 'esbuild';
 import { mulberry32, smooth, TAU } from '../src/core/math.js';
 import { makeSeaEncounterDirector } from '../src/world/sea-encounter-director.js';
-import { seaEncounterClue, seaEncounterText } from '../src/world/sea-encounter-text.js';
+import { seaEncounterClue, seaEncounterNames, seaEncounterText } from '../src/world/sea-encounter-text.js';
 
 const kinds=['whale','terns','fish','lantern'].map(id=>({id,weight:()=>1}));
 
@@ -174,17 +174,21 @@ test('only a committed free-sailing relocation ends the current encounter',async
   assert.equal(VoyageEncounters.active,event);
 });
 
-test('all nine clues have distinct pairs without replacing the original or loading another language',()=>{
+test('all nine sightings keep the original Chinese, and have three distinct pairs in both playable languages',()=>{
   const copyText=readFileSync(new URL('../docs/sea-encounter-copy.md',import.meta.url),'utf8');
   const encounters=JSON.parse(copyText.split('```json\n')[1].split('\n```')[0]);
   assert.deepEqual(Object.keys(encounters).sort(),Object.keys(seaEncounterText).sort());
   for(const [id,original] of Object.entries(seaEncounterText)){
-    assert.equal(seaEncounterClue({id,phase:'cue'}),original.clue);
-    assert.equal(seaEncounterClue({id,phase:'near'}),original.near);
+    assert.equal(seaEncounterClue({id,phase:'cue'},'zh'),original.clue);
+    assert.equal(seaEncounterClue({id,phase:'near'},'zh'),original.near);
+    assert.equal(seaEncounterNames('zh')[id],original.name);
+    assert.match(seaEncounterNames('en')[id],/[A-Za-z]/);
     for(const [phase,key] of [['cue','clue'],['near','near']]){
-      const lines=[0,1,2].map(textVariant=>seaEncounterClue({id,phase,textVariant}));
-      assert.equal(new Set(lines).size,3);
-      assert.ok(lines.every(line=>/[\u3400-\u9fff]/u.test(line)));
+      for(const lang of ['zh','en']){
+        const lines=[0,1,2].map(textVariant=>seaEncounterClue({id,phase,textVariant},lang));
+        assert.equal(new Set(lines).size,3);
+        assert.ok(lines.every(line=>typeof line==='string' && line.length && /\p{Script=Han}/u.test(line)===(lang==='zh')));
+      }
       for(const language of ['en','ja']){
         const copy=encounters[id][language];
         assert.equal(copy.length,2);
@@ -192,6 +196,26 @@ test('all nine clues have distinct pairs without replacing the original or loadi
         assert.notEqual(copy[0][key],copy[1][key]);
       }
     }
+  }
+});
+
+test('changing language keeps the same sighting, stage and variant',()=>{
+  const previous=Object.getOwnPropertyDescriptor(globalThis,'document');
+  const dataset={gameLanguage:'zh'};
+  Object.defineProperty(globalThis,'document',{value:{documentElement:{dataset}},configurable:true});
+  try {
+    const sighting=Object.freeze({id:'passing-packet',phase:'near',textVariant:1});
+    const initial=seaEncounterClue(sighting);
+    assert.match(initial,/六十米/);
+    dataset.gameLanguage='en';
+    assert.match(seaEncounterClue(sighting),/sixty metres/);
+    assert.match(seaEncounterNames()[sighting.id],/mailboat/i);
+    assert.equal(seaEncounterText[sighting.id].name,seaEncounterNames('zh')[sighting.id]);
+    dataset.gameLanguage='zh';
+    assert.equal(seaEncounterClue(sighting),initial);
+  } finally {
+    if(previous) Object.defineProperty(globalThis,'document',previous);
+    else delete globalThis.document;
   }
 });
 

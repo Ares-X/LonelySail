@@ -38,7 +38,7 @@ export let
   Archaeology, CampCooking, ChartSurvey, FishMarket, FishingEcology, FishingHUD, FishingRodMotion, FishingStation,
   HarbourContracts, HelmAssist, Keys, PortOffice, Provisions, StoryEvents, StoryPlaces, Treasury, VoyageLog, advanceDepartureLight, campScene, clearGraphicsVoyage,
   advanceWorldCircuit, crossPolarFrame, departureSailArea, feedingCell, feedingTurn, fishingGroundAt, frame, input, keyHelm, modalPaused,
-  readGraphicsVoyage, resetVoyageClock, schoolProfile, setSail, stopAnimationLoop, strikeGrounding, voyageRate;
+  readGraphicsVoyage, resetVoyageClock, schoolProfile, seaEncounterNames, setSail, stopAnimationLoop, strikeGrounding, voyageRate;
 
 export function comeAboard(crew) {
   ({
@@ -48,6 +48,6 @@ export function comeAboard(crew) {
     PortOffice, Provisions, SailTrial, ShoreSalvage, Snd, StoryCutscene, StoryEvents, StoryPlaces, TempleView, Treasury, UI, VoyageLog, VoyageSurvival,
     advanceDepartureLight, advanceWorldCircuit, campScene, clearGraphicsVoyage, crossPolarFrame, departureSailArea, feedingCell, feedingTurn, fishingGroundAt,
     frame, input, isDeparturePreview, keyHalyard, keyHelm, modalPaused, readGraphicsVoyage,
-    permitsShoalFeedingSign, refreshDepartureWeather, resetVoyageClock, schoolProfile, setSail, stopAnimationLoop, strikeGrounding, voyageRate
+    permitsShoalFeedingSign, refreshDepartureWeather, resetVoyageClock, schoolProfile, seaEncounterNames, setSail, stopAnimationLoop, strikeGrounding, voyageRate
   }=crew);
 }
