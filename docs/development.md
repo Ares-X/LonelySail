@@ -94,7 +94,8 @@ git push -u origin release/<日期>         # 再向 main 提发布 PR
 export PLAYWRIGHT_PATH="$(node -p 'require.resolve("playwright-core")')"
 
 # 场景与视觉图册
-node tools/capture-scene-review.cjs            # 实机入口、海图与触屏
+node tools/capture-scene-review.cjs            # 逐一进 20 场看实际画面，并查入口、海图与触屏
+node tools/capture-scene-review.cjs --check    # 日常只查入口、海图与触屏
 node tools/light-cycle-review.cjs              # 昼夜过渡、天气切换和触屏舵
 node tools/ocean-atlas-check.cjs               # 海区入口、跨日和海域连通
 node tools/ocean-atlas-check.cjs --watch=south-polar-drift  # 单独复跑南冠跨日

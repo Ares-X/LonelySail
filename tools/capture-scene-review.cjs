@@ -3,6 +3,7 @@
 const {qaGamePath}=require('./qa-build.cjs');
 const {grantFixtureHull,waitForFixtureHull}=require('./fleet-fixture.cjs');
 const assert=require('node:assert/strict');
+const {createHash}=require('node:crypto');
 const fs=require('node:fs/promises');
 const http=require('node:http');
 const {launchBrowser}=require('./browser.cjs');
@@ -312,7 +313,7 @@ async function checkControls(context, base, record) {
   record.push('海图上的各片开放海域均可设航标。直接启航后船在对应海域内行进，自然天气和航行正常。');
   await scene.close();
   await checkPocketChart(context.browser(),base);
-  record.push('390×844 触屏图上各海域和水道标记逐个点中正确航标，并可回到本船近海图。');
+  record.push('390×844 触屏图上各海域和见闻水域逐个点中正确航标，并可回到本船近海图。');
   await checkChartSeam(free,base);
   record.push('过经线同一物理船位的双舷航向和里程一致，两段实测可通航。外缘继续领航，进入观景核心才抵达。');
   await free.goto(base + '?test&encounter=rlyeh');
@@ -321,6 +322,65 @@ async function checkControls(context, base, record) {
   await progress(free, .1);
   record.push('原拉莱耶独立入口仍能启动并渲染。');
   await free.close();
+}
+
+
+async function checkSceneFrames(context,base,checks) {
+  const page=await context.newPage();
+  const fingerprints=new Set();
+  try {
+    await page.goto(base+'?test');
+    await ready(page);
+    const scenes=await page.evaluate(()=>sailQA.voyages.filter(v=>/^\d{2}$/.test(v.id)).map(v=>({
+      id:v.id,ship:(sailQA.FLEET.find(ship=>ship.id===v.ship)||sailQA.FLEET[0]).id,undersea:v.site==='temple'
+    })));
+    assert.deepEqual(scenes.map(s=>s.id),Array.from({length:20},(_,i)=>String(i+1).padStart(2,'0')));
+    for(const {id,ship,undersea} of scenes){
+      await page.goto(base+'?test&practice&scene='+id);
+      await ready(page);
+      await page.keyboard.press('u');
+      assert.ok(await page.locator('#hud').evaluate(el=>el.classList.contains('hud-hidden')),id);
+      // Moving encounters need their original entry-to-shot interval.
+      const seconds=({'10':10,'14':8.5,'15':1})[id] || 1/30;
+      const state=await page.evaluate(async seconds=>{
+        const {Boat,Weather,Waves,Whales,Birds}=sailQA;
+        sailQA.warm(seconds);
+        sailQA.render();
+        const deadline=performance.now()+45000;
+        while(sailQA.pendingScenery?.size){
+          if(performance.now()>deadline)throw Error('场景地貌未完成');
+          await new Promise(done=>setTimeout(done,16));
+        }
+        const rendered=sailQA.render();
+        return {rendered,ship:Boat.ship.id,undersea:document.querySelector('#temple-look').getAttribute('aria-pressed')==='true',
+          hour:Weather.hour,swell:Waves.Hs,breath:Whales.list.find(w=>w.pass)?.breath?.age ?? null,
+          crossing:Birds.list.filter(b=>b.pass).length,halted:sailQA.runtimeHalted,error:document.querySelector('#err').textContent.trim()};
+      },seconds);
+      assert.deepEqual([state.ship,state.undersea,state.halted,state.error],[ship,undersea,false,''],id);
+      assert.ok(state.rendered && Number.isFinite(state.hour) && Number.isFinite(state.swell),id);
+      if(id==='15') assert.ok(state.breath>0 && state.breath<5,'鲸息时段');
+      if(id==='16') assert.ok(state.crossing>0,'掠帆鸟群');
+      const png=await page.screenshot();
+      assert.deepEqual([png.readUInt32BE(16),png.readUInt32BE(20)],[viewport.width,viewport.height],id);
+      fingerprints.add(createHash('sha256').update(png).digest('hex'));
+      const contrast=await page.evaluate(async encoded=>{
+        const image=new Image(); image.src='data:image/png;base64,'+encoded; await image.decode();
+        const canvas=document.createElement('canvas'); canvas.width=32; canvas.height=18;
+        const ctx=canvas.getContext('2d',{willReadFrequently:true});
+        ctx.drawImage(image,0,0,32,18);
+        const pixels=ctx.getImageData(0,0,32,18).data;
+        let low=255,high=0;
+        for(let i=0;i<pixels.length;i+=4){
+          const light=.2126*pixels[i]+.7152*pixels[i+1]+.0722*pixels[i+2];
+          low=Math.min(low,light); high=Math.max(high,light);
+        }
+        return +high.toFixed(1)-+low.toFixed(1);
+      },png.toString('base64'));
+      assert.ok(contrast>3,'截图缺少明暗变化 '+id);
+    }
+    assert.equal(fingerprints.size,20,'20 个场景应各有独立画面');
+    checks.push('01–20 实际进入并渲染，船型、潜望状态及 20 幅非空画面通过；不保存截图。');
+  } finally {await page.close();}
 }
 
 
@@ -334,10 +394,15 @@ async function main() {
     context.setDefaultTimeout(30000);context.setDefaultNavigationTimeout(90000);
     const errors=[],checks=[];
     context.on('page',page=>{
-      page.on('pageerror',error=>errors.push({url:page.url(),message:error.message}));
+      page.on('pageerror',error=>{
+        const evidence={url:page.url(),message:error.message};
+        console.error(evidence.url,evidence.message);
+        errors.push(evidence);
+      });
       page.on('console',msg=>{if(msg.type()==='error')errors.push({url:page.url(),message:msg.text()});});
     });
     await checkControls(context,server.url,checks);
+    if(!process.argv.includes('--check')) await checkSceneFrames(context,server.url,checks);
     assert.deepEqual(errors,[]);
     console.log(checks.join('\n'));
   } finally {
