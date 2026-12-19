@@ -239,8 +239,7 @@ const PassagePilot = {
     const berth=harbourAt();
     const castOffFromNet=Chart.target.kind==='sounding' && FogVoyage.live?.stage==='escort' &&
       FogVoyage.live.leg===0 && FogVoyage.range(FogWater.meet)<59 && !FogVoyage.live.castOff;
-    const fixedMark=['harbour','sounding','waypoint','sea'].includes(Chart.target.kind);
-    if (!p.offing && ((berth && fixedMark && berth!==Chart.target) || castOffFromNet)) {
+    if (!p.offing && ((berth && berth!==Chart.target && p.aim!=null) || castOffFromNet)) {
       if (castOffFromNet) FogVoyage.live.castOff=true;
       Boat.castOff(p.aim);
     }
@@ -257,8 +256,10 @@ const PassagePilot = {
     this.nextFix=this.nextTack=0; this.effectiveRate=this.rate; this.entered=p.nav.inside; this.waiting=p.mode==='calm';
     Boat.autoTrim=true; Cam.enterPassage();
     UI.leaveChart(); setSail();
-    // Use the unreefed departure setting once, unless the player has worked the halyard.
+    // Honour a hand reef while it gives steerage. A low hoist inherited
+    // from boarding or a previous squall must not strand a new passage.
     this.sail=this.departureCanvas ?? (Boat.area>.12 ? Boat.area : 1);
+    this.noWaySince=null;
     this.departureCanvas=null;
     // Shake out the boarding reef when setting course for the receiving quay.
     if (mail?.stage==='tow' && Chart.target.kind==='harbour') this.sail=.82;
@@ -321,7 +322,7 @@ const PassagePilot = {
       }
       if(p.mode==='arrived') {
         // Lower through the ordinary halyard so W can override.
-        if (this.target.kind==='harbour') keyHalyard.target=0;
+        if (this.target.kind==='harbour' || this.target===Chart.woodlandAnchorage) keyHalyard.target=0;
         this.stop(Freight.current()?.destination===this.target.id ? '' : '到'+this.target.name+'了，船舵交回给你');
         return;
       }
@@ -411,7 +412,19 @@ const PassagePilot = {
       const track=Boat.heading+Math.atan2(Boat.v,Boat.u), dx=Math.sin(track), dz=Math.cos(track);
       const clearance=helmRoom(speed);
       const clear=distance=>Globe.clearLeg(x,z,x+dx*distance,z+dz*distance);
-      if(Boat.ground>0 || !clear(clearance)) {this.stop(navigationText('pilotShallowHelm'));return;}
+      if(Boat.ground>0 || !clear(clearance)) {
+        if (!Boat.ground && Chart.clearBank(x,z)) {
+          this.offing=true;
+          this.heading=-chartLeg(x,z,Chart.offing.x,Chart.offing.z).bearing*radiansPerDegree;
+          this.effectiveRate=1;
+          this.pushOut();
+        } else {
+          keyHalyard.target=0;
+          input.spill=true;
+          this.stop(navigationText('pilotShallowHelm'));
+        }
+        return;
+      }
       // A shoal beyond the layline is not on this leg. Looking through a
       // scheduled turn makes the pilot reverse every time the watch expires.
       const lookAhead=Math.max(200,speed*65);
@@ -478,7 +491,13 @@ const PassagePilot = {
     else this.helmBias=clamp(this.helmBias+error*dt*.15,-.4,.4);
     input.steer=clamp(error*3.3+this.helmBias-Boat.yawRate*3.6,-1,1)*(sternFlow<-.06?-1:1);
     // Ease the weather helm as wind pressure grows. Reef through the halyard input.
-    const keep=this.stall?.furl ? 0 : Math.min(this.sail,reefedArea(Boat.aws));
+    const safeCanvas=reefedArea(Boat.aws);
+    if (towing || this.stall?.furl || this.headway>.55 || safeCanvas<=this.sail+.1) this.noWaySince=null;
+    else {
+      this.noWaySince??=S.simT;
+      if (S.simT-this.noWaySince>=stallWatch) this.sail=1;
+    }
+    const keep=this.stall?.furl ? 0 : Math.min(this.sail,safeCanvas);
     if(Math.abs(Boat.area-keep)>.015) input.sail=Math.sign(keep-Boat.area);
   },
 };
