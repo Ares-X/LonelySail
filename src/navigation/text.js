@@ -12,6 +12,11 @@ export function helmReadoutText({rudder,percent,order}) {
   return navigationText(blade,{degrees})+' · '+navigationText(sail,{percent});
 }
 
+export function trimReadoutText({key,reach,side}) {
+  const hint=navigationText(key);
+  return reach ? navigationText(reach,{side:navigationText(side)})+' · '+hint : hint;
+}
+
 export function seaStatusText({direction,force,waveHeight,distance,clockSlowed}) {
   const windKey=direction===null ? (force===0 ? 'seaStatusCalm' : 'seaStatusNoBearing') : 'seaStatusWind';
   const wind=navigationText(windKey,{direction,force});
