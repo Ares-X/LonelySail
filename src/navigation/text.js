@@ -20,6 +20,19 @@ export function quayClinkText(label) {
   return key ? navigationText(key) : label;
 }
 
+// The trial state keeps its original admission messages for non-HUD callers.
+const trialRefusalKeys=new Map(['AlreadySailing','Unmoor','RaiseAnchor','StowRod','LeaveTemple','WaitWind','FindRoom']
+  .map(reason=>'trial'+reason).map(key=>[navigationZh[key],key]));
+
+export function trialRefusalText(reason) {
+  const key=trialRefusalKeys.get(reason);
+  return key ? navigationText(key) : reason;
+}
+
+export function trialClock(seconds) {
+  return Math.floor(seconds/60) + '′' + String(Math.floor(seconds%60)).padStart(2,'0') + '″';
+}
+
 export function helmReadoutText({rudder,percent,order}) {
   const degrees=Math.round(Math.abs(rudder)*180/Math.PI);
   const blade=degrees===0 ? 'helmRudderCentered' : rudder>0 ? 'helmRudderPort' : 'helmRudderStarboard';

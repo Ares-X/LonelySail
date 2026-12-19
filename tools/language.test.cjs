@@ -29,6 +29,38 @@ test('every Free-mode preset has a distinct English label and keeps its Chinese 
   } finally {setLanguage('en');}
 });
 
+test('sailing trial labels retain direction, signed speed, original timing, and admission reasons',async()=>{
+  const {setLanguage}=await import('../src/i18n/language.js');
+  const {navigationText,trialClock,trialRefusalText}=await import('../src/navigation/text.js');
+  const time=trialClock(69.999);
+  assert.equal(time,'1′09″');
+  assert.equal(trialClock(60),'1′00″');
+  const reasons=[
+    ['试航已在进行中','A trial is already under way.'],
+    ['先解开归帆湾的缆绳','Cast off before starting the trial.'],
+    ['先起锚，再开始试航','Weigh anchor before starting the trial.'],
+    ['先收竿，再开始试航','Stow the rod before starting the trial.'],
+    ['先回到水面，再开始试航','Return to the surface before starting the trial.'],
+    ['风力太弱，等风起后再试航','Too little wind. Wait for a stronger breeze.'],
+    ['附近水浅或回转余地不足，到开阔水面再试航','Too shallow or too little room to turn. Try again in open water.'],
+  ];
+  try {
+    for (const [language,index] of [['en',1],['zh',0]]) {
+      setLanguage(language);
+      for (const row of reasons) assert.equal(trialRefusalText(row[0]),row[index]);
+      assert.equal(trialRefusalText('unmapped'), 'unmapped');
+      assert.equal(navigationText('trialSplitFinish',{time}),language==='en'?'Finish\u00a01′09″':'冲线 1′09″');
+      assert.equal(navigationText('trialGatePassed',{gate:2,time}),language==='en'?'Gate 2 cleared · 1′09″':'已过第2门 · 用时 1′09″');
+      const bearing='045°', distance=language==='en'?'90 m':'90 米', speed='-1.5';
+      assert.equal(navigationText('trialFix',{bearing,distance,speed}),
+        language==='en'?'045° · 90 m · To gate -1.5\u00a0kn':'045° · 90 米　向标 -1.5 节');
+      const approach=navigationText('compassNE');
+      assert.equal(navigationText('trialMissed',{approach}),
+        language==='en'?'Missed. Re-enter from NE.':'错过旗门，绕回东北侧再进门');
+    }
+  } finally {setLanguage('en');}
+});
+
 test('the helm compass relabels its existing ticks without moving the heading or marks',()=>{
   const {buildSync}=require('esbuild'), {runInNewContext}=require('node:vm');
   const script=buildSync({bundle:true,write:false,format:'iife',stdin:{resolveDir:process.cwd(),contents:`

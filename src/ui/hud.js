@@ -15,7 +15,7 @@ import { QS, fromRlyeh, isVoyagePreview, rainLighthouseTrial, voyage, voyages } 
 import { rainCue, rainWords } from '../voyage/rain-lighthouse.js';
 import { graphicsRecoveryKey, graphicsRecoveryMode } from '../startup/cover-state.js';
 import { Globe, HARBOURS, SeaRegions } from '../world/geography.js';
-import { TAU, clamp, bearingDeg, compassPoint } from '../core/math.js';
+import { TAU, clamp, bearingDeg } from '../core/math.js';
 import { Waves } from '../world/waves.js';
 import { skyReading } from '../world/sky.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
@@ -36,7 +36,7 @@ import { TempleView } from '../voyage/temple-view.js';
 import { Fishing } from '../fishing/angling.js';
 import { HomeBay } from '../voyage/home-bay.js';
 import { Chart, bearingText, distanceText, speedReading } from '../navigation/chart.js';
-import { seaStatusText } from '../navigation/text.js';
+import { navigationText, seaStatusText, trialClock, trialRefusalText } from '../navigation/text.js';
 
 import { ASSIST_PRESETS, HelmAssist, PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import {
@@ -131,6 +131,7 @@ const UI = {
     DeckWalk.init();
     byId('trial-start').onclick = byId('trial-again').onclick = () => this.startTrial();
     byId('trial-stop').onclick = () => { SailTrial.stop(); this.trialReadout(); };
+    byId('game-language').addEventListener('change', () => this.trialText());
     byId('rig-toggle').onclick = () => {
       const controls=byId('rig-controls');
       controls.hidden=!controls.hidden;
@@ -409,14 +410,15 @@ const UI = {
     this.gauge();
   },
   startTrial() {
-    if (Activity.fishing !== 'off' || Activity.temple) { this.toast('先回水面再试航','warn'); return; }
+    const lang=byId('trial-panel').lang;
+    if (Activity.fishing !== 'off' || Activity.temple) { localizedToast(navigationText('trialSurface'),lang,'warn'); return; }
     Cabin.close();
     const reason = SailTrial.start();
-    if (reason) { this.toast(reason,'warn'); return; }
+    if (reason) { localizedToast(trialRefusalText(reason),lang,'warn'); return; }
     PassagePilot.stop('已接管船舵'); setSail();
     this.trialIndex = SailTrial.index;
     this.trialReadout();
-    this.toast('从红旗和白旗之间驶过');
+    localizedToast(navigationText('trialStartSignal'),lang);
   },
   trialReadout() {
     const trial = SailTrial, idle = trial.phase === 'idle', done = trial.phase === 'finished';
@@ -424,37 +426,45 @@ const UI = {
     byId('trial-start').toggleAttribute('hidden', !idle || Activity.temple);
     byId('trial-card').toggleAttribute('hidden', idle);
     if (idle) return;
-    const labels = ['横风起速', '抢上风标', '放帆冲线'];
-    const clock = t => Math.floor(t/60) + '′' + String(Math.floor(t%60)).padStart(2,'0') + '″';
-    const leg = byId('trial-leg'), fix = byId('trial-fix'), tip = byId('trial-tip');
-    const flag = done ? '三门完航' : (trial.index+1) + '/3　' + labels[trial.index];
-    setReadout(leg, flag);
-    setReadout(byId('trial-time'), clock(trial.elapsed));
     byId('trial-again').toggleAttribute('hidden', !done);
+    this.trialText();
     this.trialPlot(trial);
-    if (done) {
-      setReadout(fix, trial.splits.map((t,i) => ['横风','上风','冲线'][i]+' '+clock(t)).join('　'));
-      setReadout(tip, trial.previous ? '上一趟参考 '+clock(trial.previous.elapsed) : '');
-      return;
-    }
-    if (trial.index !== this.trialIndex) {
-      this.toast('已过第'+trial.index+'门 · 用时 '+clock(trial.splits[trial.index-1]));
+    if (!done && trial.index !== this.trialIndex) {
+      localizedToast(navigationText('trialGatePassed',{gate:trial.index,time:trialClock(trial.splits[trial.index-1])}),byId('trial-panel').lang);
       this.trialIndex = trial.index;
     }
-    const vmg = trial.vmg * 1.944, gate = trial.currentGate;
-    setReadout(fix, bearingText(trial.bearing) + ' · ' + distanceText(trial.range) + '　向标 ' + vmg.toFixed(1) + ' 节');
-    const approach = compassPoint(bearingDeg(Math.atan2(gate.dx,-gate.dz)));
-    if (trial.missed) setReadout(tip, '错过旗门，绕回'+approach+'侧再进门');
-    else if (Boat.area < .06) setReadout(tip, '帆已收尽，升帆恢复航速');
-    else if (Boat.backing) setReadout(tip, '船在倒航，反舵让船头偏离来风');
-    else if (trial.range < Math.max(gate.half*2, Boat.ship.length*1.8)) {
-      const next = trial.gates[trial.index+1];
-      const turn = next && (gate.dx*next.dz - gate.dz*next.dx > 0 ? '右转' : '左转');
-      setReadout(tip, next ? '穿过双旗后'+turn+'，'+(trial.index === 0 ? '抢上风标' : '顺风返航') : '从'+approach+'侧穿过双旗就到终点');
+  },
+  trialText() {
+    const trial=SailTrial;
+    if (trial.phase==='idle') return;
+    // Changing language while the handbook pauses play must not advance the trial or emit a gate notice.
+    const done=trial.phase==='finished', labels=['trialLegReach','trialLegWindward','trialLegFinish'];
+    const leg=byId('trial-leg'), fix=byId('trial-fix'), tip=byId('trial-tip');
+    const flag=done ? navigationText('trialFinished') :
+      navigationText('trialLeg',{gate:trial.index+1,leg:navigationText(labels[trial.index])});
+    setReadout(leg,flag);
+    setReadout(byId('trial-time'),trialClock(trial.elapsed));
+    if (done) {
+      const splits=['trialSplitReach','trialSplitWindward','trialSplitFinish'];
+      setReadout(fix,trial.splits.map((t,i)=>navigationText(splits[i],{time:trialClock(t)})).join(navigationText('trialSplitSeparator')));
+      setReadout(tip,trial.previous ? navigationText('trialPrevious',{time:trialClock(trial.previous.elapsed)}) : '');
+      return;
     }
-    else if (trial.index === 1) setReadout(tip, '斜迎风走，留足船速再换舷');
-    else if (trial.index === 2) setReadout(tip, '转向最后一道门，斜顺风可松索');
-    else setReadout(tip, '沿罗盘金标寻找双旗，留意下一门的转向');
+    const vmg=trial.vmg*1.944, gate=trial.currentGate;
+    setReadout(fix,navigationText('trialFix',{bearing:bearingText(trial.bearing),distance:distanceText(trial.range),speed:vmg.toFixed(1)}));
+    const approach=CompassTape.direction(bearingDeg(Math.atan2(gate.dx,-gate.dz)));
+    if (trial.missed) setReadout(tip,navigationText('trialMissed',{approach}));
+    else if (Boat.area<.06) setReadout(tip,navigationText('trialSailDown'));
+    else if (Boat.backing) setReadout(tip,navigationText('trialBacking'));
+    else if (trial.range<Math.max(gate.half*2,Boat.ship.length*1.8)) {
+      const next=trial.gates[trial.index+1];
+      const turn=next && navigationText(gate.dx*next.dz-gate.dz*next.dx>0?'trialTurnStarboard':'trialTurnPort');
+      setReadout(tip,next ? navigationText(trial.index===0?'trialNextWindward':'trialNextDownwind',{turn}) :
+        navigationText('trialFinishApproach',{approach}));
+    }
+    else if (trial.index===1) setReadout(tip,navigationText('trialTack'));
+    else if (trial.index===2) setReadout(tip,navigationText('trialEaseSheets'));
+    else setReadout(tip,navigationText('trialFindGate'));
   },
   trialPlot(trial) {
     const plot = byId('trial-plot'), ctx = plot.getContext('2d'), w = plot.width, h = plot.height;

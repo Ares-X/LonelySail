@@ -210,6 +210,8 @@ export function initializeLanguageSettings() {
     }
     for (const [id,word,attribute] of [
       ['instruments','hudSpeedAndSea','aria-label'], ['speed-astern','hudSpeedAstern'], ['speed-unit','hudSpeedUnit'],
+      ['trial-panel','trialPanel','aria-label'], ['trial-stop','trialStop','aria-label'],
+      ['trial-plot','trialPlotLabel','aria-label'], ['trial-again','trialAgain'],
       ['chart-world','worldChartView'], ['chart-local','coastalChartView'],
       ['chart-scale-group','chartViewGroup','aria-label'],
       ['chart-plot','chartPlotLabel','aria-label'],
@@ -232,7 +234,7 @@ export function initializeLanguageSettings() {
       node.lang=tag;
       if (attribute) node.setAttribute(attribute,label);
       else node.textContent=label;
-      if (id==='chart-center') node.title=label;
+      if (id==='chart-center' || id==='trial-stop') node.title=label;
     }
     for (const id of ['chart-destination','chart-nearest','southern-approach','chart-readings','chart-risk','chart-weather','chart-drag-hint','chart-survey-status']) byId(id).lang=tag;
     for (const hours of [1,3]) byId('chart-weather-hour-'+hours).textContent=t('navigation','chartForecastHour',{hours});
