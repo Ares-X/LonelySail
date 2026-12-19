@@ -1133,7 +1133,7 @@ const Chart = {
         const west=Math.max(...xs),east=Math.min(...xs),north=Math.max(...zs),south=Math.min(...zs);
         cx=(east+west)/2;cz=(north+south)/2;
         // Leave room for the bow, harbour skyline, name and zoom bar at either end.
-        const roomX=Math.min(w*.26,compact?68:126),roomY=Math.min(h*.27,compact?74:110);
+        const roomX=Math.min(w*.26,compact?68:126),roomY=Math.min(h*.25,compact?89:150);
         baseScale=Math.min(localScale,(w-2*roomX)/Math.max(1,west-east),(h-2*roomY)/Math.max(1,north-south));
       }
     }

@@ -1,4 +1,4 @@
-import { drawSeas, etching } from './chart-seas.js';
+import { drawSeas, etching, vignette } from './chart-seas.js';
 import { DEPARTURE, Globe } from '../world/geography.js';
 import { clamp, mulberry32, smooth, TAU } from '../core/math.js';
 
@@ -80,27 +80,23 @@ function topography(c,art,plates,scale,w,h){
     const random=mulberry32(Math.round(plate.x+plate.z));
     // At arm's length a whole range reads as a single engraving. Anchor it
     // on a surveyed summit, and separate the peaks as the chart opens out.
-    const detail=smooth(62,185,radius);
-    if(detail<1){
-      const summit=plate.summit??=plate.marks.reduce((a,b)=>
-        b[2]>a[2] || b[2]===a[2] && b[0]**2+b[1]**2<a[0]**2+a[1]**2 ? b:a);
-      if(summit[2]){
-        const [dx,dy]=summit;
-        const size=radius*(plate.ice?.96:1.26);
-        etching(c,art,plate.ice?16:8,px+dx*scale,py+dy*scale-size*.12,size,size*(plate.ice?.49:.73),.74*(1-detail));
-      }
+    const detail=smooth(70,205,radius);
+    if(plate.summit && detail<1){
+      const [dx,dy]=plate.summit;
+      const size=radius*(plate.ice?1.1:1.98);
+      vignette(c,art,plate.ice?16:8,px+dx*scale,py+dy*scale-size*.11,size,size*(plate.ice?.5:.71),.86*(1-detail));
     }
-    if(!detail)continue;
+    if(!detail && plate.ice)continue;
     for(const [dx,dy,mountain] of plate.marks){
       const x=px+dx*scale,y=py+dy*scale;
       const size=Math.min(106,radius*(.2+random()*.14));
       const seed=random();
       if(x < -130 || y < -60 || x>w+130 || y>h+130)continue;
-      const opacity=detail*smooth(0,.45,seed-.46+smooth(140,480,radius)*.65);
+      const opacity=(mountain?detail:smooth(26,88,radius))*smooth(0,.42,seed-.49+smooth(165,460,radius)*.65);
       if(!opacity)continue;
       if(mountain){
         const height=size*(1+seed*.51);
-        etching(c,art,plate.ice?16:8,x,y-height*.26,size*1.96,height,opacity*(plate.ice?.56:.77));
+        vignette(c,art,plate.ice?16:8,x,y-height*.26,size*2.13,height*1.26,opacity*(plate.ice?.56:.83));
       }else{
         const rng=mulberry32(seed*1e6);
         c.globalAlpha=opacity;
