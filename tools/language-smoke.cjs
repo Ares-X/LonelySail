@@ -129,7 +129,8 @@ async function readBoatyardIdentity(page,language) {
   const cloth=form.getByRole('combobox',{name:words.cloth,exact:true});
   const save=form.getByRole('button',{name:words.save,exact:true});
   const status=form.getByRole('status');
-  assert.equal(await name.getAttribute('placeholder'),'白鹭');
+  const defaultName=language==='zh'?'白鹭':'Egret';
+  assert.equal(await name.getAttribute('placeholder'),defaultName);
   assert.equal(await name.inputValue(),'');
   assert.equal(await cloth.inputValue(),'original');
   assert.equal(await cloth.locator('option[value=original]').textContent(),words.original);
@@ -151,7 +152,7 @@ async function readBoatyardIdentity(page,language) {
     await save.click();
     await page.waitForFunction(expected=>document.getElementById('fleet-identity-status').textContent===expected,words.saved);
     assert.equal(await name.inputValue(),value);
-    assert.equal(await page.locator('#fleet .fleet-ship[aria-pressed=true] .ship-name').textContent(),value||'白鹭');
+    assert.equal(await page.locator('#fleet .fleet-ship[aria-pressed=true] .ship-name').textContent(),value||defaultName);
     assert.equal(await cloth.inputValue(),'original');
   }
 }
@@ -162,11 +163,12 @@ async function readBoatyard(page,language) {
   const words=fleetWords[language];
   await panel.waitFor({state:'visible'});
   const current=panel.locator('.fleet-ship[aria-pressed=true]');
-  assert.equal(await current.locator('.ship-name').textContent(),'白鹭');
+  const defaultName=language==='zh'?'白鹭':'Egret';
+  assert.equal(await current.locator('.ship-name').textContent(),defaultName);
   assert.equal(await current.locator('.ship-handling').textContent(),words.handling);
   assert.match(await current.locator('.ship-note').textContent(),words.note);
   assert.equal(await current.locator('.ship-note').getAttribute('lang'),language==='zh'?'zh-Hans':'en');
-  assert.equal(await page.locator('#fleet-open').getAttribute('title'),words.shortcut+' · 白鹭 · '+words.hull);
+  assert.equal(await page.locator('#fleet-open').getAttribute('title'),words.shortcut+' · '+defaultName+' · '+words.hull);
 
   assert.equal(await current.locator('.ship-handling').getAttribute('lang'),language==='zh'?'zh-Hans':'en');
   assert.match(await current.locator('[data-fleet-stat=length]').textContent(),words.length);
@@ -420,6 +422,7 @@ async function chooseLighthouse(page,language) {
 }
 
 if (process.argv[2]==='--harbor') require('./harbour-language.cjs').main(process.argv[3]).catch(error=>{console.error(error);process.exitCode=1;});
+else if (process.argv[2]==='--world') require('./world-chart-language.cjs').main(process.argv[3]).catch(error=>{console.error(error);process.exitCode=1;});
 else (async () => {
   // Foundation only: the full screen/message coverage grows with the module translations.
   const url = pathToFileURL(qaGamePath()).href+'?test';

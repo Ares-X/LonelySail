@@ -2,7 +2,8 @@ import { hailPacket } from '../voyage/passing-packet.js';
 import { applyFleetCardLanguage, applyTrialSceneLanguage, applyTrialSurgeLanguage, automaticQualityReadout } from '../i18n/player-settings.js';
 import { t } from '../i18n/language.js';
 import {
-  applyFleetShortcutLanguage, applySailclothLanguage, boatyardBlockText, boatyardIdentityErrorText, boatyardInsurance, boatyardText as fleetWord
+  applyFleetShortcutLanguage, applySailclothLanguage, boatyardBlockText, boatyardIdentityErrorText, boatyardInsurance,
+  boatyardText as fleetWord, portVesselName
 } from '../i18n/boatyard-card.js';
 import { VoyageEncounters } from '../world/voyage-encounters.js';
 import { harbourAt } from '../harbour/port.js';
@@ -283,7 +284,10 @@ const UI = {
     const mythCourses=document.createElement('optgroup'); mythCourses.dataset.worldGroup='sights';
     for (const v of voyages) {
       const option=new Option(v.title,v.id);
-      if (v.ship) option.dataset.vessel=FLEET.find(ship=>ship.id===v.ship).name;
+      if (v.ship) {
+        option.dataset.vessel=FLEET.find(ship=>ship.id===v.ship).name;
+        option.dataset.vesselId=v.ship;
+      }
       (v.region || v.waterMark ? seaCourses : v.mythSite ? mythCourses : course).append(option);
     }
     course.append(mythCourses,seaCourses);
@@ -305,7 +309,7 @@ const UI = {
       setSail(); Waves.startSurge();
       this.surgeButton.disabled = true;
       applyTrialSurgeLanguage(this.surgeButton);
-      UI.toast('海啸长浪正在从外海传来');
+      UI.toast(navigationText('practiceSurgeApproaching'));
     };
     OVR.forEach((preset,i) => mode.add(new Option(preset.name, i)));
     mode.onchange = () => { this.previewWeather(+mode.value); byId('help').close(); };
@@ -370,7 +374,7 @@ const UI = {
           this.board(ship);
           writeLocal(voyageProgressPrefix()+'ship',ship.id);
           byId('fleet').close();
-          this.toast(Shipyard.displayName(ship)+' · '+fleetWord(preview?'trial':purchase && !free?'bought':'boarded'));
+          this.toast(portVesselName(ship,Shipyard.fit(ship.id).name)+' · '+fleetWord(preview?'trial':purchase && !free?'bought':'boarded'));
         } catch(error) {
           byId('fleet-status').textContent=boatyardBlockText(error.message);
         } finally {
@@ -386,6 +390,7 @@ const UI = {
     }
     applyFleetCardLanguage(list);
     this.markShip();
+    byId('game-language').addEventListener('change',()=>this.markShip());
     addEventListener('ledgerchange',()=>{
       if (!this.fleetLoaded) {
         this.fleetLoaded=true;
@@ -532,15 +537,16 @@ const UI = {
         const wrecks=(account.navigation?.wrecks || []).length;
         seaStrip.replaceChildren();
         const items=[
-          ['领航历', s.helm.turn+' 笔交割'+(s.helm.lens?' · 灯塔已亮':'')],
-          ['渔火历', '鱼谱 '+s.hearth.species+' 种 · 交菜 '+s.hearth.orders+' 次'],
-          ['博物历', '图册记录 '+s.lore.photos+' · 发现 '+s.lore.discoveries+(s.lore.weather?' · 已测候':'')],
-          ['钱袋与船险', account.coins+' 银币'+(salvageCount?' · 待打捞 '+salvageCount:'')+(wrecks?' · 沉船标 '+wrecks:'')]
+          ['seamHelm',[fleetWord('seamDeliveries',{count:s.helm.turn}),s.helm.lens && fleetWord('seamBeacon')]],
+          ['seamCatch',[fleetWord('seamMeals',{fish:s.hearth.species,orders:s.hearth.orders})]],
+          ['seamLore',[fleetWord('seamDiscoveries',s.lore),s.lore.weather && fleetWord('seamSurvey')]],
+          ['seamMoney',[t('port-office','balance',{coins:account.coins}),
+            salvageCount && fleetWord('seamSalvage',{count:salvageCount}),wrecks && fleetWord('seamWrecks',{count:wrecks})]]
         ];
         for (const [label,val] of items) {
-          const cell=document.createElement('div'); cell.className='seamanship-cell';
-          const dt=document.createElement('span'); dt.textContent=label;
-          const dd=document.createElement('strong'); dd.textContent=val;
+          const cell=document.createElement('div'); cell.className='seamanship-cell'; cell.lang=lang;
+          const dt=document.createElement('span'); dt.textContent=fleetWord(label);
+          const dd=document.createElement('strong'); dd.textContent=val.filter(Boolean).join(' · ');
           cell.append(dt,dd); seaStrip.append(cell);
         }
       }
@@ -558,7 +564,8 @@ const UI = {
       wrap.dataset.aboard=String(aboard);
       wrap.dataset.state=aboard?'aboard':salvage?'salvage':owned?'owned':free || unlock.unlocked?'unlocked':'locked';
       card.setAttribute('aria-pressed', String(aboard));
-      setReadout(card.querySelector('.ship-name'), salvage?.name || Shipyard.displayName(ship));
+      const displayName=portVesselName(ship,Shipyard.fit(ship.id).name);
+      setReadout(card.querySelector('.ship-name'), salvage ? boatyardInsurance.salvage.name(ship,salvage) : displayName);
       const pills=card.querySelector('.ship-pills');
       pills.replaceChildren();
       const addPill=(text,tone)=>{
@@ -566,15 +573,15 @@ const UI = {
       };
       if (!preview && !free && Ledger.loaded) {
         if (salvage) {
-          addPill('待打捞 · 30% = '+salvage.fee+' 银币','salvage');
+          addPill(fleetWord('badgeSalvage',salvage),'salvage');
         } else if (owned && ship.price>0) {
           addPill(policy?fleetWord('insuranceCovered',{left:policy.remaining,total:policy.total}):fleetWord('insuranceUncovered'), policy?'insured':'uninsured');
           addPill(fleetWord('insuranceValue',{total:val.total,fee:val.salvageFee}),'value');
         } else if (owned && !ship.price) {
           addPill(fleetWord('insuranceFreeBadge'),'free');
         } else if (ship.price>0) {
-          addPill(unlock.unlocked?'优待凭照已解锁':'可直接购买', unlock.unlocked?'voucher':'direct');
-          if (!unlock.unlocked) addPill('优待价 '+unlock.price,'muted');
+          addPill(fleetWord(unlock.unlocked?'badgeVoucher':'badgeDirect'), unlock.unlocked?'voucher':'direct');
+          if (!unlock.unlocked) addPill(fleetWord('badgeVoucherPrice',unlock),'muted');
         }
       }
       const needCoins=!owned && !salvage && account.coins<unlock.activePrice;
@@ -598,23 +605,24 @@ const UI = {
         extra.hidden=true;
       } else if (salvage) {
         extra.hidden=false;
-        Shipyard.renderSalvageEntries(extra, {...account, fleet:{...account.fleet, salvage:{[ship.id]:salvage}}}, port, 'fleet', runFleetAction);
+        Shipyard.renderSalvageEntries(extra, {...account, fleet:{...account.fleet, salvage:{[ship.id]:salvage}}}, port, 'fleet', boatyardInsurance.salvage, runFleetAction);
       } else if (!free && !owned && ship.price>0) {
         extra.hidden=false;
         if (unlock.unlocked) {
           const line=document.createElement('p'); line.className='ship-voucher-ready';
           const saved=unlock.directPrice-unlock.price;
-          line.textContent='已达优待凭照（三线任一即可），省 '+saved+' 银币（原商行直购 '+unlock.directPrice+'）。';
+          line.textContent=fleetWord('voucherReady',{saved,direct:unlock.directPrice});
           extra.append(line);
         } else {
           const details=document.createElement('details'); details.className='ship-unlock'; details.open=wasOpen;
           const summary=document.createElement('summary');
-          summary.textContent='优待价 '+unlock.price+' 银币（省 '+(unlock.directPrice-unlock.price)+' 银币，满足任一海历条件）';
+          summary.textContent=fleetWord('voucherPrice',{price:unlock.price,saved:unlock.directPrice-unlock.price});
           const ul=document.createElement('ul'); ul.className='ship-unlock-list'; ul.setAttribute('role','list');
           for (const path of unlock.paths) {
             const li=document.createElement('li'); li.dataset.done=String(path.done);
-            const tag=document.createElement('strong'); tag.textContent=(path.done?'✓ ':'○ ')+path.label;
-            const desc=document.createElement('span'); desc.textContent=path.summary;
+            const tag=document.createElement('strong'); tag.textContent=(path.done?'✓ ':'○ ')+fleetWord('path-'+path.id);
+            const milestone=path.milestone && fleetWord(path.milestone);
+            const desc=document.createElement('span'); desc.textContent=fleetWord('path-'+ship.id+'-'+path.id,{...path.values,milestone});
             li.append(tag,desc); ul.append(li);
           }
           details.append(summary,ul);
@@ -633,7 +641,7 @@ const UI = {
           const ins=document.createElement('button'); ins.type='button'; ins.className='ship-insure-btn';
           ins.dataset.fleetInsure=ship.id;
           ins.textContent=fleetWord(policy?'insuranceRenew':'insuranceBuy',quote);
-          ins.setAttribute('aria-label',Shipyard.displayName(ship)+' · '+ins.textContent);
+          ins.setAttribute('aria-label',displayName+' · '+ins.textContent);
           ins.disabled=!port || this.fleetBusy || account.coins<quote.premium;
           ins.onclick=()=>runFleetAction(()=>boatyardInsurance.buy(()=>Shipyard.insure(port.id,ship.id,quote.premium),quote));
           bar.append(ins);
@@ -650,15 +658,17 @@ const UI = {
       if (focus) focus.focus({preventScroll:true});
     }
     this.syncFleetIdentity(resetIdentity);
-    const name=Shipyard.displayName(Boat.ship);
     const activePolicy=Boat.ship.price>0 ? Shipyard.policyOf(Boat.ship.id) : null;
     const button=byId('fleet-open');
-    button.dataset.shipName=name;
+    const custom=Shipyard.fit(Boat.ship.id).name;
+    button.dataset.shipName=Boat.ship.name;
+    button.dataset.shipId=Boat.ship.id;
+    button.dataset.shipAlias=custom || '';
     button.dataset.shipType='type-'+Boat.ship.id;
     button.dataset.shipPolicy=!preview && Ledger.loaded && Boat.ship.price>0 ?
       (activePolicy?'insuranceInsuredShort':'insuranceNone') : '';
     applyFleetShortcutLanguage(button);
-    showMastheadVessel(Boat.ship,Shipyard.fit(Boat.ship.id).name);
+    showMastheadVessel(Boat.ship,custom);
   },
   syncFleetIdentity(resetFields=false) {
     const form=byId('fleet-identity'), name=byId('fleet-name'), dye=byId('fleet-dye');
@@ -666,7 +676,7 @@ const UI = {
     const changedShip=resetFields || name.dataset.profileVessel!==ship.id;
     if (changedShip || name.value===name.dataset.saved) name.value=fit.name || '';
     name.dataset.profileVessel=ship.id; name.dataset.saved=fit.name || '';
-    name.placeholder=ship.name;
+    name.placeholder=portVesselName(ship);
     const owned=Array.isArray(fit.wardrobe)?fit.wardrobe:[];
     const colors=Object.keys(Shipyard.dyes).filter(id=>id==='original' || owned.includes(id));
     if (colors.join(',')!==dye.dataset.colors) {

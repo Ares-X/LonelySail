@@ -96,6 +96,26 @@
 | 长屿水道 | Longisle Channel | 提名 |
 | 弦月列岛 | Crescent Isles | 提名 |
 
+海图已用、尚待作者定名的条目只列在这里，游戏内不附「暂名」。
+
+| 中文 | 英文 |
+| --- | --- |
+| 沉铜大陆 | Copperfell Mainland |
+| 白脊大陆 | Whiteridge Mainland |
+| 赤湾大陆 | Redbay Mainland |
+| 千岬大陆 | Thousand Capes |
+| 南境大陆 | Southreach Mainland |
+| 听风群岛 | Windward Isles |
+| 浮翠林岛 | Jadefloat Islands |
+| 北冕冰原 | Northcrown Ice Sheet |
+| 南冠极陆 | Southcrown Ice Sheet |
+| 南珊瑚海 | South Coral Sea |
+| 铜岸寒流 | Copper Coast Current |
+| 咆哮西风带 | Roaring Westerlies |
+| 南冠浮冰海 | Southcrown Ice Sea |
+| 北极水道（0°、180°） | North polar channel (0°, 180°) |
+| 南极水道（0°、180°） | South polar channel (0°, 180°) |
+
 ### 演出分工
 
 | 场合 | 做法 |

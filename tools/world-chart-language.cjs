@@ -1,0 +1,163 @@
+'use strict';
+
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const {startSite}=require('./web-entry-smoke.cjs');
+const {defaultBrowserArgs,launchBrowser}=require('./browser.cjs');
+const {installCanvasAudit,captureHarbour,languageFindings,checkContent,expectOrdinaryFree,openOrdinaryFree}=require('./harbour-language.cjs');
+
+const view={
+  en:{world:'World chart',local:'Coastal chart',port:'Setsail Harbor',fleet:'Boatyard',
+    names:['Egret','Danxia','Duxing','Yeya','Evernight'],
+    seas:['Cloudmirror Sea','Turnsail Basin','Startide Sea','Longisle Channel','Capricorn Basin','Storm Strait','Northcrown Reach']},
+  zh:{world:'世界航海图',local:'近海航行图',port:'起航港',fleet:'船坞',
+    names:['白鹭','丹霞','渡星','夜鸦','永夜'],
+    seas:['云镜海','回帆海盆','星潮海','长屿水道','南回海盆','风暴海峡','北冕外海']}
+};
+const southernSeas=[
+  ['south-coral','South Coral Sea','南珊瑚海'],['copper-current','Copper Coast Current','铜岸寒流'],
+  ['roaring-westerlies','Roaring Westerlies','咆哮西风带'],['south-polar-drift','Southcrown Ice Sea','南冠浮冰海']
+];
+
+async function visit(browser,site,language,viewport,folder) {
+  const labels=view[language], report=[], errors=[];
+  const context=await browser.newContext({locale:language==='en'?'en-US':'zh-CN',viewport});
+  const page=await context.newPage();
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.addInitScript(installCanvasAudit);
+  const chart=page.locator('#chart'), fleet=page.locator('#fleet'), office=page.locator('#port-office');
+  const plot=chart.locator('#plot-wrap');
+  const expectDeckName=name=>page.waitForFunction(expected=>document.getElementById('deck-vessel')?.textContent===expected,name);
+  async function openBoatyard(locale) {
+    await page.locator('#port-open').click();
+    await checkContent(office,[['#office-title',view.en.port,view.zh.port],['#shore-open','Go ashore','上岸']],locale,'working shipyard port');
+    const tab=office.locator('[data-office=shipyard]');
+    await tab.click();
+    assert.equal(await tab.getAttribute('aria-pressed'),'true');
+    await office.locator('#office-content [data-shipyard=fleet]').click();
+    await fleet.waitFor({state:'visible'});
+  }
+  const watch=selector=>page.evaluate(selector=>window.harborReadout.watch(selector),selector);
+  async function collect(place,selector,witnesses,canvasExpected=[]) {
+    await checkContent(page.locator(selector),witnesses,language,place);
+    if(canvasExpected.length) await page.waitForFunction(expected=>window.harborReadout.read()
+      .some(row=>row.canvas==='chart-plot' && row.method==='fillText' && expected.includes(row.text)),canvasExpected);
+    const record=await page.evaluate(captureHarbour,selector);
+    const chartText=record.canvas.filter(row=>row.canvas==='chart-plot');
+    const named=chartText.filter(row=>row.method==='fillText' && canvasExpected.includes(row.text)).map(row=>row.text);
+    assert.ok(!canvasExpected.length || named.length,place+' did not draw a known location');
+    report.push({place,named,findings:languageFindings(record,language),clipped:record.clipped,overflow:record.overflow,
+      canvas:canvasExpected.length ? chartText.length : 'no boatyard canvas text requested'});
+    if (folder && language==='en' && viewport.width===1280) {
+      await page.locator(selector).evaluate(node=>Promise.allSettled(node.getAnimations()
+        .filter(animation=>animation.playState==='running' && animation.effect?.getTiming().iterations!==Infinity)
+        .map(animation=>animation.finished)));
+      await page.screenshot({path:path.join(folder,'world-language-'+place+'.jpg'),type:'jpeg',quality:90});
+    }
+  }
+  try {
+    await openOrdinaryFree(page,site,language);
+    await page.locator('#chart-open').click();
+    // Close the real index while viewing the world sheet, to give names room
+    // on a narrow screen; the same button opens it for choosing a harbor.
+    const index=chart.locator('#chart-index'), aside=chart.locator('#chart-aside');
+    if (await aside.isVisible()) await index.click();
+    assert.equal(await index.getAttribute('aria-expanded'),'false');
+    await chart.locator('#chart-world').click();
+    assert.equal(await plot.getAttribute('data-view'),'world');
+    assert.equal(await chart.locator('#chart-world').getAttribute('aria-pressed'),'true');
+    assert.equal(await page.locator('html').getAttribute('data-game-language'),language);
+    // Reset after the mode switch and wait for a real draw in this mode.
+    await watch('#chart #plot-wrap[data-view=world]');
+    await chart.locator('#chart-world').click();
+    await collect('world-chart','#chart',[['#chart-title',view.en.world,view.zh.world]],labels.seas);
+    if (!await aside.isVisible()) await index.click();
+    assert.equal(await index.getAttribute('aria-expanded'),'true');
+    await chart.locator('#chart-waters').click();
+    const south=[];
+    for (const [id,en,zh] of southernSeas) {
+      const row=chart.locator('#places button[data-place='+id+']');
+      await row.click();
+      assert.equal(await row.getAttribute('aria-pressed'),'true');
+      assert.equal(await plot.getAttribute('data-view'),'region');
+      const names=await checkContent(chart,[
+        ['#places button[data-place='+id+'] .place-name',en,zh],['#chart-destination',en,zh],['#chart-title',en,zh]
+      ],language,'southern chart index');
+      south.push({id,label:names[0].text});
+    }
+    report.push({place:'southern-chart-index',labels:south});
+    await chart.locator('#chart-coasts').click();
+    // Select the actual port, never a landmark with the same display name.
+    const berth=chart.locator('#places button[data-place=home]');
+    await berth.click();
+    assert.equal(await berth.getAttribute('aria-pressed'),'true');
+    assert.equal(await plot.getAttribute('data-view'),'local');
+    assert.equal(await chart.locator('#chart-local').getAttribute('aria-pressed'),'true');
+    await watch('#chart #plot-wrap[data-view=local]');
+    await berth.click();
+    await collect('coastal-chart','#chart',[['#chart-title',view.en.local,view.zh.local],
+      ['#chart-destination',view.en.port,view.zh.port]],[labels.port]);
+    await chart.locator('#chart-close').click();
+    await watch('#fleet');
+    await expectDeckName(labels.names[0]);
+    await openBoatyard(language);
+    const boats=['sloop','junk','catamaran','corsair','black-pearl'];
+    const cards=fleet.locator('.fleet-ship');
+    await cards.first().waitFor({state:'visible'});
+    assert.equal(await cards.count(),boats.length);
+    await collect('boatyard','#fleet',[['#fleet-title',view.en.fleet,view.zh.fleet],...boats.map((id,i)=>
+      ['.fleet-ship[data-ship="'+id+'"] .ship-name',view.en.names[i],view.zh.names[i]]),
+      ['.fleet-ship[data-ship=sloop] [data-fleet-stat=length]',/^Length \d+(?:\.\d+)? m$/u,/^船长 \d+(?:\.\d+)? 米$/u]]);
+    if(language==='en' && viewport.width===1280) {
+      // Test player text separately from the anonymous zero-Han scan.
+      const ownName='礁外来信', name=fleet.locator('#fleet-name'), activeName=fleet.locator('.fleet-ship[aria-pressed=true] .ship-name');
+      await name.fill(ownName);
+      await fleet.locator('#fleet-identity-save').click();
+      await page.waitForFunction(expected=>document.querySelector('#fleet .fleet-ship[aria-pressed=true] .ship-name')?.textContent===expected,ownName);
+      await fleet.locator('#fleet-close').click();
+      await page.keyboard.press('h');
+      await page.locator('#help button[data-manual=settings]').click();
+      await page.locator('#game-language').selectOption('zh');
+      await page.locator('#help-close').click();
+      await expectDeckName(ownName);
+      await openBoatyard('zh');
+      assert.equal(await activeName.textContent(),ownName);
+      assert.equal(await name.inputValue(),ownName);
+      await page.reload({waitUntil:'domcontentloaded'});
+      await expectOrdinaryFree(page,'zh');
+      await expectDeckName(ownName);
+      await openBoatyard('zh');
+      await page.waitForFunction(expected=>document.querySelector('#fleet .fleet-ship[aria-pressed=true] .ship-name')?.textContent===expected,ownName);
+      assert.equal(await activeName.textContent(),ownName);
+      assert.equal(await name.inputValue(),ownName);
+      report.push({place:'boatyard-name-reopen',bothLanguages:true,reopened:true,masthead:true});
+    }
+    assert.deepEqual(errors,[],'ordinary world-chart visit had page errors');
+    return {language,viewport:viewport.width,report};
+  } finally {await context.close();}
+}
+
+async function main(folder) {
+  if(folder) await fs.mkdir(folder,{recursive:true});
+  const site=await startSite();
+  let browser;
+  try {
+    browser=await launchBrowser({args:[...defaultBrowserArgs(),'--mute-audio']});
+    const rows=[];
+    for(const language of ['en','zh']) for(const viewport of [{width:1280,height:800},{width:800,height:850},{width:390,height:844}]) {
+      const row=await visit(browser,site,language,viewport,folder);
+      rows.push(row);
+      console.log(JSON.stringify(row));
+    }
+    const failures=rows.flatMap(row=>row.report.filter(stage=>stage.findings?.length || stage.clipped?.length ||
+      Object.values(stage.overflow || {}).some(value=>value>1)).map(stage=>({...stage,locale:row.language,width:row.viewport})));
+    assert.deepEqual(failures,[],'World chart, coastal chart or boatyard has visible Han, provisional names or clipping');
+    console.log('Ordinary charts and boatyard: 18/18 chart and port-boatyard visits, real text on both chart canvases, 24 southern index labels. Custom name survives language change and reload in the masthead and boatyard.');
+  } finally {
+    if(browser) await browser.close();
+    await new Promise(resolve=>site.server.close(resolve));
+  }
+}
+
+module.exports={main};

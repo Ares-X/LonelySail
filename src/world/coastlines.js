@@ -628,7 +628,7 @@ const Islands = {
     for (const I of out) {
       if (this.found.has(I.id) || Math.hypot(I.x - ax, I.z - az) >= islandSightRange(I)) continue;
       this.found.add(I.id);
-      if (I.name && I.labelLand!==false && underway) UI.landmarkArrival(I);
+      if ((I.labelLand ?? Boolean(I.name)) && underway) UI.landmarkArrival(I);
     }
   },
   // local (rebased) coordinates

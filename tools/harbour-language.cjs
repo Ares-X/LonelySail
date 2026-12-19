@@ -139,6 +139,21 @@ const canvasNotExercised=[
   {surface:'Journal annotated image / postcard',status:'not exercised',reason:'No photograph was taken and no postcard was opened.'}
 ];
 
+async function expectOrdinaryFree(page,language) {
+  await page.waitForURL(url=>url.searchParams.get('voyage')==='free');
+  await page.locator('html[data-boot="ready"][data-scene-presented]').waitFor({state:'attached',timeout:90000});
+  assert.deepEqual(await page.evaluate(()=>({
+    language:document.documentElement.dataset.gameLanguage,qa:typeof window.sailQA,
+    href:location.search,manual:document.documentElement.hasAttribute('data-manual-frames')
+  })),{language,qa:'undefined',href:'?voyage=free',manual:false});
+}
+
+async function openOrdinaryFree(page,site,language) {
+  await page.goto(site.url,{waitUntil:'domcontentloaded'});
+  await page.locator('#free-mode').click();
+  await expectOrdinaryFree(page,language);
+}
+
 async function visitHarbour(browser, site, language, viewport, screenshotFolder) {
   const english=language==='en', report=[], errors=[];
   const context=await browser.newContext({locale:english?'en-US':'zh-CN',viewport});
@@ -172,14 +187,7 @@ async function visitHarbour(browser, site, language, viewport, screenshotFolder)
     return button;
   }
   try {
-    await page.goto(site.url,{waitUntil:'domcontentloaded'});
-    await page.locator('#free-mode').click();
-    await page.waitForURL(url=>url.searchParams.get('voyage')==='free');
-    await page.locator('html[data-boot="ready"][data-scene-presented]').waitFor({state:'attached',timeout:90000});
-    assert.deepEqual(await page.evaluate(()=>({
-      language:document.documentElement.dataset.gameLanguage,qa:typeof window.sailQA,
-      href:location.search,manual:document.documentElement.hasAttribute('data-manual-frames')
-    })),{language,qa:'undefined',href:'?voyage=free',manual:false});
+    await openOrdinaryFree(page,site,language);
     await page.locator('#port-open').click();
     assert.equal(await panel.locator('[data-office]').count(),desks.length);
     for (const [desk,en,zh,witnesses] of desks) {
@@ -288,4 +296,4 @@ async function main(folder) {
   }
 }
 
-module.exports={installCanvasAudit,captureHarbour,languageFindings,checkContent,main};
+module.exports={installCanvasAudit,captureHarbour,languageFindings,checkContent,expectOrdinaryFree,openOrdinaryFree,main};

@@ -8,8 +8,7 @@ const channelHalfWidth=220, channelDepth=-26;
 const polarMouths=/* @__PURE__ */[1,-1].flatMap(side=>[0,180].map(longitude=>{
   const pole=side>0?Globe.zMax:Globe.zMin, north=side>0;
   return {id:(north?'north':'south')+'-polar-mouth-'+longitude,side,pole,
-    kind:'sounding',symbol:'polar-drift',name:(north?'北':'南')+'极水道 '+longitude+'°（暂名）',
-    description:'冰隙尽头雾重。循标到这里后，沿水道手动掌舵。',
+    kind:'sounding',symbol:'polar-drift',
     x:worldDatum.x-(longitude===0?0:Globe.width/2),z:pole-side*1400,R:8,radius:100};
 }));
 

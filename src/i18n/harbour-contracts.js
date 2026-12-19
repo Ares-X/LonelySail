@@ -7,6 +7,7 @@ import surveyZh from './weather-survey.zh.js';
 import servicesEn from './harbour-services.en.js';
 import servicesZh from './harbour-services.zh.js';
 import { marketEntryLabel } from './fish-sales.js';
+import { boatyardLedgerText } from './boatyard-card.js';
 
 const language=()=>document.documentElement.dataset.gameLanguage==='zh'?'zh':'en';
 export function contractWord(key,values,locale=language()) {
@@ -59,7 +60,7 @@ for (const kind of ['keepsake','float','box','reel']) {
 }
 const repairLedger=new RegExp('^'+fittingsZh.repairEntry.replace('{ship}','(.+)')
   .replace('{condition}','(100|[1-9]?\\d)')+'$','u');
-const fleetNames=new Map(['repairShip-sloop','repairShip-black-pearl'].map(key=>[fittingsZh[key],fittingsEn[key]]));
+const fleetNames=new Map(Object.keys(fittingsZh).filter(key=>key.startsWith('repairShip-')).map(key=>[fittingsZh[key],fittingsEn[key]]));
 export function contractEntry(value,locale=language()) {
   if (locale==='zh') return value;
   const repair=repairLedger.exec(value);
@@ -70,5 +71,5 @@ export function contractEntry(value,locale=language()) {
     const match=pattern.exec(value);
     if (match) return contractWord(key,Object.fromEntries(slots.map((slot,i)=>[slot,match[i+1]])),'en');
   }
-  return entryLabels.get(value) ?? contractRecord(marketEntryLabel(value),locale);
+  return entryLabels.get(value) ?? contractRecord(marketEntryLabel(boatyardLedgerText(value,locale)),locale);
 }

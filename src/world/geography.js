@@ -120,9 +120,9 @@ function islandAt(kind,name,description,x,z,type,R,H,seed,terrainSeeds) {
 // coastline in the chart, the terrain mesh, the keel survey and the breakers.
 function buildWorldLand() {
   const parts=[];
-  function group(id,name,description,kind,rows,label=true) {
+  function group(id,kind,rows,label=true) {
     rows.forEach(([x,z,r,h,type,seed,amp],index)=>{
-      const I=chartedIsland(id+'-'+index,name,description,x,z,type,r,h,seed);
+      const I=chartedIsland(id+'-'+index,undefined,undefined,x,z,type,r,h,seed);
       I.landGroup=id; I.labelLand=label && index===0;
       if(coastalBedrock[id]) I.bedrock=coastalBedrock[id];
       if(amp) I.a=amp;
@@ -131,8 +131,7 @@ function buildWorldLand() {
       parts.push(I);
     });
   }
-  for (const {id,name,description,kind,parts,label} of worldLandGroups)
-    group(id,name,description,kind,parts,label);
+  for (const {id,kind,parts,label} of worldLandGroups) group(id,kind,parts,label);
   const polar=placePoint('polar-drift');
   const outlet=chartedIsland('twin-ridge-glacier','双脊冰川',
     '北冕冰原的两道冰流在这里汇合，冰舌尽头是一道临海的蓝冰断崖。',polar.x-worldDatum.x+750,polar.z-worldDatum.z+1920,1,1200,345,43671);
@@ -149,8 +148,7 @@ function buildWorldLand() {
       rows.push([x,z,r,180+105*(1+Math.sin(i*2.58+side)),i%3===0?0:1,13102+i+(side+1)*119,
         [.115,.076,.040,.023]]);
     }
-    group(side>0?'north-ice':'south-ice',side>0?'北冕冰原':'南冠极陆',
-      '厚实的极地冰架横在海尽头，冰岬间能避风，没法再往里开。','ice',rows);
+    group(side>0?'north-ice':'south-ice','ice',rows);
   }
   // The harbour owns the chart label and navigation target. Its south bank
   // is surveyed land, not a second destination at the same port.
