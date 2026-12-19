@@ -1,3 +1,4 @@
+import { anglingText } from '../i18n/angling.js';
 import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId } from '../ui/dom.js';
@@ -50,9 +51,9 @@ const FishingStation = {
   },
   aimHint() {
     if (Fishing.trollSelected) return Fishing.trollingWaterOpen && Fishing.overWater(Fishing.castPoint())
-      ? '向船尾放线，缓行带动米诺。' : '先起锚驶出港湾，在船尾开阔水面放线。';
-    if (!Fishing.overWater(Fishing.castPoint())) return '落点在岸礁上，转向开阔水面或调整抛距。';
-    return Fishing.method==='bottom' ? '看水色找礁坡，先测深再下钩。' : '留意俯冲的海鸟，往水花外缘抛竿。';
+      ? anglingText('trollSet') : anglingText('trollOpenWater');
+    if (!Fishing.overWater(Fishing.castPoint())) return anglingText('castOnRocks');
+    return Fishing.method==='bottom' ? anglingText('soundFirst') : anglingText('lookForBirds');
   },
   pierInSight:false,
   pierBetween(eye) {
@@ -505,7 +506,7 @@ function toggleFishing() {
   if (Activity.fishing !== 'off') {
     Fishing.exit();
   } else {
-    SailTrial.stop(); PassagePilot.stop('已结束循标远航'); setSail();
+    SailTrial.stop(); PassagePilot.stop(anglingText('waypointSailingEnded')); setSail();
     if (Activity.naturalist) Naturalist.close();
     if (Activity.temple) TempleView.toggle();
     UI.hidden = false;
