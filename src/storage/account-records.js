@@ -14,6 +14,12 @@ export const fishRecord={
     const species=fishingSpecies.find(f=>f.id===id);
     // A fish that rounded to zero extra coins still weighed up to 0.125 kg.
     return species ? Math.max(.0625*lot.count,(lot.value-this.baseValue[species.rarity]*lot.count)/4) : 0;
+  },
+  take(market,id,quantity,value) {
+    const lot=market.hold[id];
+    lot.kg*=(lot.count-quantity)/lot.count;
+    lot.count-=quantity; lot.value-=value;
+    if (!lot.count) delete market.hold[id];
   }
 };
 

@@ -9,6 +9,7 @@ import { VoyageLog } from '../journal/voyage-log.js';
 import { fishingGrounds } from '../fishing/grounds-and-gear.js';
 import { Fishing } from '../fishing/angling.js';
 import { Galley } from './galley.js';
+import { baitPortionsForCatch, cutCatchForBait } from './cut-bait.js';
 import { Treasury } from './treasury.js';
 import { Ledger } from '../storage/ledger.js';
 import { localKeys, parseJSON, readLocal, removeLocal, voyageProgressPrefix, writeLocal } from '../storage/keys.js';
@@ -239,12 +240,6 @@ const FishMarket = {
     const recipe=this.menu.find(item=>item.id==='soup'), fish=this.ingredients(recipe,market.hold);
     return fish && {id:fish.id, quote:this.mealValue(fish,this.terms(account,portId,recipe))};
   },
-  take(market,id,quantity,value) {
-    const lot=market.hold[id];
-    lot.kg*=(lot.count-quantity)/lot.count;
-    lot.count-=quantity; lot.value-=value;
-    if (!lot.count) delete market.hold[id];
-  },
   finish(ticket,deliver,quotedFish) {
     return Ledger.change(draft=>{
       const market=draft.fishMarket, order=market.order;
@@ -394,6 +389,12 @@ const FishMarket = {
         const regular=button(actions,port ? t('fish-sales','sell',{offer}) : t('fish-sales','dockToSell'),
           ()=>this.sell(id,lot,offer,portId),!port,'market-sell-'+id);
         if (actions!==line) regular.className='office-secondary';
+        const portions=baitPortionsForCatch(id);
+        if (portions) {
+          const quote={id,archiveId:Ledger.state.archiveId,...lot};
+          const cut=()=>Ledger.change(draft=>cutCatchForBait(draft,quote,this.reservation(draft.fishMarket)?.id));
+          button(actions,t('fish-sales','cutBait',{portions}),cut,false,'market-cut-'+id).className='office-secondary';
+        }
       }
       const quotes=el('table','','market-quotes');
       quotes.setAttribute('aria-label',t('fish-sales','rateDescription'));

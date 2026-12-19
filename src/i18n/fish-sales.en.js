@@ -1,5 +1,9 @@
 export default {
   "baitStolen": "The fish took your bait. Cast again.",
+  "cutBait": "Cut one fish into {portions} bait strips",
+  "cutBaitDone": "Added {portions} sardine strips to your bait box.",
+  "cutBaitChanged": "The fish hold has changed. Choose again.",
+  "cutBaitReserved": "These fish are set aside for a restaurant order.",
   "reservedError": "This lot is reserved for a restaurant order. Cancel the order before selling the lot.",
   "changedPrice": "The catch or its price has changed. Check the new offer.",
   "changedSeason": "That seasonal offer is no longer valid. Check the current offers.",
