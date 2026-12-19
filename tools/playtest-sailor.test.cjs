@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 const test=require('node:test');
-const {advanceWindow,addSpans,heapAfterGC,options,framePlan,reviewBudget,captureFrames,recorder}=require('./playtest-sailor.cjs');
+const {advanceWindow,addSpans,heapAfterGC,options,framePlan,reviewBudget,captureFrames,recorder,matchedFrameEvent,noteRender,voyageStop,chooseBaitPacks,restockBait}=require('./playtest-sailor.cjs');
 const {summarize,topFive,report}=require('./playtest-sailor-report.cjs');
 const clock=()=>({player:0,sea:0,rates:[]});
 const base=(changes={})=>({schemaVersion:2,personality:'trader',seed:1763,minutes:90,terminal:'completed',
@@ -49,7 +49,7 @@ test('GC is awaited immediately before reading heap; no raw estimate on failure'
 test('credited receipts, real bait gaps and errors use player time, not sea time',()=>{
  const r=base({personality:'fisher',events:[{kind:'fish-caught',id:'a',atSeconds:20},
     {kind:'fish-caught',id:'a',atSeconds:20},{kind:'fishing-supplies-needed',atSeconds:80},
-    {kind:'purchase',atSeconds:381,baitId:'shrimp'}],errors:[{player:1,text:'bad'}]});
+    {kind:'purchase',atSeconds:381,baitId:'shrimp',stock:12}],errors:[{player:1,text:'bad'}]});
  const s=summarize(r);assert.equal(s.got,1);assert.equal(s.largestGap,301);
  assert.ok(s.findings.some(f=>f.kind==='bait-gap'));assert.equal(s.pageErrors,1);
  assert.ok(s.findings.some(f=>f.kind==='fisher-rate'));assert.equal(s.rate,2/3);
@@ -72,11 +72,81 @@ test('incomplete destination paths are unknown, not proven stuck; distinct issue
 });
 test('only six consecutive live-render captures count; no padding a renderer or discarded frame',async()=>{
  const p=framePlan([{kind:'quiet',at:20,rank:1}]);const shot=[],page={async screenshot({path}){shot.push(path);}};
- assert.ok(reviewBudget(p,0).limit>19);assert.equal(reviewBudget(p,19.81).limit,1/30);
- for(let i=0;i<8;i++)await captureFrames(page,p,19.81+i/30,10+i,true,'/example',true);
+ assert.ok(reviewBudget(p,0).limit>19);assert.equal(reviewBudget(p,19.94).limit,1/30);
+ for(let i=0;i<8;i++)await captureFrames(page,p,19.94+i/30,10+i,true,'/example',true);
  assert.equal(shot.length,6);assert.deepEqual(p[0].frames.map(f=>f.sequence),[10,11,12,13,14,15]);
  const invalid=framePlan([{kind:'quiet',at:20,rank:2}]);
- await captureFrames(page,invalid,19.81,1,true,'/example',true);
- await captureFrames(page,invalid,19.83,3,true,'/example',true);
+ await captureFrames(page,invalid,19.94,1,true,'/example',true);
+ await captureFrames(page,invalid,19.96,3,true,'/example',true);
  assert.ok(invalid[0].invalid);assert.equal(invalid[0].frames.length,1);
+});
+
+test('single missed render recovers; three misses cannot become a completed voyage',()=>{
+ const awake={sailedState:'aboard',halted:false};
+ let misses=noteRender(0,false);
+ assert.equal(voyageStop(awake,misses,0),null);assert.equal(noteRender(misses,true),0);
+ misses=noteRender(noteRender(misses,false),false);
+ const terminal=voyageStop(awake,misses,0);
+ assert.equal(terminal,'render-unavailable');
+ const s=summarize(base({terminal}));assert.equal(s.full,false);
+ assert.ok(s.findings.some(f=>f.kind==='render-unavailable'));
+});
+test('a nearby same-class event cannot match six frames outside its time or a different destination',()=>{
+ const [p]=framePlan([{kind:'destination-no-progress',at:20,key:'cape',rank:1}]);
+ p.frames=Array.from({length:6},(_,i)=>({playerSeconds:19.835+i/30}));
+ const observed={at:20.45,key:'cape',kind:p.kind};
+ assert.equal(matchedFrameEvent(p,[observed]),null);
+ assert.equal(matchedFrameEvent(p,[{...observed,at:19.95,key:'home'}]),null);
+ assert.equal(matchedFrameEvent(p,[{...observed,at:19.95}]).at,19.95);
+ assert.equal(framePlan([{kind:'quiet',at:20,rank:1}],20)[0].from,19.8);
+});
+test('confirmed dock choices between samples split otherwise quiet periods; stock without receipt ends dry spell',()=>{
+ const events=[{kind:'fishing-supplies-needed',atSeconds:1},{kind:'bait-stock-restored',stock:24,atSeconds:230},
+   {kind:'wish-observed',atSeconds:480},{kind:'delivery-completed',id:'order',atSeconds:730}];
+ const timing={player:1000,sea:1500};
+ const s=summarize(base({minutes:1000/60,timing,events}));
+ assert.equal(s.largestGap,229);assert.equal(s.quietPeriods,0);
+ assert.ok(summarize(base({minutes:1000/60,timing})).quietPeriods>0);
+});
+
+test('new tackle UI picks largest affordable 24/12/6; proof comes from debit, stock and receipt, not banner',async()=>{
+ const timeout=()=>Object.assign(Error('not completed'),{name:'TimeoutError'});
+ for(const [coins,expected,outcome] of [[100,4,'ok'],[29,2,'ok'],[10,1,'ok'],[8,0,'ok'],[40,4,'missing-receipt'],[40,4,'rejected']]){
+   let berth=false, active=false, packs=1, bait='worm', clicks=0, status='';
+   const a={coins,revision:24,fishMarket:{bait:{shrimp:0}},finance:{turn:9,entries:[]}};
+   const q={FishMarket:{packSize:6},Fishing:{phase:'off',baitId:'shrimp',baits:[{id:'shrimp',name:'虾饵',method:'float',packPrice:9}]},
+     Ledger:{loaded:true,state:a},PortOffice:{busy:false},harbourAt:()=>({id:'home'})};
+   const node={getClientRects:()=>[{}],closest:()=>null,disabled:false};
+   const desk={...node,querySelector(sel){
+     if(sel.startsWith('[data-office'))return active?node:null;
+     if(sel==='#market-selectedBait')return {...node,value:bait,options:[{value:'shrimp'},{value:'worm'}]};
+     if(sel==='#market-bait-quantity')return {...node,value:String(packs),options:[1,2,4].map(value=>({value:String(value)}))};
+     if(sel==='#market-buy-selectedBait')return {...node,disabled:a.coins<9*packs};
+     throw Error('unexpected selector: '+sel);
+   }};
+   const doc={querySelector:k=>k.endsWith('#office-status')?{dataset:{error:outcome==='rejected'?'true':undefined},textContent:status}:berth?desk:null};
+   const selectors=[];
+   const page={locator(sel){return {first(){return this;},isVisible:async()=>true,isEnabled:async()=>true,
+     async selectOption(val){selectors.push([sel,val]);if(sel.endsWith('quantity'))packs=Number(val);else bait=val;},
+     async click(){if(sel==='#port-open')berth=true;else if(sel.endsWith('tackle"]'))active=true;else if(sel.endsWith('.panel-close'))berth=false;
+       else {clicks++;if(outcome==='rejected')return;const amount=9*packs;
+         a.coins-=amount;a.fishMarket.bait.shrimp+=6*packs;a.revision++;
+         status='已补充 '+6*packs+' 份，随船现有 '+a.fishMarket.bait.shrimp+' 份。';
+         if(outcome==='ok')a.finance.entries.unshift({turn:9,label:'购入虾饵',amount:-amount,balance:a.coins});
+       }
+     }};},
+     async evaluate(fn,arg){return fn(arg);},
+     async waitForFunction(fn,arg){if(!fn(arg))throw timeout();return {dispose:async()=>{}};}
+   };
+   global.window={sailQA:q};global.document=doc;
+   try{
+     const result=await restockBait(page,'home','shrimp');
+     assert.deepEqual(selectors,expected>1?[['#port-office[open] #market-selectedBait','shrimp'],['#market-bait-quantity',String(expected)]]:[['#port-office[open] #market-selectedBait','shrimp']]);
+     assert.equal(clicks,Number(expected>0));assert.equal(berth,false);
+     if(outcome==='ok'&&expected)assert.deepEqual(result.purchase,{id:'shrimp',name:'虾饵',harbour:'home',amount:9*expected,stock:6*expected});
+     else {assert.ok(result.reason);assert.equal(result.purchase,undefined);assert.equal(result.stock??null,outcome==='missing-receipt'?24:null);}
+   } finally {delete global.window;delete global.document;}
+ }
+ assert.equal(chooseBaitPacks({harbour:'home',stock:0,id:'shrimp',selected:'shrimp',busy:false,
+   pack:6,price:9,coins:100,revision:3,turn:2,choices:[1,2]}),2);
 });

@@ -101,6 +101,7 @@ function browserSnapshot(){
  return {simSeconds:S.simT,sailedM:S.dist,x,z,place:atHarbour?.id || SeaRegions.at(x,z)?.id || 'open-sea',
    harbour:atHarbour?.id || null,ship:Boat.ship.id,owned:Object.keys(own).filter(key=>own[key]),
    money:Number.isFinite(account?.coins)?account.coins:null,
+   baitId:Fishing.baitId,baitStock:account?.fishMarket?.bait[Fishing.baitId]??null,
    speedMps:Math.hypot(Boat.u,Boat.v), fish, hold:Fishing.held, strikeable:Boolean(Fishing.takeCue()?.ready),
    canLand:Boolean(Fishing.canLand), tension:Fishing.tension, fishSpecies:Fishing.catchFish?.species.id||null,
    fishReceipt:fish==='landed'?Fishing.catchFish?.voyageReceipt||null:null,
@@ -368,40 +369,38 @@ async function swapStockFishingBait(page,empty){
  return confirmed?{changed:true,baitId:confirmed.id,stock:confirmed.stock}:{changed:false,reason:'tackle-did-not-enable-cast'};
 }
 
-// Buy only the current ordinary bait through the manual harbour tackle shelf.
+// Buy only the active ordinary bait through the visible harbour tackle shelf.
 function readBaitCounter(id){
  const q=window.sailQA, panel=document.querySelector('#port-office[open]');
  const shown=e=>Boolean(e?.getClientRects().length&&!e.closest('[hidden]'));
  const active=panel?.querySelector('[data-office="tackle"][aria-pressed="true"]');
  const select=panel?.querySelector('#market-selectedBait'), buy=panel?.querySelector('#market-buy-selectedBait');
- const status=panel?.querySelector('#office-status');
+ const quantity=panel?.querySelector('#market-bait-quantity');
  const bait=q.Fishing.baits.find(b=>b.id===id&&b.method==='float'&&!b.entryImpact);
  const harbour=q.harbourAt()?.id, a=q.Ledger.state, pack=q.FishMarket?.packSize;
  if(!q.Ledger.loaded||!harbour||!bait||q.Fishing.phase!=='off'||q.Fishing.baitId!==id||
-    !shown(panel)||!shown(active)||!shown(select)||!status||select.disabled||
+    !shown(panel)||!shown(active)||!shown(select)||select.disabled||
     !Array.from(select.options).some(o=>o.value===id&&!o.disabled))return null;
  return {harbour,id,name:bait.name,pack,price:bait.packPrice,stock:a.fishMarket.bait[id],coins:a.coins,revision:a.revision,
-   turn:a.finance.turn,entry:a.finance.entries[0]||null,selected:select.value,optionLabel:select.selectedOptions[0]?.textContent.trim(),
-   canBuy:shown(buy)&&!buy.disabled,busy:q.PortOffice.busy,ackVisible:shown(status),
-   status:status.textContent.trim(),error:status.dataset.error==='true'};
+   turn:a.finance.turn,entry:a.finance.entries[0]||null,selected:select.value,packs:Number(quantity?.value??1),
+   choices:quantity?(shown(quantity)&&!quantity.disabled?Array.from(quantity.options).filter(o=>!o.disabled).map(o=>Number(o.value)):[]):[1],
+   canBuy:shown(buy)&&!buy.disabled,busy:q.PortOffice.busy};
 }
 
-function baitPurchaseReady(before){
- return Boolean(before?.harbour&&before.canBuy&&before.busy===false&&before.status===''&&
-   before.id===before.selected&&before.optionLabel===before.name&&
-   before.stock===0&&[before.pack,before.price,before.coins,before.revision,before.turn].every(Number.isSafeInteger)&&
-   before.pack>0&&before.price>0&&before.coins>=before.price);
+function chooseBaitPacks(s){
+ if(!s?.harbour||s.stock!==0||s.id!==s.selected||s.busy!==false||
+    ![s.pack,s.price,s.coins,s.revision,s.turn].every(Number.isSafeInteger)||s.pack<=0||s.price<=0)return 0;
+ return Math.max(0,...s.choices.filter(p=>[1,2,4].includes(p)&&p*s.price<=s.coins));
 }
 
 function confirmBaitRestock(before,after){
- if(!baitPurchaseReady(before)||!after||before.id!==after.id||before.harbour!==after.harbour||
-    before.name!==after.name||before.id!==after.selected||after.optionLabel!==after.name||
-    after.pack!==before.pack||after.price!==before.price||after.stock!==before.stock+before.pack||
-    after.coins!==before.coins-before.price||!Number.isSafeInteger(after.revision)||after.revision<=before.revision||
-    after.turn!==before.turn||after.busy!==false||after.error||!after.ackVisible||after.status!==before.name+'已补充。')return null;
+ const p=before?.packs, cost=p*before?.price;
+ if(!p||!before.canBuy||chooseBaitPacks(before)!==p||!after||before.id!==after.id||before.harbour!==after.harbour||
+    after.stock!==before.stock+p*before.pack||after.coins!==before.coins-cost||after.busy!==false||
+    !Number.isSafeInteger(after.revision)||after.revision<=before.revision||after.turn!==before.turn)return null;
  const e=after.entry;
- if(!e||e.turn!==before.turn||e.label!=='购入'+before.name||e.amount!==-before.price||e.balance!==after.coins)return null;
- return {id:before.id,name:before.name,harbour:before.harbour,amount:before.price,stock:after.stock};
+ if(!e||e.turn!==before.turn||e.label!=='购入'+before.name||e.amount!==-cost||e.balance!==after.coins)return null;
+ return {id:before.id,name:before.name,harbour:before.harbour,amount:cost,stock:after.stock};
 }
 
 async function restockBait(page,harbour,id){
@@ -411,32 +410,36 @@ async function restockBait(page,harbour,id){
    if(!await activate(page,BUTTON.tackle))return {reason:'bait-counter-unavailable'};
    const pick=await page.evaluate(readBaitCounter,id);
    if(!pick||pick.harbour!==harbour||pick.stock!==0)return {reason:'no-visible-empty-counter-at-berth'};
-   if(pick.selected!==id){
-     const select=page.locator(BUTTON.shopBait);
-     if(!await select.isVisible()||!await select.isEnabled())return {reason:'bait-option-unavailable'};
-     await select.selectOption(id);
+   const select=async(css,value)=>{
+     try{await page.locator(css).selectOption(value,{timeout:5000});return true;}
+     catch(error){if(error.name==='TimeoutError')return false;throw error;}
+   };
+   if(pick.selected!==id&&!await select(BUTTON.shopBait,id))return {reason:'bait-option-unavailable'};
+   let before=await page.evaluate(readBaitCounter,id);
+   const packs=chooseBaitPacks(before);
+   if(!packs)return {reason:'no-affordable-bait-quantity'};
+   if(before.packs!==packs){
+     if(!await select('#market-bait-quantity',String(packs)))return {reason:'bait-quantity-unavailable'}; // select uses packs.
+     before=await page.evaluate(readBaitCounter,id);
    }
-   const before=await page.evaluate(readBaitCounter,id);
-   if(!baitPurchaseReady(before)||before.harbour!==harbour||before.id!==id)
+   if(chooseBaitPacks(before)!==packs||before.packs!==packs||before.harbour!==harbour||!before.canBuy)
      return {reason:'bait-not-buyable-once'};
-   const buy=page.locator(BUTTON.buyBait).first();
-   if(!await buy.isVisible()||!await buy.isEnabled())return {reason:'bait-not-buyable-once'};
-   try{await buy.click({timeout:5000});}
-   catch(error){if(error.name==='TimeoutError')return {reason:'bait-buy-button-unavailable'};throw error;}
-   let ready;
+   let clicked=false;
    try{
-     // A ledgerchange first refreshes the shelf; only this completed original
-     // action then writes the new visible acknowledgment to the office.
-     ready=await page.waitForFunction(({revision,ack})=>{
+     await page.locator(BUTTON.buyBait).first().click({timeout:5000});clicked=true;
+     const ready=await page.waitForFunction(({revision,id,priorStock})=>{
        const q=window.sailQA, status=document.querySelector('#port-office[open] #office-status');
-       const line=status?.getClientRects().length?status.textContent.trim():'';
-       return !q.PortOffice.busy&&Boolean(line)&&(status.dataset.error==='true'||
-         q.Ledger.state.revision>revision&&line===ack);
-     },{revision:before.revision,ack:before.name+'已补充。'},{timeout:5000});
-   }catch(error){if(error.name==='TimeoutError')return {reason:'no-matching-bait-purchase-receipt'};throw error;}
-   await ready.dispose();
-   const purchase=confirmBaitRestock(before,await page.evaluate(readBaitCounter,id));
-   return purchase?{purchase}:{reason:'no-matching-bait-purchase-receipt'};
+       const a=q.Ledger.state;
+       return !q.PortOffice.busy&&(a.revision>revision&&a.fishMarket.bait[id]!==priorStock||status?.dataset.error==='true');
+     },{revision:before.revision,id,priorStock:before.stock},{timeout:5000});
+     await ready.dispose();
+   }catch(error){if(error.name!=='TimeoutError')throw error;}
+   const after=await page.evaluate(readBaitCounter,id);
+   const purchase=confirmBaitRestock(before,after);
+   if(purchase)return {purchase};
+   // No assumed receipt, but actual usable stock lets fishing resume even if the account record cannot be matched.
+   const stock=after?.id===id&&after.harbour===harbour&&Number.isSafeInteger(after.stock)&&after.stock>0?after.stock:null;
+   return {stock,reason:clicked?'no-matching-bait-purchase-receipt':'bait-buy-button-unavailable'};
  } finally {if(await visible(page,BUTTON.office))await activate(page,BUTTON.closeOffice);}
 }
 
@@ -806,9 +809,13 @@ function strategy(personality,rate){
      }
      if(rescue.settling(r.time(s)))return 'recovering-from-overboard';
      if(personality==='fisher'){
+       if(baitNeed&&s.baitId===baitNeed.id&&s.baitStock>0){
+         r.add(s,'bait-stock-restored',{id:keyId(),item:baitNeed.id,stock:s.baitStock});
+         baitNeed=null;
+       }
        if(baitNeed&&!baitNeed.tried&&s.harbour&&!s.pilot&&s.fish==='off'){
          baitNeed.tried=true; // No repeat click on disabled, hidden or unconfirmed purchases.
-         const {purchase,reason}=await restockBait(page,s.harbour,baitNeed.id);
+         const {purchase,reason,stock}=await restockBait(page,s.harbour,baitNeed.id);
          const after=await page.evaluate(browserSnapshot);
          if(purchase){
            r.add(after,'purchase',{id:keyId(),item:purchase.name,amount:purchase.amount,baitId:purchase.id,stock:purchase.stock,
@@ -817,6 +824,11 @@ function strategy(personality,rate){
            return 'resupplying';
          }
          r.add(after,'bait-restock-unverified',{id:keyId(),item:baitNeed.id,harbour:s.harbour,reason});
+         if(stock){
+           r.add(after,'bait-stock-restored',{id:keyId(),item:baitNeed.id,stock});
+           baitNeed=null;
+           return 'resupplying';
+         }
        }
        const activity=await fish(page,s,r);
        if(activity)return activity;
@@ -891,8 +903,19 @@ function markRoute(rec,state,old,clock,route){
 }
 // Verification replay, not a movie of the previous run. Match the reported finding on the same seed after replay;
 // unmatchable or missing real frames remain explicitly unverified.
-function framePlan(targets){
- return targets.map(t=>({kind:t.kind,at:t.at,rank:t.rank,frames:[],invalid:false,from:Math.max(0,t.at-6/30)}));
+function framePlan(targets,end=Infinity){
+ return targets.map(t=>({kind:t.kind,key:t.key,at:t.at,rank:t.rank,frames:[],invalid:false,from:Math.max(0,Math.min(t.at-2/30,end-6/30))}));
+}
+function matchedFrameEvent(p,findings){
+ const first=p.frames[0]?.playerSeconds,last=p.frames.at(-1)?.playerSeconds;
+ if(p.invalid||p.frames.length!==6)return null;
+ return findings.find(f=>f.kind===p.kind&&(p.key===undefined||f.key===p.key)&&
+   Math.abs(f.at-p.at)<=.5&&f.at>=first-1e-6&&f.at<=last+1e-6)??null;
+}
+// A normal renderer can skip one or two calls while pipelines are settling. Three consecutive misses are not verified play.
+function noteRender(skips,rendered){return rendered?0:skips+1;}
+function voyageStop(s,skips,idle){
+ return s.sailedState==='wrecked'?'shipwreck':s.halted?'runtime-halted':skips>=3?'render-unavailable':idle>=3?'clock-stalled':null;
 }
 function reviewBudget(plan,time){
  const candidate=plan.filter(p=>!p.invalid&&p.frames.length<6&&time<=p.at+.45)
@@ -913,7 +936,7 @@ async function captureFrames(page,plan,time,frame,rendered,dir,step){
 async function playOne(browser,file,personality,seed,o,waitForVoyageFrame,targets=[]){
  const clock={player:0,sea:0,rates:[]},run={schemaVersion:ROW_VERSION,personality,seed,minutes:o.minutes,
    samples:[],events:[],errors:[],timing:clock,terminal:'setup-failed'};
- const sessionFrames=framePlan(targets), skipper=strategy(personality,24), route={open:null};
+ const sessionFrames=framePlan(targets,o.minutes*60), skipper=strategy(personality,24), route={open:null};
  const wallStart=performance.now();
  let context,page,rec;
  try{
@@ -935,7 +958,7 @@ async function playOne(browser,file,personality,seed,o,waitForVoyageFrame,target
    const origin=state.simSeconds;
    const cdp=await context.newCDPSession(page);
    rec=recorder(state,clock);
-   let next=Math.min(1,o.minutes),activity='departure',idle=0,sequence=0;
+   let next=Math.min(1,o.minutes),activity='departure',idle=0,sequence=0,skips=0;
    const sample=async(s,heap=false)=>{
      run.samples.push({player:clock.player,sea:clock.sea,place:s.place,harbour:s.harbour,activity,
        target:s.pilot,range:s.target?.distanceM??null,choices:s.choices,money:s.money,
@@ -957,14 +980,18 @@ async function playOne(browser,file,personality,seed,o,waitForVoyageFrame,target
      if(Math.abs(s.simSeconds-origin-clock.sea)>1e-4)throw Error('Simulation moved outside measured substeps');
      rec.observe(s);markRoute(rec,s,input,clock,route);
      sequence++;
+     skips=noteRender(skips,result.rendered);
      if(sessionFrames.length&&review.active)
        await captureFrames(page,sessionFrames,clock.player,sequence,result.rendered,o.frames,result.spans.length>0);
-     if(clock.player+1e-6>=next*60){
-       await sample(s,next===30||next===o.minutes);next=Math.min(next+1,o.minutes);
-     }
      idle=result.spans.length?0:idle+1;
-     if(s.sailedState==='wrecked'||s.halted||idle===3){
-       run.terminal=s.sailedState==='wrecked'?'shipwreck':s.halted?'runtime-halted':'clock-stalled';break;
+     const stop=voyageStop(s,skips,idle);
+     if(stop){run.terminal=stop;break;}
+     if(clock.player+1e-6>=next*60){
+       // At the final time boundary, permit the last skipped frame to recover without advancing either clock.
+       if(next===o.minutes)while(skips>0&&skips<3)
+         skips=noteRender(skips,await page.evaluate(()=>window.sailQA.render()===true));
+       if(skips>=3){run.terminal='render-unavailable';break;}
+       await sample(s,next===30||next===o.minutes);next=Math.min(next+1,o.minutes);
      }
      state=s;
    }
@@ -980,9 +1007,12 @@ async function playOne(browser,file,personality,seed,o,waitForVoyageFrame,target
  }
  if(sessionFrames.length){
    const observed=summarize(run).findings;
-   run.review=sessionFrames.map(p=>({rank:p.rank,kind:p.kind,expectedPlayer:p.at,
-     matchingEvent:observed.some(e=>e.kind===p.kind&&Math.abs(e.at-p.at)<=.5),
-     consecutive:!p.invalid&&p.frames.length===6,frames:p.frames,blindVerdict:'pending'}));
+   run.review=sessionFrames.map(p=>{
+     const matched=matchedFrameEvent(p,observed);
+     return {rank:p.rank,kind:p.kind,key:p.key,expectedPlayer:p.at,matchedPlayer:matched?.at??null,
+       matchingEvent:Boolean(matched),consecutive:!p.invalid&&p.frames.length===6,frames:p.frames,
+       blindVerdict:matched?'pending':'unmatched'};
+   });
  }
  return run;
 }
@@ -1025,5 +1055,5 @@ async function main(argv){
  fs.writeFileSync(o.report,report(runs.map(summarize)),{flag:'wx'});
  if(runs.some(r=>!['completed','shipwreck'].includes(r.terminal)))process.exitCode=1;
 }
-module.exports={options,advanceWindow,addSpans,heapAfterGC,recorder,framePlan,reviewBudget,captureFrames};
+module.exports={options,advanceWindow,addSpans,heapAfterGC,recorder,framePlan,reviewBudget,captureFrames,matchedFrameEvent,noteRender,voyageStop,chooseBaitPacks,confirmBaitRestock,restockBait};
 if(require.main===module)main(process.argv.slice(2)).catch(e=>{console.error(e.message);process.exitCode=EXIT.configuration;});

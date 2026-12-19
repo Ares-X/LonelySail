@@ -2,8 +2,9 @@
 
 // One row per role/world. Short tool smokes never earn a production matrix verdict.
 const roles=['fisher','trader','wanderer','explorer'];
-const priority=['page-error','runtime-halted','clock-stalled','shipwreck-without-matched-warning','destination-no-progress',
+const priority=['page-error','runtime-halted','render-unavailable','clock-stalled','shipwreck-without-matched-warning','destination-no-progress',
  'bait-gap','memory','trader-rate','fisher-rate','no-discovery','quiet','grounded'];
+const visibleActions=new Set(['cargo-accepted','delivery-completed','fish-cast','wish-observed','purchase','bait-changed','bait-stock-restored','photo','reboarded']);
 function summarize(run){
  if(run.schemaVersion!==2)throw Error('Old game-time data cannot be used for player-time gates');
  const {personality:role,seed,terminal,samples,events,timing}=run;
@@ -11,7 +12,7 @@ function summarize(run){
  const full=terminal==='completed'&&run.minutes===90&&timing.player>=5400-1e-6;
  const findings=[],seen=new Set(),novel=[],opportunities=[],warnings=new Map(),mouth=new Set(),paid=new Set();
  const recorded=(t)=>Math.max(0,Math.min(timing.player,t));
- const flag=(kind,at,detail)=>findings.push({role,seed,kind,at:recorded(at),detail});
+ const flag=(kind,at,detail,key)=>findings.push({role,seed,kind,at:recorded(at),detail,key});
  let dry=null,largestGap=0,shipwrecks=0,arrivals=0,attempted=0,inconclusive=0;
  let uncertainPayments=false;
  const supply=(end)=>{
@@ -26,7 +27,7 @@ function summarize(run){
      shipwrecks++;
      const warned=warnings.get(e.warningId);
      if(warned===undefined||warned>=e.atSeconds||e.atSeconds-warned>20)
-       flag('shipwreck-without-matched-warning',e.atSeconds,'沉船前 20 秒未记录到同一危险的明确警告；需看图');
+       flag('shipwreck-without-matched-warning',e.atSeconds,'沉船前 20 秒未记录到同一危险的明确警告；需看图',e.reason??undefined);
    }
    if(e.kind==='grounded')flag('grounded',e.atSeconds,'触底');
    if(e.kind==='route-start')attempted++;
@@ -36,14 +37,15 @@ function summarize(run){
    if(e.kind==='fish-caught')mouth.add(e.id);
    if(e.kind==='delivery-completed')paid.add(e.id);
    if(e.kind==='fishing-supplies-needed')dry??=e.atSeconds;
-   if(e.kind==='purchase'&&e.baitId||e.kind==='bait-changed'&&Number.isFinite(e.stock)&&e.stock>0)supply(e.atSeconds);
+   if((e.kind==='purchase'&&e.baitId||e.kind==='bait-changed'||e.kind==='bait-stock-restored')&&Number.isFinite(e.stock)&&e.stock>0)supply(e.atSeconds);
+   if(visibleActions.has(e.kind))opportunities.push(e.atSeconds);
    if(e.kind==='novelty'&&!seen.has(e.id)){
      seen.add(e.id);novel.push(e.atSeconds);opportunities.push(e.atSeconds);
    }
  }
  supply(timing.player);
  for(const e of run.errors)flag('page-error',e.player,e.text);
- if(['runtime-halted','clock-stalled'].includes(terminal))flag(terminal,timing.player,terminal);
+ if(['runtime-halted','render-unavailable','clock-stalled'].includes(terminal))flag(terminal,timing.player,terminal);
  const choices=new Set(samples[0]?.choices||[]);
  for(const s of samples.slice(1)){
    for(const id of s.choices??[])if(!choices.has(id)){choices.add(id);opportunities.push(s.player);}
@@ -57,7 +59,7 @@ function summarize(run){
    leg.push(s);
    if(leg.length===11){
      if(Math.min(...leg.map(p=>p.range))>=leg[0].range-1 && s.range>25){
-       flag('destination-no-progress',s.player,s.target+'：连续十个玩家分钟未向目标靠近');leg=[];
+       flag('destination-no-progress',s.player,s.target+'：连续十个玩家分钟未向目标靠近',s.target);leg=[];
      }else leg.shift();
    }
  }
@@ -125,7 +127,7 @@ function report(rows){
  const top=topFive(rows);
  for(const f of top)lines.push(f.rank+'. '+safe(f.detail)+'（'+f.role+'/'+f.seed+'，玩家 '+min(f.at)+' 分；同类 '+f.count+' 次）');
  if(!top.length)lines.push('这批未记录到可列举的问题。');
- lines.push('','每项用同一构建、角色和种子回放，匹配后交六张连续实拍图盲看。未复现、没出图或少于六张不能当作确认。');
+ lines.push('','空档只按已观察的见闻、按钮和确认过的动作计，不代表场景没有其它选择。每项用同一构建、角色和种子回放；事件须出现在六张连续实拍图的时间范围内，再交盲看。');
  return lines.join('\n')+'\n';
 }
 module.exports={summarize,topFive,report};
