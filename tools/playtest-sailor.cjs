@@ -8,11 +8,10 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {performance}=require('node:perf_hooks');
-const {summarize, topFive, report}=require('./playtest-sailor-report.cjs');
+const {ROW_VERSION, summarize, topFive, report}=require('./playtest-sailor-report.cjs');
 
 const PERSONALITIES=['fisher','trader','wanderer','explorer'];
 const SEEDS=[1763,801,1649];
-const ROW_VERSION=2;
 const SCOUT_ROLES=new Set(['wanderer','explorer']);
 const BAIT_RESERVE_PACKS=2;
 // An automatic captain wants one depicted upgrade, not every item on the
@@ -32,8 +31,8 @@ const BUTTON={
   tackle:'#office-tabs [data-office="tackle"]',shopBait:'#port-office[open] #market-selectedBait',buyBait:'#port-office[open] #market-buy-selectedBait',
   camera:'#nature-camera',shutter:'#nature-shutter',stow:'#nature-stow',climb:'#voyage-climb'
 };
-const EXIT={complete:0,operation:1,configuration:2};
 const LINE_IN_USE=new Set(['cast','wait','retrieve','bite','fight']);
+const STALL_RADIUS=50, STALL_SECONDS=180;
 
 function gameURL(file,seed){
  const u=pathToFileURL(path.resolve(file));
@@ -66,7 +65,7 @@ function browserSnapshot(){
  const x=Weather.absX(),z=Weather.absZ(), atHarbour=q.harbourAt(), chart=Chart.target, actualTarget=PassagePilot.target||chart;
  const target=actualTarget?.id && Number.isFinite(actualTarget.x)&&Number.isFinite(actualTarget.z)
    ? {id:actualTarget.id,distanceM:Math.hypot(Globe.dx(x-actualTarget.x),z-actualTarget.z)} : null;
- const root=document.documentElement, pageError=document.getElementById('err')?.textContent.trim();
+ const root=document.documentElement;
  const danger=document.getElementById('voyage-danger');
  const dangerText=danger && !danger.hidden && danger.getClientRects().length ? danger.innerText.trim() : null;
  const hudRiskNotice=dangerText && !document.hidden &&
@@ -98,18 +97,20 @@ function browserSnapshot(){
  const logs=(account?.logbook?.voyages||[]).slice(0,3).flatMap(v=>v.events||[]);
  const caughtEntries=logs.filter(e=>e?.id?.startsWith('fish:'));
  const pending=q.VoyageLog.pending||[];
- const own=account?.fleet?.owned||{};
  const journal=account?.journal;
  const discoveries=Array.isArray(journal?.discoveries)?journal.discoveries.map(d=>d?.id).filter(x=>typeof x==='string'&&x):null;
  const nav=account.navigation, trip=nav.tradeTrip??{origin:nav.berth,count:0,away:false};
  const baitVisit=atHarbour&&trip.origin===atHarbour.id&&!trip.away ? atHarbour.id+':'+trip.count : null;
- return {simSeconds:S.t,waveTime:S.simT,savedWaveTime:nav.position?.waveTime,
-   epoch:nav.epoch,appliedEpoch:VoyageSurvival.epoch,sailedM:S.dist,x,z,place:atHarbour?.id || SeaRegions.at(x,z)?.id || 'open-sea',
-   harbour:atHarbour?.id || null,ship:Boat.ship.id,owned:Object.keys(own).filter(key=>own[key]),
+ const grounding=Boolean(Boat.shoal || Boat.ground);
+ const moored=!grounding&&Boolean(VoyageSurvival.moored||Anchorage.point||q.HomeBay?.held);
+ const sleeping=Boolean(document.getElementById('camp-night')?.open);
+ return {simSeconds:S.t,waveTime:S.simT,weatherTime:S.wt,savedWaveTime:nav.position?.waveTime,
+   epoch:nav.epoch,appliedEpoch:VoyageSurvival.epoch,x,z,place:atHarbour?.id || SeaRegions.at(x,z)?.id || 'open-sea',
+   harbour:atHarbour?.id || null,ship:Boat.ship.id,
    money:Number.isFinite(account?.coins)?account.coins:null,
    baitId:Fishing.baitId,baitStock:account?.fishMarket?.bait[Fishing.baitId]??null,
    baitVisit,baitPack:q.FishMarket.packSize,
-   speedMps:Math.hypot(Boat.u,Boat.v), fish, hold:Fishing.held, strikeable:Boolean(Fishing.takeCue()?.ready),
+   fish, hold:Fishing.held, strikeable:Boolean(Fishing.takeCue()?.ready),
    netWindow:landLight==='true', netDark:landLight==='false',
    tension:Fishing.tension, fishSpecies:Fishing.catchFish?.species.id||null,
    fishReceipt:fish==='landed'?Fishing.catchFish?.voyageReceipt||null:null,
@@ -120,13 +121,39 @@ function browserSnapshot(){
    casualtyId:VoyageSurvival.pending?.id || account?.navigation?.casualty?.id || null,
    casualtyReason:VoyageSurvival.pending?.reason || account?.navigation?.casualty?.reason || VoyageSurvival.reason || null,
    crestId:VoyageSurvival.lookout?.id??null,lastHit:[...VoyageSurvival.seen].at(-1)??null,
-   grounding:Boolean(Boat.shoal || Boat.ground),
+   grounding,moored,sleeping,inDanger:VoyageSurvival.danger>0,
    canPush:!!document.getElementById('push-off')?.getClientRects().length,
-   canAnchor:!!document.getElementById('fish-anchor')?.getClientRects().length,hudRiskNotice,crestNotice,waveCue,waveTurn,halted:q.runtimeHalted,frameNotice:pageError||null,
-   clockSlowed:Boolean(S.clockSlowed),scenePresented:root.hasAttribute('data-scene-presented'),
+   canAnchor:!!document.getElementById('fish-anchor')?.getClientRects().length,hudRiskNotice,crestNotice,waveCue,waveTurn,halted:q.runtimeHalted,
+   scenePresented:root.hasAttribute('data-scene-presented'),
    discoveries,journal:[...logs,...pending].filter(e=>e?.id).map(({id,label})=>({id,label})),
    choices:[...document.querySelectorAll('button[data-office-key]:enabled, #shore-hooks button:enabled, #relay-watch button:enabled, #mail-watch button:enabled')]
      .filter(e=>e.getClientRects().length).map(e=>e.id||e.dataset.officeKey||e.dataset.hook).filter(Boolean)};
+}
+
+function stallWatch(){
+ let patch=null;
+ const eligible=s=>s.underway&&s.sailedState==='aboard'&&s.scenePresented&&!s.halted&&!s.paused&&
+   !s.sleeping&&!s.moored&&!LINE_IN_USE.has(s.fish);
+ const same=(s,p)=>s.epoch===p.epoch&&s.appliedEpoch===p.appliedEpoch&&s.ship===p.ship;
+ const start=(s,t)=>({x:s.x,z:s.z,from:t,epoch:s.epoch,appliedEpoch:s.appliedEpoch,ship:s.ship,reported:false});
+ return {
+   before(previous,input,t){
+     if(!eligible(input)){patch=null;return null;}
+     // An instantaneous overnight jump, ledger handover, or unmapped position
+     // cannot extend a measured window, even without a modal frame.
+     if(!patch||!same(input,patch)||previous.weatherTime!==input.weatherTime||previous.x!==input.x||previous.z!==input.z)
+       patch=start(input,t);
+     return {x:patch.x,z:patch.z,radius:STALL_RADIUS,remaining:patch.reported?Infinity:Math.max(0,patch.from+STALL_SECONDS-t)};
+   },
+   after(input,s,clock,result){
+     if(!eligible(s)||!result.rendered||!result.spans.length){patch=null;return null;}
+     if(!patch||!same(input,patch)||!same(s,patch)||result.leftPatch){patch=start(s,clock.player);return null;}
+     const seconds=clock.player-patch.from;
+     if(patch.reported||seconds<STALL_SECONDS-1e-6)return null;
+     patch.reported=true;
+     return {from:patch.from,seconds,place:s.place,x:patch.x,z:patch.z,grounding:s.grounding,ship:s.ship,pilot:s.pilot};
+   }
+ };
 }
 function missingBindings(){
  const q=window.sailQA;
@@ -143,14 +170,18 @@ function recorder(first,clock){
  const seenSpecies=new Set();
  const seenDiscoveries=new Set(first.discoveries||[]);
  const seenPlaces=new Set([first.place]);
- let previousTime=0;
- const warnings=new Map(),landedReceipts=new Map(),scoredCatches=new Set();
+ let firstVisible=null, fallCrest=null, generic=null, interrupted=false;
+ const crests=new Set(),landedReceipts=new Map(),scoredCatches=new Set();
  let currentCast=null;
  const origin=first.simSeconds;
  let previous=first, ordinal=0, events=[];
- const time=()=>clock.player; // Manual frames are the only way this page advances.
+ const time=()=>clock.player;
  function add(state,kind,details={}){
-   events.push({kind,atSeconds:clock.player,simSeconds:state.simSeconds-origin,...details});
+   const event={kind,atSeconds:clock.player,frame:clock.frame,simSeconds:state.simSeconds-origin,...details};
+   events.push(event);return event;
+ }
+ function riskInput(operation,key){
+   if(previous.inDanger||previous.hudRiskNotice||previous.sailedState==='overboard')add(previous,'risk-input',{operation,key});
  }
  function castStarted(s,id,result){
    currentCast={id,hookedSpecies:null};
@@ -178,27 +209,34 @@ function recorder(first,clock){
    }
    if(s.fish==='off'||s.fish==='lost'||(s.fish==='ready'&&previous.fish==='landed'))currentCast=null;
  }
- function observe(s){
+ function observe(s,{drawn=true,missed=false}={}){
+   let wreck=null;
+   if(missed)interrupted=true;
    observeFishing(s);
-   // Bearing, countdown and water level update a live notice in place.
-   const crest=s.waveCue && s.crestId!=null;
-   if(s.hudRiskNotice && (crest ? !warnings.has(s.crestId) : !s.crestNotice && (!previous.hudRiskNotice || previous.crestNotice))){
-     const id='ship-warning-'+ ++ordinal;
-     if(s.waveCue&&s.crestId!=null)warnings.set(s.crestId,{id,time:time(s)});
-     add(s,'warning',{id,reason:s.hudRiskNotice,crestId:s.waveCue?s.crestId:null,playerVisible:true});
+   const impact=s.lastHit!==previous.lastHit?s.lastHit:null;
+   if(drawn){
+     if(s.hudRiskNotice&&(s.waveCue||!s.crestNotice)){
+       const crestId=s.waveCue?s.crestId:null, kind=s.waveCue?'wave':'flood';
+       if(crestId!=null ? !crests.has(crestId) : generic!==kind){
+         const warning=add(s,'warning',{id:'ship-warning-'+ ++ordinal,reason:s.hudRiskNotice,crestId,playerVisible:true});
+         if(crestId!=null)crests.add(crestId);
+         firstVisible??=warning;
+       }
+       generic=crestId==null?kind:null;
+     }else if(!s.hudRiskNotice&&s.sailedState==='aboard'&&!s.inDanger){
+       firstVisible=null;generic=null;interrupted=false;
+     }
    }
-   // Generic danger text and a later sinking do not establish causation.
-   // If the exact casualty reason was visible earlier, link only that text.
    if(s.sailedState!==previous.sailedState){
-     if(s.sailedState==='overboard')add(s,'overboard',{id:null,reason:s.casualtyReason,warningId:null});
+     if(s.sailedState==='overboard'){fallCrest=impact;add(s,'overboard',{id:null,reason:s.casualtyReason,warningId:null});}
+     if(s.sailedState==='aboard')fallCrest=null;
      if(s.sailedState==='wrecked'){
-       // Quote the immediately preceding visible HUD sample, never a causal link.
-       const atSeconds=previousTime, text=previous.hudRiskNotice;
-       const priorHudNotice=previous.sailedState==='aboard'&&previous.ship&&previous.ship===s.ship&&
-         previous.place===s.place&&Number.isFinite(s.simSeconds)&&typeof text==='string'&&text.trim()&&Number.isFinite(previous.simSeconds)&&previous.simSeconds>=origin&&atSeconds<time(s)
-         ? {source:'visible-voyage-danger',atSeconds,text} : null;
-       add(s,'shipwreck',{id:s.casualtyId,reason:s.casualtyReason,warningId:(s.lastHit!=null && /尾浪|横浪|船首拍进浪里|巨浪/.test(s.casualtyReason||'') ? warnings.get(s.lastHit)?.id : null)??null,
-         ...(priorHudNotice?{priorHudNotice}:{})});
+       const matchingCrest=impact??(previous.sailedState==='overboard'?fallCrest:null);
+       const from=firstVisible?.atSeconds;
+       const inputs=events.filter(e=>e.kind==='risk-input'&&e.atSeconds>=from)
+         .map(({atSeconds,operation,key})=>({after:atSeconds-from,operation,key}));
+       wreck=add(s,'shipwreck',{id:s.casualtyId,reason:s.casualtyReason,warningId:firstVisible?.id??null,
+         sameCrest:crests.has(matchingCrest),warningToWreck:from===undefined||interrupted?null:time()-from,inputs,interrupted});
      }
    }
    if(!s.grounding&&previous.grounding)add(s,'refloated');
@@ -226,9 +264,17 @@ function recorder(first,clock){
      seenSpecies.add(s.fishSpecies);
      add(s,'novelty',{id:'species:'+s.fishSpecies});
    }
-   previousTime=clock.player;previous=s;
+   previous=s;
+   return wreck;
  }
- return {time,observe,add,castStarted,consume(){const out=events;events=[];return out;}};
+ return {time,observe,add,riskInput,castStarted,events:()=>events};
+}
+
+function recordKeys(keyboard,rec){
+ for(const operation of ['down','up','press']){
+   const send=keyboard[operation].bind(keyboard);
+   keyboard[operation]=async(key,...args)=>{await send(key,...args);rec.riskInput(operation,key);};
+ }
 }
 
 function visible(page,css){return page.locator(css).first().isVisible();}
@@ -389,20 +435,19 @@ function confirmFreight(action,before,after){
  return rows.length===1?{state:'confirmed',cargo,gross:rows[0].amount}:unseen;
 }
 
+async function waitForValue(page,read,input){
+ let handle;
+ try{handle=await page.waitForFunction(read,input,{timeout:5000});}
+ catch(error){if(error.name==='TimeoutError')return null;throw error;}
+ try{return await handle.jsonValue();}finally{await handle.dispose();}
+}
 async function readFreightResult(page,signal){
- let result;
- try{
-   result=await page.waitForFunction(previous=>{
-     const box=document.querySelector('#port-office[open] #office-status');
-     const line=box?.getClientRects().length?box.textContent.trim():'';
-     return Boolean(line&&line!==previous);
-   },signal,{timeout:5000});
- }catch(e){
-   if(e.name==='TimeoutError')return null;
-   throw e;
- }
- await result.dispose();
- return page.evaluate(readFreightDesk);
+ const changed=await waitForValue(page,previous=>{
+   const box=document.querySelector('#port-office[open] #office-status');
+   const line=box?.getClientRects().length?box.textContent.trim():'';
+   return Boolean(line&&line!==previous);
+ },signal);
+ return changed?page.evaluate(readFreightDesk):null;
 }
 
 function readEmptyFishingRig(){
@@ -523,41 +568,32 @@ async function restockBait(page,harbour,id){
 
 async function castFromReady(page){
  if(!await activate(page,BUTTON.cast))return null;
- let result;
- try {
-   // A real float/bottom cast consumes bait in IndexedDB. The stock game
-   // allows the visual throw to begin before commit; wait for that write.
-   result=await page.waitForFunction(()=>{
-     const f=sailQA.Fishing;
-     if(f.pendingCast)return false;
-     if(f.castError)return {state:'failed',reason:f.castError};
-     return f.phase==='cast'&&Number.isFinite(f.throwRange)&&f.throwRange>0 ? {state:'confirmed',rangeM:f.throwRange,method:f.method,baitId:f.baitId}:false;
-   },null,{timeout:5000});
- } catch(e){
-   if(e.name==='TimeoutError')return {state:'unverified',reason:'no-confirmed-cast'};
-   throw e;
- }
- try{return await result.jsonValue();}finally{await result.dispose();}
+ // The float can fly before IndexedDB commits the consumed bait.
+ return await waitForValue(page,()=>{
+   const f=sailQA.Fishing;
+   if(f.pendingCast)return false;
+   if(f.castError)return {state:'failed',reason:f.castError};
+   return f.phase==='cast'&&Number.isFinite(f.throwRange)&&f.throwRange>0
+     ? {state:'confirmed',rangeM:f.throwRange,method:f.method,baitId:f.baitId}:false;
+ },null)??{state:'unverified',reason:'no-confirmed-cast'};
 }
-
-function readBoatOffers(intents){
+function readBoatOffer(intents){
  const q=window.sailQA;
- if(!q.harbourAt() || !document.querySelector('#port-office[open] [data-office="shipyard"][aria-pressed="true"]'))return null;
- const {Boat,Ledger,Shipyard}=q, account=Ledger.state, ship=Boat.ship, fit=Shipyard.fit(ship.id);
- const offers=[];
+ if(!q.harbourAt()||!document.querySelector('#port-office[open] [data-office="shipyard"][aria-pressed="true"]'))return null;
+ const {Boat:{ship},Shipyard}=q, fit=Shipyard.fit(ship.id);
+ let lead=null;
  for(const id of intents){
    const control=document.querySelector('#port-office[open] .yard-upgrades [data-shipyard="'+id+'"]');
-   const max=Shipyard.fittings[id]?.prices?.length;
-   const level=fit[id];
+   const max=Shipyard.fittings[id]?.prices?.length, level=fit[id];
    if(!control?.getClientRects().length||!Number.isInteger(level)||!Number.isInteger(max)||level<0||level>max)return null;
    if(level===max)continue;
    const title=document.getElementById(control.getAttribute('aria-describedby'));
-   const name=title && Array.from(title.childNodes).filter(n=>n.nodeType===3).map(n=>n.textContent).join('').trim();
+   const name=title&&Array.from(title.childNodes).filter(n=>n.nodeType===3).map(n=>n.textContent).join('').trim();
    const price=Shipyard.fittingPrice(ship,id,level);
-   if(!name||!Number.isSafeInteger(price)||!Number.isSafeInteger(account.coins))return null;
-   offers.push({id,ship:ship.id,level:level+1,name,price,coinsSeen:account.coins,available:!control.disabled,source:'visible-shipyard'});
+   if(!name||!Number.isSafeInteger(price)||!Number.isSafeInteger(q.Ledger.state.coins))return null;
+   lead??={id,ship:ship.id,level:level+1,name,price};
  }
- return {ship:ship.id,offers};
+ return lead;
 }
 
 async function observePhoto(page,r){
@@ -612,6 +648,7 @@ function createRescueInput(){
    if(view.climbEnabled&&!climbed.has(id)){
      await release(page);
      if(await activate(page,BUTTON.climb)){
+       r.riskInput?.('click','climb aboard');
        climbed.add(id);
        const attemptId=keyId(),after=await page.evaluate(readReboard);
        if(after.id===id&&after.phase==='aboard'&&after.swimmerId===null&&!after.swimHudVisible){
@@ -670,7 +707,7 @@ function strategy(personality,rate){
  let baitNeed=null,lastBaitVisit=null;
  const keyId=()=>personality+'-'+ ++attempt;
  const routeIds=personality==='explorer'?['flying-fish','star-tide','squall-passage','verdant-atoll']:['cape','home'];
- let leg=0,nextLook=100,nextYard=65,quote=null,returnDeskBerth=null;
+ let leg=0,nextLook=100,nextYard=65,returnDeskBerth=null;
  async function viewDockWishes(page,s,r){
    const now=r.time(s);
    if(!s.harbour||s.pilot||s.fish!=='off'||now<nextYard)return;
@@ -679,10 +716,8 @@ function strategy(personality,rate){
    if(!await visible(page,BUTTON.office))return;
    try {
      if(!await activate(page,BUTTON.yard))return;
-     quote=await page.evaluate(readBoatOffers,DOCK_INTENT[personality]);
-     // Quotes only. We haven't validated the separate buy-and-confirm loop.
-     if(quote?.offers[0]){
-       const lead=quote.offers[0];
+     const lead=await page.evaluate(readBoatOffer,DOCK_INTENT[personality]);
+     if(lead){
        r.add(s,'wish-observed',{id:'shipyard:'+lead.ship+':'+lead.id+':'+lead.level,
         item:lead.name,amount:lead.price,reason:'role-priority-from-visible-real-shop'});
      }
@@ -691,7 +726,7 @@ function strategy(personality,rate){
  async function releaseFishing(page){
    if(held){await page.keyboard.up('Space');held=false;}
  }
- async function sayAttempt(r,s,action,id,success,reason,details){
+ function sayAttempt(r,s,action,id,success,reason,details){
    r.add(s,success?'attempt-succeeded':'attempt-failed',{action,attemptId:id,reason,...details});
  }
  async function navigate(page,s,r){
@@ -703,7 +738,7 @@ function strategy(personality,rate){
    for await(const move of chartMoves(page,id,rate,restock)){
      const targetId=move.targetId??id;
      const detail={targetId,...(move.chartNotice?{chartNotice:move.chartNotice}:{})};
-     if(move.attempted)await sayAttempt(r,s,'navigate',keyId(),move.active,move.reason,detail);
+     if(move.attempted)sayAttempt(r,s,'navigate',keyId(),move.active,move.reason,detail);
      else if(!move.active)r.add(s,'navigation-ui-unverified',{...detail,harbour:s.harbour,reason:move.reason});
      if(targetId===id&&(move.active||personality==='explorer'&&suggestsAnotherMark(move)))leg++;
      if(move.active)return true;
@@ -734,10 +769,10 @@ function strategy(personality,rate){
          return false;
        }
        if(confirmation.state==='failed'){
-         await sayAttempt(r,now,action,attemptId,false,confirmation.reason);
+         sayAttempt(r,now,action,attemptId,false,confirmation.reason);
          return false;
        }
-       await sayAttempt(r,now,action,attemptId,true,null);
+       sayAttempt(r,now,action,attemptId,true,null);
        cargo=confirmation.cargo;
        r.add(now,action==='deliver'?'delivery-completed':'cargo-accepted',{
          id:cargo.id,origin:cargo.origin,destination:cargo.destination,
@@ -830,15 +865,15 @@ function strategy(personality,rate){
            if(result.state==='confirmed'){
              castConfirmed=true;
              r.castStarted(observed,id,result);
-             await sayAttempt(r,observed,'cast',id,true,null);
-           }else if(result.state==='failed')await sayAttempt(r,observed,'cast',id,false,result.reason);
+             sayAttempt(r,observed,'cast',id,true,null);
+           }else if(result.state==='failed')sayAttempt(r,observed,'cast',id,false,result.reason);
            else r.add(observed,'attempt-unverified',{action:'cast',attemptId:id,reason:result.reason});
          }
        }
      }
    }else if(f.fish==='bite'&&f.strikeable){
      await releaseFishing(page);await page.keyboard.press('Space');
-     r.observe(await page.evaluate(browserSnapshot));
+     r.observe(await page.evaluate(browserSnapshot),{drawn:false});
    }else if(f.fish==='fight'){
      if(!await landing.tryStart(page,f,r,keyId,releaseFishing)){
        const reel=held?f.tension<.72:f.tension<.46;
@@ -931,10 +966,6 @@ function strategy(personality,rate){
      }
      if(s.pilot||await navigate(page,s,r))return 'sailing';
      return s.anchor?'anchored':s.grounding?'grounded':'drifting';
-   },
-   wishes(s){
-     if(!quote||quote.ship!==s.ship)return null;
-     return quote.offers.slice(0,1);
    }
  };
 }
@@ -942,12 +973,12 @@ function strategy(personality,rate){
 // Called inside the diagnostic document: one game physics substep per advanceFrame call.
 // Reading the true rate *before* that substep includes a change to 1× inside the same render window.
 // Count actual dt, never requested update time: modal pauses and CPU short-steps do not inflate play time.
-function advanceWindow({playerBudget, seaBudget, watch}){
+function advanceWindow({playerBudget, seaBudget, watch, patch}){
  const q=window.sailQA, initialPhase=q.VoyageSurvival.phase, spans=[];
  const nav=q.Ledger.state.navigation;
  const start={simSeconds:q.S.t,waveTime:q.S.simT,savedWaveTime:nav.position?.waveTime,
    epoch:nav.epoch,appliedEpoch:q.VoyageSurvival.epoch};
- let sea=0,player=0;
+ let sea=0,player=0,leftPatch=false;
  for(let n=0;n<256 && playerBudget-player>1e-6 && seaBudget-sea>1e-6 && !q.runtimeHalted;n++){
    const rate=q.voyageRate();
    if(!(Number.isFinite(rate)&&rate>0))throw Error('Invalid game rate '+rate);
@@ -962,13 +993,14 @@ function advanceWindow({playerBudget, seaBudget, watch}){
    const prev=spans.at(-1);
    if(prev&&prev.rate===rate)prev.sea+=dt;else spans.push({rate,sea:dt});
    sea+=dt;player+=dt/rate;
+   if(patch&&!leftPatch)leftPatch=Math.hypot(q.Globe.dx(q.Weather.absX()-patch.x),q.Weather.absZ()-patch.z)>patch.radius;
    if(q.VoyageSurvival.phase==='wrecked'||q.VoyageSurvival.phase!==initialPhase)break;
    if(watch){const hud=document.getElementById('voyage-danger');
      if(!hud.hidden&&hud.hasAttribute('data-crest'))break;}
  }
  // A ledger callback cannot interleave with this synchronous simulation window.
  if(Math.abs(q.S.simT-start.waveTime-sea)>1e-4)throw Error('Wave clock moved inside a measured substep');
- return {spans,start,rendered:q.render()===true};
+ return {spans,start,leftPatch,rendered:q.render()===true};
 }
 
 function checkClockBoundary(before,after,elapsed,recordRestore){
@@ -1010,67 +1042,47 @@ function markRoute(rec,state,old,clock,route){
 }
 // Verification replay, not a movie of the previous run. Match the reported finding on the same seed after replay;
 // unmatchable or missing real frames remain explicitly unverified.
-const terminalFindings=new Set(['shipwreck-without-matched-warning','runtime-halted','render-unavailable','clock-stalled']);
-function framePlan(targets,end=Infinity){
- return targets.map(t=>{
-   const terminal=terminalFindings.has(t.kind);
-   const from=Math.max(0,Math.min(t.at-(terminal ? .5+6/30 : 2/30),end-6/30));
-   return {kind:t.kind,key:t.key,at:t.at,rank:t.rank,terminal,frames:[],invalid:false,from};
- });
+// A single missed draw does not stop the voyage, but its interval is never credited.
+function accountFrame(clock,{spans,rendered}){
+ const before=clock.player;
+ addSpans(clock,spans);
+ if(rendered)clock.drawn+=clock.player-before;
+ else clock.missedFrames++;
+ clock.skips=rendered?0:clock.skips+1;
 }
-function matchedFrameEvent(p,findings){
- const first=p.frames[0]?.playerSeconds,last=p.frames.at(-1)?.playerSeconds;
- if(p.invalid||p.frames.length!==6)return null;
- return findings.find(f=>f.kind===p.kind&&(p.key===undefined||f.key===p.key)&&
-   Math.abs(f.at-p.at)<=.5&&f.at>=first-1e-6&&f.at<=last+1e-6&&
-   (!p.terminal||Math.abs(f.at-last)<=1e-6))??null;
-}
-// A normal renderer can skip one or two calls while pipelines are settling. Three consecutive misses are not verified play.
-function noteRender(skips,rendered){return rendered?0:skips+1;}
 function voyageStop(s,skips,idle){
  return s.sailedState==='wrecked'?'shipwreck':s.halted?'runtime-halted':skips>=3?'render-unavailable':idle>=3?'clock-stalled':null;
 }
-function reviewBudget(plan,time){
- const candidate=plan.filter(p=>!p.invalid&&(p.terminal||p.frames.length<6)&&time<=p.at+.5)
-    .sort((a,b)=>a.from-b.from)[0];
- if(!candidate)return {limit:Infinity,active:null};
- if(time+1e-6<candidate.from)return {limit:candidate.from-time,active:null};
- return {limit:1/30,active:candidate};
-}
-async function captureFrames(page,plan,time,frame,rendered,dir,step){
- for(const p of plan){
-   if(p.invalid||!p.terminal&&p.frames.length>=6||time+1e-6<p.from||time>p.at+.5+1e-6)continue;
-   const gap=p.frames.length&&p.frames.at(-1).sequence!==frame-1;
-   if(!rendered||!step||gap){
-     if(!p.terminal){p.invalid=true;continue;}
-     p.frames.length=0; // After a skipped render, build a fresh consecutive run.
-     if(!rendered||!step)continue;
-   }
-   // Stop events are only known after their last real draw. Keep a six-frame rolling buffer before it;
-   // the replay loop never renders after the casualty just to complete the review.
-   const slot=p.terminal?frame%6+1:p.frames.length+1;
-   const name='issue-'+p.rank+'-'+slot+'.png';
-   await page.screenshot({path:path.join(dir,name),timeout:5000});
-   p.frames.push({file:name,sequence:frame,playerSeconds:time});
-   if(p.frames.length>6)p.frames.shift();
- }
-}
+// Equal clock readings can belong to different windows when physics pauses.
+const frameFindings=(findings,clock)=>findings.filter(f=>f.frame===clock.frame&&Math.abs(f.at-clock.player)<=1e-6);
+const matchesReview=(actual,wanted,now)=>actual.kind===wanted.kind&&actual.key===wanted.key&&
+ Math.abs(actual.at-now)<=1e-6&&Math.abs(actual.at-wanted.at)<=.5;
 async function closeForReport(resource,errors,label){
  if(!resource)return;
  try{await resource.close();}
  catch(e){errors.push(label+': '+e.message);}
 }
+async function captureFinding(page,finding,role,seed,evidence,drawn){
+ if(!drawn){finding.evidenceError='该次未画出有效帧';return;}
+ const file=role+'-'+seed+'-'+finding.kind+'.png';
+ try{
+   fs.mkdirSync(evidence.directory,{recursive:true,mode:0o700});
+   await page.screenshot({path:path.join(evidence.directory,file),timeout:5000});
+   finding.evidence={file:path.posix.join(evidence.href,file),type:evidence.replay?'复现帧':finding.kind==='shipwreck'?'进入沉船状态时':'原运行帧',playerSeconds:finding.atSeconds};
+ }catch(error){finding.evidenceError=error.name;}
+}
 async function playOne(browser,file,personality,seed,o,waitForVoyageFrame,targets=[]){
- const clock={player:0,sea:0,rates:[]},run={schemaVersion:ROW_VERSION,personality,seed,minutes:o.minutes,
-   samples:[],events:[],errors:[],cleanupErrors:[],timing:clock,terminal:'setup-failed'};
- const sessionFrames=framePlan(targets,o.minutes*60), skipper=strategy(personality,24), route={open:null};
+ const clock={player:0,sea:0,drawn:0,missedFrames:0,rates:[],skips:0,frame:0};
+ const run={schemaVersion:ROW_VERSION,personality,seed,minutes:o.minutes,samples:[],events:[],errors:[],cleanupErrors:[],
+   proofs:[],timing:clock,terminal:'setup-failed'};
+ const skipper=strategy(personality,24), route={open:null}, stall=stallWatch(), reviewed=new Map();
  const wallStart=performance.now();
  let context,page,rec;
  try{
    context=await browser.newContext({viewport:{width:1280,height:720},locale:'zh-CN',offline:true});
    page=await context.newPage();page.setDefaultTimeout(7000);
-   page.on('pageerror',e=>run.errors.push({player:clock.player,text:e.message}));
-   page.on('crash',()=>run.errors.push({player:clock.player,text:'page crashed'}));
+   page.on('pageerror',e=>run.errors.push({player:clock.player,frame:clock.frame,text:e.message}));
+   page.on('crash',()=>run.errors.push({player:clock.player,frame:clock.frame,text:'page crashed'}));
    await page.goto(gameURL(file,seed),{waitUntil:'domcontentloaded',timeout:30000});
    await waitForVoyageFrame(page);
    await page.waitForFunction(()=>sailQA.Ledger.loaded&&sailQA.VoyageSurvival.loaded,null,{timeout:90000});
@@ -1085,68 +1097,70 @@ async function playOne(browser,file,personality,seed,o,waitForVoyageFrame,target
    const origin=state.simSeconds;
    const cdp=await context.newCDPSession(page);
    rec=recorder(state,clock);
-   let next=Math.min(1,o.minutes),activity='departure',idle=0,sequence=0,skips=0;
+   recordKeys(page.keyboard,rec);
+   let next=Math.min(1,o.minutes),activity='departure',idle=0,checkedErrors=0;
    const sample=async(s,heap=false)=>{
-     run.samples.push({player:clock.player,sea:clock.sea,place:s.place,harbour:s.harbour,activity,
-       target:s.pilot,range:s.target?.distanceM??null,choices:s.choices,money:s.money,
-       heap:heap?await heapAfterGC(cdp):null});
+     run.samples.push({player:clock.player,frame:clock.frame,sea:clock.sea,place:s.place,harbour:s.harbour,activity,
+       target:s.pilot,routeStart:route.open?.start,range:s.target?.distanceM??null,choices:s.choices,money:s.money,
+       missedFrames:clock.missedFrames,heap:heap?await heapAfterGC(cdp):null});
    };
    await sample(state);
    const boundary=(before,after,elapsed)=>checkClockBoundary(before,after,elapsed,
      detail=>rec.add(after,'wave-clock-restored',detail));
    run.terminal='active';
    while(clock.player+1e-6<o.minutes*60){
+     clock.frame++;
      activity=await skipper.act(page,state,rec);
      // The input may start the pilot, change targets, finish an order or enter combat without advancing either clock.
      const input=await page.evaluate(browserSnapshot);
      boundary(state,input,0);
-     markRoute(rec,input,state,clock,route);rec.observe(input);
-     const look=watchWave(input), review=reviewBudget(sessionFrames,clock.player);
+     markRoute(rec,input,state,clock,route);rec.observe(input,{drawn:false});
+     const look=watchWave(input);
      const seaBudget=activity==='pushing-off'?.5:activity==='fishing'||input.fish!=='off'||input.sailedState==='overboard'?.20:look&&input.waveCue?.45:5;
-     const left=Math.min(next*60-clock.player,review.limit);
-     const result=await page.evaluate(advanceWindow,{playerBudget:left,seaBudget,watch:look&&!input.crestNotice});
+     const patch=stall.before(state,input,clock.player);
+     const left=Math.min(next*60-clock.player,patch?.remaining||Infinity);
+     const result=await page.evaluate(advanceWindow,{playerBudget:left,seaBudget,watch:look&&!input.crestNotice,patch});
      boundary(input,result.start,0);
      const elapsed=result.spans.reduce((sum,span)=>sum+span.sea,0);
-     addSpans(clock,result.spans);
+     accountFrame(clock,result);
      const s=await page.evaluate(browserSnapshot);
      boundary(result.start,s,elapsed);
      if(Math.abs(s.simSeconds-origin-clock.sea)>1e-4)throw Error('Cumulative simulation moved outside measured substeps');
-     rec.observe(s);markRoute(rec,s,input,clock,route);
-     sequence++;
-     skips=noteRender(skips,result.rendered);
-     if(sessionFrames.length&&review.active)
-       await captureFrames(page,sessionFrames,clock.player,sequence,result.rendered,o.frames,result.spans.length>0);
+     rec.observe(s,{drawn:result.rendered,missed:!result.rendered});markRoute(rec,s,input,clock,route);
+     const still=stall.after(input,s,clock,result);
+     if(still)rec.add(s,'stuck',still);
      idle=result.spans.length?0:idle+1;
-     const stop=voyageStop(s,skips,idle);
-     if(stop){run.terminal=stop;break;}
-     if(clock.player+1e-6>=next*60){
-       // At the final time boundary, permit the last skipped frame to recover without advancing either clock.
-       if(next===o.minutes)while(skips>0&&skips<3)
-         skips=noteRender(skips,await page.evaluate(()=>window.sailQA.render()===true));
-       if(skips>=3){run.terminal='render-unavailable';break;}
-       await sample(s,next===30||next===o.minutes);next=Math.min(next+1,o.minutes);
+     const stop=voyageStop(s,clock.skips,idle), minute=!stop&&clock.player+1e-6>=next*60;
+     if(stop)run.terminal=stop;
+     const reached=clock.player+1e-6>=o.minutes*60;
+     if(minute){await sample(s,next===30||reached);next=Math.min(next+1,o.minutes);}
+     const wanted=targets.filter(t=>!reviewed.has(t.rank)&&Math.abs(t.at-clock.player)<=.5);
+     if(wanted.length||(!targets.length&&(minute||stop||still||run.errors.length>checkedErrors||s.grounding&&!input.grounding))){
+       const draft={...run,events:rec.events(),terminal:stop||(reached?'completed':run.terminal)};
+       for(const actual of frameFindings(summarize(draft).findings,clock)){
+         const target=wanted.find(t=>matchesReview(actual,t,clock.player));
+         if(targets.length?!target:run.proofs.some(f=>f.kind===actual.kind&&f.evidence))continue;
+         await captureFinding(page,Object.assign(actual,{atSeconds:actual.at}),personality,seed,o.evidence,result.rendered);
+         if(target)reviewed.set(target.rank,actual);
+         else if(actual.evidence||!run.proofs.some(f=>f.kind===actual.kind))run.proofs.push(actual);
+       }
+       checkedErrors=run.errors.length;
      }
+     if(stop)break;
      state=s;
    }
-   if(run.terminal==='active')run.terminal='completed';
+   if(run.terminal==='active')run.terminal=clock.missedFrames?'render-gaps':'completed';
  }catch(e){
    run.error=e.message;run.terminal=run.terminal==='setup-failed'?'setup-failed':'runner-error';
  }finally{
    if(route.open)run.openRoute=route.open;
-   if(rec)run.events=rec.consume();
+   if(rec)run.events=rec.events();
    // An isolated context releases its own keys. A crashed page cannot service a keyboard release.
    await closeForReport(context,run.cleanupErrors,'context close');
    run.wallSeconds=(performance.now()-wallStart)/1000;
  }
- if(sessionFrames.length){
-   const observed=summarize(run).findings;
-   run.review=sessionFrames.map(p=>{
-     const matched=matchedFrameEvent(p,observed);
-     return {rank:p.rank,kind:p.kind,key:p.key,expectedPlayer:p.at,matchedPlayer:matched?.at??null,
-       matchingEvent:Boolean(matched),consecutive:!p.invalid&&p.frames.length===6,frames:p.frames,
-       blindVerdict:matched?'pending':'unmatched'};
-   });
- }
+ if(targets.length)run.review=targets.map(t=>({rank:t.rank,kind:t.kind,key:t.key,expectedPlayer:t.at,
+   matched:reviewed.get(t.rank)??null}));
  return run;
 }
 async function main(argv){
@@ -1154,8 +1168,8 @@ async function main(argv){
  if(o.help){console.log([
    'node tools/playtest-sailor.cjs [--minutes 90] [--role fisher,trader,wanderer,explorer] [--seed 1763,801,1649]',
    '[--game offline-QA.html] [--chrome EXEC] [--software-gpu: cloud software renderer] [--output NEW.json] [--report NEW.md]',
-   'Replay six consecutive drawn frames per top finding: --review ROUND.json --frames NEW_DIRECTORY (same build).',
-   'Times in report: effective player seconds and simulation seconds. Each pilot requests 24× via the ordinary chart.'
+   'Optional replay: --review ROUND.json --frames NEW_DIRECTORY. Only matched events get one replay image.',
+   'Reports separate drawn player time from estimated player and simulation time. Chart requests 24×; the actual rate may fall.'
  ].join('\n'));return;}
  const {launchBrowser,defaultBrowserArgs}=require('./browser.cjs'),{waitForVoyageFrame}=require('./game-ready.cjs');
  const file=o.game||require('./qa-build.cjs').qaGamePath();
@@ -1176,6 +1190,8 @@ async function main(argv){
    o.output=path.join(o.frames,'replay.json');o.report=path.join(o.frames,'replay.md');
  }
  assert(!fs.existsSync(o.output)&&!fs.existsSync(o.report)&&path.resolve(o.output)!==path.resolve(o.report),'Output paths must be new and distinct');
+ const directory=o.output+'.images';assert(!fs.existsSync(directory),'Evidence directory must be new');
+ o.evidence={directory,href:path.relative(path.dirname(o.report),directory).split(path.sep).join('/'),replay:Boolean(o.review)};
  const runs=[],cleanupErrors=[],browser=await launchBrowser({...o.chrome?{channel:undefined,executablePath:path.resolve(o.chrome)}:{},args:[...defaultBrowserArgs(),'--mute-audio',...(o.softwareGpu?['--enable-unsafe-webgpu','--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader']:[])]});
  try{
    for(const {role,seed,targets} of jobs){
@@ -1185,8 +1201,8 @@ async function main(argv){
    }
  }finally{await closeForReport(browser,cleanupErrors,'browser close');}
  fs.writeFileSync(o.output,JSON.stringify({schemaVersion:ROW_VERSION,build,softwareGpu:Boolean(o.softwareGpu),minutes:o.minutes,runs,cleanupErrors},null,2)+'\n',{flag:'wx',mode:0o600});
- fs.writeFileSync(o.report,report(runs.map(summarize),cleanupErrors),{flag:'wx'});
+ fs.writeFileSync(o.report,report(runs.map(summarize),cleanupErrors,{minutes:o.minutes,build,softwareGpu:o.softwareGpu,customChrome:Boolean(o.chrome)}),{flag:'wx'});
  if(cleanupErrors.length||runs.some(r=>r.cleanupErrors.length||!['completed','shipwreck'].includes(r.terminal)))process.exitCode=1;
 }
-module.exports={options,advanceWindow,addSpans,heapAfterGC,recorder,framePlan,reviewBudget,captureFrames,matchedFrameEvent,noteRender,voyageStop,chooseBaitPacks,confirmBaitRestock,restockBait,chartMoves,strategy,playOne,checkClockBoundary,makeLandingInput,browserSnapshot};
-if(require.main===module)main(process.argv.slice(2)).catch(e=>{console.error(e.message);process.exitCode=EXIT.configuration;});
+module.exports={options,advanceWindow,addSpans,heapAfterGC,recorder,stallWatch,recordKeys,captureFinding,matchesReview,frameFindings,accountFrame,voyageStop,chooseBaitPacks,confirmBaitRestock,restockBait,chartMoves,strategy,playOne,checkClockBoundary,makeLandingInput,browserSnapshot};
+if(require.main===module)main(process.argv.slice(2)).catch(e=>{console.error(e.message);process.exitCode=2;});
