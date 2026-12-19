@@ -46,7 +46,8 @@ const scenarios = {
     'src/startup/frame-loop.js', 'src/voyage/anchorage.js', 'src/navigation/pilotage.js'
   ],
   'chart-share': ['src/navigation/', 'src/views/chart.html', 'src/styles/chart.css'],
-  'chart-survey': ['src/navigation/chart-survey.js', 'src/navigation/chart-paper.js', 'src/navigation/chart.js',
+  'chart-survey': ['src/navigation/chart-survey.js', 'src/navigation/chart-paper.js', 'src/navigation/chart-ink.js',
+    'tools/chart-atlas.mjs', 'tools/chart-survey-host.mjs', 'src/navigation/chart.js',
     'src/views/chart.html', 'src/styles/chart.css'],
   'upwind-tacking': ['src/navigation/chart.js', 'src/navigation/pilotage.js', 'src/vessels/sailing.js', 'src/vessels/crew-sheets.js'],
   'save-archive': ['src/storage/', 'src/journal/'],

@@ -93,10 +93,6 @@ test('the chart has a 36°N home, unequal hemispheres and an unshifted public v1
   assert.deepEqual([-1,-66/90,0,.4,66/90,1].map(lat=>Globe.zAtLatitude(lat)),[14416,21136,39616,54016,66016,75616]);
   for (const latitude of [-1,-.5,0,.4,.75,1])
     assert.ok(Math.abs(Globe.latitude(Globe.zAtLatitude(latitude))-latitude)<1e-12);
-  assert.equal(Globe.matchesWorldPlate(2560,1280),false,'the old plate falls back to live relief');
-  assert.equal(Globe.matchesWorldPlate(2560,1840),false,'a plate from the north extension also falls back');
-  assert.equal(Globe.matchesWorldPlate(0,0),false,'image is not loaded');
-  assert.equal(Globe.matchesWorldPlate(2560,2331),true);
   assert.equal(communityV1.contains(73216),true);
   assert.equal(communityV1.contains(73217),false);
   assert.equal(communityV1.contains(34815),false);

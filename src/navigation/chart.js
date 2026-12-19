@@ -1,4 +1,4 @@
-import { seaClimateAt } from '../world/climate.js';
+import { drawAtlas, drawHarbour, drawTemple, drawVessel } from './chart-ink.js';
 import { OffshoreMail } from '../harbour/offshore-mail.js';
 import { harbourAt } from '../harbour/port.js';
 import { Activity } from '../voyage/activity.js';
@@ -9,11 +9,11 @@ import { Boat, noGoAngle } from '../vessels/boat-state.js';
 import { DEPARTURE, Globe, HARBOURS, harbourNear, chartLeg, SeaRegions, homeBayBerth, templeSite } from '../world/geography.js';
 import { byId, setReadout, setReadoutAttribute } from '../ui/dom.js';
 import { voyages } from '../voyage/catalog.js';
-import { TAU, angWrap, clamp, lerp, mulberry32, smooth, radiansPerDegree, bearingDeg } from '../core/math.js';
-import { CALM_WIND, OVR, SeaRisk, Weather, vnJ } from '../world/weather.js';
-import { ISL_CELL, Islands, islHeightJ, islShapeJ, outerSkerries, islandSightRange } from '../world/coastlines.js';
+import { TAU, angWrap, clamp, lerp, smooth, radiansPerDegree, bearingDeg } from '../core/math.js';
+import { CALM_WIND, OVR, SeaRisk, Weather } from '../world/weather.js';
+import { Islands, islShapeJ, islandSightRange } from '../world/coastlines.js';
 import { harbourContact } from '../world/landmarks.js';
-import { fogChartless, northernFog } from '../world/layout.js';
+import { fogChartless, northernFog, placePoint } from '../world/layout.js';
 import { northernLighthouseMarks } from './northern-lighthouse-marks.js';
 import { communityV1 } from '../community/world-v1.js';
 import { Snd } from '../audio/soundscape.js';
@@ -351,222 +351,6 @@ const southernApproach={kind:'sounding',id:'south-roadstead',x:DEPARTURE.x-1080,
   get name() { return navigationText('chartSouthernApproach'); },
   get description() { return navigationText('chartSouthernApproachNote'); }
 };
-// A north-up survey in metres. Sampling the grounding surface also captures
-// intertidal cuts inside the nominal outline, including Moon Gate's channel.
-const beachPigment=[215,186,133];
-const chartLandTiles = new Map();
-let chartLandPixels = 0;
-// A generator, so a coast survey can be painted in slices between frames.
-function* paintChartLand(I, size, divisions, column, row) {
-  // The same coast keeps its pigment as the chart swaps between preview and detail tiles.
-  const {warm,moisture}=seaClimateAt(I.x,I.z,0);
-  const foothills=I.iceCap?[191,200,186]:[
-    lerp(181,116,moisture), lerp(128,151,moisture)+7*warm,lerp(83,111,moisture)-14*warm
-  ];
-  const summits = I.iceCap ? [247,247,226] :
-    I.landGroup==='basalt-chain' ? [174,156,130] : [224,196,148];
-  const tile=document.createElement('canvas');
-  tile.width=tile.height=size;
-  const ctx=tile.getContext('2d'), wash=ctx.createImageData(size,size);
-  const stride=size+2, heights=new Float32Array(stride*stride), metres=4*I.R/(size*divisions);
-  const west=2*I.R-column*size*metres, north=2*I.R-row*size*metres;
-  const seed=Math.round(I.s[0]*1031), random=mulberry32(seed+column*91+row*131);
-  const neighbours=I.landGroup ? Islands.worldLand.filter(other=>other.id!==I.id).map(other=>({
-    other,x:Globe.dx(I.x-other.x),z:I.z-other.z,reach:1.64*other.R+25
-  })).filter(n=>Math.hypot(n.x,n.z)<2*I.R+n.reach) : [];
-  const ownership=neighbours.length ? ctx.createImageData(size,size) : null;
-
-  for (let j=0;j<stride;j++, yield) for (let i=0;i<stride;i++) {
-    const x=west+(.5-i)*metres, z=north+(.5-j)*metres, k=j*stride+i;
-    const h=heights[k]=islHeightJ(I,x,z);
-    if (i===0 || j===0 || i>size || j>size) continue;
-    const dst=((j-1)*size+i-1)*4;
-    if (ownership) {
-      // Keep the uppermost survey. A cape never stamps a waterline across
-      // an emergent neighbour, including its image across the longitude seam.
-      let visible=true;
-      for (const n of neighbours) {
-        const dx=n.x+x, dz=n.z+z;
-        if (dx*dx+dz*dz<n.reach*n.reach && islHeightJ(n.other,dx,dz)>h) {visible=false;break;}
-      }
-      ownership.data[dst+3]=visible ? 255 : 0;
-    }
-  }
-
-  const relief=1.5/Math.sqrt(.25+I.H/I.R);
-  for (let j=0;j<size;j++) for (let i=0;i<size;i++) {
-    const k=(j+1)*stride+i+1, h=heights[k];
-    const dst=(j*size+i)*4;
-    if (h<0) {
-      const sand=1-smooth(0,.029*I.R,-h);
-      if (sand<=0) continue;
-      wash.data[dst]=151+73*sand; wash.data[dst+1]=168+24*sand; wash.data[dst+2]=137+2*sand;
-      wash.data[dst+3]=142*sand;
-      continue;
-    }
-    const dx=(heights[k+1]-heights[k-1])*relief/(2*metres);
-    const dy=(heights[k+stride]-heights[k-stride])*relief/(2*metres);
-    const shade=clamp(.55-(.69*dx+.55*dy+.29)/Math.hypot(1,dx,dy),0,1);
-    const summit=smooth(.13,.81,h/I.H), beach=1-smooth(0,.044*I.H,h);
-    const grain=vnJ((column+i/size)*43/divisions,(row+j/size)*53/divisions,seed);
-    const pigment=21*(grain-.5)-65*(shade-.30);
-    for(let band=0;band<3;band++){
-      const colour=lerp(foothills[band],summits[band],summit);
-      wash.data[dst+band]=lerp(colour,beachPigment[band],beach*(I.iceCap?.18:.76))+pigment;
-    }
-    wash.data[dst+3]=237;
-  }
-  ctx.putImageData(wash,0,0);
-  ctx.lineCap='round';ctx.lineJoin='round';
-  const nib=Math.max(.64,size/335);
-
-  // Follow the zero crossing on each sampled cell. The broken strokes offshore
-  // trace distinct measured depths, so the inner shore of a tidal cut is inked too.
-  function* depthLine(level,width,ink,broken) {
-    const path=new Path2D();
-    for (let j=0;j<=size;j++, j%32 || (yield)) for (let i=0;i<=size;i++) {
-      const k=j*stride+i, a=heights[k],b=heights[k+1],d=heights[k+stride],e=heights[k+stride+1];
-      if ((a<level)===(b<level) && (a<level)===(d<level) && (a<level)===(e<level)) continue;
-      if (broken && vnJ((column+i/size)*42/divisions,(row+j/size)*42/divisions,seed+Math.round(level))<broken) continue;
-      const x=i-.5,y=j-.5, intersections=[];
-      if ((a<level)!==(b<level)) intersections.push([x+(level-a)/(b-a),y]);
-      if ((b<level)!==(e<level)) intersections.push([x+1,y+(level-b)/(e-b)]);
-      if ((d<level)!==(e<level)) intersections.push([x+(level-d)/(e-d),y+1]);
-      if ((a<level)!==(d<level)) intersections.push([x,y+(level-a)/(d-a)]);
-      for(let n=1;n<intersections.length;n+=2) {
-        path.moveTo(...intersections[n-1]);path.lineTo(...intersections[n]);
-      }
-    }
-    ctx.strokeStyle=ink;ctx.lineWidth=width*nib;ctx.stroke(path);
-  }
-  yield* depthLine(-.041*I.R,.56,'#3b675d67',.48);
-  yield* depthLine(-.017*I.R,.69,'#41695993',.20);
-  // Hand-drawn shore ripples: unbroken pale rings that fade out to sea.
-  // The offshore bed falls .18 R per radius, so these sit about a fifth, a third and half a radius out.
-  for (const [depth,ink] of [[.032,'#3d5f5c66'],[.058,'#3d5f5c47'],[.09,'#3d5f5c2c']]) yield* depthLine(-depth*I.R,.85,ink,0);
-  yield* depthLine(0,1.6,I.iceCap?'#4f6a62':'#3d2f1e',0);
-  const contourInk=I.iceCap?'#586e6969':'#574b3477';
-  for (const height of [.12,.26,.42,.59,.76]) yield* depthLine(height*I.H,.61,contourInk,.17);
-
-  // Short quill cuts fan down the fall line on cliffs. Sparse dry strokes in
-  // the light turn into close parallel hatching on the leeward rock faces.
-  const lightStrokes=new Path2D(), darkStrokes=new Path2D(), stipple=new Path2D();
-  const pitch=Math.max(3.2,size/65);
-  for (let row=0;row<size;row+=pitch, yield) for (let col=0;col<size;col+=pitch) {
-    const x=col+random()*pitch,y=row+random()*pitch;
-    if (x>=size || y>=size) continue;
-    const k=(Math.floor(y)+1)*stride+Math.floor(x)+1, h=heights[k];
-    if (h<=0) {
-      const depth=-h/I.R;
-      if(depth<.057 && random()<.23*(1-depth/.057)) {
-        const radius=nib*(.24+.19*random());
-        stipple.moveTo(x+radius,y);stipple.arc(x,y,radius,0,TAU);
-      }
-      continue;
-    }
-    const dx=(heights[k+1]-heights[k-1])*relief/(2*metres);
-    const dy=(heights[k+stride]-heights[k-stride])*relief/(2*metres);
-    const slope=Math.hypot(dx,dy), shadow=clamp(.48-(.67*dx+.52*dy+.23)/Math.hypot(1,slope),0,1);
-    if (random()>.08+.33*Math.min(slope,1)+.56*shadow) continue;
-    const angle=Math.atan2(-dy,-dx)+.38*(random()-.5);
-    const length=pitch*(.58+1.7*Math.min(slope,.95)+1.8*shadow)*(.6+.7*random());
-    const u=length*Math.cos(angle),v=length*Math.sin(angle);
-    const endX=clamp(x+u,.5,size-.5),endY=clamp(y+v,.5,size-.5);
-    if (heights[(Math.floor(endY)+1)*stride+Math.floor(endX)+1]<=0) continue;
-    const path=shadow>.50 ? darkStrokes : lightStrokes;
-    path.moveTo(x,y);path.quadraticCurveTo(x+.51*u-.10*v,y+.51*v+.10*u,endX,endY);
-  }
-  ctx.fillStyle='rgba(82,52,28,.68)';ctx.fill(stipple);
-  ctx.strokeStyle='#67533363';ctx.lineWidth=.62*nib;ctx.stroke(lightStrokes);
-  ctx.strokeStyle='#473e2eaa';ctx.lineWidth=.84*nib;ctx.stroke(darkStrokes);
-  if (ownership) {
-    const clip=document.createElement('canvas');
-    clip.width=clip.height=size;clip.getContext('2d').putImageData(ownership,0,0);
-    ctx.globalCompositeOperation='destination-in';ctx.drawImage(clip,0,0);
-  }
-  return tile;
-}
-// Full surveys are painted a few milliseconds per frame. Until one is ready the
-// chart shows the best sheet it has: the same tile at a lower resolution, the
-// quarter of the coarser tile that covers it, or a quick 72-pixel sketch.
-const chartLandQueue = new Map();
-let chartLandPump = 0, chartLandRequest = 0;
-function keepChartTile(key,tile) {
-  const previous=chartLandTiles.get(key);
-  if (previous) { chartLandTiles.delete(key); chartLandPixels-=previous.width*previous.height; }
-  chartLandTiles.set(key,tile);
-  chartLandPixels+=tile.width*tile.height;
-  while (chartLandPixels>5*1024*1024) {
-    const oldest=chartLandTiles.keys().next().value, evicted=chartLandTiles.get(oldest);
-    chartLandPixels-=evicted.width*evicted.height;
-    chartLandTiles.delete(oldest);
-  }
-}
-function paintChartLandNow(I,size,divisions,column,row) {
-  const painting=paintChartLand(I,size,divisions,column,row);
-  let step;
-  do step=painting.next(); while (!step.done);
-  return step.value;
-}
-function pumpChartLand() {
-  chartLandPump=0;
-  // The voyage pauses under the chart, so most of each frame is free.
-  const deadline=performance.now()+10;
-  let painted=false;
-  for (const [key,job] of chartLandQueue) {
-    // A tile the last chart draw no longer asked for is dropped unfinished.
-    if (job.request<chartLandRequest) { chartLandQueue.delete(key); continue; }
-    let step;
-    do step=job.painting.next(); while (!step.done && performance.now()<deadline);
-    if (!step.done) break;
-    chartLandQueue.delete(key);
-    keepChartTile(key,step.value);
-    painted=true;
-  }
-  if (chartLandQueue.size) chartLandPump=requestAnimationFrame(pumpChartLand);
-  if (painted) Chart.draw(true);
-}
-function chartLandStand(I,key,divisions,column,row) {
-  for (let coarser=divisions>>1, c=column>>1, r=row>>1, part=1; coarser>=1; coarser>>=1, c>>=1, r>>=1, part*=2) {
-    const tile=chartLandTiles.get(I.id+':'+coarser+':'+c+':'+r);
-    if (!tile) continue;
-    const quarter=tile.width/part;
-    return [tile,(column%part)*quarter,(row%part)*quarter,quarter];
-  }
-  const sketch=paintChartLandNow(I,72,divisions,column,row);
-  keepChartTile(key,sketch);
-  return [sketch,0,0,72];
-}
-function drawChartLand(c,I,r,left,top,right,bottom) {
-  if (r<.45) return;
-  // Refine visible slopes in patches at close range. Opening a coastal chart
-  // does not rasterize the far side of an entire continent.
-  let divisions=1;
-  while (4*r/divisions>560) divisions*=2;
-  const span=4*r/divisions;
-  const firstCol=Math.max(0,Math.floor((left+2*r)/span));
-  const lastCol=Math.min(divisions-1,Math.floor((right+2*r)/span));
-  const firstRow=Math.max(0,Math.floor((top+2*r)/span));
-  const lastRow=Math.min(divisions-1,Math.floor((bottom+2*r)/span));
-  const size=span<36?28:span<96?72:span<260?160:span<450?320:448;
-  // Land and its soundings stay within the reach the ownership survey uses.
-  // A large coast's square also covers open sea that needs no survey.
-  const reach=r*1.64+25*r/I.R;
-  for (let row=firstRow;row<=lastRow;row++) for (let column=firstCol;column<=lastCol;column++) {
-    const x0=column*span-2*r, y0=row*span-2*r;
-    if (Math.hypot(Math.max(x0,0,-x0-span),Math.max(y0,0,-y0-span))>reach) continue;
-    const key=I.id+':'+divisions+':'+column+':'+row;
-    let tile=chartLandTiles.get(key);
-    if (tile) keepChartTile(key,tile);
-    if (tile && tile.width>=size) { c.drawImage(tile,x0,y0,span,span); continue; }
-    const job=chartLandQueue.get(key);
-    if (job) job.request=chartLandRequest;
-    else chartLandQueue.set(key,{painting:paintChartLand(I,size,divisions,column,row),request:chartLandRequest});
-    chartLandPump ||= requestAnimationFrame(pumpChartLand);
-    const [sheet,sx,sy,sw]=tile ? [tile,0,0,tile.width] : chartLandStand(I,key,divisions,column,row);
-    c.drawImage(sheet,sx,sy,sw,sw,x0,y0,span,span);
-  }
-}
 // The sheet stays fixed while the geographic survey and live navigation marks move.
 // A marked water view is a navigable sounding, with an arrival radius like a
 // fishing station. Its chart destination and sailing entry share one position.
@@ -584,7 +368,7 @@ const Chart = {
   woodlandAnchorage,
   places: [],
   firstTack: null,
-  target: null, focus: null, waters: true, world:true, passage:null, tacking:null, zoom: 0, region:null, hits: [], labels: [], rows: new Map(), symbols: new Map(), pan:null,
+  target: null, focus: null, waters: true, world:true, passage:null, tacking:null, region:null, hits: [], labels: [], rows: new Map(), symbols: new Map(), pan:null,
   init() {
     this.places=[...SeaRegions.places, ...markedWaters, ...polarMouths, ...Islands.landmarks, templeSite, ...HARBOURS, homeBayBerth, tideLine, ...northernLighthouseMarks].filter(place=>!fogChartless(place.z));
     this.plot = byId('chart-plot');
@@ -592,7 +376,9 @@ const Chart = {
     this.quill=getComputedStyle(byId('chart')).getPropertyValue('--quill').trim();
     this.paper=byId('chart-paper');
     this.paintings=byId('chart-landmarks');
-    this.worldPlate=byId('chart-world-paint');
+    this.atlas=document.createElement('canvas');
+    this.homeShore=placePoint('charted-setsail');
+    byId('chart-index').onclick=()=>this.showIndex(byId('chart-aside').hidden);
     // The paper supplies the texture under the survey ink and its fixed instruments.
     const showPaper=()=>{
       this.plot.parentElement.style.setProperty('--chart-paper','url("'+this.paper.src+'")');
@@ -600,7 +386,7 @@ const Chart = {
     };
     if (this.paper.naturalWidth) showPaper();
     else this.paper.addEventListener('load',showPaper,{once:true});
-    for (const image of [this.paintings,this.worldPlate]) image.addEventListener('load',()=>this.draw(),{once:true});
+    this.paintings.addEventListener('load',()=>this.draw(),{once:true});
     const home=Islands.landmarks.filter(I=>this.landmarkArt[I.kind]);
     const west=Math.max(...home.map(I=>I.x+I.R)), east=Math.min(...home.map(I=>I.x-I.R));
     const north=Math.max(...home.map(I=>I.z+I.R)), south=Math.min(...home.map(I=>I.z-I.R));
@@ -625,8 +411,8 @@ const Chart = {
       this.rows.set(I.id, button);
     }
     ChartSurvey.init();
-    byId('chart-in').onclick = () => this.zoomBy(1);
-    byId('chart-out').onclick = () => this.zoomBy(-1);
+    byId('chart-in').onclick = () => this.moveView(this.viewport(),1.65);
+    byId('chart-out').onclick = () => this.moveView(this.viewport(),1/1.65);
     byId('chart-center').onclick = () => this.setScale(false,Boat);
     byId('chart-world').onclick = () => this.setScale(true);
     byId('chart-local').onclick = () => this.setScale(false);
@@ -658,69 +444,65 @@ const Chart = {
         this.draw();
       };
     }
-    let drag=null, dragged=false, lastWheel=-Infinity, pinchDistance=0;
+    let drag=null, dragged=false, pinch=null;
     const touches=new Map();
     const pointer=e=>{
       const rect=this.plot.getBoundingClientRect();
       return {x:e.clientX-rect.left,y:e.clientY-rect.top};
     };
+    const fingers=()=>{
+      const [a,b]=touches.values();
+      return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,distance:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))};
+    };
     const endPointer=e=>{
-      touches.delete(e.pointerId);
-      if (touches.size<2) pinchDistance=0;
+      if (touches.delete(e.pointerId) && pinch) {
+        pinch=null;
+        if (touches.size) {
+          const [id,start]=touches.entries().next().value;
+          drag={id,start,view:this.viewport()};
+        }
+      }
       if (drag?.id===e.pointerId) drag=null;
       this.plot.style.cursor='';
     };
     this.plot.onpointerdown=e=>{
-      if (!this.view || e.button!==0) return;
-      const point=pointer(e);
+      if (!this.view || e.button!==0 || touches.size>=2) return;
+      const start=pointer(e);
+      this.plot.setPointerCapture(e.pointerId);
       if (e.pointerType==='touch') {
-        touches.set(e.pointerId,point);
+        touches.set(e.pointerId,start);
         if (touches.size===2) {
-          const [first,second]=touches.values();
-          pinchDistance=Math.hypot(first.x-second.x,first.y-second.y);
+          pinch={start:fingers(),view:this.viewport()};
           dragged=true;drag=null;
-        }
-        this.plot.setPointerCapture(e.pointerId);
-      }
-      if (!e.isPrimary) return;
-      dragged=false;
-      const {x,y}=point;
-      const canPan=!this.world && !this.markAt(x,y) && !this.labels.some(label=>this.onLabel(label,x,y));
-      drag={id:e.pointerId,x:e.clientX,y:e.clientY,view:this.view,canPan};
-      if (canPan) this.plot.setPointerCapture(e.pointerId);
-    };
-    this.plot.onpointermove=e=>{
-      const {x,y}=pointer(e);
-      if (touches.has(e.pointerId)) {
-        touches.set(e.pointerId,{x,y});
-        if (touches.size>1) {
-          const [first,second]=touches.values();
-          const distance=Math.hypot(first.x-second.x,first.y-second.y);
-          if (pinchDistance<8) pinchDistance=distance;
-          const ratio=distance/Math.max(1,pinchDistance);
-          if (ratio>1.28 || ratio<1/1.28) {
-            this.zoomBy(ratio>1?1:-1,(first.x+second.x)/2,(first.y+second.y)/2);
-            pinchDistance=distance;
-          }
           return;
         }
       }
+      dragged=false;
+      const {x,y}=start;
+      const fixed=this.markAt(x,y) || this.labels.some(label=>this.onLabel(label,x,y));
+      drag={id:e.pointerId,start,view:this.viewport(),fixed};
+    };
+    this.plot.onpointermove=e=>{
+      const point=pointer(e);
+      if (touches.has(e.pointerId)) {
+        touches.set(e.pointerId,point);
+        if (pinch) {
+          const now=fingers();
+          this.moveView(pinch.view,now.distance/pinch.start.distance,pinch.start,now);
+          return;
+        }
+      }
+      const {x,y}=point;
       if (!drag || e.pointerId!==drag.id) {
         const clickable=this.markAt(x,y) || (this.world && this.waterAt(x,y));
-        const fixed=this.world || this.labels.some(label=>this.onLabel(label,x,y));
-        this.plot.style.cursor=clickable?'pointer':fixed?'default':'grab';
+        this.plot.style.cursor=clickable?'pointer':this.labels.some(label=>this.onLabel(label,x,y))?'default':'grab';
         return;
       }
-      const dx=e.clientX-drag.x,dy=e.clientY-drag.y,v=drag.view;
-      if (!dragged && Math.hypot(dx,dy)<5) return;
+      if (!dragged && Math.hypot(x-drag.start.x,y-drag.start.y)<5) return;
       dragged=true;
-      if (!drag.canPan) return;
+      if (drag.fixed) return;
       this.plot.style.cursor='grabbing';
-      this.pan={x:Globe.xNear(v.cx+dx/v.scale,DEPARTURE.x),z:v.cz+dy/v.scale,baseScale:v.baseScale};
-      if (!this.panFrame) this.panFrame=requestAnimationFrame(()=>{
-        this.panFrame=0;
-        this.draw(true);
-      });
+      this.moveView(drag.view,1,drag.start,point);
     };
     this.plot.onpointerup=this.plot.onpointercancel=this.plot.onlostpointercapture=endPointer;
     this.plot.onpointerleave=e=>{if (!this.plot.hasPointerCapture(e.pointerId)) endPointer(e);};
@@ -736,14 +518,15 @@ const Chart = {
       if (!this.world) this.setScale(true);
     };
     this.plot.addEventListener('wheel',e=>{
-      if (e.ctrlKey || e.metaKey || !e.deltaY) return;
+      if (e.metaKey || !e.deltaY) return;
       e.preventDefault();
-      if (e.timeStamp-lastWheel<140) return;
-      lastWheel=e.timeStamp;
-      const {x,y}=pointer(e);
-      this.zoomBy(e.deltaY<0?1:-1,x,y);
+      // Trackpad pinch arrives as ctrl+wheel. Accumulate even subpixel movements.
+      const unit=e.deltaMode===1?16:e.deltaMode===2?this.view.h:1;
+      this.moveView(this.viewport(),Math.exp(-e.deltaY*unit*(e.ctrlKey ? .01 : .0035)),pointer(e));
     },{passive:false});
-    new ResizeObserver(() => { if (byId('chart').open) this.draw(); }).observe(this.plot);
+    new ResizeObserver(() => {
+      if (byId('chart').open && (this.view?.w!==this.plot.clientWidth || this.view?.h!==this.plot.clientHeight)) this.draw();
+    }).observe(this.plot);
   },
   onLabel(label,x,y) {
     return x>=label.left && x<=label.right && y>=label.top && y<=label.bottom;
@@ -755,7 +538,8 @@ const Chart = {
       const distance=Math.hypot(x-hit.x,y-hit.y);
       if (distance<=hit.r && distance<nearest) {icon=hit;nearest=distance;}
     }
-    return icon || this.labels.find(label=>label.I && this.onLabel(label,x,y));
+    return icon || this.labels.find(label=>label.I && this.onLabel(label,x,y)) ||
+      this.hits.find(hit=>hit.art && this.onLabel(hit.art,x,y));
   },
   waterAt(x,y) {
     const v=this.view;
@@ -765,34 +549,32 @@ const Chart = {
     const area=SeaRegions.at(v.cx-(x-v.w/2)/v.scale,z);
     return area && ChartSurvey.knows(area) ? area : null;
   },
-  zoomBy(step,x,y) {
-    const v=this.view;
-    if (!v) return;
-    if (this.world) {
-      if (step<0) return;
-      const fromPointer=x!==undefined;
-      const area=fromPointer ? this.waterAt(x,y) : SeaRegions.at(Weather.absX(),Weather.absZ());
-      if (area && ChartSurvey.knows(area)) {this.setScale(false,null,area);return;}
-      if (fromPointer && x>=v.l && x<=v.r && y>=v.t && y<=v.b) {
-        this.setScale(false,{x:v.cx-(x-v.w/2)/v.scale,z:v.cz-(y-v.h/2)/v.scale});
-      } else this.setScale(false,Boat);
-      return;
+  viewport() {
+    // Input events may outnumber paints. Base each new gesture on the last requested view.
+    return this.pan ? {...this.view,...this.pan} : this.view;
+  },
+  moveView(v,ratio,from,to=from) {
+    const scale=clamp(v.scale*ratio,v.minScale,v.maxScale);
+    if (scale===v.scale && from===to) return;
+    if (!from && this.focus===Boat && this.pan?.cx===undefined) {
+      this.pan={scale}; // The centre button follows a moving boat through +/- zooms.
+    } else {
+      // Preserve the geographic point under the cursor or moving pinch midpoint.
+      const shift=(axis,mid)=>from ? (to[axis]-mid)/scale-(from[axis]-mid)/v.scale : 0;
+      const cx=v.cx+shift('x',v.w/2), cz=v.cz+shift('y',v.h/2);
+      this.pan={cx:Globe.xNear(cx,DEPARTURE.x),cz,scale};
     }
-    if (step<0 && this.zoom===0 && this.region) {this.setScale(true);return;}
-    const next=clamp(this.zoom+step,this.region?0:-3,3);
-    if (next===this.zoom) return;
-    const nextScale=v.scale*1.65**(next-this.zoom);
-    const dx=(x ?? v.w/2)-v.w/2,dz=(y ?? v.h/2)-v.h/2;
-    // A centred zoom on a live fix is not a request to pin the paper there.
-    const following=!this.region && (!this.focus || this.focus===Boat);
-    if (this.pan || !following || dx || dz) {
-      this.pan={x:Globe.xNear(v.cx+dx*(1/nextScale-1/v.scale),DEPARTURE.x),z:v.cz+dz*(1/nextScale-1/v.scale),baseScale:v.baseScale};
-    }
-    this.zoom=next;
-    this.draw(true);
+    if (!this.panFrame) this.panFrame=requestAnimationFrame(()=>{
+      this.panFrame=0;
+      this.draw(true);
+    });
   },
   updateView(world,focus,region) {
-    this.world=world; this.focus=focus; this.region=region; this.zoom=0; this.pan=null;
+    this.focus=focus; this.pan=null;
+    this.setViewMode(world,region);
+  },
+  setViewMode(world,region) {
+    this.world=world; this.region=region;
     this.plot.style.cursor='';
     byId('plot-wrap').dataset.view=world ? 'world' : region ? 'region' : 'local';
     byId('chart-world').setAttribute('aria-pressed',String(world));
@@ -801,6 +583,10 @@ const Chart = {
   setScale(world,focus=null,region=null) {
     this.updateView(world,focus,region);
     this.draw();
+  },
+  showIndex(visible) {
+    byId('chart-aside').hidden=!visible;
+    byId('chart-index').setAttribute('aria-expanded',String(visible));
   },
   setDirectory(waters) {
     this.waters=waters;
@@ -875,6 +661,7 @@ const Chart = {
   },
   select(I,keepView=false) {
     if (I && fogChartless(I.z)) return;
+    if (I && byId('chart-aside').hidden) this.showIndex(true);
     // A sea marked from the journal needs the same plate as a directory selection.
     if (!keepView && I?.kind==='sea') {
       this.updateView(false,null,I);
@@ -883,7 +670,6 @@ const Chart = {
     if (this.target !== I) {
       this.offing=null;
       this.approachFromSea=I?.kind==='harbour' && courseTo(I).range>=harbourApproachRange;
-      if (!keepView) this.zoom=0;
       Snd.markChart(!I);
       this.passage=null; this.tacking=null; this.firstTack = null;
     }
@@ -1299,7 +1085,6 @@ const Chart = {
   draw(panOnly=false) {
     if (this.panFrame) { cancelAnimationFrame(this.panFrame); this.panFrame=0; }
     if (!byId('chart').open) return;
-    chartLandRequest++;
     const exploring=ChartSurvey.enabled;
     const cv = this.plot, c = this.ctx, w = cv.clientWidth, h = cv.clientHeight;
     if (!w || !h) return;
@@ -1313,14 +1098,16 @@ const Chart = {
     const weather=panOnly ? this.weatherMarks : (this.weatherMarks=this.updateForecast(pilot));
     const ax = Weather.absX(), az = Weather.absZ();
     const fixKnown=!fogChartless(az);
-    const overview=this.world, compact=w<540, home=this.homeCoast;
+    const compact=w<540, home=this.homeCoast;
     const localScale=Math.min(w/970,h/840);
     const inset=compact?14:23, headingRoom=compact?45:64, footerRoom=53;
+    const minScale=Math.min((w-2*inset)/Globe.width,(h-headingRoom-footerRoom)/Globe.zSpan);
+    const maxScale=localScale*4.5;
     let baseScale=localScale,cx=ax,cz=az;
-    if (this.pan) {
-      ({x:cx,z:cz,baseScale}=this.pan);
-    } else if (overview) {
-      baseScale=Math.min((w-2*inset)/Globe.width,(h-headingRoom-footerRoom)/Globe.zSpan);
+    if (this.pan?.cx!==undefined) {
+      ({cx,cz}=this.pan);
+    } else if (this.world && !this.pan) {
+      baseScale=minScale;
       cx=DEPARTURE.x;cz=Globe.zCenter;
     } else if (this.region) {
       // Fit the actual water outline in the regional plate, including narrow straits.
@@ -1344,38 +1131,36 @@ const Chart = {
         baseScale=Math.min(localScale,(w-2*inset-44)/Math.max(1,west-east),(h-footerRoom-35)/Math.max(1,north-south));
       }
     }
-    const scale=baseScale*Math.pow(1.65,this.zoom),period=Globe.width*scale;
-    const polarRoom=Math.max(0,(Globe.zSpan-(h-2*inset)/scale)/2);
+    const scale=clamp(this.pan?.scale??baseScale,minScale,maxScale),period=Globe.width*scale;
+    const polarRoom=Globe.zSpan*(1-minScale/scale)/2;
     cz=clamp(cz,Globe.zCenter-polarRoom,Globe.zCenter+polarRoom);
+    if (this.pan) {
+      this.pan.scale=scale;
+      if (this.pan.cx!==undefined) this.pan.cz=cz;
+      // Only the annotation density changes here. The camera has no zoom steps.
+      const world=scale<minScale*2;
+      if (world!==this.world) {
+        this.setViewMode(world,null);
+        panOnly=false;
+      }
+    }
+    const overview=this.world;
     const X=wx=>w/2-Globe.dx(wx-cx)*scale, Y=wz=>h/2-(wz-cz)*scale;
     const gx=X(DEPARTURE.x);
     const l=Math.max(inset,(w-period)/2),r=Math.min(w-inset,(w+period)/2);
     const t=Math.max(inset,Y(Globe.zMax)),b=Math.min(h-inset,Y(Globe.zMin));
-    this.view={cx,cz,scale,baseScale,w,h,l,r,t,b};
+    this.view={cx,cz,scale,minScale,maxScale,w,h,l,r,t,b};
     const fogTop=Math.max(t,Y(northernFog.north)),fogBottom=Math.min(b,Y(northernFog.south));
     const fogVisible=fogTop<fogBottom;
     c.clearRect(0,0,w,h);
     const minUnit=49/scale,decade=10**Math.floor(Math.log10(minUnit));
     const unit=[1,2,5,10].find(n=>n*decade>=minUnit)*decade,grid=unit*scale;
-    const roseSize=compact?16:24,roseX=inset+roseSize+16,roseY=inset+roseSize+15;
+    const roseSize=compact?20:39,roseX=inset+roseSize+16,roseY=inset+roseSize+22;
     const controls=byId('plot-wrap').querySelector('.chart-tools');
     const controlsX=controls.offsetLeft,controlsY=controls.offsetTop;
-    const rx=w/(2*scale),rz=h/(2*scale);
+    drawAtlas(this.atlas,c,this.view);
     c.save();c.beginPath();c.rect(l,t,r-l,b-t);c.clip();
-    this.drawSea(c,X,Y,overview?period/(compact?6:12):grid,period,l,r,t,b,compact);
-    const plate=this.worldPlate;
-    // A cached plate from the older chart must not stretch onto new waters.
-    if (overview && !exploring && Globe.matchesWorldPlate(plate.naturalWidth,plate.naturalHeight)) {
-      c.drawImage(plate,gx-period/2,Y(Globe.zMax),period,Globe.zSpan*scale);
-    } else {
-      this.drawWorldRelief(c,this.view);
-    }
-    const islands=[...this.places,...outerSkerries];
-    if (!overview && ISL_CELL*scale>=48) for(let i=Math.floor((cx-rx)/ISL_CELL)-1;i<=Math.floor((cx+rx)/ISL_CELL)+1;i++) {
-      for(let j=Math.floor((cz-rz)/ISL_CELL)-1;j<=Math.floor((cz+rz)/ISL_CELL)+1;j++){
-        const island=Islands.gen(i,j);if(island)islands.push(island);
-      }
-    }
+    const islands=this.places;
     this.hits=[];this.labels=[];
     for (const I of SeaRegions.places) {
       if (!ChartSurvey.knows(I)) continue;
@@ -1388,7 +1173,7 @@ const Chart = {
         c.closePath();
         const selected=I===this.target;
         if (selected && I!==this.region) {c.fillStyle='#ac683511';c.fill();}
-        c.strokeStyle=selected?'#8a533b9c':'#355e5a64';c.lineWidth=selected?1.25:.8;
+        c.strokeStyle=selected?'#8a533b9c':'#75492151';c.lineWidth=selected?1.25:.8;
         c.setLineDash(selected?[6,4]:[2,4]);c.stroke();c.setLineDash([]);
       }
     }
@@ -1399,22 +1184,32 @@ const Chart = {
       if (x+rad*2<l||x-rad*2>r||y+rad*2<t||y-rad*2>b)continue;
       c.save();c.translate(x,y);
       const sea=I.kind==='sea', known=ChartSurvey.knows(I), art=known && this.landmarkArt[I.kind];
-      if(!overview && !sea && I!==templeSite && I.kind!=='harbour' && I.kind!=='sounding')drawChartLand(c,I,rad,l-x,t-y,r-x,b-y);
-      let rise=0;
-      if(!overview && art && rad>=8 && this.paintings.naturalWidth){
-        const size=this.paintings.naturalWidth/2,width=Math.min(art.maxWidth,rad*art.span*.77);
-        const ox=I.light?-I.light.lx*scale:0,oy=I.light?-I.light.lz*scale:0;
+      let rise=0,depth=0,box;
+      if(!overview && known && I.id==='home' && scale>.09){
+        const dx=X(this.homeShore.x)-x,dy=Y(this.homeShore.z)-y;
+        c.save();c.translate(dx,dy);
+        const size=drawHarbour(c,scale);c.restore();
+        rise=size*.32;depth=dy+size*.25;
+        box={left:x+dx-size/2,right:x+dx+size/2,top:y+dy-rise,bottom:y+depth};
+      } else if(!overview && known && I===templeSite && rad>6){
+        rise=drawTemple(c,rad);
+        box={left:x-rise,right:x+rise,top:y-rise,bottom:y+5};
+      } else if(!overview && art && rad>=6 && this.paintings.naturalWidth){
+        const size=this.paintings.naturalWidth/2;
+        const width=Math.min(art.maxWidth,Math.max(32,rad*art.span*1.75));
+        const ox=I.light?-I.light.lx*scale:0,oy=(I.light?-I.light.lz*scale:0)-Math.min(rad*.56,55);
         rise=width*.83-oy;
+        box={left:x+ox-width*.43,right:x+ox+width*.43,top:y-rise+width*(art.top||0),bottom:y+oy+width*.12};
         c.drawImage(this.paintings,art.col*size,art.row*size,size,size,ox-width/2,oy-width*.83,width,width);
       }
       if(known && this.rows.has(I.id) && (!overview||sea||I.voyageId) && x>l && x<r && y>t && y<b){
-        if ((!sea && (!art || !rise)) || sea && I===this.target) {
+        if ((!sea && !rise) || sea && I===this.target) {
           const symbol=this.symbols.get(chartSymbol(I));
           c.save();c.translate(-8,-8);c.scale(.67,.67);c.lineJoin='round';c.lineCap='round';
           c.strokeStyle='#f3e7c5';c.lineWidth=4.5;c.stroke(symbol);
           c.strokeStyle='#524e37';c.lineWidth=2;c.stroke(symbol);c.restore();
         }
-        this.hits.push({I,x,y,r:sea?9:rise?clamp(rad*.62,10,22):9,rise});
+        this.hits.push({I,x,y,r:sea?9:rise?clamp(rad*.62,10,22):9,rise,depth,art:box});
       }
       c.restore();
     }
@@ -1457,7 +1252,7 @@ const Chart = {
     const annotations=[];
     if (fixKnown && pilot.points.length) {
       c.save();c.beginPath();c.rect(l,t,r-l,b-t);c.clip();
-      c.strokeStyle='#8b291e';c.fillStyle=c.strokeStyle;c.lineWidth=2;c.setLineDash([7,4]);
+      c.strokeStyle='#62371f';c.fillStyle=c.strokeStyle;c.lineWidth=2.6;c.lineCap='round';c.setLineDash([8,6,4,6]);
       const points=[{x:ax,z:az},...(pilot.turn?[pilot.turn]:[]),...pilot.points];
       // Unwrap each leg relative to its predecessor, then clip repeated ink at
       // the date line. A safe crossing at the edge never cuts across the map.
@@ -1469,6 +1264,10 @@ const Chart = {
       }
       c.setLineDash([]);
       for(const p of pilot.points){c.beginPath();c.arc(X(p.x),Y(p.z),2.6,0,TAU);c.fill();}
+      const destination=points.at(-1);
+      c.save();c.translate(X(destination.x),Y(destination.z));
+      c.strokeStyle='#9a2e1d';c.lineWidth=3.6;c.beginPath();
+      c.moveTo(-7,-5);c.lineTo(7,6);c.moveTo(-6,7);c.lineTo(5,-8);c.stroke();c.restore();
       if(pilot.turn){
         const x=X(pilot.turn.x),y=Y(pilot.turn.z);c.beginPath();c.arc(x,y,4,0,TAU);c.fillStyle='#f4dfb3';c.fill();c.stroke();
         c.font='14px '+this.quill;c.textAlign='left';c.textBaseline='middle';
@@ -1509,6 +1308,7 @@ const Chart = {
       ...paperBounds,survey,fog:fogVisible?{left:l,right:r,top:fogTop,bottom:fogBottom}:null,
       occluded:[
         ...this.labels,
+        ...this.hits.filter(hit=>hit.art).map(hit=>hit.art),
         {left:controlsX-4,right:w,top:controlsY-3,bottom:controlsY+controls.offsetHeight+3},
         ...(fixKnown ? [{left:X(ax)-12,right:X(ax)+12,top:Y(az)-28,bottom:Y(az)+12}] : []),
         ...(fogVisible ? [{left:l,right:r,top:fogTop,bottom:fogBottom}] : []),
@@ -1544,14 +1344,13 @@ const Chart = {
     // With north up the bow rotates clockwise with compass bearing.
     if (fixKnown) {
       c.save(); c.translate(X(ax),Y(az)); c.rotate(-Boat.heading);
-      c.strokeStyle='#87422d'; c.setLineDash([3,3]); c.beginPath(); c.moveTo(0,-12); c.lineTo(0,-27); c.stroke(); c.setLineDash([]);
-      c.beginPath(); c.moveTo(0,-11); c.lineTo(6,8); c.lineTo(0,5); c.lineTo(-6,8); c.closePath();
-      c.strokeStyle='#fff0d0'; c.lineWidth=3; c.stroke(); c.fillStyle='#963f2a'; c.fill(); c.restore();
+      drawVessel(c,compact);
+      c.restore();
     }
     if (fogVisible) {
       // Ink stops at the fog. Paint over both the baked plate and the live pencil work.
       const wash=c.createLinearGradient(0,Y(northernFog.north),0,Y(northernFog.south));
-      for (const [at,color] of [[0,'#bdbaa4'],[.5,'#7e8a7b'],[1,'#bdbaa4']]) wash.addColorStop(at,color);
+      for (const [at,color] of [[0,'#d2b88e'],[.5,'#ab936e'],[1,'#d2b88e']]) wash.addColorStop(at,color);
       c.fillStyle=wash; c.fillRect(l,fogTop,r-l,fogBottom-fogTop);
       if (fogBottom-fogTop>=15) {
         c.save(); c.textAlign='center'; c.textBaseline='middle';
@@ -1565,8 +1364,8 @@ const Chart = {
     c.fillStyle='#625338'; c.fillRect(sx,sy,grid/2,3); c.strokeStyle='#625338'; c.lineWidth=1; c.strokeRect(sx,sy,grid,3);
     c.textAlign='left'; c.font='bold 11px Georgia'; c.strokeStyle='#e4cfaa'; c.lineWidth=2.5;
     c.strokeText(scaleText,sx,sy-6);c.fillText(scaleText,sx,sy-6);
-    byId('chart-in').toggleAttribute('disabled',this.zoom===3);
-    byId('chart-out').toggleAttribute('disabled',overview || !this.region && this.zoom===-3);
+    byId('chart-in').toggleAttribute('disabled',scale>=maxScale);
+    byId('chart-out').toggleAttribute('disabled',scale<=minScale);
     if (panOnly) return; // The directory follows the vessel, independently of the paper's position.
     const title=byId('chart-title'), titleWord=overview?'worldChartTitle':this.region?'':'coastalChartTitle';
     if (titleWord) {
@@ -1653,19 +1452,6 @@ const Chart = {
       }
     }
   },
-  drawWorldRelief(c,{cx,cz,scale,w,h,l,r,t,b}) {
-    const period=Globe.width*scale;
-    for (const I of Islands.worldLand) {
-      if (fogChartless(I.z)) continue;
-      const rad=I.R*scale,y=h/2-(I.z-cz)*scale;
-      if (y+2*rad<t || y-2*rad>b) continue;
-      for (const copy of [-1,0,1]) {
-        const x=w/2-Globe.dx(I.x-cx)*scale+copy*period;
-        if (x+2*rad<l || x-2*rad>r) continue;
-        c.save();c.translate(x,y);drawChartLand(c,I,rad,l-x,t-y,r-x,b-y);c.restore();
-      }
-    }
-  },
   drawLabels(c,X,Y,compact,{left,top,right,bottom,occluded,survey,fog}) {
     const firstLabel=this.labels.length;
     const overlap=(a,b)=>a.left<b.right && a.right>b.left && a.top<b.bottom && a.bottom>b.top;
@@ -1693,17 +1479,17 @@ const Chart = {
     this.hits.sort((a,b)=>Number(b.I===this.target)-Number(a.I===this.target)
       || Number(b.I.kind==='sea')-Number(a.I.kind==='sea'));
     for (const hit of this.hits) {
-      const {I,x,y,r,rise}=hit, sea=I.kind==='sea', selected=I===this.target;
+      const {I,x,y,r,rise,depth=0}=hit, sea=I.kind==='sea', selected=I===this.target;
       if (I===this.region || !selected && sea!==overview) continue;
       const size=overview?(compact?12:19):selected?(compact?16:21):(compact?14:18);
       const name=ChartSurvey.name(I);
-      const ink=selected?'#873d29':inWaterDirectory(I)?'#244f55':'#4e3524';
+      const ink=selected?'#873d29':inWaterDirectory(I)?'#422b1b':'#4e3524';
       const gap=r+size/2+4,widthLimit=(right-left)*.53;
       c.font=size+'px '+this.quill;
       const half=Math.min(c.measureText(name).width,widthLimit)/2;
       const side=r+half+7;
       const positions=overview && sea && !selected ? [[x,y],[x,y+gap],[x,y-gap],[x,y+gap+size],[x,y-gap-size]]
-        : [[x,y+gap],[x,y-rise-gap],[x-side,y],[x+side,y]];
+        : [[x,y+depth+gap],[x,y-rise-gap],[x-side,y],[x+side,y]];
       for (const [tx,ty] of positions) {
         if (!place(name,tx,ty,size,ink,I,widthLimit)) continue;
         if (tx!==x) {
@@ -1738,53 +1524,8 @@ const Chart = {
     c.restore();
   },
   landmarkArt: {
-    lighthouse:{col:0,row:0,span:1.9,maxWidth:148}, arch:{col:1,row:0,span:2.26,maxWidth:190},
-    needles:{col:0,row:1,span:2.10,maxWidth:196}, pines:{col:1,row:1,span:2.14,maxWidth:202},
-  },
-  drawSea(c,X,Y,grid,period,l,r,t,b,compact) {
-    const {cx,cz,scale,w,h}=this.view,midX=w/2,midY=h/2;
-    const waterPigment=(x,y,alpha)=>{
-      const {warm}=seaClimateAt(cx-(x-midX)/scale,cz-(y-midY)/scale,0);
-      const rgb=[Math.round(lerp(93,108,warm)),Math.round(lerp(133,173,warm)),Math.round(lerp(155,145,warm))];
-      return 'rgba('+rgb.join(',')+','+alpha+')';
-    };
-    const wash=c.createLinearGradient(0,t,0,b);
-    for (const [stop,alpha] of [[0,.35],[.3,.42],[.65,.52],[1,.39]]) wash.addColorStop(stop,waterPigment(midX,lerp(t,b,stop),alpha));
-    c.fillStyle=wash;c.fillRect(l,t,r-l,b-t);
-    // Watercolour blooms are fixed to the chart, so they pan with the sea.
-    const bloomStep=Math.max(grid*3,180), phaseBX=X(DEPARTURE.x), phaseBY=Y(DEPARTURE.z);
-    for (let x=l+((phaseBX-l)%bloomStep+bloomStep)%bloomStep-bloomStep;x<r+bloomStep;x+=bloomStep)
-      for (let y=t+((phaseBY-t)%bloomStep+bloomStep)%bloomStep-bloomStep;y<b+bloomStep;y+=bloomStep) {
-        const k=Math.round((x-phaseBX)/bloomStep)*7+Math.round((y-phaseBY)/bloomStep)*13;
-        const jx=((k*37)%23-11)/23*bloomStep, jy=((k*53)%19-9)/19*bloomStep, size=bloomStep*(.55+((k*29)%10)/20);
-        const bloom=c.createRadialGradient(x+jx,y+jy,0,x+jx,y+jy,size);
-        bloom.addColorStop(0,waterPigment(x+jx,y+jy,.25));bloom.addColorStop(1,'#3f7a7c00');
-        c.fillStyle=bloom;c.fillRect(x+jx-size,y+jy-size,2*size,2*size);
-      }
-    // Portolan rhumb lines from compass hubs replace a square grid.
-    const reach=Math.hypot(r-l,b-t), hubStep=Math.max(period/4,reach*.6);
-    c.lineWidth=.6;
-    for (let hx=l+((phaseBX-l)%hubStep+hubStep)%hubStep-hubStep;hx<r+hubStep;hx+=hubStep) {
-      for (let i=0;i<16;i++) {
-        const a=i*Math.PI/8;
-        c.strokeStyle=i%4 ? '#6b4e3024' : '#8a3b2433';
-        c.beginPath();c.moveTo(hx,phaseBY);c.lineTo(hx+Math.cos(a)*reach,phaseBY+Math.sin(a)*reach);c.stroke();
-      }
-    }
-    // Engraved wave strokes repeat with the chart coordinates at the date line.
-    const pitch=Math.min(78,period/Math.ceil(period/78)), phaseX=X(DEPARTURE.x),phaseY=Y(DEPARTURE.z);
-    const rowHeight=compact?30:39;
-    const firstRow=Math.floor((t-phaseY)/rowHeight),lastRow=Math.ceil((b-phaseY)/rowHeight);
-    c.strokeStyle='#48695d43';c.lineWidth=.65;c.beginPath();
-    for (let row=firstRow;row<=lastRow;row++) {
-      const stagger=(row%2)*pitch/2;
-      for (let x=l+((phaseX+stagger-l)%pitch+pitch)%pitch;x<r;x+=pitch) {
-        const y=phaseY+row*rowHeight;
-        c.moveTo(x-9,y);c.quadraticCurveTo(x-5,y-4,x-1,y-1);c.quadraticCurveTo(x+3,y+2,x+8,y-2);
-        c.moveTo(x-4,y+3);c.quadraticCurveTo(x,y+1,x+3,y+3);
-      }
-    }
-    c.stroke();
+    lighthouse:{col:0,row:0,span:1.9,maxWidth:148}, arch:{col:1,row:0,top:.42,span:2.26,maxWidth:190},
+    needles:{col:0,row:1,span:2.10,maxWidth:196}, pines:{col:1,row:1,top:.29,span:2.14,maxWidth:202},
   },
   drawFrame(c,X,l,r,t,b,overview,compact) {
     c.save();c.strokeStyle='#5a4026b0';c.lineWidth=.9;
