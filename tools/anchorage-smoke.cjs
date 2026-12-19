@@ -53,6 +53,37 @@ async function upwindDeparture(page) {
   }
 }
 
+async function anchorLanguage(page,point) {
+  const card=page.locator('#anchor-watch'), holding=page.locator('#anchor-holding'), depth=point.depth.toFixed(1);
+  assert.equal(await holding.textContent(),`锚泊中 · ${depth} 米 · 砂砾底`);
+  async function choose(language) {
+    await page.keyboard.press('h');
+    await page.locator('#help button[data-manual="settings"]').click();
+    const before=await page.evaluate(state);
+    await page.locator('#game-language').selectOption(language);
+    const after=await page.evaluate(state);
+    for (const key of ['point','clock','sim','cargo']) assert.deepEqual(after[key],before[key],key);
+    assert.equal(await card.getAttribute('lang'),language==='en'?'en':'zh-Hans');
+    assert.equal(await holding.textContent(),language==='en'?`At anchor · ${depth} m · Sand and gravel`:`锚泊中 · ${depth} 米 · 砂砾底`);
+    await page.keyboard.press('Escape');
+  }
+  await choose('en');
+  assert.equal(await card.getAttribute('aria-label'),'Anchorage');
+  assert.equal(await card.getByRole('button',{name:'Weigh anchor'}).isVisible(),true);
+  await card.getByRole('button',{name:'Rest until dawn'}).click();
+  const dialog=page.getByRole('dialog',{name:'Rest until dawn'}), message=dialog.locator('#decision-message');
+  assert.equal(await dialog.getAttribute('lang'),'en');
+  assert.match(await message.textContent(),/wake aboard, still at anchor/);
+  assert.match(await message.textContent(),/Resting doesn’t count toward freight deadlines/);
+  assert.equal(await dialog.getByRole('button',{name:'Rest',exact:true}).isVisible(),true);
+  await dialog.evaluate(node=>node.addEventListener('close',()=>{node.dataset.anchorSmokeClosed='';},{once:true}));
+  await dialog.getByRole('button',{name:'Cancel',exact:true}).click();
+  await page.locator('#decision[data-anchor-smoke-closed]').waitFor({state:'attached'});
+  assert.equal(await page.locator('#decision').getAttribute('lang'),null);
+  await choose('zh');
+  assert.equal(await card.getAttribute('aria-label'),'锚泊');
+}
+
 async function desktop(page) {
   await boot(page);
   await page.evaluate(()=>sailQA.Ledger.change(account=>{
@@ -67,6 +98,7 @@ async function desktop(page) {
   assert.equal(saved.point.kind,'sand');
   assert.ok(saved.point.depth>2 && saved.point.depth<18);
   assert.equal(await page.locator('#anchor-watch').isVisible(),true);
+  await anchorLanguage(page,saved.point);
   const controls=await page.evaluate(()=>{
     sailQA.manualPace.fast=true;
     const before=sailQA.S.simT;
