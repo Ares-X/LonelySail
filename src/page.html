@@ -172,7 +172,7 @@
     <div id="helm-axis" role="slider" tabindex="0" aria-label="Steer left or right. Release to center." aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" aria-valuetext="Centered"><span id="helm-rail" aria-hidden="true"></span></div>
     <button type="button" data-steer="KeyD" aria-label="Steer right">▶</button></div>
 <section id="fishing-hud" aria-label="船钓" hidden>
-  <div class="fish-logline"><span id="fish-water"></span><div class="fish-tools"><button type="button" id="fish-kit" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#pi-rod"/></svg><span id="fish-kit-label" lang="en">Tackle</span></button><button type="button" id="fish-journal" aria-haspopup="dialog" title="翻开鱼类图鉴"><svg class="icon" aria-hidden="true"><use href="#pi-book"/></svg>图鉴</button></div></div>
+  <div class="fish-logline"><span id="fish-water"></span><div class="fish-tools"><button type="button" id="fish-kit" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#pi-rod"/></svg><span id="fish-kit-label" lang="en">Tackle</span></button><button type="button" id="fish-journal" aria-haspopup="dialog" title="翻开鱼类图鉴"><svg class="icon" aria-hidden="true"><use href="#pi-book"/></svg>图鉴</button><button type="button" id="fish-catch-preview" lang="en" aria-controls="fish-catch-plate" aria-expanded="false" hidden>View catch</button></div></div>
   <div class="fish-heading"><h2 id="fish-stage" aria-live="polite" aria-atomic="true"></h2><span id="fish-reading"></span></div>
   <span id="fish-rig"></span>
   <p id="fish-first-bite" role="status" hidden></p>
@@ -180,6 +180,7 @@
     <button id="fish-land" type="button" aria-keyshortcuts="N" hidden><span>抄网</span><kbd aria-hidden="true">N</kbd></button>
   </div>
   <p id="fish-target-note" role="status" hidden></p>
+  <canvas id="fish-catch-plate" aria-hidden="true" hidden></canvas>
   <div id="fish-sound-row"><label id="fish-range-control" for="fish-range"><span id="fish-range-label" lang="en">Cast distance</span><input id="fish-range" type="range" min="5" step="1" lang="en" aria-label="Cast distance, meters"><output id="fish-range-read" for="fish-range"></output></label>
     <button type="button" id="fish-sound" lang="en" title="Check depth and seabed where you’re aiming (P)" aria-keyshortcuts="P">Check depth</button></div>
   <p id="fish-sound-note" hidden></p>

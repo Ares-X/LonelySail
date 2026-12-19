@@ -20,6 +20,9 @@ import { buildTunaSurface } from './landed-tuna-visual.js';
 import { FirstBiteLesson } from './first-bite-lesson.js';
 import { buildFlatfishSurface, flatfishInk, landedFlatfishProfiles } from './landed-flatfish-visual.js';
 import { FishingRodMotion, FishingVisual } from './tackle-renderer.js';
+import { landedFishFor } from './landed-fish-models.js';
+import enCatch from '../i18n/fish-catch.en.js';
+import zhCatch from '../i18n/fish-catch.zh.js';
 import { FishingSound, FishingStation, fishingSplash, toggleFishing } from './station-and-sound.js';
 import { S } from '../voyage/state.js';
 import { Ledger } from '../storage/ledger.js';
@@ -29,9 +32,9 @@ import { readLocal, removeLocal, voyageProgressPrefix, writeLocal } from '../sto
 const lureBaitIds=new Set(fishingBaits.filter(bait=>bait.method==='lure').map(bait=>bait.id));
 const lureSpecies=new Set(fishingSpecies.filter(fish=>fish.food.some(id=>lureBaitIds.has(id))));
 
-// A mounted specimen uses the exact hull, fins, opercula and eyes of the fish
-// that was landed. Project just the selected specimen into paper and ink;
-// browsing the book does not allocate sailing meshes or touch the live GL state.
+// Project a selected specimen in paper and ink without uploading a sailing mesh.
+// Some fishbook plates predate the dedicated landed meshes; don't present
+// those plates as a close view of this catch.
 function drawFishPlate(canvas, fish, unlocked, visualSeed, pixels) {
   const rect=pixels || canvas.getBoundingClientRect(), dpr=pixels ? 1 : clamp(window.devicePixelRatio||1,1.5,2);
   const w=Math.round(rect.width*dpr), h=Math.round(rect.height*dpr);
@@ -788,6 +791,12 @@ function fishingWaterMessage() {
   return Fishing.method==='float' ? '留意浮漂。' : Fishing.method==='bottom' ? '留意竿尖。' : '留意钓线与竿尖。';
 }
 
+// These dedicated landed meshes already expose the same CPU surface as the
+// plate. For unlisted recipes keep the existing live close-up, not a stand-in.
+function hasCatchPlate(species) {
+  return !landedFishFor(species.id) || species.id==='bluefin' || Object.hasOwn(landedFlatfishProfiles,species.id);
+}
+
 const FishingHUD = {
   phase: 'off', timer: 0, pointer: null, sideKeys:new Set(),
   reelDistance:'', assistWasSlipping:false, outsideDrag:null,
@@ -798,6 +807,15 @@ const FishingHUD = {
   },
   init() {
     const action = byId('fish-action'), book = byId('fish-book');
+    const preview=byId('fish-catch-preview'), plate=byId('fish-catch-plate');
+    preview.onclick=()=>{
+      const fish=Fishing.catchFish;
+      if (Activity.fishing!=='landed' || !fish || !hasCatchPlate(fish.species)) return;
+      const open=plate.hidden;
+      // A dedicated mesh in this set uses the authored neutral coat at the rail.
+      if(open)drawFishPlate(plate,fish.species,true,landedFishFor(fish.species.id)?undefined:fish.visualSeed,{width:480,height:168});
+      this.showCatchPlate(open);
+    };
     FishGuide.init();
     FirstBiteLesson.init(toggleFishing,()=>{
       if (book.open && !byId('fish-fitting').hidden) this.fillKit();
@@ -1004,6 +1022,14 @@ const FishingHUD = {
       Fishing.lineAssist && Fishing.held && Fishing.windRate>0 ? '收线中' : '按住收线';
     if (button.textContent!==label) button.textContent=label;
   },
+  showCatchPlate(open) {
+    const button=byId('fish-catch-preview');
+    byId('fish-catch-plate').hidden=!open;
+    const chinese=document.documentElement.dataset.gameLanguage==='zh';
+    button.lang=chinese?'zh-Hans':'en';
+    button.textContent=(chinese?zhCatch:enCatch)[open?'close':'view'];
+    button.setAttribute('aria-expanded',String(open));
+  },
   update(dt) {
     const phase = Activity.fishing, changed = this.phase !== phase, display = fishingDisplayPhase(phase);
     if (!changed && phase === 'off') {
@@ -1019,7 +1045,13 @@ const FishingHUD = {
     const action = byId('fish-action'), panel = byId('fishing-hud');
     if (changed) {
       const active = phase !== 'off', previous = this.phase;
+      const preview=byId('fish-catch-preview');
+      const leavingPreview=previous==='landed' && document.activeElement===preview;
       this.phase = phase; panel.dataset.phase = display; panel.hidden = !active;
+      if (phase==='landed' || previous==='landed') {
+        preview.hidden=!(phase==='landed' && Fishing.catchFish && hasCatchPlate(Fishing.catchFish.species));
+        this.showCatchPlate(false);
+      }
       if (active) closeDeckTools();
       if (phase!=='fight') this.sideKeys.clear();
       if (previous==='fight') {
@@ -1048,10 +1080,11 @@ const FishingHUD = {
       byId('fish-view').hidden = !FishingStation.heavyFight;
       FirstBiteLesson.phaseChanged(phase);
       if (!active) {
+        if (leavingPreview) nav.focus({preventScroll:true});
         if (byId('fish-book').open) byId('fish-book').close();
         this.release(); return;
       }
-      if (previous === 'off') action.focus({preventScroll:true});
+      if (previous === 'off' || leavingPreview) action.focus({preventScroll:true});
     }
     const rail=phase==='fight' && Fishing.rail;
     const cue=rail ? Fishing.landingCue : null;
