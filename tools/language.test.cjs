@@ -1041,3 +1041,80 @@ test('fish hold quotes use catalogue names without changing lots, prices or sale
     }
   }
 });
+
+test('the masthead translates known ports and default hulls without changing a saved name',async()=>{
+  const {sourceHost,memoryAccount}=require('./first-hour-economy.cjs');
+  const {setLanguage,t}=await import('../src/i18n/language.js');
+  const {showMastheadLocation,showMastheadVessel}=await import('../src/ui/masthead.js');
+  const {SeaRegions}=await import('../src/world/geography.js');
+  const prior=Object.fromEntries(['document','dispatchEvent','localStorage','navigator','window'].map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));
+  const location={},vessel={},nodes={'deck-location':location,'deck-vessel':vessel};
+  const element=()=>({dataset:{},children:[],options:[],firstChild:{},labels:[{querySelector:()=>({})}],
+    querySelector:element,querySelectorAll:()=>[],getAttribute:()=>null,setAttribute(){}});
+  const shown=()=>[location.textContent,vessel.textContent];
+  try {
+    // A real settings change with no animation or simulation callback. The test only supplies browser I/O.
+    globalThis.document={documentElement:{dataset:{}},getElementById:id=>(nodes[id]??=element())};
+    globalThis.window={LoneSailCover:{bootQuery:new URLSearchParams('voyage=free'),
+      applyStartupLanguage:locale=>{document.documentElement.dataset.gameLanguage=locale;}}};
+    Object.defineProperty(globalThis,'navigator',{value:{language:'en-US'},configurable:true});
+    const {initializeLanguageSettings}=await import('../src/i18n/player-settings.js');
+    const {modalPaused}=await import('../src/ui/voyage-pause.js');
+    const e=await sourceHost(),{Ledger,AccountSchema,Shipyard,Boat,FLEET_SPECS,HARBOURS,harbourAt}=e;
+    const home=HARBOURS.find(port=>port.id==='home'),egret=FLEET_SPECS.find(ship=>ship.id==='sloop');
+    const evernight=FLEET_SPECS.find(ship=>ship.id==='black-pearl'),unnamed=FLEET_SPECS.find(ship=>ship.id==='corsair');
+    Object.assign(Boat,{ship:egret,x:home.x,z:home.z});
+    const flush=memoryAccount(e,AccountSchema.fresh());
+    const accountStorage=globalThis.localStorage, preference='lone-sail.language';
+    let savedLanguage=null;
+    globalThis.localStorage={getItem:key=>key===preference?savedLanguage:accountStorage.getItem(key),
+      setItem(key,value){if(key===preference) savedLanguage=value; else accountStorage.setItem(key,value);}};
+    initializeLanguageSettings();
+    const choose=language=>{
+      document.getElementById('help').open=true;
+      assert.equal(modalPaused(null),true);
+      const selector=nodes['game-language'];selector.value=language;selector.onchange();
+      document.getElementById('help').open=false;
+    };
+    const read=()=>{
+      showMastheadLocation(harbourAt());
+      showMastheadVessel(Boat.ship,Shipyard.fit(Boat.ship.id).name);
+      return shown();
+    };
+    assert.deepEqual(read(),['Setsail Harbor','Egret']);
+    choose('zh');
+    assert.deepEqual(shown(),['起航港','白鹭'],'relabels the same place and boat before any voyage frame');
+    choose('en'); assert.deepEqual(shown(),['Setsail Harbor','Egret']);
+    assert.equal(Shipyard.displayName(egret),'白鹭','untranslated name still used by saved records');
+    showMastheadVessel(evernight); assert.equal(vessel.textContent,'Evernight');
+    showMastheadVessel(unnamed); assert.equal(vessel.textContent,unnamed.name);
+    showMastheadVessel({...egret,name:'序章里的小船'}); assert.equal(vessel.textContent,'序章里的小船');
+    showMastheadLocation(HARBOURS.find(port=>port.id==='cape')); assert.equal(location.textContent,'Beacon Cape');
+    showMastheadLocation(SeaRegions.places.find(region=>region.id==='star-tide')); assert.equal(location.textContent,'Startide Sea');
+    showMastheadLocation({...home,name:'我的旧泊位'}); assert.equal(location.textContent,'我的旧泊位');
+    showMastheadLocation(null); assert.equal(location.textContent,'Open sea');
+    // Even a custom name identical to the catalog's Chinese name belongs to the player.
+    await Shipyard.personalize(egret,{name:egret.name}); await flush();
+    assert.deepEqual(read(),['Setsail Harbor','白鹭']);
+    await Shipyard.personalize(egret,{name:'礁外来信'}); await flush();
+    const actual=JSON.stringify(Ledger.state);
+    assert.deepEqual(read(),['Setsail Harbor','礁外来信']);
+    choose('zh'); assert.deepEqual(shown(),['起航港','礁外来信']);
+    assert.equal(savedLanguage,'zh');
+    Ledger.state=AccountSchema.readAccount(JSON.parse(actual));
+    initializeLanguageSettings();
+    assert.deepEqual(read(),['起航港','礁外来信']);
+    assert.equal(JSON.stringify(Ledger.state),actual);
+    assert.equal(Ledger.state.shipyard.sloop.name,'礁外来信');
+    assert.equal(Ledger.state.navigation.berth,home.id);
+    assert.match(t('settings','telemetryNote'),/「Perf」/u);
+    showMastheadLocation(null); assert.equal(location.textContent,'公海');
+    showMastheadVessel(egret); assert.equal(vessel.textContent,'白鹭');
+  } finally {
+    setLanguage('en');
+    for(const [key,descriptor] of Object.entries(prior)) {
+      if(descriptor) Object.defineProperty(globalThis,key,descriptor);
+      else delete globalThis[key];
+    }
+  }
+});

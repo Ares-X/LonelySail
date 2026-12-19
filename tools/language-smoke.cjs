@@ -13,8 +13,16 @@ const words = {
 
 const diagnosticWords = {
   en:{title:"Performance diagnostics",note:"Shows frame rate and frame times in a side panel. You can export a report covering the last 30 seconds. The faint control in the top-right corner also turns diagnostics on or off."},
-  zh:{title:"性能诊断",note:"在画面一侧显示帧率与耗时，可导出最近 30 秒报告；也可点画面右上角的淡色“性能”二字开关"}
+  zh:{title:"性能诊断",note:"在画面一侧显示帧率与耗时，可导出最近 30 秒的报告。点右上角的「Perf」也能开关。"}
 };
+
+async function readMasthead(page,language) {
+  const expected=language==='zh'?['起航港','白鹭']:['Setsail Harbor','Egret'];
+  await page.waitForFunction(expected=>{
+    const read=id=>document.getElementById(id).textContent;
+    return read('deck-location')===expected[0] && read('deck-vessel')===expected[1];
+  },expected);
+}
 
 async function readCompass(page,language) {
   const scale=page.locator('#compass-scale');
@@ -425,6 +433,7 @@ async function chooseLighthouse(page,language) {
         const initial=await page.evaluate(()=>[navigator.language,document.documentElement.lang,
           document.documentElement.dataset.gameLanguage,localStorage.getItem('lone-sail.language')]);
         assert.deepEqual(initial,[locale || 'zh-CN','zh-CN',expected,null]);
+        await readMasthead(page,expected);
         await readCompass(page,expected);
         await readSailingSpeed(page,expected);
         await readHelmReadout(page,expected);
@@ -443,6 +452,7 @@ async function chooseLighthouse(page,language) {
         await select.selectOption(next);
         assert.equal(await page.locator('#game-language-label').textContent(),words[next].language);
         await readDiagnostics(page,next);
+        await readMasthead(page,next);
         await readCompass(page,next);
         await readSailingSpeed(page,next);
         await readHelmReadout(page,next);
@@ -466,6 +476,7 @@ async function chooseLighthouse(page,language) {
         await waitForVoyageFrame(page);
         await page.evaluate(()=>sailQA.Ledger.ready.then(()=>true));
         assert.deepEqual(await readProgress(page),saved);
+        await readMasthead(page,next);
         assert.equal(await (await chooseSettings(page,next)).inputValue(),next);
         await page.keyboard.press('Escape');
         await page.keyboard.press('h');
