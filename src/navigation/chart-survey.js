@@ -5,6 +5,7 @@ import { Weather } from '../world/weather.js';
 import { fogChartless, northernFog } from '../world/layout.js';
 import { Islands, islandSightRange } from '../world/coastlines.js';
 import { navigationText } from './text.js';
+import { chartedPlaceName } from '../i18n/world-places.js';
 import { Chart } from './chart.js';
 import { shadeUnvisitedChart, unvisitedChartRuns } from './chart-paper.js';
 
@@ -69,7 +70,7 @@ const ChartSurvey={
   knows(place) { return !fogChartless(place.z) && (!this.enabled || !!this.places[place.id] || place===Chart.target); },
   name(place) {
     const nickname=this.enabled && this.places[place.id];
-    return typeof nickname==='string' ? nickname : place.name;
+    return typeof nickname==='string' ? nickname : chartedPlaceName(place);
   },
   coordinate(place) {
     const lat=Globe.latitude(place.z)*90;

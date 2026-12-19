@@ -279,7 +279,7 @@ async function exerciseChartDeparture(page, language) {
   await page.keyboard.press('g');
   await chart.waitFor({state:'visible'});
   await chart.locator('#chart-waters').click();
-  await chartRow(page,'星潮海').click();
+  await chartRow(page,language==='zh'?'星潮海':'Startide Sea').click();
   await chart.locator('#chart-sea-notes').click();
   const launch=chart.getByRole('link',{name:expected.castOff,exact:true});
   assert.equal(await launch.isVisible(),true);
@@ -321,7 +321,7 @@ async function exerciseChartActions(page,language) {
   await (await readChartEntry(page,language)).click();
   const {coastButton}=await readDirectory(page,language,true);
   await coastButton.click();
-  const harbor=chartRow(page,'起航港');
+  const harbor=chartRow(page,language==='zh'?'起航港':'Setsail Harbor');
   await harbor.click();
   const original=await page.locator('#chart-destination').textContent();
   const detour=chart.locator('#southern-approach'), destination=chart.locator('#chart-destination');

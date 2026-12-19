@@ -20,6 +20,7 @@ import { Snd } from '../audio/soundscape.js';
 import { voyageSlot } from '../storage/keys.js';
 import { polarMouths } from '../world/polar-passages.js';
 import { ChartSurvey } from './chart-survey.js';
+import { chartedPlaceName } from '../i18n/world-places.js';
 import { chartSymbol, composeSeaStamp, drawSeaStamps, shadeFogMargins } from './chart-paper.js';
 import { PassagePilot, SailTrial } from './pilotage.js';
 
@@ -539,7 +540,7 @@ const Chart = {
       const symbol = chartSymbol(I);
       button.className = 'place'; button.setAttribute('aria-pressed', 'false');
       button.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-' + symbol + '"/></svg><span><span class="place-name"></span><span class="place-range"></span></span>';
-      button.querySelector('.place-name').textContent = I.name;
+      button.querySelector('.place-name').textContent = chartedPlaceName(I);
       if (!this.symbols.has(symbol)) {
         const drawing=byId('i-'+symbol);
         this.symbols.set(symbol,I.kind==='sea' ? composeSeaStamp(drawing) :
@@ -1029,10 +1030,10 @@ const Chart = {
         route = p.nav.core ? navigationText('chartNearRoute') : navigationText('chartArrivedRoute',{distance:distanceText(p.nav.range)});
         if (I.kind==='waypoint') note=navigationText('chartWaypointArrived');
         else if (I.kind==='sounding') note=I.description;
-        else if (p.nav.core) note=navigationText('chartAreaArrived',{place:I.name,description:I.description});
+        else if (p.nav.core) note=navigationText('chartAreaArrived',{place:chartedPlaceName(I),description:I.description});
         else if (I.kind==='harbour') note=navigationText('chartHarborArrived');
         else if (I===templeSite) note=navigationText('chartTempleArrived');
-        else note=navigationText('chartLandmarkSighted',{place:I.name});
+        else note=navigationText('chartLandmarkSighted',{place:chartedPlaceName(I)});
       } else if (p.mode === 'blocked') {
         route=navigationText('chartBlockedRoute'); note=navigationText('chartBlockedAdvice');
       } else if (p.mode === 'tack') {
@@ -1049,7 +1050,7 @@ const Chart = {
         route += '　' + steer;
         note = navigationText('chartDirectAdvice',{bearing:bearingText(p.aim),steer});
       }
-      if (p.nav.inside && !p.nav.core && p.mode!=='blocked') note=navigationText('chartInsideArea',{place:I.name,note});
+      if (p.nav.inside && !p.nav.core && p.mode!=='blocked') note=navigationText('chartInsideArea',{place:chartedPlaceName(I),note});
       if (p.points.length>1 && p.mode!=='blocked') {
         route+=' · '+navigationText('coastDetour'); note+=navigationText('chartDetourAdvice',{distance:distanceText(p.nav.range)});
       }
@@ -1080,10 +1081,10 @@ const Chart = {
         else if (cargo.clinkUntil>S.simT) route+=' · '+quayClinkText(cargo.clinkHint);
         else route+=' · '+navigationText('quayCondition',{percent:Math.round(cargo.condition*100)});
       }
-      if (!arrived && !missed) setReadout(el.lastElementChild, I.name + '　' + route);
+      if (!arrived && !missed) setReadout(el.lastElementChild, chartedPlaceName(I) + '　' + route);
     }
-    if (!fixKnown && I) setReadout(el.lastElementChild,I.name+' · '+lostFix());
-    if (arrived) setReadout(el.lastElementChild,berth.name+' · '+
+    if (!fixKnown && I) setReadout(el.lastElementChild,chartedPlaceName(I)+' · '+lostFix());
+    if (arrived) setReadout(el.lastElementChild,chartedPlaceName(berth)+' · '+
       navigationText(Boat.area>.1 && Math.hypot(Boat.u,Boat.v)>.6?'quaySlow':'quayReady'));
     if (missed) setReadout(el.lastElementChild,navigationText(cargo.warp.pulling?'quayWarpPulling':'quayWarpMissed'));
     if (byId('chart').open) {
@@ -1441,7 +1442,7 @@ const Chart = {
     }
     setReadout(byId('chart-drag-hint'),navigationText(overview?'chartPickSeaHint':'chartDragChartHint'));
     const region=SeaRegions.at(ax,az), risk=SeaRisk.at(ax,az);
-    const water=ChartSurvey.enabled ? (region && ChartSurvey.knows(region) ? ChartSurvey.name(region) : navigationText('chartUnchartedWater')) : risk.name;
+    const water=ChartSurvey.enabled ? (region && ChartSurvey.knows(region) ? ChartSurvey.name(region) : navigationText('chartUnchartedWater')) : chartedPlaceName(risk);
     const lon=-Globe.dx(ax-DEPARTURE.x)*360/Globe.width,lat=Globe.latitude(az)*90;
     setReadout(byId('chart-position'),fixKnown ? water+' · '+Math.abs(lat).toFixed(1)+'°'+(lat<0?'S':'N')+
       ' '+Math.abs(lon).toFixed(1)+'°'+(lon<0?'W':'E') : lostFix());
@@ -1454,7 +1455,7 @@ const Chart = {
     if (prev?.language!==language) showTargetWords(this.target);
     else if (this.target) setReadout(byId('chart-destination'),ChartSurvey.name(this.target));
     if(this.approachPort) setReadout(byId('southern-approach'),this.target===southernApproach ?
-      navigationText('chartRemarkHarbor',{port:this.approachPort.name}) : navigationText('chartMarkSouthernApproach'));
+      navigationText('chartRemarkHarbor',{port:chartedPlaceName(this.approachPort)}) : navigationText('chartMarkSouthernApproach'));
     if (prev && prev.language===language && prev.exploring===exploring && prev.x===ax && prev.z===az && prev.found===Islands.found.size &&
         prev.visited===TempleView.visited && prev.target===this.target) return;
     this.directoryFix={x:ax,z:az,exploring,found:Islands.found.size,visited:TempleView.visited,target:this.target,language};
@@ -1475,7 +1476,7 @@ const Chart = {
     if (prev?.language!==language) this.revealTargetRow();
     this.nearest=nearest;
     const nearestButton=byId('chart-nearest');nearestButton.toggleAttribute('hidden',!!this.target||!nearest);
-    if(nearest) setReadout(nearestButton,navigationText('chartNearestMark',{place:nearest.name,
+    if(nearest) setReadout(nearestButton,navigationText('chartNearestMark',{place:chartedPlaceName(nearest),
       direction:CompassTape.direction(nearBearing),bearing:bearingText(nearBearing),distance:distanceText(best)}));
   },
   drawRisks(c,X,Y,scale,period,l,r,t,b) {

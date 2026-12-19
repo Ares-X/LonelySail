@@ -6,6 +6,7 @@ import { compileFunction } from 'node:vm';
 import { transformSync } from 'esbuild';
 import { TAU, clamp, inView } from '../src/core/math.js';
 import { DEPARTURE, Globe, SeaRegions } from '../src/world/geography.js';
+import { chartedPlaceName } from '../src/i18n/world-places.js';
 import { northernTowers } from '../src/world/northern-lighthouse-sites.js';
 import { northernLighthouseMarks } from '../src/navigation/northern-lighthouse-marks.js';
 import { surveyBytes, surveyColumns, surveyRecord, surveyRows } from '../src/storage/account-records.js';
@@ -139,11 +140,11 @@ test('the original Cape beams and sea reach are unchanged; unlit and ruined site
 const chart=source('navigation/chart.js');
 const fragment=(a,b)=>{const i=chart.indexOf(a),j=chart.indexOf(b,i+1);assert(i>=0&&j>i);return chart.slice(i,j);};
 
-function surveyAt(voyageSlot, locations) {
+function surveyAt(voyageSlot, locations, readPlaceName=chartedPlaceName) {
   const records=[], Chart={places:locations,target:null,draw(){}}, fix={x:DEPARTURE.x,z:DEPARTURE.z};
   const exploration={places:{},cells:''}, Ledger={loaded:true,state:{exploration},change:async change=>{records.push(true);change(Ledger.state);}};
-  const button={setAttribute(){}};
-  const host={Chart,Ledger,Globe,DEPARTURE,SeaRegions,Islands,islandSightRange,Weather:{absX:()=>fix.x,absZ:()=>fix.z},
+  const button=Object.assign(new EventTarget(),{setAttribute(){}});
+  const host={Chart,Ledger,Globe,DEPARTURE,SeaRegions,Islands,islandSightRange,chartedPlaceName:readPlaceName,Weather:{absX:()=>fix.x,absZ:()=>fix.z},
     voyageSlot,underway:true,surveyBytes,surveyColumns,surveyRecord,surveyRows,fogChartless,northernFog,
     byId:()=>button,readLocal:()=>'1',toast:msg=>{throw Error(msg);}
   };
@@ -217,4 +218,23 @@ test('free sailing shows known regional marks without writing geographic discove
   assert.ok(f.ChartSurvey.knows(northernLighthouseMarks[0]));
   assert.deepEqual(f.exploration.places,{});
   assert.equal(chartHits(northernLighthouseMarks,f.ChartSurvey,false).length,7);
+});
+
+test('chart language changes a name, not its target, plotted course or player alias',()=>{
+  const sea=SeaRegions.places.find(place=>place.id==='star-tide');
+  let language='en';
+  const {Chart,ChartSurvey,records}=surveyAt('story',[sea],place=>chartedPlaceName(place,language));
+  Chart.target=sea;
+  const coordinates=ChartSurvey.coordinate(sea), writes=records.length;
+  assert.equal(ChartSurvey.name(sea),'Startide Sea');
+  assert.equal(ChartSurvey.knows(sea),true);
+  language='zh';
+  assert.equal(ChartSurvey.name(sea),'星潮海');
+  assert.equal(Chart.target,sea);
+  assert.equal(ChartSurvey.coordinate(sea),coordinates);
+  assert.equal(records.length,writes);
+  ChartSurvey.places[sea.id]='回帆湾';
+  language='en';
+  assert.equal(ChartSurvey.name(sea),'回帆湾');
+  assert.equal(chartedPlaceName({...sea,name:'Unnamed inlet'},language),'Unnamed inlet');
 });
