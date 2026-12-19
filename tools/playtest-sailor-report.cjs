@@ -152,13 +152,11 @@ function analyzeRun(run) {
         if (n > 0) {hour.newChoices.push(choice); newActivity = true;}
       }
     }
-    const known = Array.isArray(m.events);
-    if (known) {
-      eventsObserved++;
-      // A setup point or the first point after a gap is not a measured full minute.
-      if (n > 0 && at.has(n-1)) hour.observedEventMinutes++;
-    }
+    const known = Array.isArray(m.events), unknownBefore = unknownEvents;
+    if (known) eventsObserved++;
     if (consumeEvents(m.events,n,m.place ?? null,hour)) newActivity = true;
+    // Keep proven IDs from a partially readable minute, without treating it as fully observed.
+    if (known && n > 0 && at.has(n-1) && unknownEvents === unknownBefore) hour.observedEventMinutes++;
     if (!known || !Array.isArray(m.eligibleChoices)) {
       terminateDull(n-1,false); noNoveltySince = undefined;
     } else if (newActivity) {

@@ -388,6 +388,40 @@ test('report distinguishes a fully observed zero from missing event minutes or s
   assert.match(report,/\| wanderer\/317 \| 2 \| 70 \| 无 \| 无 \| 未完整（57\/60 分钟，已记 0） \| 未完整 \| 未完整 \| 未完整 \| 未完整 \| 0 \| 0 \|/);
 });
 
+test('a minute with an unreadable sighting does not make its hour an observed zero',()=>{
+  const logs=full(), index=logs.findIndex(r=>r.personality==='explorer'&&r.seed===1);
+  const undecodable=n(null,8700), run=make(points({
+    15:[n('place:coast',900)], 61:[n('place:coast',3660),n('observed:terns',3660)],
+    121:[n('observed:terns',7260)], 145:[undecodable]
+  }),{personality:'explorer',seed:1});
+  logs[index]=run;
+  const cells=round=>renderReport(round).split('\n').find(l=>l.startsWith('| explorer/1 | 3 |')).split(' | ').slice(5,10);
+  const first=analyzeRound(logs);
+  assert.equal(first.full,true);
+  assert.equal(first.gates.secondAndThirdHourNovelty,'unverified');
+  assert.deepEqual(first.runs[index].hours.map(h=>h.novelKinds),[['place:coast'],['observed:terns'],[]]);
+  assert.deepEqual(cells(first),['未完整（59/60 分钟，已记 0）','未完整','未完整','未完整','未完整']);
+  run.samples[145].events.push(n('observed:whale',8700));
+  const withOne=analyzeRound(logs);
+  assert.equal(withOne.gates.secondAndThirdHourNovelty,'unverified');
+  assert.deepEqual(withOne.runs[index].hours[2].novelKinds,['observed:whale']);
+  assert.deepEqual(cells(withOne),['未完整（59/60 分钟，已记 1）','未完整','未完整','已记 1','未完整']);
+  run.samples[145].events=[n('observed:whale',8700)];
+  assert.deepEqual(cells(analyzeRound(logs)),['1','0','0','1','0']);
+});
+
+test('a damaged event at the two-hour boundary is not attributed to the following hour',()=>{
+  const run=make(points({
+    120:[n(null,7200),n('observed:tide',7200)],121:[n('observed:tide',7201)]
+  }),{personality:'wanderer',seed:317});
+  const round=analyzeRound([run]), rows=renderReport(round).split('\n');
+  assert.deepEqual(round.runs[0].hours.map(h=>[h.observedEventMinutes,h.novelKinds]),[
+    [60,[]],[59,['observed:tide']],[60,[]]
+  ]);
+  assert.match(rows.find(l=>l.startsWith('| wanderer/317 | 2 |')),/未完整（59\/60 分钟，已记 1）/);
+  assert.match(rows.find(l=>l.startsWith('| wanderer/317 | 3 |')),/\| 0 \| 0 \| 0 \| 0 \| 0 \| 0 \| 0 \|$/);
+});
+
 test('a new sight from the terminal tail counts as known, not as a complete minute',()=>{
   const r=make({}, {personality:'explorer',seed:9,completed:false});
   r.samples.length=121;
