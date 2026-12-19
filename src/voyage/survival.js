@@ -588,12 +588,14 @@ const VoyageSurvival = {
     PortOffice.refresh(); manualPace.sync();
   },
   paintWreck(casualty) {
+    const rescueText=(key,values)=>t('swim-rescue',key,values);
+    // Translate the panel without altering a recorded loss or its reason.
+    setReadout(byId('wreck-return'),rescueText(casualty.epitaph?'wreckBackToStart':'wreckBackToPort'));
     if (casualty.epitaph) {
-      byId('wreck-badge').hidden=false; byId('wreck-badge').dataset.status='lost'; byId('wreck-badge').textContent='硬核航程结束';
+      byId('wreck-badge').hidden=false; byId('wreck-badge').dataset.status='lost'; byId('wreck-badge').textContent=rescueText('wreckHardcore');
       byId('wreck-title').textContent=casualty.death;
       byId('wreck-reason').textContent=casualty.reason;
       byId('wreck-loss').textContent=casualty.epitaph;
-      byId('wreck-return').textContent='回到启动页';
       return;
     }
     const ship=FLEET.find(hull=>hull.id===casualty.ship);
@@ -603,23 +605,23 @@ const VoyageSurvival = {
     byId('wreck-reason').textContent=casualty.reason;
     if (isVoyagePreview()) {
       if (badge) badge.hidden=true;
-      byId('wreck-loss').textContent='试航结束';
+      byId('wreck-loss').textContent=rescueText('wreckTrial');
       return;
     }
     if (!ship.price) {
-      if (badge) { badge.hidden=false; badge.dataset.status='free'; badge.textContent='免费备船'; }
-      byId('wreck-loss').textContent=`${name}与随船货物已损失。船坞备有一艘新的白鹭。`;
+      if (badge) { badge.hidden=false; badge.dataset.status='free'; badge.textContent=rescueText('wreckFreeShip'); }
+      byId('wreck-loss').textContent=rescueText('wreckFreeLoss',{name});
       return;
     }
     if (casualty.insured) {
-      if (badge) { badge.hidden=false; badge.dataset.status='insured'; badge.textContent='已投保 · 登记待打捞'; }
-      byId('wreck-loss').textContent=`${name}总费用 ${casualty.totalValue} 银币，改装与帆柜已保留。回港后在船坞或钱庄付 30%（${casualty.salvageFee} 银币）即可打捞；银币不足可借打捞急救贷。随船货物与鱼获已损失。`;
+      if (badge) { badge.hidden=false; badge.dataset.status='insured'; badge.textContent=rescueText('wreckInsured'); }
+      byId('wreck-loss').textContent=rescueText('wreckInsuredLoss',{name,total:casualty.totalValue,fee:casualty.salvageFee});
     } else if (casualty.insured===false) {
-      if (badge) { badge.hidden=false; badge.dataset.status='lost'; badge.textContent='未投保 · 永久沉没'; }
-      byId('wreck-loss').textContent=`${name}（总费用 ${casualty.totalValue} 银币）与随船货物已永久损失，海图已落下一枚沉船标。船坞备有一艘白鹭。`;
+      if (badge) { badge.hidden=false; badge.dataset.status='lost'; badge.textContent=rescueText('wreckLost'); }
+      byId('wreck-loss').textContent=rescueText('wreckLostSummary',{name,total:casualty.totalValue});
     } else {
       if (badge) badge.hidden=true;
-      byId('wreck-loss').textContent=`${name}与随船货物已损失，正在结算保单…`;
+      byId('wreck-loss').textContent=rescueText('wreckPending',{name});
     }
   },
   report() {
@@ -657,7 +659,7 @@ const VoyageSurvival = {
       });
       if (this.phase==='wrecked') this.resetAtPort(Ledger.state.navigation.berth);
       byId('launch').focus();
-    } catch (error) { byId('wreck-loss').textContent=error.message+' · 可以重试回港'; }
+    } catch (error) { byId('wreck-loss').textContent=t('swim-rescue','wreckRetry',{message:error.message}); }
     finally {button.disabled=false;}
   },
   settledHarbour() {
@@ -678,7 +680,7 @@ const VoyageSurvival = {
     }
     if (flooding) {
       const rising=condition<Shipyard.floodThreshold(Boat.ship.id) && !this.leakSealed;
-      lines.push(`船舱进水 ${Math.round(this.flood*100)}% · ${rising?'仍在上涨，进港修船':'正在排出'}`);
+      lines.push(t('voyage-warning',rising?'holdFloodRising':'holdFloodDraining',{percent:Math.round(this.flood*100)}));
     }
     CompassTape.mark('wave-mark',crest?-(a.bearing-Boat.heading)/radiansPerDegree:null);
     notice.hidden=!lines.length;
@@ -686,7 +688,7 @@ const VoyageSurvival = {
     if (lines.length) { setReadout(notice,lines.join('\n')); setReadoutAttribute(notice,'data-lines',String(lines.length)); }
     const water=byId('voyage-waterline');
     water.hidden=!aboard || condition>=95;
-    if (!water.hidden) setReadout(water,`船况 ${condition}%`);
+    if (!water.hidden) setReadout(water,t('voyage-warning','hullCondition',{percent:condition}));
     const swim=byId('voyage-swim'); swim.hidden=this.phase!=='overboard';
     byId('hud').classList.toggle('survival-swimming',!swim.hidden);
     if (!swim.hidden) {
