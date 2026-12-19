@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 const test=require('node:test');
-const {advanceWindow,addSpans,heapAfterGC,options,framePlan,reviewBudget,captureFrames,recorder,matchedFrameEvent,noteRender,voyageStop,chooseBaitPacks,restockBait,playOne,checkClockBoundary}=require('./playtest-sailor.cjs');
+const {advanceWindow,addSpans,heapAfterGC,options,framePlan,reviewBudget,captureFrames,recorder,matchedFrameEvent,noteRender,voyageStop,chooseBaitPacks,restockBait,strategy,playOne,checkClockBoundary}=require('./playtest-sailor.cjs');
 const {summarize,topFive,report}=require('./playtest-sailor-report.cjs');
 const clock=()=>({player:0,sea:0,rates:[]});
 const base=(changes={})=>({schemaVersion:2,personality:'trader',seed:1763,minutes:90,terminal:'completed',
@@ -149,6 +149,101 @@ test('new tackle UI picks largest affordable 24/12/6; proof comes from debit, st
  }
  assert.equal(chooseBaitPacks({harbour:'home',stock:0,id:'shrimp',selected:'shrimp',busy:false,
    pack:6,price:9,coins:100,revision:3,turn:2,choices:[1,2]}),2);
+});
+
+test('the fisher stocks at an actual berth on departure and does not stall or claim a rejected purchase',async()=>{
+ const {sourceHost,memoryAccount}=require('./first-hour-economy.cjs');
+ const e=await sourceHost(),home=e.HARBOURS.find(p=>p.id==='home'),cape=e.HARBOURS.find(p=>p.id==='cape');
+ const {AccountSchema,Boat,FishMarket,Ledger,fishingBaits,harbourAt,harbourTrip}=e;
+ const Fishing={phase:'off',baitId:'shrimp',baits:fishingBaits};
+ const globals=['window','sailQA','document','localStorage','dispatchEvent'];
+ const saved=globals.map(k=>Object.getOwnPropertyDescriptor(globalThis,k));
+ const state=()=>Ledger.state, aboard=()=>state().fishMarket.bait.shrimp;
+ const {packPrice:price}=Fishing.baits.find(b=>b.id==='shrimp');
+ const q={FishMarket,Fishing,Ledger,harbourAt,PortOffice:{busy:false},Chart:{places:e.HARBOURS}};
+ Object.assign(Boat,{ship:e.FLEET_SPECS[0]});
+ global.sailQA=q;global.window={sailQA:q};
+ try{
+   for(const [name,start,coins,inPort,reject,packets] of [
+     ['normal departure',6,120,true,false,4],['next smaller choice',6,price*2,true,false,2],
+     ['one pack affordable',6,price,true,false,1],['enough in the box',12,120,true,false,0],
+     ['not enough silver',6,price-1,true,false,0],['at sea',6,120,false,false,0],
+     ['berth changed at submit',6,120,true,true,0]
+   ]){
+     const account=AccountSchema.fresh();account.coins=coins;account.fishMarket.bait.shrimp=start;
+     Object.assign(Boat,{x:home.x,z:home.z+(inPort?0:12000)});
+     memoryAccount(e,account);assert.equal(harbourAt()?.id,inPort?'home':undefined,name);
+     let open=false,tackle=false,packs=1,clicks=0,counters=0,error=null,selected='shrimp';
+     const shown={getClientRects:()=>[{}],closest:()=>null,disabled:false};
+     const panel={...shown,querySelector(sel){
+       if(sel.startsWith('[data-office'))return tackle?shown:null;
+       if(sel==='#market-selectedBait')return {...shown,value:selected,options:[{value:'shrimp'}]};
+       if(sel==='#market-bait-quantity')return {...shown,value:String(packs),options:[1,2,4].map(value=>({value}))};
+       if(sel==='#market-buy-selectedBait')return {...shown,disabled:state().coins<price*packs};
+       throw Error('unexpected selector: '+sel);
+     }};
+     global.document={documentElement:{dataset:{gameLanguage:'zh'}},querySelector(sel){
+       return sel.endsWith('#office-status')?{dataset:{error:error?'true':undefined}}:open?panel:null;
+     }};
+     const keys=[],events=[];
+     const page={keyboard:{async press(key){keys.push(key);}},locator(sel){return {
+       first(){return this;}, async isEnabled(){return true;},async isVisible(){
+         if(sel==='#chart')return false;
+         if(sel==='#port-office'||sel.endsWith(' .panel-close'))return open;
+         return Boolean(harbourAt());
+       },
+       async selectOption(val){if(sel.endsWith('quantity'))packs=Number(val);else selected=val;},
+       async click(){
+         if(sel==='#port-open'){counters++;open=true;return;}
+         if(sel.endsWith('tackle"]')){tackle=true;return;}
+         if(sel.endsWith(' .panel-close')){open=false;tackle=false;return;}
+         assert.match(sel,/#market-buy-selectedBait$/);clicks++;
+         const shopPort=harbourAt().id;
+         if(reject)Boat.z+=12000;
+         try {await FishMarket.buy(selected,shopPort,packs);}
+         catch(e){error=e;}
+         finally {if(reject)Boat.z-=12000;}
+       }
+     };},async evaluate(fn,arg){return fn(arg);},async waitForFunction(fn,arg){
+       assert.ok(fn(arg));return {async dispose(){}};
+     }};
+     const snap=()=>{
+       const port=harbourAt()?.id,trip=harbourTrip(state());
+       return {simSeconds:0,sailedState:'aboard',underway:true,harbour:port??null,fish:'off',pilot:null,
+         baitId:'shrimp',baitStock:aboard(),baitPack:FishMarket.packSize,baitVisit:port===trip.origin&&!trip.away?port+':'+trip.count:null};
+     };
+     const skipper=strategy('fisher',24),record={time:()=>0,add(_s,kind,entry){events.push({kind,...entry});}};
+     const first=await skipper.act(page,snap(),record);
+     assert.equal(first,packets?'resupplying':'sailing-manual',name);
+     assert.equal(open,false);
+     assert.equal(aboard(),start+FishMarket.packSize*packets,name);
+     assert.equal(state().coins,coins-price*packets,name);
+     assert.equal(events.filter(e=>e.kind==='purchase').length,Number(Boolean(packets)),name);
+     assert.equal(events.filter(e=>e.kind==='bait-stock-restored').length,0,name);
+     if(packets)assert.deepEqual(state().finance.entries.map(e=>e.amount),[-price*packets]);
+     else assert.deepEqual(state().finance.entries,[]);
+     if(reject) assert.match(error.message,/回原来那座港/);
+     const once=clicks;
+     await skipper.act(page,snap(),record);
+     assert.equal(clicks,once,name+' must not repeat at the same berth; a rejection also uses the visit');
+     assert.ok(keys.includes('g'),name+' must still pass control to navigation');
+     if(!inPort||start>=12)assert.equal(counters,0);
+     if(name==='normal departure'){
+       // A genuinely new berth has a new ledger trip and may buy again.
+       await Ledger.change(d=>{d.fishMarket.bait.shrimp=1;d.navigation.tradeTrip={origin:'cape',count:1,away:false};});
+       Object.assign(Boat,{x:cape.x,z:cape.z});
+       // The next exact port ID must be used in the original purchase transaction.
+       selected='shrimp';error=null;
+       assert.equal(snap().baitVisit,'cape:1'); // live port and ledger both agree
+       assert.equal(await skipper.act(page,snap(),record),'resupplying');
+       assert.equal(aboard(),25);
+       assert.equal(state().coins,120-price*8);
+       assert.equal(events.filter(e=>e.kind==='purchase').at(-1).harbour,'cape');
+     }
+   }
+ }finally{
+   globals.forEach((k,i)=>{if(saved[i])Object.defineProperty(globalThis,k,saved[i]);else delete globalThis[k];});
+ }
 });
 
 test('a terminal wreck uses six actual pre-impact draws including the last frame, never post-wreck padding',async()=>{
