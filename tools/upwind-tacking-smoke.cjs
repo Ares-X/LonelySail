@@ -214,6 +214,54 @@ async function departureReef(page, entry = 'chart') {
   assert.ok(running > preview && manual < running && resumed <= manual, JSON.stringify(log));
 }
 
+// Keep the selected turning point in the same patch of clear water as the boat
+// advances. A tiny shift should not move it; an ordered change must start here.
+function laidTurn() {
+  const {Boat,Chart,Weather,SeaRegions,Globe,radiansPerDegree:r}=window.sailQA;
+  const sea=SeaRegions.places.find(sea=>sea.id==='star-tide');
+  Boat.x+=sea.x-Weather.absX(); Boat.z+=sea.z-Weather.absZ();
+  Boat.tw=[0,3]; Boat.heading=Math.PI+1.3;
+  Chart.target={kind:'waypoint',id:'layline-test',name:'Test mark',x:sea.x,z:sea.z-2700,radius:10};
+  Chart.passage=Chart.tacking=Chart.firstTack=null;
+  const first=Chart.pilotage();
+  if (!first.turn) throw Error('No opening beat from the survey point');
+  const offsets=[];
+  for (let i=1;i<=9;i++) {
+    Boat.x-=30*Math.sin(first.aim*r); Boat.z+=30*Math.cos(first.aim*r);
+    const wind=i%2*.012;
+    Boat.tw=[3*Math.sin(wind),3*Math.cos(wind)];
+    const fix=Chart.pilotage();
+    offsets.push(Math.hypot(Globe.dx(first.turn.x-fix.turn.x),first.turn.z-fix.turn.z));
+  }
+  Chart.firstTack=first.tack==='port'?'starboard':'port';
+  const opposite=Chart.pilotage();
+  // A header wider than the helm's leeway correction must lay the course anew.
+  Boat.tw=[3*Math.sin(.32),3*Math.cos(.32)];
+  const shifted=Chart.pilotage();
+  return {drift:Math.max(...offsets),switched:opposite.tack!==first.tack,
+    relaid:shifted.mode==='direct' || !!shifted.turn && Math.hypot(Globe.dx(shifted.turn.x-opposite.turn.x),shifted.turn.z-opposite.turn.z)>1};
+}
+
+// The pilot must turn for home without discarding the surveyed second leg.
+function roundHarbourBeat() {
+  const {Boat,Chart,PassagePilot,Weather,HARBOURS,input,radiansPerDegree:r}=window.sailQA;
+  const cape=HARBOURS.find(port=>port.id==='cape'),home=HARBOURS.find(port=>port.id==='home');
+  Boat.x+=cape.x-Weather.absX(); Boat.z+=cape.z-Weather.absZ();
+  Boat.tw=[10*Math.sin(315*r),10*Math.cos(315*r)];
+  Boat.heading=0;Boat.area=1;Boat.u=1;Boat.v=Boat.yawRate=0;
+  Chart.target=home;Chart.passage=Chart.tacking=Chart.firstTack=null;Chart.approachFromSea=true;
+  const first=Chart.pilotage();
+  if (!first.turn || first.end!==home) throw Error('Expected a surveyed two-leg beat out of the cape');
+  PassagePilot.start(first);
+  const at=first.aim*r;
+  Boat.x+=first.turn.x+8*Math.sin(at)-Weather.absX();
+  Boat.z+=first.turn.z-8*Math.cos(at)-Weather.absZ();
+  Boat.heading=-at;Boat.u=2.9;Boat.v=0;
+  Object.assign(input,{steer:0,sheet:0,sail:0,spill:false});PassagePilot.nextFix=0;
+  PassagePilot.steer(.02);
+  return {active:PassagePilot.target===home,keptEnd:Chart.pilotage().mode==='direct' && Chart.passage?.points[0]===first.end};
+}
+
 // At 3 m/s the first turn is still kilometres away. A short gust and a lasting
 // 30-degree header favour the same tack, but only the latter warrants a turn.
 async function lightAirHeader(page) {
@@ -553,6 +601,13 @@ async function main() {
     assert.ok(header.steering && header.first === 'starboard' && header.tack === 'port' &&
       header.turns.length === 1 && header.turns[0] > 90 && header.turns[0] < 130 && header.vmg > .3,
       'the pilot ignores the gust, then tacks into a lasting lift on the other side: ' + JSON.stringify(header));
+    const survey=await browser.newPage();
+    try {
+      await board(survey,'sloop');
+      const result=await survey.evaluate(laidTurn);
+      assert.ok(result.drift<.001 && result.switched && result.relaid,JSON.stringify(result));
+      assert.deepEqual(await survey.evaluate(roundHarbourBeat),{active:true,keptEnd:true});
+    } finally { await survey.close(); }
     const results = [];
     for (const ship of ships) {
       await board(page, ship);
