@@ -26,7 +26,7 @@ const BUTTON={
   office:'#port-office',openOffice:'#port-open',freight:'#office-tabs [data-office="freight"]',
   accept:'[data-office-key="accept-glass"]',freightPilot:'[data-office-key="pilot"]',
   deliver:'[data-office-key="deliver"]',closeOffice:'#port-office .panel-close',
-  fishOpen:'#fish-open',cast:'#fish-action',land:'#fish-land',fightLoad:'#fish-load',
+  fishOpen:'#fish-open',cast:'#fish-action',land:'#fish-land[data-open="true"]',fightLoad:'#fish-load',
   fishKit:'#fish-kit',fishBook:'#fish-book[open]',fishBait:'#fish-book[open] #fish-bait',closeFishKit:'#fish-kit-done',
   yard:'#office-tabs [data-office="shipyard"]',
   tackle:'#office-tabs [data-office="tackle"]',shopBait:'#port-office[open] #market-selectedBait',buyBait:'#port-office[open] #market-buy-selectedBait',
@@ -90,7 +90,8 @@ function browserSnapshot(){
      }
    }
  }
- const fish=Fishing.phase;
+ const fish=Fishing.phase, land=document.getElementById('fish-land'), rail=Fishing.rail;
+ const landLight=land&&!land.hidden&&!land.disabled&&land.getClientRects().length ? land.dataset.open : null;
  const f=account?.freight, cargo=f?.cargo ? {id:f.cargo.id,kind:f.cargo.kind,origin:f.cargo.origin,destination:f.cargo.destination} : null;
  // Watch journal ids from the durable ledger and its current pending spool.
  // These are observations only; never flush, replay or seed the journal.
@@ -109,9 +110,11 @@ function browserSnapshot(){
    baitId:Fishing.baitId,baitStock:account?.fishMarket?.bait[Fishing.baitId]??null,
    baitVisit,baitPack:q.FishMarket.packSize,
    speedMps:Math.hypot(Boat.u,Boat.v), fish, hold:Fishing.held, strikeable:Boolean(Fishing.takeCue()?.ready),
-   canLand:Boolean(Fishing.canLand), tension:Fishing.tension, fishSpecies:Fishing.catchFish?.species.id||null,
+   netWindow:landLight==='true', netDark:landLight==='false',
+   tension:Fishing.tension, fishSpecies:Fishing.catchFish?.species.id||null,
    fishReceipt:fish==='landed'?Fishing.catchFish?.voyageReceipt||null:null,
-   caughtEntries, railNet:Number.isFinite(Fishing.rail?.netAge),lastFishReason:fish==='lost'?Fishing.message:null,
+   caughtEntries, railNet:Number.isFinite(rail?.netAge), railStage:rail?.stage??null, railMissed:rail?.missed===true,
+   railGear:rail ? (Fishing.alongside(Fishing.catchFish)?'hand':'net') : null, lastFishReason:fish==='lost'?Fishing.message:null,
    underway:q.underway,paused:document.hidden,anchor:Boolean(Anchorage.point),
    pilot:PassagePilot.target?.id||null, target, cargo, sailedState:VoyageSurvival.phase,
    casualtyId:VoyageSurvival.pending?.id || account?.navigation?.casualty?.id || null,
@@ -229,6 +232,52 @@ async function activate(page,css){
  if(!await target.isVisible()||!await target.isEnabled())return false;
  await target.click();
  return true;
+}
+
+function makeLandingInput(){
+ let usedWindow=false, darkAt=null, attempt=null;
+ return {
+   observe(f,r){
+     // A hidden or busy button does not mark a fresh opportunity. Ignore a
+     // brief dip: require two visible, dark observations as sea time advances.
+     if(f.fish!=='fight'){usedWindow=false;darkAt=null;}
+     else if(usedWindow&&f.netDark){
+       if(darkAt===null)darkAt=f.simSeconds;
+       else if(f.simSeconds>darkAt)usedWindow=false;
+     }else darkAt=null;
+     if(!attempt)return;
+     if(!attempt.contact&&(f.railStage==='scoop'||f.railMissed)){
+       attempt.contact=f.railStage==='scoop'?'scoop':'miss';
+       r.add(f,'landing-contact',{...attempt.details,contact:attempt.contact});
+     }
+     if(f.fish==='fight'&&f.railNet)return;
+     const landed=f.fish==='landed';
+     const known=landed||f.fish==='lost'||f.fish==='fight';
+     const reason=landed?null:f.fish==='lost'?f.lastFishReason||'fish-lost':
+       f.fish==='fight'?'net-window-ended-without-landing':'landing-interrupted';
+     r.add(f,landed?'attempt-succeeded':known?'attempt-failed':'attempt-unverified',
+       {...attempt.details,action:'net',reason,contact:attempt.contact});
+     attempt=null;
+   },
+   async tryStart(page,f,r,keyId,release){
+     if(!f.netWindow||f.railNet||usedWindow||attempt)return false;
+     // The visible cue already leads the turn for the moving net. A lit
+     // snapshot is not permission to click if the cue closes during release.
+     usedWindow=true;
+     await release(page);
+     const details={attemptId:keyId(),item:f.fishSpecies,gear:f.railGear};
+     if(!await activate(page,BUTTON.land)){
+       r.add(f,'landing-cue-expired',details);
+       return true;
+     }
+     const after=await page.evaluate(browserSnapshot);
+     if(after.fish==='fight'&&after.railNet){
+       attempt={details,contact:null};
+       r.add(after,'landing-armed',{...details,railStage:after.railStage,source:'visible-landing-cue'});
+     }else r.add(after,'attempt-unverified',{...details,action:'net',reason:'landing-input-not-armed'});
+     return true;
+   }
+ };
 }
 
 function readChartedBaitPort(fallback){
@@ -724,11 +773,8 @@ function strategy(personality,rate){
      if(f.fish!=='ready'){nextFish=now+120;return false;}
      fishing=true;retainingFight=false;fishStart=now;
    }
-   if(net&&(f.fish==='landed'||f.fish==='lost'||now-net.at>=1.5&&!f.railNet)){
-     const id=net.id;net=null;
-     if(f.fish==='landed')await sayAttempt(r,f,'net',id,true,null);
-     else if(f.fish==='lost'||f.fish==='fight')await sayAttempt(r,f,'net',id,false,f.lastFishReason||'net-window-ended-without-landing');
-   }
+   const landing=net??=makeLandingInput();
+   landing.observe(f,r);
    const timeToMove=now-fishStart>=160;
    if(timeToMove){
      // This is the skipper's relocation time, not a game deadline. Finish
@@ -784,10 +830,7 @@ function strategy(personality,rate){
      await releaseFishing(page);await page.keyboard.press('Space');
      r.observe(await page.evaluate(browserSnapshot));
    }else if(f.fish==='fight'){
-     if(f.canLand&&!f.railNet&&!net){
-       await releaseFishing(page);
-       if(await activate(page,BUTTON.land))net={id:keyId(),at:now};
-     }else {
+     if(!await landing.tryStart(page,f,r,keyId,releaseFishing)){
        const reel=held?f.tension<.72:f.tension<.46;
        if(reel&&!held){await page.keyboard.down('Space');held=true;}
        if(!reel)await releaseFishing(page);
@@ -1113,5 +1156,5 @@ async function main(argv){
  fs.writeFileSync(o.report,report(runs.map(summarize),cleanupErrors),{flag:'wx'});
  if(cleanupErrors.length||runs.some(r=>r.cleanupErrors.length||!['completed','shipwreck'].includes(r.terminal)))process.exitCode=1;
 }
-module.exports={options,advanceWindow,addSpans,heapAfterGC,recorder,framePlan,reviewBudget,captureFrames,matchedFrameEvent,noteRender,voyageStop,chooseBaitPacks,confirmBaitRestock,restockBait,strategy,playOne,checkClockBoundary};
+module.exports={options,advanceWindow,addSpans,heapAfterGC,recorder,framePlan,reviewBudget,captureFrames,matchedFrameEvent,noteRender,voyageStop,chooseBaitPacks,confirmBaitRestock,restockBait,strategy,playOne,checkClockBoundary,makeLandingInput,browserSnapshot};
 if(require.main===module)main(process.argv.slice(2)).catch(e=>{console.error(e.message);process.exitCode=EXIT.configuration;});
