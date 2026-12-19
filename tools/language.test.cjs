@@ -933,3 +933,111 @@ test('real freight transactions localize the first lamp receipt and routine expr
     }
   }
 });
+
+test('the workshop repair button reports a paid repair once and preserves the original ledger label', async () => {
+  const {sourceHost,memoryAccount,workshop}=require('./first-hour-economy.cjs');
+  const {contractEntry}=await import('../src/i18n/harbour-contracts.js');
+  const previous=Object.fromEntries(['document','dispatchEvent','localStorage'].map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));
+  try {
+    globalThis.document={documentElement:{dataset:{gameLanguage:'en'}}};
+    const e=await sourceHost();
+    const {Ledger,AccountSchema,Shipyard,Boat,FLEET_SPECS,HARBOURS}=e;
+    const place=id=>{const {x,z}=HARBOURS.find(port=>port.id===id);Object.assign(Boat,{x,z});};
+    Object.assign(Boat,{ship:FLEET_SPECS[0],u:0,v:0});
+    for (const [locale,name,shown] of [
+      ['en',null,'Egret · Hull restored to 100%. Paid 14 silver.'],
+      ['en','纸船','纸船 · Hull restored to 100%. Paid 14 silver.'],
+      ['zh','纸船','白鹭 · 船况修到 100%，付了 14 银币。']
+    ]) {
+      document.documentElement.dataset.gameLanguage=locale;
+      e.setLanguage(locale);place('home');
+      const initial=AccountSchema.fresh();
+      initial.shipyard.sloop={...Shipyard.standard,condition:40,leakSealed:true,...(name?{name}:{})};
+      const flush=memoryAccount(e,initial), repair=await workshop(e,'repair',button=>button);
+      assert.equal(repair.disabled,false);
+      assert.equal(repair.textContent,locale==='en'?'Repair · 14 silver':'修理 · 14 银币');
+      if (locale==='en') {
+        place('cape');
+        await assert.rejects(repair.onclick(),/port where you got the quote/u);
+        assert.equal(Shipyard.fit('sloop').condition,40);
+        assert.equal(Ledger.state.finance.entries.length,0);
+        place('home');
+      }
+      assert.equal(await repair.onclick(),shown);
+      await flush();
+      assert.equal(Ledger.state.coins,initial.coins-14);
+      assert.equal(Shipyard.fit('sloop').condition,100);
+      assert.equal(Shipyard.fit('sloop').name,name??undefined);
+      assert.equal(Shipyard.fit('sloop').leakSealed,false);
+      assert.deepEqual(Ledger.state.finance.entries.map(({amount,label})=>[amount,label]),[[-14,'白鹭 · 船况 40%']]);
+      const [entry]=Ledger.state.finance.entries;
+      assert.equal(contractEntry(entry.label,'en'),'Egret · Hull repair (was 40%)');
+      assert.equal(contractEntry(entry.label,'zh'),entry.label);
+      assert.equal(contractEntry('纸船的旧账','en'),'纸船的旧账');
+      await assert.rejects(repair.onclick(),locale==='en'?/Hull condition has changed/u:/船况刚变了/u);
+      assert.equal(Ledger.state.finance.entries.length,1);
+    }
+  } finally {
+    for (const [key,descriptor] of Object.entries(previous)) {
+      if (descriptor) Object.defineProperty(globalThis,key,descriptor);
+      else delete globalThis[key];
+    }
+  }
+});
+
+test('fish hold quotes use catalogue names without changing lots, prices or sale guards', async () => {
+  const {sourceHost,memoryAccount}=require('./first-hour-economy.cjs');
+  const previous=Object.fromEntries(['document','dispatchEvent','localStorage'].map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));
+  const node=tag=>{
+    const row=()=>node('tr'), cell=()=>node('td'), section=()=>({insertRow:row});
+    return {tag,children:[],dataset:{},classList:{add(){}},setAttribute(){},
+      append(...children){this.children.push(...children);},
+      querySelector(selector){return this.children.find(item=>item?.className==='port-copy' && selector==='.port-copy');},
+      createTHead:section,createTBody:section,insertCell:cell};
+  };
+  const nodes=el=>[el,...el.children.filter(item=>item?.children).flatMap(nodes)];
+  try {
+    globalThis.document={documentElement:{dataset:{gameLanguage:'en'}},createElement:node};
+    const e=await sourceHost();
+    const {Ledger,AccountSchema,FishMarket,Boat,FLEET_SPECS,HARBOURS}=e;
+    const place=id=>{const {x,z}=HARBOURS.find(port=>port.id===id);Object.assign(Boat,{x,z});};
+    Object.assign(Boat,{ship:FLEET_SPECS[0],u:0,v:0});
+    place('home');
+    const initial=AccountSchema.fresh();
+    initial.fishMarket.hold={sardine:{count:2,value:12,kg:.4},scad:{count:2,value:16,kg:.8},'old-specimen':{count:1,value:5,kg:.13}};
+    const flush=memoryAccount(e,initial), offered=FishMarket.bid(initial,'home','coast',initial.fishMarket.hold.sardine);
+    assert.equal(offered,12);
+    const observedNames=[];
+    let sell;
+    for(const locale of ['zh','en']) {
+      document.documentElement.dataset.gameLanguage=locale;e.setLanguage(locale);
+      const root=node('root');FishMarket.render(root,'fishhold');
+      const rendered=nodes(root);
+      observedNames.push(rendered.filter(el=>el.tag==='strong').slice(0,3).map(el=>el.textContent));
+      sell=rendered.find(el=>el.id==='market-sell-sardine');
+      assert.equal(sell.disabled,false);
+      assert.equal(sell.textContent,locale==='zh'?'卖出 · 12 银币':'Sell · 12 silver');
+      assert.deepEqual(Ledger.state.fishMarket.hold,initial.fishMarket.hold);
+    }
+    assert.deepEqual(observedNames,[
+      ['沙丁鱼 ×2 · 近岸鱼','竹荚鱼 ×2 · 近岸鱼','未登记的鱼 ×1 · 外海鱼'],
+      ['Sardine ×2 · inshore fish','Japanese jack mackerel ×2 · inshore fish','Unlisted fish ×1 · offshore fish']
+    ]);
+    place('cape');
+    await assert.rejects(sell.onclick(),/港|port/iu);
+    assert.equal(Ledger.state.finance.entries.length,0);
+    place('home');
+    assert.match(await sell.onclick(),/^The fishmonger paid 12 silver\./u);
+    await flush();
+    assert.equal(Ledger.state.coins,initial.coins+12);
+    assert.deepEqual(Ledger.state.finance.entries.map(({amount,label})=>[amount,label]),[[12,'鱼市卖鱼']]);
+    assert.deepEqual(Ledger.state.fishMarket.hold,{'scad':initial.fishMarket.hold.scad,'old-specimen':initial.fishMarket.hold['old-specimen']});
+    await assert.rejects(sell.onclick(),/catch or its price has changed/u);
+    assert.equal(Ledger.state.finance.entries.length,1);
+  } finally {
+    for (const [key,descriptor] of Object.entries(previous)) {
+      if (descriptor) Object.defineProperty(globalThis,key,descriptor);
+      else delete globalThis[key];
+    }
+  }
+});

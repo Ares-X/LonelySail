@@ -1,5 +1,7 @@
 import en from './harbour-contracts.en.js';
 import zh from './harbour-contracts.zh.js';
+import fittingsEn from './ship-fittings.en.js';
+import fittingsZh from './ship-fittings.zh.js';
 
 const language=()=>document.documentElement.dataset.gameLanguage==='zh'?'zh':'en';
 export function contractWord(key,values,locale=language()) {
@@ -27,6 +29,14 @@ const entryTypes=[
 for (const [format,slot,keys] of entryTypes) for (const key of keys) {
   entryLabels.set(contractWord(format,{[slot]:zh[key]},'zh'),contractWord(format,{[slot]:en[key]},'en'));
 }
+const repairLedger=new RegExp('^'+fittingsZh.repairEntry.replace('{ship}','(.+)')
+  .replace('{condition}','(100|[1-9]?\\d)')+'$','u');
+const fleetNames=new Map(['repairShip-sloop','repairShip-black-pearl'].map(key=>[fittingsZh[key],fittingsEn[key]]));
 export function contractEntry(value,locale=language()) {
-  return locale==='zh'?value:entryLabels.get(value) ?? contractRecord(value,locale);
+  if (locale==='zh') return value;
+  const repair=repairLedger.exec(value);
+  if (repair) {
+    return fittingsEn.repairEntry.replace('{condition}',repair[2]).replace('{ship}',()=>fleetNames.get(repair[1]) ?? repair[1]);
+  }
+  return entryLabels.get(value) ?? contractRecord(value,locale);
 }
