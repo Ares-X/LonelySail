@@ -206,7 +206,8 @@
 <!-- include views/fish-book.html -->
 </div>
 <!-- Urgent navigational warnings remain visible even with the cinematic HUD hidden. -->
-<div id="voyage-danger" hidden></div>
+<div id="crest-position" aria-hidden="true" hidden></div>
+<div id="voyage-danger" hidden><span id="wave-orders"></span><button id="bail" type="button" data-steer="KeyO" aria-keyshortcuts="O" hidden></button></div>
 <button type="button" class="hud-button" id="deck-show-hud" lang="en">Show interface</button>
 <template id="keeper-letter">
   <article class="keeper-letter">

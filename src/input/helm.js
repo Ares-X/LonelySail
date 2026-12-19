@@ -26,7 +26,7 @@ import { setSail, UI } from '../voyage/aboard.js';
 
 /* ---------- input ---------- */
 const Keys = {};
-const helmKeys=new Set(['KeyA','KeyD','KeyW','KeyS','KeyQ','KeyE','KeyX','KeyZ','ArrowLeft','ArrowRight','ArrowUp','ArrowDown']);
+const helmKeys=new Set(['KeyA','KeyD','KeyW','KeyS','KeyQ','KeyE','KeyX','KeyZ','KeyO','ArrowLeft','ArrowRight','ArrowUp','ArrowDown']);
 const input = { steer: 0, sail: 0, sheet: 0, spill: false, ahead: false };
 // The helm command builds with a sustained press. The blade and the hull
 // still answer through the same rudder actuator and stern water flow.

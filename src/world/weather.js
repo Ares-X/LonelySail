@@ -198,11 +198,11 @@ const SeaRisk = {
     }
     return {level,storm,...seaRiskLevels[level]};
   },
-  encounter() {
+  encounter(watch) {
     if (!Waves.stormSwell[3] && !Waves.stormSwell[7] &&
         this.current?.level!==4) return null;
     if (Weather.sheltered() || !isVoyagePreview() && this.at(Weather.absX(),Weather.absZ()).level===1) return null;
-    return Waves.stormEncounter(this.encounterState);
+    return Waves.stormEncounter(this.encounterState,watch);
   }
 };
 
@@ -220,6 +220,20 @@ const Weather = {
   // Premultiplied preset contributions let a new choice start at any point in a passing front.
   preview: {...NATURAL_PREVIEW}, lead: {}, skyMix: [0,0,0,0],
   absX() { return Waves.originX + Boat.x; }, absZ() { return Waves.originZ + Boat.z; },
+  // The free skipper's first watch runs on player time, even under the
+  // passage pilot. Let the local front build gradually after ten minutes.
+  firstWatch:Infinity,
+  get openingLee() {
+    return this.ovr<0 ? 1-smooth(600,660,this.firstWatch) : 0;
+  },
+  limitDeparture(w) {
+    const lee=this.openingLee;
+    if (!lee) return;
+    w.wind=Math.min(w.wind,lerp(32,SHELTER_WIND_MAX,lee));
+    w.swell=Math.min(w.swell,lerp(6,1.1,lee));
+    w.storm=Math.min(w.storm,lerp(1,.32,lee));
+    w.lightning=Math.min(w.lightning,1-lee);
+  },
   sheltered() {
     return SeaRisk.current?.level===1 && this.ovr<0 && this.preview.amount<=.025 && !Waves.surge;
   },
@@ -358,7 +372,7 @@ const Weather = {
     const x=this.absX(), z=this.absZ(), d=Field.drift(S.wt), visible=[];
     this.natural=this.naturalAt(x,z,S.wt,SeaRegions.sample(x,z),this.escort.fairWater(),visible);
     SeaRisk.current=this.natural.riskArea;
-    SeaRisk.severity=this.natural.frontSeverity;
+    SeaRisk.severity=this.natural.frontSeverity*(1-this.openingLee);
     SeaRisk.fronts=SeaRisk.activeFronts();
     const sd = Sky.sunDir, l = Math.hypot(sd[0],sd[2]) || 1;
     // Rain occupies finite cores inside the wider weather front. Their
@@ -538,6 +552,7 @@ const Weather = {
       this.cur.wind=Math.min(this.cur.wind,SHELTER_WIND_MAX);
       this.cur.swell=Math.min(this.cur.swell,.55);
     }
+    this.limitDeparture(this.cur);
     const solarX=this.absX(), longitudeHours=-24*Globe.dx(solarX-this.lastSolarX)/Globe.width;
     this.lastSolarX=solarX;
     if (this.hourTgt !== null) {

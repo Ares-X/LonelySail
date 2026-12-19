@@ -1,4 +1,5 @@
 import { TAU, angWrap, lerp, smooth } from '../core/math.js';
+import { Weather } from '../world/weather.js';
 import { Waves } from '../world/waves.js';
 import { Anchorage } from './aboard.js';
 import { S } from './state.js';
@@ -20,6 +21,7 @@ export const gustResponse=w=>.11+.12*smooth(4,16,w.wind)+.115*w.storm;
 export function windAt(x,z,w,local={}) {
   const patch=windPatch(x%512-S.gust.shiftX,z%512-S.gust.shiftZ,w.storm);
   local.k=1+gustResponse(w)*(patch.base+w.storm*patch.shear);
+  if (w.wind>0 && w===Weather.cur && Weather.openingLee) local.k=Math.min(local.k,lerp(40,10.7,Weather.openingLee)/w.wind);
   local.dir=(.04+.075*w.storm)*patch.turn;
   const angle=Waves.windAng+local.dir, speed=w.wind*local.k;
   return [Math.sin(angle)*speed,Math.cos(angle)*speed];

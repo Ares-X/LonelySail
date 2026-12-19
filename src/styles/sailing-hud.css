@@ -106,6 +106,9 @@
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
 #voyage-danger{position:fixed;z-index:3;top:calc(var(--hud-top) + var(--band-top));left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 28px);padding:7px 14px;
   border-left:3px solid var(--hud-alert);border-radius:2px;background:#2d140fd9;color:#ffe1cc;font:600 13px/1.4 var(--sans);letter-spacing:.04em;text-align:center;white-space:pre-line;pointer-events:none}
+#crest-position{position:fixed;z-index:2;pointer-events:none;transform:translate(-50%,-150%) rotate(45deg);width:11px;height:11px;border:solid #ffbb72;border-width:0 3px 3px 0;filter:drop-shadow(1px 1px 2px #241207)}
+#bail{pointer-events:auto;touch-action:none;user-select:none;margin-left:8px;background:var(--hud-brass);color:#13262c;border:0;border-radius:3px;padding:4px 9px;font:inherit}
+#bail:active{background:#fff0c5}
 body:has(>#voyage-danger[data-lines="2"]:not([hidden])){--band-drop:60px}
 /* The wider English crest orders need to clear the corner switch and the cards. */
 @media(max-width:620px){

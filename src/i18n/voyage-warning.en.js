@@ -1,4 +1,10 @@
 export default {
+  bail: 'Hold O to bail',
+  bailing: 'Bailing',
+  bucketActive: 'Water in hold {percent}%',
+  needPatch: 'Flooding {percent}% · Bail, then use a repair kit',
+  turnBow: 'Turn into the wave',
+  holdBow: 'Hold bow into wave',
   crest: 'Breaking wave from {bearing} · ~{seconds}s · {action}',
   headIntoWave: 'Lower sail; head into it',
   leavingFishing: 'Stop fishing; lower sail and head into it',
