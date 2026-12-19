@@ -1,6 +1,8 @@
 import { advanceNight, restByFire } from '../camping/night.js';
 import { applyCampText, campText } from '../camping/text.js';
 import { CampLife, CampCooking, VoyageLog, HelmAssist } from './aboard.js';
+import { navigationText } from '../navigation/text.js';
+import { toggleFishing } from '../fishing/station-and-sound.js';
 import { Activity } from './activity.js';
 import { Boat, noGoAngle } from '../vessels/boat-state.js';
 import { byId, confirmAction, localizedToast, setReadout, toast } from '../ui/dom.js';
@@ -100,6 +102,11 @@ const Anchorage = {
   point:null, motion:null, adviceUntil:0,
   get bow() { return .38*Boat.ship.length; },
   init() {
+    byId('fish-anchor').onclick=()=>{
+      if (typeof this.dropSurvey(true)!=='object') return;
+      toggleFishing();
+      this.drop();
+    };
     byId('anchor-drop').onclick=()=>this.drop();
     byId('anchor-raise').onclick=()=>this.raise();
     byId('anchor-rest').onclick=()=>this.rest();
@@ -117,7 +124,44 @@ const Anchorage = {
       if (document.hidden) this.save();
     });
   },
+  driftWarning() {
+    if (Activity.fishing==='off' || this.point) {
+      this.warnUntil=this.nextSounding=0;
+      return false;
+    }
+    if (S.simT<this.nextSounding && this.nextSounding-S.simT<1) return S.simT<this.warnUntil;
+    this.nextSounding=S.simT+1;
+    // Sound ahead along the ground track, including leeway and sternway.
+    // A twelve second margin covers a missed sampling interval and wave surge.
+    const [fx,fz]=Boat.fwd(), vx=fx*Boat.u+fz*Boat.v, vz=fz*Boat.u-fx*Boat.v;
+    const x=Weather.absX(), z=Weather.absZ(), speed=Math.hypot(vx,vz);
+    const reach=.6*Boat.ship.length;
+    if (speed>.02) {
+      for(let t=0;t<=32+reach/speed;t+=Math.min(2,3/speed)) {
+        const depth=-Islands.chartDepth(x+vx*t,z+vz*t);
+        if (depth<Boat.ship.depth*1.3+Boat.ship.loadDraft+.8) {
+          this.warnUntil=S.simT+6;
+          break;
+        }
+      }
+    }
+    return S.simT<this.warnUntil;
+  },
+  shoalWatch() {
+    const card=byId('shoal-watch'), pole=Boat.shoal, fishing=Activity.fishing!=='off';
+    card.hidden=!underway || Activity.survival!=='aboard' || !!this.point || (!pole && !this.driftWarning());
+    if (card.hidden) return;
+    const hold=byId('push-off'), anchor=byId('fish-anchor');
+    hold.hidden=fishing;
+    anchor.hidden=!!pole || !fishing || typeof this.dropSurvey(true)!=='object';
+    const message=pole ? (fishing?'poleStow':pole.clear>0?'poleClear':'aground') :
+      anchor.hidden?'driftStow':'driftShoal';
+    setReadout(card.firstElementChild,navigationText(message));
+    setReadout(hold,navigationText(pole?.working?'poleWorking':'poleHold'));
+    setReadout(anchor,navigationText('fishAnchor'));
+  },
   sync() {
+    this.shoalWatch();
     byId('anchor-drop').hidden=!underway || !!this.point || Activity.temple;
     byId('anchor-watch').hidden=!this.point;
     CampShore.syncLanding();
@@ -214,10 +258,10 @@ const Anchorage = {
   },
   // Shared by the approach card and the click. Re-sound at the bow on
   // every attempt: the hull can drift between HUD updates.
-  dropSurvey() {
+  dropSurvey(stowing=false) {
     if (HomeBay.held) return campText('anchorUntieHome');
     if (!VoyageSurvival.canAct || VoyageSurvival.forcedPace) return;
-    if (!underway || this.point || modalPaused(PassagePilot.target) || Activity.fishing!=='off' || Activity.naturalist || Activity.temple) return;
+    if (!underway || this.point || modalPaused(PassagePilot.target) || (!stowing && Activity.fishing!=='off') || Activity.naturalist || Activity.temple) return;
     if (Activity.trial==='sailing' || FogVoyage.live || OffshoreMail.live || MailRelay.live) {
       return campText('anchorMission');
     }

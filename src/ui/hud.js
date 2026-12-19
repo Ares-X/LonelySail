@@ -399,7 +399,7 @@ const UI = {
     HomeBay.release();
     Cabin.close();
     DeckWalk.close(); DeckWash.reset();
-    SailTrial.stop(); selectVesselMesh(ship); Boat.ship = ship; Boat.airRig = null; Boat.spill = 0;
+    SailTrial.stop(); selectVesselMesh(ship); Boat.ship = ship; Boat.shoal=null; Boat.airRig = null; Boat.spill = 0;
     Boat.billow=Boat.jibBillow=Boat.luff=Boat.jibLuff=0; Cam.first = true; Cam.deckEye = null;
     Trail.reset();
     this.markShip();
@@ -859,7 +859,7 @@ const UI = {
     const area=Math.round(100*Boat.area);
     showHelmReadout(Boat.rudder,area,input.sail);
     setReadoutAttribute(byId('spill-wind'), 'aria-pressed', String(input.spill));
-    const trimWarning = Boat.area < .02 ? 'trimSailDown' : Boat.aws < .8 ? 'trimLightWind'
+    const trimWarning = Boat.shoal ? (Boat.shoal.clear>0?'poleOut':'aground') : Boat.area < .02 ? 'trimSailDown' : Boat.aws < .8 ? 'trimLightWind'
       : Boat.spill > .03 ? (input.spill ? (ship.squareRig ? 'trimSquareSpill' : 'trimMainSpill') : (ship.squareRig ? 'trimSquareDraw' : 'trimMainDraw'))
       : S.gust.k > 1.08 && Boat.heel > .30 && Math.abs(Boat.roll) > .24 ? 'trimGust'
       : Boat.awa < noGo ? 'trimNoGo' : Boat.trimErr === 1 ? 'trimSheetIn'

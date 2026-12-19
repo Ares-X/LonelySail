@@ -120,6 +120,26 @@ function deckParcel(kind) {
   const mesh=b.build(); freightMeshes.set(kind,mesh); return mesh;
 }
 
+// The pole is planted outboard, beside the helmsman's free hand. Rotate
+// around the grip as the crew leans in and lifts for the next stroke.
+let settingPole;
+function drawPole(P,state,crew,phase,render) {
+  if(!settingPole) {
+    const b=new MeshBuilder();
+    b.cyl([0,0,-.13],[0,0,.99],.034,.025,9,[.44,.245,.092],0,true);
+    b.cyl([0,0,.96],[0,0,1],.028,.024,9,[.08,.07,.05],vesselMaterial.forgedIron,true);
+    for(let i=-4;i<=4;i++)b.cyl([0,0,i*.008],[0,0,i*.008+.007],.038,.038,8,[.245,.161,.073],0);
+    settingPole=b.build();
+  }
+  const s=state.ship, sweep=Math.sin(phase);
+  const grip=crew ? M4.xform(crew,[-.47,1.065,-2.39]) : [-s.beam*.42,s.depth+.47,-s.length*.3];
+  const pole=M4.trs(grip,-Math.PI/2+.3*sweep,.89+.14*Math.cos(phase),0);
+  const length=Math.max(4.6,2.7*s.depth);
+  for(let i=8;i<=10;i++) pole[i]*=length;
+  setU(P,'uModel',M4.mul(state.model,pole));
+  draw(P,settingPole,render);
+}
+
 const rigidSpars=[1,0,0,0];
 function bindRigFlex(P,state,parts) {
   const strain=RigStrain.enabled ? state.airRig?.strain : null;
@@ -142,7 +162,9 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
   const rig=prepareRunningRig(parts,state);
   const hullCount=filtered ? parts.hull.solidCount : parts.hull.count;
   const emptySeat=state===Boat && Activity.survival!=='aboard';
-  const crew=!emptySeat && parts.hull.pose?.(state.rudder);
+  const pushing=state===Boat && (state.shoal?.working || state.poleOut) && !emptySeat;
+  const phase=pushing ? TAU*(state.shoal?.time ?? state.poleOut)/1.6 : 0;
+  const crew=!emptySeat && parts.hull.pose?.(pushing ? .28+.27*Math.sin(phase) : state.rudder);
   const span=emptySeat?parts.crewSpan:filtered && state===Boat && Cam.atCrewEye?parts.headSpan:null;
   // Keep the helmsman out of the cockpit after a fall and its face out of the deck camera.
   const fit=shipFit(state.ship.id);
@@ -159,6 +181,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
     if (first<hullCount) draw(P,parts.hull,render,first,hullCount-first);
   }
   if(deckWet) setU(P,'uDeckWash',DeckWash.dry);
+  if(pushing) drawPole(P,state,crew,phase,render);
   if (mastCount) setU(P,'uRigFlexTransform',rigidSpars);
   if(state.ship.id==='junk') CabinFittings.draw(P,state,render);
   const cargo=state===Boat && Ledger.state?.freight.cargo;

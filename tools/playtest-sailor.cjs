@@ -120,7 +120,9 @@ function browserSnapshot(){
    casualtyId:VoyageSurvival.pending?.id || account?.navigation?.casualty?.id || null,
    casualtyReason:VoyageSurvival.pending?.reason || account?.navigation?.casualty?.reason || VoyageSurvival.reason || null,
    crestId:VoyageSurvival.lookout?.id??null,lastHit:[...VoyageSurvival.seen].at(-1)??null,
-   grounding:Boolean(Boat.ground),hudRiskNotice,crestNotice,waveCue,waveTurn,halted:q.runtimeHalted,frameNotice:pageError||null,
+   grounding:Boolean(Boat.shoal || Boat.ground),
+   canPush:!!document.getElementById('push-off')?.getClientRects().length,
+   canAnchor:!!document.getElementById('fish-anchor')?.getClientRects().length,hudRiskNotice,crestNotice,waveCue,waveTurn,halted:q.runtimeHalted,frameNotice:pageError||null,
    clockSlowed:Boolean(S.clockSlowed),scenePresented:root.hasAttribute('data-scene-presented'),
    discoveries,journal:[...logs,...pending].filter(e=>e?.id).map(({id,label})=>({id,label})),
    choices:[...document.querySelectorAll('button[data-office-key]:enabled, #shore-hooks button:enabled, #relay-watch button:enabled, #mail-watch button:enabled')]
@@ -197,6 +199,7 @@ function recorder(first,clock){
          ...(priorHudNotice?{priorHudNotice}:{})});
      }
    }
+   if(!s.grounding&&previous.grounding)add(s,'refloated');
    if(s.grounding&&!previous.grounding)add(s,'grounded',{reason:null,warningId:null});
    if(s.place!==previous.place&&!seenPlaces.has(s.place)){
      seenPlaces.add(s.place);
@@ -660,6 +663,7 @@ function strategy(personality,rate){
  }
 
  // Let the first leg leave the harbour before looking for a normal cast.
+ let pushing=false, anchoredAt=null;
  let nextNavigation=0, nextFish=20, nextOffice=0, nextMove=0, fishStart=0, fishing=false, retainingFight=false, held=false, attempt=0, net=null;
  let baitNeed=null,lastBaitVisit=null;
  const keyId=()=>personality+'-'+ ++attempt;
@@ -767,7 +771,7 @@ function strategy(personality,rate){
    const now=r.time(s);
    if(baitNeed)return s.fish==='off'?false:'supplies-needed';
    if(!fishing){
-     if(now<nextFish||s.harbour||s.grounding||s.anchor)return false;
+     if(now<nextFish||s.harbour||s.grounding||(s.anchor && anchoredAt===null))return false;
      // The same player-facing entry stops cruise control itself, retaining
      // ordinary wind/current drift and preserving the selected sail area.
      if(!await activate(page,BUTTON.fishOpen))return false;
@@ -844,6 +848,21 @@ function strategy(personality,rate){
  }
  return {
    async act(page,s,r){
+     if(pushing && (!s.canPush || s.sailedState!=='aboard')){
+       await page.keyboard.up('z');pushing=false;
+       nextNavigation=0;nextFish=r.time(s)+45;
+       r.add(s,'pole-release',{});
+     }
+     if(s.sailedState==='aboard' && (s.canPush || (s.grounding && s.fish!=='off'))){
+       if(s.fish!=='off'){
+         await releaseFishing(page);await page.keyboard.press('f');
+         fishing=false;retainingFight=false;net=null;
+       }else if(!pushing){
+         await releaseWave(page);await page.keyboard.down('z');pushing=true;
+         r.add(s,'pole-start',{});
+       }
+       return 'pushing-off';
+     }
      // A briefly obscured marker is not a new wave. Wait for an actual gap
      // in the published HUD warning before permitting another turn.
      if(steeredForWave&&!s.paused&&!s.crestNotice)steeredForWave=false;
@@ -865,6 +884,15 @@ function strategy(personality,rate){
      }
      if(rescue.settling(r.time(s)))return 'recovering-from-overboard';
      if(personality==='fisher'){
+       if(s.anchor && anchoredAt!==null && r.time(s)-anchoredAt>90 && s.fish==='off'){
+         await page.locator('#anchor-raise').click();anchoredAt=null;nextNavigation=0;
+         return 'weighing-anchor';
+       }
+       if(s.canAnchor && s.fish==='ready'){
+         await releaseFishing(page);await page.locator('#fish-anchor').click();
+         anchoredAt=r.time(s);fishing=false;nextFish=0;
+         return 'anchoring';
+       }
        if(baitNeed&&s.baitId===baitNeed.id&&s.baitStock>0){
          r.add(s,'bait-stock-restored',{id:keyId(),item:baitNeed.id,stock:s.baitStock});
          baitNeed=null;
@@ -1072,7 +1100,7 @@ async function playOne(browser,file,personality,seed,o,waitForVoyageFrame,target
      boundary(state,input,0);
      markRoute(rec,input,state,clock,route);rec.observe(input);
      const look=watchWave(input), review=reviewBudget(sessionFrames,clock.player);
-     const seaBudget=activity==='fishing'||input.fish!=='off'||input.sailedState==='overboard'?.20:look&&input.waveCue?.45:5;
+     const seaBudget=activity==='pushing-off'?.5:activity==='fishing'||input.fish!=='off'||input.sailedState==='overboard'?.20:look&&input.waveCue?.45:5;
      const left=Math.min(next*60-clock.player,review.limit);
      const result=await page.evaluate(advanceWindow,{playerBudget:left,seaBudget,watch:look&&!input.crestNotice});
      boundary(input,result.start,0);
