@@ -37,6 +37,7 @@
 #fish-land:disabled{color:#b0c0b7;border-color:#657f7b}
 @media(pointer:coarse){#fish-land{min-height:44px}#fish-land kbd{display:none}}
 #fish-message,#fish-first-bite{font:12px/1.5 var(--sans);margin:3px 0 9px;color:#d6e2da}
+#fish-message{white-space:pre-line}
 #fish-first-bite{color:#ffe1ab}
 .fish-controls{gap:8px;padding-top:6px;border-top:1px solid #b2bba82e}
 #fish-reel-status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
