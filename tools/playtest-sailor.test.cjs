@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 const test=require('node:test');
-const {advanceWindow,addSpans,heapAfterGC,options,framePlan,reviewBudget,captureFrames,recorder,matchedFrameEvent,noteRender,voyageStop,chooseBaitPacks,restockBait,playOne}=require('./playtest-sailor.cjs');
+const {advanceWindow,addSpans,heapAfterGC,options,framePlan,reviewBudget,captureFrames,recorder,matchedFrameEvent,noteRender,voyageStop,chooseBaitPacks,restockBait,strategy,playOne,checkClockBoundary}=require('./playtest-sailor.cjs');
 const {summarize,topFive,report}=require('./playtest-sailor-report.cjs');
 const clock=()=>({player:0,sea:0,rates:[]});
 const base=(changes={})=>({schemaVersion:2,personality:'trader',seed:1763,minutes:90,terminal:'completed',
@@ -14,10 +14,10 @@ test('defaults: same three seeds across four skippers, 90 player minutes; obsole
  assert.throws(()=>options(['--seed','3,3']));assert.throws(()=>options(['--review','old.json']));
 });
 test('clock integrates substeps, including a real 24→1→24 transition within one collection window',()=>{
- const c=clock(),q={S:{simT:67},PassagePilot:{target:{id:'cape'}},VoyageSurvival:{phase:'aboard'},render:()=>true};
+ const c=clock(),q={S:{t:1,simT:67},Ledger:{state:{navigation:{epoch:0}}},PassagePilot:{target:{id:'cape'}},VoyageSurvival:{phase:'aboard'},render:()=>true};
  let n=0,rates=[24,24,1,1,24];
  q.voyageRate=()=>rates[Math.min(n,rates.length-1)];
- q.advanceFrame=(dt)=>{q.S.simT+=dt*q.voyageRate();n++;};
+ q.advanceFrame=(dt)=>{q.S.t+=dt*q.voyageRate();q.S.simT+=dt*q.voyageRate();n++;};
  global.window={sailQA:q};
  try{
    const win=advanceWindow({playerBudget:.12,seaBudget:2,watch:false});
@@ -30,13 +30,13 @@ test('clock integrates substeps, including a real 24→1→24 transition within 
  }finally{delete global.window;}
 });
 test('time cap accepts truncated steps, rejects a crossed rate boundary',()=>{
- const q={S:{simT:0},PassagePilot:{target:null},VoyageSurvival:{phase:'aboard'},voyageRate:()=>1,render:()=>true,
-   advanceFrame(dt){this.S.simT+=dt/2;}};
+ const q={S:{t:0,simT:0},Ledger:{state:{navigation:{epoch:0}}},PassagePilot:{target:null},VoyageSurvival:{phase:'aboard'},voyageRate:()=>1,render:()=>true,
+   advanceFrame(dt){this.S.t+=dt/2;this.S.simT+=dt/2;}};
  global.window={sailQA:q};
  try{
    const c=clock(),w=advanceWindow({playerBudget:.1,seaBudget:.2,watch:false});addSpans(c,w.spans);
    assert.ok(c.player<=.1&&c.player>.09999);
-   q.advanceFrame=()=>{q.S.simT+=1;};assert.throws(()=>advanceWindow({playerBudget:.01,seaBudget:1,watch:false}),/beyond/);
+   q.advanceFrame=()=>{q.S.t+=1;q.S.simT+=1;};assert.throws(()=>advanceWindow({playerBudget:.01,seaBudget:1,watch:false}),/beyond/);
  }finally{delete global.window;}
 });
 test('GC is awaited immediately before reading heap; no raw estimate on failure',async()=>{
@@ -151,6 +151,101 @@ test('new tackle UI picks largest affordable 24/12/6; proof comes from debit, st
    pack:6,price:9,coins:100,revision:3,turn:2,choices:[1,2]}),2);
 });
 
+test('the fisher stocks at an actual berth on departure and does not stall or claim a rejected purchase',async()=>{
+ const {sourceHost,memoryAccount}=require('./first-hour-economy.cjs');
+ const e=await sourceHost(),home=e.HARBOURS.find(p=>p.id==='home'),cape=e.HARBOURS.find(p=>p.id==='cape');
+ const {AccountSchema,Boat,FishMarket,Ledger,fishingBaits,harbourAt,harbourTrip}=e;
+ const Fishing={phase:'off',baitId:'shrimp',baits:fishingBaits};
+ const globals=['window','sailQA','document','localStorage','dispatchEvent'];
+ const saved=globals.map(k=>Object.getOwnPropertyDescriptor(globalThis,k));
+ const state=()=>Ledger.state, aboard=()=>state().fishMarket.bait.shrimp;
+ const {packPrice:price}=Fishing.baits.find(b=>b.id==='shrimp');
+ const q={FishMarket,Fishing,Ledger,harbourAt,PortOffice:{busy:false},Chart:{places:e.HARBOURS}};
+ Object.assign(Boat,{ship:e.FLEET_SPECS[0]});
+ global.sailQA=q;global.window={sailQA:q};
+ try{
+   for(const [name,start,coins,inPort,reject,packets] of [
+     ['normal departure',6,120,true,false,4],['next smaller choice',6,price*2,true,false,2],
+     ['one pack affordable',6,price,true,false,1],['enough in the box',12,120,true,false,0],
+     ['not enough silver',6,price-1,true,false,0],['at sea',6,120,false,false,0],
+     ['berth changed at submit',6,120,true,true,0]
+   ]){
+     const account=AccountSchema.fresh();account.coins=coins;account.fishMarket.bait.shrimp=start;
+     Object.assign(Boat,{x:home.x,z:home.z+(inPort?0:12000)});
+     memoryAccount(e,account);assert.equal(harbourAt()?.id,inPort?'home':undefined,name);
+     let open=false,tackle=false,packs=1,clicks=0,counters=0,error=null,selected='shrimp';
+     const shown={getClientRects:()=>[{}],closest:()=>null,disabled:false};
+     const panel={...shown,querySelector(sel){
+       if(sel.startsWith('[data-office'))return tackle?shown:null;
+       if(sel==='#market-selectedBait')return {...shown,value:selected,options:[{value:'shrimp'}]};
+       if(sel==='#market-bait-quantity')return {...shown,value:String(packs),options:[1,2,4].map(value=>({value}))};
+       if(sel==='#market-buy-selectedBait')return {...shown,disabled:state().coins<price*packs};
+       throw Error('unexpected selector: '+sel);
+     }};
+     global.document={documentElement:{dataset:{gameLanguage:'zh'}},querySelector(sel){
+       return sel.endsWith('#office-status')?{dataset:{error:error?'true':undefined}}:open?panel:null;
+     }};
+     const keys=[],events=[];
+     const page={keyboard:{async press(key){keys.push(key);}},locator(sel){return {
+       first(){return this;}, async isEnabled(){return true;},async isVisible(){
+         if(sel==='#chart')return false;
+         if(sel==='#port-office'||sel.endsWith(' .panel-close'))return open;
+         return Boolean(harbourAt());
+       },
+       async selectOption(val){if(sel.endsWith('quantity'))packs=Number(val);else selected=val;},
+       async click(){
+         if(sel==='#port-open'){counters++;open=true;return;}
+         if(sel.endsWith('tackle"]')){tackle=true;return;}
+         if(sel.endsWith(' .panel-close')){open=false;tackle=false;return;}
+         assert.match(sel,/#market-buy-selectedBait$/);clicks++;
+         const shopPort=harbourAt().id;
+         if(reject)Boat.z+=12000;
+         try {await FishMarket.buy(selected,shopPort,packs);}
+         catch(e){error=e;}
+         finally {if(reject)Boat.z-=12000;}
+       }
+     };},async evaluate(fn,arg){return fn(arg);},async waitForFunction(fn,arg){
+       assert.ok(fn(arg));return {async dispose(){}};
+     }};
+     const snap=()=>{
+       const port=harbourAt()?.id,trip=harbourTrip(state());
+       return {simSeconds:0,sailedState:'aboard',underway:true,harbour:port??null,fish:'off',pilot:null,
+         baitId:'shrimp',baitStock:aboard(),baitPack:FishMarket.packSize,baitVisit:port===trip.origin&&!trip.away?port+':'+trip.count:null};
+     };
+     const skipper=strategy('fisher',24),record={time:()=>0,add(_s,kind,entry){events.push({kind,...entry});}};
+     const first=await skipper.act(page,snap(),record);
+     assert.equal(first,packets?'resupplying':'sailing-manual',name);
+     assert.equal(open,false);
+     assert.equal(aboard(),start+FishMarket.packSize*packets,name);
+     assert.equal(state().coins,coins-price*packets,name);
+     assert.equal(events.filter(e=>e.kind==='purchase').length,Number(Boolean(packets)),name);
+     assert.equal(events.filter(e=>e.kind==='bait-stock-restored').length,0,name);
+     if(packets)assert.deepEqual(state().finance.entries.map(e=>e.amount),[-price*packets]);
+     else assert.deepEqual(state().finance.entries,[]);
+     if(reject) assert.match(error.message,/回原来那座港/);
+     const once=clicks;
+     await skipper.act(page,snap(),record);
+     assert.equal(clicks,once,name+' must not repeat at the same berth; a rejection also uses the visit');
+     assert.ok(keys.includes('g'),name+' must still pass control to navigation');
+     if(!inPort||start>=12)assert.equal(counters,0);
+     if(name==='normal departure'){
+       // A genuinely new berth has a new ledger trip and may buy again.
+       await Ledger.change(d=>{d.fishMarket.bait.shrimp=1;d.navigation.tradeTrip={origin:'cape',count:1,away:false};});
+       Object.assign(Boat,{x:cape.x,z:cape.z});
+       // The next exact port ID must be used in the original purchase transaction.
+       selected='shrimp';error=null;
+       assert.equal(snap().baitVisit,'cape:1'); // live port and ledger both agree
+       assert.equal(await skipper.act(page,snap(),record),'resupplying');
+       assert.equal(aboard(),25);
+       assert.equal(state().coins,120-price*8);
+       assert.equal(events.filter(e=>e.kind==='purchase').at(-1).harbour,'cape');
+     }
+   }
+ }finally{
+   globals.forEach((k,i)=>{if(saved[i])Object.defineProperty(globalThis,k,saved[i]);else delete globalThis[k];});
+ }
+});
+
 test('a terminal wreck uses six actual pre-impact draws including the last frame, never post-wreck padding',async()=>{
  const kind='shipwreck-without-matched-warning',key='尾浪';
  const [p]=framePlan([{kind,key,at:20,rank:1}]);const files=new Map();
@@ -187,4 +282,33 @@ test('a crashed tab needs no key release and a failing context close must not er
  assert.deepEqual(run.cleanupErrors,['context close: Context already gone']);
  const md=report([summarize(run)],['browser close: disconnected']);
  assert.match(md,/Target crashed.*Context already gone/);assert.match(md,/browser close: disconnected/);
+});
+
+test('an applied delayed rescue save restores wave phase without altering elapsed physics or player time',()=>{
+ const q={S:{t:11,simT:100},Ledger:{state:{navigation:{epoch:8,position:{waveTime:98,swimmer:{id:'rescue'}}}}},
+   VoyageSurvival:{phase:'aboard',epoch:8},PassagePilot:{target:null},voyageRate:()=>1,
+   advanceFrame(dt){this.S.t+=dt;this.S.simT+=dt;},render:()=>true};
+ global.window={sailQA:q};
+ try{
+   const elapsed=clock(),w=advanceWindow({playerBudget:.12,seaBudget:.12,watch:false});
+   addSpans(elapsed,w.spans);
+   // Actual IndexedDB oncomplete runs between evaluations, after the skipper was already aboard.
+   q.Ledger.state.navigation={epoch:9,position:{waveTime:100,swimmer:null}};
+   q.VoyageSurvival.epoch=9;q.S.simT=q.Ledger.state.navigation.position.waveTime;
+   const after={simSeconds:q.S.t,waveTime:q.S.simT,savedWaveTime:100,epoch:9,appliedEpoch:9};
+   const restores=[];
+   const observation=(before,s,dt)=>checkClockBoundary(before,s,dt,detail=>restores.push(detail));
+   assert.throws(()=>observation(w.start,{...after,epoch:8,appliedEpoch:8},.12),/without an applied ledger position/);
+   assert.throws(()=>observation(w.start,{...after,savedWaveTime:99},.12),/without an applied ledger position/);
+   assert.throws(()=>observation(w.start,{...after,simSeconds:q.S.t+.25},.12),/outside measured substeps/);
+   assert.throws(()=>observation(w.start,{...after,simSeconds:q.S.t-.25},.12),/outside measured substeps/);
+   observation(w.start,after,.12);
+   assert.equal(restores.length,1);assert.equal(restores[0].savedWaveTime,100);
+   assert.ok(Math.abs(restores[0].adjustment+.12)<1e-8);
+   assert.ok(Math.abs(elapsed.player-.12)<1e-8&&Math.abs(elapsed.sea-.12)<1e-8);
+   q.advanceFrame=()=>{q.S.t-=.001;};
+   assert.throws(()=>advanceWindow({playerBudget:.04,seaBudget:.04,watch:false}),/regressed/);
+   q.advanceFrame=()=>{q.S.simT+=.02;};
+   assert.throws(()=>advanceWindow({playerBudget:.04,seaBudget:.04,watch:false}),/Wave clock moved inside/);
+ }finally{delete global.window;}
 });

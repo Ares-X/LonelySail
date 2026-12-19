@@ -14,6 +14,7 @@ const PERSONALITIES=['fisher','trader','wanderer','explorer'];
 const SEEDS=[1763,801,1649];
 const ROW_VERSION=2;
 const SCOUT_ROLES=new Set(['wanderer','explorer']);
+const BAIT_RESERVE_PACKS=2;
 // An automatic captain wants one depicted upgrade, not every item on the
 // desk. Use the actual displayed options and this policy in all worlds.
 const DOCK_INTENT={
@@ -98,10 +99,14 @@ function browserSnapshot(){
  const own=account?.fleet?.owned||{};
  const journal=account?.journal;
  const discoveries=Array.isArray(journal?.discoveries)?journal.discoveries.map(d=>d?.id).filter(x=>typeof x==='string'&&x):null;
- return {simSeconds:S.simT,sailedM:S.dist,x,z,place:atHarbour?.id || SeaRegions.at(x,z)?.id || 'open-sea',
+ const nav=account.navigation, trip=nav.tradeTrip??{origin:nav.berth,count:0,away:false};
+ const baitVisit=atHarbour&&trip.origin===atHarbour.id&&!trip.away ? atHarbour.id+':'+trip.count : null;
+ return {simSeconds:S.t,waveTime:S.simT,savedWaveTime:nav.position?.waveTime,
+   epoch:nav.epoch,appliedEpoch:VoyageSurvival.epoch,sailedM:S.dist,x,z,place:atHarbour?.id || SeaRegions.at(x,z)?.id || 'open-sea',
    harbour:atHarbour?.id || null,ship:Boat.ship.id,owned:Object.keys(own).filter(key=>own[key]),
    money:Number.isFinite(account?.coins)?account.coins:null,
    baitId:Fishing.baitId,baitStock:account?.fishMarket?.bait[Fishing.baitId]??null,
+   baitVisit,baitPack:q.FishMarket.packSize,
    speedMps:Math.hypot(Boat.u,Boat.v), fish, hold:Fishing.held, strikeable:Boolean(Fishing.takeCue()?.ready),
    canLand:Boolean(Fishing.canLand), tension:Fishing.tension, fishSpecies:Fishing.catchFish?.species.id||null,
    fishReceipt:fish==='landed'?Fishing.catchFish?.voyageReceipt||null:null,
@@ -122,7 +127,7 @@ function missingBindings(){
  // Fail setup if we're not in the existing anonymous diagnostic page. This
  // checks exposure only; no hook or property in the game is changed.
  const expected={S:'object',Boat:'object',Weather:'object',Chart:'object',Fishing:'object',PassagePilot:'object',
-  VoyageSurvival:'object',Ledger:'object',Anchorage:'object',Globe:'object',SeaRegions:'object',VoyageLog:'object',
+  VoyageSurvival:'object',Ledger:'object',FishMarket:'object',Anchorage:'object',Globe:'object',SeaRegions:'object',VoyageLog:'object',
   harbourAt:'function',runtimeHalted:'boolean',voyageRate:'function',advanceFrame:'function',render:'function',Naturalist:'object',Shipyard:'object'};
  return Object.keys(expected).filter(k=>!q||typeof q[k]!==expected[k]||q[k]===null);
 }
@@ -388,8 +393,9 @@ function readBaitCounter(id){
 }
 
 function chooseBaitPacks(s){
- if(!s?.harbour||s.stock!==0||s.id!==s.selected||s.busy!==false||
-    ![s.pack,s.price,s.coins,s.revision,s.turn].every(Number.isSafeInteger)||s.pack<=0||s.price<=0)return 0;
+ if(!s?.harbour||s.id!==s.selected||s.busy!==false||
+    ![s.pack,s.price,s.stock,s.coins,s.revision,s.turn].every(Number.isSafeInteger)||
+    s.pack<=0||s.price<=0||s.stock<0||s.stock>=BAIT_RESERVE_PACKS*s.pack)return 0;
  return Math.max(0,...s.choices.filter(p=>[1,2,4].includes(p)&&p*s.price<=s.coins));
 }
 
@@ -409,7 +415,8 @@ async function restockBait(page,harbour,id){
  try {
    if(!await activate(page,BUTTON.tackle))return {reason:'bait-counter-unavailable'};
    const pick=await page.evaluate(readBaitCounter,id);
-   if(!pick||pick.harbour!==harbour||pick.stock!==0)return {reason:'no-visible-empty-counter-at-berth'};
+   if(!pick||pick.harbour!==harbour)return {reason:'no-visible-bait-counter-at-berth'};
+  if(pick.stock>=BAIT_RESERVE_PACKS*pick.pack)return {reason:'bait-reserve-already-enough'};
    const select=async(css,value)=>{
      try{await page.locator(css).selectOption(value,{timeout:5000});return true;}
      catch(error){if(error.name==='TimeoutError')return false;throw error;}
@@ -438,7 +445,7 @@ async function restockBait(page,harbour,id){
    const purchase=confirmBaitRestock(before,after);
    if(purchase)return {purchase};
    // No assumed receipt, but actual usable stock lets fishing resume even if the account record cannot be matched.
-   const stock=after?.id===id&&after.harbour===harbour&&Number.isSafeInteger(after.stock)&&after.stock>0?after.stock:null;
+   const stock=after?.id===id&&after.harbour===harbour&&Number.isSafeInteger(after.stock)&&after.stock>before.stock?after.stock:null;
    return {stock,reason:clicked?'no-matching-bait-purchase-receipt':'bait-buy-button-unavailable'};
  } finally {if(await visible(page,BUTTON.office))await activate(page,BUTTON.closeOffice);}
 }
@@ -588,7 +595,7 @@ function strategy(personality,rate){
 
  // Let the first leg leave the harbour before looking for a normal cast.
  let nextNavigation=0, nextFish=20, nextOffice=0, nextMove=0, fishStart=0, fishing=false, retainingFight=false, held=false, attempt=0, net=null;
- let baitNeed=null;
+ let baitNeed=null,lastBaitVisit=null;
  const keyId=()=>personality+'-'+ ++attempt;
  const routeIds=personality==='explorer'?['flying-fish','star-tide','squall-passage','verdant-atoll']:['cape','home'];
  let leg=0,nextLook=100,nextYard=65,quote=null,returnDeskBerth=null;
@@ -813,19 +820,22 @@ function strategy(personality,rate){
          r.add(s,'bait-stock-restored',{id:keyId(),item:baitNeed.id,stock:s.baitStock});
          baitNeed=null;
        }
-       if(baitNeed&&!baitNeed.tried&&s.harbour&&!s.pilot&&s.fish==='off'){
-         baitNeed.tried=true; // No repeat click on disabled, hidden or unconfirmed purchases.
-         const {purchase,reason,stock}=await restockBait(page,s.harbour,baitNeed.id);
-         const after=await page.evaluate(browserSnapshot);
+       // One visit per real leg counted by the voyage ledger, not a GPS edge.
+       // Buy before the last pack runs out, even on the initial departure.
+       if(s.baitVisit&&s.baitVisit!==lastBaitVisit&&!s.pilot&&s.fish==='off'&&
+          Number.isSafeInteger(s.baitStock)&&s.baitStock<BAIT_RESERVE_PACKS*s.baitPack){
+         lastBaitVisit=s.baitVisit;
+         if(baitNeed)baitNeed.tried=true;
+         const {purchase,reason,stock}=await restockBait(page,s.harbour,s.baitId);
          if(purchase){
-           r.add(after,'purchase',{id:keyId(),item:purchase.name,amount:purchase.amount,baitId:purchase.id,stock:purchase.stock,
+           r.add(s,'purchase',{id:keyId(),item:purchase.name,amount:purchase.amount,baitId:purchase.id,stock:purchase.stock,
              harbour:purchase.harbour,reason:'ordinary-bait-dock-receipt'});
            baitNeed=null;
            return 'resupplying';
          }
-         r.add(after,'bait-restock-unverified',{id:keyId(),item:baitNeed.id,harbour:s.harbour,reason});
+         r.add(s,'bait-restock-unverified',{id:keyId(),item:s.baitId,harbour:s.harbour,reason});
          if(stock){
-           r.add(after,'bait-stock-restored',{id:keyId(),item:baitNeed.id,stock});
+           r.add(s,'bait-stock-restored',{id:keyId(),item:s.baitId,stock});
            baitNeed=null;
            return 'resupplying';
          }
@@ -857,16 +867,20 @@ function strategy(personality,rate){
 // Count actual dt, never requested update time: modal pauses and CPU short-steps do not inflate play time.
 function advanceWindow({playerBudget, seaBudget, watch}){
  const q=window.sailQA, initialPhase=q.VoyageSurvival.phase, spans=[];
+ const nav=q.Ledger.state.navigation;
+ const start={simSeconds:q.S.t,waveTime:q.S.simT,savedWaveTime:nav.position?.waveTime,
+   epoch:nav.epoch,appliedEpoch:q.VoyageSurvival.epoch};
  let sea=0,player=0;
  for(let n=0;n<256 && playerBudget-player>1e-6 && seaBudget-sea>1e-6 && !q.runtimeHalted;n++){
    const rate=q.voyageRate();
    if(!(Number.isFinite(rate)&&rate>0))throw Error('Invalid game rate '+rate);
    const maxDt=q.PassagePilot.target&&rate>1?.12:.04;
    const allowed=Math.min(maxDt,seaBudget-sea,(playerBudget-player)*rate);
-   const before=q.S.simT;
+   const before=q.S.t;
    q.advanceFrame(allowed/rate,20);
-   const dt=q.S.simT-before;
-   if(dt<=0)break;
+   const dt=q.S.t-before;
+   if(dt<0)throw Error('Simulation time regressed within a measured substep');
+   if(!dt)break;
    if(dt>allowed+1e-6)throw Error('Game advanced beyond the sampled rate segment');
    const prev=spans.at(-1);
    if(prev&&prev.rate===rate)prev.sea+=dt;else spans.push({rate,sea:dt});
@@ -875,8 +889,25 @@ function advanceWindow({playerBudget, seaBudget, watch}){
    if(watch){const hud=document.getElementById('voyage-danger');
      if(hud&&!hud.hidden&&hud.textContent.startsWith('巨浪 '))break;}
  }
- return {spans,rendered:q.render()===true};
+ // A ledger callback cannot interleave with this synchronous simulation window.
+ if(Math.abs(q.S.simT-start.waveTime-sea)>1e-4)throw Error('Wave clock moved inside a measured substep');
+ return {spans,start,rendered:q.render()===true};
 }
+
+function checkClockBoundary(before,after,elapsed,recordRestore){
+ const travel=after.simSeconds-before.simSeconds;
+ if(!Number.isFinite(travel)||Math.abs(travel-elapsed)>1e-4)
+   throw Error('Simulation moved outside measured substeps: observed '+travel+', measured '+elapsed);
+ const shift=after.waveTime-before.waveTime-elapsed;
+ if(!Number.isFinite(shift))throw Error('Invalid wave clock');
+ if(Math.abs(shift)<=1e-4)return;
+ // The world phase can roll back as a saved position is applied; no physics elapsed from the jump.
+ if(after.epoch!==before.epoch+1||after.appliedEpoch!==after.epoch||after.waveTime!==after.savedWaveTime)
+   throw Error('Wave clock moved without an applied ledger position: '+shift);
+ recordRestore({fromEpoch:before.epoch,toEpoch:after.epoch,fromWaveTime:before.waveTime+elapsed,
+   savedWaveTime:after.savedWaveTime,adjustment:shift});
+}
+
 function addSpans(clock,spans){
  for(const {sea,rate} of spans){
    if(!(sea>0&&Number.isFinite(sea)&&rate>0&&Number.isFinite(rate)))throw Error('Invalid clock segment');
@@ -984,19 +1015,25 @@ async function playOne(browser,file,personality,seed,o,waitForVoyageFrame,target
        heap:heap?await heapAfterGC(cdp):null});
    };
    await sample(state);
+   const boundary=(before,after,elapsed)=>checkClockBoundary(before,after,elapsed,
+     detail=>rec.add(after,'wave-clock-restored',detail));
    run.terminal='active';
    while(clock.player+1e-6<o.minutes*60){
      activity=await skipper.act(page,state,rec);
      // The input may start the pilot, change targets, finish an order or enter combat without advancing either clock.
      const input=await page.evaluate(browserSnapshot);
+     boundary(state,input,0);
      markRoute(rec,input,state,clock,route);rec.observe(input);
      const look=watchWave(personality,input), review=reviewBudget(sessionFrames,clock.player);
      const seaBudget=activity==='fishing'||input.fish!=='off'||input.sailedState==='overboard'?.20:look&&input.waveCue?.45:5;
      const left=Math.min(next*60-clock.player,review.limit);
      const result=await page.evaluate(advanceWindow,{playerBudget:left,seaBudget,watch:look&&!input.waveCue});
+     boundary(input,result.start,0);
+     const elapsed=result.spans.reduce((sum,span)=>sum+span.sea,0);
      addSpans(clock,result.spans);
      const s=await page.evaluate(browserSnapshot);
-     if(Math.abs(s.simSeconds-origin-clock.sea)>1e-4)throw Error('Simulation moved outside measured substeps');
+     boundary(result.start,s,elapsed);
+     if(Math.abs(s.simSeconds-origin-clock.sea)>1e-4)throw Error('Cumulative simulation moved outside measured substeps');
      rec.observe(s);markRoute(rec,s,input,clock,route);
      sequence++;
      skips=noteRender(skips,result.rendered);
@@ -1074,5 +1111,5 @@ async function main(argv){
  fs.writeFileSync(o.report,report(runs.map(summarize),cleanupErrors),{flag:'wx'});
  if(cleanupErrors.length||runs.some(r=>r.cleanupErrors.length||!['completed','shipwreck'].includes(r.terminal)))process.exitCode=1;
 }
-module.exports={options,advanceWindow,addSpans,heapAfterGC,recorder,framePlan,reviewBudget,captureFrames,matchedFrameEvent,noteRender,voyageStop,chooseBaitPacks,confirmBaitRestock,restockBait,playOne};
+module.exports={options,advanceWindow,addSpans,heapAfterGC,recorder,framePlan,reviewBudget,captureFrames,matchedFrameEvent,noteRender,voyageStop,chooseBaitPacks,confirmBaitRestock,restockBait,strategy,playOne,checkClockBoundary};
 if(require.main===module)main(process.argv.slice(2)).catch(e=>{console.error(e.message);process.exitCode=EXIT.configuration;});
