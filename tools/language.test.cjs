@@ -415,3 +415,24 @@ test('the helm readout preserves rudder direction, rounding and sail end stops i
     }
   } finally {setLanguage('en');}
 });
+
+test('trim advice retains its helm direction, action and sail feedback in each language',async ()=>{
+  const {setLanguage}=await import('../src/i18n/language.js');
+  const {trimReadoutText}=await import('../src/navigation/text.js');
+  const cases=[
+    [{key:'trimSailDown'},'帆已落下','Sail down'],
+    [{key:'trimNoGo'},'迎风失速 · 偏离来风','Into the wind · Turn\u00a0away'],
+    [{key:'trimSheetIn'},'帆在抖 · 收紧帆索','Sail luffing · Sheet in'],
+    [{key:'trimEaseSheet'},'帆太紧 · 放松帆索','Sheet too tight · Ease it'],
+    [{key:'trimSquareSpill'},'正提下层横帆脚','Lifting the lower sail’s foot'],
+    [{key:'trimSquareDraw'},'下层横帆重新展开','Lower square sail unfurling'],
+    [{key:'trimHoldHelm',reach:'trimUpwind',side:'trimPort'},'左舷迎风 · 稳舵','Port tack · Upwind · Hold course'],
+    [{key:'trimSailFlutter',reach:'trimBroadReach',side:'trimStarboard'},'右舷斜顺风 · 帆缘拍动','Starboard broad reach · Sail fluttering']
+  ];
+  try{
+    for(const [state,zh,en] of cases){
+      setLanguage('zh'); assert.equal(trimReadoutText(state),zh);
+      setLanguage('en'); assert.equal(trimReadoutText(state),en);
+    }
+  }finally{setLanguage('en');}
+});
