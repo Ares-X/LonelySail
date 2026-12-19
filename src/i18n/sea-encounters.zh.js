@@ -73,5 +73,6 @@ export default {
   "oldWhale": "{direction}面有低沉鲸鸣，留意水面。",
   "oldLanternNear": "{direction}面有漂灯，靠近后可以记下这件旧物。",
   "oldWhaleNear": "留意{direction}面的鲸息，等鲸背浮出。",
-  "oldWhaleCall": "{direction}面有低沉鲸鸣。"
+  "oldWhaleCall": "{direction}面有低沉鲸鸣。",
+  "passingShowerCleared": "雨脚过去了。留意风向。",
 };

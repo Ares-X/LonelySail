@@ -13,6 +13,7 @@ const {code}=transformSync(source,{format:'cjs'});
 function targets({remembered=null,timeNextFrame,FrameTimingUnavailable} = {}) {
   const module={exports:{}};
   const imports={
+    '../core/scene-identifiers.js':require('../src/core/scene-identifiers.js'),
     '../startup/cover-state.js':{graphicsRecoveryMode:false},
     './context.js':{canvas:{clientWidth:1920,clientHeight:1080},gl:{},adapterInfo:{vendor:'test'}},
     '../storage/keys.js':{readLocal:()=>remembered,writeLocal:()=>true},

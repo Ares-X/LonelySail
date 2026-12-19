@@ -21,15 +21,15 @@
   // so its modules can create GPU resources as they load (the same as the game's cover).
   let voyageGraphics;
   async function openVoyageGraphics() {
-    if (!navigator.gpu) return {missing:'此浏览器没有 WebGPU。'};
+    if (!navigator.gpu) return {missing:notices.observerNoWebGPU};
     const adapter=await navigator.gpu.requestAdapter({powerPreference:'high-performance'});
-    if (!adapter) return {missing:'浏览器没有提供可用的显卡（WebGPU adapter）。'};
+    if (!adapter) return {missing:notices.observerNoAdapter};
     const device=await adapter.requestDevice({requiredFeatures:['timestamp-query'].filter(feature=>adapter.features.has(feature))});
     return {adapter,device};
   }
   function startGraphics(start) {
-    const unavailable=(reason,cause)=>showError('孤帆需要 WebGPU 来绘制海面，这台设备或浏览器暂时不能提供。'+reason+
-      '请换用新版 Chrome、Edge 或 Safari，并在浏览器设置里打开硬件加速。已保存的航簿不受影响。',cause);
+    const unavailable=(reason,cause)=>showError(notices.observerNeedWebGPU+reason+
+      notices.observerTryBrowser,cause);
     openVoyageGraphics().then(graphics=>{
       if (bootRoot.dataset.boot!=='loading') return;
       if (!graphics.device) { unavailable(graphics.missing); return; }
@@ -46,7 +46,7 @@
   }
   async function fetchModel(url) {
     const response=await fetch(url);
-    if (!response.ok) throw Error('模型读取失败 ('+response.status+')');
+    if (!response.ok) throw Error(notices.observerModelFailed.replace('{status}',response.status));
     return response.blob();
   }
   window.LoneSailCover=Object.freeze({
@@ -67,7 +67,7 @@
     const load=()=>{
       const entry=document.getElementById('observer-runtime'), runtime=document.createElement('script');
       runtime.src=entry.dataset.src;
-      runtime.onerror=()=>showError('观景程序下载失败。');
+      runtime.onerror=()=>showError(notices.observerDownloadFailed);
       document.body.append(runtime);
     };
     if (document.readyState==='loading') document.addEventListener('DOMContentLoaded',load,{once:true});

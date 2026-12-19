@@ -1,4 +1,14 @@
 export default {
+  wreckDrowned:"Drowned",
+  wreckCaptainLost:"Shipwreck · Captain lost",
+  returnAboardFirst:"Get back aboard first.",
+  waveHelmReturned:"A wave is closing in. Take the helm.",
+  waveConditionLoss:"Hull condition −{loss}%",
+  waveHoldFlooding:"Water is entering the hold",
+  waveCargoLost:"A wave broke over the deck. The cargo went overboard.",
+  wreckEpitaph:"Days at sea: {days} · {waters}. This Hardcore save has been erased.",
+  wreckWaters:"Reached {waters}",
+  wreckStayedAtSea:"Never left open water",
   title:'Overboard · Swim back to the boat',
   directions:'Swim direction',
   left:'Swim left',
@@ -13,11 +23,11 @@ export default {
   "wreckBackToPort": "Return to port",
   "wreckTrial": "Sea trial ended",
   "wreckFreeShip": "Free replacement boat",
-  "wreckFreeLoss": "{name} and the cargo aboard were lost. A new White Heron is waiting at the shipyard.",
+  "wreckFreeLoss": "{name} and the cargo aboard were lost. A new Egret is waiting at the shipyard.",
   "wreckInsured": "Insured · Awaiting salvage",
   "wreckInsuredLoss": "{name} was valued at {total} silver. Its fittings and sailcloth are recoverable. In port, pay 30% ({fee} silver) at the shipyard or bank to salvage it. If you’re short of silver, you can take out a salvage loan. Cargo and catch were lost.",
   "wreckLost": "Uninsured · Lost at sea",
-  "wreckLostSummary": "{name} (valued at {total} silver) and its cargo were lost for good. The wreck is marked on the chart. A White Heron is waiting at the shipyard.",
+  "wreckLostSummary": "{name} (valued at {total} silver) and its cargo were lost for good. The wreck is marked on the chart. An Egret is waiting at the shipyard.",
   "wreckPending": "{name} and its cargo were lost. The policy is being settled…",
   "wreckRetry": "{message} · Try returning to port again."
 };

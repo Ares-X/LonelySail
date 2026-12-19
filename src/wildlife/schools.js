@@ -1,3 +1,4 @@
+import sceneLabels from '../core/scene-identifiers.js';
 import { Boat } from '../vessels/boat-state.js';
 import { Globe, SeaRegions } from '../world/geography.js';
 import { State, beginPass, bindBlock, draw, endPass, generateMips, makeBuffer, makeMesh, makeTarget, makeTexture, setU, textureView, trilinear, updateBuffer as writeBuffer } from '../render/gpu.js';
@@ -91,7 +92,7 @@ const StarTide = {
     }
   },
   init(){
-    this.tex=makeTexture({label:'星潮航迹',size:[this.size,this.size],format:'rgba8unorm',mips:true,target:true,filter:trilinear});
+    this.tex=makeTexture({label:sceneLabels['star-trail'],size:[this.size,this.size],format:'rgba8unorm',mips:true,target:true,filter:trilinear});
     this.target=makeTarget({color:[textureView(this.tex)]});
   },
   mark(ax,az,bx,bz,width,energy,kind,phase){
@@ -156,11 +157,11 @@ const StarTide = {
     this.cx=Math.round(x/step)*step;this.cz=Math.round(z/step)*step;
     const gx=Math.floor(x/this.spacing-.5),gz=Math.floor(z/this.spacing-.5);
     for(let iz=gz-3;iz<=gz+3;iz++) for(let ix=gx-3;ix<=gx+3;ix++) this.school(ix,iz,t);
-    beginPass(this.target,{clear:[0,0,0,0],label:'星潮航迹'});
+    beginPass(this.target,{clear:[0,0,0,0],label:sceneLabels['star-trail']});
     setU(PR.nightSwimmers,'uScale',2/this.span);
     draw(PR.nightSwimmers,swimmerMesh,State.additive,0,6,this.count,{data:this.positions,length:this.count*8});
     endPass();
-    generateMips(this.tex,'星潮航迹 mips');
+    generateMips(this.tex,sceneLabels['star-trail-mips']);
   }
 };
 

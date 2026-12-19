@@ -1,3 +1,4 @@
+import sceneLabels from '../../core/scene-identifiers.js';
 import {
   Box3,BufferGeometry,DoubleSide,Float32BufferAttribute,Group,
   Mesh,MeshBasicMaterial,PointLight,Vector3
@@ -8,13 +9,13 @@ import {chestDetail} from './harbour-chest-detail.js';
 import {TEXTURED_PROP_RENDER_ORDER} from './scene-material.js';
 
 const supplies=[
-  {name:'交接木箱',url:'assets/harbour/delivery-crate.glb',x:-1.43,z:3.25,yaw:.16},
-  {name:'缆绳',url:'assets/harbour/coiled-rope.glb',x:-1.24,z:5.86,yaw:-.22},
-  {name:'抄网',url:'assets/harbour/landing-net.glb',x:-1.88,z:2.22,yaw:-.17},
-  {name:'果箱',url:'assets/harbour/produce-crate.glb',x:1.49,z:4.45,yaw:-.21},
-  {name:'橡木桶',url:'assets/harbour/oak-barrel.glb',x:-1.48,z:-1.31,yaw:.44},
-  {name:'铁箍橡木桶',url:'assets/harbour/old-oak-bucket.glb',x:-2.02,z:4.02,yaw:.36,footprint:[.166,.151,1]},
-  {name:'绳柄船箱',detail:true,url:'assets/harbour/rope-handled-chest.glb',x:-1.53,z:4.83,yaw:.14,footprint:[.255,.557,.48]}
+  {name:sceneLabels["delivery-crate"],url:'assets/harbour/delivery-crate.glb',x:-1.43,z:3.25,yaw:.16},
+  {name:sceneLabels["mooring-rope"],url:'assets/harbour/coiled-rope.glb',x:-1.24,z:5.86,yaw:-.22},
+  {name:sceneLabels["landing-net"],url:'assets/harbour/landing-net.glb',x:-1.88,z:2.22,yaw:-.17},
+  {name:sceneLabels["fruit-crate"],url:'assets/harbour/produce-crate.glb',x:1.49,z:4.45,yaw:-.21},
+  {name:sceneLabels["oak-barrel"],url:'assets/harbour/oak-barrel.glb',x:-1.48,z:-1.31,yaw:.44},
+  {name:sceneLabels["iron-hooped-oak-barrel"],url:'assets/harbour/old-oak-bucket.glb',x:-2.02,z:4.02,yaw:.36,footprint:[.166,.151,1]},
+  {name:sceneLabels["rope-handled-sea-chest"],detail:true,url:'assets/harbour/rope-handled-chest.glb',x:-1.53,z:4.83,yaw:.14,footprint:[.255,.557,.48]}
 ];
 
 // Soft contact occlusion grounds small cargo without a second shadow map.
@@ -52,7 +53,7 @@ function cargoContactMesh(specs,deck,look) {
 function buildCargo(scene,deck) {
   const controller=new AbortController(), {signal}=controller;
   const group=new Group(), models=new Group();
-  group.name='起航港货具';
+  group.name=sceneLabels["setsail-harbor-cargo-equipment"];
   group.renderOrder=models.renderOrder=TEXTURED_PROP_RENDER_ORDER;
   models.matrixAutoUpdate=false;
   const lantern=new PointLight(0,0,11,2);
@@ -67,7 +68,7 @@ function buildCargo(scene,deck) {
     const {scene:object}=await loadVoyageGLTF(spec.url,signal);
     if(signal.aborted) {disposeVoyageObject(object);return;}
     const bounds=new Box3().setFromObject(object);
-    if(bounds.isEmpty()) {disposeVoyageObject(object);throw Error(spec.name+'缺少可绘制网格');}
+    if(bounds.isEmpty()) {disposeVoyageObject(object);throw Error(spec.name+" has no drawable mesh");}
     const center=bounds.getCenter(new Vector3()), slot=new Group();
     object.position.sub(new Vector3(center.x,bounds.min.y,center.z));
     object.traverse(node=>{
@@ -90,7 +91,7 @@ function buildCargo(scene,deck) {
       prepareProps(contact);
       group.add(contact);
     }
-    if(failed.length) console.warn('起航港货具部分未载入',failed.map(result=>result.reason));
+    if(failed.length) console.warn("Some Setsail Harbor cargo equipment did not load",failed.map(result=>result.reason));
   });
   return {
     group,models,get detail(){return detail;},get assetState(){return state;},

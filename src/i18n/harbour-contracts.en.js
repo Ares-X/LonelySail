@@ -290,6 +290,7 @@ export default {
   "lampPay": "Delivery paid {gross} silver, including {bonus} for lighting the pilot lamps.",
   "freightPay": "Delivery paid {gross} silver",
   "damagePaid": "Quoted freight: {quoted} silver · {cause}. Damage deduction: {damage} silver · {amount}",
+  "reason.deck-wave": "A breaking wave swept the deck and damaged the cargo",
   "waveDamage": "A breaking wave damaged the cargo",
   "goodsDelivered": "The receiver checks the manifest and carries the {cargo} ashore.",
   "shipLoan": " · Loan repayment {withheld} · Net {net} silver",

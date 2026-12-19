@@ -1,3 +1,4 @@
+import sceneLabels from '../core/scene-identifiers.js';
 import { graphicsRecoveryMode, imageFile, imageReady } from '../startup/cover-state.js';
 import { COLOR_FORMAT, DEPTH_FORMAT } from './context.js';
 import { clamp, lerp, mulberry32, smooth } from '../core/math.js';
@@ -64,8 +65,8 @@ let seaFilm, waveDetail;
 const oceanBakePipelines=()=>[[seaFilmProgram,targetFormat(['rgba8unorm']),fullscreen,State.overlay],[waveDetailProgram,targetFormat(['rgba16float']),fullscreen,State.overlay]];
 function bakeOceanTextures(){
   beginCommands();
-  seaFilm=bakeSurfaceTexture(seaFilmProgram,'rgba8unorm','浪面纹理');
-  waveDetail=bakeSurfaceTexture(waveDetailProgram,'rgba16float','海浪频谱');
+  seaFilm=bakeSurfaceTexture(seaFilmProgram,'rgba8unorm',sceneLabels["wave-surface-texture"]);
+  waveDetail=bakeSurfaceTexture(waveDetailProgram,'rgba16float',sceneLabels["wave-spectrum"]);
   submitCommands();
 }
 
@@ -76,7 +77,7 @@ function loadCoastMaterials(){
     return makeTexture({label,size,format:'rgba8unorm',view:'2d-array',mips:true,target:true,
       filter:{...trilinear,...repeat,maxAnisotropy:4}});
   }
-  const surface={texture:layers('海岸材质',[512,512,6]),wood:layers('风化木板',[1024,1024,3]),ready:false};
+  const surface={texture:layers(sceneLabels["coastal-materials"],[512,512,6]),wood:layers(sceneLabels["weathered-planks"],[1024,1024,3]),ready:false};
   // An ImageBitmap hands its decoded pixels to the driver directly. Uploading the
   // <img> instead makes the driver fetch the picture from the image cache and wait
   // for that readback, which holds a software or integrated GPU for many seconds.
@@ -88,7 +89,7 @@ function loadCoastMaterials(){
   function upload(bitmaps){
     try {
       if (bitmaps.length!==9 || !bitmaps.every(({width,height},i)=>width===height && width===(i<6?512:1024)))
-        throw Error('海岸或港镇材质的尺寸或图层数不正确');
+        throw Error("A coastal or harbor material has the wrong size or layer count");
       bitmaps.slice(0,6).forEach((bitmap,layer)=>uploadImage(surface.texture,bitmap,layer));
       bitmaps.slice(6).forEach((bitmap,layer)=>uploadImage(surface.wood,bitmap,layer));
       beginCommands();
@@ -142,7 +143,7 @@ function bakeShoreSurvey(){
       pixels[p+3]=Math.round(127.5*(1+gz/m));
     }
   });
-  const texture=makeTexture({label:'岸线测绘',size:[n,n,islands.length],format:'rgba8unorm',view:'2d-array'});
+  const texture=makeTexture({label:sceneLabels["coastline-survey"],size:[n,n,islands.length],format:'rgba8unorm',view:'2d-array'});
   writeTexture(texture,pixels,[n,n,islands.length]);
   return texture;
 }
@@ -169,8 +170,8 @@ function sizeShowerAtlas(scale) {
   // sample the same light across the longitude seam.
   const showerTarget=label=>makeTexture({label,size:[width,height,2],format:COLOR_FORMAT,view:'2d-array',target:true,
     filter:{...linear,addressModeU:'repeat'}});
-  showerLight=showerTarget('雨幕光照');
-  showerDepth=showerTarget('雨幕距离');
+  showerLight=showerTarget(sceneLabels["rain-lighting"]);
+  showerDepth=showerTarget(sceneLabels["rain-depth"]);
   // One target per layer, writing the light and the distance maps together.
   showerFBO=[0,1].map(layer=>makeTarget({color:[showerLight,showerDepth].map(texture=>textureView(texture,{layer}))}));
 }
@@ -188,7 +189,7 @@ function initializeStaticTargets(){
 }
 
 function createStaticTargets(){
-  const cloudNoise=makeTexture({label:'云体噪声',size:[32,32,32],format:'rgba8unorm',view:'3d',filter:{...linear,...repeat}});
+  const cloudNoise=makeTexture({label:sceneLabels["cloud-volume-noise"],size:[32,32,32],format:'rgba8unorm',view:'3d',filter:{...linear,...repeat}});
   writeTexture(cloudNoise,buildCloudVoxels(),[32,32,32]);
 
   const coastMaterials=loadCoastMaterials();
@@ -197,18 +198,18 @@ function createStaticTargets(){
   // Layer 0 is the vessel's shadow, drawn every frame the light is up; layer 1 the works', drawn when the light is up and
   // a berth or lighthouse is near; layer 2 the vessel as her own lantern sees her, drawn while the lantern burns in fog.
   // Until then each is cleared to the far plane, which shades nothing.
-  const shadowTex=makeTexture({label:'日影',size:[shadowSize,shadowSize,3],format:DEPTH_FORMAT,view:'2d-array',target:true,
+  const shadowTex=makeTexture({label:sceneLabels["sun-shadow"],size:[shadowSize,shadowSize,3],format:DEPTH_FORMAT,view:'2d-array',target:true,
     filter:{...linear,compare:'less-equal'}});
   const shadowLayers=[0,1,2].map(layer=>makeTarget({depth:textureView(shadowTex,{layer})}));
   beginCommands();
   for(const layer of shadowLayers){ beginPass(layer,{depth:1,label:'shadow clear'}); endPass(); }
   submitCommands();
   const [shadowFBO, worksFBO, lanternShadowFBO]=shadowLayers;
-  const reflectionTex=makeTexture({label:'天空倒影',size:[reflectionW,reflectionH],format:COLOR_FORMAT,mips:true,target:true,
+  const reflectionTex=makeTexture({label:sceneLabels["sky-reflection"],size:[reflectionW,reflectionH],format:COLOR_FORMAT,mips:true,target:true,
     filter:{...trilinear,addressModeU:'repeat'}});
   const top=textureView(reflectionTex);
   const reflectionFBO=makeTarget({color:[top]});
-  const pineShadowTex=makeTexture({label:'树影 RGBA8',size:[pineShadowSize,pineShadowSize],format:'rgba8unorm',target:true});
+  const pineShadowTex=makeTexture({label:sceneLabels["tree-shadow-rgba8"],size:[pineShadowSize,pineShadowSize],format:'rgba8unorm',target:true});
   const pineShadowFBO=makeTarget({color:[pineShadowTex]});
   return {cloudNoise,coastMaterials,shoreSurvey,shadowTex,shadowFBO,worksFBO,lanternShadowFBO,
     reflectionTex,reflectionFBO,pineShadowTex,pineShadowFBO};

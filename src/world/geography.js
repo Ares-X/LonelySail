@@ -1,4 +1,5 @@
 import { TAU, bearingDeg, clamp, mulberry32, smooth } from '../core/math.js';
+import { authoredPlace } from '../core/scene-identifiers.js';
 import { placePoint, places, worldDatum, worldLandGroups } from './layout.js';
 
 // Retain the current startup and map interfaces. The harbour does not define the chart datum.
@@ -133,8 +134,8 @@ function buildWorldLand() {
   }
   for (const {id,kind,parts,label} of worldLandGroups) group(id,kind,parts,label);
   const polar=placePoint('polar-drift');
-  const outlet=chartedIsland('twin-ridge-glacier','双脊冰川',
-    '北冕冰原的两道冰流在这里汇合，冰舌尽头是一道临海的蓝冰断崖。',polar.x-worldDatum.x+750,polar.z-worldDatum.z+1920,1,1200,345,43671);
+  const outlet=chartedIsland('twin-ridge-glacier',authoredPlace('charted-twin-ridge-glacier'),
+    authoredPlace('note.charted-twin-ridge-glacier'),polar.x-worldDatum.x+750,polar.z-worldDatum.z+1920,1,1200,345,43671);
   Object.assign(outlet,{iceCap:true,glacier:true,warm:.035,landGroup:'twin-ridge-glacier',labelLand:true,
     a:[.365,.042,.034,.021],p:[-Math.PI*.5,.48,2.25,4.1]});
   parts.push(outlet);
@@ -153,7 +154,7 @@ function buildWorldLand() {
   // The harbour owns the chart label and navigation target. Its south bank
   // is surveyed land, not a second destination at the same port.
   const shore=placePoint('charted-setsail');
-  const town=islandAt('setsail','起航港岸','渔市倚着石砌岸墙，两条小巷通往坡顶墓园。',shore.x,shore.z,1,160,38,816);
+  const town=islandAt('setsail',authoredPlace('setsail-shore'),authoredPlace('note.setsail-shore'),shore.x,shore.z,1,160,38,816);
   town.a=[.04,.03,.02,.015];
   town.bedrock=coastalBedrock.sandstone;
   town.labelLand=false;

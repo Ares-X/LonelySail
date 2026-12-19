@@ -2,7 +2,7 @@
 
 const assert = require('node:assert/strict');
 const {test} = require('node:test');
-const {strings,additions,staleEntries,growManifest} = require('./language-check.cjs');
+const {strings,unlocalizedText} = require('./language-check.cjs');
 
 test('a saved locale wins, otherwise only a Chinese browser defaults to Chinese', async () => {
   const {preferredLanguage,setLanguage,t}=await import('../src/i18n/language.js');
@@ -26,6 +26,31 @@ test('every Free-mode preset has a distinct English label and keeps its Chinese 
     const labels=OVR.map(({labelKey})=>t('settings',labelKey));
     assert.ok(labels.every(label=>typeof label==='string' && label.length>0 && !/\p{Script=Han}/u.test(label)));
     assert.equal(new Set(labels).size,OVR.length);
+  } finally {setLanguage('en');}
+});
+
+test('Handbook weather lists real preview presets in English, preserves the selected index, and restores Chinese', async()=>{
+  const {addWeatherPresets,localizeWeatherPresets}=await import('../src/i18n/page.js');
+  const {OVR}=await import('../src/world/weather-presets.js');
+  const {setLanguage,t}=await import('../src/i18n/language.js');
+  const natural={value:'-1',textContent:'Natural weather',dataset:{}};
+  const select={lang:'en',value:'2',options:[natural],add(option){this.options.push(option);}};
+  setLanguage('en');
+  try {
+    addWeatherPresets(select,OVR,(textContent,i)=>({textContent,value:String(i),dataset:{}}));
+    const entries=select.options.slice(1);
+    const options=entries.map(x=>x.value);
+    assert.deepEqual(options,OVR.map((_,i)=>String(i)));
+    assert.deepEqual(entries.map(o=>o.textContent),OVR.map(v=>t('settings',v.labelKey)));
+    assert.ok(entries.every(o=>!/\p{Script=Han}/u.test(o.textContent)));
+    setLanguage('zh'); localizeWeatherPresets(select,'zh-Hans');
+    assert.deepEqual(entries.map(o=>o.textContent),OVR.map(v=>v.name));
+    assert.deepEqual(entries.map(o=>o.value),options);
+    assert.equal(select.value,'2');
+    assert.equal(select.options[0],natural);
+    setLanguage('en'); localizeWeatherPresets(select,'en');
+    assert.deepEqual(entries.map(o=>o.textContent),OVR.map(v=>t('settings',v.labelKey)));
+    assert.equal(select.value,'2');
   } finally {setLanguage('en');}
 });
 
@@ -230,18 +255,16 @@ test('Han literals and player text are found with line numbers, not comments', (
   assert.deepEqual(strings('src/a.css','/* 注释 */\n.a {content:"\\6e2f";}'),[{line:2,value:'港'}]);
 });
 
-test('moving or duplicating an allowed literal and enlarging the allowance are rejected', () => {
-  const allowed={'src/a.js':{'港':1,'旧':1}};
+test('the final source gate rejects all Han, including reused strings and legacy regex', () => {
   const live=new Map([
     ['src/a.js',[{value:'港',line:11},{value:'港',line:12}]],
-    ['src/b.js',[{value:'港',line:3}]]
+    ['src/b.js',strings('src/b.js','const match = /船|harbor/g;')]
   ]);
-  assert.deepEqual(additions(live,allowed),[
-    'src/a.js:12 Unregistered Han text: "港"','src/b.js:3 Unregistered Han text: "港"'
+  assert.deepEqual(unlocalizedText(live),[
+    'src/a.js:11 Han text outside a language dictionary: "港"',
+    'src/a.js:12 Han text outside a language dictionary: "港"',
+    'src/b.js:1 Han text outside a language dictionary: "船|harbor"'
   ]);
-  assert.match(staleEntries(live,allowed)[0],/remove unused allowance.*旧/);
-  assert.deepEqual(growManifest(allowed,{'src/a.js':{'港':1}}),[]);
-  assert.equal(growManifest(allowed,{'src/a.js':{'港':2},'src/b.js':{'港':1}}).length,2);
 });
 
 test('the same lighthouse mark can change language without changing its location or signal',async()=>{
@@ -621,6 +644,8 @@ test('anchorage, berth, hull and temple readouts change language without changin
   const {transformSync}=require('esbuild');
   const {campText,applyCampText}=await import('../src/camping/text.js');
   const {t,setLanguage}=await import('../src/i18n/language.js');
+  const {portVesselName,wreckCauseText}=await import('../src/i18n/boatyard-card.js');
+  const {default:originalRescue}=await import('../src/i18n/swim-rescue.zh.js');
   const element=()=>({style:{},dataset:{},handlers:{},attributes:new Map(),
     textContent:'',classList:{toggle(){}},querySelector:()=>element(),querySelectorAll:()=>[],
     setAttribute(key,value){this.attributes.set(key,value);},getAttribute(key){return this.attributes.get(key);},
@@ -634,7 +659,10 @@ test('anchorage, berth, hull and temple readouts change language without changin
   let writes=0, threshold=85, bed={depth:32,kind:'deep'}, trialStops=0;
   const Ledger={state:{homeBay:state},loaded:true,async change(change){writes++;change(this.state);}};
   const Boat={ship,area:0,u:.86,v:0};
+  const locale=()=>document.documentElement.dataset.gameLanguage;
   const host={byId,t,campText,applyCampText,Ledger,Boat,Keys:{},
+    portVesselName:(ship,alias)=>portVesselName(ship,alias,locale()),
+    wreckCauseText:reason=>wreckCauseText(reason,locale()),
     setReadout:(node,value)=>{node.textContent=value;},
     setReadoutAttribute:(node,key,value)=>node.setAttribute(key,value),
     Activity:{survival:'aboard',fishing:'off'},homeBayOrnaments:['none','shell'],
@@ -650,7 +678,7 @@ test('anchorage, berth, hull and temple readouts change language without changin
     const {code}=transformSync(readFileSync(name,'utf8'),{format:'cjs'});
     const module={exports:{}};
     compileFunction(code,['module','require','document','addEventListener'],{filename:name})(
-      module,()=>host,document,()=>{});
+      module,file=>file==='../i18n/swim-rescue.zh.js'?{__esModule:true,default:originalRescue}:host,document,()=>{});
     Object.assign(host,module.exports);
   }
   const {HomeBay,Anchorage,VoyageSurvival,TempleView}=host;
@@ -714,18 +742,27 @@ test('anchorage, berth, hull and temple readouts change language without changin
   VoyageSurvival.refresh();
   assert.equal(byId('wave-orders').textContent,'Water in the hold: 30% · Still rising. Head to port for repairs.');
   assert.equal(VoyageSurvival.flood,.3);
-  const casualty=Object.freeze({ship:cutter.id,shipName:cutter.name,death:'港外失事',reason:'船舱进水，船只沉没',insured:true,
-    totalValue:150,salvageFee:45});
+  const casualty=Object.freeze({id:'prior-wreck',epoch:5,ship:cutter.id,shipName:'港外的灯',
+    death:'沉船 · 船长遇难',reason:'横浪拍上船舷 · 船舱进水，船只沉没',insured:true,totalValue:150,salvageFee:45});
+  const priorReceipt=JSON.stringify(casualty);
   VoyageSurvival.paintWreck(casualty);
-  assert.equal(byId('wreck-title').textContent,casualty.death);
-  assert.equal(byId('wreck-reason').textContent,casualty.reason);
+  assert.equal(byId('wreck-title').textContent,'Shipwreck · Captain lost');
+  assert.equal(byId('wreck-reason').textContent,'A wave struck the boat broadside · The hull flooded and sank');
   assert.equal(byId('wreck-badge').textContent,'Insured · Awaiting salvage');
-  assert.match(byId('wreck-loss').textContent,/丹霞 was valued at 150 silver.*30% \(45 silver\)/);
+  assert.match(byId('wreck-loss').textContent,/港外的灯 was valued at 150 silver.*30% \(45 silver\)/u);
   assert.equal(byId('wreck-return').textContent,'Return to port');
+  assert.equal(JSON.stringify(casualty),priorReceipt,'display does not rewrite the accident or the custom name');
+  VoyageSurvival.paintWreck({...casualty,death:'wreckDrowned',reason:'salvageDidNotClimb',shipName:'丹霞',defaultShipName:true});
+  assert.equal(byId('wreck-title').textContent,'Drowned');
+  assert.equal(byId('wreck-reason').textContent,'You couldn’t get back aboard');
+  assert.match(byId('wreck-loss').textContent,/^Danxia was valued/u);
+  VoyageSurvival.paintWreck({...casualty,death:'港外失事',reason:'遇险位置尚未确认'});
+  assert.equal(byId('wreck-title').textContent,'港外失事');
+  assert.equal(byId('wreck-reason').textContent,'遇险位置尚未确认');
   await choose('zh');
   VoyageSurvival.paintWreck(casualty);
   assert.equal(byId('wreck-badge').textContent,'已投保 · 登记待打捞');
-  assert.match(byId('wreck-loss').textContent,/丹霞总费用 150 银币.*30%（45 银币）/);
+  assert.match(byId('wreck-loss').textContent,/港外的灯总费用 150 银币.*30%（45 银币）/u);
   const epitaph='这份硬核存档已经清空。';
   VoyageSurvival.paintWreck({...casualty,epitaph});
   assert.equal(byId('wreck-loss').textContent,epitaph);
@@ -838,21 +875,32 @@ test('the voyage log translates automatic events without rewriting the saved not
   const rows=()=>timeline().children.map(item=>item.children[1].textContent);
   const find=text=>{const input=root.children[1]; input.value=text; input.oninput(); return root.children[2].children;};
   const photo={id:'kept-photo',title:'港里一盏灯',water:'公海',x:30,z:-47,ship:'White Heron',clock:'06:17'};
-  const postcard=()=>{
+  const postcard=(record=photo,caption='A lamp at the harbor.')=>{
     const lines=[],noop=()=>{};
     const context={fillRect:noop,strokeRect:noop,drawImage:noop,beginPath:noop,moveTo:noop,lineTo:noop,
       stroke:noop,fillText:text=>lines.push(text),measureText:text=>({width:text.length*19})};
     shell.book.drawCard({width:800,height:610,getContext:()=>context},{naturalWidth:640,naturalHeight:360},
-      Object.freeze(photo),'A lamp at the harbor.');
+      Object.freeze(record),caption);
     return lines;
   };
   shell.language('en'); shell.book.render(root);
   assert.equal(shell.albumEmpty(),'This album is empty.');
   assert.deepEqual(postcard(),['LonelySail · 港里一盏灯','Open sea  ·  30,-47  ·  White Heron  ·  06:17','A lamp at the harbor.']);
+  const {recordedShip}=await import('../src/journal/text.js');
+  const egret={id:'sloop',name:'白鹭'};
+  const fieldPhoto={...photo,title:'鲸息'};
+  const defaultImage=JSON.parse(JSON.stringify({...fieldPhoto,...recordedShip(egret)}));
+  const renamedImage=JSON.parse(JSON.stringify({...fieldPhoto,...recordedShip(egret,'白鹭')}));
+  const nativeWords=postcard(defaultImage,'').filter(Boolean);
+  assert.deepEqual(nativeWords,['LonelySail · Whale spout','Open sea  ·  30,-47  ·  Egret  ·  06:17']);
+  assert.ok(nativeWords.every(line=>!/\p{Script=Han}/u.test(line)));
+  assert.deepEqual(postcard(renamedImage,'').filter(Boolean).slice(-1),['Open sea  ·  30,-47  ·  白鹭  ·  06:17']);
+  assert.equal(defaultImage.ship,'白鹭');
+  assert.equal(renamedImage.defaultShipId,undefined);
   assert.equal(root.children[0].children[0].textContent,'Voyage log');
   assert.deepEqual(rows().slice(0,5),[
     'Under way · Clear skies · Open sea','Weather changed · Light snow · Open sea',
-    'Weather changed · Light rain · Open sea','Entered Setsail Harbor waters · 云镜海','Entered 旧港 waters · Open sea'
+    'Weather changed · Light rain · Open sea','Entered Setsail Harbor waters · Cloudmirror Sea','Entered 旧港 waters · Open sea'
   ]);
   assert.deepEqual(rows().slice(5),['Recorded 港里一盏灯 · Open sea','Sailed 780 m · Open sea','钓得玉筋鱼 · Open sea']);
   assert.equal(find('setsail harbor')[0].tag,'details');
@@ -1182,7 +1230,7 @@ test('the masthead translates known ports and default hulls without changing a s
   const shown=()=>[location.textContent,vessel.textContent];
   try {
     // A real settings change with no animation or simulation callback. The test only supplies browser I/O.
-    globalThis.document={documentElement:{dataset:{}},getElementById:id=>(nodes[id]??=element())};
+    globalThis.document={documentElement:{dataset:{}},querySelectorAll:()=>[],getElementById:id=>(nodes[id]??=element())};
     globalThis.window={LoneSailCover:{bootQuery:new URLSearchParams('voyage=free'),
       applyStartupLanguage:locale=>{document.documentElement.dataset.gameLanguage=locale;}}};
     Object.defineProperty(globalThis,'navigator',{value:{language:'en-US'},configurable:true});
@@ -1354,6 +1402,40 @@ test('harbor language audit sees Canvas text, accessibility fields and exposed t
   assert.equal(harborReadout.read().length,0);
 });
 
+test('postcard audit only reports native text on the same detached canvas passed to toBlob',()=>{
+  const {installCanvasAudit}=require('./harbour-language.cjs');
+  const vm=require('node:vm');
+  class Canvas {
+    constructor(isConnected=false){Object.assign(this,{isConnected,width:960,height:610});}
+    toBlob(callback,type='image/png'){callback(type);}
+  }
+  class Context {
+    constructor(canvas){this.canvas=canvas;}
+    fillText(text){return text.length;}
+    strokeText(text){return text.length;}
+  }
+  const window={HTMLCanvasElement:Canvas};
+  vm.runInNewContext('('+installCanvasAudit.toString()+')()', {window,CanvasRenderingContext2D:Context});
+  const audit=window.harborReadout;
+  audit.watchExport();
+  const card=new Canvas(), unrelated=new Canvas(), visible=new Canvas(true);
+  new Context(visible).fillText('DOM canvas',32,48);
+  new Context(unrelated).fillText('An unsaved drawing',32,48);
+  assert.equal(new Context(card).fillText('Setsail Harbor',32,48),14);
+  new Context(card).fillText('LonelySail · Chart postcard',32,74);
+  let type;
+  card.toBlob(value=>{type=value;},'image/png');
+  const result=audit.readExport();
+  assert.equal(type,'image/png');
+  assert.deepEqual(JSON.parse(JSON.stringify(result)),[{width:960,height:610,type:'image/png',text:[
+    {method:'fillText',text:'Setsail Harbor',x:32,y:48},
+    {method:'fillText',text:'LonelySail · Chart postcard',x:32,y:74}
+  ]}]);
+  audit.watchExport();
+  unrelated.toBlob(()=>{});
+  assert.equal(audit.readExport().length,0,'A previous draw does not satisfy a new PNG');
+});
+
 test('the harbor audit rejects a nav-only desk and the wrong localized body',async()=>{
   const {checkContent}=require('./harbour-language.cjs');
   const witnesses=[['.offshore-post h3','Sea post · The overdue mailboat','外海邮报 · 迟迟未归的邮艇']];
@@ -1429,6 +1511,24 @@ test('the narrow chart hit audit rejects another row and a clipped label, but ac
   const clipped=observe(document,390,844,target);
   assert.equal(clipped.inside,false);
   assert.equal(clipped.clear,false);
+});
+
+test('static page translations retain child controls and keep the English language picker free of Han',async()=>{
+  const {applyPageText}=await import('../src/i18n/page.js');
+  const {languageName,setLanguage}=await import('../src/i18n/language.js');
+  const text={nodeType:3,nodeValue:' Fish guide '}, shortcut={nodeType:1,value:'P'};
+  const label={dataset:{pageCopy:'fishGuideShort',pageAria:'openFishGuide'},childNodes:[shortcut,text],
+    setAttribute(key,value){this[key]=value;}};
+  const root={querySelectorAll:()=>[label]};
+  try {
+    setLanguage('en');
+    applyPageText(root,'en');
+    assert.deepEqual([label.lang,text.nodeValue,label['aria-label'],languageName('zh')],['en',' Fish guide ','Open fish guide','Simplified Chinese']);
+    setLanguage('zh');
+    applyPageText(root,'zh-Hans');
+    assert.deepEqual([label.lang,text.nodeValue,label['aria-label'],languageName('zh')],['zh-Hans',' 图鉴 ','翻开鱼类图鉴','简体中文']);
+    assert.deepEqual(label.childNodes,[shortcut,text]);
+  } finally {setLanguage('en');}
 });
 
 test('the coastal audit waits for a larger paper after closing the index with the selected home berth',async()=>{
@@ -1545,4 +1645,168 @@ test('a changed berth keeps one technical rejection and gives the player the cur
       assert.equal(rejected.message,'Return to the original port.');
     }
   } finally {setLanguage('en');}
+});
+
+test('wreck marks translate only confirmed default hulls; old and matching custom hull names stay',async()=>{
+  const {chartWreckName,boatyardErrorText}=await import('../src/i18n/boatyard-card.js');
+  const old={id:'first',ship:'junk',name:'丹霞',x:4,z:17};
+  assert.equal(chartWreckName(old,'en'),'丹霞');
+  assert.equal(chartWreckName({...old,defaultShipName:false},'en'),'丹霞');
+  assert.equal(chartWreckName({...old,defaultShipName:true},'en'),'Danxia');
+  assert.equal(chartWreckName({...old,defaultShipName:true},'zh'),'丹霞');
+  assert.equal(boatyardErrorText({message:'unknown'},'en'),'unknown');
+  assert.equal(boatyardErrorText({yardKey:'insuranceTooEarly',yardValues:{left:4},message:'这份保单还有 4 期保障，余 1 期时可续保。'},'en'),
+    'This policy still covers 4 deliveries. You can renew after all but one are used.');
+});
+
+test('an actual recorded sailing day keeps ports, weather, fish, salvage and learned facts in the English edition',async()=>{
+  const {recordDay}=await import('../src/journal/daily-log.js');
+  const {setLanguage}=await import('../src/i18n/language.js');
+  const {dailySailingText,dailyStayedText,dailyEncounterText,journalText}=await import('../src/journal/text.js');
+  const book={watch:null,days:[]};
+  const s={voyage:'abcd',held:false,known:[],course:'东北',weather:'微风'};
+  recordDay(book,{...s,time:44,hour:23.4,meter:1,place:'起航港',port:true});
+  recordDay(book,{...s,time:56,hour:23.6,meter:97,place:'云镜海',event:{field:'fish',id:'sardine'}});
+  recordDay(book,{...s,time:63,hour:23.9,meter:222,place:'灯岬港',weather:'有雾',port:true,
+    known:['fishing_first_swallow'],event:{field:'salvage',id:'float'}});
+  recordDay(book,{...s,time:92,hour:.4,meter:222,place:'灯岬港',weather:'有雾',port:true,known:['fishing_first_swallow']});
+  const day=book.days[0], before=JSON.stringify(book);
+  setLanguage('en');
+  assert.equal(dailySailingText(day,'221 m'),
+    'Sailed from Setsail Harbor to Beacon Cape, calling at Cloudmirror Sea. Steered NE and covered 221 m. Weather: Light breeze and Fog.');
+  assert.equal(dailyStayedText('起航港'), 'Didn’t go to sea. Stayed at Setsail Harbor.');
+  assert.equal(dailyStayedText('公海'), 'Didn’t go to sea.');
+  assert.equal(dailyEncounterText(day,{fish:()=> 'sardine',salvage:()=> 'a net float',people:()=>null,facts:id=>journalText('dailyFact.'+id)}),
+    'Caught sardine. Recovered a net float. Noted what it feels like when a fish swallows the bait.');
+  assert.equal(JSON.stringify(book),before);
+});
+
+test('the ordinary review requires every one of the 23 actual views before reporting a pass',()=>{
+  const {reviewMatrix,screens}=require('./final-language.cjs');
+  const {harborDeskIds}=require('./harbour-language.cjs');
+  assert.equal(new Set(screens).size,23);
+  assert.equal(harborDeskIds.length,9);
+  assert.deepEqual(screens.filter(place=>place.startsWith('harbor-')),harborDeskIds.map(id=>'harbor-'+id));
+  assert.deepEqual(reviewMatrix(screens.filter(name=>name!=='harbor-weather-survey').map(place=>({place}))),['harbor-weather-survey']);
+  assert.deepEqual(reviewMatrix(screens.filter(name=>name!=='wreck').map(place=>({place}))),['wreck']);
+  assert.deepEqual(reviewMatrix(screens.map(place=>({place}))),[]);
+});
+
+test('ordinary review observes the new-game button and the actual float-depth field in both languages',async()=>{
+  const {launchWitness,floatDepthWitness}=require('./final-language.cjs');
+  const start=await Promise.all(['en','zh'].map(locale=>import('../src/i18n/startup.'+locale+'.js')));
+  const settings=await Promise.all(['en','zh'].map(locale=>import('../src/i18n/settings.'+locale+'.js')));
+  assert.equal(launchWitness[0],'#launch[data-startup-label=newGame]');
+  assert.equal(floatDepthWitness[0],'#fish-float-depth-label');
+  for (let index=0;index<2;index++) {
+    assert.match(start[index].default.newGame+'\n→',launchWitness[index+1]);
+    assert.doesNotMatch(start[index].default.castOff+' →',launchWitness[index+1]);
+    assert.equal(settings[index].default.tackleFloatDepth,floatDepthWitness[index+1]);
+  }
+});
+
+test('a focused ordinary review lists unselected views and never applies them to the full matrix',()=>{
+  const {reviewMatrix,screens,matrixScope}=require('./final-language.cjs');
+  const english=matrixScope('en',390,true);
+  assert.equal(english.expected.length,9);
+  assert.equal(english.unselected.length,13);
+  assert.ok(english.unselected.includes('harbor-weather-survey'));
+  assert.deepEqual(english.unexercised,['wreck (no qualifying project archive supplied)']);
+  const rows=english.expected.map(place=>({place}));
+  assert.deepEqual(reviewMatrix(rows,english.expected),[]);
+  assert.equal(reviewMatrix(rows).length,14);
+  assert.deepEqual(matrixScope('zh',1280,true).unselected,screens.filter(place=>place.startsWith('harbor-')));
+  assert.deepEqual(matrixScope('zh',390,true).unselected,[]);
+  assert.equal(matrixScope('zh',390,true,true).expected.length,23);
+  assert.deepEqual(matrixScope('en',390,false).expected,screens);
+});
+
+test('the narrow handbook gives the route option a full row and confines range corrections to the handbook',()=>{
+  const css=require('node:fs').readFileSync(require('node:path').join(__dirname,'../src/styles/chart.css'),'utf8');
+  const wide=css.slice(css.indexOf('.manual-station{'),css.indexOf('@media(max-width:680px), (max-height:500px)'));
+  const mobile=css.split('@media(max-width:680px){').find(block=>block.includes('.manual-course{')).split('@media(pointer:coarse)')[0];
+  const baseRoute=/^\.manual-course,\.manual-station label\{display:flex/mu;
+  const rangeReset=/#help \.setting-row>input\[type=range\]\{margin-inline:0;min-width:0\}/u;
+  const fullRoute=/#scene-course\{width:100%;min-height:44px\}/u;
+  assert.match(wide,baseRoute);
+  assert.doesNotMatch(wide,rangeReset);
+  assert.doesNotMatch(wide,fullRoute);
+  assert.match(mobile,/\.manual-course\{flex-direction:column;align-items:stretch\}/u);
+  assert.match(mobile,fullRoute);
+  assert.match(mobile,/#help #scene-sail\{align-self:flex-start;min-height:44px\}/u);
+  assert.match(mobile,rangeReset);
+});
+
+test('a visible album image is not proof of a loaded whale photograph',async()=>{
+  const {runInNewContext}=require('node:vm');
+  const {readAlbumPhoto}=require('./final-language.cjs');
+  const fixture=({broken=false,missing=false}={})=>{
+    let source='',disposed=false,attempts=0;
+    const img={currentSrc:'',getAttribute:()=>source,getClientRects:()=>[{}],isConnected:true,
+      complete:true,naturalWidth:0,naturalHeight:0,alt:'Whale spout',
+      async decode(){
+        attempts++;
+        if(!source || broken) throw Object.assign(new Error('Cannot decode'),{name:'EncodingError'});
+        this.currentSrc=source; this.naturalWidth=720; this.naturalHeight=450;
+      }};
+    const evaluate=async fn=>fn(img);
+    const page={locator:()=>({first:()=>({waitFor:async()=>{},evaluate})}),
+      async waitForFunction(fn,selector) {
+        const poll=runInNewContext('('+fn.toString()+')',{document:{querySelector:()=>img}});
+        assert.equal(poll(selector),null,'An already visible image has no source on the first read');
+        await Promise.resolve(); // The app's actual reader resolves after rendering the album.
+        if(missing) throw new Error('No album source');
+        source='data:image/jpeg;base64,fixture-image-bytes';
+        assert.equal(poll(selector),img);
+        return {evaluate,dispose:async()=>{disposed=true;}};
+      }};
+    return {img,page,observed:()=>({disposed,attempts})};
+  };
+  const delayed=fixture();
+  await assert.rejects(()=>delayed.img.decode(),{name:'EncodingError'}); // Old visible-only check.
+  assert.deepEqual(await readAlbumPhoto(delayed.page),{assignedScheme:'data',currentScheme:'data',
+    complete:true,width:720,height:450,connected:true,title:'Whale spout'});
+  assert.deepEqual(delayed.observed(),{disposed:true,attempts:2});
+  const broken=fixture({broken:true});
+  await assert.rejects(()=>readAlbumPhoto(broken.page),error=>{
+    assert.match(error.message,/did not decode: .*"assignedScheme":"data".*"width":0.*EncodingError/u);
+    assert.doesNotMatch(error.message,/fixture-image-bytes/u);
+    return true;
+  });
+  assert.deepEqual(broken.observed(),{disposed:true,attempts:1});
+  const missing=fixture({missing:true});
+  await assert.rejects(()=>readAlbumPhoto(missing.page),/did not assign a live source: .*"assignedScheme":null/u);
+  assert.equal(missing.observed().attempts,0);
+});
+
+test('Sea Post recovery waits for the real at-sea listening paper rather than racing a disappearing close button',async()=>{
+  const {openRestoredMailPaper}=require('./final-language.cjs');
+  const fixture=({paperAvailable=true}={})=>{
+    const events=[];
+    let dispatched=false,resumed=false,watching=false,paperOpen=false;
+    const locators={
+      '#port-office':{locator:key=>{assert.equal(key,'[data-mail-office=resume]');return {click:async()=>{dispatched=true;events.push('resume');}};},
+        waitFor:async options=>{assert.equal(options.state,'hidden');assert.ok(dispatched);resumed=true;events.push('office closed itself');}},
+      '#port-office .panel-close':{isVisible:async()=>dispatched&&!resumed,click:async()=>{resumed=true;throw Error('Close control disappeared');}},
+      'html[data-underway]':{waitFor:async options=>{assert.equal(options.state,'attached');assert.ok(resumed);events.push('restored sea');}},
+      '#mail-watch:not([hidden]) [data-mail-action=paper]:enabled':{
+        waitFor:async options=>{assert.equal(options.state,'visible');assert.ok(resumed);if(!paperAvailable) throw Error('No live listening paper');events.push('paper ready');},
+        click:async()=>{assert.ok(watching);paperOpen=true;events.push('real click');}},
+      '#course-read':{innerText:async()=>{assert.ok(resumed);return '080° E';}},
+      '#mail-paper[open] #mail-plot':{waitFor:async options=>{assert.equal(options.state,'visible');assert.ok(paperOpen);events.push('paper shown');}}
+    };
+    return {events,page:{locator:selector=>{assert.ok(locators[selector],selector);return locators[selector];},
+      evaluate:async()=>{watching=true;events.push('watch native text');}}};
+  };
+  const old=fixture();
+  await old.page.locator('#port-office').locator('[data-mail-office=resume]').click();
+  const close=old.page.locator('#port-office .panel-close');
+  assert.equal(await close.isVisible(),true);
+  await assert.rejects(()=>close.click(),/Close control disappeared/u);
+  const fixed=fixture();
+  assert.equal(await openRestoredMailPaper(fixed.page),'080° E');
+  assert.deepEqual(fixed.events,['resume','office closed itself','restored sea','paper ready','watch native text','real click','paper shown']);
+  const blocked=fixture({paperAvailable:false});
+  await assert.rejects(()=>openRestoredMailPaper(blocked.page),/No live listening paper/u);
+  assert.ok(!blocked.events.includes('real click'));
 });

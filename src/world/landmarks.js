@@ -1,3 +1,4 @@
+import sceneLabels from '../core/scene-identifiers.js';
 import { nearestLane, shores } from './port-shores.js';
 import { Globe, HARBOURS, homeBayBerth, moonGateSight } from './geography.js';
 import { makeTexture, writeTexture } from '../render/gpu.js';
@@ -1121,7 +1122,7 @@ function buildCoastalPines(I,site) {
       }
     }
   }
-  I.mistHeights=makeTexture({label:'松林雾高度',size:[size,size],format:'rg8unorm'});
+  I.mistHeights=makeTexture({label:sceneLabels['pine-mist-height'],size:[size,size],format:'rg8unorm'});
   writeTexture(I.mistHeights,heights,[size,size]);
   const mesh=B.build();
   mesh.edge=edge;

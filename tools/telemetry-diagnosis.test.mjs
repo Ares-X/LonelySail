@@ -7,6 +7,7 @@ import {readFileSync} from 'node:fs';
 import {compileFunction} from 'node:vm';
 import {transformSync} from 'esbuild';
 import { diagnose, scenePartName } from '../src/diagnostics/diagnosis.js';
+import { englishSceneLabel } from '../src/i18n/scene-labels.js';
 
 const timing = (p50, p95 = p50, extra = {}) => ({count:500, p50, p95, p99:p95, mean:p50, max:p95, onePercentLow:null, over40:0, over100:0, ...extra});
 function report(overrides = {}) {
@@ -128,7 +129,7 @@ test('English diagnostics controls keep the original report and numeric readings
     readLocal:key=>stored.get(key),writeLocal:(key,value)=>stored.set(key,value),
     measureBreakdown:progress=>{progress(1,6);return new Promise(resolve=>{resolveMeasure=resolve;});},
     baseline:()=>({schema:'lonelysail-telemetry/5'}),chip:()=>({rafFps:30,p95:50.1,gpuSupported:true,gpuMs:32.51}),
-    collect,scenePartName,previous:()=>null,reportText,Telemetry:{
+    collect,scenePartName,englishSceneLabel,previous:()=>null,reportText,Telemetry:{
       get enabled(){return state.enabled;},start(){state.enabled=true;state.starts++;},stop(){state.enabled=false;state.stops++;}
     }};
   const globals={document,navigator,matchMedia:()=>({matches:false}),performance,setInterval:fn=>{repaint=fn;return 1;},clearInterval(){},

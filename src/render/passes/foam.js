@@ -1,3 +1,4 @@
+import sceneLabels from '../../core/scene-identifiers.js';
 import { State, beginPass, bindTexture, drawFS, endPass, fullscreen, makeTarget, makeTexture, program, setU, targetFormat, textureView } from '../gpu.js';
 import { WGSL } from '../../shaders/wgsl/index.js';
 import { graphicsRecoveryMode } from '../../startup/cover-state.js';
@@ -8,7 +9,7 @@ const transport=program(WGSL['foam-transport'],'foam transport');
 const resolution=graphicsRecoveryMode?256:512;
 const format='rgba16float';
 const buffers=[0,1].map(()=>{
-  const texture=makeTexture({label:'船边泡沫',size:[resolution,resolution],format,target:true});
+  const texture=makeTexture({label:sceneLabels["foam-alongside"],size:[resolution,resolution],format,target:true});
   return {texture,target:makeTarget({color:[textureView(texture)]})};
 });
 let front=0, last;

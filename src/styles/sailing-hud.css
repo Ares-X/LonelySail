@@ -99,10 +99,10 @@
   font:500 14px/1.5 var(--sans);letter-spacing:.04em;background:radial-gradient(closest-side,#06151b8c,#06151b00);opacity:0;transition:opacity .4s}
 #toast:is([data-kind=success],[data-kind=warn],[data-kind=danger])::before{display:inline-grid;place-items:center;width:18px;height:18px;margin-right:8px;border-radius:50%;
   font:700 12px/1 var(--sans);vertical-align:1px;text-shadow:none}
-#toast[data-kind=success]::before{content:"✓" / "完成：";color:#06151b;background:#9fd3b8}
-#toast[data-kind=warn]::before{content:"!" / "注意：";color:#06151b;background:var(--hud-brass)}
+#toast[data-kind=success]::before{content:"✓" / var(--toast-success,"Done:");color:#06151b;background:#9fd3b8}
+#toast[data-kind=warn]::before{content:"!" / var(--toast-notice,"Notice:");color:#06151b;background:var(--hud-brass)}
 #toast[data-kind=danger]{color:#ffe1cc;background:radial-gradient(closest-side,#2d140fcc,#2d140f00)}
-#toast[data-kind=danger]::before{content:"✕" / "危险：";color:#fff3ea;background:var(--hud-alert)}
+#toast[data-kind=danger]::before{content:"✕" / var(--toast-danger,"Danger:");color:#fff3ea;background:var(--hud-alert)}
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
 #voyage-danger{position:fixed;z-index:3;top:calc(var(--hud-top) + var(--band-top));left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 28px);padding:7px 14px;
   border-left:3px solid var(--hud-alert);border-radius:2px;background:#2d140fd9;color:#ffe1cc;font:600 13px/1.4 var(--sans);letter-spacing:.04em;text-align:center;white-space:pre-line;pointer-events:none}

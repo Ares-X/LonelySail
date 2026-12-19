@@ -1,3 +1,4 @@
+import sceneLabels from '../../../core/scene-identifiers.js';
 import { pi } from './kit.js';
 export const timber = 0xe2c8a6,
   dark = 0x867465,
@@ -9,7 +10,7 @@ export const timber = 0xe2c8a6,
 // A hanging and a standing fitting share the same cage and emitting origin.
 export function lantern(K, parent, x, y, z, s = 1, energy = 1) {
   const { group, cyl, hoop, beam, lightPoints, anchor } = K;
-  const g = group(parent, '黄铜风灯', x, y, z);
+  const g = group(parent, sceneLabels["brass-storm-lantern"], x, y, z);
   g.scale.setScalar(s);
   cyl(g, 'fire', 0x85958d, 0, 0, 0, 0.118, 0.117, 0.29, 18);
   for (const sign of [-1, 1]) {
@@ -54,7 +55,7 @@ export function lantern(K, parent, x, y, z, s = 1, energy = 1) {
   cyl(g, 'iron', brass, 0, -.116, 0, .042, .097, .072);
   cyl(g, 'iron', iron, 0, -.067, 0, .028, .034, .041);
   cyl(g, 'plain', 0x271d17, 0, -.022, 0, .012, .017, .057, 7);
-  if (energy) lightPoints.push({ at: anchor(g, '灯芯', 0, 0, 0), energy });
+  if (energy) lightPoints.push({ at: anchor(g, sceneLabels["wick"], 0, 0, 0), energy });
   return g;
 }
 export function bollard(K, g, x, z, top = 1.03, wrap = true) {
@@ -80,7 +81,7 @@ export function bollard(K, g, x, z, top = 1.03, wrap = true) {
 }
 export function winch(K, parent, x, y, z, angle = 0) {
   const { group, box, beam, cyl, hoop, rope, anchor } = K;
-  const g = group(parent, '岸吊', x, y, z, angle);
+  const g = group(parent, sceneLabels["quayside-crane"], x, y, z, angle);
   box(g, 'oak', dark, 0, 2.21, 0, 0.24, 4.7, 0.25);
   box(g, 'oak', timber, -0.82, 4.24, 0, 2.6, 0.23, 0.21, [0, 0, 0.035]);
   beam(g, dark, [0, 2.72, 0], [-1.39, 4.17, 0], 0.16, 0.18);
@@ -132,12 +133,12 @@ export function winch(K, parent, x, y, z, angle = 0) {
   for (let i = 0; i < 4; i++)
     box(g, 'iron', iron, 0, 0.86, 0.28, 0.634, 0.032, 0.03, [0, 0, (pi * i) / 4]);
   cyl(g, 'oak', dark, 0, 0.86, 0, 0.155, 0.155, 0.62, 10, [pi / 2, 0, 0]);
-  anchor(g, '滑轮下挂点', -1.6, 3.17, 0);
+  anchor(g, sceneLabels["lower-pulley-attachment"], -1.6, 3.17, 0);
   return g;
 }
 export function fishRack(K, parent, x, y, z) {
   const { box, group, rope, orb, rand } = K;
-  const g = group(parent, '晾鱼架', x, y, z);
+  const g = group(parent, sceneLabels["fish-drying-rack"], x, y, z);
   for (const i of [-1, 1]) box(g, 'oak', timber, i * 0.94, 0.99, 0, 0.09, 2.05, 0.09);
   box(g, 'oak', timber, 0, 1.83, 0, 2.15, 0.073, 0.07);
   for (let i = -3; i <= 3; i++) {
@@ -154,7 +155,7 @@ export function fishRack(K, parent, x, y, z) {
       0.009,
       4,
     );
-    const f = group(g, '银鱼', u, v, 0.05);
+    const f = group(g, sceneLabels["silver-fish"], u, v, 0.05);
     f.rotation.z = rand(-0.15, 0.15);
     orb(f, 'iron', 0x879698, 0, 0, 0, 0.068, 0.237, 0.044);
     orb(f, 'plain', 0xd1bf99, 0.033, -0.02, 0.013, 0.036, 0.186, 0.031);

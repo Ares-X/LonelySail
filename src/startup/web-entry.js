@@ -196,12 +196,12 @@
       if (url===spyglassURL && spyglassRetry) return;
       for (const image of images.get(url) || []) imageRequests.delete(image);
       if (attempt<retryAfter.length) { setTimeout(()=>stream(url,attempt+1),retryAfter[attempt]); return; }
-      console.warn('按需资源暂不可用，下次使用时再试：'+url,error);
+      console.warn('Deferred asset unavailable; will retry when needed: '+url,error);
     }
   }
   ready.then(()=>{
     // Warm the chart lettering for later use without making it a condition of sailing.
-    if (chartFont) chartFont.load().catch(error=>console.warn('海图字体未能载入，使用系统字体。',error));
+    if (chartFont) chartFont.load().catch(error=>console.warn('Chart font unavailable; using the system font.',error));
     for (const url of later) {
       const pending=stream(url);
       for (const image of images.get(url) || []) imageRequests.set(image,pending);

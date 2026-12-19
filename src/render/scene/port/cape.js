@@ -1,10 +1,11 @@
+import sceneLabels from '../../../core/scene-identifiers.js';
 import {door, windowBay} from './houses.js';
 import {dark, timber, iron, lantern, brass} from './fittings.js';
 import {layDeck} from './boards.js';
 import {pi} from './kit.js';
 
 function towerEntrance(K, parent, [x, y, z]) {
-  const g = K.group(parent, '灯塔门廊', x, y, z - 2.28, pi);
+  const g = K.group(parent, sceneLabels["lighthouse-porch"], x, y, z - 2.28, pi);
   const stone = 0xb3ab99;
   K.box(g, 'rock', stone, 0, .093, .40, 1.76, .19, .68);
   K.box(g, 'rock', stone, 0, .228, .21, 1.68, .12, .54);
@@ -23,7 +24,7 @@ function towerEntrance(K, parent, [x, y, z]) {
   K.hoop(g, 'iron', brass, .39, 1.29, .265, .093, .017, [0, 0, 0]);
   K.beam(g, iron, [.773, 2.24, .19], [.773, 2.24, .75], .051);
   lantern(K, g, .773, 1.923, .639, .78);
-  const wing = K.group(parent, '侧屋', x + 3.71, y, z - 1.4, pi);
+  const wing = K.group(parent, sceneLabels["side-house"], x + 3.71, y, z - 1.4, pi);
   windowBay(K, wing, 0, 1.52, 1.06, 1.18, false, 3, true);
   K.box(wing, 'oak', dark, 0, 2.8, .324, 3.84, .14, .13);
   K.box(wing, 'rock', stone, -.09, .226, .041, 3.61, .47, .19);
@@ -53,7 +54,7 @@ export function pierSilhouette(kit, plan) {
 
 export function capeLanding(K, parent, plan) {
   const {start, end, width, y, z, count, step} = pierLayout(plan);
-  const deck = K.group(parent, '固定栈桥', (start + end) / 2, y + .035, z, pi / 2);
+  const deck = K.group(parent, sceneLabels["fixed-pier"], (start + end) / 2, y + .035, z, pi / 2);
   layDeck(K, deck, 0, 0, width, start - end, false, true);
   for (const side of [-1, 1]) {
     const line = z + side * (width / 2 - .09);
@@ -67,7 +68,7 @@ export function capeLanding(K, parent, plan) {
       if (i) K.box(parent, 'oak', timber, x + step / 2, y + .82, line, step - .188, .134, .119);
     }
   }
-  const pole = K.group(parent, '提灯架', -28, y, z - width / 2);
+  const pole = K.group(parent, sceneLabels["lantern-rack"], -28, y, z - width / 2);
   K.box(pole, 'oak', dark, 0, 1.47, 0, .173, 3.51, .173);
   K.box(pole, 'oak', timber, 0, 3.14, .247, .131, .129, .967);
   K.beam(pole, dark, [0, 2.61, 0], [0, 3.14, .394], .083);
@@ -77,7 +78,7 @@ export function capeLanding(K, parent, plan) {
   // Terminate the handrails at the head of the last flight.
   const stairs = plan.walks[1];
   const [x0, h0, z0] = stairs.points.at(-2), [x1, h, z1] = stairs.points.at(-1);
-  const head = K.group(parent, '梯口', x1, h, z1, Math.atan2(x1 - x0, z1 - z0));
+  const head = K.group(parent, sceneLabels["head-of-stairs"], x1, h, z1, Math.atan2(x1 - x0, z1 - z0));
   const slope = (h - h0) / Math.hypot(x1 - x0, z1 - z0);
   for (const side of [-1, 1]) {
     const u = side * (stairs.width / 2 - .13);

@@ -1,3 +1,4 @@
+import sceneLabels from '../../core/scene-identifiers.js';
 import { Activity } from '../../voyage/activity.js';
 import { Boat } from '../../vessels/boat-state.js';
 import { Globe, tabletSite } from '../../world/geography.js';
@@ -113,7 +114,7 @@ const trialBuoys = {
   }
 };
 
-const sceneryBatches=[], noRelief=makeTexture({label:'无地形',size:[1,1],format:'rg8unorm'});
+const sceneryBatches=[], noRelief=makeTexture({label:sceneLabels["no-terrain"],size:[1,1],format:'rg8unorm'});
 let campGroundActive=false;
 function bindCampGround(P) {
   const sample=CampLife.sample();

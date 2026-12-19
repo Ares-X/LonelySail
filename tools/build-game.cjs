@@ -77,13 +77,15 @@ function renderEdition(online, code, glsl, {page, startup, readAsset}, previewSi
     page=page.replace('<!-- chart proofs -->',()=>proofs.join(''));
   }
   const backgrounds = [];
+  const weather=require('../src/i18n/settings.zh.js').default;
+  const departureWeather=Object.fromEntries(Object.entries(weather).filter(([key])=>/^freeWeather[A-Z]/.test(key)));
   let html = page.replace(/url\((["']?)(assets\/[\w/-]+\.(?:webp|png|jpg))\1\)/g, (_, quote, file) => {
     const url = assetURL(file);
     if (!backgrounds.includes(url)) backgrounds.push(url);
     return 'var(--voyage-image-' + backgrounds.indexOf(url) + ')';
   }).replace(mediaReference, assetURL)
     .replace('<!-- startup -->', () => '<script>\n' + startup + '</script>')
-    .replace('<!-- departure-passages -->', () => '<script>\n' + read('startup/departure-passages.js') + '</script>');
+    .replace('<!-- departure-passages -->', () => "<script data-departure-weather='" + JSON.stringify(departureWeather).replace(/[&']/g,c=>c==='&'?'&amp;':'&#39;') + "'>\n" + read('startup/departure-passages.js') + '</script>');
   const gameScript = 'window.LoneSailCover.startGraphics(()=>{\n' + runtime + '\n});';
   // The shell retains only game resources, before adding social images or the preview website.
   const assets = online ? [...files.keys()].filter(url=>!detail.has(url)) : [];

@@ -1,3 +1,4 @@
+import sceneLabels from '../core/scene-identifiers.js';
 import { graphicsRecoveryMode, startupText } from '../startup/cover-state.js';
 import { haltVoyage } from '../startup/runtime-status.js';
 import { readLocal, writeLocal } from '../storage/keys.js';
@@ -238,14 +239,14 @@ const mirrorColor=(label,w,h)=>makeTexture({label,size:[w,h],format:COLOR_FORMAT
 // After the sea mirror has resolved, the wet deck can reuse its depth.
 export function deckTarget() {
   if(!RT.deckTex) {
-    RT.deckTex=mirrorColor('栈桥倒影',RT.mirrorW,RT.mirrorH);
+    RT.deckTex=mirrorColor(sceneLabels["pier-reflection"],RT.mirrorW,RT.mirrorH);
     RT.deckFBO=mirrorTarget(RT.deckTex,RT.mirrorDepth);
   }
   return RT.deckFBO;
 }
 function mirrorTarget(color,depth) {
   if (resolveMirror) {
-    color.mirrorSource=makeTexture({label:'倒影绘制',size:[color.width,color.height],format:color.format,target:true});
+    color.mirrorSource=makeTexture({label:sceneLabels["reflection-draw-target"],size:[color.width,color.height],format:color.format,target:true});
   }
   return makeTarget({color:[color.mirrorSource ?? textureView(color)],depth});
 }
@@ -260,56 +261,56 @@ function allocateSceneTargets(w,h,profile) {
   RT.mirrorW = Math.max(2, Math.round(w * mirrorScale)); RT.mirrorH = Math.max(2, Math.round(h * mirrorScale));
   // Sixteen bits cannot separate land beyond a few hundred metres: every distant
   // ridge then passes the depth test and runs the whole land shader.
-  RT.mirrorTex = mirrorColor('水面倒影',RT.mirrorW,RT.mirrorH);
-  RT.mirrorDepth = makeTexture({label:'水面倒影深度',size:[RT.mirrorW,RT.mirrorH],format:DEPTH_FORMAT,target:true});
+  RT.mirrorTex = mirrorColor(sceneLabels["water-reflection"],RT.mirrorW,RT.mirrorH);
+  RT.mirrorDepth = makeTexture({label:sceneLabels["water-reflection-depth"],size:[RT.mirrorW,RT.mirrorH],format:DEPTH_FORMAT,target:true});
   RT.mirrorFBO = mirrorTarget(RT.mirrorTex,RT.mirrorDepth);
   // Rough or unlit water blurs the mirror by a whole mip level or more;
   // the mirrored scene is then drawn at half size.
   const halfW=RT.mirrorW>>1, halfH=RT.mirrorH>>1;
   if (Math.min(halfW,halfH)>=48) {
-    const half=RT.mirrorHalf={w:halfW,h:halfH,tex:mirrorColor('半幅水面倒影',halfW,halfH)};
-    half.depth=makeTexture({label:'半幅水面倒影深度',size:[halfW,halfH],format:DEPTH_FORMAT,target:true});
+    const half=RT.mirrorHalf={w:halfW,h:halfH,tex:mirrorColor(sceneLabels["half-resolution-water-reflection"],halfW,halfH)};
+    half.depth=makeTexture({label:sceneLabels["half-resolution-water-reflection-depth"],size:[halfW,halfH],format:DEPTH_FORMAT,target:true});
     half.fbo=mirrorTarget(half.tex,half.depth);
   }
   // The short-range hull pass runs after the coast and can reuse its depth.
   const hull=RT.mirrorHalf;
-  RT.vesselTex=mirrorColor('近船倒影',hull?.w ?? RT.mirrorW,hull?.h ?? RT.mirrorH);
+  RT.vesselTex=mirrorColor(sceneLabels["near-vessel-reflection"],hull?.w ?? RT.mirrorW,hull?.h ?? RT.mirrorH);
   RT.vesselFBO=mirrorTarget(RT.vesselTex,hull?.depth ?? RT.mirrorDepth);
-  RT.sceneTex = makeTexture({label:'场景合成',size:[w,h],format:COLOR_FORMAT,target:true});
+  RT.sceneTex = makeTexture({label:sceneLabels["scene-composite"],size:[w,h],format:COLOR_FORMAT,target:true});
   // The composite reads depth as plain values, which a depth texture only gives unfiltered.
-  RT.sceneDepth = makeTexture({label:'场景深度',size:[w,h],format:DEPTH_FORMAT,target:true,filter:{}});
+  RT.sceneDepth = makeTexture({label:sceneLabels["scene-depth"],size:[w,h],format:DEPTH_FORMAT,target:true,filter:{}});
   RT.sceneFBO = makeTarget({color:[RT.sceneTex],depth:RT.sceneDepth});
   const mistScale = Math.min(profile.mistScale, profile.mistLimit / Math.max(w,h));
   RT.mistW = Math.max(2,Math.round(w*mistScale)); RT.mistH = Math.max(2,Math.round(h*mistScale));
-  RT.mistTex = makeTexture({label:'低分辨率海雾',size:[RT.mistW,RT.mistH],format:COLOR_FORMAT,target:true});
+  RT.mistTex = makeTexture({label:sceneLabels["low-resolution-sea-mist"],size:[RT.mistW,RT.mistH],format:COLOR_FORMAT,target:true});
   RT.mistFBO = makeTarget({color:[RT.mistTex]});
   // The depth-aware composite reads the resolved depth while writing scene colour, so it has no depth attachment.
   RT.mistComposite = makeTarget({color:[RT.sceneTex]});
   // The view sky but for its sharp terms, at half the size in each direction (atmosphere.js drawSkyBase). At 720p and below
   // the low tier gains about nothing from it (measured) and its clouds lose detail, so it draws the sky whole.
   if (profile.halfSky) {
-    RT.skyHalf = makeTexture({label:'半幅天空',size:[Math.ceil(w/2),Math.ceil(h/2)],format:COLOR_FORMAT,target:true,filter:linear});
+    RT.skyHalf = makeTexture({label:sceneLabels["half-resolution-sky"],size:[Math.ceil(w/2),Math.ceil(h/2)],format:COLOR_FORMAT,target:true,filter:linear});
     RT.skyHalfFBO = makeTarget({color:[RT.skyHalf]});
   }
   for (let i=0;i<profile.bloomLevels;i++) {
     const bw=Math.max(2,w>>(i+profile.bloomShift)), bh=Math.max(2,h>>(i+profile.bloomShift));
-    const t=makeTexture({label:'辉光 '+i,size:[bw,bh],format:COLOR_FORMAT,target:true,filter:linear});
+    const t=makeTexture({label:sceneLabels["bloom"]+i,size:[bw,bh],format:COLOR_FORMAT,target:true,filter:linear});
     RT.bl.push({t,f:makeTarget({color:[t]}),w:bw,h:bh});
   }
   const multisampled=!RT.skipMSAA && profile.multisample;
   if (multisampled) {
-    RT.msC = makeTexture({label:'场景 ×4',size:[w,h],format:COLOR_FORMAT,samples:4,target:true});
-    RT.msD = makeTexture({label:'场景深度 ×4',size:[w,h],format:DEPTH_FORMAT,samples:4,target:true});
+    RT.msC = makeTexture({label:sceneLabels["scene-4"],size:[w,h],format:COLOR_FORMAT,samples:4,target:true});
+    RT.msD = makeTexture({label:sceneLabels["scene-depth-4"],size:[w,h],format:DEPTH_FORMAT,samples:4,target:true});
     RT.ms = makeTarget({color:[RT.msC],depth:RT.msD,samples:4});
     // The scene pass resolves into the composite texture as it ends, so the image it copies from is a texture of its own.
-    RT.shadedTex = makeTexture({label:'着色图像',size:[w,h],format:COLOR_FORMAT,target:true});
+    RT.shadedTex = makeTexture({label:sceneLabels["shaded-image"],size:[w,h],format:COLOR_FORMAT,target:true});
     RT.shadedFBO = makeTarget({color:[RT.shadedTex],depth:RT.sceneDepth});
   }
   const seaScale=seaImageScale(w,h,multisampled);
   if (seaScale<1) {
     const size=[Math.ceil(w*seaScale),Math.ceil(h*seaScale)];
-    RT.seaTex = makeTexture({label:'海面图像',size,format:COLOR_FORMAT,target:true});
-    RT.seaDepth = makeTexture({label:'海面图像深度',size,format:DEPTH_FORMAT,target:true});
+    RT.seaTex = makeTexture({label:sceneLabels["sea-image"],size,format:COLOR_FORMAT,target:true});
+    RT.seaDepth = makeTexture({label:sceneLabels["sea-image-depth"],size,format:DEPTH_FORMAT,target:true});
     RT.seaFBO = makeTarget({color:[RT.seaTex],depth:RT.seaDepth});
   }
   RT.shadedImage=!!RT.ms;
@@ -334,7 +335,7 @@ function confirmSceneTargets(w,h,allocated) {
     }
     RT.skipMSAA=true;
     RT.pixelLimit=Math.min(1280*720,w*h/2);
-    console.warn('降低场景分辨率以重试显存分配',error.message);
+    console.warn("Retrying GPU memory allocation at a lower scene resolution",error.message);
     // The retry is single-sample: its pipelines first, and nothing draws meanwhile.
     tierPipelines.prepare(false).then(()=>{ RT.confirming=false; resize(); },haltTier);
   });

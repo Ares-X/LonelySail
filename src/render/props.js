@@ -1,3 +1,4 @@
+import sceneLabels from '../core/scene-identifiers.js';
 import {
   Color, DoubleSide, Frustum, LinearFilter, Matrix3, Matrix4, MirroredRepeatWrapping, NearestFilter, RepeatWrapping, SRGBColorSpace, Vector3
 } from 'three';
@@ -116,7 +117,7 @@ function propTexture(texture) {
   if (texture.isCanvasTexture) {
     const size=[image.width,image.height];
     const rgba=image.getContext('2d').getImageData(0,0,...size).data;
-    const uploaded=makeTexture({label:'栈桥接触阴影',size,format:'r8unorm',filter:linear});
+    const uploaded=makeTexture({label:sceneLabels["pier-contact-shadow"],size,format:'r8unorm',filter:linear});
     const mask=new Uint8Array(size[0]*size[1]);
     for(let i=0;i<mask.length;i++)mask[i]=rgba[i*4];
     writeTexture(uploaded,mask,size);
@@ -135,7 +136,7 @@ function propTexture(texture) {
   texture.addEventListener('dispose', () => { gpuTextures.delete(texture); destroyAfterSubmit(uploaded.texture); });
   return uploaded;
 }
-const dfgLUT = makeTexture({label:'DFG 表', size:[16, 16], format:'rg16float'});
+const dfgLUT = makeTexture({label:sceneLabels["dfg-lookup-table"], size:[16, 16], format:'rg16float'});
 writeTexture(dfgLUT, DFG_LUT, [16, 16]);
 
 // The targets the props draw into: the shaded image (one sample or four) and the mirror, which has the first, and the works' shadow.

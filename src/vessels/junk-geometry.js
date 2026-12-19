@@ -1,3 +1,4 @@
+import { authoredShip } from '../core/scene-identifiers.js';
 import { TAU, lerp, mix3, scale3, smooth } from '../core/math.js';
 import { MeshGeometry } from './mesh-geometry.js';
 import { addFleetHull, addPennant, addRudderBlade, deckStation, fishingHand } from './hull-geometry.js';
@@ -5,7 +6,7 @@ import { hullData } from './hull-data.js';
 import { vesselMaterial } from './materials.js';
 import { measureCanvas } from './sail-plan.js';
 
-export const junkSpecification = { id: 'junk', name: '丹霞',
+export const junkSpecification = { id: 'junk', name: authoredShip('junk'),
     grade: 2, price: 240, directPrice: 340, capacityKg: 520, seaworthiness: 1.5,
     motion: {heave: 3.00, pitch: 3.35, roll: 3.75, rollDamping: 1},
     length: 9.4, beam: 3, loadDraft: 0, sternTaper: .3, depth: 1.2, hullOffset: 0, inertia: 1.28, drive: 1.06, hullSpeed: 2.9, helm: .86, heel: .67 };
@@ -13,7 +14,7 @@ export const junkSpecification = { id: 'junk', name: '丹霞',
 export const junkShelter = {stern:-4.40,bow:-1.64,wick:[-.76,1.47,-2.73],doorway:[0,1.94,-4.44],eye:[.08,1.57,-3.70],
   tableLamp:[-.81,1.242,-2.62],tableGlass:[-.50,1.242,-2.72]};
 
-/* ---------- 丹霞's stern shelter ---------- */
+/* ---------- Danxia's stern shelter ---------- */
 function fitJunkShelter(hull) {
   const wood=[.23,.12,.063], end=[.125,.067,.040];
   const cloth=[.24,.29,.235], paper=[.69,.57,.35], ceramic=[.29,.42,.38];

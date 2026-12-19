@@ -1,3 +1,4 @@
+import sceneLabels from '../../core/scene-identifiers.js';
 import { graphicsRecoveryMode } from '../../startup/cover-state.js';
 import {
   State, beginPass, bindTexture, drawFS, endPass, fullscreen, generateMips, makeTarget, makeTexture, program, repeat, setU, targetFormat, textureView, trilinear
@@ -12,7 +13,7 @@ const bake = program(WGSL['ripple-bake'], 'ripple bake');
 const size = graphicsRecoveryMode ? 256 : 512;
 const filter = {...trilinear, ...repeat, maxAnisotropy:4};
 const kinds = ['uRippleSlope', 'uRippleCrest'];
-const tiles = kinds.map(kind => makeTexture({label:'涟漪 ' + kind, size:[size, size], format:'rgba16float', mips:true, target:true, filter}));
+const tiles = kinds.map(kind => makeTexture({label:sceneLabels["ripples"] + kind, size:[size, size], format:'rgba16float', mips:true, target:true, filter}));
 const top = makeTarget({color:tiles.map(tile => textureView(tile))});
 const ripplePipelines = () => [[bake, targetFormat(tiles.map(tile => tile.format)), fullscreen, State.overlay]];
 

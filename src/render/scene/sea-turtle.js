@@ -1,3 +1,4 @@
+import sceneLabels from '../../core/scene-identifiers.js';
 import {AnimationMixer,Group} from 'three';
 import {prepareProps} from '../props.js';
 import {disposeVoyageObject,loadVoyageGLTF} from './asset-gltf.js';
@@ -7,7 +8,7 @@ const turtleURL='assets/wildlife/green-sea-turtle.glb';
 
 export function seaTurtleScene(scene) {
   const group=new Group();
-  group.name='绿海龟';group.renderOrder=TEXTURED_PROP_RENDER_ORDER;group.visible=false;
+  group.name=sceneLabels["green-sea-turtle"];group.renderOrder=TEXTURED_PROP_RENDER_ORDER;group.visible=false;
   scene.add(group);
   // What the props' shaders read of the weather here (src/render/props.js), and where the water stands against the turtle.
   const look={storage:1,wet:.16,fog:0,fogColor:[0,0,0],uniforms:{turtleSurface:[0,0,0],turtleWater:[0,0,0]}};
@@ -20,7 +21,7 @@ export function seaTurtleScene(scene) {
       if (request.signal.aborted) { disposeVoyageObject(gltf.scene);return; }
       const swimClip=gltf.animations.find(clip=>clip.name==='swim');
       const glideClip=gltf.animations.find(clip=>clip.name==='glide');
-      if (!swimClip || !glideClip) {disposeVoyageObject(gltf.scene);throw Error('绿海龟模型缺少游动和滑行动作');}
+      if (!swimClip || !glideClip) {disposeVoyageObject(gltf.scene);throw Error("The green sea turtle model has no swim or glide animation");}
       asset=gltf.scene;
       asset.rotation.order='YXZ';
       asset.traverse(node=>{
@@ -37,7 +38,7 @@ export function seaTurtleScene(scene) {
       poseTime=NaN;group.add(asset);state='ready';
     }).catch(error=>{
       if (request.signal.aborted) return;
-      state='fallback';console.warn('绿海龟素材暂不可用',error);
+      state='fallback';console.warn("The green sea turtle asset is unavailable",error);
     });
   }
   function release() {

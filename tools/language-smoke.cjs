@@ -421,7 +421,8 @@ async function chooseLighthouse(page,language) {
   return state;
 }
 
-if (process.argv[2]==='--harbor') require('./harbour-language.cjs').main(process.argv[3]).catch(error=>{console.error(error);process.exitCode=1;});
+if (process.argv[2]==='--final') require('./final-language.cjs').main(process.argv.slice(3)).catch(error=>{console.error(error);process.exitCode=1;});
+else if (process.argv[2]==='--harbor') require('./harbour-language.cjs').main(process.argv[3]).catch(error=>{console.error(error);process.exitCode=1;});
 else if (process.argv[2]==='--world') {
   const args=process.argv.slice(3), modes=['--remaining','--zh-boatyard'];
   require('./world-chart-language.cjs').main(args.find(arg=>!modes.includes(arg)),
@@ -454,7 +455,7 @@ else (async () => {
         const marked=await chooseLighthouse(page,expected);
         const select=await chooseSettings(page,expected);
         assert.equal(await select.inputValue(),expected);
-        assert.deepEqual(await select.locator('option').allTextContents(),['English','简体中文']);
+        assert.deepEqual(await select.locator('option').allTextContents(),['English',expected==='zh'?'简体中文':'Simplified Chinese']);
         assert.equal(await select.locator('option[value=zh]').getAttribute('lang'),'zh-Hans');
         const next=expected==='zh'?'en':'zh';
         const clock=await page.evaluate(()=>performance.timeOrigin);

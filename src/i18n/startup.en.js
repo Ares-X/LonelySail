@@ -112,5 +112,15 @@ export default {
   load7:"The mailboat hasn't docked yet. People are already on the pier waiting for letters.",
   load8:"In the sun, the seawater dries on the deck, leaving a thin crust of salt.",
   load9:"No wind for days. The same harbor is still in the log.",
-  load10:"The clouds clear, and stars appear above the mast."
+  load10:"The clouds clear, and stars appear above the mast.",
+  "observerNoWebGPU": "This browser has no WebGPU support.",
+  "observerNoAdapter": "This browser did not provide a WebGPU adapter.",
+  "observerNeedWebGPU": "LonelySail needs WebGPU to draw the sea. This device or browser can’t provide it. ",
+  "observerTryBrowser": "Update Chrome, Edge or Safari and enable hardware acceleration in your browser settings. Your saved voyages are safe.",
+  "observerModelFailed": "Couldn’t load the model ({status})",
+  "observerDownloadFailed": "Couldn’t download the sea view.",
+  "observerInterrupted": "The sea view was interrupted.",
+  "observerDrawFailed": "Couldn’t draw the sea view.",
+  "observerAssetsFailed": "Couldn’t load the sea-view assets.",
+  "observerCanvas": "Sea view",
 };

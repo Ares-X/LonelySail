@@ -1,3 +1,4 @@
+import { t } from '../i18n/language.js';
 import { FreeSeaEncounters, UI } from './aboard.js';
 import { Activity } from './activity.js';
 import { bootRoot } from '../startup/cover-state.js';
@@ -84,7 +85,7 @@ function saveGraphicsVoyage() {
 // Moored restores the ship in place and leaves the opening page up until the player casts off.
 function returnToVoyage(b,moored=false) {
   const ship=isVoyagePreview()?FLEET.find(hull=>hull.id===b.ship):Shipyard.active();
-  if (!ship || ship.id!==b.ship) throw Error('这趟航程需要原来的船只。');
+  if (!ship || ship.id!==b.ship) throw Error(t('page','voyageNeedsItsBoat'));
   Anchorage.raise(true);
   if (PassagePilot.target) PassagePilot.stop();
   if (PortOffice.panel.open) PortOffice.panel.close();

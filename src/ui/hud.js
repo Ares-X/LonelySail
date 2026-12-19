@@ -1,8 +1,9 @@
+import { addWeatherPresets } from '../i18n/page.js';
 import { hailPacket } from '../voyage/passing-packet.js';
 import { applyFleetCardLanguage, applyTrialSceneLanguage, applyTrialSurgeLanguage, automaticQualityReadout } from '../i18n/player-settings.js';
 import { t } from '../i18n/language.js';
 import {
-  applyFleetShortcutLanguage, applySailclothLanguage, boatyardBlockText, boatyardIdentityErrorText, boatyardInsurance,
+  applyFleetShortcutLanguage, applySailclothLanguage, boatyardBlockText, boatyardErrorText, boatyardIdentityErrorText, boatyardInsurance,
   boatyardText as fleetWord, portVesselName
 } from '../i18n/boatyard-card.js';
 import { VoyageEncounters } from '../world/voyage-encounters.js';
@@ -14,7 +15,7 @@ import { showMastheadLocation, showMastheadVessel } from './masthead.js';
 import { showHelmReadout, showRigReadout, showTrimReadout } from './helm-readout.js';
 import { byId, closeDeckTools, deckToolsOpen, localizedToast, setReadout, setReadoutAttribute, settle, toast, toastClock } from './dom.js';
 import { QS, fromRlyeh, isVoyagePreview, rainLighthouseTrial, voyage, voyages } from '../voyage/catalog.js';
-import { rainCue, rainWords } from '../voyage/rain-lighthouse.js';
+import { rainCue } from '../voyage/rain-lighthouse.js';
 import { graphicsRecoveryKey, graphicsRecoveryMode } from '../startup/cover-state.js';
 import { Globe, HARBOURS, SeaRegions } from '../world/geography.js';
 import { TAU, clamp, bearingDeg } from '../core/math.js';
@@ -311,7 +312,7 @@ const UI = {
       applyTrialSurgeLanguage(this.surgeButton);
       UI.toast(navigationText('practiceSurgeApproaching'));
     };
-    OVR.forEach((preset,i) => mode.add(new Option(preset.name, i)));
+    addWeatherPresets(mode,OVR);
     mode.onchange = () => { this.previewWeather(+mode.value); byId('help').close(); };
     this.initFleet(); Chart.init(); PassagePilot.init();
   },
@@ -376,7 +377,7 @@ const UI = {
           byId('fleet').close();
           this.toast(portVesselName(ship,Shipyard.fit(ship.id).name)+' · '+fleetWord(preview?'trial':purchase && !free?'bought':'boarded'));
         } catch(error) {
-          byId('fleet-status').textContent=boatyardBlockText(error.message);
+          byId('fleet-status').textContent=boatyardErrorText(error);
         } finally {
           this.fleetBusy=false;
           this.markShip();
@@ -744,6 +745,14 @@ const UI = {
     localizedToast(t('settings',Snd.musicOn?'musicUnmuted':'musicMuted'),byId('music-toggle').lang);
   },
   toast, seaBearingCue, seaEncounterNames,
+  shipyardWarning(key,ship,values) {
+    const name=ship && portVesselName(ship,Shipyard.fit(ship.id).name);
+    const error=values.error && boatyardErrorText(values.error);
+    toast(fleetWord(key,{...values,name,error}));
+  },
+  turtleLookout(point,breathing) {
+    return t('journal',breathing?'turtleBreathing':'turtleReef',{bearing:t('navigation','compass'+point)});
+  },
   landmarkArrival(place) { toast(worldWords('landfall',{place:chartedPlaceName(place)}),'landmark'); },
   cameraViewToast(mode) {
     const lang=document.documentElement.dataset.gameLanguage==='zh' ? 'zh-Hans' : 'en';
@@ -759,7 +768,7 @@ const UI = {
     // One gentle scripted weather transition in this practice only.
     if (port.id==='cape' && !this.rainEased && range<=85) {
       this.rainEased=true;
-      Weather.setOverride(OVR.findIndex(p=>p.name==='小雨'));
+      Weather.setOverride(OVR.findIndex(p=>p.labelKey==='freeWeatherLightRain'));
       byId('weather-mode').value=String(Weather.ovr);
     }
     const cue=rainCue({range,inPort:harbourAt()?.id===port.id,
@@ -769,7 +778,7 @@ const UI = {
     // Keep the trial completion flag, but don't offer landing after sailing away.
     byId('rain-land').hidden=cue!=='arrived';
     if (cue==='arrived') this.rainArrived=true;
-    setReadout(byId('rain-guide-words'),this.rainLeg?.words[cue] ?? rainWords[cue]);
+    setReadout(byId('rain-guide-words'),this.rainLeg?.words[cue] ?? t('page','rainGuide.'+cue));
   },
   update(dt, W) {
     if (toastClock.left > 0) { toastClock.left -= dt; if (toastClock.left <= 0) byId('toast').style.opacity = 0; }

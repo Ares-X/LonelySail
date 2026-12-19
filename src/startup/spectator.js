@@ -12,7 +12,7 @@ import { createObserverScene } from '../voyage/observer-scene.js';
 import { Fish } from '../wildlife/flying-fish.js';
 import { Birds } from '../wildlife/seabirds.js';
 import { WMap } from '../world/weather.js';
-import { bootRoot } from './cover-state.js';
+import { bootRoot, startupText } from './cover-state.js';
 import { haltVoyage, runtimeHalted } from './runtime-status.js';
 
 function notifyParent(type,fields={}) {
@@ -54,7 +54,7 @@ export function startSpectator(passages) {
         // to the display refresh: 25 fps at 75 Hz, 27.5 fps at 165 Hz.
         due=(now-due>=1000/30 ? now : due)+1000/30;
       }
-    } catch(error) { haltVoyage('观景画面未能绘制。',error); }
+    } catch(error) { haltVoyage(startupText('observerDrawFailed'),error); }
     schedule();
   }
   async function prepare() {
@@ -74,7 +74,7 @@ export function startSpectator(passages) {
         bootRoot.dataset.boot='ready';
         schedule();
       });
-    } catch(error) { haltVoyage('观景资源载入失败。',error); }
+    } catch(error) { haltVoyage(startupText('observerAssetsFailed'),error); }
   }
   function syncMotion() {
     if (!moving || document.hidden) {
@@ -98,7 +98,7 @@ export function startSpectator(passages) {
     }
   });
   deviceLost.then(({reason,message})=>{
-    if (reason!=='destroyed') haltVoyage('观景画面已中断。',message);
+    if (reason!=='destroyed') haltVoyage(startupText('observerInterrupted'),message);
   });
   document.addEventListener('visibilitychange',syncMotion);
   notifyParent('ready');

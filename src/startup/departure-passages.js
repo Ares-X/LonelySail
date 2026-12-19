@@ -2,11 +2,12 @@
   const {bootRoot,bootQuery,voyageStoragePrefix,browserCall,isDepartureQueued,installDeparturePassages,startupText,applyStartupLanguage,languageTag}=window.LoneSailCover;
   applyStartupLanguage();
   // The harbour uses normal game weather presets. Count each scene from its first visible frame.
+  const weather=JSON.parse(document.currentScript.dataset.departureWeather);
   const departurePassages=[
-    {hour:6.35,period:'dawn',label:'mist',weather:'晨间薄雾'}, {hour:13.4,period:'afternoon',label:'breeze',weather:'微风'},
-    {hour:17.65,period:'dusk',label:'clear',weather:'晴朗'}, {hour:21.2,period:'nightSail',label:'lightRain',weather:'小雨'},
-    {hour:16.3,period:'afternoon',label:'storm',weather:'风暴'}, {hour:19.7,period:'nightfall',label:'thunderstorm',weather:'雷暴'},
-    {hour:10.6,period:'morning',label:'heavyRain',weather:'暴雨'}
+    {hour:6.35,period:'dawn',label:'mist',weather:weather.freeWeatherMorningMist}, {hour:13.4,period:'afternoon',label:'breeze',weather:weather.freeWeatherLightBreeze},
+    {hour:17.65,period:'dusk',label:'clear',weather:weather.freeWeatherClear}, {hour:21.2,period:'nightSail',label:'lightRain',weather:weather.freeWeatherLightRain},
+    {hour:16.3,period:'afternoon',label:'storm',weather:weather.freeWeatherStorm}, {hour:19.7,period:'nightfall',label:'thunderstorm',weather:weather.freeWeatherThunderstorm},
+    {hour:10.6,period:'morning',label:'heavyRain',weather:weather.freeWeatherDownpour}
   ];
   const formatDeparturePassage=passage=>startupText(passage.period)+' · '+startupText(passage.label);
   const pick=items=>items[Math.floor(Math.random()*items.length)];

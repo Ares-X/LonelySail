@@ -1,10 +1,12 @@
+import { fishName } from '../i18n/fishing-journal.js';
+import { serviceWord } from '../i18n/harbour-services.js';
 /* global STORY_CONTENT */
 import { Story } from 'inkjs';
 import { fishingSpecies } from '../fishing/species.js';
 import { UI, ShoreSalvage } from '../voyage/aboard.js';
 import { distanceText } from '../navigation/chart.js';
 import { Naturalist } from './naturalist.js';
-import { journalText, voyageEventText, voyageWaterText } from './text.js';
+import { dailyEncounterText, dailyPlaceText, dailySailingText, dailyStayedText, journalText, recordedShipName, sightingTitle, voyageEventText, voyageWaterText } from './text.js';
 import { VoyageLog } from './voyage-log.js';
 import { Ledger } from '../storage/ledger.js';
 import { PortOffice } from '../harbour/port-office.js';
@@ -47,7 +49,14 @@ const VoyageJournal = {
     const history=document.createElement('div');
     history.className='voyage-log-history';
     root.append(history);
-    const ink=new Story(STORY_CONTENT.daily);
+    const english=journalText('locale')!=='zh-CN';
+    const ink=english ? null : new Story(STORY_CONTENT.daily);
+    const readers={
+      fish:id=>{const fish=fishingSpecies.find(f=>f.id===id); return fish && fishName(fish,'en');},
+      salvage:id=>ShoreSalvage.finds.some(f=>f.kind===id) ? serviceWord('salvage.'+id+'Name',undefined,'en') : undefined,
+      people:id=>STORY_CONTENT.people[id]?.name,
+      facts:id=>journalText('dailyFact.'+id) ?? STORY_CONTENT.facts[id]
+    };
     const read=(name,...args)=>ink.EvaluateFunction(name,args,true).output.trim();
     const names=(ids,name)=>ids.map(name).filter(Boolean).join('、');
     const dayLabel=i=>journalText('day',{number:i+1});
@@ -59,8 +68,10 @@ const VoyageJournal = {
       details.name='daily-log';
       const page=pages[end], place=page.route.at(-1);
       const stayedHere=!page.sailed && pages.slice(start,end+1).every(day=>day.route.every(stop=>stop===place));
+      const shown=english ? dailyPlaceText : original=>original;
       summary.textContent=(start===end ? dayLabel(end) : journalText('dayRange',{start:start+1,end:end+1}))+' · '+
-        (page.sailed ? (page.route.length===1 ? place : page.route[0]+' — '+place) : read('stayed',stayedHere ? place : ''));
+        (page.sailed ? (page.route.length===1 ? shown(place) : shown(page.route[0])+' — '+shown(place)) :
+          (english ? dailyStayedText(stayedHere?place:'') : read('stayed',stayedHere ? place : '')));
       details.append(summary);
       const first=start, last=end;
       const show=index=>{
@@ -78,13 +89,17 @@ const VoyageJournal = {
           details.append(pick);
         }
         const text=document.createElement('p');
-        const travel=day.sailed ? read('sailed',route[0],route.slice(1,-1).join('、'),route.at(-1),
-          day.courses.join('、'),distanceText(day.distance,2),day.weather.join('、')) : '';
-        text.textContent=travel+read('encounters',
-          names(day.fish,id=>fishingSpecies.find(f=>f.id===id)?.name),
-          names(day.salvage,id=>ShoreSalvage.finds.find(f=>f.kind===id)?.name),
-          names(day.people,id=>STORY_CONTENT.people[id]?.name),
-          names(day.facts,id=>STORY_CONTENT.facts[id]));
+        if (english) {
+          text.textContent=[day.sailed && dailySailingText(day,distanceText(day.distance,2)),dailyEncounterText(day,readers)].filter(Boolean).join(' ');
+        } else {
+          const travel=day.sailed ? read('sailed',route[0],route.slice(1,-1).join('、'),route.at(-1),
+            day.courses.join('、'),distanceText(day.distance,2),day.weather.join('、')) : '';
+          text.textContent=travel+read('encounters',
+            names(day.fish,id=>fishingSpecies.find(f=>f.id===id)?.name),
+            names(day.salvage,id=>ShoreSalvage.finds.find(f=>f.kind===id)?.name),
+            names(day.people,id=>STORY_CONTENT.people[id]?.name),
+            names(day.facts,id=>STORY_CONTENT.facts[id]));
+        }
         if (text.textContent) details.append(text);
         details.append(...this.note('day-'+(index+1),dayLabel(index),day.note,book=>book.days[index]));
       };
@@ -122,7 +137,7 @@ const VoyageJournal = {
     const draw=()=>{
       const needle=search.value.trim().toLocaleLowerCase();
       const match=Ledger.state.logbook.voyages.filter(v=>!needle ||
-        [v.ship,v.note,...v.events.flatMap(e=>[e.water+' '+e.label,voyageWaterText(e.water)+' '+voyageEventText(e)])]
+        [v.ship,recordedShipName(v),v.note,...v.events.flatMap(e=>[e.water+' '+e.label,voyageWaterText(e.water)+' '+voyageEventText(e)])]
           .some(text=>text.toLocaleLowerCase().includes(needle)));
       history.replaceChildren();
       for (const v of match) {
@@ -131,7 +146,7 @@ const VoyageJournal = {
         const time=new Date(v.started).toLocaleDateString(journalText('locale'));
         const distance=v.distance<1000 ? journalText('meters',{number:Math.round(v.distance)}) :
           journalText('nauticalMiles',{number:(v.distance/1852).toFixed(2)});
-        summary.textContent=time+' · '+v.ship+' · '+distance;
+        summary.textContent=time+' · '+recordedShipName(v)+' · '+distance;
         details.open=this.selected ? v.id===this.selected : v===match[0];
         summary.onclick=()=>{this.selected=details.open ? null : v.id;};
         const timeline=document.createElement('ol');
@@ -212,14 +227,14 @@ const VoyageJournal = {
     c.fillStyle='#f4ead3'; c.fillRect(0,0,w,preview.height);
     c.strokeStyle='#9a8155'; c.strokeRect(19.5,19.5,w-39,preview.height-39);
     c.fillStyle='#263b35'; c.font='600 23px Georgia, serif';
-    c.fillText(journalText('cardTitle',{title:photo.title}),38,51,724);
+    c.fillText(journalText('cardTitle',{title:sightingTitle(photo.title)}),38,51,724);
     const scale=Math.min(724/image.naturalWidth,388/image.naturalHeight);
     const width=image.naturalWidth*scale, height=image.naturalHeight*scale;
     c.fillStyle='#d9c9a9'; c.fillRect(38,65,724,388);
     c.drawImage(image,(w-width)/2,65+(388-height)/2,width,height);
     c.fillStyle='#514a37'; c.font='16px system-ui, sans-serif';
     const coordinates=Number.isFinite(photo.x) && Number.isFinite(photo.z) ? VoyageLog.coordinates(photo.x,photo.z) : '';
-    c.fillText([voyageWaterText(photo.water),coordinates,photo.ship,photo.clock].filter(Boolean).join('  ·  '),38,478,724);
+    c.fillText([voyageWaterText(photo.water),coordinates,recordedShipName(photo),photo.clock].filter(Boolean).join('  ·  '),38,478,724);
     c.strokeStyle='#bda77e'; c.beginPath(); c.moveTo(38,491.5); c.lineTo(762,491.5); c.stroke();
     c.font='italic 19px Georgia, serif'; c.fillStyle='#383d31';
     const lines=[];
