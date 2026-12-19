@@ -3,6 +3,7 @@ const {qaGamePath} = require('./qa-build.cjs');
 
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
+const os=require('node:os');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {waitForVoyageFrame}=require('./game-ready.cjs');
@@ -15,9 +16,9 @@ async function album(page) {
   await page.locator('[data-office=journal]').click();
   await page.locator('#nature-open').waitFor();
 }
-async function log(page) {
+async function log(page,label='航海日志') {
   await album(page);
-  await page.getByRole('button',{name:'航海日志',exact:true}).click();
+  await page.getByRole('button',{name:label,exact:true}).click();
   await page.locator('#voyage-log-search').waitFor();
 }
 
@@ -81,7 +82,7 @@ async function dailyLog(browser,anchored) {
       await page.locator('#journal-day').selectOption('1');
     } else {
       const words=await row.locator('p').innerText();
-      for (const fact of ['起航港','公海','东','米','微风','测试守灯人']) assert.ok(words.includes(fact),words);
+      for (const fact of ['起航港','云镜海','东','米','微风','测试守灯人']) assert.ok(words.includes(fact),words);
       assert.doesNotMatch(await row.innerText(),/钓得|捞起/);
     }
     if (reload) assert.equal(await page.locator(field).inputValue(),'潮过了，灯还在。');
@@ -126,7 +127,15 @@ async function dailyLog(browser,anchored) {
     await refreshWhileEditing(page,'#postcard-message','天亮时看见鲸息。\n风停时还想回来。');
     await page.waitForFunction(()=>!document.getElementById('postcard-download')?.disabled);
     const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#postcard-download').click()]);
-    const bytes=await fs.readFile(await download.path());
+    const dir=await fs.mkdtemp(path.join(os.tmpdir(),'lonely-sail-postcard-'));
+    let bytes;
+    try {
+      const postcard=path.join(dir,'postcard.png');
+      await download.saveAs(postcard);
+      bytes=await fs.readFile(postcard);
+    } finally {
+      await fs.rm(dir,{recursive:true,force:true});
+    }
     assert.ok(bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])));
     assert.equal(bytes.readUInt32BE(16),800);
     assert.equal(bytes.readUInt32BE(20),610);
@@ -231,6 +240,14 @@ async function dailyLog(browser,anchored) {
     assert.equal(persistence.voyages,24);
     assert.equal(persistence.events,36);
     assert.ok(persistence.originals && persistence.dedup && persistence.wrapped);
+    await page.evaluate(()=>localStorage.setItem('lone-sail.language','en'));
+    await page.reload();
+    await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded &&
+      document.documentElement.dataset.gameLanguage==='en');
+    await log(page,'Voyage log');
+    await page.locator('#voyage-log-search').fill('sailed 615 m');
+    await page.locator('.voyage-log-history li').filter({hasText:'Sailed 615 m'}).waitFor();
+    assert.equal(await page.evaluate(()=>sailQA.Ledger.state.logbook.voyages[0].events.find(e=>e.id==='leg:1').label),'航过 615 米');
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify({photo:mark.name,postcardBytes:bytes.length,entries:2,persistence}));
     await context.close();

@@ -20,10 +20,16 @@
 #fish-rig{display:block;color:#bdcecc;font:11px/1.5 var(--sans)}
 .fish-tools{display:flex;align-items:center;gap:3px}
 .fish-tools button{min-height:32px;padding:3px 6px;display:inline-flex;align-items:center;gap:4px;color:#ede8d9;background:transparent;border:1px solid #81979466;border-radius:4px;font:12px var(--sans)}
+#fish-kit-label{white-space:nowrap}
 .fish-tools .icon{width:15px;height:15px}
 .fish-heading{margin:3px 0 0;align-items:baseline}
 #fish-stage{margin:0;font:500 21px/1.3 var(--serif);letter-spacing:.08em}
 #fish-reading{color:#f0d9a6;font:600 12px/1.2 var(--sans);font-variant-numeric:tabular-nums;white-space:nowrap}
+/* Keep the catch summary on the rail without covering the specimen. */
+#fishing-hud[data-phase=landed] .fish-heading{flex-wrap:wrap;row-gap:2px;padding:4px 0 3px;border-block:1px solid #b2bba85e}
+#fishing-hud[data-phase=landed] #fish-stage{font-size:24px;letter-spacing:.025em;overflow-wrap:anywhere}
+#fishing-hud[data-phase=landed] #fish-reading{font-size:14px}
+#fishing-hud[data-phase=landed] #fish-target-note{margin:2px 0 8px;color:#f0d9a6;font:600 12px/1.45 var(--sans)}
 .fish-instruction{display:flex;align-items:center;justify-content:space-between;gap:8px}
 #fish-land{flex:none;min-width:58px;min-height:38px;border:1px solid var(--brass);border-radius:3px;padding:0 8px;touch-action:manipulation;color:#f3dfbd;background:#18383b;font:600 13px var(--sans)}
 #fish-land kbd{margin-left:5px;font:11px var(--sans);opacity:.8}

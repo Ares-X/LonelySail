@@ -1,5 +1,7 @@
 // Hands the played voyage's owners to the scene, which otherwise sails empty (voyage/aboard.js).
 import { comeAboard } from '../voyage/aboard.js';
+import { Shipyard } from '../vessels/shipyard.js';
+import { installStormLookout } from '../world/waves.js';
 import { Snd } from '../audio/soundscape.js';
 import { CampCooking } from '../camping/cooking.js';
 import { campScene } from '../render/scene/camp.js';
@@ -50,6 +52,7 @@ import { StoryEvents } from '../story/events.js';
 import { StoryCutscene } from '../story/cutscene.js';
 
 export function boardVoyage() {
+  installStormLookout();
   comeAboard({
     Anchorage, Archaeology, Cabin, CampCooking, CampLife, CampShore, ChartSurvey, DeckWalk, EncounterVessel, FishMarket,
     Fishing, FishingEcology, FishingHUD, FishingRodMotion, FishingStation, FishingVisual, FogVoyage, FogWater, FreeSeaEncounters,
@@ -57,6 +60,7 @@ export function boardVoyage() {
     PortOffice, Provisions, SailTrial, ShoreSalvage, Snd, StoryCutscene, StoryEvents, StoryPlaces, TempleView, Treasury, UI, VoyageLog, VoyageSurvival,
     advanceDepartureLight, advanceWorldCircuit, campScene, clearGraphicsVoyage, crossPolarFrame, departureSailArea, feedingCell, feedingTurn, fishingGroundAt,
     frame, input, isDeparturePreview, keyHalyard, keyHelm, modalPaused, readGraphicsVoyage,
-    permitsShoalFeedingSign, refreshDepartureWeather, resetVoyageClock, schoolProfile, setSail, stopAnimationLoop, voyageRate
+    permitsShoalFeedingSign, refreshDepartureWeather, resetVoyageClock, schoolProfile, setSail, stopAnimationLoop,
+    strikeGrounding:(id,closing)=>Shipyard.strike(id,closing), voyageRate
   });
 }

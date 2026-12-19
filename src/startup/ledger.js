@@ -1,4 +1,5 @@
 import { toast } from '../ui/dom.js';
+import { startupText } from './player-text.js';
 import { Ledger } from '../storage/ledger.js';
 import { AccountSchema } from '../storage/account-schema.js';
 import { voyageProgressPrefix } from '../storage/keys.js';
@@ -10,7 +11,7 @@ import { clearGraphicsVoyage } from '../voyage/position.js';
 
 async function recoverFishReceipts() {
   try { await FishMarket.restore(); }
-  catch (error) { toast('鱼没收进舱 · '+error.message); }
+  catch (error) { toast(startupText('fishReceiptFailed',{detail:error.message})); }
 }
 
 function presentLedgerNotice({message,refresh}) {

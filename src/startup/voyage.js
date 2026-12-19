@@ -10,6 +10,7 @@ import { Waves } from '../world/waves.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { OVR, WMap, Weather, rlyehFront } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
+import { installNorthernLighthouses } from '../world/ancient-lighthouses.js';
 import { initializeWaterplanes } from '../vessels/hull-dynamics.js';
 import { Fish } from '../wildlife/flying-fish.js';
 import { Birds } from '../wildlife/seabirds.js';
@@ -63,6 +64,7 @@ import { prepareVoyageModels } from '../render/scene/asset-gltf.js';
 import { beginDeparturePreview, departureSailArea, finishDeparturePreview, isDeparturePreview } from './departure-preview.js';
 import { advanceSeaState } from '../voyage/sea-state.js';
 import { openStartScreen } from './start-screen.js';
+import { startupText } from './player-text.js';
 import { initFreeSail } from '../voyage/free-sail.js';
 import { StoryRunner } from '../story/runner.js';
 
@@ -110,7 +112,7 @@ function setSail(manual=false) {
   byId('keeper-call').hidden=true; manualPace.sync();
   steadyDeparture(departureHeading);
   activateVoyageAudio(true);
-  toast(PassagePilot.departureHeading!==null ? '已稳住出港航向 · 转舵即可接管' : '已启航');
+  toast(startupText(PassagePilot.departureHeading!==null ? 'sailingHeading' : 'underway'));
 }
 
 function startVoyage() {
@@ -121,7 +123,7 @@ function startVoyage() {
   restoreVoyageEntry();
   Boat.ship=FLEET[0];
   initializeWaterplanes(FLEET);
-  initializeSceneResources();
+  initializeSceneResources(installNorthernLighthouses);
   initializeStaticTargets();
   watchGraphicsRecovery();
   /* ---------- boot ---------- */

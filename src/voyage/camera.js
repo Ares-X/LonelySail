@@ -35,7 +35,7 @@ const Cam = {
     this.mode=mode;
     this.yawOff=mode===0 && !PassagePilot.target ? this.yawRest : 0;
     this.first=true;
-    UI.toast(['追随镜头','远景镜头','甲板视角'][mode]);
+    UI.cameraViewToast(mode);
   },
   enterPassage() {
     Cabin.close();

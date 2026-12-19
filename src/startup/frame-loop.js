@@ -6,6 +6,7 @@ import { Anchorage } from '../voyage/anchorage.js';
 import { CampShore } from '../camping/shore.js';
 import { haltVoyage, runtimeHalted } from './runtime-status.js';
 import { bootRoot, graphicsRecoveryMode } from './cover-state.js';
+import { startupText } from './player-text.js';
 import { byId } from '../ui/dom.js';
 import { manualPace } from '../voyage/routes.js';
 import { RT, RenderResolution, resize, seaFrameTimer } from '../render/targets.js';
@@ -128,10 +129,10 @@ function frame(now) {
     console.error(error);
     if (runtimeHalted) return;
     if (++faultStreak >= 3) {
-      haltVoyage('航行连续出错，已暂停。刷新后可重新启航，已写入航簿的进度会保留。', error);
+      haltVoyage(startupText('repeatedFault'), error);
       return;
     }
-    byId('err').textContent='航行画面暂时中断，正在恢复。';
+    byId('err').textContent=startupText('recoveringFrame');
   }
   if (running) requestAnimationFrame(frame);
 }

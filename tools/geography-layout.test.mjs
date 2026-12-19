@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {fogChartless,genericFishingGrounds,homeIslandSurvey,northernFog,placePoint,places,weatherRiskOverlays,worldDatum,worldLandGroups} from '../src/world/layout.js';
+import {readFile} from 'node:fs/promises';
+import {compileFunction} from 'node:vm';
+import {transform} from 'esbuild';
+import {fishingGroundHints,fogChartless,genericFishingGrounds,homeIslandSurvey,northernFog,placePoint,places,weatherRiskOverlays,worldDatum,worldLandGroups} from '../src/world/layout.js';
 import {fishingSpecies} from '../src/fishing/species.js';
 import {southernFishingGrounds} from '../src/fishing/southern-grounds.js';
 import {seaClimateAt,seasonPhaseAt} from '../src/world/climate.js';
@@ -124,6 +127,46 @@ test('moving a chart anchor moves only its dependants, not the world datum',()=>
   }
 });
 
+test('the kiln wreck clue and model follow the Needles without moving other archaeology marks',async()=>{
+  const source=await readFile(new URL('../src/journal/archaeology.js',import.meta.url),'utf-8');
+  const {code}=await transform(source,{format:'cjs'});
+  // Run the live journal module against an in-memory player at the third clue.
+  // The test changes only one layout input; it never exercises the DOM, storage or GPU.
+  const load=compileFunction(code,['require','module']);
+  const point=({x,z})=>({x,z});
+  let ship=DEPARTURE;
+  const modules={
+    '../world/geography.js':{DEPARTURE,Globe,HARBOURS,templeSite},
+    '../world/layout.js':{placePoint},
+    '../world/weather.js':{Weather:{absX:()=>ship.x,absZ:()=>ship.z}},
+    '../voyage/activity.js':{Activity:{fishing:'off'}},
+    '../voyage/state.js':{underway:true}
+  };
+  const journal=()=>{const module={exports:{}};load(id=>modules[id]??{},module);return module.exports.Archaeology;};
+  const investigate=(book,position)=>{ship=position;return book.condition(2)?.action;};
+  const book=journal(),mark=point(book.mark(2)),hull=point(book.props.wreck);
+  assert.deepEqual(mark,{x:-276226,z:54206});
+  assert.deepEqual(hull,{x:-276254,z:54128});
+  assert.equal(book.mark(2).radius,27);
+  assert.equal(book.props.wreck.yaw,2.02);
+  assert.equal(investigate(book,mark),'wreck');
+
+  const reef=places.find(place=>place.id==='charted-needles'),offset=reef.offsetM;
+  const moved=({x,z})=>({x:x+96,z:z-64});
+  try{
+    reef.offsetM=[offset[0]+96,offset[1]-64];
+    const relocated=journal();
+    assert.deepEqual(point(relocated.mark(2)),moved(mark),'the investigation moves off the old port-relative point');
+    assert.deepEqual(point(relocated.props.wreck),moved(hull));
+    assert.deepEqual(relocated.sites.slice(0,2),book.sites.slice(0,2));
+    assert.deepEqual(relocated.approaches,book.approaches);
+    assert.deepEqual(relocated.props.light,book.props.light);
+    assert.equal(relocated.mark(3),book.mark(3));
+    assert.equal(investigate(relocated,moved(mark)),'wreck');
+    assert.equal(investigate(relocated,mark),undefined);
+  }finally{reef.offsetM=offset;}
+});
+
 test('the eight sea ids still feed the original near and distant uniform slots',()=>{
   const north=['cloud-mirror','rose-swell','star-tide','flying-fish','lantern-gyre','squall-passage','verdant-atoll','polar-drift'];
   assert.deepEqual(SeaRegions.places.slice(0,8).map(({id})=>id),north);
@@ -161,7 +204,7 @@ test('every named sea owns its fishing catalogue without changing the reef or pr
   assert.equal(seas.length,12);
   const fishIds=new Set(fishingSpecies.map(fish=>fish.id));
   for (const [id,ecology] of byGround) {
-    assert.ok(ecology?.hint?.length,id);
+    assert.ok((fishingGroundHints[id]??ecology?.hint)?.length,id);
     assert.ok(ecology.forage.length,id);
     if(id!=='roaring-westerlies' && id!=='south-polar-drift')assert.ok(ecology.hunters.length,id);
     for (const group of [ecology.forage,ecology.hunters]) assert.ok(group.every(fish=>fishIds.has(fish)),id);

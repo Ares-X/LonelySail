@@ -11,7 +11,7 @@ import { Waves } from '../../world/waves.js';
 import { Sky } from '../../world/sky.js';
 import { MeshBuilder } from '../../vessels/geometry.js';
 import { CabinFittings } from '../../vessels/cabin-fitout.js';
-import { Shipyard, prepareRunningRig, gaffHeadShift, sailArea } from '../../vessels/shipyard.js';
+import { shipFit, sailDyes, prepareRunningRig, gaffHeadShift, sailArea } from '../../vessels/shipyard.js';
 import { Spray } from '../../vessels/sailing.js';
 import { DeckWash } from '../../vessels/deck-wash.js';
 import { RigStrain } from '../../vessels/rig-strain.js';
@@ -145,7 +145,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
   const crew=!emptySeat && parts.hull.pose?.(state.rudder);
   const span=emptySeat?parts.crewSpan:filtered && state===Boat && Cam.atCrewEye?parts.headSpan:null;
   // Keep the helmsman out of the cockpit after a fall and its face out of the deck camera.
-  const fit=Shipyard.fit(state.ship.id);
+  const fit=shipFit(state.ship.id);
   const coverOff=(state===Boat ? fit.sternLanternCover : state.sternLanternCover)===false;
   const cover=coverOff ? parts.lanternCover : null;
   if (!span && !cover) draw(P,parts.hull,render,0,hullCount);
@@ -192,7 +192,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
     }
     setU(P,'uSailSpray',contacts);
   }
-  const dye=state.canvasDye || Shipyard.dyes[fit.dye];
+  const dye=state.canvasDye || sailDyes[fit.dye];
   for (const [i,sail] of parts.sails.entries()) {
     // Take the upper canvas in first, leaving the courses drawing in a rising wind.
     const area = sailArea(sail,state);

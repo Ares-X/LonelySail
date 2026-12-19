@@ -223,29 +223,33 @@ async function entry(browser, base) {
 async function main() {
   const group=process.env.SMOKE_GROUP;
   if (group && !['web','offline'].includes(group)) throw Error('Unknown SMOKE_GROUP: '+group);
-  const pages = renderBuild(true,{diagnostics:true});
-  const server = http.createServer((request,response) => {
-    const name = new URL(request.url,'http://localhost').pathname.slice(1) || 'index.html';
-    if (!pages.has(name)) return response.writeHead(404).end();
-    const type = name.endsWith('.js') ? 'text/javascript' : name.endsWith('.html') ? 'text/html;charset=utf-8' : 'application/octet-stream';
-    response.writeHead(200,{'Content-Type':type}).end(pages.get(name));
-  });
-  const tmp = await fs.mkdtemp(path.join(os.tmpdir(),'lonely-sail-harbour-'));
-  let browser;
+  let server, tmp, browser, offline;
   try {
-    const [[name,html]] = renderBuild(false,{diagnostics:true});
-    const offline = path.join(tmp,name);
-    await fs.writeFile(offline,html);
-    await new Promise((resolve,reject)=>server.once('error',reject).listen(0,'127.0.0.1',resolve));
-    const online = 'http://127.0.0.1:' + server.address().port + '/';
-    browser = await launchBrowser();
-    if (!group || group==='web') await entry(browser,online);
-    if (!group || group==='offline') await entry(browser,pathToFileURL(offline).href);
+    if (group!=='offline') {
+      const pages=renderBuild(true,{diagnostics:true});
+      server=http.createServer((request,response)=>{
+        const name=new URL(request.url,'http://localhost').pathname.slice(1) || 'index.html';
+        if (!pages.has(name)) return response.writeHead(404).end();
+        const type=name.endsWith('.js') ? 'text/javascript' : name.endsWith('.html') ? 'text/html;charset=utf-8' : 'application/octet-stream';
+        response.writeHead(200,{'Content-Type':type}).end(pages.get(name));
+      });
+    }
+    if (group!=='web') {
+      tmp=await fs.mkdtemp(path.join(os.tmpdir(),'lonely-sail-harbour-'));
+      const [[name,html]]=renderBuild(false,{diagnostics:true});
+      const file=path.join(tmp,name);
+      await fs.writeFile(file,html);
+      offline=pathToFileURL(file).href;
+    }
+    if (server) await new Promise((resolve,reject)=>server.once('error',reject).listen(0,'127.0.0.1',resolve));
+    browser=await launchBrowser();
+    if (server) await entry(browser,'http://127.0.0.1:'+server.address().port+'/');
+    if (offline) await entry(browser,offline);
     console.log('Harbour scene passed:',group || 'web and offline');
   } finally {
     await browser?.close();
-    if (server.listening) await new Promise(resolve=>server.close(resolve));
-    await fs.rm(tmp,{recursive:true,force:true});
+    if (server?.listening) await new Promise(resolve=>server.close(resolve));
+    if (tmp) await fs.rm(tmp,{recursive:true,force:true});
   }
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});

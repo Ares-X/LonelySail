@@ -1,5 +1,5 @@
 import { DEPARTURE, Globe, SeaRegions } from '../world/geography.js';
-import { genericFishingGrounds, places } from '../world/layout.js';
+import { fishingGroundHints, genericFishingGrounds, places } from '../world/layout.js';
 import { seaClimateAt } from '../world/climate.js';
 import { TAU, angWrap, clamp, lerp, mulberry32, smooth } from '../core/math.js';
 import { Waves } from '../world/waves.js';
@@ -21,7 +21,7 @@ const groundDefinitions=[...Object.entries(genericFishingGrounds),...seaFishingG
 const reefEdges=Object.fromEntries(groundDefinitions.map(([id,{reefEdge}])=>[id,reefEdge]));
 // Keep the exported catalogue shape for current chart, fish-book and save users.
 const fishingGrounds=Object.fromEntries(groundDefinitions.map(([id,{name,berth,reefEdge,forage,hunters,hint}])=>[
-  id,{name,...(berth?{berth}:{}),...(reefEdge?{reefEdge:reefEdge.groundId}:{}),forage,hunters,hint}
+  id,{name,...(berth?{berth}:{}),...(reefEdge?{reefEdge:reefEdge.groundId}:{}),forage,hunters,hint:fishingGroundHints[id]??hint}
 ]));
 const southCrown='south-polar-drift', southCrownOpen='south-polar-open-water';
 const iceFishingMaxC=3.8; // Game habitat cutoff for the first ice-edge fish, not a physiological limit.

@@ -1,7 +1,13 @@
 'use strict';
 // The real account schema, imported without a page or a GPU.
 const assert=require('node:assert/strict');
-const {test}=require('node:test');
+const {beforeEach,test}=require('node:test');
+
+// Existing Chinese error assertions run in a fixed game language, like the browser smokes.
+beforeEach(async()=>{
+  const {setLanguage}=await import('../src/i18n/language.js');
+  setLanguage('zh');
+});
 const load=async()=>(await import('../src/storage/account-schema.js')).AccountSchema;
 
 test('empty storage starts fresh and a current captain round-trips without filling fields',async()=>{
@@ -123,5 +129,61 @@ test('provisions defaults, weight/slots, and damaged-record rejection',async()=>
     const broken=schema.fresh();
     damage(broken);
     assert.throws(()=>schema.readAccount(broken),message);
+  }
+});
+
+test('switching save language affects validation wording, not record acceptance or the stored IDs',async()=>{
+  const schema=await load();
+  const {setLanguage,t}=await import('../src/i18n/language.js');
+  const {PROVISIONS_ITEMS}=await import('../src/storage/provisions-record.js');
+  const valid=schema.fresh();
+  valid.coins=478;
+  valid.provisions.repairKit=1;
+  const damaged=structuredClone(valid);
+  damaged.provisions.repairKit=-1;
+  const old=structuredClone(valid);
+  old.navigation.chartLayout=2;
+  const before=structuredClone(damaged), oldBefore=structuredClone(old);
+  const details='quota {native detail}';
+  const localeCases=[
+    ['zh','补给库存无效：repairKit','这个版本读不了旧存档。','账本打不开 · '+details],
+    ['en','The leak repair kit stock record is invalid.','This version cannot read older saves.','Could not open the harbor ledger: '+details]
+  ];
+  for(const [locale,damageMessage,oldMessage,diagnostic] of localeCases){
+    setLanguage(locale);
+    assert.deepEqual(schema.readAccount(structuredClone(valid)),valid);
+    assert.throws(()=>schema.readAccount(damaged),{message:damageMessage});
+    assert.throws(()=>schema.readAccount(old),{message:oldMessage});
+    assert.equal(t('storage','ledgerOpenFailed',{detail:details}),diagnostic);
+    assert.deepEqual(damaged,before);
+    assert.deepEqual(old,oldBefore);
+    assert.equal(PROVISIONS_ITEMS.repairKit.name,'堵漏修补包','current harbour ledger description remains canonical');
+    for(const term of ['1.5 m/s','8','22','75%']) assert.ok(PROVISIONS_ITEMS.repairKit.note.includes(term));
+  }
+});
+
+test('Japanese old-save recovery still applies before a locale is explicitly selected',async()=>{
+  const {setLanguage}=await import('../src/i18n/language.js');
+  const {saveMessage,SaveVersionError}=await import('../src/storage/save-messages.js');
+  let preference=null;
+  const original=Object.fromEntries(['navigator','localStorage'].map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));
+  try {
+    Object.defineProperty(globalThis,'navigator',{configurable:true,value:{language:'ja-JP'}});
+    Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
+      getItem:key=>key==='lone-sail.language'?preference:null
+    }});
+    setLanguage('en');
+    assert.equal(new SaveVersionError().message,saveMessage('version','ja-JP'));
+    assert.equal(saveMessage('versionRecovery'),saveMessage('versionRecovery','ja-JP'));
+    preference='en';
+    assert.equal(new SaveVersionError().message,'This version cannot read older saves.');
+    preference='zh';
+    setLanguage('zh');
+    assert.equal(new SaveVersionError().message,'这个版本读不了旧存档。');
+  } finally {
+    for(const [key,descriptor] of Object.entries(original)) {
+      if (descriptor) Object.defineProperty(globalThis,key,descriptor);
+      else delete globalThis[key];
+    }
   }
 });

@@ -16,6 +16,7 @@ import { EncounterNetwork } from './encounter-network.js';
 import { setSail, UI } from '../voyage/aboard.js';
 import { EncounterInvite } from './encounter-invite.js';
 import { underway } from '../voyage/state.js';
+import { applyCommunityText, communityText } from './player-text.js';
 
 const EncounterWatch = {
   network:null,
@@ -30,36 +31,25 @@ const EncounterWatch = {
     const note=byId('encounter-invite-note'), revoke=byId('encounter-invite-revoke');
     const watch=byId('encounter-watch'), leave=byId('encounter-leave');
     const chartStatus=byId('encounter-chart-status'), deckStatus=byId('encounter-deck-status');
-    const messages={
-      idle:'', connecting:'正在连接信令…', searching:'正在搜寻附近玩家…',
-      negotiating:'发现船只，正在尝试直连…', connected:'已与附近玩家直连',
-      retrying:'连接中断，正在重试…', superseded:'已在另一个标签页开启偶遇。',
-      unavailable:'暂时无法联机，可以继续单机航行。',
-      paused:'回到正常速度自由航行后继续搜寻。',
-      offline:'网络已断开，可以继续单机航行。',
-      outside:'此海域暂未开放联机。驶回原有海域后可以继续偶遇或结伴。',
-      creating:'正在准备私人邀请…', waiting:'等待朋友加入…',
-      joining:'正在加入结伴…', rejoining:'等待同行的朋友重新连接…',
-      introducing:'朋友已加入，正在尝试直连…', together:'已与朋友直连',
-      'relay-negotiating':'直连未建立，正在尝试备用连接…',
-      'connected-path-pending':'已与朋友联机', 'relay-connected':'已通过免费中继与朋友联机',
-      revoking:'正在撤销邀请…', revoked:'邀请已撤销。',
-      expired:'邀请已过期，或房主已结束邀请。', full:'这份邀请已有两位船长。',
-      shallows:'请驶到附近有足够水深的海域，再创建邀请。',
-      depart:'请先启航并恢复正常速度，再邀请朋友。',
-      invalid:'邀请链接无效。', left:'已离开结伴，链接会按原有效期失效。'
-    };
     let requested=false, suspended=false, timer=null, invitation=null, room=null, meeting=null;
-    let incoming=incomingInvite;
-    const show=state=>{
-      if (panel.dataset.state===state) return;
+    let incoming=incomingInvite, noteKey=null;
+    const noteText=key=>{
+      noteKey=key;
+      note.textContent=key ? communityText(key) : '';
+    };
+    const updateToggle=()=>{
+      start.textContent=communityText(requested && !invitation ? 'encounterOff' : 'encounterOn');
+    };
+    const messageFor=key=>key==='idle' ? '' : communityText('encounter-'+key) ?? communityText('encounter-unavailable');
+    const show=(state,refresh=false)=>{
+      if (!refresh && panel.dataset.state===state) return;
       const privateMessages={
         connecting:invitation?.create?'creating':'joining',
         searching:room ? room.host?'waiting':'rejoining' : invitation?.create?'creating':'joining',
         negotiating:'introducing',connected:'together'
       };
       const key=(invitation && privateMessages[state]) || state;
-      const message=messages[key] ?? messages.unavailable;
+      const message=messageFor(key);
       panel.dataset.state=state;
       watch.dataset.state=state;
       chartStatus.textContent=message;
@@ -88,7 +78,7 @@ const EncounterWatch = {
       onInviteRejected:reason=>{
         const state=['revoked','expired','full'].includes(reason) ? reason : 'unavailable';
         disable(state);
-        if (!byId('chart').open) toast(messages[state]);
+        if (!byId('chart').open) toast(messageFor(state));
       }
     });
     this.network=network;
@@ -112,11 +102,12 @@ const EncounterWatch = {
       network.stop();
       invitation=room=meeting=null;
       share.hidden=true;
-      link.value=note.textContent='';
+      link.value='';
+      noteText(null);
       revoke.disabled=false;
       options.hidden=!!incoming;
       watch.hidden=true;
-      start.textContent='开启偶遇';
+      updateToggle();
       start.setAttribute('aria-pressed','false');
       show(state);
     }
@@ -128,7 +119,7 @@ const EncounterWatch = {
       options.hidden=!!mode;
       watch.hidden=false;
       if (!mode) {
-        start.textContent='关闭偶遇';
+        updateToggle();
         start.setAttribute('aria-pressed','true');
       }
       sync();
@@ -144,11 +135,11 @@ const EncounterWatch = {
     }
     function revokeRoom() {
       if (!network.revokeInvite()) {
-        note.textContent='请恢复连接后再撤销邀请。';
+        noteText('encounterRevokeOffline');
         return false;
       }
       revoke.disabled=true;
-      note.textContent='';
+      noteText(null);
       show('revoking');
       return true;
     }
@@ -179,12 +170,12 @@ const EncounterWatch = {
       if (!value) return;
       try {
         await navigator.clipboard.writeText(value);
-        if (link.value===value) note.textContent='已复制邀请链接。';
+        if (link.value===value) noteText('encounterCopied');
       } catch {
         if (link.value!==value) return;
         link.focus();
         link.select();
-        note.textContent='请复制已选中的链接。';
+        noteText('encounterCopySelected');
       }
     });
     revoke.addEventListener('click',revokeRoom);
@@ -192,7 +183,7 @@ const EncounterWatch = {
       if (revoke.disabled || room?.host && revokeRoom()) return;
       const state=room?.host ? 'left' : 'idle';
       disable(state);
-      if (state==='left') toast(messages.left);
+      if (state==='left') toast(messageFor('left'));
     });
     document.addEventListener('visibilitychange',sync);
     addEventListener('online',sync);
@@ -205,6 +196,14 @@ const EncounterWatch = {
     if (QS.get('practice')==='companion') addEventListener('hashchange',()=>{
       if (location.hash.startsWith('#sail-with=')) location.reload();
     });
+    function refreshLanguage() {
+      applyCommunityText(panel);
+      updateToggle();
+      noteText(noteKey);
+      show(panel.dataset.state || 'idle',true);
+    }
+    refreshLanguage();
+    byId('game-language').addEventListener('change',()=>queueMicrotask(refreshLanguage));
     panel.hidden=false;
     if (location.hash.startsWith('#sail-with=')) {
       panel.open=true;

@@ -13,7 +13,7 @@ const standins={
  'src/render/targets.js':"export const RT={},renderProfiles={};",
  'src/vessels/rig-strain.js':"export const RigStrain={};",
  'src/vessels/tiller-sleeve.js':nothing+"export {noop as poseSeatedCrew,noop as uploadTillerSleeve};",
- 'src/ui/dom.js':nothing+"export const byId=()=>({});export {noop as officeIcon,noop as setReadout,noop as toast,noop as closeDeckTools,noop as confirmAction};",
+ 'src/ui/dom.js':nothing+"export const byId=()=>({});export function setReadoutAttribute(el,name,value){if(el.getAttribute(name)!==value)el.setAttribute(name,value);}export {noop as officeIcon,noop as setReadout,noop as toast,noop as closeDeckTools,noop as confirmAction};",
  'src/audio/soundscape.js':nothing+"export const Snd={glassTap:noop};",
  'src/navigation/chart.js':nothing+"import {chartLeg} from '../world/geography.js';import {Weather} from '../world/weather.js';export const Chart={updateRoute:noop},courseTo=mark=>{if(mark.kind!=='sounding')throw Error('model only uses sounding marks');return {...chartLeg(Weather.absX(),Weather.absZ(),mark.x,mark.z),inside:false};},distanceText=noop;",
  'src/harbour/port-office.js':nothing+"export const PortOffice={mark:noop,run:fn=>fn()};",
@@ -35,6 +35,7 @@ const standins={
 };
 const entry=[
  ['harbour/freight','Freight SpecialtyFreight'],['harbour/fish-market','FishMarket'],['harbour/provisions','Provisions'],
+ ['i18n/language','setLanguage t'],['i18n/boatyard-card','boatyardInsurance'],
  ['harbour/contracts','HarbourContracts'],['harbour/port','harbourAt'],['harbour/specialty-cargo','specialtyCargo'],['vessels/hull-dynamics','initializeWaterplanes waterplanes seaDensity'],
  ['harbour/shore-salvage','ShoreSalvage'],['harbour/treasury','Treasury'],['vessels/shipyard','Shipyard'],
  ['storage/ledger','Ledger'],['storage/account-schema','AccountSchema'],
@@ -67,6 +68,7 @@ function memoryAccount(e,state){
  let saved=structuredClone(state), pending=Promise.resolve();
  const {Ledger,AccountSchema}=e;
  globalThis.dispatchEvent=()=>true;
+ globalThis.document??={documentElement:{dataset:{gameLanguage:'en'}}};
  globalThis.localStorage={getItem:()=>null,setItem(){throw Error('headless: use real no-slip fallback');}};
  Ledger.state=state;Ledger.schema=AccountSchema;Ledger.ready=Promise.resolve();Ledger.loaded=true;
  Ledger.db={transaction(_store,mode){
@@ -91,6 +93,14 @@ function memoryAccount(e,state){
  return async ()=>{await pending;await Promise.resolve();await pending;await Promise.resolve();};
 }
 
+function repairReadout(){
+ const attrs=new Map();
+ return {getAttribute:name=>attrs.get(name)??null,setAttribute(name,value){attrs.set(name,String(value));}};
+}
+function resetRepairHud(Provisions){
+ Object.assign(Provisions,{repair:null,repairButton:{},repairLabel:repairReadout(),mealButton:{},repairCard:repairReadout(),repairCancel:{},repairText:{}});
+}
+
 function node(label){
  const children=[];
  return {label,children,dataset:{},style:{},append(...items){children.push(...items);},setAttribute(){},before(){},
@@ -98,15 +108,16 @@ function node(label){
 }
 async function workshop(e,action,inspect=false){
  const before=globalThis.document;
- globalThis.document={createElement:node};
+ globalThis.document={...before,createElement:node};
  try{
-   const panel=node('root');e.Shipyard.render(panel);
+   const panel=node('root');e.Shipyard.render(panel,(key,values)=>e.t('ship-fittings',key,values),e.boatyardInsurance);
    function find(x){if(!x||typeof x!=='object')return null;
      if(x.dataset.shipyard===action)return x;
      return x.children.map(find).find(Boolean);
    }
    const button=find(panel);
    assert.ok(button,action+' exists on the authored workshop panel');
+   if(typeof inspect==='function')return inspect(button,panel);
    if(inspect)return !button.disabled;
    assert.ok(!button.disabled,action+' is actually available on the authored workshop panel');
    return await button.onclick();
@@ -143,7 +154,7 @@ async function run(e,kind,seed,exhausted=false){
  Object.assign(VoyageSurvival,{epoch:0,flood:0,canAct:true});
  Object.assign(Freight,{voyage:null,sinceSave:0,saving:false,lostCargoId:null,weighedAccount:null});
  Object.assign(ShoreSalvage,{busy:false,card:null,lift:null,floatingBox:null});
- Object.assign(Provisions,{repair:null,repairButton:{},mealButton:{},repairCard:{},repairCancel:{},repairText:{}});
+ resetRepairHud(Provisions);
  const ledger=()=>Ledger.state;
  const fit=Shipyard.fittingPrice(sloop,'helm',0);
  const loanTarget=()=>Shipyard.unlockStatus(FLEET_SPECS.find(x=>x.grade===2),ledger()).activePrice;
@@ -334,7 +345,7 @@ async function checkTransactions(e){
  const applyPort=p=>{Boat.x=p.x;Boat.z=p.z;};
  const flush=memoryAccount(e,state);
  Object.assign(Boat,{ship:FLEET_SPECS[0],u:0,v:0});
- Object.assign(Provisions,{repair:null,repairButton:{},mealButton:{},repairCard:{},repairCancel:{},repairText:{}});
+ resetRepairHud(Provisions);
  Object.assign(Freight,{voyage:null,lostCargoId:null});
  Object.assign(VoyageSurvival,{canAct:true,epoch:0,flood:.4});
  applyPort(home);
@@ -346,6 +357,7 @@ async function checkTransactions(e){
  await Ledger.change(a=>{a.shipyard.sloop={...Shipyard.fit('sloop'),condition:40};}); // adverse starting health, not randomness
  Boat.u=2;assert.equal(Provisions.startRepair(),false);assert.equal(Ledger.state.provisions.repairKit,kit);
  Boat.u=0;assert.equal(Provisions.startRepair(),true);
+ assert.equal(Provisions.repairLabel.getAttribute('lang'),'en');assert.equal(Provisions.repairCard.getAttribute('aria-label'),'Repairs at sea');
  Provisions.update(PROVISIONS_REPAIR_DURATION-1);await flush();
  assert.equal(Ledger.state.provisions.repairKit,kit);
  Provisions.update(1);await flush();
@@ -368,7 +380,7 @@ async function checkTransactions(e){
 }
 
 async function checkFirstSoup(e){
- const {Ledger,AccountSchema,FishMarket,Boat,FLEET_SPECS,HARBOURS,fishingSpecies}=e;
+ const {Ledger,AccountSchema,FishMarket,Boat,FLEET_SPECS,HARBOURS,fishingSpecies,setLanguage}=e;
  Boat.ship=FLEET_SPECS[0];
  const sardine=fishingSpecies.find(f=>f.id==='sardine'), scad=fishingSpecies.find(f=>f.id==='scad');
  const soup=FishMarket.menu.find(f=>f.id==='soup');
@@ -413,7 +425,19 @@ async function checkFirstSoup(e){
      assert.equal(Ledger.state.coins,before+7);
      assert.equal(Ledger.state.finance.turn,0);
      assert.notEqual(offer(port.id)?.id,quote.id);
-     await assert.rejects(FishMarket.sell(quote.id,lot,bid,port.id),/鱼舱或收购价已有变动/);
+     const settled=Ledger.state, snapshot=structuredClone(settled), berth=[Boat.x,Boat.z];
+     try {
+       for(const [lang,message] of [
+         ['en','The catch or its price has changed. Check the new offer.'],
+         ['zh','鱼舱或收购价已有变动，请查看新报价。'],
+       ]){
+         setLanguage(lang);
+         await assert.rejects(FishMarket.sell(quote.id,lot,bid,port.id),{name:'Error',message});
+         assert.strictEqual(Ledger.state,settled,'rejected sale must not publish a transaction');
+         assert.deepEqual(Ledger.state,snapshot);
+         assert.deepEqual([Boat.x,Boat.z],berth);
+       }
+     } finally {setLanguage('en');}
      assert.equal(Ledger.state.coins,before+7);
    }
  }
@@ -505,12 +529,78 @@ async function specialtyTrials(e){
  assert.ok(Freight.cargoKg<before);
  return {rows, extra:{overloadRejected:true,returnedFishNoCoinOrHold:true,iceBeforeSaveKg:[before,Freight.cargoKg],waterplaneM2:plane,source:'Actual hull-dynamics waterplanes + sailing keel-contact kg/(rho*A), not an underway physics test'}};
 }
+async function checkInsuranceRounding(e){
+ const {AccountSchema,Boat,FLEET_SPECS,HARBOURS,Ledger,Shipyard}=e;
+ const ship=FLEET_SPECS.find(v=>v.id==='corsair');
+ const dock=(port,policy)=>{
+  const state=AccountSchema.fresh();
+  state.fleet.active=ship.id;state.fleet.owned[ship.id]=true;
+  if(policy)state.shipyard[ship.id]={...Shipyard.standard,policy};
+  memoryAccount(e,state);
+  Object.assign(Boat,{ship,x:port.x,z:port.z});
+  return state.coins;
+ };
+ for(const port of HARBOURS){
+  const balance=dock(port);
+  assert.equal(Shipyard.insuranceQuote(ship).premium,42,'600 silver at 7% is exactly 42');
+  const raced=await Promise.allSettled([
+   Shipyard.insure(port.id,ship.id,43),Shipyard.insure(port.id,ship.id,42),Shipyard.insure(port.id,ship.id,42)
+  ]);
+  assert.deepEqual(raced.map(result=>result.status),['rejected','fulfilled','rejected']);
+  assert.match(raced[0].reason.message,/重看一次报价/);
+  assert.equal(Ledger.state.coins,balance-42);
+  assert.equal(Shipyard.policyOf(ship.id).premium,42);
+  const buttonBalance=dock(port);
+  const control=button=>({label:button.textContent,disabled:button.disabled});
+  assert.deepEqual(await workshop(e,'insure',control),{label:'Insure for 4 deliveries · 42 silver',disabled:false});
+  assert.equal(await workshop(e,'insure'),'Hull insured for 4 deliveries. Paid 42 silver.');
+  assert.equal(Ledger.state.coins,buttonBalance-42);
+  assert.deepEqual(await workshop(e,'insure',control),{label:'Covered · Deliveries left: 4',disabled:true});
+  const renewalBalance=dock(port,{remaining:1,total:4,premium:42,insuredValue:600});
+  assert.deepEqual(await workshop(e,'insure',control),{label:'Renew for 4 deliveries · 42 silver',disabled:false});
+  if(port===HARBOURS[0]){
+   document.documentElement.dataset.gameLanguage='zh';
+   try{
+    assert.deepEqual(await workshop(e,'insure',control),{label:'续保至 4 期 · 42 银币',disabled:false});
+    assert.match(await workshop(e,'insure'),/已续保 4 期船险，付了 42 银币。/);
+   }finally{document.documentElement.dataset.gameLanguage='en';}
+   assert.equal(Ledger.state.coins,renewalBalance-42);
+   assert.equal(Shipyard.policyOf(ship.id).remaining,4);
+  }
+ }
+ const oldPolicy={remaining:4,total:4,premium:43,insuredValue:600};
+ const oldBalance=dock(HARBOURS[0],oldPolicy);
+ await assert.rejects(Shipyard.insure(HARBOURS[0].id,ship.id,42),/还有 4 期/);
+ assert.deepEqual(Shipyard.policyOf(ship.id),oldPolicy);
+ assert.equal(Ledger.state.coins,oldBalance);
+ const junk=FLEET_SPECS.find(v=>v.id==='junk'), state=AccountSchema.fresh();
+ state.shipyard[junk.id]={...Shipyard.standard,helm:3,rig:3,hull:1,wardrobe:['indigo','madder']};
+ Object.assign(state.finance,{noClaimStreak:1,claimPenalty:1});
+ assert.equal(Shipyard.insuranceQuote(junk,state).total,731);
+ assert.equal(Shipyard.insuranceQuote(junk,state).premium,51,'50.0004 must still round up');
+}
+
+function checkFirstPilotLamps({AccountSchema,Freight,Ledger}){
+ const before=AccountSchema.fresh(), cargo={kind:'glass',origin:'home',destination:'cape'};
+ const saved=Ledger.state;
+ try {
+  Ledger.state=before;
+  assert.equal(Freight.job(cargo.kind,cargo.origin).kg,140);
+  assert.equal(Freight.firstLightBonus,72);
+  const conditions=[0,.5,.5949,.595,.599,.59999,.60,.6001,1];
+  assert.deepEqual(conditions.map(condition=>Freight.payment({...cargo,condition},before)),[16,32,35,35,35,35,107,107,120]);
+  before.freight.lensInstalled=true;
+  assert.deepEqual(conditions.map(condition=>Freight.payment({...cargo,condition},before)),[16,32,35,35,35,35,35,35,48],
+    'repeat deliveries do not award the first-light bonus');
+ } finally { Ledger.state=saved; }
+}
+
 async function main(){
  const check=process.argv.includes('--check');
  const seeds=check?4:Number(process.argv.find(x=>x.startsWith('--seeds='))?.slice(8)??200);
  assert.ok(Number.isSafeInteger(seeds)&&seeds>=1&&seeds<=1000);
  const e=await sourceHost(), results={};const transactionProbe=await checkTransactions(e);const specialty=await specialtyTrials(e);
- if(check)await checkFirstSoup(e);
+ if(check){await checkFirstSoup(e);await checkInsuranceRounding(e);checkFirstPilotLamps(e);}
  if(process.argv.includes('--goods-only')){console.log(JSON.stringify({transactionProbe,specialty,actualImports:e.sourced},null,2));return;}
  let first;
  for(const k of Object.keys(profiles)){

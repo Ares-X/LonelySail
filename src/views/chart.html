@@ -3,67 +3,67 @@
   <div class="chart-imprint">
   <header class="panel-head">
     <div class="chart-title-block"><svg class="chart-seal" aria-hidden="true" viewBox="0 0 48 48" fill="none" stroke="currentColor"><circle cx="24" cy="24" r="22" stroke-width="1.2"/><circle cx="24" cy="24" r="19.5" stroke-dasharray="1 2"/><g stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="24" cy="13" r="2.5"/><path d="M24 16v20m-6-15h12M12 26q2 8 12 10 10-2 12-10m-24 0 .2 6m0-6 5 2m19-2-.2 6m0-6-5 2"/></g></svg>
-      <div><h2 id="chart-title">世界航海图</h2></div>
+      <div><h2 id="chart-title" lang="en" data-chart-title="worldChartTitle">World chart</h2></div>
     </div>
-    <div class="chart-scales"><div class="chart-catalog" role="group" aria-label="海图比例"><button id="chart-world" aria-pressed="true">世界</button><button id="chart-local" aria-pressed="false">近海</button></div></div>
-    <dl class="chart-readings"><div><dt>真风来向</dt><dd id="wind-reading">—</dd></div><div><dt>船首航向</dt><dd id="heading-reading">—</dd></div></dl>
-    <button class="panel-close" aria-label="关闭海图">×</button>
+    <div class="chart-scales"><div id="chart-scale-group" class="chart-catalog" role="group" lang="en" aria-label="Chart view"><button id="chart-world" aria-pressed="true">World</button><button id="chart-local" aria-pressed="false">Coastal</button></div></div>
+    <dl class="chart-readings" id="chart-readings" lang="en"><div><dt id="chart-wind-label">True wind from</dt><dd id="wind-reading">—</dd></div><div><dt id="chart-heading-label">Heading</dt><dd id="heading-reading">—</dd></div></dl>
+    <button class="panel-close" id="chart-close" lang="en" aria-label="Close chart">×</button>
   </header>
-  <div class="chart-body"><div id="plot-wrap" data-view="world"><div class="chart-sheet"><canvas id="chart-plot" aria-label="海图上北朝上。点选海域查看详情，用按钮、滚轮或双指缩放，拖动空白处平移。罗盘青针指向来风。"></canvas></div>
-    <div class="chart-tools"><button id="chart-out" class="chart-control" aria-label="缩小海图">−</button><button id="chart-in" class="chart-control" aria-label="放大海图">+</button><button id="chart-center" class="chart-control" aria-label="定位本船" title="定位本船"><svg class="icon" aria-hidden="true"><use href="#i-locate"/></svg></button></div></div>
-    <aside class="chart-aside"><h3>航标目录</h3><button id="chart-survey-mode" type="button" aria-pressed="false">探索海图</button><p id="chart-survey-empty" hidden>驶近地标或海域后，名称和航标会记入海图。灰色为未探索水域。</p><div class="chart-catalog" role="group" aria-label="海图目录"><button id="chart-waters" aria-pressed="true">开放海域</button><button id="chart-coasts" aria-pressed="false">沿岸地标</button></div><div id="places"></div>
-      <section id="chart-detail" aria-label="领航手记"><h3 id="chart-destination">选择目的地</h3><p id="chart-risk"></p><p id="pilot-note">在图上或目录中点选一处，标下目的地。</p>
-        <div id="tack-options" role="group" aria-label="选择迎风航段" hidden><button id="tack-port" aria-pressed="false">左舷受风</button><button id="tack-starboard" aria-pressed="false">右舷受风</button></div>
-        <div class="passage-controls"><button id="chart-steer" type="button" hidden>亲自掌舵</button><button id="passage-start" type="button" hidden>循标远航</button><button id="chart-teleport" type="button" hidden>传送</button><select id="passage-rate" aria-label="远航倍速" hidden></select></div>
-        <button id="chart-share-position" type="button">复制本船航点链接</button>
+  <div class="chart-body"><div id="plot-wrap" data-view="world"><div class="chart-sheet"><canvas id="chart-plot" lang="en" aria-label="North is up. Select a sea area for details. Use the buttons, scroll wheel or a two-finger pinch to zoom. Drag an empty part of the chart to pan. The teal compass needle points into the wind."></canvas></div>
+    <div class="chart-tools"><button id="chart-out" class="chart-control" lang="en" aria-label="Zoom out">−</button><button id="chart-in" class="chart-control" lang="en" aria-label="Zoom in">+</button><button id="chart-center" class="chart-control" lang="en" aria-label="Center the coastal chart on your boat" title="Center the coastal chart on your boat"><svg class="icon" aria-hidden="true"><use href="#i-locate"/></svg></button></div></div>
+    <aside class="chart-aside"><h3 id="chart-directory-title" lang="en">Chart index</h3><button id="chart-survey-mode" type="button" lang="en" aria-pressed="false">Exploration chart</button><p id="chart-survey-empty" lang="en" hidden>Sail near a landmark or into a sea area to add its name and mark to the chart. Gray water hasn’t been explored.</p><div id="chart-directory-group" class="chart-catalog" role="group" lang="en" aria-label="Chart categories"><button id="chart-waters" aria-pressed="true">Open waters</button><button id="chart-coasts" aria-pressed="false">Landmarks</button></div><div id="places"></div>
+      <section id="chart-detail" aria-label="Pilot notes"><h3 id="chart-destination" lang="en">Choose a destination</h3><p id="chart-risk"></p><p id="pilot-note">Select a point on the chart or in the index to set a waypoint.</p>
+        <div id="tack-options" lang="en" role="group" aria-label="Upwind tack" hidden><button id="tack-port" aria-pressed="false"></button><button id="tack-starboard" aria-pressed="false"></button></div>
+        <div class="passage-controls"><button id="chart-steer" type="button" lang="en" hidden>Take the helm</button><button id="passage-start" type="button" hidden>循标远航</button><button id="chart-teleport" type="button" lang="en" hidden>Teleport</button><select id="passage-rate" aria-label="远航倍速" hidden></select></div>
+        <button id="chart-share-position" type="button" lang="en">Copy current boat position link</button>
         <button id="sea-bottles-open" type="button" aria-haspopup="dialog" hidden>漂流瓶</button>
         <details id="chart-encounters" hidden>
-          <summary>海上偶遇</summary>
-          <p id="encounter-disclosure">以正常速度自由航行时，可以与其他玩家共享船位。点对点连接可能让对方看到你的 IP 地址。</p>
+          <summary data-community-text="encounterTitle">Encounters</summary>
+          <p id="encounter-disclosure" data-community-text="encounterDisclosure">When sailing freely at normal speed, you can share your boat’s position with other players. A direct connection may reveal your IP address to the other player.</p>
           <div id="encounter-options" class="encounter-actions">
-            <button id="encounter-toggle" type="button" aria-pressed="false">开启偶遇</button>
-            <button id="encounter-invite-create" type="button">邀请朋友</button>
+            <button id="encounter-toggle" type="button" aria-pressed="false">Enable encounters</button>
+            <button id="encounter-invite-create" type="button" data-community-text="encounterInvite">Invite a friend</button>
           </div>
           <div id="encounter-invite-preview" hidden>
-            <p>朋友邀请你结伴航行。加入后，你们会在约定海域会合，本次试航独立保存。</p>
+            <p data-community-text="encounterPreview">A friend invited you to sail together. If you join, you’ll meet in the agreed area. This practice voyage has its own save.</p>
             <div class="encounter-actions">
-              <button id="encounter-invite-join" type="button">加入结伴</button>
-              <button id="encounter-invite-decline" type="button">暂不加入</button>
+              <button id="encounter-invite-join" type="button" data-community-text="encounterJoin">Join</button>
+              <button id="encounter-invite-decline" type="button" data-community-text="encounterDecline">Not now</button>
             </div>
           </div>
           <div id="encounter-invite-share" hidden>
-            <p>把链接发给一位朋友。请在附近海域等候，朋友需要在 15 分钟内首次加入。</p>
-            <input id="encounter-invite-link" type="url" aria-label="私人结伴链接" readonly>
+            <p data-community-text="encounterShare">Send the link to one friend. Wait in nearby waters. They have 15 minutes to join for the first time.</p>
+            <input id="encounter-invite-link" type="url" aria-label="Private sailing invitation link" data-community-aria="encounterLink" readonly>
             <div class="encounter-actions">
-              <button id="encounter-invite-copy" type="button">复制邀请</button>
-              <button id="encounter-invite-revoke" type="button">撤销邀请</button>
+              <button id="encounter-invite-copy" type="button" data-community-text="encounterCopy">Copy invitation</button>
+              <button id="encounter-invite-revoke" type="button" data-community-text="encounterRevoke">Revoke invitation</button>
             </div>
             <p id="encounter-invite-note" role="status"></p>
           </div>
           <p id="encounter-chart-status" role="status"></p>
         </details>
-        <button id="chart-nearest" type="button" hidden></button><details id="chart-marginalia" hidden><summary>海域笔记</summary><p id="chart-note"></p><button type="button" id="southern-approach" hidden>标出南侧转舷处</button><a id="sea-depart" target="_blank" rel="noopener" title="在新标签页开始航行" hidden>从这里启航 ↗</a><a id="rlyeh-depart" href="?encounter=rlyeh" target="_blank" rel="noopener" title="在新标签页开始航行" hidden>从雾海外缘启航 ↗</a> <button id="clear-target" hidden>撤下航标</button>
-          <button id="chart-share" type="button" hidden>复制航标链接</button>
+        <button id="chart-nearest" type="button" lang="en" hidden></button><details id="chart-marginalia" hidden><summary id="chart-sea-notes" lang="en">Sea notes</summary><p id="chart-note"></p><button type="button" id="southern-approach" lang="en" hidden>Mark the southern approach</button><a id="sea-depart" target="_blank" rel="noopener" title="Start a voyage in a new tab" lang="en" hidden>Cast off here ↗</a><a id="rlyeh-depart" href="?encounter=rlyeh" target="_blank" rel="noopener" title="在新标签页开始航行" hidden>从雾海外缘启航 ↗</a> <button id="clear-target" lang="en" hidden>Clear waypoint</button>
+          <button id="chart-share" type="button" lang="en" hidden>Copy chart mark link</button>
         <div id="chart-survey-place" hidden>
-          <form id="chart-survey-alias-form"><label for="chart-survey-alias">本机别名</label><input id="chart-survey-alias" maxlength="24" autocomplete="off" placeholder="保留原名"><button type="submit">保存</button></form>
-          <label for="chart-survey-coordinate">坐标</label><input id="chart-survey-coordinate" readonly>
-          <button id="chart-survey-card" type="button">下载海图明信片</button><p id="chart-survey-status" role="status"></p>
+          <form id="chart-survey-alias-form"><label id="chart-survey-alias-label" for="chart-survey-alias" lang="en">Local name</label><input id="chart-survey-alias" maxlength="24" autocomplete="off" lang="en" placeholder="Keep original name"><button id="chart-survey-alias-save" type="submit" lang="en">Save</button></form>
+          <label id="chart-survey-coordinate-label" for="chart-survey-coordinate" lang="en">Coordinates</label><input id="chart-survey-coordinate" readonly>
+          <button id="chart-survey-card" type="button" lang="en">Download chart postcard</button><p id="chart-survey-status" role="status" lang="en"></p>
         </div></details>
-        <input id="chart-share-link" type="url" aria-label="航点分享链接" readonly hidden>
-        <p id="chart-share-status" role="status" hidden></p>
-        <details id="chart-weather"><summary>短期天气预报</summary>
+        <input id="chart-share-link" type="url" lang="en" aria-label="Chart share link" readonly hidden>
+        <p id="chart-share-status" role="status" lang="en" hidden></p>
+        <details id="chart-weather" lang="en"><summary id="chart-weather-title">Short-term forecast</summary>
           <p id="chart-weather-note"></p>
-          <table id="chart-weather-table" aria-label="未来船时天气估计" hidden>
-            <thead><tr><th scope="col">船时</th><th scope="col">留在原地</th><th scope="col" id="chart-weather-route">沿领航线</th></tr></thead>
+          <table id="chart-weather-table" aria-label="Weather estimates by ship time" hidden>
+            <thead><tr><th scope="col" id="chart-weather-time">Ship time</th><th scope="col" id="chart-weather-here">Here</th><th scope="col" id="chart-weather-route">Along route</th></tr></thead>
             <tbody>
-              <tr><th scope="row">+1 小时</th><td id="chart-weather-stay-1"></td><td id="chart-weather-ahead-1"></td></tr>
-              <tr><th scope="row">+3 小时</th><td id="chart-weather-stay-3"></td><td id="chart-weather-ahead-3"></td></tr>
+              <tr><th scope="row" id="chart-weather-hour-1">+1 h</th><td id="chart-weather-stay-1"></td><td id="chart-weather-ahead-1"></td></tr>
+              <tr><th scope="row" id="chart-weather-hour-3">+3 h</th><td id="chart-weather-stay-3"></td><td id="chart-weather-ahead-3"></td></tr>
             </tbody>
           </table>
         </details>
       </section>
     </aside>
-  </div><footer id="chart-foot"><div class="chart-key"><span><b>▲</b>本船</span><span><b class="wind-key">◆</b>来风</span><span><b class="storm-key">◌</b>风暴区</span><span id="chart-drag-hint">点选海域查看详情</span><span id="fog-track-key" hidden><b class="own-trace" aria-hidden="true">━</b>我的航迹 <b class="crew-trace" aria-hidden="true">┄</b>同行船</span><span id="route-key" hidden><b>┄</b>领航线</span></div><span id="chart-position"></span><span id="chart-log"></span></footer>
+  </div><footer id="chart-foot"><div class="chart-key"><span><b>▲</b><span id="chart-key-boat" lang="en">Your boat</span></span><span><b class="wind-key">◆</b><span id="chart-key-wind" lang="en">Wind</span></span><span><b class="storm-key">◌</b><span id="chart-key-storm" lang="en">Storm area</span></span><span id="chart-drag-hint" lang="en">Select a sea area for details</span><span id="fog-track-key" hidden><b class="own-trace" aria-hidden="true">━</b><span id="chart-key-own-track" lang="en">My track</span> <b class="crew-trace" aria-hidden="true">┄</b><span id="chart-key-escort" lang="en">Escort boat</span></span><span id="route-key" hidden><b>┄</b><span id="chart-key-pilot" lang="en">Planned route</span></span></div><span id="chart-position"></span><span id="chart-log"></span></footer>
   </div>
 </div>
 </dialog>

@@ -8,6 +8,7 @@ import { finishDeparturePreview } from '../startup/departure-preview.js';
 import { HARBOURS } from '../world/geography.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId, closeDeckTools, setReadout, setReadoutAttribute, toast } from '../ui/dom.js';
+import { t } from '../i18n/language.js';
 import { fromRlyeh, isVoyagePreview, voyage } from './catalog.js';
 import { runtimeHalted } from '../startup/runtime-status.js';
 import { bootRoot, isDepartureQueued } from '../startup/cover-state.js';
@@ -425,7 +426,7 @@ const VoyageSurvival = {
     const swimmer=this.swimmer;
     this.phase='aboard'; this.swimmer=null; this.swimKeys.clear();
     this.playWaterTransition(swimmer,true);
-    Cam.first=true; toast('已攀回船 · 先稳住船身');
+    Cam.first=true; toast(t('swim-rescue','aboard'));
     this.checkpoint(true,true); this.refresh();
   },
   playWaterTransition({x,z},climbing) {
@@ -672,8 +673,8 @@ const VoyageSurvival = {
     const lines=[];
     if (crest) {
       const degrees=Math.round((360-a.bearing/radiansPerDegree%360)%360);
-      const action=Fishing.phase==='off'?'收帆迎浪':'退出船钓，收帆迎浪';
-      lines.push(`巨浪 ${bearingText(degrees)} · 约 ${Math.ceil(a.seconds)} 秒 · ${action}`);
+      const action=t('voyage-warning',Fishing.phase==='off'?'headIntoWave':'leavingFishing');
+      lines.push(t('voyage-warning','crest',{bearing:bearingText(degrees),seconds:Math.ceil(a.seconds),action}));
     }
     if (flooding) {
       const rising=condition<Shipyard.floodThreshold(Boat.ship.id) && !this.leakSealed;
@@ -681,6 +682,7 @@ const VoyageSurvival = {
     }
     CompassTape.mark('wave-mark',crest?-(a.bearing-Boat.heading)/radiansPerDegree:null);
     notice.hidden=!lines.length;
+    notice.toggleAttribute('data-crest',!!crest);
     if (lines.length) { setReadout(notice,lines.join('\n')); setReadoutAttribute(notice,'data-lines',String(lines.length)); }
     const water=byId('voyage-waterline');
     water.hidden=!aboard || condition>=95;
@@ -689,7 +691,7 @@ const VoyageSurvival = {
     byId('hud').classList.toggle('survival-swimming',!swim.hidden);
     if (!swim.hidden) {
       const seconds=Math.ceil(this.swimmer.seconds);
-      setReadout(byId('swim-seconds'),`${seconds} 秒`);
+      setReadout(byId('swim-seconds'),t('swim-rescue','seconds',{seconds}));
       setReadoutAttribute(swim,'style',`--air:${seconds/this.airTime}`);
       setReadoutAttribute(swim,'data-low',String(seconds<=5));
       byId('voyage-climb').disabled=!this.canClimb();

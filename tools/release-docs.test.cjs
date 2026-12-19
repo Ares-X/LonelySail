@@ -70,8 +70,8 @@ function repository(t) {
 test('every localized release page must change between the two specified commits', t => {
   const repo = repository(t);
   const base = repo.commit('Published documentation');
+  repo.publish(update);
   for (const missing of pages) {
-    repo.publish(update);
     repo.write(missing.file, repo.article(missing, original));
     const partial = repo.commit('Skip ' + missing.file);
     // The working copy is complete, but the requested commit still lacks this page.

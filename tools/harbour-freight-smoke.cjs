@@ -229,6 +229,23 @@ async function mixedIceReceipt(browser) {
     assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),165);
   } finally { await page.close(); }
 }
+// Read the very same berth state in both languages without taking another physics or delivery step.
+async function checkEnglishQuay(page,label,hint) {
+  await page.keyboard.press('h');
+  const help=page.locator('#help');
+  await help.locator('button[data-manual="settings"]').click();
+  const language=help.locator('#game-language');
+  const repaint=()=>page.evaluate(()=>sailQA.Chart.updateRoute(sailQA.Chart.lastPilot));
+  await language.selectOption('en');
+  await repaint();
+  const quay=page.locator('#quay-deliver');
+  assert.equal(await quay.getAttribute('lang'),'en');
+  assert.equal(await quay.locator('span').textContent(),label);
+  assert.match(await page.locator('#route').textContent(),hint);
+  await language.selectOption('zh');
+  await repaint();
+  await page.keyboard.press('Escape');
+}
 async function overshoot(page) {
   await page.keyboard.press('Escape');
   await page.locator('#chart-open').click();
@@ -248,12 +265,17 @@ async function overshoot(page) {
   const first=await leg('sail');
   assert.ok(first.port==='cape' && !first.grounded,JSON.stringify(first));
   assert.match(await page.locator('#route').innerText(),/收帆减速/);
+  await checkEnglishQuay(page,'Deliver pilot lamps',/Lower sail to slow down/);
   await page.keyboard.down('w');
   const miss=await leg('miss');
   await page.keyboard.up('w');
   assert.ok(!miss.port && !miss.grounded,JSON.stringify(miss));
   assert.match(await page.locator('#quay-deliver').innerText(),/收缆回泊/);
+  await checkEnglishQuay(page,'Haul back to berth',/You passed the berth/);
   await page.keyboard.press('j');
+  await page.evaluate(()=>sailQA.Chart.updateRoute(sailQA.Chart.lastPilot));
+  assert.match(await page.locator('#quay-deliver').innerText(),/松缆/);
+  await checkEnglishQuay(page,'Release line',/Steer to take over/);
   const back=await leg('back');
   assert.ok(back.port==='cape' && !back.grounded && back.elapsed<=120,JSON.stringify(back));
   assert.equal(await page.evaluate(()=>sailQA.Ledger.state.freight.completed),0);

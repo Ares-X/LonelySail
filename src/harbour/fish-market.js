@@ -13,11 +13,14 @@ import { Treasury } from './treasury.js';
 import { Ledger } from '../storage/ledger.js';
 import { localKeys, parseJSON, readLocal, removeLocal, voyageProgressPrefix, writeLocal } from '../storage/keys.js';
 import { PortOffice } from './port-office.js';
+import { t } from '../i18n/language.js';
+
+const baitPackCounts=[1,2,4];
 
 /* The hold tracks retained fish separately from the lifetime angling journal. */
 const FishMarket = {
   ...fishRecord,
-  selectedBait:'shrimp', selectedRod:'surf',
+  selectedBait:'shrimp', selectedBaitPacks:1, selectedRod:'surf',
   menu:[
     {id:'soup',name:'今日鲜鱼汤',quantity:1,bonus:12,request:'给刚靠岸的船工煮锅热汤，捎一尾小鱼就成。'},
     {id:'grill',name:'盐烤竹荚鱼',species:'scad',quantity:2,bonus:32,request:'客人要一人一尾的盐烤，正差两尾竹荚鱼。'},
@@ -143,16 +146,22 @@ const FishMarket = {
   },
   contract(order,recipe) { return order.terms || {rate:100,bonus:recipe.bonus}; },
   mealValue(item,terms) { return Math.round(item.value*terms.rate/100)+terms.bonus; },
-  buy(id,portId) {
+  buy(id,portId,packs=1) {
     const bait=Fishing.baits.find(b=>b.id===id && b.method==='float');
     const rod=Fishing.rods.find(r=>r.id===id && r.price);
     return Ledger.change(draft=>{
       requireHarbour(portId);
-      const price=bait?.packPrice ?? rod.price, market=draft.fishMarket;
+      const market=draft.fishMarket;
+      if (bait && !baitPackCounts.includes(packs)) throw Error(t('provisions','tackleChooseQuantity'));
+      const price=bait ? bait.packPrice*packs : rod.price;
       if (rod && market.rods.includes(id)) throw new Error('此竿已在钓具箱中。');
       Treasury.post(draft,-price,'购入'+(bait || rod).name);
-      if (bait) market.bait[id]+=this.packSize;
-      else market.rods.push(id);
+      if (bait) {
+        const count=packs*this.packSize;
+        market.bait[id]+=count;
+        return t('provisions','tackleBoughtBait',{count,aboard:market.bait[id]});
+      }
+      market.rods.push(id);
     });
   },
   reservation(market) {
@@ -165,15 +174,15 @@ const FishMarket = {
     return Ledger.change(draft=>{
       requireHarbour(portId);
       const market=draft.fishMarket, current=market.hold[id], grade=this.grade(id);
-      if (this.reservation(market)?.id===id) throw Error('这批鱼要交给饭馆，退单后才能整批卖出。');
+      if (this.reservation(market)?.id===id) throw Error(t('fish-sales','reservedError'));
       if (!current || current.count!==lot.count || current.value!==lot.value || this.bid(draft,portId,grade,current)!==offer)
-        throw new Error('鱼舱或收购价已有变动，请查看新报价。');
+        throw new Error(t('fish-sales','changedPrice'));
       let bonus=0;
       if (seasonOffer) {
         const season=this.season(draft), quote=this.seasonQuote(draft,season,grade,current);
         if (season.port!==portId || !quote || quote.period!==seasonOffer.period ||
             quote.bonus!==seasonOffer.bonus || quote.count!==seasonOffer.count)
-          throw Error('航季收购已变动，请重看报价。');
+          throw Error(t('fish-sales','changedSeason'));
         bonus=quote.bonus;
         market.lastTripSeasonSale=quote.period;
         market.seasonSales=(market.seasonSales || 0)+1;
@@ -184,8 +193,8 @@ const FishMarket = {
       stock[grade]={trip:harbourTrip(draft).count,count};
       Treasury.post(draft,offer+bonus,bonus?'鱼市航季收购':'鱼市卖鱼');
       delete market.hold[id];
-      return '鱼贩已付 '+(offer+bonus)+' 银币'+(bonus?'（含航季加价 '+bonus+'）':'')+'。'+
-        (firstSale?'想改装可去「船匠」看看帆装；想留作货本，也可去「货运」看看小批玻璃。':'');
+      return (bonus ? t('fish-sales','soldSeason',{total:offer+bonus,bonus}) : t('fish-sales','sold',{total:offer}))+
+        (firstSale ? t('fish-sales','firstSale') : '');
     });
   },
   servedThisTrip(account,portId) {
@@ -273,7 +282,7 @@ const FishMarket = {
     };
     const species=id=>Fishing.species.find(f=>f.id===id);
     const fishName=id=>(species(id) || this.unlisted).name;
-    if (!port) root.append(el('p','海上能看行情，回港才能买卖。','office-offshore'));
+    if (!port) root.append(el('p',desk==='fishhold' ? t('fish-sales','offshore') : '海上能看行情，回港才能买卖。','office-offshore'));
     if (desk==='market') {
       const recipes=group('码头饭馆','soup','menu');
       const lastDish=market.lastDish?.[portId];
@@ -325,24 +334,29 @@ const FishMarket = {
       return;
     }
     if (desk==='fishhold') {
-      const hold=group('随船鱼舱','fish','hold');
+      const hold=group(t('fish-sales','hold'),'fish','hold');
+      const portName=id=>t('fish-sales','port-'+id);
+      const gradeName=id=>t('fish-sales','grade-'+id);
+      const holdFishName=id=>{const fish=species(id);return fish ? fish.name : t('fish-sales','unlisted');};
       const order=market.order, reserved=this.reservation(market), soupOffer=this.firstSoupOffer(Ledger.state,portId);
       const season=this.season(Ledger.state), buyer=HARBOURS.find(h=>h.id===season.port);
+      const seasonIndex=season.index%this.seasons.length, seasonName=t('fish-sales','season-'+seasonIndex);
       const usedSeason=market.lastTripSeasonSale>=season.index;
       const demand=this.stockCap-this.supply(Ledger.state,buyer.id,season.grade);
       if (reserved && market.hold[reserved.id]) {
-        hold.append(el('p',order.place+'饭馆在等 '+reserved.quantity+' 尾'+fishName(reserved.id)+'。','market-promise'));
+        hold.append(el('p',t('fish-sales','reservedLot',{port:order.place,count:reserved.quantity,fish:holdFishName(reserved.id)}),'market-promise'));
       }
-      if (!Object.keys(market.hold).length) hold.append(el('p','舱里还没有鱼。用抄网带上船的小鱼可以交给饭馆，也能卖给鱼贩。'));
+      if (!Object.keys(market.hold).length) hold.append(el('p',t('fish-sales','empty')));
       for (const [id,lot] of Object.entries(market.hold)) {
         const grade=this.grade(id);
-        const prices=HARBOURS.map(h=>h.name+' '+this.bid(Ledger.state,h.id,grade,lot)+' 银币');
-        const hint=soupOffer?.id===id ? `；饭馆收鱼：${soupOffer.quote}银币` : '';
-        const line=row(hold,fishName(id)+' ×'+lot.count+' · '+this.grades[grade].name,'整批收购 · '+prices.join(' ／ ')+hint);
+        const prices=HARBOURS.map(h=>t('fish-sales','priceAtPort',{port:portName(h.id),silver:this.bid(Ledger.state,h.id,grade,lot)}));
+        const hint=soupOffer?.id===id ? t('fish-sales','soupQuote',{silver:soupOffer.quote}) : '';
+        const line=row(hold,t('fish-sales','lotTitle',{fish:holdFishName(id),count:lot.count,grade:gradeName(grade)}),
+          t('fish-sales','lotPrice',{prices:prices.join(t('fish-sales','priceSeparator')),hint}));
         const offer=port && this.bid(Ledger.state,portId,grade,lot);
         const promised=reserved?.id===id;
         if (promised) {
-          const go=el('button',portId===order.port?'去饭馆交鱼':'查看饭馆委托');
+          const go=el('button',portId===order.port ? t('fish-sales','deliverFish') : t('fish-sales','viewOrder'));
           go.type='button'; go.dataset.officeKey='meal-promise';
           go.onclick=()=>{
             PortOffice.visit('market');
@@ -359,40 +373,40 @@ const FishMarket = {
           const total=this.bid(Ledger.state,buyer.id,grade,lot)+seasonal.bonus;
           if (buyer===port) {
             line.classList.add('market-season-row');
-            line.querySelector('.port-copy').append(el('small','航季加价 '+seasonal.bonus+' 银币'));
+            line.querySelector('.port-copy').append(el('small',t('fish-sales','seasonExtra',{bonus:seasonal.bonus})));
             actions=el('div','','market-actions'); line.append(actions);
-            button(actions,'航季卖出 · '+total+' 银币',()=>this.sell(id,lot,offer,portId,seasonal),false,'market-season-sell-'+id);
-          } else line.querySelector('.port-copy').append(el('small',buyer.name+'航季价 '+total+' 银币（加 '+seasonal.bonus+'）'));
+            button(actions,t('fish-sales','sellSeason',{total}),()=>this.sell(id,lot,offer,portId,seasonal),false,'market-season-sell-'+id);
+          } else line.querySelector('.port-copy').append(el('small',t('fish-sales','otherSeasonPrice',{port:portName(buyer.id),total,bonus:seasonal.bonus})));
         }
-        const regular=button(actions,port?'卖出 · '+offer+' 银币':'靠港卖鱼',
+        const regular=button(actions,port ? t('fish-sales','sell',{offer}) : t('fish-sales','dockToSell'),
           ()=>this.sell(id,lot,offer,portId),!port,'market-sell-'+id);
         if (actions!==line) regular.className='office-secondary';
       }
       const quotes=el('table','','market-quotes');
-      quotes.setAttribute('aria-label','两港鱼贩下一尾的报价，占鱼获基价的百分比');
+      quotes.setAttribute('aria-label',t('fish-sales','rateDescription'));
       const header=quotes.createTHead().insertRow();
-      for (const label of ['鱼贩收购价',...Object.values(this.grades).map(g=>g.name)]) {
+      for (const label of [t('fish-sales','rateHeading'),...Object.keys(this.grades).map(gradeName)]) {
         const th=el('th',label); th.scope='col'; header.append(th);
       }
       const body=quotes.createTBody();
       for (const harbour of HARBOURS) {
-        const tr=body.insertRow(), th=el('th',harbour.name+(harbour===port?' · 本港':'')); th.scope='row'; tr.append(th);
+        const tr=body.insertRow(), th=el('th',harbour===port ? t('fish-sales','here',{port:portName(harbour.id)}) : portName(harbour.id)); th.scope='row'; tr.append(th);
         for (const grade of Object.keys(this.grades)) {
           const rate=this.rate(Ledger.state,harbour.id,grade), cell=tr.insertCell();
           cell.textContent=rate+'%';
           if (HARBOURS.every(h=>h===harbour || this.rate(Ledger.state,h.id,grade)<rate)) cell.className='market-best';
-          if (!usedSeason && harbour===buyer && grade===season.grade) cell.dataset.season=season.name;
+          if (!usedSeason && harbour===buyer && grade===season.grade) cell.dataset.season=seasonName;
         }
       }
-      const board=group('两港行情','route','board');
-      const demandNote=usedSeason?'本季加价已用。':demand>0?'还收 '+demand+' 尾。':'收购港这类鱼暂时收满。';
-      const marketWindow=row(board,season.name+' · '+buyer.name+'收'+this.grades[season.grade].name,
-        season.reason+demandNote+'再出海 '+season.left+' 趟换季。');
+      const board=group(t('fish-sales','bothPorts'),'route','board');
+      const demandNote=usedSeason ? t('fish-sales','bonusUsed') : demand>0 ? t('fish-sales','demand',{count:demand}) : t('fish-sales','fullBuyer');
+      const marketWindow=row(board,t('fish-sales','window',{season:seasonName,port:portName(buyer.id),grade:gradeName(season.grade)}),
+        t('fish-sales','windowDetail',{reason:t('fish-sales','reason-'+seasonIndex),demand:demandNote,left:season.left}));
       marketWindow.classList.add('market-season');
       if (!usedSeason && demand>0 && buyer!==port) {
         const nav=courseTo(buyer);
-        marketWindow.querySelector('.port-copy').append(el('small','收购港直线距离 '+distanceText(nav.range,2)));
-        const mark=el('button','标出收购港','office-secondary');
+        marketWindow.querySelector('.port-copy').append(el('small',t('fish-sales','buyerDistance',{distance:distanceText(nav.range,2)})));
+        const mark=el('button',t('fish-sales','markBuyer'),'office-secondary');
         mark.id='market-season-route'; mark.type='button'; mark.onclick=()=>PortOffice.mark(buyer); marketWindow.append(mark);
       }
       board.append(quotes);
@@ -401,37 +415,62 @@ const FishMarket = {
         const order=market.order;
         if (order && order.recipe!==recipe.id) continue;
         const terms=order?this.contract(order,recipe):port && this.terms(Ledger.state,portId,recipe);
-        if (terms) quoteNotes.push(recipe.name+' · '+(order?'签约鱼价 ':'鱼价 ')+terms.rate+'% · 赏金 '+terms.bonus+' 银币');
+        if (terms) quoteNotes.push(t('fish-sales',order?'contractedQuote':'restaurantQuote',{dish:recipe.name,rate:terms.rate,bonus:terms.bonus}));
       }
-      if (quoteNotes.length) board.append(el('p','饭馆约价：'+quoteNotes.join('。')+'。接单时锁价。','market-explain'));
-      const rules=el('details','','market-rules'), summary=el('summary','收购规则');
+      if (quoteNotes.length) board.append(el('p',t('fish-sales','restaurantPrices',{offers:quoteNotes.join(t('fish-sales','restaurantSeparator'))}),'market-explain'));
+      const rules=el('details','','market-rules'), summary=el('summary',t('fish-sales','rules'));
       summary.dataset.officeKey='market-rules';
-      rules.append(summary,el('p','航季加价只用于未预留的一批鱼。按鱼贩剩余收量给这部分鱼加 '+Math.round(100*this.seasonBonusRate)+
-        '% 基价，最多加 '+this.seasonBonusCap+' 银币。靠港按当时报价结算。','market-explain'),
-        el('p','起航港偏收外海鱼，灯岬港偏收近岸鱼。鱼价看重量和稀有度。同类鱼每卖一尾，报价降 '+this.discount+
-        ' 个百分点，存到 '+this.stockCap+' 尾就不再降。整批按均价结算，合计取整。出海再靠港，每趟鱼贩消化 '+this.recovery+' 尾存货；每 '+tripsPerSeason+' 趟换季。','market-explain'));
+      rules.append(summary,el('p',t('fish-sales','bonusRule',{rate:Math.round(100*this.seasonBonusRate),cap:this.seasonBonusCap}),'market-explain'),
+        el('p',t('fish-sales','ratesRule',{discount:this.discount,stockCap:this.stockCap,recovery:this.recovery,trips:tripsPerSeason}),'market-explain'));
       board.append(rules);
       return;
     }
-    const shop=group('码头钓具铺','store','shop');
+    const lang=t('port-office','tag');
+    const shop=group(t('provisions','tackleTitle'),'store','shop');
+    shop.previousElementSibling.lang=lang;
     const shelf=(list,selected,key,caption,detail)=>{
       const item=list.find(x=>x.id===selected), select=el('select');
+      select.lang=lang;
       select.setAttribute('aria-label',caption);
-      for (const entry of list) select.add(new Option(entry.name,entry.id));
+      for (const entry of list) {
+        const option=new Option(entry.name,entry.id);
+        option.lang='zh-Hans';
+        select.add(option);
+      }
       select.value=selected; select.id='market-'+key;
       const line=row(shop,'',detail(item));
-      const label=el('label',caption); label.htmlFor=select.id;
+      const note=line.querySelector('.port-copy small');
+      if (item.packPrice!==undefined) note.lang=lang;
+      const label=el('label',caption); label.htmlFor=select.id; label.lang=lang;
       const field=el('span','','market-field'); field.append(officeIcon(item.price?'rod':'bait'),label);
       line.querySelector('strong').replaceChildren(field,select);
       select.onchange=()=>{this[key]=select.value; PortOffice.refresh();};
       const owned=item.price && market.rods.includes(item.id);
-      const price=item.price ?? item.packPrice;
-      button(line,owned?'已入钓具箱':'买入 · '+price+' 银币',()=>this.buy(item.id,portId),
-        !port || coins<price || !!owned,'market-buy-'+key,item.name+(item.price?'已收入钓具箱。':'已补充。'));
+      const packs=item.packPrice===undefined ? 1 : this.selectedBaitPacks;
+      if (item.packPrice!==undefined) {
+        const qty=el('select'), qtyLabel=el('label',t('provisions','tackleQuantity'),'market-field');
+        qty.id=qtyLabel.htmlFor='market-bait-quantity';
+        qty.lang=qtyLabel.lang=lang;
+        for (const n of baitPackCounts) qty.add(new Option(String(n*this.packSize),String(n)));
+        qty.value=String(packs);
+        qty.onchange=()=>{this.selectedBaitPacks=Number(qty.value); PortOffice.refresh();};
+        note.before(qtyLabel,qty);
+      }
+      const price=item.price ?? item.packPrice*packs;
+      const purchase=button(line,owned?t('provisions','tackleOwned'):t('provisions','shopBuy',{silver:price}),()=>this.buy(item.id,portId,packs),
+        !port || coins<price || !!owned,'market-buy-'+key,item.price ? item.name+'已收入钓具箱。' : undefined);
+      purchase.lang=lang;
+      if (port && item.packPrice!==undefined && coins<price) {
+        const shortfall=el('span',t('provisions','purchaseShortfall',{silver:price-coins}));
+        shortfall.id='market-bait-purchase-shortfall';
+        shortfall.lang=lang;
+        note.append(' · ',shortfall);
+        purchase.setAttribute('aria-describedby',shortfall.id);
+      }
     };
-    shelf(Fishing.baits.filter(b=>b.method==='float'),this.selectedBait,'selectedBait','购买饵料',
-      b=>'每包 '+this.packSize+' 份 · 随船 '+market.bait[b.id]+' 份');
-    shelf(Fishing.rods.filter(r=>r.price),this.selectedRod,'selectedRod','购买钓竿',r=>r.note);
+    shelf(Fishing.baits.filter(b=>b.method==='float'),this.selectedBait,'selectedBait',t('provisions','tackleBait'),
+      b=>t('provisions','tackleBaitPack',{pack:this.packSize,aboard:market.bait[b.id]}));
+    shelf(Fishing.rods.filter(r=>r.price),this.selectedRod,'selectedRod',t('provisions','tackleRod'),r=>r.note);
   }
 };
 

@@ -1,14 +1,16 @@
 import { harbourAt } from '../harbour/port.js';
 import { Activity } from '../voyage/activity.js';
 import { Boat, noGoAngle } from '../vessels/boat-state.js';
-import { Globe, chartLeg } from '../world/geography.js';
-import { byId, setReadout, toast } from '../ui/dom.js';
+import { Globe, HARBOURS, chartLeg } from '../world/geography.js';
+import { byId, setReadout, setReadoutAttribute, toast } from '../ui/dom.js';
 import { TAU, angWrap, clamp, smooth, radiansPerDegree, bearingDeg } from '../core/math.js';
 import { Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
 import { Cam } from '../voyage/camera.js';
 import { HomeBay } from '../voyage/home-bay.js';
 import { Chart, helmRoom, passageRoom } from './chart.js';
+import { navigationText, passageRateText } from './text.js';
+import { t } from '../i18n/language.js';
 import { FogWater } from '../harbour/fog-water.js';
 import { TempleView } from '../voyage/temple-view.js';
 import { input, keyHelm, keyHalyard } from '../input/helm.js';
@@ -166,11 +168,11 @@ const PassagePilot = {
   init() {
     this.button=byId('passage-start'); this.picker=byId('passage-rate');
     this.helm=byId('passage-helm');
-    this.helm.onclick=()=>this.stop('已接管船舵');
-    for(const rate of [1,8,24]) this.picker.add(new Option(rate===1?'原速航行':'最高 '+rate+' 倍',String(rate)));
+    this.helm.onclick=()=>this.stop(navigationText('pilotRetookHelm'));
+    for(const rate of [1,8,24]) this.picker.add(new Option(passageRateText(rate),String(rate)));
     this.picker.value=String(this.rate);
     this.picker.onchange=()=>{this.rate=Number(this.picker.value); this.nextFix=0;};
-    this.button.onclick=()=>this.target ? this.stop('已结束循标远航') : this.start();
+    this.button.onclick=()=>this.target ? this.stop(navigationText('pilotEnded')) : this.start();
     byId('chart').addEventListener('click',()=>this.sync());
   },
   rateSeconds:0, rateAdvance:0, measuredRate:null,
@@ -193,18 +195,24 @@ const PassagePilot = {
       Globe.clearLeg(Weather.absX(),Weather.absZ(),Weather.absX(),Weather.absZ());
     const available=p.mode==='direct' || p.mode==='tack' || !!wait;
     this.button.toggleAttribute('disabled', !this.target && (!available || !!Anchorage.point || HomeBay.held));
-    setReadout(this.button, this.target?'结束循标远航':Anchorage.point?'起锚后可循标':HomeBay.held?'解缆后可循标':wait?'守航候风':'循标远航');
+    const label=this.target?'pilotStop':Anchorage.point?'pilotWeighAnchor':
+      HomeBay.held?'pilotUnmoor':wait?'pilotWaitForWind':'pilotFollow';
+    setReadoutAttribute(this.button,'data-navigation-text',label);
+    setReadout(this.button,navigationText(label));
     this.helm.toggleAttribute('hidden',!this.target);
     if(this.target) {
-      const pace=this.measuredRate==null ? '最高 '+this.effectiveRate : this.measuredRate.toFixed(1).replace(/\.0$/,'');
-      setReadout(this.helm,(this.waiting?'候风 ':'远航 ')+pace+'× · 接管');
+      const maximum=this.measuredRate==null;
+      const rate=maximum ? this.effectiveRate : this.measuredRate.toFixed(1).replace(/\.0$/,'');
+      const pace=navigationText(maximum?'pilotPaceMaximum':'pilotPaceMeasured',{rate});
+      setReadoutAttribute(this.helm,'lang',document.documentElement.dataset.gameLanguage==='zh'?'zh-Hans':'en');
+      setReadout(this.helm,navigationText(this.waiting?'pilotHelmWaiting':'pilotHelmSailing',{pace}));
     }
     return available;
   },
   start(p=Chart.pilotage()) {
     if (HomeBay.held) {toast('先解开归帆湾的缆绳');return;}
     if (Anchorage.point) { toast('先起锚，再循标远航'); return; }
-    if (VoyageSurvival.forcedPace) { toast('眼下有巨浪 · 请掌舵'); return; }
+    if (VoyageSurvival.forcedPace) { toast(t('voyage-warning','takeHelm')); return; }
     if (this.target) {
       if (this.target===Chart.target) return;
       // The escort advances its chart mark while this same watch is at the helm.
@@ -253,7 +261,12 @@ const PassagePilot = {
     if (mail?.stage==='tow' && Chart.target.kind==='harbour') this.sail=.82;
     else if (Chart.target.kind==='harbour' && (returningCrew || returningBag)) this.sail=.95;
     this.sync();
-    toast(this.waiting?'海面无风，守航等下一阵风':'循标前往'+this.target.name+' · 手舵可随时接管');
+    if (this.waiting) toast(navigationText('pilotStartedWaiting'));
+    else {
+      const target=this.target;
+      const destination=target.id==='cape' && HARBOURS.includes(target) ? t('port-office','cape') : target.name;
+      toast(navigationText('pilotStartedSailing',{destination}));
+    }
   },
   stop(reason) {
     if(!this.target) return;
@@ -375,7 +388,7 @@ const PassagePilot = {
       const track=Boat.heading+Math.atan2(Boat.v,Boat.u), dx=Math.sin(track), dz=Math.cos(track);
       const clearance=helmRoom(speed);
       const clear=distance=>Globe.clearLeg(x,z,x+dx*distance,z+dz*distance);
-      if(Boat.ground>0 || !clear(clearance)) {this.stop('近岸浅水，请接管船舵');return;}
+      if(Boat.ground>0 || !clear(clearance)) {this.stop(navigationText('pilotShallowHelm'));return;}
       // A shoal beyond the layline is not on this leg. Looking through a
       // scheduled turn makes the pilot reverse every time the watch expires.
       const lookAhead=Math.max(200,speed*65);

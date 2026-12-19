@@ -9,6 +9,10 @@ import { Waves } from '../world/waves.js';
 import { Islands } from '../world/coastlines.js';
 import { Sky } from '../world/sky.js';
 import { MeshBuilder } from '../vessels/geometry.js';
+import { addFishingReelSpool } from '../vessels/parts/reel-spool.js';
+import { addFishingRodGrip } from '../vessels/parts/rod-grip.js';
+import { addFishingFloat } from '../vessels/parts/rod-float.js';
+import { addSoundingLeadBody, leadEyeHeight } from '../vessels/parts/sounding-lead.js';
 import { vesselMesh } from '../vessels/vessel-mesh.js';
 import { Weather } from '../world/weather.js';
 import { Fish } from '../wildlife/flying-fish.js';
@@ -29,7 +33,6 @@ import { applyFishMotion, strikeGesture } from './swim-motion.js';
 
 /* Tackle, shoal flashes and the fish in the landing net share the light of the voyage.
    Mesh coordinates are metres for gear and fractions of fork length for animals. */
-const leadEyeHeight=.083; // Eye height above the lowest point of the lead mesh.
 const LANDING_TRANSFER_SECONDS=1.15;
 const MINNOW_EYE=[0,.008,.083];
 const FLOAT_IDLE_PITCH=-.065;
@@ -906,8 +909,7 @@ const FishingVisual = {
     const b=new MeshBuilder(), L=def.length, blank=this.color(def.color), brass=[.60,.41,.17],
       dark=[.049,.060,.057], cork=[.53,.32,.145],silk=[.24,.068,.040];
     const sleeve=(a,c,r0,r1,col,mat=0)=>b.cyl([0,0,a],[0,0,c],r0,r1,12,col,mat,true);
-    sleeve(-.29,-.25,.028,.029,dark);sleeve(-.25,.085,.025,.021,cork,4);
-    sleeve(.085,.19,.020,.018,dark);sleeve(.19,.27,.024,.018,cork,4);
+    addFishingRodGrip(b,dark,cork);
     for(let i=0;i<15;i++){
       const u=i/15,v=(i+1)/15;
       sleeve(.27+(L-.27)*u,.27+(L-.27)*v,lerp(.015,.003,u),lerp(.015,.003,v),blank);
@@ -935,9 +937,7 @@ const FishingVisual = {
     b.cyl([0,-.008,.12],[0,-.085,.076],.011,.013,7,dark,3);
     b.cyl([0,-.083,.069],[0,-.105,.125],.032,.043,10,dark,3,true);
     const spoolBegin=b.p.length/3;
-    for(const [a,c,r0,r1,col] of [[.119,.133,.047,.051,brass],[.133,.183,.040,.040,[.39,.47,.39]],[.183,.192,.048,.051,brass]]){
-      b.cyl([0,-.106,a],[0,-.106,c],r0,r1,16,col,3,true);
-    }
+    addFishingReelSpool(b,brass);
     b.cyl([.040,-.106,.138],[.040,-.106,.173],.0023,.0023,5,brass,3);
     const rotorBegin=b.p.length/3;
     let prev=[.052,-.106,.137];
@@ -971,26 +971,16 @@ const FishingVisual = {
     let hookCount=0;
     if(kind==='lead'){
       // Pear lead, dark cast seam and a bronze through-eye. Its eye is the line endpoint.
-      const steel=[.19,.22,.21],light=[.29,.31,.28], brass=[.49,.32,.13];
+      const brass=[.49,.32,.13];
       for(let i=0;i<9;i++){
         const a=i*TAU/9,c=(i+1)*TAU/9;
         b.cyl([.007*Math.sin(a),-.007+.007*Math.cos(a),0],[.007*Math.sin(c),-.007+.007*Math.cos(c),0],.0015,.0015,5,brass,3);
       }
-      const rings=[[-.012,.002],[-.022,.005],[-.046,.020],[-.068,.023],[-.078,.017],[-leadEyeHeight,.004]];
-      for(let i=1;i<rings.length;i++) {
-        const [a,r0]=rings[i-1],[z,r1]=rings[i];
-        b.cyl([0,a,0],[0,z,0],r0,r1,10,i===3?light:steel,3,true);
-      }
+      addSoundingLeadBody(b);
       return b.build();
     }
     if(kind==='float'){
-      const dark=[.039,.032,.023], ivory=[.88,.77,.52], orange=[.97,.088,.013];
-      const rings=[[-.18,.006],[-.085,.010,dark],[-.050,.034,dark],[.014,.047,ivory],[.080,.032,ivory],
-        [.108,.015,dark],[.163,.014,orange],[.202,.014,dark],[.234,.015,ivory],[.284,.016,orange],[.292,.003,orange]];
-      for(let i=1;i<rings.length;i++){
-        const [a,r0]=rings[i-1],[c,r1,color]=rings[i];
-        b.cyl([0,a,0],[0,c,0],r0,r1,12,color,color===orange?6:0);
-      }
+      addFishingFloat(b);
     }else if(['shrimp','worm','sardine','live-scad','clam','squid'].includes(kind)){
       // The baited leader is visible below the stem while the rig hangs free.
       b.cyl([0,-.179,0],[0,-.305,0],.0014,.0014,4,[.54,.57,.51],0);
