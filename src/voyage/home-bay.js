@@ -10,6 +10,7 @@ import { Waves } from '../world/waves.js';
 import { addHomeBayPile } from '../world/home-bay-piles.js';
 import { Sky } from '../world/sky.js';
 import { MeshBuilder } from '../vessels/geometry.js';
+import { addHomeBayMooringBuoy } from '../vessels/parts/home-bay-mooring-buoy.js';
 import { Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
 import { addShoreOilBurner, addShorePennant, harbourContact, homeBayPier } from '../world/landmarks.js';
@@ -120,10 +121,7 @@ const HomeBay={
       pier.box(x,.78,-1.55,Math.min(x+.35,25),.91,1.55,wood,vesselMaterial.planking);
     for (let x=-22;x<=24;x+=4.6) for (const z of [-1.29,1.29])
       addHomeBayPile(pier,x,z,Islands.chartDepth(pileX+x,pileZ+z));
-    buoy.cyl([0,-.28,0],[0,.36,0],.46,.36,10,wood,vesselMaterial.planking,true);
-    for (const [y,r] of [[-.13,.441],[.20,.393]])
-      buoy.cyl([0,y,0],[0,y+.052,0],r,r,10,iron,vesselMaterial.forgedIron);
-    buoy.cyl([0,.34,0],[0,.57,0],.08,.08,8,iron,2,true);
+    addHomeBayMooringBuoy(buoy,{wood,iron});
     house.box(-4,-1,-2.9,4,3.1,2.9,weathered,15);
     const roof=[.205,.097,.074], door=[.063,.082,.073];
     house.quad([-4.3,3,-3.25],[-4.3,4.6,0],[4.3,4.6,0],[4.3,3,-3.25],roof,7);
