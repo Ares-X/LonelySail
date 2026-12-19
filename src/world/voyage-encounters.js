@@ -8,9 +8,8 @@ import { Weather, ihash } from './weather.js';
 import { Islands } from './coastlines.js';
 import { Whales } from '../wildlife/whales.js';
 import { DriftLantern } from './drift-lantern.js';
-import { seaEncounterText } from './sea-encounter-text.js';
 import { S, underway } from '../voyage/state.js';
-import { FreeSeaEncounters, UI, Snd } from '../voyage/aboard.js';
+import { FreeSeaEncounters, UI, Snd, seaEncounterNames } from '../voyage/aboard.js';
 
 /* Encounters use the voyage clock, independently of renderer cadence. */
 const VoyageEncounters = {
@@ -21,7 +20,7 @@ const VoyageEncounters = {
   short:{chance:.16, quiet:220},
   long:{chance:.075, quiet:430},
   active:null, lastWindow:-1, eligibleAt:75,
-  names:Object.fromEntries(Object.entries(seaEncounterText).map(([id,text])=>[id,text.name])),
+  get names() { return seaEncounterNames(); },
   pace() { return S.dist<1800 ? this.short : this.long; },
   update(W,travelDt) {
     if (FreeSeaEncounters.enabled) { this.active=FreeSeaEncounters.update(W,travelDt); return; }

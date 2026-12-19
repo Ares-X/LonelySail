@@ -1,6 +1,6 @@
 # 海上见闻：英文、日文追加文案
 
-[#92 文案评审](https://github.com/Ares-X/LonelySail/issues/92#issuecomment-7773193293)的 A、B 两组，与 `sea-encounter-text.js` 的中文选项 1、2 顺序相同；选项 0 保留现役原句。这里不翻译角色名称或其他 HUD 文案。这份数据供未来接入游戏统一语言时使用，不参与当前构建，也不根据浏览器语言切换。
+[#92 文案评审](https://github.com/Ares-X/LonelySail/issues/92#issuecomment-7773193293)的 A、B 两组，与 `sea-encounter-text.js` 的中文选项 1、2 顺序相同；选项 0 保留现役原句。这里不翻译角色名称或其他 HUD 文案。此表保留当时审过的 A、B 两稿。游戏的中英文提示现由 `src/i18n/sea-encounters.{zh,en}.js` 管理（部分英文已润色）；日文仅留作参考，不参与构建。
 
 ```json
 {
