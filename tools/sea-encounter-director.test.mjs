@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { compileFunction } from 'node:vm';
 import { transformSync } from 'esbuild';
-import { angWrap, bearingDeg, clamp, compassPoint, lerp, M4, mulberry32, radiansPerDegree, smooth, TAU } from '../src/core/math.js';
+import { angWrap, bearingDeg, clamp, compassPoint, inView, lerp, M4, mulberry32, radiansPerDegree, smooth, TAU } from '../src/core/math.js';
 import { makeSeaEncounterDirector } from '../src/world/sea-encounter-director.js';
 import { DEPARTURE, Globe, HARBOURS, SeaRegions, turtleHabitat } from '../src/world/geography.js';
 import { placePoint } from '../src/world/layout.js';
@@ -471,7 +471,10 @@ test('the northern turtle lengthens a real surface breath on the next cycle only
   const Boat={x:0,z:0,heading:0,u:2,v:0,ship:{length:8,beam:2.4},waterFlow:[0,0,0,0,0,0],tw:[0,-1],yawRate:0,aws:8,area:.4};
   const S={simT:0}, Waves={originX:turtleHabitat.x+28,originZ:turtleHabitat.z-21,height:()=>0};
   const Weather={absX:()=>Waves.originX,absZ:()=>Waves.originZ,cur:{storm:0}};
-  const host={Boat,S,Waves,Weather,Globe,turtleHabitat,placePoint,smooth,lerp,Fish:{surfaceRing(){}},harbourRenderer:{turtle:{release(){}}}};
+  const turtleAsset={assetState:'ready',release(){}};
+  const host={Boat,S,Waves,Weather,Globe,turtleHabitat,placePoint,smooth,lerp,inView,
+    storageScale:[1],Sky:{},Storm:{flash:0},Fish:{surfaceRing(){}},harbourRenderer:{turtle:turtleAsset}};
+  const vp=M4.mul(M4.persp(52*Math.PI/180,1280/720,.05,1500),M4.lookAt([0,2.1,0],[-28,0,21],[0,1,0]));
   const {SeaTurtle,updateResidentTurtle}=headless('wildlife/sea-turtle.js',host);
   const pace=passageWatch(Object.assign(host,{SeaTurtle,ShoreSalvage:{passingSalvage:()=>false}}));
   const cycle=42*172, step=(phase,seconds)=>{
@@ -482,15 +485,38 @@ test('the northern turtle lengthens a real surface breath on the next cycle only
   assert.ok(step(.025,7199.99)<-.35);
   assert.equal(pace(),24);
   assert.ok(step(8.025,7200)<-.35,'crossing the threshold mid-dive cannot pop the turtle above water');
-  assert.equal(pace(),1,'the real navigator slows for the late resident ahead, before its next breath');
+  assert.equal(pace(),24,'the navigator does not slow just because a late turtle is somewhere underwater');
+  assert.ok(step(41.75,7201)<-.35);
+  assert.equal(pace(),1,'ease just before the next rise');
   assert.ok(step(42.025,7201)<-.35,'still starts under the water');
-  for(let i=60;i<=330;i++)assert.ok(step(42+i/30,7210)>0,'the actual shell origin stays above the water across nine seconds');
+  const track=()=>[SeaTurtle.animal.p[0],SeaTurtle.animal.p[2]];
+  step(44,7202);
+  const start=track();
+  for(let i=50;i<=275;i++){
+    // This is the running game's 1× maximum simulation step, not a camera animation.
+    assert.ok(step(42+i*.04,7202+i*.04)>0,'the shell origin stays above the water');
+    assert.ok(SeaTurtle.frame({vp}).visible && SeaTurtle.sighting(),'one fixed camera can keep sight of the actual swimmer');
+  }
+  const finish=track();
+  assert.ok(Math.hypot(finish[0]-start[0],finish[1]-start[1])>2,'the turtle keeps swimming throughout the window');
+  assert.equal(pace(),1,'hold normal speed through the visible part of the breath');
   assert.equal(SeaTurtle.animal.longBreath,true);
   Boat.heading=Math.PI;
   assert.equal(pace(),24,'no automatic slowdown for a turtle behind the vessel');
   Boat.heading=0;
   assert.ok(step(58,7215)<-.35,'normal dive resumes');
+  assert.equal(pace(),24,'resume the selected speed once the turtle has submerged');
+  step(83.75,7219);
+  step(84.025,7219.25);
   assert.ok(step(86,7220)>0,'next breath is available before the boat approaches');
+  turtleAsset.assetState='fallback';
+  assert.equal(pace(),24,'a model that cannot load should not hold the skipper');
+  turtleAsset.assetState='ready';
+  Weather.cur.storm=.79;
+  assert.ok(step(86,7220)<-.35,'in this swell even the peak of the breath cannot be seen');
+  assert.equal(pace(),24);
+  Weather.cur.storm=0;
+  step(86,7220);
   Boat.x=SeaTurtle.animal.p[0]; Boat.z=SeaTurtle.animal.p[2];
   assert.ok(step(86,7220)<0,'the original close-boat dive still takes priority');
   Waves.originX=turtleHabitat.x+190;
