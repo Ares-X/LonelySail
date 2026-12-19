@@ -41,6 +41,7 @@ import { Anchorage } from '../voyage/anchorage.js';
 import { Cabin } from '../voyage/cabin.js';
 import { DeckWalk } from '../voyage/deck-walk.js';
 import { HomeBay } from '../voyage/home-bay.js';
+import { SeaWatch } from '../voyage/sea-watch.js';
 import { FreeSeaEncounters } from '../voyage/free-sea-encounters.js';
 import { clearGraphicsVoyage, readGraphicsVoyage } from '../voyage/position.js';
 import { crossPolarFrame } from '../voyage/polar-crossing.js';
@@ -55,7 +56,7 @@ export function boardVoyage() {
   installStormLookout();
   comeAboard({
     Anchorage, Archaeology, Cabin, CampCooking, CampLife, CampShore, ChartSurvey, DeckWalk, EncounterVessel, FishMarket,
-    Fishing, FishingEcology, FishingHUD, FishingRodMotion, FishingStation, FishingVisual, FogVoyage, FogWater, FreeSeaEncounters,
+    Fishing, FishingEcology, FishingHUD, FishingRodMotion, FishingStation, FishingVisual, FogVoyage, FogWater, FreeSeaEncounters, SeaWatch,
     Freight, HarbourContracts, HelmAssist, HomeBay, Keys, Ledger, MailRelay, Naturalist, OffshoreMail, PassagePilot,
     PortOffice, Provisions, SailTrial, ShoreSalvage, Snd, StoryCutscene, StoryEvents, StoryPlaces, TempleView, Treasury, UI, VoyageLog, VoyageSurvival,
     advanceDepartureLight, advanceWorldCircuit, campScene, clearGraphicsVoyage, crossPolarFrame, departureSailArea, feedingCell, feedingTurn, fishingGroundAt,

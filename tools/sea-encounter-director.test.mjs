@@ -280,3 +280,23 @@ test('an actual free-sailing sighting keeps its pair and never advances encounte
   }
   assert.deepEqual(live.checkpoint(),resumed.checkpoint());
 });
+
+test('late passages get a new scene in each half hour, including a reload and a refused spawn',()=>{
+  const sightings=[], series=[...kinds,{id:'tern-chase',after:1800},{id:'whale-pair',after:3600}];
+  let shallow=true;
+  function launch(saved){
+    return makeSeaEncounterDirector(series,mulberry32(169),{
+      begin(id,{simT}){
+        if(id==='whale-pair' && shallow){shallow=false;return null;}
+        if(id.includes('-'))sightings.push([id,Math.floor(simT/1800)]);
+        return {id:id==='whale-pair'?'whale':id==='tern-chase'?'terns':id};
+      },progress:(_,s,age)=>age<90,finish(){}
+    },saved);
+  }
+  let director=launch();
+  for(let simT=1;simT<=5400;simT++){
+    director.update(1,{simT});
+    if(simT===3000)director=launch(director.checkpoint());
+  }
+  assert.deepEqual(sightings,[['tern-chase',1],['whale-pair',2]]);
+});

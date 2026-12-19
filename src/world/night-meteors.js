@@ -1,3 +1,4 @@
+import { Cam } from '../voyage/camera.js';
 import { Activity } from '../voyage/activity.js';
 import { TAU, lerp, mix3, mulberry32, norm3, smooth } from '../core/math.js';
 import { Sky } from './sky.js';
@@ -22,16 +23,26 @@ const NightMeteors = {
     // another bearing. Bearings are fixed in the world, independent of aim.
     const showerTrack=shower && !fireball;
     const bearing=showerTrack ? lerp(.29,1.43,random()) : TAU*random();
-    const altitude=lerp(.38,.94,random());
+    const altitude=lerp(.28,.94,random());
     const span=fireball ? lerp(.22,.37,random()) : lerp(.09,.21,random());
     const side=showerTrack || random()>=.5 ? 1 : -1;
     const cross=span*lerp(.65,1.08,random())*side;
     return {when,fireball,from:this.direction(bearing,altitude),
-      to:this.direction(bearing+cross,altitude-span),duration:fireball ? 1.24 : .82};
+      to:this.direction(bearing+cross,Math.max(.065,altitude-span)),duration:fireball ? 1.24 : .82};
   },
   direction(bearing,altitude) {
     const radius=Math.cos(altitude);
     return [radius*Math.sin(bearing),Math.sin(altitude),radius*Math.cos(bearing)];
+  },
+  clearSky(W) {
+    return Sky.sunDir[1]<-.17 && Sky.stars>.075 && W.cloud<.78 && W.rain<.3 &&
+      underway && !document.hidden && !Activity.temple && !Weather.paused &&
+      Weather.hourTgt===null && Weather.timeFlow<=1/60;
+  },
+  approaching(W,framed) {
+    const n=this.next;
+    if(!n || !this.clearSky(W) || n.when<=S.wt || n.when-S.wt>3*Weather.timeFlow*60)return false;
+    return [n.from,n.to].every(dir=>framed(...dir.map((v,i)=>Cam.pos[i]+100*v)));
   },
   update(W) {
     this.head[3]=0;
@@ -42,9 +53,7 @@ const NightMeteors = {
       this.next=this.encounter(slot);
       this.active=null;
     }
-    const eligible=Sky.sunDir[1]<-.17 && Sky.stars>.075 && W.cloud<.78 && W.rain<.3 &&
-      underway && !document.hidden && !Activity.temple && !Weather.paused &&
-      Weather.hourTgt===null && Weather.timeFlow<=1/60 && voyageRate()===1;
+    const eligible=this.clearSky(W) && voyageRate()===1;
     const next=this.next;
     if(next && time>=next.when) {
       // Never replay missed sky events after a preview jump, loading, fast
@@ -59,11 +68,18 @@ const NightMeteors = {
     const event=this.active;
     if(!event) return;
     const elapsed=S.simT-event.startedAt;
+    if(event.trail && eligible && elapsed>=event.duration && elapsed<10){
+      const fade=smooth(event.duration,10,elapsed);
+      this.head.set(event.to);
+      this.tail.set(norm3(mix3(event.from,event.to,.42+.51*fade)));
+      this.head[3]=1.25*(1-fade*fade);
+      return;
+    }
     if(!eligible || elapsed>=event.duration) {this.active=null;return;}
     const progress=elapsed/event.duration;
     this.head.set(norm3(mix3(event.from,event.to,progress)));
     this.tail.set(norm3(mix3(event.from,event.to,Math.max(0,progress-.35))));
-    this.head[3]=smooth(0,.09,progress)*(1-smooth(.64,1,progress));
+    this.head[3]=smooth(0,.09,progress)*(event.trail ? 2.4-1.15*smooth(.45,1,progress) : 1-smooth(.64,1,progress));
     this.tail[3]=Number(event.fireball);
   }
 };

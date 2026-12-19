@@ -92,6 +92,19 @@ const DriftIce = {
       this.pushed.set(p.key,{gx:p.gx,gz:p.gz,x:this.poses[o],z:this.poses[o+1]});
     }
   },
+  opening(framed){
+    let bank=0;
+    const [fx,fz]=Boat.fwd();
+    for(const {o} of this.near){
+      const x=this.poses[o]+this.ox,z=this.poses[o+1]+this.oz;
+      const dx=x-Boat.x,dz=z-Boat.z,fore=dx*fx+dz*fz,side=dx*fz-dz*fx;
+      if(fore<12 || fore>38 || !framed(x,0,z))continue;
+      const r=this.poses[o+2];
+      if(Math.abs(side)<r+1 && r>1)return false;
+      if(r>1 && Math.abs(side)<14)bank|=side<0?1:2;
+    }
+    return bank===3;
+  },
   prepare(){
     this.drawCount=0;
     if(!this.poses || this.area!==iceWater() || SeaRegions.weights[this.area.index]<.005)return;

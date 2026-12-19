@@ -23,6 +23,8 @@ import { waterAhead } from './sea-approach.js';
 import { passingPacket, sailPacket } from './passing-packet.js';
 
 const kinds=[
+  {id:'tern-chase',after:1800},
+  {id:'whale-pair',after:3600},
   {id:'passing-shower',weight:({W,light})=>Weather.ovr<0 && W.storm<.23 && W.snow===0 ? light*.84 : 0},
   {id:'bow-dolphins',weight:({W,light})=>Boat.area>.3 && Boat.u>1.1 ? light*(1-W.storm) : 0},
   {id:'drift-wreck',weight:({W})=>.6*(1-W.storm)},
@@ -49,11 +51,12 @@ const Local=(x,z)=>[Globe.dx(x-Waves.originX),z-Waves.originZ];
 
 const absolute = ([x,z]) => ({x:Globe.xNear(Waves.originX+x,DEPARTURE.x),z:Waves.originZ+z});
 
-function beginWhale(random) {
+function beginWhale(random,pair=false) {
   if(Whales.list.length) return null;
-  const spot=waterAhead(random,54,-18,(x,z,[fx,fz],side)=>{
+  const spot=waterAhead(random,Math.max(54,Boat.u*14),-18,(x,z,[fx,fz],side)=>{
     const sign=Math.sign(side || 1), vx=.48*fx-sign*.80*fz, vz=.48*fz+sign*.80*fx;
-    return [48,96,155,210].every(m=>Islands.heightAt(x+vx*m,z+vz*m)<-18);
+    return [0,48,96,155,210].every(m=>Islands.heightAt(x+vx*m,z+vz*m)<-18 &&
+      (!pair || Islands.heightAt(x+vx*m+fx*13,z+vz*m+fz*13)<-18));
   });
   if(!spot)return null;
   const [x,z,side]=spot,[fx,fz]=Boat.fwd(), sign=Math.sign(side || 1);
@@ -62,7 +65,15 @@ function beginWhale(random) {
   whale.awaitingEncounterSong=true;
   whale.model=M4.trs([x,whale.y,z],whale.heading,0,0);
   Whales.list.push(whale);
-  return {...absolute(spot),whale};
+  let companion;
+  if(pair){
+    companion=Whales.newWhale(x+fx*13,z+fz*13,[whale.wp[0]+fx*13,whale.wp[1]+fz*13],false,3);
+    companion.crossing=true;
+    companion.diveUntil=4;
+    companion.model=M4.trs([companion.x,companion.y,companion.z],companion.heading,0,0);
+    Whales.list.push(companion);
+  }
+  return {...absolute(spot),whale,companion};
 }
 function nearbySchool(x,z) {
   return Schools.list.find(s=>s.life-s.t>100 && Math.hypot(s.x-x,s.z-z)<12);
@@ -71,7 +82,7 @@ function makeRoamingSchool(x,z,random) {
   return {...Schools.roamingProfile(x,z,random),x,z,R:9+14*random(),cruise:.28+.35*random(),weave:.18+.27*random(),
     vx:0,vz:0,life:175+45*random(),t:0,k:0};
 }
-function beginFeedingTerns(random,spot=waterAhead(random,36,-1)) {
+function beginFeedingTerns(random,spot=waterAhead(random,36,-1),low=false) {
   if(!spot)return null;
   let school=nearbySchool(spot[0],spot[1]);
   if(!school && Schools.list.length>=3)return null;
@@ -81,6 +92,12 @@ function beginFeedingTerns(random,spot=waterAhead(random,36,-1)) {
   const birds=existing.length?existing:Birds.spawnHunters(school,{random,approach:16});
   if(!birds.length)return null;
   if(created) Schools.list.push(school);
+  if(low && !existing.length)for(const bird of birds){
+    bird.alt*=.32;
+    bird.p[1]=bird.alt;
+    bird.rad*=.5;
+    if(bird.leadHunter)bird.dive=3.2;
+  }
   return {...absolute([school.x,school.z]),school,birds,ownedBirds:existing.length===0};
 }
 function beginFishPass(random) {
@@ -99,6 +116,18 @@ function beginLantern(random,W) {
 }
 function begin(id,{W},seed) {
   const random=mulberry32(seed);
+  if(id==='whale-pair'){
+    const pair=beginWhale(random,true);
+    return pair && {...pair,id:whaleId,watch:'pair'};
+  }
+  if(id==='tern-chase'){
+    const spot=waterAhead(random,Math.max(32,Boat.u*13),-2);
+    if(!spot || Schools.list.length>=3)return null;
+    const fish=Fish.spawn(1,random,spot);
+    if(!fish?.length)return null;
+    const hunt=beginFeedingTerns(random,spot,true);
+    return hunt && {...hunt,id:birdsId,watch:'hunt',random,fish,lastBurst:0};
+  }
   if(id==='bow-dolphins'){
     const side=(random()<.5?-1:1)*(Boat.ship.beam*.5+8);
     const [fx,fz]=Boat.fwd(), x=Boat.x+fz*side,z=Boat.z-fx*side;
@@ -152,7 +181,12 @@ function progress(event,{W,simT},age) {
   if(event.crate?.lift && simT-event.crate.lift.at>5)return false;
   if((event.wreck || event.crate) && Islands.heightAt(...position(event))>-.2)return false;
   if(event.shower && simT-event.shower.start>=146)return false;
-  if(event.fish && age>18)return false;
+  if(event.watch==='hunt' && age<=20 && age-event.lastBurst>=3){
+    event.lastBurst=age;
+    const burst=Fish.spawn(1,event.random,[event.school.x,event.school.z]);
+    event.fish=event.fish.filter(f=>Fish.list.includes(f)).concat(burst||[]);
+  }
+  if(event.id===fishId && age>18)return false;
   const near=event.id===whaleId?175:event.id===fishId?85:95;
   if(gap<near && age>=9)event.phase='near';
   if(event.id===fishId && age<=15 && age-event.lastBurst>=5 && gap<55 && W.storm<.93) {
@@ -166,8 +200,7 @@ function progress(event,{W,simT},age) {
 }
 function discard(event) {
   if(event.shower)Weather.passingShower=null;
-  const whale=event.whale;
-  if(whale) {
+  for(const whale of [event.whale,event.companion]) if(whale) {
     const at=Whales.list.indexOf(whale);
     if(at!==-1)Whales.list.splice(at,1);
   }
@@ -213,6 +246,7 @@ function isCheckpoint(saved) {
 }
 
 export const FreeSeaEncounters={
+  get sailingSeconds(){return director?.elapsed ?? 0;},
   get active(){return director?.active;},
   get enabled(){return voyageSlot==='free';},
   update(W,travelDt) {
@@ -222,15 +256,9 @@ export const FreeSeaEncounters={
       // The school swims and scatters normally, even if the player never casts.
       const spot=Local(DEPARTURE.x-34,DEPARTURE.z+10);
       if (Math.hypot(spot[0]-Boat.x,spot[1]-Boat.z)<65 && Islands.heightAt(...spot)<-1) {
-        const patch=beginFeedingTerns(mulberry32(randomState),spot);
+        const patch=beginFeedingTerns(mulberry32(randomState),spot,true);
         if (patch) {
           patch.school.cruise=.16;
-          for (const bird of patch.birds) {
-            bird.alt*=.32;
-            bird.p[1]=bird.alt;
-            bird.rad*=.5;
-            if (bird.leadHunter) bird.dive=3.2;
-          }
         }
       }
     }
@@ -283,6 +311,6 @@ export const FreeSeaEncounters={
   encounterFor(event,subject) {
     if(!event)return null;
     if(event.school && subject.school===event.school && range(event)<105)return event.id;
-    return event.fish?.includes(subject) && subject.launched && subject.clearance>.06 && range(event)<95?event.id:null;
+    return event.fish?.includes(subject) && subject.launched && subject.clearance>.06 && range(event)<95?fishId:null;
   }
 };

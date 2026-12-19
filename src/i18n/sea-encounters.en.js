@@ -1,4 +1,11 @@
 export default {
+  "watch.float": "Green glass under the red pennant. Slow down and hook it alongside.",
+  "watch.turtle": "A turtle is surfacing. Slow down for a photo and keep your distance.",
+  "watch.beam": "Watch the light sweep back across the water.",
+  "watch.ice": "A strip of water opens between the floes.",
+  "watch.backs": "Two wakes off the reef, one behind the other.",
+  "watch.hunt": "Terns are chasing flying fish. Cast under the flock.",
+  "watch.pair": "Two whales rising in turn. Watch for the second spout.",
   "bow-dolphins.name": "Bow-riding dolphins",
   "bow-dolphins.0.clue": "There’s splashing alongside.",
   "bow-dolphins.0.near": "Wait for a dolphin to leap from the bow wave before recording the sighting.",
