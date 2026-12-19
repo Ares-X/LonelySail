@@ -153,7 +153,7 @@
   async function prepare(url,count) {
     const targets=images.get(url) || [], background=backgrounds.indexOf(url);
     if (targets.length || background>=0 || icons.has(url)) {
-      const file=bundle ? await readFile(url) : null;
+      const file=files.has(url) ? await readFile(url) : null;
       const src=file ? URL.createObjectURL(file) : url;
       for (const icon of icons.get(url) || []) icon.href=src;
       if (background>=0) bootRoot.style.setProperty('--voyage-image-'+background,'url("'+src+'")');

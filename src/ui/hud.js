@@ -726,7 +726,7 @@ const UI = {
       view.value=String(Cam.mode);
       view.disabled=CampShore.active || Activity.fishing!=='off' || Activity.temple;
     }
-    if (id === 'chart') Chart.draw();
+    if (id === 'chart') Chart.open();
     if (id === 'fleet') {
       const fleetStatus=byId('fleet-status');
       fleetStatus.lang=document.documentElement.dataset.gameLanguage==='zh' ? 'zh-Hans' : 'en';
