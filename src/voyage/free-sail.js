@@ -3,6 +3,7 @@ import { byId, toast } from '../ui/dom.js';
 import { t } from '../i18n/language.js';
 import { voyageSlot } from '../storage/keys.js';
 import { Chart } from '../navigation/chart.js';
+import { ChartSurvey } from '../navigation/chart-survey.js';
 import { Globe } from '../world/geography.js';
 import { Islands } from '../world/coastlines.js';
 import { OVR, Weather } from '../world/weather.js';
@@ -21,7 +22,7 @@ function openWater({x,z}) {
 async function teleport() {
   const mark=Chart.target, spot=mark && openWater(mark);
   if (!spot) { toast(t('settings','freeTeleportNoWater')); return; }
-  try { await VoyageSurvival.relocate(spot); toast(t('settings','freeTeleportArrived',{place:mark.name})); }
+  try { await VoyageSurvival.relocate(spot); toast(t('settings','freeTeleportArrived',{place:ChartSurvey.name(mark)})); }
   catch (error) { toast(error.message); }
 }
 

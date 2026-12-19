@@ -41,7 +41,7 @@ import { chartForecastSky, chartSteeringText, navigationText, quayClinkText, qua
 import { t } from '../i18n/language.js';
 
 /* ---------- Nautical chart (north = +Z, east = -X) ---------- */
-const speedReading = (asternPrefix='倒航 ') => Boat.backing ? asternPrefix + (-Boat.u*1.944).toFixed(1) : (Math.max(Boat.u,0)*1.944).toFixed(1);
+const speedReading = (asternPrefix=navigationText('hudSpeedAstern')+' ') => Boat.backing ? asternPrefix + (-Boat.u*1.944).toFixed(1) : (Math.max(Boat.u,0)*1.944).toFixed(1);
 const bearingText = deg => String(Math.round(deg) % 360).padStart(3, '0') + '°';
 const distanceText = (m, precision=1) => m < 1000 ? navigationText('meters',{value:Math.round(m)}) :
   navigationText('nauticalMiles',{value:(m / 1852).toFixed(precision)});
@@ -392,7 +392,7 @@ const Chart = {
     for (const I of this.places) {
       const button = document.createElement('button');
       const symbol = chartSymbol(I);
-      button.className = 'place'; button.setAttribute('aria-pressed', 'false');
+      button.className = 'place'; button.dataset.place=I.id; button.setAttribute('aria-pressed', 'false');
       button.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-' + symbol + '"/></svg><span><span class="place-name"></span><span class="place-range"></span></span>';
       button.querySelector('.place-name').textContent = chartedPlaceName(I);
       if (!this.symbols.has(symbol)) {
@@ -613,7 +613,7 @@ const Chart = {
   markSharedWaypoint(x,z) {
     if (!this.canMarkSharedWaypoint(x,z)) return false;
     this.select({id:'shared-waypoint',kind:'waypoint',x,z,radius:25,
-      name:'共享航点',description:'玩家分享的游戏内坐标。'});
+      name:worldWords('shared-waypoint',undefined,'zh'),description:worldWords('note.shared-waypoint',undefined,'zh')});
     return true;
   },
   canMarkSharedWaypoint(x,z) {

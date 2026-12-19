@@ -242,6 +242,7 @@ export function initializeLanguageSettings() {
       ['instruments','hudSpeedAndSea','aria-label'], ['speed-astern','hudSpeedAstern'], ['speed-unit','hudSpeedUnit'],
       ['chart-open-label','chartOpen'], ['chart-open','chartOpenTitle','title'], ['chart-open','chartOpenTitle','aria-label'],
       ['sea-depart','chartCastOff'], ['sea-depart','chartCastOffTitle','title'],
+      ['rlyeh-depart','chartCastOffFromFog'], ['rlyeh-depart','chartCastOffTitle','title'],
       ['chart-world','worldChartView'], ['chart-local','coastalChartView'],
       ['chart-scale-group','chartViewGroup','aria-label'],
       ['chart-plot','chartPlotLabel','aria-label'],
@@ -269,6 +270,9 @@ export function initializeLanguageSettings() {
     for (const id of ['chart-destination','chart-nearest','southern-approach','chart-readings','chart-risk','chart-weather','chart-drag-hint','chart-survey-status']) byId(id).lang=tag;
     for (const hours of [1,3]) byId('chart-weather-hour-'+hours).textContent=t('navigation','chartForecastHour',{hours});
     byId('chart-detail').setAttribute('aria-label',t('navigation','chartPilotNotes'));
+    const bottles=byId('sea-bottles-open');
+    bottles.lang=tag;
+    bottles.textContent=t('community','bottleTitle');
     const passageStart=byId('passage-start'), passageRate=byId('passage-rate');
     passageStart.lang=passageRate.lang=tag;
     passageStart.textContent=t('navigation',passageStart.dataset.navigationText ?? 'pilotFollow');
@@ -295,6 +299,9 @@ export function initializeLanguageSettings() {
     const closeFleet=byId('fleet-close');
     closeFleet.lang=tag;
     closeFleet.setAttribute('aria-label',boatyardText('close'));
+    const seamanship=byId('fleet-seamanship');
+    seamanship.lang=tag;
+    seamanship.setAttribute('aria-label',boatyardText('seamanshipLabel'));
     for (const [id,key] of [['fleet-name-label','identityName'], ['fleet-dye-label','identityCloth'],
       ['fleet-identity-save','identitySave'], ['fleet-name-hint','identityHint']]) {
       const field=byId(id);

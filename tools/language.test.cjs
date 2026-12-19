@@ -590,7 +590,7 @@ test('switching language keeps the selected course, chart aliases and meridians'
   const courses=[...sceneCatalog,{id:'rain-lighthouse',title:'雨中的灯塔 · 序章试航'}];
   select.options=courses.map(({id,region,waterMark,mythSite,ship})=>({value:id,
     parentElement:region||waterMark?waters:mythSite?sights:select,
-    dataset:{vessel:FLEET_SPECS.find(s=>s.id===ship)?.name}}));
+    dataset:{vessel:FLEET_SPECS.find(s=>s.id===ship)?.name,vesselId:ship}}));
   for (const language of ['en','zh']) {
     localizeSceneCourses(select,language);
     assert.equal(select.value,'12');
@@ -600,14 +600,14 @@ test('switching language keeps the selected course, chart aliases and meridians'
       if(language==='zh')assert.equal(o.textContent,prefix+title,id);
       else {
         assert.ok(o.textContent&&!o.textContent.includes('undefined'),id);
-        assert.ok(!/\p{Script=Han}/u.test(o.textContent.replace(o.dataset.vessel??'','')),id);
+        assert.ok(!/\p{Script=Han}/u.test(o.textContent),id);
       }
     }
   }
   for (const mouth of polarMouths) {
-    assert.equal(chartedPlaceName(mouth,'zh'),mouth.name);
     const [,pole,,longitude]=mouth.id.match(/^(north|south)-(polar-mouth)-(0|180)$/);
-    assert.equal(chartedPlaceName(mouth,'en'),(pole==='north'?'North':'South')+' polar channel '+longitude+'° (working name)');
+    assert.equal(chartedPlaceName(mouth,'zh'),(pole==='north'?'北':'南')+'极水道 '+longitude+'°');
+    assert.equal(chartedPlaceName(mouth,'en'),(pole==='north'?'North':'South')+' polar channel '+longitude+'°');
     assert.equal(chartedPlaceName({...mouth,name:'My buoy'},'en'),'My buoy');
   }
   for(const [direction,label] of Object.entries({北:'N',东北:'NE',东:'E',东南:'SE',南:'S',西南:'SW',西:'W',西北:'NW'})) {
@@ -734,34 +734,63 @@ test('anchorage, berth, hull and temple readouts change language without changin
   setLanguage('en');
 });
 
-test('the existing Free-mode chart jump reports refusal or arrival without changing the target',async()=>{
+test('the existing Free-mode chart jump keeps the destination and uses a name even at a polar channel',async()=>{
   const {readFileSync}=require('node:fs'), {compileFunction}=require('node:vm');
   const {transformSync}=require('esbuild'), {t,setLanguage}=await import('../src/i18n/language.js');
+  const {chartedPlaceName}=await import('../src/i18n/world-places.js');
+  const {HARBOURS,SeaRegions,chartedLandmarks}=await import('../src/world/geography.js');
+  const {polarMouths}=await import('../src/world/polar-passages.js');
   const name='src/voyage/free-sail.js', {code}=transformSync(readFileSync(name,'utf8'),{format:'cjs'});
   const module={exports:{}}, nodes=new Map(), lines=[], landings=[];
   const byId=id=>{if(!nodes.has(id))nodes.set(id,{querySelector:()=>({})});return nodes.get(id);};
-  const mark=Object.freeze({id:'cape-lighthouse',name:'灯岬',x:70,z:90});
-  let water=-2;
+  const custom=Object.freeze({id:'cape-lighthouse',name:'自己画的灯岬',x:70,z:90});
+  const targets=[
+    ...polarMouths.map(place=>{
+      const north=place.side>0, degrees=place.id.split('-').at(-1)+'°';
+      return [place,(north?'North':'South')+' polar channel '+degrees,(north?'北极':'南极')+'水道 '+degrees];
+    }),
+    [SeaRegions.places.find(place=>place.id==='south-coral'),'South Coral Sea','南珊瑚海'],
+    [HARBOURS.find(place=>place.id==='home'),'Setsail Harbor','起航港'],
+    [chartedLandmarks.find(place=>place.id==='charted-arch'),'Moon Gate Arch','月门岩'],
+    [custom,custom.name,custom.name]
+  ];
+  let water=-2,locale='en';
+  const survey=readFileSync('src/navigation/chart-survey.js','utf8');
+  const nameMethod=survey.match(/^  name\(place\) \{[\s\S]*?^  \},$/m)[0];
+  const ChartSurvey=compileFunction('return ({enabled:false,places:{},'+nameMethod+'});',['chartedPlaceName'])(
+    place=>chartedPlaceName(place,locale));
   const host={byId,t,voyageSlot:'free',Boat:{heading:Math.PI},OVR:[],
-    Chart:{target:mark}, Weather:{}, Islands:{chartDepth:()=>water}, Globe:{clearLeg:()=>true},
+    Chart:{target:custom}, Weather:{}, Islands:{chartDepth:()=>water}, Globe:{clearLeg:()=>true},
+    ChartSurvey,
     toast:line=>lines.push(line),VoyageSurvival:{relocate:async spot=>landings.push(spot)}};
   compileFunction(code,['module','require'],{filename:name})(module,()=>host);
   module.exports.initFreeSail();
   try {
-    for(const [language,error,arrived] of [
-      ['en','There’s no water deep enough to stop near here.','Now near 灯岬.'],
-      ['zh','这附近没有可以停船的深水','已抵达灯岬附近']
+    for(const [language,error] of [
+      ['en','There’s no water deep enough to stop near here.'],['zh','这附近没有可以停船的深水']
     ]) {
+      locale=language;
       setLanguage(language);
-      water=-2; const count=landings.length;
+      for (const [target,en,zh] of targets) {
+        assert.ok(target);
+        host.Chart.target=target;
+        water=-2; const count=landings.length;
+        await byId('chart-teleport').onclick();
+        assert.equal(lines.at(-1),error);
+        assert.equal(landings.length,count);
+        water=-4;
+        await byId('chart-teleport').onclick();
+        assert.equal(lines.at(-1),language==='en'?'Now near '+en+'.':'已抵达'+zh+'附近');
+        assert.deepEqual(landings.at(-1),{x:target.x,z:target.z,heading:Math.PI});
+        assert.equal(host.Chart.target,target);
+      }
+      const [home]=targets.find(([target])=>target.id==='home');
+      host.Chart.target=home;
+      ChartSurvey.enabled=true; ChartSurvey.places.home=custom.name;
       await byId('chart-teleport').onclick();
-      assert.equal(lines.at(-1),error);
-      assert.equal(landings.length,count);
-      water=-4;
-      await byId('chart-teleport').onclick();
-      assert.equal(lines.at(-1),arrived);
-      assert.deepEqual(landings.at(-1),{x:70,z:90,heading:Math.PI});
-      assert.equal(host.Chart.target,mark);
+      assert.equal(lines.at(-1),language==='en'?'Now near '+custom.name+'.':'已抵达'+custom.name+'附近');
+      assert.equal(host.Chart.target,home);
+      ChartSurvey.enabled=false;
     }
   } finally {setLanguage('en');}
 });
@@ -986,6 +1015,100 @@ test('the workshop repair button reports a paid repair once and preserves the or
   }
 });
 
+test('the actual salvager pays the same price and preserves the stored wreck and optional player name',async()=>{
+  const {sourceHost,memoryAccount}=require('./first-hour-economy.cjs');
+  const {contractEntry}=await import('../src/i18n/harbour-contracts.js');
+  const previous=Object.fromEntries(['document','dispatchEvent','localStorage'].map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));
+  const node=tag=>({tag,dataset:{},children:[],attrs:{},append(...children){this.children.push(...children);},
+    setAttribute(name,value){this.attrs[name]=value;}});
+  try {
+    globalThis.document={documentElement:{dataset:{gameLanguage:'en'}},createElement:node};
+    const e=await sourceHost();
+    const {Ledger,AccountSchema,Shipyard,Boat,FLEET_SPECS,HARBOURS}=e, port=HARBOURS[0];
+    const ship=FLEET_SPECS.find(v=>v.id==='corsair'), copy=e.boatyardInsurance.salvage;
+    Object.assign(Boat,{ship:FLEET_SPECS[0],x:port.x,z:port.z,u:0,v:0});
+    const fixture=(coins,name)=>{
+      const account=AccountSchema.fresh();
+      account.coins=coins;
+      const record={id:'salvage-21',ship:ship.id,name:name||ship.name,fit:{...Shipyard.standard,helm:2,wardrobe:['indigo'],dye:'indigo',...(name?{name}:{})},
+        valuation:{total:700,hull:600,fittings:72,dyes:28},fee:210,scrap:70,x:199,z:48000,reason:'横浪拍上船舷 · 船身倾覆'};
+      account.fleet.salvage[ship.id]=record;
+      return {account,record,flush:memoryAccount(e,account)};
+    };
+    const readCard=account=>{
+      const list=node('cards');
+      assert.equal(Shipyard.renderSalvageEntries(list,account,port,'yard',copy),1);
+      const [[head,details,cause,actions]]=list.children.map(card=>card.children);
+      return {title:head.children[0].textContent,fee:head.children[1].textContent,detail:details.textContent,
+        cause:cause.textContent,raise:actions.children[0],actions:actions.children};
+    };
+    for (const [locale,title,action,receipt] of [
+      ['en','Yeya · Awaiting salvage','Pay 210 silver to recover the boat',
+        'Yeya is back in port at 25% hull condition, with upgrades and sailcloth intact. Paid 210 silver.'],
+      ['zh','夜鸦 · 待打捞','付 210 打捞回港','夜鸦 已拖回港口，船况 25%，改装与帆柜均完好。付打捞费 210 银币。']
+    ]) {
+      document.documentElement.dataset.gameLanguage=locale;
+      e.setLanguage(locale);
+      const {account,record,flush}=fixture(400);
+      const {raise,...card}=readCard(account);
+      assert.equal(card.title,title);
+      assert.equal(card.fee,locale==='en'?'30% salvage fee · 210 silver':'30% 打捞费 · 210 银币');
+      assert.match(card.detail,locale==='en'?/700 silver.*sailcloth 28.*25%/u:/700.*帆布 28.*25%/u);
+      assert.match(card.cause,locale==='en'?/broadside · The boat capsized.*70 silver/u:/横浪拍上船舷 · 船身倾覆.*70 银币/u);
+      assert.equal(raise.textContent,action);
+      assert.equal(raise.disabled,false);
+      assert.equal(await raise.onclick(),receipt);
+      await flush();
+      assert.equal(Ledger.state.coins,190);
+      assert.equal(Ledger.state.fleet.owned[ship.id],true);
+      assert.equal(Ledger.state.fleet.salvage[ship.id],undefined);
+      assert.equal(Ledger.state.shipyard[ship.id].condition,25);
+      assert.equal(Ledger.state.shipyard[ship.id].helm,record.fit.helm);
+      assert.deepEqual(Ledger.state.shipyard[ship.id].wardrobe,record.fit.wardrobe);
+      assert.deepEqual(Ledger.state.finance.entries.map(({amount,label})=>[amount,label]),[[-210,'打捞沉船 · 夜鸦']]);
+      await assert.rejects(raise.onclick(),locale==='en'?/salvage record has changed/u:/打捞记录刚变过/u);
+      assert.equal(Ledger.state.finance.entries.length,1);
+    }
+    document.documentElement.dataset.gameLanguage='en';
+    e.setLanguage('en');
+    {
+      // The skipper deliberately picked the Chinese name of this same hull.
+      const {account,record,flush}=fixture(200,'夜鸦');
+      const card=readCard(account);
+      assert.equal(card.title,'夜鸦 · Awaiting salvage');
+      assert.equal(card.raise.disabled,true);
+      assert.equal(card.actions[1].dataset.salvageAction,'loan');
+      const quote=e.Treasury.quote(account,10);
+      assert.equal(card.actions[1].textContent,'Salvage loan · Borrow 10 silver ('+quote.fee+' fee)');
+      const receipt=await copy.complete(()=>Shipyard.raiseSalvage(port.id,ship.id,true,record.fee,record.id));
+      await flush();
+      assert.match(receipt,/^夜鸦 is back in port.*Paid 210 silver \(including a 10-silver salvage loan/u);
+      assert.equal(Ledger.state.coins,0);
+      assert.equal(Ledger.state.finance.debt,quote.total);
+      assert.equal(Ledger.state.shipyard[ship.id].name,'夜鸦');
+    }
+    {
+      const {record,flush}=fixture(200,'手写船名');
+      const receipt=await copy.complete(()=>Shipyard.forfeitSalvage(port.id,ship.id,record.id),'drop');
+      await flush();
+      assert.equal(receipt,'Gave up 手写船名 and collected 70 silver. The wreck is marked on the chart.');
+      assert.equal(Ledger.state.coins,270);
+      assert.deepEqual(Ledger.state.navigation.wrecks,[{id:record.id,ship:ship.id,name:record.name,reason:record.reason,
+        x:record.x,z:record.z,turn:0,totalValue:700}]);
+      assert.deepEqual(Ledger.state.finance.entries.map(({amount,label})=>[amount,label]),[[70,'沉船残值折现 · 手写船名']]);
+      assert.equal(contractEntry(Ledger.state.finance.entries[0].label,'en'),'Wreck value paid out · 手写船名');
+      assert.equal(contractEntry(Ledger.state.finance.entries[0].label,'zh'),'沉船残值折现 · 手写船名');
+      assert.equal(contractEntry('优待购入夜鸦','en'),'Bought with a voucher · Yeya');
+      assert.equal(contractEntry('纸上写着优待购入夜鸦','en'),'纸上写着优待购入夜鸦');
+    }
+  } finally {
+    for (const [key,descriptor] of Object.entries(previous)) {
+      if (descriptor) Object.defineProperty(globalThis,key,descriptor);
+      else delete globalThis[key];
+    }
+  }
+});
+
 test('fish hold quotes use catalogue names without changing lots, prices or sale guards', async () => {
   const {sourceHost,memoryAccount}=require('./first-hour-economy.cjs');
   const previous=Object.fromEntries(['document','dispatchEvent','localStorage'].map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));
@@ -1049,7 +1172,11 @@ test('the masthead translates known ports and default hulls without changing a s
   const {showMastheadLocation,showMastheadVessel}=await import('../src/ui/masthead.js');
   const {SeaRegions}=await import('../src/world/geography.js');
   const prior=Object.fromEntries(['document','dispatchEvent','localStorage','navigator','window'].map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));
-  const location={},vessel={},nodes={'deck-location':location,'deck-vessel':vessel};
+  const {readFileSync}=require('node:fs');
+  const fleet=readFileSync('src/views/fleet.html','utf8');
+  const attributes={'aria-label':fleet.match(/id="fleet-seamanship"[^>]*aria-label="([^"]+)"/u)[1]};
+  const seamanship={setAttribute:(key,value)=>{attributes[key]=value;}};
+  const location={},vessel={},nodes={'deck-location':location,'deck-vessel':vessel,'fleet-seamanship':seamanship};
   const element=()=>({dataset:{},children:[],options:[],firstChild:{},labels:[{querySelector:()=>({})}],
     querySelector:element,querySelectorAll:()=>[],getAttribute:()=>null,setAttribute(){}});
   const shown=()=>[location.textContent,vessel.textContent];
@@ -1063,7 +1190,7 @@ test('the masthead translates known ports and default hulls without changing a s
     const {modalPaused}=await import('../src/ui/voyage-pause.js');
     const e=await sourceHost(),{Ledger,AccountSchema,Shipyard,Boat,FLEET_SPECS,HARBOURS,harbourAt}=e;
     const home=HARBOURS.find(port=>port.id==='home'),egret=FLEET_SPECS.find(ship=>ship.id==='sloop');
-    const evernight=FLEET_SPECS.find(ship=>ship.id==='black-pearl'),unnamed=FLEET_SPECS.find(ship=>ship.id==='corsair');
+    const evernight=FLEET_SPECS.find(ship=>ship.id==='black-pearl'),yeya=FLEET_SPECS.find(ship=>ship.id==='corsair');
     Object.assign(Boat,{ship:egret,x:home.x,z:home.z});
     const flush=memoryAccount(e,AccountSchema.fresh());
     const accountStorage=globalThis.localStorage, preference='lone-sail.language';
@@ -1083,12 +1210,19 @@ test('the masthead translates known ports and default hulls without changing a s
       return shown();
     };
     assert.deepEqual(read(),['Setsail Harbor','Egret']);
+    assert.equal(attributes['aria-label'],'Voyage progress');
+    assert.equal(seamanship.lang,'en');
     choose('zh');
     assert.deepEqual(shown(),['起航港','白鹭'],'relabels the same place and boat before any voyage frame');
+    assert.equal(attributes['aria-label'],'三线海历');
+    assert.equal(seamanship.lang,'zh-Hans');
     choose('en'); assert.deepEqual(shown(),['Setsail Harbor','Egret']);
+    assert.equal(attributes['aria-label'],'Voyage progress');
     assert.equal(Shipyard.displayName(egret),'白鹭','untranslated name still used by saved records');
     showMastheadVessel(evernight); assert.equal(vessel.textContent,'Evernight');
-    showMastheadVessel(unnamed); assert.equal(vessel.textContent,unnamed.name);
+    showMastheadVessel(yeya); assert.equal(vessel.textContent,'Yeya');
+    choose('zh'); assert.equal(vessel.textContent,'夜鸦');
+    choose('en'); assert.equal(vessel.textContent,'Yeya');
     showMastheadVessel({...egret,name:'序章里的小船'}); assert.equal(vessel.textContent,'序章里的小船');
     showMastheadLocation(HARBOURS.find(port=>port.id==='cape')); assert.equal(location.textContent,'Beacon Cape');
     showMastheadLocation(SeaRegions.places.find(region=>region.id==='star-tide')); assert.equal(location.textContent,'Startide Sea');
@@ -1266,6 +1400,98 @@ test('the harbor audit finds cropped native select text and nested pane overflow
   assert.equal(record.selects[0].room,54);
   assert.equal(record.selects[0].size,66);
   assert.equal(record.canvas.length,0);
+});
+
+test('the narrow chart hit audit rejects another row and a clipped label, but accepts the real target',()=>{
+  const {compileFunction}=require('node:vm');
+  const {directoryPointer}=require('./world-chart-language.cjs');
+  const bounds=(left,top,right,bottom)=>({getBoundingClientRect:()=>({toJSON:()=>({left,top,right,bottom})})});
+  const aside={...bounds(18,444,374,741),scrollTop:6}, list={...bounds(25,484,365,570),scrollTop:312,scrollHeight:740,clientHeight:86};
+  const target={...bounds(198,501,365,559),dataset:{place:'south-polar-drift'},clientWidth:167,scrollWidth:171};
+  const label={...bounds(238,514,352,552),closest:()=>target,tagName:'SPAN'};
+  const pineRow={...bounds(202,535,365,581),dataset:{place:'pine-camp'},clientWidth:163,scrollWidth:163};
+  const pine={...bounds(236,524,356,570),closest:()=>pineRow,tagName:'SPAN'};
+  Object.assign(target,{closest:selector=>selector==='#places'?list:aside,querySelector:()=>label,contains:node=>node===label});
+  Object.assign(list,{contains:node=>node===label || node===pine || node===list});
+  let hovered=pine;
+  const document={elementFromPoint:(x,y)=>x===194&&y===527?list : hovered};
+  const observe=compileFunction('return ('+directoryPointer.toString()+')(row);',['document','innerWidth','innerHeight','row']);
+  const blocked=observe(document,390,844,target);
+  assert.equal(blocked.clear,false);
+  assert.equal(blocked.blocker.id,'pine-camp');
+  assert.deepEqual(blocked.blocker.rect,{left:236,top:524,right:356,bottom:570});
+  assert.equal(blocked.scrollTop,312);
+  assert.equal(blocked.overflow,4);
+  assert.deepEqual(blocked.wheel,{x:194,y:527});
+  hovered=label;
+  assert.equal(observe(document,390,844,target).clear,true);
+  Object.assign(label,bounds(238,560,352,605));
+  const clipped=observe(document,390,844,target);
+  assert.equal(clipped.inside,false);
+  assert.equal(clipped.clear,false);
+});
+
+test('the coastal audit waits for a larger paper after closing the index with the selected home berth',async()=>{
+  const {readFileSync}=require('node:fs'), {compileFunction}=require('node:vm');
+  const {openFullCoastalSheet}=require('./world-chart-language.cjs');
+  const source=readFileSync('src/navigation/chart.js','utf8');
+  const method=source.slice(source.indexOf('  showIndex(visible) {'),source.indexOf('  setDirectory(waters) {'));
+  for(const compact of [true,false]){
+    const trace=[], preset=compact?{width:374,height:492}:{width:962,height:688};
+    const grown=compact?{width:374,height:713}:{width:1246,height:688};
+    const attrs={'aria-expanded':'true'}, aside={hidden:false};
+    const idx={setAttribute:(key,val)=>{attrs[key]=val;}};
+    const lookup=id=>id==='chart-aside'?aside:idx;
+    const live=compileFunction('return ({'+method+'});',['byId'])(lookup);
+    const berth={getAttribute:async key=>key==='aria-pressed'?'true':null};
+    const items={
+      '#chart-index':{getAttribute:async key=>attrs[key],click:async()=>{trace.push('close');live.showIndex(aside.hidden);}},
+      '#chart-aside':{waitFor:async ({state})=>assert.ok(state==='hidden' && aside.hidden)},
+      '#plot-wrap':{getAttribute:async ()=>'local'},
+      '#chart-local':{getAttribute:async ()=>'true'},
+      '#chart-plot':{boundingBox:async ()=>aside.hidden?grown:preset}
+    };
+    const chart={locator:selector=>items[selector]};
+    const page={waitForFunction:async (predicate,oldSize)=>{
+      assert.deepEqual(oldSize,preset);
+      const run=val=>compileFunction('return ('+predicate.toString()+')(before);',['document','before'])({
+        getElementById:id=>{assert.equal(id,'chart-plot');return {getBoundingClientRect:()=>val};}
+      },oldSize);
+      assert.equal(run(preset),false,'Do not count the original small paper');
+      assert.equal(run(grown),true);
+      trace.push('resize');
+    }};
+    const watch=async scope=>{
+      assert.equal(aside.hidden,true,'Do not observe the restricted paper with the index open');
+      assert.match(scope,/button\[data-place=home\]\[aria-pressed=true\].*\[data-view=local\]/u);
+      trace.push('watch');
+    };
+    await assert.rejects(watch('old early watch'),/index open/);
+    await openFullCoastalSheet(page,chart,berth,watch);
+    assert.deepEqual(trace,['close','resize','watch']);
+    assert.equal(await berth.getAttribute('aria-pressed'),'true');
+  }
+});
+
+test('the strict boatyard smoke uses the existing heading, five catalogued names and length in both locales',async()=>{
+  const {readFileSync}=require('node:fs'),{main,boatyardWitnesses}=require('./world-chart-language.cjs');
+  const {FLEET_SPECS}=await import('../src/vessels/fleet-catalog.js');
+  const {portVesselName,boatyardText}=await import('../src/i18n/boatyard-card.js');
+  const [en,zh]=await Promise.all(['en','zh'].map(language=>import('../src/i18n/settings.'+language+'.js')));
+  assert.match(readFileSync('src/i18n/player-settings.js','utf8'),/\['fleet-title','boatyardTitle'\]/u);
+  const [title,...values]=boatyardWitnesses,[length]=values.splice(-1);
+  assert.deepEqual(title,['#fleet-title',en.default.boatyardTitle,zh.default.boatyardTitle]);
+  assert.deepEqual(values.map(([selector])=>selector.match(/data-ship="([^"]+)"/u)[1]).sort(),FLEET_SPECS.map(ship=>ship.id).sort());
+  for(const [selector,english,chinese] of values) {
+    const id=selector.match(/data-ship="([^"]+)"/u)[1],ship=FLEET_SPECS.find(candidate=>candidate.id===id);
+    assert.deepEqual([portVesselName(ship,undefined,'en'),portVesselName(ship,undefined,'zh')],[english,chinese]);
+  }
+  assert.equal(length[0],'.fleet-ship[data-ship=sloop] [data-fleet-stat=length]');
+  const value=FLEET_SPECS.find(ship=>ship.id==='sloop').length;
+  assert.match(boatyardText('length',{value},'en'),length[1]);
+  assert.match(boatyardText('length',{value},'zh'),length[2]);
+  // Reject two narrowing modes together rather than silently giving one priority.
+  await assert.rejects(main(undefined,{remaining:true,zhBoatyard:true}),/Choose either --remaining or --zh-boatyard/u);
 });
 
 test('the real galley paint keeps drawing and updates both heat readouts in either language',async()=>{

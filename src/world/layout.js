@@ -36,47 +36,47 @@ const genericFishingGrounds={
 
 // Each part keeps its terrain seed. Coordinates are already authored for this layout;
 // moving a mainland here has no hidden production offset in the terrain generator.
-const landGroup=(id,name,description,kind,parts,label=true)=>({id,name,description,kind,parts,label});
+const landGroup=(id,kind,parts,label=true)=>({id,kind,parts,label});
 const worldLandGroups=[
-  landGroup('west-fells','沉铜大陆','铜色断崖自西向东分岔，海船沿岬底的深水折向南湾。','continent',[
+  landGroup('west-fells','continent',[
     [-21100,-20700,6120,540,1,8121,[.31,.16,.095,.045]],[-23900,-23100,4440,395,0,8127],
     [-17600,-18880,3780,390,1,8131],[-15900,-19500,1920,210,1,8136],[-24900,-19250,2040,141,0,8139]]),
-  landGroup('north-reach','白脊大陆','花岗岩山脊向北伸进极岸，西岸由海峡割开。','continent',[
+  landGroup('north-reach','continent',[
     [-21800,8500,4590.2,675,0,9112,[.34,.14,.065,.048]],[-24500,10000,4023.8,475,1,9122],
     [-19800,11250,4672.8,590,0,9129],[-25960,7900,1593,260,1,9132]]),
-  landGroup('red-coast','赤湾大陆','红褐色的岩岸围出一处背风的长湾，再往南是雨林。','continent',[
+  landGroup('red-coast','continent',[
     [3800,-10400,4773.6,490,1,7130,[.33,.17,.09,.045]],[7600,-10300,3564,390,0,7132],
     [10000,-12050,2872.8,305,1,7138],[-540,-9900,1717.2,150,1,7142]]),
-  landGroup('rain','赤湾雨林','','continent',[
+  landGroup('rain','continent',[
     [3300,-15400,3700,260,1,8301],[-700,-14000,2500,180,0,8302],
     [7300,-15200,2700,200,1,8303],[1600,-18300,2300,160,0,8304]],false),
-  landGroup('east-cape','千岬大陆','深湾和背风列岛从西侧洋面延至换日线航道。','continent',[
+  landGroup('east-cape','continent',[
     [24500,2450,4755.4,590,0,6550,[.30,.13,.09,.05]],[26700,0,4035.6,420,1,6558],
     [28400,-2250,3197.8,253,0,6561],[31800,-2870,2006,160,1,6564]]),
-  landGroup('south-land','南境大陆','风从东岸林地翻过低山，到了内陆只剩干草。','continent',[
+  landGroup('south-land','continent',[
     [22000,-21800,5400,420,1,8401,[.30,.13,.09,.05]],[26400,-20300,4200,330,0,8402],
     [18700,-24600,3360,260,1,8403],[24600,-25800,3240,240,0,8404]]),
-  landGroup('basalt-chain','弦月列岛','一列火山残岛向北弯曲，各岛之间留有深水槽。','islands',[
+  landGroup('basalt-chain','islands',[
     [9200,6100,740,187,0,5212],[10300,6900,490,140,3,5217],[11200,7660,345,67,1,5221],
     [12550,8100,410,84,3,5224],[13700,8380,260,53,1,5228]]),
-  landGroup('wind-chain','听风群岛','分散的小山岛在东南信风带围出一条宽水道。','islands',[
+  landGroup('wind-chain','islands',[
     [-13100,-5000,790,163,0,3913],[-11700,-4300,470,90,1,3915],[-10000,-3090,325,66,2,3919],
     // This outlier is part of the already sounded home approach.
     [-7180,1770,225,58,3,3922]]),
-  landGroup('verdant-grove','浮翠林岛','树岛从浅礁上升起，林根下的海湾有东南深水口。','grove',[
+  landGroup('verdant-grove','grove',[
     [-19005,120,173,30,1,7242,[.25,.14,.10,.055]],[-18730,330,125,22,1,7247],
     [-18478,250,99,19,2,7251],[-18285,40,88,16,1,7257],[-19220,-90,107,17,1,7260],[-19288,-270,61,12,2,7264]]),
-  landGroup('reef','珊瑚群岛','','grove',[
+  landGroup('reef','grove',[
     [10600,-19600,360,20,1,8501],[11600,-20400,300,18,1,8502],[9700,-20700,260,16,2,8503],
     [12300,-19100,240,15,1,8504],[7800,-21600,280,16,1,8505],[6000,-22600,240,15,2,8506]],false),
-  landGroup('far-arc','远弧列岛','','islands',[
+  landGroup('far-arc','islands',[
     [31800,-9200,620,120,0,8601],[33200,-12400,480,90,1,8602],[-32000,-15600,420,70,3,8603],
     [-30800,-6800,460,80,1,8604],[-30400,-3000,360,60,1,8605],[-31200,1200,400,70,2,8606]],false),
-  landGroup('south-arc','风吼群岛','','islands',[
+  landGroup('south-arc','islands',[
     [3800,-28600,640,150,0,8701],[1600,-29500,420,90,1,8702],[-1200,-29000,360,70,3,8703],
     [12800,-29900,420,80,1,8704],[-8600,-30200,400,70,0,8705],[-31000,-28600,460,90,1,8706],
     [29600,-31000,440,80,0,8707],[-19000,-31200,420,70,1,8708]],false),
-  landGroup('stray','散岛','','islands',[
+  landGroup('stray','islands',[
     [3400,4700,320,40,2,9301],[-4600,4600,400,60,0,9302],[-9200,3400,330,35,1,9303],[5600,6600,380,70,0,9304],
     [2300,-4500,340,45,2,9305],[14600,-3000,380,60,1,9306],[-3600,-5600,320,40,0,9307],[-12700,3100,380,60,1,9308],
     [-7000,8600,400,80,1,9309],[-11800,7200,320,40,2,9311],[28800,8200,460,70,0,9312],[-28600,4600,480,70,1,9313],
@@ -189,10 +189,10 @@ function placePoint(id) {
 // Risk overlays precede the eight sea regions. Within a risk level this
 // authored order breaks overlaps; storm seeds are independent of that order.
 const weatherRiskOverlays=[
-  {id:'inner-harbour',name:'两港内湾',crossing:['home','cape'],endPadding:375,halfWidth:800,level:1,stormSeed:1},
-  {id:'mirror-lee',name:'云镜海背风区',innerSea:'cloud-mirror',level:1,stormSeed:2,calmFloor:.47},
-  {id:'glass-lee',name:'白沙浅湾',anchorId:'home-bay-shore',radius:425,level:1,stormSeed:3,calmFloor:.47},
-  {id:'abyss',name:'拉莱耶雾海',anchorId:'sleeper-bank',radius:1150,level:4,stormSeed:4},
+  {id:'inner-harbour',crossing:['home','cape'],endPadding:375,halfWidth:800,level:1,stormSeed:1},
+  {id:'mirror-lee',innerSea:'cloud-mirror',level:1,stormSeed:2,calmFloor:.47},
+  {id:'glass-lee',anchorId:'home-bay-shore',radius:425,level:1,stormSeed:3,calmFloor:.47},
+  {id:'abyss',anchorId:'sleeper-bank',radius:1150,level:4,stormSeed:4},
   {id:'ink-channel',anchorId:'ink-sea',level:3,stormSeed:5}
 ];
 
