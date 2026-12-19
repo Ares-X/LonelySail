@@ -208,10 +208,10 @@ async function switchAndPanel(browser) {
     assert.equal(await chip.getAttribute('aria-expanded'), 'true');
     // Every card is built with the panel, in this fixed order, whatever the GPU has reported yet.
     const labels = await page.locator('.metric-label').allTextContents();
-    assert.match(labels[5], /^GPU 通道 · high · ×4 · \d+×\d+ · n \d+ 样本（逐通道时间戳，区间互相重叠，不可相加，仅供同配置内相对比较）$/);
-    labels[5] = 'GPU 通道';
-    assert.deepEqual(labels, ['诊断结论', '帧 FRAME', '帧回调 CPU', 'GPU 整帧', '通道 / 绘制（每帧）',
-      'GPU 通道', '画质档 / 内部分辨率', '档位切换', '资源（估算）', '流式 / 稳定', '主场景逐项（点“完整诊断”）']);
+    assert.match(labels[5], /^GPU passes · high · ×4 · \d+×\d+ · n \d+ samples \(timestamps overlap; do not add them\. Compare within this configuration\.\)$/);
+    labels[5] = 'GPU passes';
+    assert.deepEqual(labels, ['Diagnosis', 'Frame interval', 'CPU frame callback', 'GPU frame time', 'Passes / draws per frame',
+      'GPU passes', 'Quality / render resolution', 'Quality changes', 'Resources (estimated)', 'Streaming / stability', 'Scene breakdown (run full diagnosis)']);
     // The panel keeps clear of the sailing HUD: the other fixed HUD elements and the panel do not intersect.
     const overlaps = await page.evaluate(() => {
       const box = selector => { const node = document.querySelector(selector); const r = node?.getBoundingClientRect(); return r && r.width && r.height ? r : null; };
@@ -223,9 +223,9 @@ async function switchAndPanel(browser) {
     });
     assert.deepEqual(overlaps, []);
     const text = await page.locator('.telemetry-body').innerText();
-    assert.match(text, /GPU 整帧\s+[\d.]+ \/ [\d.]+ ms/);
-    assert.match(text, /不可相加/);
-    assert.match(text, /当前存活，自页面载入起计/);
+    assert.match(text, /GPU frame time\s+[\d.]+ \/ [\d.]+ ms/);
+    assert.match(text, /do not add them/);
+    assert.match(text, /Live allocations tracked since page load/);
     await chip.click();
     assert.equal(await page.locator('.telemetry-body').isHidden(), true);
 
@@ -238,11 +238,11 @@ async function switchAndPanel(browser) {
     // Export: the same text through the clipboard and as a download, matching the schema.
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await chip.click();
-    await page.getByRole('button', {name:'复制报告'}).click();
-    await page.waitForFunction(() => [...document.querySelectorAll('.telemetry-actions button')].some(b => b.textContent === '已复制'));
+    await page.getByRole('button', {name:'Copy report'}).click();
+    await page.waitForFunction(() => [...document.querySelectorAll('.telemetry-actions button')].some(b => b.textContent === 'Copied'));
     const copied = JSON.parse(await page.evaluate(() => navigator.clipboard.readText()));
     validate(copied, {gpu:true});
-    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', {name:'下载 JSON'}).click()]);
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', {name:'Download JSON'}).click()]);
     const downloaded = JSON.parse(await fs.readFile(await download.path(), 'utf8'));
     validate(downloaded, {gpu:true});
     assert.match(download.suggestedFilename(), /^lonelysail-telemetry-\d+s\.json$/);
@@ -257,10 +257,10 @@ async function switchAndPanel(browser) {
 
     // The breakdown: each part of the scene pass off in turn, the canvas covered, the level held, everything restored after.
     const sampledBefore = await page.evaluate(() => ({frames:sailQA.Telemetry.state.interval.size, gpu:sailQA.Telemetry.state.gpuSamples}));
-    await page.getByRole('button', {name:'完整诊断'}).click();
+    await page.getByRole('button', {name:'Full diagnosis'}).click();
     await page.waitForFunction(() => {
       sailQA.frame(window.__t += 16.7);
-      return !document.querySelector('.breakdown-cover') && /重新测量/.test(document.querySelector('.telemetry-actions').innerText);
+      return !document.querySelector('.breakdown-cover') && /Run again/.test(document.querySelector('.telemetry-actions').innerText);
     }, null, {polling:20, timeout:120000});
     // The diagnosis drew hundreds of partial frames; none of them is in the frame or GPU samples, and the window reaches past them.
     const sampledAfter = await page.evaluate(() => { const s = sailQA.Telemetry.state; return {frames:s.interval.size, excluded:s.excluded.end - s.excluded.start}; });
@@ -275,7 +275,10 @@ async function switchAndPanel(browser) {
     // removes its part was checked by screenshots taken under the cover.
     assert.ok(measured.breakdown.parts.every(part => isNumber(part.savedMs)), JSON.stringify(measured.breakdown.parts));
     assert.deepEqual(await page.evaluate(() => [sailQA.RenderResolution.held, sailQA.RenderResolution.level]), [false, 6]);
-    await page.waitForFunction(() => /整帧 [\d.]+ ms = 固定 -?[\d.]+ \+ 每百万像素 -?[\d.]+/.test(document.querySelector('.telemetry-body').innerText));
+    await page.waitForFunction(() => /Frame [\d.]+ ms · Fixed -?[\d.]+ ms · -?[\d.]+ ms\/MP/.test(document.querySelector('.telemetry-body').innerText));
+    const findingText = await page.locator('.metric-conclusion .metric-sub').innerText();
+    assert.match(findingText, /Measured at [\d.]+ and [\d.]+ MP/);
+    assert.doesNotMatch(findingText, /\p{Script=Han}/u);
 
     // The fields a Safari measurement needs: per-pass GPU time, interval mean and p95, callback CPU, passes and draws per
     // frame, tier and internal size, tier switches, pipelines compiling.
@@ -288,7 +291,7 @@ async function switchAndPanel(browser) {
     assert.deepEqual([first.graphics.tier, first.graphics.level, first.graphics.switches.length, first.graphics.pipelinesCompiling], ['high', 6, 0, 0]);
     await chip.click();
     const panelText = await page.locator('.telemetry-body').innerText();
-    for (const pattern of [/\d+(\.\d)? FPS · [\d.]+ ms/, /p95 [\d.]+ · p99/, /[\d.]+ \/ [\d.]+ ms\s*模拟 p95/, /\d+ 通道 · \d+ 绘制/, /high · L6 · \d+×\d+/, /管线编译中 0/, /档位切换\s*0 次/]) assert.match(panelText, pattern);
+    for (const pattern of [/\d+(\.\d)? FPS · [\d.]+ ms/, /p95 [\d.]+ · p99/, /[\d.]+ \/ [\d.]+ ms\s*Simulation p95/, /\d+ passes · \d+ draws/, /high · L6 · \d+×\d+/, /Pipelines compiling 0/, /Quality changes\s*0 changes/]) assert.match(panelText, pattern);
     await chip.click();
 
     // Forced tier switches: high L6 → medium L5 (same multisampled pipelines), then → low L4 (compiled in the background after
@@ -399,7 +402,8 @@ async function cornerSwitch(browser, size) {
   try {
     const corner = page.locator('#telemetry-corner'), state = () => page.evaluate(() => ({on:sailQA.Telemetry.enabled, panel:!!document.querySelector('#telemetry:not([hidden])'),
       box:document.getElementById('telemetry-toggle').checked, pressed:document.getElementById('telemetry-corner').getAttribute('aria-pressed'), saved:localStorage.getItem('lone-sail.telemetry')}));
-    assert.equal(await corner.getAttribute('aria-label'), '性能诊断');
+    assert.equal(await corner.getAttribute('aria-label'), 'Performance diagnostics');
+    assert.equal(await corner.innerText(), 'Perf');
     assert.equal(await corner.evaluate(node => node.tagName), 'BUTTON');
     assert.deepEqual(await state(), {on:false, panel:false, box:false, pressed:'false', saved:null});
     const overlaps = () => page.evaluate(() => {
@@ -462,12 +466,12 @@ async function withoutTimestamps(browser) {
     assert.match(await page.locator('.telemetry-compact').textContent(), /GPU N\/A ms$/);
     assert.equal(await page.locator('.telemetry-ctl').getAttribute('aria-expanded'), 'true');
     const text = await page.locator('.telemetry-body').innerText();
-    assert.match(text, /GPU 整帧\s*N\/A\s*设备没有 timestamp-query/);
+    assert.match(text, /GPU frame time\s*N\/A\s*No timestamp-query support/);
     assert.deepEqual(await page.locator('.pass-row:visible').count(), 0);
     assert.deepEqual(await timed(page), {created:0, destroyed:0});
     validate(JSON.parse(await page.evaluate(() => sailQA.reportText())), {gpu:false});
     // CPU figures stay honest: the submit time is labelled as CPU and is not presented as GPU time.
-    assert.match(text, /绘制提交 p95 [\d.]+（CPU，非 GPU）/);
+    assert.match(text, /Draw submission p95 [\d.]+ \(CPU, not GPU\)/);
     assert.deepEqual(errors, []);
     console.log('Without timestamp-query every GPU figure is N/A, no frame is timed, CPU figures remain.');
   } finally { await context.close(); }
@@ -499,7 +503,7 @@ async function deviceLoss() {
     await Promise.all([page.waitForEvent('load'), gpu.send('Browser.crashGpuProcess')]);
     await page.waitForFunction(() => window.sailQA?.rendererReady && sailQA.scenePresented && sailQA.Telemetry.enabled);
     // The reloaded page is in safe mode, collection starts again, and the snapshot taken at the loss is still there.
-    assert.match(await page.locator('.telemetry-compact').textContent(), / · 有中断快照$/);
+    assert.match(await page.locator('.telemetry-compact').textContent(), / · Previous interruption recorded$/);
     await page.locator('.telemetry-ctl').click();
     await page.waitForFunction(() => document.querySelector('.telemetry-previous')?.hidden === false);
     const after = await page.evaluate(() => ({url:location.search, report:JSON.parse(sailQA.reportText()), line:document.querySelector('.telemetry-previous')?.hidden}));
