@@ -242,12 +242,12 @@ const PortOffice = {
       } else {
         const job=Freight.job(kind,origin);
         title.textContent=mailOffer?t('port-office','letterOfferTitle'):job.name;
-        note.textContent=detail || (mailOffer?t('port-office','letterOfferNote',{kg:job.kg,minutes:Freight.mailMinutes}):job.kg+' 公斤 · '+job.note);
+        note.textContent=detail || (mailOffer?t('port-office','letterOfferNote',{kg:job.kg,minutes:Freight.quoteMailMinutes(origin)}):job.kg+' 公斤 · '+job.note);
       }
-      const rating=renderWaveDifficulty(Freight.difficulty(kind),mailOffer ? {
+      const rating=renderWaveDifficulty(Freight.difficulty(kind,origin),mailOffer ? {
         lang:t('port-office','tag'),
         badge:level=>t('port-office','letterWaveRating',{level}),
-        tags:[t('port-office','letterSwell'),t('port-office','letterFullPay',{minutes:Freight.mailMinutes})],
+        tags:[t('port-office','letterSwell'),t('port-office','letterFullPay',{minutes:Freight.quoteMailMinutes(origin)})],
       } : pilotLamps ? {
         lang:officeLang,badge:level=>lamps('wave',{level}),tags:[lamps('swell'),lamps('fragile')],
       } : undefined);
@@ -275,7 +275,7 @@ const PortOffice = {
       const freightTitle=heading(pilotLamps?lamps('inTransit'):cargo.kind==='trade'?'自购玻璃 · 在途':'在途运单','route');
       if (pilotLamps) freightTitle.lang=officeLang;
       const condition=pilotLampCondition(cargo.condition,pilotLamps,pilotLamps?undefined:'zh');
-      const status=cargo.kind==='mail' ? '已用 '+Math.floor(cargo.elapsed/60)+' / '+Freight.mailMinutes+' 分钟' : cargo.kind==='survey' ?
+      const status=cargo.kind==='mail' ? '已用 '+Math.floor(cargo.elapsed/60)+' / '+Freight.dueMailMinutes(cargo)+' 分钟' : cargo.kind==='survey' ?
         (station?'待测深':'已记水深 '+cargo.station.depth+' 米') : condition;
       const leg=from.name+' → '+(station?mark.name+' → ':'')+dest.name, kg=Number(Freight.manifestKg(cargo).toFixed(2));
       const receiptText=pilotLamps ? lamps('weightRoute',{from:portName(from),to:portName(dest),kg,condition})
@@ -349,6 +349,7 @@ const PortOffice = {
       offers.className='freight-offers'; (other || root).append(offers);
       for (const kind of letter?['mail']:['mail','glass']) {
         const mail=kind==='mail', pilotLamps=firstLights(kind,port.id);
+        if (mail && Freight.quoteMailMinutes(port.id)===null) continue;
         const feeText=mail?'20–36':pilotLamps?lamps('offerShort',{bonus:Freight.firstLightBonus}):'16–48';
         parcel(offers,kind,port.id,'',feeText,
           button('accept-'+kind,mail?t('port-office','letterOfferAccept'):pilotLamps?lamps('take'):'接下货物',()=>this.run(()=>Freight.start(kind),

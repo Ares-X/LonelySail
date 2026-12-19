@@ -1074,7 +1074,7 @@ const Chart = {
       if (cargo && I.id===cargo.destination) {
         if (p.mode==='arrived') note='栈桥有人接货，回到船上即可交给对方。';
         else if (cargo.kind==='mail') {
-          const left=Freight.mailMinutes*60-cargo.elapsed;
+          const left=Freight.dueMailMinutes(cargo)*60-cargo.elapsed;
           route+=' · '+(left>=0 ? navigationText('quayMailRemaining',{minutes:Math.ceil(left/60)}) : navigationText('quayMailLate'));
         }
         else if (cargo.clinkUntil>S.simT) route+=' · '+quayClinkText(cargo.clinkHint);

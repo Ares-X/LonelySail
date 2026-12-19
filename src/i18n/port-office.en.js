@@ -21,6 +21,7 @@ export default {
   "berthHere": "This port",
   "berthWaypoint": "Set waypoint",
   "letterOfferTitle": "A letter for the next port",
+  "letterNoRoute": "No letters are going out. There’s no clear passage to the other port.",
   "letterOfferNote": "{kg} kg · Carry a sealed letter to the next port. Deliver within {minutes} minutes of voyage time for full pay. Late deliveries still earn the minimum.",
   "letterOfferAccept": "Accept letter",
   "letterOfferReceipt": "Letter aboard. The destination is marked on your chart.",

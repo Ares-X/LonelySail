@@ -35,3 +35,25 @@ test('a new harbour commission supplies its own station, chart and voyage hooks'
   assert.throws(()=>createHarbourContracts(()=>[charter,{...charter,section:'other'}]).entries,/重复/);
   assert.throws(()=>createHarbourContracts(()=>[charter,{...charter,station:{tab:'other'}}]).entries,/重复/);
 });
+
+test('mail follows the surveyed course; an accepted letter keeps the quoted voyage time',async()=>{
+  const {Globe,HARBOURS,chartLeg}=await import('../src/world/geography.js');
+  const {quoteMailMinutes,dueMailMinutes}=await import('../src/harbour/mail-postage.js');
+  const [home,cape]=['home','cape'].map(id=>HARBOURS.find(p=>p.id===id));
+  // Model an obstructed crossing, a surveyed detour, and the return passage.
+  // A cross-sea after acceptance may delay the boat; the agreed time stays put.
+  const passage=Globe.passage, bend={x:home.x-1400,z:home.z+2000};
+  try {
+    Globe.passage=()=>null;
+    assert.equal(quoteMailMinutes('home'),null,'do not sell a letter across a blocked channel');
+    Globe.passage=()=>[bend,cape];
+    const promised=quoteMailMinutes('home'), letter={mailMinutes:promised};
+    assert.equal(promised,Math.round((chartLeg(home.x,home.z,bend.x,bend.z).range+
+      chartLeg(bend.x,bend.z,cape.x,cape.z).range)/40));
+    Globe.passage=()=>[home];
+    assert.equal(quoteMailMinutes('cape'),60);
+    assert.ok(promised>60,'going around the obstruction counts');
+    assert.equal(dueMailMinutes(JSON.parse(JSON.stringify(letter))),promised);
+    assert.equal(dueMailMinutes({elapsed:3599}),60,'the terms of an old letter do not change');
+  } finally { if (passage) Globe.passage=passage; else delete Globe.passage; }
+});

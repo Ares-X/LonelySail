@@ -384,7 +384,7 @@ async function main() {
     await office(page);
     await page.getByRole('button',{name:'接续运单'}).click();
     await page.waitForFunction(()=>!!sailQA.Freight.current());
-    assert.equal(await page.evaluate(()=>sailQA.Freight.payment({...sailQA.Freight.current(),elapsed:sailQA.Freight.mailMinutes*60+1})),20);
+    assert.equal(await page.evaluate(()=>sailQA.Freight.payment({...sailQA.Freight.current(),elapsed:sailQA.Freight.dueMailMinutes(sailQA.Freight.current())*60+1})),20);
     await page.getByRole('button',{name:'撤单',exact:true}).click();
     await page.waitForFunction(()=>sailQA.Ledger.state.freight.cargo===null);
     assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),coins);

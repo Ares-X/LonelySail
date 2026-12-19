@@ -34,7 +34,8 @@ async function deliverMail(page,destination,watchCrest=false) {
       if (log.warning && ['KeyA','KeyD'].includes(e.code)) log.reaction??=S.simT-log.warning.time;
     });
     const roadstead=sailQA.byId('southern-approach'), pilot=sailQA.byId('passage-start');
-    for (let t=0;t<sailQA.Freight.mailMinutes*60*30;t++) {
+    const mailMinutes=sailQA.Freight.dueMailMinutes(sailQA.Freight.current());
+    for (let t=0;t<mailMinutes*60*30;t++) {
       sailQA.step(1/30,0);
       if (watchCrest) {
         const w=VoyageSurvival.lookout;
