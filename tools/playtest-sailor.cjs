@@ -8,11 +8,10 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {performance}=require('node:perf_hooks');
-const {summarize, topFive, report}=require('./playtest-sailor-report.cjs');
+const {ROW_VERSION, summarize, topFive, report}=require('./playtest-sailor-report.cjs');
 
 const PERSONALITIES=['fisher','trader','wanderer','explorer'];
 const SEEDS=[1763,801,1649];
-const ROW_VERSION=3;
 const SCOUT_ROLES=new Set(['wanderer','explorer']);
 const BAIT_RESERVE_PACKS=2;
 // An automatic captain wants one depicted upgrade, not every item on the
@@ -32,7 +31,6 @@ const BUTTON={
   tackle:'#office-tabs [data-office="tackle"]',shopBait:'#port-office[open] #market-selectedBait',buyBait:'#port-office[open] #market-buy-selectedBait',
   camera:'#nature-camera',shutter:'#nature-shutter',stow:'#nature-stow',climb:'#voyage-climb'
 };
-const EXIT={complete:0,operation:1,configuration:2};
 const LINE_IN_USE=new Set(['cast','wait','retrieve','bite','fight']);
 const STALL_RADIUS=50, STALL_SECONDS=180;
 
@@ -67,7 +65,7 @@ function browserSnapshot(){
  const x=Weather.absX(),z=Weather.absZ(), atHarbour=q.harbourAt(), chart=Chart.target, actualTarget=PassagePilot.target||chart;
  const target=actualTarget?.id && Number.isFinite(actualTarget.x)&&Number.isFinite(actualTarget.z)
    ? {id:actualTarget.id,distanceM:Math.hypot(Globe.dx(x-actualTarget.x),z-actualTarget.z)} : null;
- const root=document.documentElement, pageError=document.getElementById('err')?.textContent.trim();
+ const root=document.documentElement;
  const danger=document.getElementById('voyage-danger');
  const dangerText=danger && !danger.hidden && danger.getClientRects().length ? danger.innerText.trim() : null;
  const hudRiskNotice=dangerText && !document.hidden &&
@@ -99,22 +97,20 @@ function browserSnapshot(){
  const logs=(account?.logbook?.voyages||[]).slice(0,3).flatMap(v=>v.events||[]);
  const caughtEntries=logs.filter(e=>e?.id?.startsWith('fish:'));
  const pending=q.VoyageLog.pending||[];
- const own=account?.fleet?.owned||{};
  const journal=account?.journal;
  const discoveries=Array.isArray(journal?.discoveries)?journal.discoveries.map(d=>d?.id).filter(x=>typeof x==='string'&&x):null;
  const nav=account.navigation, trip=nav.tradeTrip??{origin:nav.berth,count:0,away:false};
  const baitVisit=atHarbour&&trip.origin===atHarbour.id&&!trip.away ? atHarbour.id+':'+trip.count : null;
- const grounding=Boolean(Boat.shoal || Boat.ground), speedMps=Math.hypot(Boat.u,Boat.v);
- const moored=!grounding&&Boolean(VoyageSurvival.moored || Anchorage.point || q.HomeBay?.held ||
-   atHarbour && !PassagePilot.target && Boat.area===0 && speedMps<1.1);
+ const grounding=Boolean(Boat.shoal || Boat.ground);
+ const moored=!grounding&&Boolean(VoyageSurvival.moored||Anchorage.point||q.HomeBay?.held);
  const sleeping=Boolean(document.getElementById('camp-night')?.open);
  return {simSeconds:S.t,waveTime:S.simT,weatherTime:S.wt,savedWaveTime:nav.position?.waveTime,
-   epoch:nav.epoch,appliedEpoch:VoyageSurvival.epoch,sailedM:S.dist,x,z,place:atHarbour?.id || SeaRegions.at(x,z)?.id || 'open-sea',
-   harbour:atHarbour?.id || null,ship:Boat.ship.id,owned:Object.keys(own).filter(key=>own[key]),
+   epoch:nav.epoch,appliedEpoch:VoyageSurvival.epoch,x,z,place:atHarbour?.id || SeaRegions.at(x,z)?.id || 'open-sea',
+   harbour:atHarbour?.id || null,ship:Boat.ship.id,
    money:Number.isFinite(account?.coins)?account.coins:null,
    baitId:Fishing.baitId,baitStock:account?.fishMarket?.bait[Fishing.baitId]??null,
    baitVisit,baitPack:q.FishMarket.packSize,
-   speedMps, fish, hold:Fishing.held, strikeable:Boolean(Fishing.takeCue()?.ready),
+   fish, hold:Fishing.held, strikeable:Boolean(Fishing.takeCue()?.ready),
    netWindow:landLight==='true', netDark:landLight==='false',
    tension:Fishing.tension, fishSpecies:Fishing.catchFish?.species.id||null,
    fishReceipt:fish==='landed'?Fishing.catchFish?.voyageReceipt||null:null,
@@ -127,8 +123,8 @@ function browserSnapshot(){
    crestId:VoyageSurvival.lookout?.id??null,lastHit:[...VoyageSurvival.seen].at(-1)??null,
    grounding,moored,sleeping,inDanger:VoyageSurvival.danger>0,
    canPush:!!document.getElementById('push-off')?.getClientRects().length,
-   canAnchor:!!document.getElementById('fish-anchor')?.getClientRects().length,hudRiskNotice,crestNotice,waveCue,waveTurn,halted:q.runtimeHalted,frameNotice:pageError||null,
-   clockSlowed:Boolean(S.clockSlowed),scenePresented:root.hasAttribute('data-scene-presented'),
+   canAnchor:!!document.getElementById('fish-anchor')?.getClientRects().length,hudRiskNotice,crestNotice,waveCue,waveTurn,halted:q.runtimeHalted,
+   scenePresented:root.hasAttribute('data-scene-presented'),
    discoveries,journal:[...logs,...pending].filter(e=>e?.id).map(({id,label})=>({id,label})),
    choices:[...document.querySelectorAll('button[data-office-key]:enabled, #shore-hooks button:enabled, #relay-watch button:enabled, #mail-watch button:enabled')]
      .filter(e=>e.getClientRects().length).map(e=>e.id||e.dataset.officeKey||e.dataset.hook).filter(Boolean)};
@@ -174,12 +170,12 @@ function recorder(first,clock){
  const seenSpecies=new Set();
  const seenDiscoveries=new Set(first.discoveries||[]);
  const seenPlaces=new Set([first.place]);
- let previousTime=0, firstFlood=null, firstVisible=null, fallCrest=null, unknownCrestShown=false, drawGap=0;
- const warnings=new Map(),landedReceipts=new Map(),scoredCatches=new Set();
+ let firstVisible=null, fallCrest=null, generic=null, interrupted=false;
+ const crests=new Set(),landedReceipts=new Map(),scoredCatches=new Set();
  let currentCast=null;
  const origin=first.simSeconds;
  let previous=first, ordinal=0, events=[];
- const time=()=>clock.player; // Manual frames are the only way this page advances.
+ const time=()=>clock.player;
  function add(state,kind,details={}){
    const event={kind,atSeconds:clock.player,simSeconds:state.simSeconds-origin,...details};
    events.push(event);return event;
@@ -215,40 +211,32 @@ function recorder(first,clock){
  }
  function observe(s,{drawn=true,missed=false}={}){
    let wreck=null;
-   if(missed)drawGap++;
+   if(missed)interrupted=true;
    observeFishing(s);
    const impact=s.lastHit!==previous.lastHit?s.lastHit:null;
-   // Only a drawn, actually exposed warning starts the player's clock. Bearing
-   // and countdown text change, but the same observed crest ID is one notice.
-   if(drawn&&s.hudRiskNotice&&(s.waveCue||!s.crestNotice)){
-     const crestId=s.waveCue?s.crestId:null;
-     if(crestId==null ? (s.waveCue ? !unknownCrestShown : !firstFlood) : !warnings.has(crestId)){
-       const warning=add(s,'warning',{id:'ship-warning-'+ ++ordinal,reason:s.hudRiskNotice,crestId,playerVisible:true,drawGap});
-       if(crestId!=null)warnings.set(crestId,warning);
-       else if(!s.waveCue)firstFlood=warning;
-       firstVisible??=warning;
+   if(drawn){
+     if(s.hudRiskNotice&&(s.waveCue||!s.crestNotice)){
+       const crestId=s.waveCue?s.crestId:null, kind=s.waveCue?'wave':'flood';
+       if(crestId!=null ? !crests.has(crestId) : generic!==kind){
+         const warning=add(s,'warning',{id:'ship-warning-'+ ++ordinal,reason:s.hudRiskNotice,crestId,playerVisible:true});
+         if(crestId!=null)crests.add(crestId);
+         firstVisible??=warning;
+       }
+       generic=crestId==null?kind:null;
+     }else if(!s.hudRiskNotice&&s.sailedState==='aboard'&&!s.inDanger){
+       firstVisible=null;generic=null;interrupted=false;
      }
-   }else if(drawn&&!s.hudRiskNotice&&s.sailedState==='aboard'&&!s.inDanger){
-     firstFlood=null;firstVisible=null;
    }
-   if(drawn)unknownCrestShown=Boolean(s.hudRiskNotice&&s.waveCue&&s.crestId==null);
    if(s.sailedState!==previous.sailedState){
      if(s.sailedState==='overboard'){fallCrest=impact;add(s,'overboard',{id:null,reason:s.casualtyReason,warningId:null});}
      if(s.sailedState==='aboard')fallCrest=null;
      if(s.sailedState==='wrecked'){
-       // Quote the immediately preceding visible HUD sample, never a causal link.
-       const atSeconds=previousTime, text=previous.hudRiskNotice;
-       const priorHudNotice=previous.sailedState==='aboard'&&previous.ship&&previous.ship===s.ship&&
-         previous.place===s.place&&Number.isFinite(s.simSeconds)&&typeof text==='string'&&text.trim()&&Number.isFinite(previous.simSeconds)&&previous.simSeconds>=origin&&atSeconds<time(s)
-         ? {source:'visible-voyage-danger',atSeconds,text} : null;
-       // The last crest can remain in the hull's history after recovery; only
-       // the impact observed at the fall or sinking is eligible as a match.
-       const sameCrest=warnings.get(impact||(previous.sailedState==='overboard'?fallCrest:null)), warning=sameCrest||firstVisible;
-       const from=warning?.atSeconds??null;
-       const inputs=events.filter(e=>e.kind==='risk-input'&&from!==null&&e.atSeconds>=from)
+       const matchingCrest=impact??(previous.sailedState==='overboard'?fallCrest:null);
+       const from=firstVisible?.atSeconds;
+       const inputs=events.filter(e=>e.kind==='risk-input'&&e.atSeconds>=from)
          .map(({atSeconds,operation,key})=>({after:atSeconds-from,operation,key}));
-       wreck=add(s,'shipwreck',{id:s.casualtyId,reason:s.casualtyReason,warningId:warning?.id??null,
-         sameCrest:Boolean(sameCrest),warningToWreck:warning?.drawGap===drawGap?time()-from:null,inputs,...(priorHudNotice?{priorHudNotice}:{})});
+       wreck=add(s,'shipwreck',{id:s.casualtyId,reason:s.casualtyReason,warningId:firstVisible?.id??null,
+         sameCrest:crests.has(matchingCrest),warningToWreck:from===undefined||interrupted?null:time()-from,inputs,interrupted});
      }
    }
    if(!s.grounding&&previous.grounding)add(s,'refloated');
@@ -276,7 +264,7 @@ function recorder(first,clock){
      seenSpecies.add(s.fishSpecies);
      add(s,'novelty',{id:'species:'+s.fishSpecies});
    }
-   previousTime=clock.player;previous=s;
+   previous=s;
    return wreck;
  }
  return {time,observe,add,riskInput,castStarted,events:()=>events};
@@ -447,20 +435,19 @@ function confirmFreight(action,before,after){
  return rows.length===1?{state:'confirmed',cargo,gross:rows[0].amount}:unseen;
 }
 
+async function waitForValue(page,read,input){
+ let handle;
+ try{handle=await page.waitForFunction(read,input,{timeout:5000});}
+ catch(error){if(error.name==='TimeoutError')return null;throw error;}
+ try{return await handle.jsonValue();}finally{await handle.dispose();}
+}
 async function readFreightResult(page,signal){
- let result;
- try{
-   result=await page.waitForFunction(previous=>{
-     const box=document.querySelector('#port-office[open] #office-status');
-     const line=box?.getClientRects().length?box.textContent.trim():'';
-     return Boolean(line&&line!==previous);
-   },signal,{timeout:5000});
- }catch(e){
-   if(e.name==='TimeoutError')return null;
-   throw e;
- }
- await result.dispose();
- return page.evaluate(readFreightDesk);
+ const changed=await waitForValue(page,previous=>{
+   const box=document.querySelector('#port-office[open] #office-status');
+   const line=box?.getClientRects().length?box.textContent.trim():'';
+   return Boolean(line&&line!==previous);
+ },signal);
+ return changed?page.evaluate(readFreightDesk):null;
 }
 
 function readEmptyFishingRig(){
@@ -581,41 +568,32 @@ async function restockBait(page,harbour,id){
 
 async function castFromReady(page){
  if(!await activate(page,BUTTON.cast))return null;
- let result;
- try {
-   // A real float/bottom cast consumes bait in IndexedDB. The stock game
-   // allows the visual throw to begin before commit; wait for that write.
-   result=await page.waitForFunction(()=>{
-     const f=sailQA.Fishing;
-     if(f.pendingCast)return false;
-     if(f.castError)return {state:'failed',reason:f.castError};
-     return f.phase==='cast'&&Number.isFinite(f.throwRange)&&f.throwRange>0 ? {state:'confirmed',rangeM:f.throwRange,method:f.method,baitId:f.baitId}:false;
-   },null,{timeout:5000});
- } catch(e){
-   if(e.name==='TimeoutError')return {state:'unverified',reason:'no-confirmed-cast'};
-   throw e;
- }
- try{return await result.jsonValue();}finally{await result.dispose();}
+ // The float can fly before IndexedDB commits the consumed bait.
+ return await waitForValue(page,()=>{
+   const f=sailQA.Fishing;
+   if(f.pendingCast)return false;
+   if(f.castError)return {state:'failed',reason:f.castError};
+   return f.phase==='cast'&&Number.isFinite(f.throwRange)&&f.throwRange>0
+     ? {state:'confirmed',rangeM:f.throwRange,method:f.method,baitId:f.baitId}:false;
+ },null)??{state:'unverified',reason:'no-confirmed-cast'};
 }
-
-function readBoatOffers(intents){
+function readBoatOffer(intents){
  const q=window.sailQA;
- if(!q.harbourAt() || !document.querySelector('#port-office[open] [data-office="shipyard"][aria-pressed="true"]'))return null;
- const {Boat,Ledger,Shipyard}=q, account=Ledger.state, ship=Boat.ship, fit=Shipyard.fit(ship.id);
- const offers=[];
+ if(!q.harbourAt()||!document.querySelector('#port-office[open] [data-office="shipyard"][aria-pressed="true"]'))return null;
+ const {Boat:{ship},Shipyard}=q, fit=Shipyard.fit(ship.id);
+ let lead=null;
  for(const id of intents){
    const control=document.querySelector('#port-office[open] .yard-upgrades [data-shipyard="'+id+'"]');
-   const max=Shipyard.fittings[id]?.prices?.length;
-   const level=fit[id];
+   const max=Shipyard.fittings[id]?.prices?.length, level=fit[id];
    if(!control?.getClientRects().length||!Number.isInteger(level)||!Number.isInteger(max)||level<0||level>max)return null;
    if(level===max)continue;
    const title=document.getElementById(control.getAttribute('aria-describedby'));
-   const name=title && Array.from(title.childNodes).filter(n=>n.nodeType===3).map(n=>n.textContent).join('').trim();
+   const name=title&&Array.from(title.childNodes).filter(n=>n.nodeType===3).map(n=>n.textContent).join('').trim();
    const price=Shipyard.fittingPrice(ship,id,level);
-   if(!name||!Number.isSafeInteger(price)||!Number.isSafeInteger(account.coins))return null;
-   offers.push({id,ship:ship.id,level:level+1,name,price,coinsSeen:account.coins,available:!control.disabled,source:'visible-shipyard'});
+   if(!name||!Number.isSafeInteger(price)||!Number.isSafeInteger(q.Ledger.state.coins))return null;
+   lead??={id,ship:ship.id,level:level+1,name,price};
  }
- return {ship:ship.id,offers};
+ return lead;
 }
 
 async function observePhoto(page,r){
@@ -738,7 +716,7 @@ function strategy(personality,rate){
    if(!await visible(page,BUTTON.office))return;
    try {
      if(!await activate(page,BUTTON.yard))return;
-     const lead=(await page.evaluate(readBoatOffers,DOCK_INTENT[personality]))?.offers[0];
+     const lead=await page.evaluate(readBoatOffer,DOCK_INTENT[personality]);
      if(lead){
        r.add(s,'wish-observed',{id:'shipyard:'+lead.ship+':'+lead.id+':'+lead.level,
         item:lead.name,amount:lead.price,reason:'role-priority-from-visible-real-shop'});
@@ -748,7 +726,7 @@ function strategy(personality,rate){
  async function releaseFishing(page){
    if(held){await page.keyboard.up('Space');held=false;}
  }
- async function sayAttempt(r,s,action,id,success,reason,details){
+ function sayAttempt(r,s,action,id,success,reason,details){
    r.add(s,success?'attempt-succeeded':'attempt-failed',{action,attemptId:id,reason,...details});
  }
  async function navigate(page,s,r){
@@ -760,7 +738,7 @@ function strategy(personality,rate){
    for await(const move of chartMoves(page,id,rate,restock)){
      const targetId=move.targetId??id;
      const detail={targetId,...(move.chartNotice?{chartNotice:move.chartNotice}:{})};
-     if(move.attempted)await sayAttempt(r,s,'navigate',keyId(),move.active,move.reason,detail);
+     if(move.attempted)sayAttempt(r,s,'navigate',keyId(),move.active,move.reason,detail);
      else if(!move.active)r.add(s,'navigation-ui-unverified',{...detail,harbour:s.harbour,reason:move.reason});
      if(targetId===id&&(move.active||personality==='explorer'&&suggestsAnotherMark(move)))leg++;
      if(move.active)return true;
@@ -791,10 +769,10 @@ function strategy(personality,rate){
          return false;
        }
        if(confirmation.state==='failed'){
-         await sayAttempt(r,now,action,attemptId,false,confirmation.reason);
+         sayAttempt(r,now,action,attemptId,false,confirmation.reason);
          return false;
        }
-       await sayAttempt(r,now,action,attemptId,true,null);
+       sayAttempt(r,now,action,attemptId,true,null);
        cargo=confirmation.cargo;
        r.add(now,action==='deliver'?'delivery-completed':'cargo-accepted',{
          id:cargo.id,origin:cargo.origin,destination:cargo.destination,
@@ -887,8 +865,8 @@ function strategy(personality,rate){
            if(result.state==='confirmed'){
              castConfirmed=true;
              r.castStarted(observed,id,result);
-             await sayAttempt(r,observed,'cast',id,true,null);
-           }else if(result.state==='failed')await sayAttempt(r,observed,'cast',id,false,result.reason);
+             sayAttempt(r,observed,'cast',id,true,null);
+           }else if(result.state==='failed')sayAttempt(r,observed,'cast',id,false,result.reason);
            else r.add(observed,'attempt-unverified',{action:'cast',attemptId:id,reason:result.reason});
          }
        }
@@ -1064,8 +1042,14 @@ function markRoute(rec,state,old,clock,route){
 }
 // Verification replay, not a movie of the previous run. Match the reported finding on the same seed after replay;
 // unmatchable or missing real frames remain explicitly unverified.
-// A normal renderer can skip one or two calls while pipelines are settling. Three consecutive misses are not verified play.
-function noteRender(skips,rendered){return rendered?0:skips+1;}
+// A single missed draw does not stop the voyage, but its interval is never credited.
+function accountFrame(clock,{spans,rendered}){
+ const before=clock.player;
+ addSpans(clock,spans);
+ if(rendered)clock.drawn+=clock.player-before;
+ else clock.missedFrames++;
+ clock.skips=rendered?0:clock.skips+1;
+}
 function voyageStop(s,skips,idle){
  return s.sailedState==='wrecked'?'shipwreck':s.halted?'runtime-halted':skips>=3?'render-unavailable':idle>=3?'clock-stalled':null;
 }
@@ -1077,17 +1061,18 @@ async function closeForReport(resource,errors,label){
  catch(e){errors.push(label+': '+e.message);}
 }
 async function captureFinding(page,finding,role,seed,evidence,drawn){
- if(!evidence||!drawn){finding.evidenceError=drawn?'证据目录未配置':'该次未画出有效帧';return;}
+ if(!drawn){finding.evidenceError='该次未画出有效帧';return;}
  const file=role+'-'+seed+'-'+finding.kind+'.png';
  try{
    fs.mkdirSync(evidence.directory,{recursive:true,mode:0o700});
    await page.screenshot({path:path.join(evidence.directory,file),timeout:5000});
-   finding.evidence={file:path.posix.join(evidence.href,file),type:evidence.replay?'复现帧':'原运行帧',playerSeconds:finding.atSeconds};
+   finding.evidence={file:path.posix.join(evidence.href,file),type:evidence.replay?'复现帧':finding.kind==='shipwreck'?'进入沉船状态时':'原运行帧',playerSeconds:finding.atSeconds};
  }catch(error){finding.evidenceError=error.name;}
 }
 async function playOne(browser,file,personality,seed,o,waitForVoyageFrame,targets=[]){
- const clock={player:0,sea:0,rates:[]},run={schemaVersion:ROW_VERSION,personality,seed,minutes:o.minutes,
-   samples:[],events:[],errors:[],cleanupErrors:[],timing:clock,terminal:'setup-failed'};
+ const clock={player:0,sea:0,drawn:0,missedFrames:0,rates:[],skips:0};
+ const run={schemaVersion:ROW_VERSION,personality,seed,minutes:o.minutes,samples:[],events:[],errors:[],cleanupErrors:[],
+   proofs:[],timing:clock,terminal:'setup-failed'};
  const skipper=strategy(personality,24), route={open:null}, stall=stallWatch(), reviewed=new Map();
  const wallStart=performance.now();
  let context,page,rec;
@@ -1111,12 +1096,11 @@ async function playOne(browser,file,personality,seed,o,waitForVoyageFrame,target
    const cdp=await context.newCDPSession(page);
    rec=recorder(state,clock);
    recordKeys(page.keyboard,rec);
-   const photographed=new Set();
-   let next=Math.min(1,o.minutes),activity='departure',idle=0,skips=0;
+   let next=Math.min(1,o.minutes),activity='departure',idle=0,checkedErrors=0;
    const sample=async(s,heap=false)=>{
      run.samples.push({player:clock.player,sea:clock.sea,place:s.place,harbour:s.harbour,activity,
-       target:s.pilot,range:s.target?.distanceM??null,choices:s.choices,money:s.money,
-       heap:heap?await heapAfterGC(cdp):null});
+       target:s.pilot,routeStart:route.open?.start,range:s.target?.distanceM??null,choices:s.choices,money:s.money,
+       missedFrames:clock.missedFrames,heap:heap?await heapAfterGC(cdp):null});
    };
    await sample(state);
    const boundary=(before,after,elapsed)=>checkClockBoundary(before,after,elapsed,
@@ -1135,39 +1119,35 @@ async function playOne(browser,file,personality,seed,o,waitForVoyageFrame,target
      const result=await page.evaluate(advanceWindow,{playerBudget:left,seaBudget,watch:look&&!input.crestNotice,patch});
      boundary(input,result.start,0);
      const elapsed=result.spans.reduce((sum,span)=>sum+span.sea,0);
-     addSpans(clock,result.spans);
+     accountFrame(clock,result);
      const s=await page.evaluate(browserSnapshot);
      boundary(result.start,s,elapsed);
      if(Math.abs(s.simSeconds-origin-clock.sea)>1e-4)throw Error('Cumulative simulation moved outside measured substeps');
-     const wreck=rec.observe(s,{drawn:result.rendered,missed:!result.rendered});markRoute(rec,s,input,clock,route);
-     const still=stall.after(input,s,clock,result), stuck=still?rec.add(s,'stuck',still):null;
-     for(const finding of [stuck,wreck])if(finding&&!targets.length&&!photographed.has(finding.kind)){
-       photographed.add(finding.kind);
-       await captureFinding(page,finding,personality,seed,o.evidence,result.rendered);
-     }
-     skips=noteRender(skips,result.rendered);
+     rec.observe(s,{drawn:result.rendered,missed:!result.rendered});markRoute(rec,s,input,clock,route);
+     const still=stall.after(input,s,clock,result);
+     if(still)rec.add(s,'stuck',still);
      idle=result.spans.length?0:idle+1;
-     const stop=voyageStop(s,skips,idle);
+     const stop=voyageStop(s,clock.skips,idle), minute=!stop&&clock.player+1e-6>=next*60;
      if(stop)run.terminal=stop;
-     if(!stop&&clock.player+1e-6>=next*60){
-       // At the final time boundary, permit the last skipped frame to recover without advancing either clock.
-       if(next===o.minutes)while(skips>0&&skips<3)
-         skips=noteRender(skips,await page.evaluate(()=>window.sailQA.render()===true));
-       if(skips>=3){run.terminal='render-unavailable';break;}
-       await sample(s,next===30||next===o.minutes);next=Math.min(next+1,o.minutes);
-     }
+     const reached=clock.player+1e-6>=o.minutes*60;
+     if(minute){await sample(s,next===30||reached);next=Math.min(next+1,o.minutes);}
      const wanted=targets.filter(t=>!reviewed.has(t.rank)&&Math.abs(t.at-clock.player)<=.5);
-     if(wanted.length){
-       const findings=summarize({...run,events:rec.events(),terminal:stop||(clock.player+1e-6>=o.minutes*60?'completed':run.terminal)}).findings;
-       for(const t of wanted){const actual=findings.find(f=>matchesReview(f,t,clock.player));if(actual){
-         await captureFinding(page,Object.assign(actual,{atSeconds:actual.at}),personality,seed,o.evidence,result.rendered&&result.spans.length>0);
-         reviewed.set(t.rank,actual);
-       }}
+     if(wanted.length||(!targets.length&&(minute||stop||still||run.errors.length>checkedErrors||s.grounding&&!input.grounding))){
+       const findings=summarize({...run,events:rec.events(),terminal:stop||(reached?'completed':run.terminal)}).findings
+         .filter(f=>Math.abs(f.at-clock.player)<=1e-6);
+       for(const actual of findings){
+         const target=wanted.find(t=>matchesReview(actual,t,clock.player));
+         if(targets.length?!target:run.proofs.some(f=>f.kind===actual.kind&&f.evidence))continue;
+         await captureFinding(page,Object.assign(actual,{atSeconds:actual.at}),personality,seed,o.evidence,result.rendered);
+         if(target)reviewed.set(target.rank,actual);
+         else if(actual.evidence||!run.proofs.some(f=>f.kind===actual.kind))run.proofs.push(actual);
+       }
+       checkedErrors=run.errors.length;
      }
      if(stop)break;
      state=s;
    }
-   if(run.terminal==='active')run.terminal='completed';
+   if(run.terminal==='active')run.terminal=clock.missedFrames?'render-gaps':'completed';
  }catch(e){
    run.error=e.message;run.terminal=run.terminal==='setup-failed'?'setup-failed':'runner-error';
  }finally{
@@ -1187,7 +1167,7 @@ async function main(argv){
    'node tools/playtest-sailor.cjs [--minutes 90] [--role fisher,trader,wanderer,explorer] [--seed 1763,801,1649]',
    '[--game offline-QA.html] [--chrome EXEC] [--software-gpu: cloud software renderer] [--output NEW.json] [--report NEW.md]',
    'Optional replay: --review ROUND.json --frames NEW_DIRECTORY. Only matched events get one replay image.',
-   'Times in report: effective player seconds and simulation seconds. Each pilot requests 24× via the ordinary chart.'
+   'Reports separate drawn player time from estimated player and simulation time. Chart requests 24×; the actual rate may fall.'
  ].join('\n'));return;}
  const {launchBrowser,defaultBrowserArgs}=require('./browser.cjs'),{waitForVoyageFrame}=require('./game-ready.cjs');
  const file=o.game||require('./qa-build.cjs').qaGamePath();
@@ -1219,8 +1199,8 @@ async function main(argv){
    }
  }finally{await closeForReport(browser,cleanupErrors,'browser close');}
  fs.writeFileSync(o.output,JSON.stringify({schemaVersion:ROW_VERSION,build,softwareGpu:Boolean(o.softwareGpu),minutes:o.minutes,runs,cleanupErrors},null,2)+'\n',{flag:'wx',mode:0o600});
- fs.writeFileSync(o.report,report(runs.map(summarize),cleanupErrors,{minutes:o.minutes,build,softwareGpu:o.softwareGpu}),{flag:'wx'});
+ fs.writeFileSync(o.report,report(runs.map(summarize),cleanupErrors,{minutes:o.minutes,build,softwareGpu:o.softwareGpu,customChrome:Boolean(o.chrome)}),{flag:'wx'});
  if(cleanupErrors.length||runs.some(r=>r.cleanupErrors.length||!['completed','shipwreck'].includes(r.terminal)))process.exitCode=1;
 }
-module.exports={options,advanceWindow,addSpans,heapAfterGC,recorder,stallWatch,recordKeys,captureFinding,matchesReview,noteRender,voyageStop,chooseBaitPacks,confirmBaitRestock,restockBait,chartMoves,strategy,playOne,checkClockBoundary,makeLandingInput,browserSnapshot};
-if(require.main===module)main(process.argv.slice(2)).catch(e=>{console.error(e.message);process.exitCode=EXIT.configuration;});
+module.exports={options,advanceWindow,addSpans,heapAfterGC,recorder,stallWatch,recordKeys,captureFinding,matchesReview,accountFrame,voyageStop,chooseBaitPacks,confirmBaitRestock,restockBait,chartMoves,strategy,playOne,checkClockBoundary,makeLandingInput,browserSnapshot};
+if(require.main===module)main(process.argv.slice(2)).catch(e=>{console.error(e.message);process.exitCode=2;});

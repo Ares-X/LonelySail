@@ -1,11 +1,11 @@
 'use strict';
 const assert=require('node:assert/strict');
 const test=require('node:test');
-const {advanceWindow,addSpans,heapAfterGC,options,recorder,stallWatch,recordKeys,captureFinding,matchesReview,noteRender,voyageStop,chooseBaitPacks,confirmBaitRestock,chartMoves,strategy,playOne,checkClockBoundary}=require('./playtest-sailor.cjs');
-const {summarize,topFive,report}=require('./playtest-sailor-report.cjs');
-const clock=()=>({player:0,sea:0,rates:[]});
-const base=(changes={})=>({schemaVersion:3,personality:'trader',seed:1763,minutes:90,terminal:'completed',
-   timing:{player:5400,sea:7200},samples:[{player:0,sea:0,choices:[]},{player:1800,sea:2500,choices:[],heap:100},
+const {advanceWindow,addSpans,heapAfterGC,options,recorder,stallWatch,recordKeys,captureFinding,matchesReview,accountFrame,voyageStop,chooseBaitPacks,confirmBaitRestock,chartMoves,strategy,playOne,checkClockBoundary}=require('./playtest-sailor.cjs');
+const {ROW_VERSION,summarize,topFive,report}=require('./playtest-sailor-report.cjs');
+const clock=()=>({player:0,sea:0,drawn:0,missedFrames:0,skips:0,rates:[]});
+const base=(changes={})=>({schemaVersion:ROW_VERSION,personality:'trader',seed:1763,minutes:90,terminal:'completed',
+   timing:{player:5400,sea:7200,drawn:5400,missedFrames:0},samples:[{player:0,sea:0,choices:[]},{player:1800,sea:2500,choices:[],heap:100},
    {player:5400,sea:7200,choices:[],heap:120}],events:[],errors:[],...changes});
 
 test('defaults: same three seeds across four skippers, 90 player minutes; obsolete switches refused',()=>{
@@ -108,33 +108,60 @@ test('one visible warning per known crest; an observed warning over 20 seconds e
  assert.equal(wreck.warningToWreck,28);assert.equal(wreck.sameCrest,true);
  assert.deepEqual(wreck.inputs.map(e=>[e.after,e.operation,e.key]),[[1,'down','s'],[6,'up','s'],[13,'down','w']]);
  assert.match(report([summarize(base({events:r.events()}))]),/28\.0 玩家秒.*按下 s.*松开 s.*按下 w/);
+ const sequence=recorder(s,c);
+ for(const [at,crestId] of [[10,'early'],[20,'late']]){
+   c.player=at;sequence.observe({...s,hudRiskNotice:crestId,waveCue:true,crestId,inDanger:true});
+   if(at===10){c.player=11;sequence.riskInput('down','s');}
+ }
+ c.player=25;
+ const chain=sequence.observe({...s,sailedState:'wrecked',lastHit:'late'});
+ assert.equal(chain.warningToWreck,15);assert.equal(chain.sameCrest,true);
+ assert.equal(sequence.events().filter(e=>e.kind==='warning').length,2);
+ assert.deepEqual(chain.inputs,[{after:1,operation:'down',key:'s'}]);
  const stale=recorder(s,c);
  stale.observe({...s,hudRiskNotice:'巨浪',waveCue:true,crestId:'other'});
  stale.observe({...s,lastHit:'other'});
  const unrelated=stale.observe({...s,lastHit:'other',sailedState:'wrecked',casualtyId:'y'});
  assert.equal(unrelated.sameCrest,false);assert.equal(unrelated.warningToWreck,null);
- const gap=recorder(s,c), visible={...s,waveCue:true,crestId:'gap',hudRiskNotice:'巨浪'};
- gap.observe(visible);
- gap.observe({...visible,inDanger:true},{drawn:false,missed:true});
- const unmeasured=gap.observe({...s,lastHit:'gap',sailedState:'wrecked',casualtyId:'z'});
- assert.equal(unmeasured.sameCrest,true);assert.equal(unmeasured.warningToWreck,null);
+ for(const safe of [false,true]){
+   const gap=recorder(s,c), visible={...s,waveCue:true,crestId:'gap',hudRiskNotice:'巨浪'};
+   c.player=2;gap.observe(visible);
+   gap.observe({...visible,inDanger:true},{drawn:false,missed:true});
+   if(safe)gap.observe(s);
+   c.player=4;gap.observe({...visible,inDanger:true,crestId:'later'});
+   c.player=8;
+   const wreck=gap.observe({...s,lastHit:'later',sailedState:'wrecked'});
+   assert.equal(wreck.sameCrest,true);assert.equal(wreck.warningToWreck,safe?4:null);
+   assert.equal(wreck.interrupted,!safe);
+ }
 });
 test('incomplete destination paths are unknown, not proven stuck; distinct issue classes only',()=>{
- const x=base({minutes:1,terminal:'completed',timing:{player:60,sea:240},samples:[{player:0,choices:[]},{player:60,choices:[]}],
+ const x=base({minutes:1,terminal:'completed',timing:{player:60,sea:240,drawn:60,missedFrames:0},samples:[{player:0,choices:[]},{player:60,choices:[]}],
    openRoute:{id:'cape',start:0},events:[{kind:'route-start',id:'cape',atSeconds:0}]});
  const r=summarize(x);assert.equal(r.full,false);assert.equal(r.open,1);assert.equal(r.findings.length,0);
  const t=summarize(base({errors:[{player:0,text:'bad'},{player:1,text:'bad again'}]}));
  assert.equal(topFive([t]).filter(x=>x.kind==='page-error').length,1);assert.match(report([t]),/非完整验收/);
 });
-test('single missed render recovers; three misses cannot become a completed voyage',()=>{
- const awake={sailedState:'aboard',halted:false};
- let misses=noteRender(0,false);
- assert.equal(voyageStop(awake,misses,0),null);assert.equal(noteRender(misses,true),0);
- misses=noteRender(noteRender(misses,false),false);
- const terminal=voyageStop(awake,misses,0);
- assert.equal(terminal,'render-unavailable');
- const s=summarize(base({terminal}));assert.equal(s.full,false);
+test('isolated missed rendering permits continuation, not coverage; three consecutive misses stop',()=>{
+ const c=clock(),awake={sailedState:'aboard',halted:false};
+ const draw=rendered=>accountFrame(c,{spans:[{sea:24,rate:24}],rendered});
+ draw(false);assert.equal(voyageStop(awake,c.skips,0),null);
+ draw(true);assert.equal(c.skips,0);assert.equal(c.drawn,1);assert.equal(c.player,2);
+ draw(false);draw(false);draw(false);
+ const terminal=voyageStop(awake,c.skips,0), s=summarize(base({terminal,timing:c}));
+ assert.equal(terminal,'render-unavailable');assert.equal(s.full,false);
  assert.ok(s.findings.some(f=>f.kind==='render-unavailable'));
+});
+test('repeating two missed frames then one draw cannot validate a whole simulated voyage',()=>{
+ const c=clock();
+ for(let i=0;i<90;i++)for(const rendered of [false,false,true]){
+   accountFrame(c,{spans:[{sea:20,rate:1}],rendered});
+   assert.equal(voyageStop({sailedState:'aboard'},c.skips,0),null);
+ }
+ assert.equal(c.player,5400);assert.equal(c.drawn,1800);assert.equal(c.missedFrames,180);
+ const row=summarize(base({timing:c}));assert.equal(row.full,false);
+ assert.match(report([row]),/30\.0 \/ 90\.0 \/ 90\.0 \| 180 \/ 3600\.0/u);
+ assert.ok(!row.findings.some(e=>e.kind==='no-discovery'||e.kind==='quiet'));
 });
 test('evidence is one actual draw/event, not an earlier screenshot or a different route',async(t)=>{
  const directory='/sentinel-proof';t.mock.method(require('node:fs'),'mkdirSync',()=>{});
@@ -148,10 +175,24 @@ test('evidence is one actual draw/event, not an earlier screenshot or a differen
  assert.ok(matchesReview(sample,sample,180));assert.ok(!matchesReview(sample,sample,180.1));
  assert.ok(!matchesReview({...sample,key:'home'},sample,180));assert.ok(!matchesReview({...sample,at:181},sample,181));
 });
+test('a verified 10-player-minute route binds its own frame; a draw gap or re-engagement breaks the claim',()=>{
+ const event={at:600,kind:'destination-no-progress',key:'cape',evidence:{file:'one.png',type:'原运行帧'}};
+ const samples=Array.from({length:11},(_,i)=>({player:i*60,target:'cape',range:120,routeStart:0,missedFrames:0,choices:[]}));
+ const found=changes=>summarize(base({samples,proofs:[event],...changes})).findings.find(f=>f.kind===event.kind);
+ assert.equal(found().evidence.file,'one.png');
+ for(const change of [{routeStart:320},{missedFrames:1}])
+   assert.equal(found({samples:samples.map((s,i)=>i<6?s:{...s,...change})}),undefined);
+ const unpictured=found({proofs:[{...event,at:599}]});
+ assert.equal(unpictured.evidence,undefined);
+ const chosen=topFive([{findings:[unpictured]},{findings:[{...found(),seed:801}]}])[0];
+ assert.equal(chosen.seed,801);assert.equal(chosen.count,2);
+ assert.match(report([{...summarize(base()),findings:[chosen]}],[],{build:'0123',customChrome:true}),
+   /--seed 801 --chrome "\$CHROME"/);
+});
 test('confirmed dock choices between samples split otherwise quiet periods; stock without receipt ends dry spell',()=>{
  const events=[{kind:'fishing-supplies-needed',atSeconds:1},{kind:'bait-stock-restored',stock:24,atSeconds:230},
    {kind:'wish-observed',atSeconds:480},{kind:'delivery-completed',id:'order',atSeconds:730}];
- const timing={player:1000,sea:1500};
+ const timing={player:1000,sea:1500,drawn:1000,missedFrames:0};
  const s=summarize(base({minutes:1000/60,timing,events}));
  assert.equal(s.largestGap,229);assert.equal(s.quietPeriods,0);
  assert.ok(summarize(base({minutes:1000/60,timing})).quietPeriods>0);
