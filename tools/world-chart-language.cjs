@@ -68,6 +68,27 @@ async function selectDirectoryPlace(page,row,id) {
     JSON.stringify({id,observation:await row.evaluate(directoryPointer),trace}));
 }
 
+async function openFullCoastalSheet(page,chart,berth,watch) {
+  const index=chart.locator('#chart-index'), aside=chart.locator('#chart-aside');
+  const plot=chart.locator('#plot-wrap'), paper=chart.locator('#chart-plot');
+  const before=await paper.boundingBox();
+  assert.ok(before?.width>0 && before.height>0,'Open chart paper has no size');
+  assert.equal(await index.getAttribute('aria-expanded'),'true');
+  await index.click();
+  await aside.waitFor({state:'hidden'});
+  assert.equal(await index.getAttribute('aria-expanded'),'false');
+  assert.equal(await berth.getAttribute('aria-pressed'),'true');
+  assert.equal(await plot.getAttribute('data-view'),'local');
+  assert.equal(await chart.locator('#chart-local').getAttribute('aria-pressed'),'true');
+  await page.waitForFunction(({width,height})=>{
+    const paper=document.getElementById('chart-plot').getBoundingClientRect();
+    return paper.width>width+.5 || paper.height>height+.5;
+  },{width:before.width,height:before.height},{timeout:3000});
+  // The existing chart loop redraws the resized paper. Clicking the berth or
+  // a chart mark again would reopen the index and shrink it before the draw.
+  await watch('#chart:has(#chart-aside[hidden] button[data-place=home][aria-pressed=true]) #plot-wrap[data-view=local]');
+}
+
 async function visit(browser,site,language,viewport,folder) {
   const labels=view[language], report=[], errors=[];
   const context=await browser.newContext({locale:language==='en'?'en-US':'zh-CN',viewport});
@@ -116,10 +137,10 @@ async function visit(browser,site,language,viewport,folder) {
     const overflow=region?Object.fromEntries(records.flatMap((record,i)=>
       Object.entries(record.overflow).map(([key,value])=>[scopes[i]+':'+key,value]))):records[0].overflow;
     const canvas=canvasExpected.length ? chartText.length : region
-      ? {status:fill.length?'native canvas text observed':'not exercised (no native fillText captured)',fill} : 'no boatyard canvas text requested';
+      ? {status:fill.length?'native canvas text observed':'not exercised (no native fillText captured)',fill} : 'not sampled at this stage';
     report.push({place,named,findings,clipped,overflow,canvas,
       ...(region?{scopes:records.map((record,i)=>({selector:scopes[i],text:record.dom.length,attributes:record.attr.length}))}:{})});
-    if (!region && folder && language==='en' && viewport.width===1280) {
+    if (!region && place!=='coastal-index' && folder && language==='en' && viewport.width===1280) {
       await page.locator(selector).evaluate(node=>Promise.allSettled(node.getAnimations()
         .filter(animation=>animation.playState==='running' && animation.effect?.getTiming().iterations!==Infinity)
         .map(animation=>animation.finished)));
@@ -167,10 +188,12 @@ async function visit(browser,site,language,viewport,folder) {
     assert.equal(await berth.getAttribute('aria-pressed'),'true');
     assert.equal(await plot.getAttribute('data-view'),'local');
     assert.equal(await chart.locator('#chart-local').getAttribute('aria-pressed'),'true');
-    await watch('#chart #plot-wrap[data-view=local]');
-    await berth.click();
-    await collect('coastal-chart','#chart',[['#chart-title',view.en.local,view.zh.local],
-      ['#chart-destination',view.en.port,view.zh.port]],[labels.port]);
+    // The destination lives in the index. Audit it while it is genuinely
+    // visible, then give the coastal paper the room available to the player.
+    await watch('#chart-aside');
+    await collect('coastal-index','#chart-aside',[['#chart-destination',view.en.port,view.zh.port]]);
+    await openFullCoastalSheet(page,chart,berth,watch);
+    await collect('coastal-chart','#chart',[['#chart-title',view.en.local,view.zh.local]],[labels.port]);
     await chart.locator('#chart-close').click();
     await watch('#fleet');
     await expectDeckName(labels.names[0]);
@@ -208,6 +231,28 @@ async function visit(browser,site,language,viewport,folder) {
     }
     assert.deepEqual(errors,[],'ordinary world-chart visit had page errors');
     return {language,viewport:viewport.width,report};
+  } catch (error) {
+    const failure={name:error.name,message:error.message,lastStage:report.at(-1)?.place ?? null,pageErrors:errors};
+    if (!page.isClosed()) {
+      const root=page.locator('#chart');
+      try {
+        failure.chart=await root.evaluate(node=>{
+          const rect=selector=>node.querySelector(selector).getBoundingClientRect().toJSON();
+          return {open:node.open,mode:node.querySelector('#plot-wrap').dataset.view,
+            index:node.querySelector('#chart-index').getAttribute('aria-expanded'),
+            selected:node.querySelector('#places [aria-pressed=true]')?.dataset.place ?? null,
+            paper:rect('#chart-plot'),aside:rect('#chart-aside'),draws:window.harborReadout.read()};
+        },undefined,{timeout:2000});
+      } catch (cause) {failure.chartError=cause.message;}
+      if(folder){
+        const screenshot=path.join(folder,'world-failure-'+language+'-'+viewport.width+'.jpg');
+        try {
+          await page.screenshot({path:screenshot,type:'jpeg',quality:85,timeout:3500});
+          failure.screenshot=screenshot;
+        } catch (cause) {failure.screenshotError=cause.message;}
+      }
+    }
+    return {language,viewport:viewport.width,report,failure};
   } finally {await context.close();}
 }
 
@@ -226,7 +271,10 @@ async function main(folder,{remaining=false}={}) {
     }
     const failures=rows.flatMap(row=>row.report.filter(stage=>stage.findings?.length || stage.clipped?.length ||
       Object.values(stage.overflow || {}).some(value=>value>1)).map(stage=>({...stage,locale:row.language,width:row.viewport})));
-    assert.deepEqual(failures,[],'World chart, coastal chart or boatyard has visible Han, provisional names or clipping');
+    const incomplete=rows.filter(row=>row.failure).map(({language,viewport,failure})=>
+      ({language,viewport,lastStage:failure.lastStage,name:failure.name,message:failure.message}));
+    assert.deepEqual({incomplete,failures},{incomplete:[],failures:[]},
+      'Ordinary chart or boatyard did not complete, or has Han, provisional names or clipping');
     const visits=rows.length*3, labels=rows.length*southernSeas.length;
     const observed=rows.flatMap(row=>row.report).filter(stage=>stage.place.startsWith('southern-region-') && stage.canvas.fill.length).length;
     console.log('Ordinary charts and boatyard: '+visits+'/'+visits+' chart and port-boatyard visits, real text on both chart canvases, '+labels+
@@ -238,4 +286,4 @@ async function main(folder,{remaining=false}={}) {
   }
 }
 
-module.exports={main,directoryPointer};
+module.exports={main,directoryPointer,openFullCoastalSheet};

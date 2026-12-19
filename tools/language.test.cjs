@@ -1431,6 +1431,48 @@ test('the narrow chart hit audit rejects another row and a clipped label, but ac
   assert.equal(clipped.clear,false);
 });
 
+test('the coastal audit waits for a larger paper after closing the index with the selected home berth',async()=>{
+  const {readFileSync}=require('node:fs'), {compileFunction}=require('node:vm');
+  const {openFullCoastalSheet}=require('./world-chart-language.cjs');
+  const source=readFileSync('src/navigation/chart.js','utf8');
+  const method=source.slice(source.indexOf('  showIndex(visible) {'),source.indexOf('  setDirectory(waters) {'));
+  for(const compact of [true,false]){
+    const trace=[], preset=compact?{width:374,height:492}:{width:962,height:688};
+    const grown=compact?{width:374,height:713}:{width:1246,height:688};
+    const attrs={'aria-expanded':'true'}, aside={hidden:false};
+    const idx={setAttribute:(key,val)=>{attrs[key]=val;}};
+    const lookup=id=>id==='chart-aside'?aside:idx;
+    const live=compileFunction('return ({'+method+'});',['byId'])(lookup);
+    const berth={getAttribute:async key=>key==='aria-pressed'?'true':null};
+    const items={
+      '#chart-index':{getAttribute:async key=>attrs[key],click:async()=>{trace.push('close');live.showIndex(aside.hidden);}},
+      '#chart-aside':{waitFor:async ({state})=>assert.ok(state==='hidden' && aside.hidden)},
+      '#plot-wrap':{getAttribute:async ()=>'local'},
+      '#chart-local':{getAttribute:async ()=>'true'},
+      '#chart-plot':{boundingBox:async ()=>aside.hidden?grown:preset}
+    };
+    const chart={locator:selector=>items[selector]};
+    const page={waitForFunction:async (predicate,oldSize)=>{
+      assert.deepEqual(oldSize,preset);
+      const run=val=>compileFunction('return ('+predicate.toString()+')(before);',['document','before'])({
+        getElementById:id=>{assert.equal(id,'chart-plot');return {getBoundingClientRect:()=>val};}
+      },oldSize);
+      assert.equal(run(preset),false,'Do not count the original small paper');
+      assert.equal(run(grown),true);
+      trace.push('resize');
+    }};
+    const watch=async scope=>{
+      assert.equal(aside.hidden,true,'Do not observe the restricted paper with the index open');
+      assert.match(scope,/button\[data-place=home\]\[aria-pressed=true\].*\[data-view=local\]/u);
+      trace.push('watch');
+    };
+    await assert.rejects(watch('old early watch'),/index open/);
+    await openFullCoastalSheet(page,chart,berth,watch);
+    assert.deepEqual(trace,['close','resize','watch']);
+    assert.equal(await berth.getAttribute('aria-pressed'),'true');
+  }
+});
+
 test('the real galley paint keeps drawing and updates both heat readouts in either language',async()=>{
   const {readFileSync}=require('node:fs'), path=require('node:path');
   const src=readFileSync(path.join(__dirname,'../src/harbour/galley.js'),'utf8');
