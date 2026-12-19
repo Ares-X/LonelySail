@@ -4,6 +4,7 @@ import { albumRecord } from '../storage/account-records.js';
 import { randomId } from '../core/voyage-random.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId, closeDeckTools, confirmAction, officeIcon, toast } from '../ui/dom.js';
+import { CompassTape } from '../ui/compass-tape.js';
 import { canvas } from '../render/context.js';
 import { SeaRegions } from '../world/geography.js';
 import { M4, bearingDeg, compassPoint } from '../core/math.js';
@@ -87,7 +88,8 @@ const Naturalist = {
   },
   update() {
     if (Fishing.phase!=='off' || TempleView.active) { this.close(); return; }
-    byId('nature-water').textContent=SeaRegions.at(Weather.absX(),Weather.absZ())?.name || '公海';
+    const water=SeaRegions.at(Weather.absX(),Weather.absZ());
+    byId('nature-water').textContent=water?.name || '公海';
     byId('nature-clock').textContent=shipClock();
     const nearby=Whales.list.find(w=>w.breath && w.breath.age<2.4 && Math.hypot(w.x-Boat.x,w.z-Boat.z)<220);
     if (nearby) {
@@ -95,13 +97,20 @@ const Naturalist = {
       const toward=compassPoint(bearingDeg(-nearby.heading));
       this.lastSighting={time:S.t, note:from+'面传来鲸息，鲸正向'+toward+'游。'};
     }
-    let text=VoyageEncounters.cameraClue() || SeaTurtle.cameraClue() || '拖动环视，寻找上浮的鲸或低飞的海鸟。';
-    if (VoyageEncounters.active?.id!==DriftLantern.id && this.lastSighting && S.t-this.lastSighting.time<42) {
+    const encounterClue=VoyageEncounters.cameraClue();
+    const turtleClue=encounterClue ? '' : SeaTurtle.cameraClue();
+    let text=encounterClue || turtleClue || '拖动环视，寻找上浮的鲸或低飞的海鸟。';
+    const whaleClue=VoyageEncounters.active?.id!==DriftLantern.id && this.lastSighting && S.t-this.lastSighting.time<42;
+    if (whaleClue) {
       text=this.lastSighting.note+(S.t-this.lastSighting.time>4?' 留意前方下一次浮头。':'');
     }
     const seen=this.subject();
-    if (seen) this.lastBearing={title:seen.title,angle:seen.angle,at:S.t};
-    else if (this.lastBearing && S.t-this.lastBearing.at<15) {
+    if (seen) {
+      this.lastBearing={title:seen.title,angle:seen.angle,at:S.t};
+      if(water?.id==='verdant-atoll' && turtleClue && !whaleClue &&
+          seen.omit===SeaTurtle && SeaTurtle.animal.late && SeaTurtle.animal.height>0)
+        text=journalText('verdantTurtleSurfacing',{direction:CompassTape.direction(seen.angle)});
+    } else if (this.lastBearing && S.t-this.lastBearing.at<15) {
       const {title,angle}=this.lastBearing;
       text=title+'最后出现在'+compassPoint(angle)+'方（'+Math.round(angle)%360+'°）。';
     }

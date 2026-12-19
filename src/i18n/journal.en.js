@@ -1,4 +1,5 @@
 export default {
+  verdantTurtleSurfacing:"Green turtle at the surface by the reef · {direction}",
   journalTab:"Journal",
   journalShort:"Journal",
   observe:"Spyglass",

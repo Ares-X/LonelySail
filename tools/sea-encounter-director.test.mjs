@@ -3,9 +3,12 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { compileFunction } from 'node:vm';
 import { transformSync } from 'esbuild';
-import { angWrap, clamp, mulberry32, radiansPerDegree, smooth, TAU } from '../src/core/math.js';
+import { angWrap, bearingDeg, clamp, compassPoint, lerp, M4, mulberry32, radiansPerDegree, smooth, TAU } from '../src/core/math.js';
 import { makeSeaEncounterDirector } from '../src/world/sea-encounter-director.js';
-import { DEPARTURE, Globe, HARBOURS } from '../src/world/geography.js';
+import { DEPARTURE, Globe, HARBOURS, SeaRegions, turtleHabitat } from '../src/world/geography.js';
+import { placePoint } from '../src/world/layout.js';
+import { CompassTape } from '../src/ui/compass-tape.js';
+import { journalText } from '../src/journal/text.js';
 import { setLanguage, t } from '../src/i18n/language.js';
 import { seaEncounterClue, seaEncounterText } from '../src/world/sea-encounter-text.js';
 
@@ -259,33 +262,17 @@ test('an actual free-sailing sighting keeps its pair and never advances encounte
   assert.deepEqual(live.checkpoint(),resumed.checkpoint());
 });
 
-test('the late Cape float updates the real nearby card and temporarily slows passage',ctx=>{
-  ctx.after(()=>setLanguage('en'));
-  setLanguage('zh');
-  const s={landed:3,aboard:false,tipped:false}, nodes=new Map();
-  const Boat={u:.85,v:0,heading:0,ship:{length:8,beam:2.4},waterFlow:[0,0,0,0,0,0],tw:[0,-1],yawRate:0,aws:8,area:.4};
-  const position={x:0,z:0};
-  const target={kind:'sea'}, input={};
-  const host={
-    bootQuery:new URLSearchParams(),voyage:null,fromRlyeh:false,voyageSlot:'free',
-    makeSeaEncounterDirector,mulberry32,DEPARTURE,Globe:{...Globe,clearLeg:()=>true},HARBOURS,
-    Activity:{fishing:'off'},Boat,underway:true,FogVoyage:{},CampShore:{},S:{simT:0},t,
-    Ledger:{state:{salvage:s}},Weather:{absX:()=>position.x,absZ:()=>position.z},wreckWatch:()=>{},Freight:{current:()=>null},
+function passageWatch(host) {
+  const target={kind:'sea'}, input={}, Boat=host.Boat;
+  Object.assign(host,{
     Chart:{target,pilotage:()=>({mode:'direct',aim:0,nav:{range:1800},helmReach:.6})},
-    input,Fishing:{phase:'off'},TempleView:{},OffshoreMail:{},helmRoom:speed=>Math.max(16,Boat.ship.length*1.3,speed*7),
-    readLocalJSON:()=>null,angWrap,clamp,smooth,radiansPerDegree,
-    byId(id){if(!nodes.has(id))nodes.set(id,{});return nodes.get(id);},
-  };
-  const free=headless('voyage/free-sea-encounters.js',host).FreeSeaEncounters;
-  let crate=null;
-  host.FreeSeaEncounters={get active(){return crate && {crate};},get sailingSeconds(){return free.sailingSeconds;}};
-  const {ShoreSalvage:shore}=headless('harbour/shore-salvage.js',host);
-  host.ShoreSalvage=shore;
+    Globe:{...Globe,clearLeg:()=>true},input,Fishing:{phase:'off'},TempleView:{},OffshoreMail:{},
+    helmRoom:speed=>Math.max(16,Boat.ship.length*1.3,speed*7),readLocalJSON:()=>null,angWrap,clamp,smooth,radiansPerDegree,
+  });
   const {PassagePilot:pilot}=headless('navigation/pilotage.js',host);
   Object.assign(pilot,{target,ship:Boat.ship,rate:24,effectiveRate:24,cruiseSpeed:0,headway:0,slip:0,sail:.4});
-  const pace=()=>{
-    // Step one ordinary fix interval; chart is distant and water clearance
-    // always passes, so a downshift here must come from the real salvage rule.
+  return ()=>{
+    // One ordinary fix interval, with a distant chart target and clear water.
     for(let i=0;i<17;i++){
       Object.assign(input,{steer:0,sail:0,sheet:0,spill:false});
       pilot.steer(.04);
@@ -293,6 +280,28 @@ test('the late Cape float updates the real nearby card and temporarily slows pas
     assert.equal(pilot.rate,24,'keep the player’s selected cruise speed');
     return pilot.effectiveRate;
   };
+}
+
+test('the late Cape float updates the real nearby card and temporarily slows passage',ctx=>{
+  ctx.after(()=>setLanguage('en'));
+  setLanguage('zh');
+  const s={landed:3,aboard:false,tipped:false}, nodes=new Map();
+  const Boat={u:.85,v:0,heading:0,ship:{length:8,beam:2.4},waterFlow:[0,0,0,0,0,0],tw:[0,-1],yawRate:0,aws:8,area:.4};
+  const position={x:0,z:0};
+  const host={
+    bootQuery:new URLSearchParams(),voyage:null,fromRlyeh:false,voyageSlot:'free',
+    makeSeaEncounterDirector,mulberry32,DEPARTURE,Globe:{...Globe,clearLeg:()=>true},HARBOURS,
+    Activity:{fishing:'off'},Boat,underway:true,FogVoyage:{},CampShore:{},S:{simT:0},t,
+    Ledger:{state:{salvage:s}},Weather:{absX:()=>position.x,absZ:()=>position.z},wreckWatch:()=>{},Freight:{current:()=>null},
+    SeaTurtle:{passingObservation:()=>false},
+    byId(id){if(!nodes.has(id))nodes.set(id,{});return nodes.get(id);},
+  };
+  const free=headless('voyage/free-sea-encounters.js',host).FreeSeaEncounters;
+  let crate=null;
+  host.FreeSeaEncounters={get active(){return crate && {crate};},get sailingSeconds(){return free.sailingSeconds;}};
+  const {ShoreSalvage:shore}=headless('harbour/shore-salvage.js',host);
+  host.ShoreSalvage=shore;
+  const pace=passageWatch(host);
   shore.card={};
   const age=elapsed=>free.restore({elapsed,next:Math.ceil(elapsed)+60,last:[],randomState:37});
   const near=n=>{
@@ -363,4 +372,128 @@ test('the late Cape float updates the real nearby card and temporarily slows pas
   assert.deepEqual(hud(),before,'the free-sailing cue is not read in story mode');
   assert.equal(pace(),24);
   assert.equal(s.landed,3);
+});
+
+test('the third-hour turtle line requires an existing surfaced photographic subject and keeps clue priority',ctx=>{
+  ctx.after(()=>setLanguage('en'));
+  setLanguage('zh');
+  const names=new Map(), Boat={x:0,z:0}, S={t:0,simT:0}, fov=52*Math.PI/180;
+  const canvas={width:1280,height:720}, projection=M4.persp(fov,canvas.width/canvas.height,.05,1500);
+  const sightline=(x,z)=>M4.mul(projection,M4.lookAt([0,2.1,0],[x,.18,z],[0,1,0]));
+  const Cam={fov,vp:sightline(-42,0)};
+  const Waves={originX:turtleHabitat.x+42,originZ:turtleHabitat.z,height:()=>0};
+  const Weather={absX:()=>Waves.originX,absZ:()=>Waves.originZ,cur:{storm:.155}};
+  const harbourRenderer={turtle:{assetState:'ready',release(){}}};
+  const Whales={list:[]}, Fish={list:[],surfaceRing:()=>{}}, Birds={list:[]};
+  const DriftLantern={id:'unmoored-lantern'};
+  let otherClue='';
+  const VoyageEncounters={active:null,cameraClue:()=>otherClue,sighting:()=>null};
+  const host={
+    M4,lerp,smooth,bearingDeg,compassPoint,CompassTape,journalText,placePoint,Boat,S,Cam,canvas,Waves,Weather,Whales,Fish,Birds,
+    DriftLantern,VoyageEncounters,turtleHabitat,Globe,SeaRegions,harbourRenderer,albumRecord:{},
+    Activity:{naturalist:true},TempleView:{},Fishing:{phase:'off'},shipClock:()=>'',Sky:{},
+    byId(id){if(!names.has(id))names.set(id,{});return names.get(id);},
+    bootQuery:new URLSearchParams(),voyageSlot:'free',fromRlyeh:false,voyage:null,
+    makeSeaEncounterDirector,mulberry32,
+  };
+  host.FreeSeaEncounters=headless('voyage/free-sea-encounters.js',host).FreeSeaEncounters;
+  const {SeaTurtle,updateResidentTurtle}=headless('wildlife/sea-turtle.js',host);
+  host.SeaTurtle=SeaTurtle;
+  const {FreeSeaEncounters}=host;
+  const {Naturalist}=headless('journal/naturalist.js',host);
+  const observe=()=>{Naturalist.update();return host.byId('nature-trace').textContent;};
+  const age=elapsed=>FreeSeaEncounters.restore({elapsed,next:Math.ceil(elapsed)+65,last:[],randomState:63});
+  const phase=t=>{S.simT=S.t=t;updateResidentTurtle(Weather.cur,FreeSeaEncounters.sailingSeconds);};
+  age(7199.99);
+  phase(7226);
+  assert.ok(SeaTurtle.animal.height>0);
+  const original=SeaTurtle.cameraClue();
+  const photo=Naturalist.subject();
+  assert.equal(photo.title,'绿海龟换气');
+  assert.equal(photo.encounter,undefined,'the pre-existing photo is not director loot');
+  assert.equal(observe(),original);
+  age(7200);
+  phase(7226.025);
+  const saved=structuredClone(FreeSeaEncounters.checkpoint());
+  const late=observe();
+  assert.equal(late,'东面的礁边，能看见露出水面的龟背。');
+  setLanguage('en');
+  assert.equal(observe(),'Green turtle at the surface by the reef · E');
+  setLanguage('zh');
+  phase(7226.05);
+  assert.equal(observe(),late);
+  assert.deepEqual(FreeSeaEncounters.checkpoint(),saved);
+  phase(7225.3);
+  assert.ok(Naturalist.subject() && SeaTurtle.animal.height<0);
+  assert.equal(observe(),original,'a photographic candidate below the crest uses the old clue');
+  phase(7226.1);
+
+  otherClue='前面有一阵雨，正随风移过来。';
+  assert.equal(observe(),otherClue);
+  Whales.list=[{x:100,z:0,heading:0,breath:{age:1,p:[100,0,0]}}];
+  assert.equal(Naturalist.subject().omit,SeaTurtle,'a whale cue may be audible outside the frame');
+  assert.match(observe(),/传来鲸息/);
+  Whales.list=[];otherClue='';Naturalist.lastSighting=null;
+  Naturalist.feedback='先稳住镜头。';Naturalist.feedbackUntil=S.t+2;
+  assert.equal(observe(),Naturalist.feedback);
+  Naturalist.feedback='';
+  Cam.vp=sightline(42,0);
+  Naturalist.lastBearing=null;
+  assert.equal(Naturalist.subject(),null);
+  assert.equal(observe(),original,'off-camera keeps the original directional clue');
+  Cam.vp=sightline(-42,0);
+  harbourRenderer.turtle.assetState='loading';
+  assert.equal(Naturalist.subject(),null);
+  Naturalist.lastBearing=null;
+  assert.equal(observe(),'拖动环视，寻找上浮的鲸或低飞的海鸟。');
+  harbourRenderer.turtle.assetState='ready';
+  phase(7232);
+  assert.equal(Naturalist.subject(),null);
+  assert.equal(observe(),SeaTurtle.cameraClue(),'the original submerged hint remains available');
+
+  // The existing south resident is still a regular dive and has no late hint.
+  const coral=placePoint('south-coral');
+  Waves.originX=coral.x+87;
+  Waves.originZ=coral.z+430;
+  phase(7226);
+  assert.ok(SeaTurtle.animal.height>0);
+  assert.equal(SeaTurtle.animal.late,false);
+  assert.equal(observe(),SeaTurtle.cameraClue());
+  const south=SeaRegions.at(Weather.absX(),Weather.absZ());
+  assert.equal(south.id,'south-coral');
+  assert.equal(host.byId('nature-water').textContent,south.name);
+  assert.equal(Naturalist.subject()?.title,'绿海龟换气');
+  phase(7234);
+  assert.ok(SeaTurtle.animal.height<-.35);
+});
+
+test('the northern turtle lengthens a real surface breath on the next cycle only',()=>{
+  const Boat={x:0,z:0,heading:0,u:2,v:0,ship:{length:8,beam:2.4},waterFlow:[0,0,0,0,0,0],tw:[0,-1],yawRate:0,aws:8,area:.4};
+  const S={simT:0}, Waves={originX:turtleHabitat.x+28,originZ:turtleHabitat.z-21,height:()=>0};
+  const Weather={absX:()=>Waves.originX,absZ:()=>Waves.originZ,cur:{storm:0}};
+  const host={Boat,S,Waves,Weather,Globe,turtleHabitat,placePoint,smooth,lerp,Fish:{surfaceRing(){}},harbourRenderer:{turtle:{release(){}}}};
+  const {SeaTurtle,updateResidentTurtle}=headless('wildlife/sea-turtle.js',host);
+  const pace=passageWatch(Object.assign(host,{SeaTurtle,ShoreSalvage:{passingSalvage:()=>false}}));
+  const cycle=42*172, step=(phase,seconds)=>{
+    S.simT=cycle+phase;
+    updateResidentTurtle(Weather.cur,seconds);
+    return SeaTurtle.animal?.height;
+  };
+  assert.ok(step(.025,7199.99)<-.35);
+  assert.equal(pace(),24);
+  assert.ok(step(8.025,7200)<-.35,'crossing the threshold mid-dive cannot pop the turtle above water');
+  assert.equal(pace(),1,'the real navigator slows for the late resident ahead, before its next breath');
+  assert.ok(step(42.025,7201)<-.35,'still starts under the water');
+  for(let i=60;i<=330;i++)assert.ok(step(42+i/30,7210)>0,'the actual shell origin stays above the water across nine seconds');
+  assert.equal(SeaTurtle.animal.longBreath,true);
+  Boat.heading=Math.PI;
+  assert.equal(pace(),24,'no automatic slowdown for a turtle behind the vessel');
+  Boat.heading=0;
+  assert.ok(step(58,7215)<-.35,'normal dive resumes');
+  assert.ok(step(86,7220)>0,'next breath is available before the boat approaches');
+  Boat.x=SeaTurtle.animal.p[0]; Boat.z=SeaTurtle.animal.p[2];
+  assert.ok(step(86,7220)<0,'the original close-boat dive still takes priority');
+  Waves.originX=turtleHabitat.x+190;
+  assert.equal(step(87,7220),undefined);
+  assert.equal(pace(),24);
 });

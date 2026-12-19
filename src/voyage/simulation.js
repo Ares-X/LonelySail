@@ -22,7 +22,7 @@ import { Cam } from './camera.js';
 import { S, underway } from './state.js';
 import { advanceSeaState } from './sea-state.js';
 import { ElderGaze } from '../render/passes/apparitions.js';
-import { Anchorage, HelmAssist, UI, Snd, TempleView, Fishing, FishingStation, Freight, crossPolarFrame, advanceWorldCircuit, CampShore, SailTrial, VoyageSurvival, HomeBay, keyHalyard, ChartSurvey, isDeparturePreview, DeckWalk, PassagePilot, advanceDepartureLight, departureSailArea, modalPaused, Keys, input, keyHelm, VoyageLog, FishingRodMotion, FishingHUD, HarbourContracts, StoryCutscene, StoryPlaces } from './aboard.js';
+import { Anchorage, FreeSeaEncounters, HelmAssist, UI, Snd, TempleView, Fishing, FishingStation, Freight, crossPolarFrame, advanceWorldCircuit, CampShore, SailTrial, VoyageSurvival, HomeBay, keyHalyard, ChartSurvey, isDeparturePreview, DeckWalk, PassagePilot, advanceDepartureLight, departureSailArea, modalPaused, Keys, input, keyHelm, VoyageLog, FishingRodMotion, FishingHUD, HarbourContracts, StoryCutscene, StoryPlaces } from './aboard.js';
 
 function step(dt, presentDt=dt, helmDt=dt, viewDt=helmDt) {
   if (modalPaused(PassagePilot.target) || (CampShore.active && Anchorage.advanceNight(viewDt))) return;
@@ -149,7 +149,7 @@ function simulateVoyage(dt, helmDt, viewDt, travelDt=dt) {
   Fishing.update(dt);
   FishingRodMotion.step(dt);
   Fish.update(dt, W); Schools.update(dt, W); Birds.update(dt, W); Whales.update(dt, W);
-  updateResidentTurtle(W);
+  updateResidentTurtle(W,FreeSeaEncounters.sailingSeconds);
   TempleView.update();
   if (CampShore.active) CampShore.update(dt,viewDt);
   Cam.update(dt,viewDt);

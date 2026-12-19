@@ -1,4 +1,5 @@
 export default {
+  verdantTurtleSurfacing:"{direction}面的礁边，能看见露出水面的龟背。",
   journalTab:"博物手记",
   journalShort:"手记",
   observe:"望远镜观察",

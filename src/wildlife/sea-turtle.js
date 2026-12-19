@@ -11,10 +11,12 @@ import { Storm } from '../world/trail-and-storm.js';
 import { S } from '../voyage/state.js';
 import { harbourRenderer } from '../render/coordinator.js';
 
+const breatheEvery=42, watchRange=55, verdantLongBreathAfter=7200;
+
 // A resident turtle forages in the sheltered, charted reef channel.
 const SeaTurtle={
   animal:null,
-  update(W, site=turtleHabitat) {
+  update(W, site=turtleHabitat, late=false) {
     const dx=Globe.dx(Weather.absX()-site.x), dz=Weather.absZ()-site.z;
     if (Math.hypot(dx,dz)>180) { this.animal=null;return; }
 
@@ -22,8 +24,10 @@ const SeaTurtle={
     const x=Globe.dx(site.x-Waves.originX)+14*Math.cos(angle);
     const z=site.z-Waves.originZ+9*Math.sin(angle);
     const sea=Waves.height(x,z), boatRange=Math.hypot(x-Boat.x,z-Boat.z);
-    const phase=time%42;
-    const surface=smooth(.45,1.85,phase)*(1-smooth(4.9,7.3,phase))
+    const phase=time%breatheEvery, breathCycle=Math.floor(time/breatheEvery);
+    // Start a longer breath on a normal rise, not partway through a dive when the sailing clock passes the threshold.
+    const longBreath=late && (this.animal?.breathCycle===breathCycle ? this.animal.longBreath : phase<=.45);
+    const surface=smooth(.45,1.85,phase)*(1-smooth(longBreath?13:4.9,longBreath?15.4:7.3,phase))
       *(1-smooth(.45,.82,W.storm))*(1-.85*(1-smooth(4,8,boatRange)));
     const height=lerp(-.78-.18*Math.sin(angle*3),.065+.012*Math.sin(time*1.8),surface);
     const yaw=Math.atan2(-14*Math.sin(angle),9*Math.cos(angle));
@@ -37,7 +41,7 @@ const SeaTurtle={
     if (this.animal && boatRange<64 && surface>.68 && this.animal.surface<=.68) {
       Fish.surfaceRing(x,z,Math.sin(yaw),Math.cos(yaw),false,2.4,1.02);
     }
-    this.animal={p,sea,slopeX,slopeZ,surface,height,yaw,pitch,roll,time,boatRange};
+    this.animal={p,sea,slopeX,slopeZ,surface,height,yaw,pitch,roll,time,boatRange,late,breathCycle,longBreath};
   },
   frame({vp,omit}) {
     const a=this.animal;
@@ -51,9 +55,14 @@ const SeaTurtle={
     if (!a || a.surface<.62 || harbourRenderer?.turtle?.assetState!=='ready') return null;
     return [a.p[0]+.17*Math.sin(a.yaw),a.p[1]+.10,a.p[2]+.17*Math.cos(a.yaw)];
   },
+  passingObservation() {
+    const a=this.animal;
+    if (!a?.late || a.boatRange>watchRange || a.boatRange<8 || Weather.cur.storm>=.82 || Boat.u<=0) return false;
+    return (a.p[0]-Boat.x)*Math.sin(Boat.heading)+(a.p[2]-Boat.z)*Math.cos(Boat.heading)>=0;
+  },
   cameraClue() {
     const a=this.animal;
-    if (!a || a.boatRange>55 || harbourRenderer?.turtle?.assetState!=='ready') return '';
+    if (!a || a.boatRange>watchRange || harbourRenderer?.turtle?.assetState!=='ready') return '';
     const bearing=compassPoint(bearingDeg(Math.atan2(Boat.x-a.p[0],a.p[2]-Boat.z)));
     return a.surface>.62 ? bearing+'面的浅水里有海龟换气。' :
       '留意'+bearing+'面的礁边，绿海龟会浮出水面换气。';
@@ -63,7 +72,7 @@ const SeaTurtle={
 // Only playable voyages need to select a resident reef, not the sea-only observer.
 let southHabitat, activeHabitat;
 const withinHabitat=(site,x,z)=>Math.hypot(Globe.dx(x-site.x),z-site.z)<=180;
-function updateResidentTurtle(W) {
+function updateResidentTurtle(W,sailingSeconds) {
   if(!southHabitat) {
     const coral=placePoint('south-coral');
     southHabitat={x:coral.x+45,z:coral.z+430};
@@ -77,7 +86,7 @@ function updateResidentTurtle(W) {
     activeHabitat=site;
     SeaTurtle.animal=null;
   }
-  if (site) SeaTurtle.update(W,site);
+  if (site) SeaTurtle.update(W,site,site===turtleHabitat && sailingSeconds>=verdantLongBreathAfter);
 }
 
 export { SeaTurtle, updateResidentTurtle };
