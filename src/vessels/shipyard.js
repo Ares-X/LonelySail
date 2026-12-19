@@ -490,11 +490,14 @@ const Shipyard = {
       else if (balance<price) button.title=display?.insufficient ?? '银币不够';
       button.onclick=()=>PortOffice.run(()=>Ledger.change(draft=>{
         this.requireVoyage(draft);
-        if (!port || harbourAt()?.id!==port.id || Boat.ship.id!==ship.id) throw Error('得开到这座港里才能办。');
+        if (!port || harbourAt()?.id!==port.id || Boat.ship.id!==ship.id) throw Error(display?.wrongPort ?? '得开到这座港里才能办。');
         const current=this.fit(ship.id,draft.shipyard);
         draft.shipyard[ship.id]=change(current);
         Treasury.post(draft,-price,ship.name+' · '+name);
-      }).then(()=>{if (id!=='stern-lantern-cover') StoryEvents.emit('refit',id);}),display?.success ?? (ship.name+' · '+(id==='repair'?'船况修到 100%':id==='stern-lantern-cover'?name+buttonText:name+'装好了')+(price?'，付了 '+price+' 银币。':'。')));
+      }).then(()=>{
+        if (id!=='stern-lantern-cover') StoryEvents.emit('refit',id);
+        return display?.success ?? (ship.name+' · '+(id==='stern-lantern-cover'?name+buttonText:name+'装好了')+(price?'，付了 '+price+' 银币。':'。'));
+      }));
       copy.append(title); if (detail) copy.append(note);
       entry.append(mark,copy,button); list.append(entry);
       return title;
@@ -502,12 +505,15 @@ const Shipyard = {
     const repairs=group(null,'repairs',lang);
     const repair=this.repairPrice(fit.condition,ship);
     const floodLine=this.floodThreshold(ship.id);
+    const defaultRepairName=ship.id==='sloop' || ship.id==='black-pearl' ? fittingWord('repairShip-'+ship.id) : ship.name;
+    const repairShip=lang==='en' ? fit.name || defaultRepairName : ship.name;
     const conditionTitle=row(repairs,'repair',officeIcon('repair'),'船况 '+fit.condition+'%',
       fittingWord('repairNote',{floodLine}),
       fittingWord(repair?'repairPrice':'repairNone',{price:repair}),repair,repair>0,current=>{
-        if (current.condition!==fit.condition || !repair) throw Error('船况刚变了，重看一次报价。');
+        if (current.condition!==fit.condition || !repair) throw Error(fittingWord('repairRequote'));
         return {...current,condition:100,leakSealed:false};
-      },{title:fittingWord('repairCondition',{condition:fit.condition}),dockOnly:fittingWord('repairDockOnly'),insufficient:fittingWord('insufficient')});
+      },{title:fittingWord('repairCondition',{condition:fit.condition}),dockOnly:fittingWord('repairDockOnly'),insufficient:fittingWord('insufficient'),
+        wrongPort:fittingWord('repairWrongPort'),success:fittingWord('repairPaid',{ship:repairShip,price:repair})});
     const meter=document.createElement('meter');
     meter.className='yard-condition'; meter.min=0; meter.max=100; meter.low=70; meter.optimum=100; meter.value=fit.condition;
     meter.setAttribute('aria-label',fittingWord('repairMeter')); conditionTitle.append(meter);
