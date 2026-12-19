@@ -243,10 +243,19 @@ async function delayedResource(page, site) {
     await page.locator('html[data-boot=ready]:not([data-underway])').waitFor({state:'attached'});
     await page.locator('#launch').tap();
     await waitForSailing(page);
-    // A chart opened while the painting is still in flight receives it when it arrives.
+    // The first impression must already have all four landmarks.
     await page.keyboard.press('g');
     await page.locator('#chart[open]').waitFor();
+    await page.evaluate(()=>{
+      const c=document.getElementById('chart-plot').getContext('2d'), draw=c.drawImage;
+      window.chartPrints=[];
+      c.drawImage=function(image,...args){
+        if(image.id?.startsWith('chart-landmarks')) window.chartPrints.push(image.id);
+        return draw.call(this,image,...args);
+      };
+    });
     await page.locator('#chart-local').click();
+    assert.ok(await page.evaluate(()=>window.chartPrints.includes('chart-landmarks-proof')));
     assert.equal(await page.evaluate(()=>!!document.getElementById('chart-landmarks').getAttribute('src')),false,
       'The map painting is still in flight');
   } finally {releaseGame(); release(); await page.unrouteAll({behavior:'wait'});}

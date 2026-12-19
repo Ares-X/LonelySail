@@ -13,7 +13,7 @@ const overlaps = (a, b) => a.left < b.right && a.right > b.left &&
 
 // Everything here is in chart CSS pixels, after the caller's DPR transform.
 // Survey origin is where ChartSurvey.veil places its bitset texture.
-function coverage(box, survey) {
+export function coverage(box, survey) {
   if (!survey) return {area: (box.right-box.left)*(box.bottom-box.top), rects:null};
   const {left,top,period,height,columns,rows,pxX,pxY,has} = survey;
   const dx=period/columns, dy=height/rows;
@@ -118,6 +118,15 @@ export function shadeUnvisitedChart(c, neutral, grid, runs, bounds) {
   ink.globalCompositeOperation='saturation';ink.fillStyle='#808080';
   ink.fillRect(0,0,width,backingHeight);
   ink.globalCompositeOperation='destination-in';ink.drawImage(c.canvas,0,0);
+  // A dry, broken wash leaves faint pencil coastlines in the unsurveyed
+  // cells. Source-atop keeps their alpha and all known cells unchanged.
+  ink.globalCompositeOperation='source-atop';
+  ink.fillStyle='#eaeaea77';ink.fillRect(0,0,width,backingHeight);
+  ink.strokeStyle='#fafafa77';ink.lineWidth=2*pxX;ink.beginPath();
+  for(let x=-backingHeight;x<width;x+=6*pxX){
+    ink.moveTo(x,backingHeight);ink.lineTo(x+backingHeight,0);
+  }
+  ink.stroke();
   c.save();c.clip(clip);c.resetTransform();
   c.clearRect(0,0,width,backingHeight);c.drawImage(neutral,0,0);c.restore();
 }
@@ -131,7 +140,7 @@ export function shadeFogMargins(c, {left,top,right,bottom}, edgeTop, edgeBottom,
     const y0=Math.max(top,Math.min(edgePixel,tail)),y1=Math.min(bottom,Math.max(edgePixel,tail));
     if(y0>=y1)continue;
     const wash=c.createLinearGradient(0,edge,0,tail);
-    wash.addColorStop(0,'#bdbaa4ba');wash.addColorStop(1,'#bdbaa400');
+    wash.addColorStop(0,'#f1dcafe8');wash.addColorStop(1,'#f1dcaf00');
     c.fillStyle=wash;c.fillRect(left,y0,right-left,y1-y0);
   }
 }
