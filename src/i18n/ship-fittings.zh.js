@@ -24,5 +24,17 @@ export default {
   "upgrade": "升级 · {price} 银币",
   "maximum": "已到顶",
   "dockOnly": "靠港后才能办",
-  "insufficient": "银币不够"
+  "insufficient": "银币不够",
+  "salvageGroup": "沉船待打捞（{count}）",
+  "dyeGroup": "帆色",
+  "dyeDetail": "主帆与前帆一并染制，购买后立即更换帆色。已收入本船帆柜的颜色可在港免费更换，并计入本船总费用估值。",
+  "dye-original": "原装帆布",
+  "dye-indigo": "海靛蓝帆",
+  "dye-madder": "茜草红帆",
+  "dyeEquipped": "使用中",
+  "dyeChoose": "换上",
+  "dyeBuy": "染帆 · {price} 银币",
+  "dyeDockOnly": "靠港后才能更换帆布。",
+  "dyeFitted": "{ship} · {dye}装好了。",
+  "dyeBought": "{ship} · {dye}装好了，付了 {price} 银币。"
 };

@@ -24,5 +24,17 @@ export default {
   "upgrade": "Upgrade · {price} silver",
   "maximum": "Max level",
   "dockOnly": "Dock before upgrading",
-  "insufficient": "Not enough silver"
+  "insufficient": "Not enough silver",
+  "salvageGroup": "Wrecks awaiting salvage ({count})",
+  "dyeGroup": "Sail colours",
+  "dyeDetail": "A dye colours the mainsail and foresail together and is fitted when you buy it. You can switch to cloth you already own for free in port. Owned colours add to the boat’s value.",
+  "dye-original": "Original sailcloth",
+  "dye-indigo": "Sea indigo",
+  "dye-madder": "Madder red",
+  "dyeEquipped": "Fitted",
+  "dyeChoose": "Fit this cloth",
+  "dyeBuy": "Dye sails · {price} silver",
+  "dyeDockOnly": "Dock before changing sailcloth",
+  "dyeFitted": "{ship} · {dye} fitted.",
+  "dyeBought": "{ship} · {dye} fitted for {price} silver."
 };
