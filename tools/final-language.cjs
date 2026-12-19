@@ -5,7 +5,7 @@ const fs=require('node:fs/promises');
 const path=require('node:path');
 const {startSite}=require('./web-entry-smoke.cjs');
 const {defaultBrowserArgs,launchBrowser}=require('./browser.cjs');
-const {captureHarbour,checkContent,installCanvasAudit,languageFindings,openOrdinaryFree,visitHarbour}=require('./harbour-language.cjs');
+const {captureHarbour,checkContent,harborDeskIds,installCanvasAudit,languageFindings,visitHarbour}=require('./harbour-language.cjs');
 const {visit:visitWorld}=require('./world-chart-language.cjs');
 
 async function openOrdinaryStory(page,site) {
@@ -78,9 +78,15 @@ const handbook = [
   ['settings','#game-language-label','Language','语言'],
   ['save','#save-backup-title','Save backups','存档备份']
 ];
-const desks=['freight','mail','market','fishhold','tackle','shipyard','finance','journal','survey'];
-const screens=['start','underway',...desks.map(id=>'harbor-'+id),'world-chart','coastal-chart',
-  ...handbook.map(([key])=>'handbook-'+key),'boatyard','tackle-aboard','fish-guide','camp','wreck'];
+const launchWitness=['#launch[data-startup-label=newGame]',/^New game\s*→$/u,/^开始新游戏\s*→$/u];
+const floatDepthWitness=['#fish-float-depth-label','Depth below float','钓棚'];
+const harborScreens=harborDeskIds.map(id=>'harbor-'+id);
+const chartScreens=['world-chart','coastal-chart','boatyard'];
+const handbookScreens=handbook.map(([key])=>'handbook-'+key);
+const fishScreens=['tackle-aboard','fish-guide'];
+const commonScreensOnly=['start','underway',...handbookScreens,...fishScreens];
+const screens=['start','underway',...harborScreens,'world-chart','coastal-chart',...handbookScreens,
+  'boatyard',...fishScreens,'camp','wreck'];
 const widths=[{width:1280,height:800},{width:800,height:850},{width:390,height:844}];
 const selectLocale=language=>language==='en'?'en-US':'zh-CN';
 const plainHan=/\p{Script=Han}/u;
@@ -127,23 +133,26 @@ async function isolated(browser,site,language,viewport,run) {
   } finally { await context.close(); }
 }
 
-async function commonScreens(page,site,language,measure) {
+async function commonScreens(page,site,language,measure,phase) {
   await page.goto(site.url,{waitUntil:'domcontentloaded'});
   await ordinaryReady(page,language);
-  await measure(['start','#departure'],[
-    ['#departure-title','LonelySail','孤帆'],
-    ['#launch',/^Cast off/u,/^启航/u]
-  ]);
+  await phase('fresh startup menu',async()=>{
+    try {await measure(['start','#departure'],[['#departure-title','LonelySail','孤帆'],launchWitness]);}
+    catch(error) {
+      const launch=await page.locator('#launch').innerText({timeout:2000}).catch(()=>null);
+      throw new Error(error.message+'; on-screen launch text: '+JSON.stringify(launch));
+    }
+  });
   await page.locator('#free-mode').click();
   await page.waitForURL(url=>url.searchParams.get('voyage')==='free');
   await ordinaryReady(page,language,{underway:true});
-  await measure(['underway','#hud'],[
+  await phase('underway HUD',()=>measure(['underway','#hud'],[
     ['#deck-vessel','Egret','白鹭'],['#course-read',/\d{3}°|\d°/u,/\d{3}°|\d°/u],['#weather-read',/\S/u,/\S/u]
-  ]);
+  ]));
 
   await page.keyboard.press('h');
   const help=page.locator('#help');
-  for(const [key,selector,en,zh] of handbook) {
+  for(const [key,selector,en,zh] of handbook) await phase('handbook '+key,async()=>{
     const button=help.locator('#help-tabs button[data-manual='+key+']');
     await button.click();
     assert.equal(await button.getAttribute('aria-pressed'),'true');
@@ -154,7 +163,7 @@ async function commonScreens(page,site,language,measure) {
       assert.deepEqual(await picker.locator('option').allTextContents(),language==='en'?['English','Simplified Chinese']:['English','简体中文']);
     }
     await measure(['handbook-'+key,panel],[[selector,en,zh]]);
-  }
+  });
   await help.locator('#help-close').click();
 
   await page.locator('#fish-open').click();
@@ -162,12 +171,12 @@ async function commonScreens(page,site,language,measure) {
   if(!await fish.isVisible()) await page.locator('#fish-kit').click();
   await fish.locator('#fish-method-float').click();
   assert.equal(await fish.locator('#fish-method-float').getAttribute('aria-pressed'),'true');
-  await measure(['tackle-aboard','#fish-book'],[
-    ['#fish-method-float','Float fishing','浮漂垂钓'],['#fish-float-depth-label',/depth below float/iu,/深/u]
-  ]);
+  await phase('float tackle',()=>measure(['tackle-aboard','#fish-book'],[
+    ['#fish-method-float','Float fishing','浮漂垂钓'],floatDepthWitness
+  ]));
   await fish.locator('#fish-method-bottom').click();
   assert.equal(await fish.locator('#fish-method-bottom').getAttribute('aria-pressed'),'true');
-  await measure(['tackle-bottom','#fish-book'],[['label[for=fish-sinker]','Sinker','铅坠']]);
+  await phase('bottom tackle',()=>measure(['tackle-bottom','#fish-book'],[['label[for=fish-sinker]','Sinker','铅坠']]));
   await fish.locator('#fish-book-close').click();
   await page.locator('#fish-journal').click();
   await fish.locator('#fish-search').fill(language==='en'?'Sardine':'沙丁鱼');
@@ -355,34 +364,51 @@ function parseArgs(args) {
   for (const arg of args) {
     const i=arg.indexOf('=');
     if (i===-1) {
-      assert.ok(['--postcard','--matrix','--photo','--mail','--daily'].includes(arg),arg);
-      result.mode=arg.slice(2);
+      if(arg==='--remaining') result.remaining=true;
+      else {
+        assert.ok(['--postcard','--matrix','--photo','--mail','--daily'].includes(arg),arg);
+        result.mode=arg.slice(2);
+      }
     } else {
       const key=arg.slice(2,i);
       assert.ok(['screenshots','wreck-backup','mail-backup','daily-backup'].includes(key) && arg.startsWith('--') && arg.slice(i+1),arg);
       result[key]=arg.slice(i+1);
     }
   }
+  assert.ok(!result.remaining || !result.mode || result.mode==='matrix','--remaining is only a matrix selection.');
   return result;
 }
 
-function reviewMatrix(rows) {
+function reviewMatrix(rows,expected=screens) {
   const visited=new Set(rows.map(row=>row.place));
-  return screens.filter(place=>!visited.has(place));
+  return expected.filter(place=>!visited.has(place));
 }
 
-async function matrix(browser,site,{screenshots,wreck}) {
+// Only inputs to the actual browser phases are selected, never their checks.
+// The original full matrix still needs every screen of the same complete run.
+function matrixScope(language,width,remaining,wreck) {
+  const harbor=!remaining || language==='zh' && width!==1280;
+  const chartsAndCamp=!remaining || language==='zh';
+  const expected=remaining ? [
+    ...commonScreensOnly,...(harbor?harborScreens:[]),...(chartsAndCamp?[...chartScreens,'camp']:[]),...(wreck?['wreck']:[])
+  ] : screens;
+  return {harbor,chartsAndCamp,expected,
+    unselected:remaining?screens.filter(place=>place!=='wreck'&&!expected.includes(place)):[],
+    unexercised:wreck?[]:['wreck (no qualifying project archive supplied)']};
+}
+
+async function matrix(browser,site,{screenshots,wreck,remaining}) {
   const results=[];
   for(const language of ['en','zh']) for(const viewport of widths) {
-    const rows=[],errors=[];
+    const rows=[],errors=[], scope=matrixScope(language,viewport.width,remaining,wreck);
     const measure=async(page,view,witnesses)=>rows.push(await audit(page,language,view,witnesses,screenshots));
     const phase=async(name,run)=>{
       try { await run(); }
       catch(error) { errors.push({phase:name,reason:error.message}); }
     };
     await phase('start, underway, handbook and fishing',()=>isolated(browser,site,language,viewport,
-      page=>commonScreens(page,site,language,(...args)=>measure(page,...args))));
-    await phase('nine ordinary harbor desks',async()=>{
+      page=>commonScreens(page,site,language,(...args)=>measure(page,...args),phase)));
+    if(scope.harbor) await phase('nine ordinary harbor desks',async()=>{
       const run=await visitHarbour(browser,site,language,viewport,screenshots);
       for (const row of run.report) {
         assert.deepEqual(row.findings,[],JSON.stringify(row));
@@ -391,7 +417,7 @@ async function matrix(browser,site,{screenshots,wreck}) {
         if (row.desk) rows.push({...row,place:'harbor-'+row.desk});
       }
     });
-    await phase('world sheet, local sheet and ordinary boatyard',async()=>{
+    if(scope.chartsAndCamp) await phase('world sheet, local sheet and ordinary boatyard',async()=>{
       const run=await visitWorld(browser,site,language,viewport,screenshots,{zhBoatyard:false});
       if(run.failure) errors.push({phase:'chart and boatyard',...run.failure});
       for (const row of run.report) {
@@ -403,12 +429,12 @@ async function matrix(browser,site,{screenshots,wreck}) {
         rows.push(row);
       }
     });
-    await phase('camp via an ordinary landing',()=>isolated(browser,site,language,viewport,
+    if(scope.chartsAndCamp) await phase('camp via an ordinary landing',()=>isolated(browser,site,language,viewport,
       page=>campScreen(page,site,language,(...args)=>measure(page,...args))));
     if(wreck) await phase('legacy Story wreck via its archive dialog',()=>isolated(browser,site,language,viewport,
       page=>wreckFromBackup(page,site,language,(...args)=>measure(page,...args),wreck)));
-    const missing=reviewMatrix(rows);
-    results.push({language,viewport,rows,missing,errors});
+    const missing=reviewMatrix(rows,scope.expected);
+    results.push({language,viewport,rows,missing,errors,...(remaining?{unselected:scope.unselected,unexercised:scope.unexercised}:{})});
     console.log(JSON.stringify(results.at(-1)));
   }
   assert.deepEqual(results.flatMap(({language,viewport,missing,errors})=>missing.length||errors.length?
@@ -431,8 +457,8 @@ async function main(args=[]) {
     else if(options.mode==='mail') await mailPlot(browser,site,options['mail-backup']);
     else if(options.mode==='daily') await historicDailyLog(browser,site,options['daily-backup']);
     else {
-      await matrix(browser,site,{screenshots:options.screenshots,wreck:options['wreck-backup']});
-      if(options.screenshots) await contactSheet(options.screenshots);
+      await matrix(browser,site,{screenshots:options.screenshots,wreck:options['wreck-backup'],remaining:options.remaining});
+      if(options.screenshots && !options.remaining) await contactSheet(options.screenshots);
     }
   } finally {
     if(browser) await browser.close();
@@ -440,5 +466,5 @@ async function main(args=[]) {
   }
 }
 
-module.exports={chartPostcard,readChartCard,openOrdinaryStory,main,reviewMatrix,screens};
+module.exports={chartPostcard,readChartCard,openOrdinaryStory,main,reviewMatrix,screens,launchWitness,floatDepthWitness,matrixScope};
 if(require.main===module) main(process.argv.slice(2)).catch(error=>{console.error(error);process.exitCode=1;});

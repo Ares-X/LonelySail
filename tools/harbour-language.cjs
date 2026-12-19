@@ -144,7 +144,7 @@ async function checkContent(content,witnesses,language,place) {
       continue;
     }
     const text=(await node.innerText()).trim();
-    if (expected instanceof RegExp) assert.match(text,expected,place+' '+selector);
+    if (expected instanceof RegExp) assert.match(text,expected,place+' '+selector+' showed '+JSON.stringify(text));
     else assert.equal(text,expected,place+' '+selector);
     observed.push({selector,text});
   }
@@ -313,4 +313,5 @@ async function main(folder) {
   }
 }
 
-module.exports={installCanvasAudit,captureHarbour,languageFindings,checkContent,expectOrdinaryFree,openOrdinaryFree,visitHarbour,main};
+module.exports={installCanvasAudit,captureHarbour,languageFindings,checkContent,expectOrdinaryFree,openOrdinaryFree,visitHarbour,main,
+  harborDeskIds:desks.map(([id])=>id)};

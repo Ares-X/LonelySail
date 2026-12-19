@@ -1683,7 +1683,40 @@ test('an actual recorded sailing day keeps ports, weather, fish, salvage and lea
 
 test('the ordinary review requires every one of the 23 actual views before reporting a pass',()=>{
   const {reviewMatrix,screens}=require('./final-language.cjs');
+  const {harborDeskIds}=require('./harbour-language.cjs');
   assert.equal(new Set(screens).size,23);
+  assert.equal(harborDeskIds.length,9);
+  assert.deepEqual(screens.filter(place=>place.startsWith('harbor-')),harborDeskIds.map(id=>'harbor-'+id));
+  assert.deepEqual(reviewMatrix(screens.filter(name=>name!=='harbor-weather-survey').map(place=>({place}))),['harbor-weather-survey']);
   assert.deepEqual(reviewMatrix(screens.filter(name=>name!=='wreck').map(place=>({place}))),['wreck']);
   assert.deepEqual(reviewMatrix(screens.map(place=>({place}))),[]);
+});
+
+test('ordinary review observes the new-game button and the actual float-depth field in both languages',async()=>{
+  const {launchWitness,floatDepthWitness}=require('./final-language.cjs');
+  const start=await Promise.all(['en','zh'].map(locale=>import('../src/i18n/startup.'+locale+'.js')));
+  const settings=await Promise.all(['en','zh'].map(locale=>import('../src/i18n/settings.'+locale+'.js')));
+  assert.equal(launchWitness[0],'#launch[data-startup-label=newGame]');
+  assert.equal(floatDepthWitness[0],'#fish-float-depth-label');
+  for (let index=0;index<2;index++) {
+    assert.match(start[index].default.newGame+'\n→',launchWitness[index+1]);
+    assert.doesNotMatch(start[index].default.castOff+' →',launchWitness[index+1]);
+    assert.equal(settings[index].default.tackleFloatDepth,floatDepthWitness[index+1]);
+  }
+});
+
+test('a focused ordinary review lists unselected views and never applies them to the full matrix',()=>{
+  const {reviewMatrix,screens,matrixScope}=require('./final-language.cjs');
+  const english=matrixScope('en',390,true);
+  assert.equal(english.expected.length,9);
+  assert.equal(english.unselected.length,13);
+  assert.ok(english.unselected.includes('harbor-weather-survey'));
+  assert.deepEqual(english.unexercised,['wreck (no qualifying project archive supplied)']);
+  const rows=english.expected.map(place=>({place}));
+  assert.deepEqual(reviewMatrix(rows,english.expected),[]);
+  assert.equal(reviewMatrix(rows).length,14);
+  assert.deepEqual(matrixScope('zh',1280,true).unselected,screens.filter(place=>place.startsWith('harbor-')));
+  assert.deepEqual(matrixScope('zh',390,true).unselected,[]);
+  assert.equal(matrixScope('zh',390,true,true).expected.length,23);
+  assert.deepEqual(matrixScope('en',390,false).expected,screens);
 });
