@@ -512,8 +512,8 @@ const FishGuide = {
         !Chart.canMarkSharedWaypoint(x,z)) return null;
     const bed=fishingBedAt(hook,0);
     if (bed.kind!=='rock' || !Fishing.canReachBed(hook,bed,rod.range)) return null;
-    return {id:'star-tide-pineconefish',kind:'waypoint',x,z,R:8,radius:25,name:j('rockMarkName'),
-      description:j('rockMarkNote')};
+    return {id:'star-tide-pineconefish',kind:'waypoint',x,z,R:8,radius:25,
+      get name(){return j('rockMarkName');}, get description(){return j('rockMarkNote');}};
   },
   markFor(ground) {
     const id=fishingGrounds[ground].berth || ground;
