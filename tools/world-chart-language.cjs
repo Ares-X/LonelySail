@@ -91,22 +91,41 @@ async function visit(browser,site,language,viewport,folder) {
     assert.equal(await progress.getAttribute('lang'),locale==='en'?'en':'zh-Hans');
   }
   const watch=selector=>page.evaluate(selector=>window.harborReadout.watch(selector),selector);
-  async function collect(place,selector,witnesses,canvasExpected=[]) {
-    await checkContent(page.locator(selector),witnesses,language,place);
-    if(canvasExpected.length) await page.waitForFunction(expected=>window.harborReadout.read()
-      .some(row=>row.canvas==='chart-plot' && row.method==='fillText' && expected.includes(row.text)),canvasExpected);
-    const record=await page.evaluate(captureHarbour,selector);
-    const chartText=record.canvas.filter(row=>row.canvas==='chart-plot');
-    const named=chartText.filter(row=>row.method==='fillText' && canvasExpected.includes(row.text)).map(row=>row.text);
+  async function collect(place,selector,witnesses,canvasExpected=[],region=false) {
+    const observed=await checkContent(page.locator(selector),witnesses,language,place);
+    if (canvasExpected.length || region) {
+      try {
+        await page.waitForFunction(expected=>window.harborReadout.read().some(row=>row.canvas==='chart-plot' &&
+          row.method==='fillText' && (!expected.length || expected.includes(row.text))),
+        canvasExpected,region?{timeout:1800}:undefined);
+      } catch (error) {
+        if (!region || error.name!=='TimeoutError') throw error;
+        // A region does not draw its own title on the canvas. Do not use
+        // the DOM title or an empty sample as proof of native canvas text.
+      }
+    }
+    const scopes=region?['#places','#chart-detail']:[selector];
+    const records=[];
+    for (const scope of scopes) records.push(await page.evaluate(captureHarbour,scope));
+    const chartText=records[0].canvas.filter(row=>row.canvas==='chart-plot');
+    const fill=chartText.filter(row=>row.method==='fillText').map(row=>row.text);
+    const named=fill.filter(text=>canvasExpected.includes(text));
     assert.ok(!canvasExpected.length || named.length,place+' did not draw a known location');
-    report.push({place,named,findings:languageFindings(record,language),clipped:record.clipped,overflow:record.overflow,
-      canvas:canvasExpected.length ? chartText.length : 'no boatyard canvas text requested'});
-    if (folder && language==='en' && viewport.width===1280) {
+    const findings=records.flatMap((record,i)=>languageFindings(i?{...record,canvas:[]}:record,language));
+    const clipped=records.flatMap(record=>record.clipped);
+    const overflow=region?Object.fromEntries(records.flatMap((record,i)=>
+      Object.entries(record.overflow).map(([key,value])=>[scopes[i]+':'+key,value]))):records[0].overflow;
+    const canvas=canvasExpected.length ? chartText.length : region
+      ? {status:fill.length?'native canvas text observed':'not exercised (no native fillText captured)',fill} : 'no boatyard canvas text requested';
+    report.push({place,named,findings,clipped,overflow,canvas,
+      ...(region?{scopes:records.map((record,i)=>({selector:scopes[i],text:record.dom.length,attributes:record.attr.length}))}:{})});
+    if (!region && folder && language==='en' && viewport.width===1280) {
       await page.locator(selector).evaluate(node=>Promise.allSettled(node.getAnimations()
         .filter(animation=>animation.playState==='running' && animation.effect?.getTiming().iterations!==Infinity)
         .map(animation=>animation.finished)));
       await page.screenshot({path:path.join(folder,'world-language-'+place+'.jpg'),type:'jpeg',quality:90});
     }
+    return observed;
   }
   try {
     await openOrdinaryFree(page,site,language);
@@ -130,12 +149,14 @@ async function visit(browser,site,language,viewport,folder) {
     const south=[];
     for (const [id,en,zh] of southernSeas) {
       const row=chart.locator('#places button[data-place='+id+']');
+      // A draw from the last area cannot satisfy this area's canvas audit.
+      await watch('#chart:has(#places button[data-place='+id+'][aria-pressed=true]) #plot-wrap[data-view=region]');
       await selectDirectoryPlace(page,row,id);
       assert.equal(await row.getAttribute('aria-pressed'),'true');
       assert.equal(await plot.getAttribute('data-view'),'region');
-      const names=await checkContent(chart,[
+      const names=await collect('southern-region-'+id,'#chart',[
         ['#places button[data-place='+id+'] .place-name',en,zh],['#chart-destination',en,zh],['#chart-title',en,zh]
-      ],language,'southern chart index');
+      ],[],true);
       south.push({id,label:names[0].text});
     }
     report.push({place:'southern-chart-index',labels:south});
@@ -207,7 +228,9 @@ async function main(folder,{remaining=false}={}) {
       Object.values(stage.overflow || {}).some(value=>value>1)).map(stage=>({...stage,locale:row.language,width:row.viewport})));
     assert.deepEqual(failures,[],'World chart, coastal chart or boatyard has visible Han, provisional names or clipping');
     const visits=rows.length*3, labels=rows.length*southernSeas.length;
-    console.log('Ordinary charts and boatyard: '+visits+'/'+visits+' chart and port-boatyard visits, real text on both chart canvases, '+labels+' southern index labels.'+
+    const observed=rows.flatMap(row=>row.report).filter(stage=>stage.place.startsWith('southern-region-') && stage.canvas.fill.length).length;
+    console.log('Ordinary charts and boatyard: '+visits+'/'+visits+' chart and port-boatyard visits, real text on both chart canvases, '+labels+
+      ' southern index and detail checks; native text observed in '+observed+'/'+labels+' reached southern views.'+
       (remaining?' This run covered EN390 and all three Chinese widths.':' Custom name survives language change and reload in the masthead and boatyard.'));
   } finally {
     if(browser) await browser.close();
