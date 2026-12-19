@@ -1,6 +1,6 @@
 // Two real browser WebRTC connections against an explicitly selected deployment.
 'use strict';
-const {instrumentEncounterSite}=require('./encounter-browser-fixture.cjs');
+const {instrumentEncounterSite,placeEncounter,waitForEncounterReady}=require('./encounter-browser-fixture.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -17,19 +17,6 @@ const at=(page,x,z)=>page.waitForFunction(({x,z})=>{
   const pose=sailQA.EncounterVessel.sample();
   return pose && Math.abs(sailQA.Globe.dx(pose.x-x))<3 && Math.abs(pose.z-z)<3;
 },{x,z});
-async function place(page,x,z,heading,sail) {
-  await page.evaluate(({x,z,heading,sail})=>{
-    sailQA.Waves.originX=x;
-    sailQA.Waves.originZ=z;
-    sailQA.Boat.x=sailQA.Boat.z=0;
-    sailQA.Boat.model[12]=sailQA.Boat.model[14]=0;
-    sailQA.Boat.heading=heading;
-    sailQA.Boat.area=sail;
-    sailQA.Cam.first=true;
-    sailQA.Islands.update(0);
-    sailQA.Waves.update(sailQA.S.simT);
-  },{x,z,heading,sail});
-}
 async function consent(page) {
   await page.locator('#chart-open').click();
   await page.locator('#chart-encounters summary').click();
@@ -62,16 +49,12 @@ const stats=page=>page.evaluate(()=>sailQA.EncounterWatch.network.inspectPeerPat
     }
     const entry=new URL('/?test&nostart',site);
     await Promise.all([a,b].map(page=>page.goto(entry.href,{waitUntil:'domcontentloaded',timeout:45000})));
-    await Promise.all([a,b].map(page=>page.waitForFunction(()=>{
-      if (!window.sailQA?.rendererReady || !sailQA.EncounterWatch.network) return false;
-      if (document.documentElement.dataset.boot!=='ready') sailQA.render();
-      return document.documentElement.dataset.boot==='ready';
-    },undefined,{timeout:45000})));
+    await Promise.all([a,b].map(waitForEncounterReady));
     assert.equal(authCalls.length,0);
     assert.equal(signal.length,0);
 
-    await place(a,west+55,north,-Math.PI/2,0.8);
-    await place(b,east-65,north,0.8,0.65);
+    await placeEncounter(a,{x:west+55,z:north,heading:-Math.PI/2,sail:0.8});
+    await placeEncounter(b,{x:east-65,z:north,heading:0.8,sail:0.65});
     await Promise.all([consent(a),consent(b)]);
     await Promise.all([status(a,'connected'),status(b,'connected')]);
     await Promise.all([at(a,east-65,north),at(b,west+55,north)]);
@@ -101,7 +84,7 @@ const stats=page=>page.evaluate(()=>sailQA.EncounterWatch.network.inspectPeerPat
       await b.locator('#chart .panel-close').click();
     }
 
-    await place(b,east-88,north+3,1.4,0.35);
+    await placeEncounter(b,{x:east-88,z:north+3,heading:1.4,sail:0.35});
     const sailorShip=await b.evaluate(()=>sailQA.Boat.ship.id);
     await a.waitForFunction(({x,z,ship})=>{
       const pose=sailQA.EncounterVessel.sample();
@@ -115,9 +98,9 @@ const stats=page=>page.evaluate(()=>sailQA.EncounterWatch.network.inspectPeerPat
     });
     await a.waitForFunction(ship=>sailQA.EncounterVessel.sample()?.ship===ship,changedShip);
 
-    await place(b,west+12000,north,1.4,0.35);
+    await placeEncounter(b,{x:west+12000,z:north,heading:1.4,sail:0.35});
     await Promise.all([status(a,'searching'),status(b,'searching'),noPeer(a),noPeer(b)]);
-    await place(b,east-65,north,0.8,0.65);
+    await placeEncounter(b,{x:east-65,z:north,heading:0.8,sail:0.65});
     await Promise.all([status(a,'connected'),status(b,'connected')]);
     await at(a,east-65,north);
 

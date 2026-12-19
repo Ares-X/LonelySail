@@ -2,11 +2,8 @@
 const assert = require('node:assert/strict');
 const { registerHooks } = require('node:module');
 const { test } = require('node:test');
-const { pathToFileURL } = require('node:url');
-const path = require('node:path');
+const {lagoonSchools,schoolFixture}=require('./fishing-lagoon-fixture.cjs');
 
-const src = pathToFileURL(path.resolve(__dirname, '../src') + path.sep).href;
-const grounds = src + 'fishing/grounds-and-gear.js';
 const key = Symbol.for('lonelysail.adjacent-school-test');
 const probe = { draws: 0, roll: null, weights: null, pick: false, waterPoint: null };
 const context = "globalThis[Symbol.for('lonelysail.adjacent-school-test')]";
@@ -51,30 +48,13 @@ export {PASSAGE_FRONTS,PASSAGE_WAVE_SPEED,STORM_WAVE_SPACING,STORM_WAVE_SPEED,ST
   'story/events.js': 'StoryEvents', 'fishing/first-bite-lesson.js': 'export const FirstBiteLesson={committed(){}};',
   'storage/keys.js': 'export const voyageSlot=\'preview\', voyageProgressPrefix=()=>\'test.\', localKeys={}, parseJSON=JSON.parse, readLocal=()=>null, writeLocal=()=>true, removeLocal=()=>true;'
 };
-function loadFixture(url, ctx, next) {
-  if (url === grounds) return {format:'module', shortCircuit:true, source:`
-    export * from '${grounds}?source';
-    import {pickFeedingFish as originalPick} from '${grounds}?source';
-    export function pickFeedingFish(weight, random, pool) {
-      const p=${context};
-      if (p.weights!==null) throw Error('unexpected second picker call');
-      const weights=pool.map(fish=>[fish.id,weight(fish)]);
-      p.weights=Object.fromEntries(weights);
-      return p.pick ? originalPick(weight,random,pool) : null;
-    }`};
-  const stub=surfaces[url.slice(src.length)];
-  if (stub===undefined) return next(url,ctx);
-  const source=/^(export|import|const) /.test(stub) ? stub : stub.split(' ').map(name =>
-    `export function ${name}(){throw Error("unexpected headless dependency: ${name}");}`).join('\n');
-  return {format:'module', shortCircuit:true, source};
-}
 
 test('late roaming groups inform only the next ordinary fish picker',t=>{
  globalThis[key]=probe;
  const mock=new Map();
  for(const id of ['fish-book','fish-target-note','fish-water'])mock.set(id,{open:false,textContent:'',hidden:false});
  globalThis.__floatTargetNodes=mock;
- const loader=registerHooks({load:loadFixture});
+ const loader=registerHooks({load:schoolFixture(surfaces,context)});
  try {
  const {Fishing}=require('../src/fishing/angling.js');
  const {FishingStation}=require('../src/fishing/station-and-sound.js');
@@ -102,7 +82,7 @@ test('late roaming groups inform only the next ordinary fish picker',t=>{
  FishingStation.aim=0;
  const originalResidents=Fishing.residentSchools;
  t.after(()=>{Fishing.residentSchools=originalResidents;});
- Fishing.residentSchools=require('./fishing-lagoon-fixture.cjs');
+ Fishing.residentSchools=lagoonSchools;
  Fishing.findSchool();
 
  FishingStation.aim=-1.08; Fishing.setRange(5);
@@ -238,7 +218,7 @@ test('late roaming groups inform only the next ordinary fish picker',t=>{
 test('south polar open water does not register an empty school or send hunting birds',()=>{
   const host={hunters:[]};
   globalThis[key]=host;
-  const loader=registerHooks({load:loadFixture});
+  const loader=registerHooks({load:schoolFixture(surfaces,context)});
   try {
     const {createVoyageRandom}=require('../src/core/voyage-random.js');
     const {sloopSpecification}=require('../src/vessels/sloop-geometry.js');
@@ -279,7 +259,7 @@ test('south polar open water does not register an empty school or send hunting b
 });
 
 test('a resident South Crown cell follows its ice edge without losing identity or interrupting a fish',()=>{
-  const hook=registerHooks({load:loadFixture});
+  const hook=registerHooks({load:schoolFixture(surfaces,context)});
   try {
     const {Fishing}=require('../src/fishing/angling.js');
     const {Waves}=require('../src/world/waves.js'), {Islands}=require('../src/world/coastlines.js');
@@ -322,7 +302,7 @@ test('a resident South Crown cell follows its ice edge without losing identity o
 
 test('a cast uses the current South Crown source habitat even before the resident survey',()=>{
   globalThis[key]=probe;
-  const hook=registerHooks({load:loadFixture});
+  const hook=registerHooks({load:schoolFixture(surfaces,context)});
   try {
     const {Fishing:f}=require('../src/fishing/angling.js');
     const {FishingEcology:ecology}=require('../src/fishing/school-ecology.js');

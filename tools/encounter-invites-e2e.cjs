@@ -1,6 +1,6 @@
 // Exercise private invitations and real WebRTC against an explicitly selected deployment.
 'use strict';
-const {instrumentEncounterSite}=require('./encounter-browser-fixture.cjs');
+const {instrumentEncounterSite,placeEncounter,waitForEncounterReady}=require('./encounter-browser-fixture.cjs');
 const assert = require('node:assert/strict');
 const {devices, launchBrowser} = require('./browser.cjs');
 
@@ -22,13 +22,9 @@ const inboundFields = {
 };
 const pairFields = ['offerer,pairId,type','offerer,pairId,relayAvailable,type','iceServer,offerer,pairId,type'];
 
-async function boot(page,url) {
+async function bootEncounter(page,url) {
   await page.goto(url.href,{waitUntil:'domcontentloaded',timeout:45000});
-  await page.waitForFunction(()=>{
-    if (!window.sailQA?.rendererReady || !sailQA.EncounterWatch.network) return false;
-    if (document.documentElement.dataset.boot!=='ready') sailQA.render();
-    return document.documentElement.dataset.boot==='ready';
-  },undefined,{timeout:45000});
+  await waitForEncounterReady(page);
 }
 
 async function openEncounters(page) {
@@ -45,20 +41,6 @@ const poseAt = (page,{x,z,heading,sail})=>page.waitForFunction(({x,z,heading,sai
   return pose && Math.abs(sailQA.Globe.dx(pose.x-x))<3 && Math.abs(pose.z-z)<3 &&
     Math.abs(sailQA.angWrap(pose.heading-heading))<.08 && Math.abs(pose.sail-sail)<.02;
 },{x,z,heading,sail});
-
-async function place(page,{x,z,heading,sail}) {
-  await page.evaluate(({x,z,heading,sail})=>{
-    sailQA.Waves.originX=x;
-    sailQA.Waves.originZ=z;
-    sailQA.Boat.x=sailQA.Boat.z=0;
-    sailQA.Boat.model[12]=sailQA.Boat.model[14]=0;
-    sailQA.Boat.heading=heading;
-    sailQA.Boat.area=sail;
-    sailQA.Cam.first=true;
-    sailQA.Islands.update(0);
-    sailQA.Waves.update(sailQA.S.simT);
-  },{x,z,heading,sail});
-}
 
 function observe(page,currentCode) {
   const trace = {auth:0,sockets:0,frames:[],errors:[]};
@@ -129,8 +111,8 @@ let stage = 'browser startup';
     })));
 
     stage = 'create and copy';
-    await boot(host,new URL('/?test&nostart',site));
-    await place(host,hostPose);
+    await bootEncounter(host,new URL('/?test&nostart',site));
+    await placeEncounter(host,hostPose);
     assert.ok(await host.evaluate(()=>sailQA.EncounterInvite.meetingAt(sailQA.Weather.absX(),sailQA.Weather.absZ())!==null),
       'The host fixture must be in open water with room for the guest.');
     await openEncounters(host);
@@ -153,7 +135,7 @@ let stage = 'browser startup';
 
     stage = 'guest consent and spawn';
     invite.searchParams.set('test','');
-    await boot(guest,invite);
+    await bootEncounter(guest,invite);
     await waitForInvitePrompt(guest);
     assert.equal(guestTraffic.auth,0,'Opening an invitation must not request authentication.');
     assert.equal(guestTraffic.sockets,0,'Opening an invitation must not start signaling.');
@@ -165,7 +147,7 @@ let stage = 'browser startup';
     await Promise.all([status(host,connected),status(guest,connected)]);
 
     stage = 'bidirectional boat poses';
-    await place(guest,guestPose);
+    await placeEncounter(guest,guestPose);
     await Promise.all([poseAt(host,guestPose),poseAt(guest,hostPose)]);
     const paths = await Promise.all([host,guest].map(inspectPath));
     if (forceRelay) {
@@ -191,7 +173,7 @@ let stage = 'browser startup';
     const third = await thirdBrowser.newPage({viewport:{width:1024,height:768},reducedMotion:'reduce',serviceWorkers:'block'});
     await instrument(third);
     const thirdTraffic = observe(third,()=>code);
-    await boot(third,invite);
+    await bootEncounter(third,invite);
     await waitForInvitePrompt(third);
     await third.locator('#encounter-invite-join').click();
     await status(third,'full');
@@ -215,7 +197,7 @@ let stage = 'browser startup';
     stage = 'host reopens own invitation';
     // A navigation in the original browser context keeps the same anonymous
     // captain key. The room admits this captain as host, not as a guest.
-    await boot(host,invite);
+    await bootEncounter(host,invite);
     await waitForInvitePrompt(host);
     await host.locator('#encounter-invite-join').click();
     await host.waitForFunction(()=>sailQA.underway);
@@ -230,7 +212,7 @@ let stage = 'browser startup';
     await host.locator('#encounter-invite-revoke').click();
     await Promise.all([status(host,'revoked'),status(guest,'revoked'),noPeer(host),noPeer(guest)]);
     await link.waitFor({state:'hidden'});
-    await boot(third,invite);
+    await bootEncounter(third,invite);
     await waitForInvitePrompt(third);
     await third.locator('#encounter-invite-join').click();
     await status(third,'expired');
