@@ -1,11 +1,11 @@
 'use strict';
 const assert=require('node:assert/strict');
 const test=require('node:test');
-const {advanceWindow,addSpans,heapAfterGC,options,framePlan,reviewBudget,captureFrames,recorder,matchedFrameEvent,noteRender,voyageStop,chooseBaitPacks,restockBait,chartMoves,strategy,playOne,checkClockBoundary}=require('./playtest-sailor.cjs');
-const {summarize,topFive,report}=require('./playtest-sailor-report.cjs');
-const clock=()=>({player:0,sea:0,rates:[]});
-const base=(changes={})=>({schemaVersion:2,personality:'trader',seed:1763,minutes:90,terminal:'completed',
-   timing:{player:5400,sea:7200},samples:[{player:0,sea:0,choices:[]},{player:1800,sea:2500,choices:[],heap:100},
+const {advanceWindow,addSpans,heapAfterGC,options,recorder,stallWatch,recordKeys,captureFinding,matchesReview,frameFindings,accountFrame,voyageStop,chooseBaitPacks,confirmBaitRestock,chartMoves,strategy,playOne,checkClockBoundary}=require('./playtest-sailor.cjs');
+const {ROW_VERSION,summarize,topFive,report}=require('./playtest-sailor-report.cjs');
+const clock=()=>({player:0,sea:0,drawn:0,missedFrames:0,skips:0,frame:0,rates:[]});
+const base=(changes={})=>({schemaVersion:ROW_VERSION,personality:'trader',seed:1763,minutes:90,terminal:'completed',
+   timing:{player:5400,sea:7200,drawn:5400,missedFrames:0},samples:[{player:0,sea:0,choices:[]},{player:1800,sea:2500,choices:[],heap:100},
    {player:5400,sea:7200,choices:[],heap:120}],events:[],errors:[],...changes});
 
 test('defaults: same three seeds across four skippers, 90 player minutes; obsolete switches refused',()=>{
@@ -39,6 +39,45 @@ test('time cap accepts truncated steps, rejects a crossed rate boundary',()=>{
    q.advanceFrame=()=>{q.S.t+=1;q.S.simT+=1;};assert.throws(()=>advanceWindow({playerBudget:.01,seaBudget:1,watch:false}),/beyond/);
  }finally{delete global.window;}
 });
+test('the sentinel reports once at 180 player seconds in a port shoal, not after 180 sea seconds or while merely at port',()=>{
+ const c=clock(),watch=stallWatch();
+ const s={underway:true,scenePresented:true,sailedState:'aboard',fish:'ready',x:0,z:0,place:'cape',harbour:'cape',grounding:true};
+ const at=(sea,rate)=>{watch.before(s,s,c.player);const spans=[{sea,rate}];addSpans(c,spans);return watch.after(s,s,c,{spans,rendered:true});};
+ assert.equal(at(180,24),null);assert.equal(at(172,1),null);
+ const event=at(.5,1);assert.equal(event.seconds,180);assert.equal(at(13,1),null);
+ const row=summarize(base({events:[{kind:'grounded',atSeconds:0},{kind:'stuck',atSeconds:180,...event}]}));
+ assert.equal(row.stuck,1);assert.equal(topFive([row])[0].kind,'stuck');assert.match(report([row]),/\| 卡死 \| 水手/u);
+});
+test('a genuinely active berth, fishing, night, epoch, and missing draw each break the 180-second window',()=>{
+ const s={underway:true,scenePresented:true,sailedState:'aboard',fish:'off',x:0,z:0,epoch:1,appliedEpoch:1,weatherTime:2};
+ for(const pause of [{moored:true},{sleeping:true},{fish:'cast'},{fish:'wait'},{fish:'retrieve'},{fish:'bite'},{fish:'fight'},
+     {epoch:2,appliedEpoch:2},{weatherTime:182},{badRender:true},{leftPatch:true}]){
+   const c=clock(),watch=stallWatch(),updated={...s,...pause};
+   const sample=(before,after,seconds,{rendered=true,leftPatch=false}={})=>{
+     watch.before(before,after,c.player);const spans=[{sea:seconds,rate:1}];addSpans(c,spans);
+     return watch.after(after,after,c,{spans,rendered,leftPatch});
+   };
+   assert.equal(sample(s,s,179),null);assert.equal(sample(s,updated,1,{rendered:!pause.badRender,leftPatch:pause.leftPatch}),null);
+   assert.equal(sample(updated,s,179),null);assert.equal(sample(s,s,1).seconds,180);
+ }
+});
+test('the actual substep path uses the world seam and catches an exit followed by return inside one observation',async()=>{
+ const {Globe}=await import('../src/world/geography.js');const x=Globe.width/2-2,c=clock(),watch=stallWatch();
+ let n=0,where=x;
+ const s={underway:true,scenePresented:true,sailedState:'aboard',fish:'off',x,z:0};
+ const q={S:{t:0,simT:0},Ledger:{state:{navigation:{epoch:0}}},PassagePilot:{target:null},VoyageSurvival:{phase:'aboard'},
+   Weather:{absX:()=>where,absZ:()=>0},Globe,voyageRate:()=>1,render:()=>true,
+   advanceFrame(dt){q.S.t+=dt;q.S.simT+=dt;where=n++===1?x-51:-Globe.width/2+2;}};
+ global.window={sailQA:q};
+ try{
+   const patch=watch.before(s,s,0);
+   const across=advanceWindow({playerBudget:.04,seaBudget:1,patch});
+   assert.equal(across.leftPatch,false);
+   const returned=advanceWindow({playerBudget:.08,seaBudget:1,patch});
+   assert.equal(returned.leftPatch,true);assert.equal(Globe.dx(where-x),4);
+   c.player=180;assert.equal(watch.after(s,{...s,x:where},c,returned),null);
+ }finally{delete global.window;}
+});
 test('GC is awaited immediately before reading heap; no raw estimate on failure',async()=>{
  const calls=[];assert.equal(await heapAfterGC({async send(k){calls.push(k);return {usedSize:234};}}),234);
  assert.deepEqual(calls,['HeapProfiler.collectGarbage','Runtime.getHeapUsage']);
@@ -53,106 +92,131 @@ test('credited receipts, real bait gaps and errors use player time, not sea time
  const s=summarize(r);assert.equal(s.got,1);assert.equal(s.largestGap,301);
  assert.ok(s.findings.some(f=>f.kind==='bait-gap'));assert.equal(s.pageErrors,1);
  assert.ok(s.findings.some(f=>f.kind==='fisher-rate'));assert.equal(s.rate,2/3);
- assert.throws(()=>summarize({...r,schemaVersion:1}),/Old game-time/);
+ assert.throws(()=>summarize({...r,schemaVersion:2}),/current sentinel report/);
 });
-test('a warning must precede wreck by ≤20 player seconds with matching crest, not merely danger text',()=>{
+test('one visible warning per known crest; an observed warning over 20 seconds earlier and actually sent keys are retained',async()=>{
  const s={simSeconds:210,place:'cape',ship:'a',fish:'off',journal:[],sailedState:'aboard',choices:[]},c=clock(),r=recorder(s,c);
+ const keys={down:async()=>{},up:async()=>{},press:async()=>{throw Error('send rejected');}};
+ recordKeys(keys,r);
+ c.player=19;r.observe({...s,simSeconds:479,hudRiskNotice:'obscured',waveCue:true,crestId:'w'},{drawn:false});
  c.player=20;r.observe({...s,simSeconds:480,hudRiskNotice:'巨浪 168°',dangerText:'巨浪 168°',waveCue:true,crestId:'w'});
- for(let i=1;i<19;i++) {
-   c.player=20+i;
-   r.observe({...s,simSeconds:480+i,hudRiskNotice:'巨浪 · 约 '+(19-i)+' 秒',waveCue:true,crestNotice:true,crestId:'w'});
+ c.player=21;await keys.down('s');await assert.rejects(()=>keys.press('g'),/send rejected/);
+ c.player=26;r.observe({...s,simSeconds:486,hudRiskNotice:'巨浪更新',waveCue:true,crestNotice:true,crestId:'w'});await keys.up('s');
+ c.player=33;r.observe({...s,simSeconds:493,sailedState:'overboard',lastHit:'w'});await keys.down('w');
+ c.player=48;const wreck=r.observe({...s,simSeconds:508,sailedState:'wrecked',casualtyId:'x',casualtyReason:'salvageBeamSea · salvageDidNotClimb',lastHit:'w'});
+ assert.equal(r.events().filter(e=>e.kind==='warning').length,1);
+ assert.equal(wreck.warningToWreck,28);assert.equal(wreck.sameCrest,true);
+ assert.deepEqual(wreck.inputs.map(e=>[e.after,e.operation,e.key]),[[1,'down','s'],[6,'up','s'],[13,'down','w']]);
+ assert.match(report([summarize(base({events:r.events()}))]),/28\.0 玩家秒.*按下 s.*松开 s.*按下 w/);
+ const sequence=recorder(s,c);
+ for(const [at,crestId] of [[10,'early'],[20,'late']]){
+   c.player=at;sequence.observe({...s,hudRiskNotice:crestId,waveCue:true,crestId,inDanger:true});
+   if(at===10){c.player=11;sequence.riskInput('down','s');}
  }
- c.player=39;r.observe({...s,simSeconds:499,sailedState:'wrecked',casualtyId:'x',casualtyReason:'尾浪冲偏船尾 · 船身倾覆',lastHit:'w'});
- const events=r.consume();assert.equal(events.filter(e=>e.kind==='warning').length,1);assert.ok(!summarize(base({events})).findings.some(f=>f.kind==='shipwreck-without-matched-warning'));
- events.at(-1).atSeconds+=2;assert.ok(summarize(base({events})).findings.some(f=>f.kind==='shipwreck-without-matched-warning'));
- events.at(-1).atSeconds=39;events.at(-1).warningId=null;assert.ok(summarize(base({events})).findings.some(f=>f.kind==='shipwreck-without-matched-warning'));
+ c.player=25;
+ const chain=sequence.observe({...s,sailedState:'wrecked',lastHit:'late'});
+ assert.equal(chain.warningToWreck,15);assert.equal(chain.sameCrest,true);
+ assert.equal(sequence.events().filter(e=>e.kind==='warning').length,2);
+ assert.deepEqual(chain.inputs,[{after:1,operation:'down',key:'s'}]);
+ const stale=recorder(s,c);
+ stale.observe({...s,hudRiskNotice:'巨浪',waveCue:true,crestId:'other'});
+ stale.observe({...s,lastHit:'other'});
+ const unrelated=stale.observe({...s,lastHit:'other',sailedState:'wrecked',casualtyId:'y'});
+ assert.equal(unrelated.sameCrest,false);assert.equal(unrelated.warningToWreck,null);
+ for(const safe of [false,true]){
+   const gap=recorder(s,c), visible={...s,waveCue:true,crestId:'gap',hudRiskNotice:'巨浪'};
+   c.player=2;gap.observe(visible);
+   gap.observe({...visible,inDanger:true},{drawn:false,missed:true});
+   if(safe)gap.observe(s);
+   c.player=4;gap.observe({...visible,inDanger:true,crestId:'later'});
+   c.player=8;
+   const wreck=gap.observe({...s,lastHit:'later',sailedState:'wrecked'});
+   assert.equal(wreck.sameCrest,true);assert.equal(wreck.warningToWreck,safe?4:null);
+   assert.equal(wreck.interrupted,!safe);
+ }
 });
 test('incomplete destination paths are unknown, not proven stuck; distinct issue classes only',()=>{
- const x=base({minutes:1,terminal:'completed',timing:{player:60,sea:240},samples:[{player:0,choices:[]},{player:60,choices:[]}],
+ const x=base({minutes:1,terminal:'completed',timing:{player:60,sea:240,drawn:60,missedFrames:0},samples:[{player:0,choices:[]},{player:60,choices:[]}],
    openRoute:{id:'cape',start:0},events:[{kind:'route-start',id:'cape',atSeconds:0}]});
  const r=summarize(x);assert.equal(r.full,false);assert.equal(r.open,1);assert.equal(r.findings.length,0);
  const t=summarize(base({errors:[{player:0,text:'bad'},{player:1,text:'bad again'}]}));
  assert.equal(topFive([t]).filter(x=>x.kind==='page-error').length,1);assert.match(report([t]),/非完整验收/);
 });
-test('only six consecutive live-render captures count; no padding a renderer or discarded frame',async()=>{
- const p=framePlan([{kind:'quiet',at:20,rank:1}]);const shot=[],page={async screenshot({path}){shot.push(path);}};
- assert.ok(reviewBudget(p,0).limit>19);assert.equal(reviewBudget(p,19.94).limit,1/30);
- for(let i=0;i<8;i++)await captureFrames(page,p,19.94+i/30,10+i,true,'/example',true);
- assert.equal(shot.length,6);assert.deepEqual(p[0].frames.map(f=>f.sequence),[10,11,12,13,14,15]);
- const invalid=framePlan([{kind:'quiet',at:20,rank:2}]);
- await captureFrames(page,invalid,19.94,1,true,'/example',true);
- await captureFrames(page,invalid,19.96,3,true,'/example',true);
- assert.ok(invalid[0].invalid);assert.equal(invalid[0].frames.length,1);
-});
-
-test('single missed render recovers; three misses cannot become a completed voyage',()=>{
- const awake={sailedState:'aboard',halted:false};
- let misses=noteRender(0,false);
- assert.equal(voyageStop(awake,misses,0),null);assert.equal(noteRender(misses,true),0);
- misses=noteRender(noteRender(misses,false),false);
- const terminal=voyageStop(awake,misses,0);
- assert.equal(terminal,'render-unavailable');
- const s=summarize(base({terminal}));assert.equal(s.full,false);
+test('isolated missed rendering permits continuation, not coverage; three consecutive misses stop',()=>{
+ const c=clock(),awake={sailedState:'aboard',halted:false};
+ const draw=rendered=>accountFrame(c,{spans:[{sea:24,rate:24}],rendered});
+ draw(false);assert.equal(voyageStop(awake,c.skips,0),null);
+ draw(true);assert.equal(c.skips,0);assert.equal(c.drawn,1);assert.equal(c.player,2);
+ draw(false);draw(false);draw(false);
+ const terminal=voyageStop(awake,c.skips,0), s=summarize(base({terminal,timing:c}));
+ assert.equal(terminal,'render-unavailable');assert.equal(s.full,false);
  assert.ok(s.findings.some(f=>f.kind==='render-unavailable'));
 });
-test('a nearby same-class event cannot match six frames outside its time or a different destination',()=>{
- const [p]=framePlan([{kind:'destination-no-progress',at:20,key:'cape',rank:1}]);
- p.frames=Array.from({length:6},(_,i)=>({playerSeconds:19.835+i/30}));
- const observed={at:20.45,key:'cape',kind:p.kind};
- assert.equal(matchedFrameEvent(p,[observed]),null);
- assert.equal(matchedFrameEvent(p,[{...observed,at:19.95,key:'home'}]),null);
- assert.equal(matchedFrameEvent(p,[{...observed,at:19.95}]).at,19.95);
- assert.equal(framePlan([{kind:'quiet',at:20,rank:1}],20)[0].from,19.8);
+test('repeating two missed frames then one draw cannot validate a whole simulated voyage',()=>{
+ const c=clock();
+ for(let i=0;i<90;i++)for(const rendered of [false,false,true]){
+   accountFrame(c,{spans:[{sea:20,rate:1}],rendered});
+   assert.equal(voyageStop({sailedState:'aboard'},c.skips,0),null);
+ }
+ assert.equal(c.player,5400);assert.equal(c.drawn,1800);assert.equal(c.missedFrames,180);
+ const row=summarize(base({timing:c}));assert.equal(row.full,false);
+ assert.match(report([row]),/30\.0 \/ 90\.0 \/ 90\.0 \| 180 \/ 3600\.0/u);
+ assert.ok(!row.findings.some(e=>e.kind==='no-discovery'||e.kind==='quiet'));
+});
+test('evidence is one actual draw/event, not an earlier screenshot or a different route',async(t)=>{
+ const directory='/sentinel-proof';t.mock.method(require('node:fs'),'mkdirSync',()=>{});
+ const e={kind:'stuck',atSeconds:180},shots=[], page={async screenshot({path}){shots.push(path);}};
+ await captureFinding(page,e,'fisher',1763,{directory,href:'proof'},true);
+ assert.equal(e.evidence.type,'原运行帧');assert.equal(e.evidence.playerSeconds,180);assert.equal(shots.length,1);
+ const blank={kind:'shipwreck',atSeconds:181};
+ await captureFinding(page,blank,'fisher',1763,{directory,href:'proof'},false);
+ assert.match(blank.evidenceError,/未画出/);assert.equal(shots.length,1);
+ const sample={kind:'stuck',key:'cape',at:180};
+ assert.ok(matchesReview(sample,sample,180));assert.ok(!matchesReview(sample,sample,180.1));
+ assert.ok(!matchesReview({...sample,key:'home'},sample,180));assert.ok(!matchesReview({...sample,at:181},sample,181));
+});
+test('the same player second in two different observation windows never lends a screenshot',()=>{
+ const c=clock(), state={simSeconds:0,fish:'off',journal:[]}, rec=recorder(state,c);
+ Object.assign(c,{frame:1,player:180});
+ rec.observe({...state,grounding:true},{drawn:false,missed:true});
+ const run=base({timing:c,events:rec.events(),terminal:'active'});
+ assert.deepEqual(frameFindings(summarize(run).findings,c).map(f=>f.kind),['grounded']);
+ c.frame=2;run.terminal='clock-stalled';
+ run.proofs=[{kind:'grounded',at:180,frame:2,evidence:{file:'unrelated.png'}}];
+ const {findings}=summarize(run);
+ assert.deepEqual(frameFindings(findings,c).map(f=>f.kind),['clock-stalled']);
+ assert.equal(findings.find(f=>f.kind==='grounded').evidence,undefined);
+});
+test('a verified 10-player-minute route binds its own frame; a draw gap or re-engagement breaks the claim',()=>{
+ const event={at:600,frame:11,kind:'destination-no-progress',key:'cape',evidence:{file:'one.png',type:'原运行帧'}};
+ const samples=Array.from({length:11},(_,i)=>({player:i*60,frame:i+1,target:'cape',range:120,routeStart:0,missedFrames:0,choices:[]}));
+ const found=changes=>summarize(base({samples,proofs:[event],...changes})).findings.find(f=>f.kind===event.kind);
+ assert.equal(found().evidence.file,'one.png');
+ for(const change of [{routeStart:320},{missedFrames:1}])
+   assert.equal(found({samples:samples.map((s,i)=>i<6?s:{...s,...change})}),undefined);
+ const unpictured=found({proofs:[{...event,at:599}]});
+ assert.equal(unpictured.evidence,undefined);
+ const chosen=topFive([{findings:[unpictured]},{findings:[{...found(),seed:801}]}])[0];
+ assert.equal(chosen.seed,801);assert.equal(chosen.count,2);
+ assert.match(report([{...summarize(base()),findings:[chosen]}],[],{build:'0123',customChrome:true}),
+   /--seed 801 --chrome "\$CHROME"/);
 });
 test('confirmed dock choices between samples split otherwise quiet periods; stock without receipt ends dry spell',()=>{
  const events=[{kind:'fishing-supplies-needed',atSeconds:1},{kind:'bait-stock-restored',stock:24,atSeconds:230},
    {kind:'wish-observed',atSeconds:480},{kind:'delivery-completed',id:'order',atSeconds:730}];
- const timing={player:1000,sea:1500};
+ const timing={player:1000,sea:1500,drawn:1000,missedFrames:0};
  const s=summarize(base({minutes:1000/60,timing,events}));
  assert.equal(s.largestGap,229);assert.equal(s.quietPeriods,0);
  assert.ok(summarize(base({minutes:1000/60,timing})).quietPeriods>0);
 });
 
-test('new tackle UI picks largest affordable 24/12/6; proof comes from debit, stock and receipt, not banner',async()=>{
- const timeout=()=>Object.assign(Error('not completed'),{name:'TimeoutError'});
- for(const [coins,expected,outcome] of [[100,4,'ok'],[29,2,'ok'],[10,1,'ok'],[8,0,'ok'],[40,4,'missing-receipt'],[40,4,'rejected']]){
-   let berth=false, active=false, packs=1, bait='worm', clicks=0, status='';
-   const a={coins,revision:24,fishMarket:{bait:{shrimp:0}},finance:{turn:9,entries:[]}};
-   const q={FishMarket:{packSize:6},Fishing:{phase:'off',baitId:'shrimp',baits:[{id:'shrimp',name:'虾饵',method:'float',packPrice:9}]},
-     Ledger:{loaded:true,state:a},PortOffice:{busy:false},harbourAt:()=>({id:'home'})};
-   const node={getClientRects:()=>[{}],closest:()=>null,disabled:false};
-   const desk={...node,querySelector(sel){
-     if(sel.startsWith('[data-office'))return active?node:null;
-     if(sel==='#market-selectedBait')return {...node,value:bait,options:[{value:'shrimp'},{value:'worm'}]};
-     if(sel==='#market-bait-quantity')return {...node,value:String(packs),options:[1,2,4].map(value=>({value:String(value)}))};
-     if(sel==='#market-buy-selectedBait')return {...node,disabled:a.coins<9*packs};
-     throw Error('unexpected selector: '+sel);
-   }};
-   const doc={querySelector:k=>k.endsWith('#office-status')?{dataset:{error:outcome==='rejected'?'true':undefined},textContent:status}:berth?desk:null};
-   const selectors=[];
-   const page={locator(sel){return {first(){return this;},isVisible:async()=>true,isEnabled:async()=>true,
-     async selectOption(val){selectors.push([sel,val]);if(sel.endsWith('quantity'))packs=Number(val);else bait=val;},
-     async click(){if(sel==='#port-open')berth=true;else if(sel.endsWith('tackle"]'))active=true;else if(sel.endsWith('.panel-close'))berth=false;
-       else {clicks++;if(outcome==='rejected')return;const amount=9*packs;
-         a.coins-=amount;a.fishMarket.bait.shrimp+=6*packs;a.revision++;
-         status='已补充 '+6*packs+' 份，随船现有 '+a.fishMarket.bait.shrimp+' 份。';
-         if(outcome==='ok')a.finance.entries.unshift({turn:9,label:'购入虾饵',amount:-amount,balance:a.coins});
-       }
-     }};},
-     async evaluate(fn,arg){return fn(arg);},
-     async waitForFunction(fn,arg){if(!fn(arg))throw timeout();return {dispose:async()=>{}};}
-   };
-   global.window={sailQA:q};global.document=doc;
-   try{
-     const result=await restockBait(page,'home','shrimp');
-     assert.deepEqual(selectors,expected>1?[['#port-office[open] #market-selectedBait','shrimp'],['#market-bait-quantity',String(expected)]]:[['#port-office[open] #market-selectedBait','shrimp']]);
-     assert.equal(clicks,Number(expected>0));assert.equal(berth,false);
-     if(outcome==='ok'&&expected)assert.deepEqual(result.purchase,{id:'shrimp',name:'虾饵',harbour:'home',amount:9*expected,stock:6*expected});
-     else {assert.ok(result.reason);assert.equal(result.purchase,undefined);assert.equal(result.stock??null,outcome==='missing-receipt'?24:null);}
-   } finally {delete global.window;delete global.document;}
- }
- assert.equal(chooseBaitPacks({harbour:'home',stock:0,id:'shrimp',selected:'shrimp',busy:false,
-   pack:6,price:9,coins:100,revision:3,turn:2,choices:[1,2]}),2);
+test('bait counter proves the actual debit, inventory and ledger receipt, not a banner',()=>{
+ const before={harbour:'home',id:'shrimp',name:'虾饵',selected:'shrimp',busy:false,canBuy:true,packs:4,pack:6,price:9,stock:0,coins:100,revision:3,turn:2,choices:[1,2,4]};
+ const after={...before,coins:64,stock:24,revision:4,entry:{turn:2,label:'购入虾饵',amount:-36,balance:64}};
+ assert.equal(chooseBaitPacks({...before,choices:[1,2]}),2);
+ assert.equal(confirmBaitRestock(before,after).stock,24);
+ for(const broken of [{entry:null},{coins:100},{stock:0},{harbour:'cape'},{revision:3}])
+   assert.equal(confirmBaitRestock(before,{...after,...broken}),null);
 });
 
 test('the fisher stocks at an actual berth on departure and does not stall or claim a rejected purchase',async()=>{
@@ -177,7 +241,7 @@ test('the fisher stocks at an actual berth on departure and does not stall or cl
      const account=AccountSchema.fresh();account.coins=coins;account.fishMarket.bait.shrimp=start;
      Object.assign(Boat,{x:home.x,z:home.z+(inPort?0:12000)});
      memoryAccount(e,account);assert.equal(harbourAt()?.id,inPort?'home':undefined,name);
-     let open=false,tackle=false,packs=1,clicks=0,counters=0,error=null,selected='shrimp';
+     let open=false,tackle=false,packs=1,clicks=0,counters=0,error=null,selected='worm';
      const shown={getClientRects:()=>[{}],closest:()=>null,disabled:false};
      const panel={...shown,querySelector(sel){
        if(sel.startsWith('[data-office'))return tackle?shown:null;
@@ -250,31 +314,6 @@ test('the fisher stocks at an actual berth on departure and does not stall or cl
  }
 });
 
-test('a terminal wreck uses six actual pre-impact draws including the last frame, never post-wreck padding',async()=>{
- const kind='shipwreck-without-matched-warning',key='尾浪';
- const [p]=framePlan([{kind,key,at:20,rank:1}]);const files=new Map();
- const page={async screenshot({path}){files.set(path,step);}};
- assert.ok(reviewBudget([p],19.3).limit<=1/30+1e-6);
- let step=0;
- // Real observation comes a little earlier than the reference. Stop on that draw, with no later calls.
- for(;;step++){
-   await captureFrames(page,[p],19.34+step/30,step,true,'/example',true);
-   if(voyageStop({sailedState:step>=14?'wrecked':'aboard'},0,0))break;
- }
- const at=19.34+14/30;
- assert.ok(reviewBudget([p],at).active);assert.equal(files.size,6);
- assert.deepEqual(p.frames.map(f=>f.sequence),[9,10,11,12,13,14]);
- assert.deepEqual(p.frames.map(f=>files.get('/example/'+f.file)),[9,10,11,12,13,14]);
- assert.equal(matchedFrameEvent(p,[{kind,key,at}]).at,at);
- assert.equal(matchedFrameEvent(p,[{kind,key,at:at+.02}]),null);
- assert.equal(matchedFrameEvent(p,[{kind,key,at:at-.02}]),null);
- const [early]=framePlan([{kind,key,at:.06,rank:1}]);
- await captureFrames(page,[early],.02,1,true,'/example',true);
- await captureFrames(page,[early],.04,2,true,'/example',true);
- await captureFrames(page,[early],.06,3,true,'/example',true);
- assert.equal(matchedFrameEvent(early,[{kind,key,at:.06}]),null);
-});
-
 test('a crashed tab needs no key release and a failing context close must not erase the original crash',async()=>{
  const handlers={};let closes=0;
  const page={setDefaultTimeout(){},on(event,callback){handlers[event]=callback;},
@@ -282,7 +321,7 @@ test('a crashed tab needs no key release and a failing context close must not er
  const browser={async newContext(){return {newPage:async()=>page,async close(){closes++;throw Error('Context already gone');}};}};
  const run=await playOne(browser,'sail.html','trader',1763,{minutes:90});
  assert.equal(closes,1);assert.equal(run.terminal,'setup-failed');assert.equal(run.error,'Target crashed');
- assert.deepEqual(run.errors,[{player:0,text:'page crashed'}]);
+ assert.deepEqual(run.errors,[{player:0,frame:0,text:'page crashed'}]);
  assert.deepEqual(run.cleanupErrors,['context close: Context already gone']);
  const md=report([summarize(run)],['browser close: disconnected']);
  assert.match(md,/Target crashed.*Context already gone/);assert.match(md,/browser close: disconnected/);
