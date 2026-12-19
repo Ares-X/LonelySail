@@ -1,21 +1,26 @@
+import { seaClimateAt } from '../world/climate.js';
+import { OffshoreMail } from '../harbour/offshore-mail.js';
 import { harbourAt } from '../harbour/port.js';
 import { Activity } from '../voyage/activity.js';
 import { CompassTape } from '../ui/compass-tape.js';
 import { FogWater } from '../harbour/fog-water.js';
 import { TempleView } from '../voyage/temple-view.js';
 import { Boat, noGoAngle } from '../vessels/boat-state.js';
-import { DEPARTURE, Globe, HARBOURS, chartLeg, SeaRegions, homeBayBerth, templeSite } from '../world/geography.js';
+import { DEPARTURE, Globe, HARBOURS, harbourNear, chartLeg, SeaRegions, homeBayBerth, templeSite } from '../world/geography.js';
 import { byId, setReadout, setReadoutAttribute } from '../ui/dom.js';
 import { voyages } from '../voyage/catalog.js';
-import { TAU, angWrap, clamp, lerp, mulberry32, smooth, radiansPerDegree, bearingDeg, compassPoint } from '../core/math.js';
+import { TAU, angWrap, clamp, lerp, mulberry32, smooth, radiansPerDegree, bearingDeg } from '../core/math.js';
 import { CALM_WIND, OVR, SeaRisk, Weather, vnJ } from '../world/weather.js';
 import { ISL_CELL, Islands, islHeightJ, islShapeJ, outerSkerries, islandSightRange } from '../world/coastlines.js';
 import { harbourContact } from '../world/landmarks.js';
 import { fogChartless, northernFog } from '../world/layout.js';
+import { northernLighthouseMarks } from './northern-lighthouse-marks.js';
 import { communityV1 } from '../community/world-v1.js';
 import { Snd } from '../audio/soundscape.js';
 import { voyageSlot } from '../storage/keys.js';
+import { polarMouths } from '../world/polar-passages.js';
 import { ChartSurvey } from './chart-survey.js';
+import { chartSymbol, composeSeaStamp, drawSeaStamps, shadeFogMargins } from './chart-paper.js';
 import { PassagePilot, SailTrial } from './pilotage.js';
 
 import { skyReading } from '../world/sky.js';
@@ -29,12 +34,20 @@ import { FogVoyage } from '../harbour/fog-voyage.js';
 import { Anchorage, CampShore, setSail, UI } from '../voyage/aboard.js';
 import { HarbourContracts } from '../harbour/contracts.js';
 
+import { chartForecastSky, chartSteeringText, navigationText, quayClinkText, quayHandoverText } from './text.js';
+import { t } from '../i18n/language.js';
+
 /* ---------- Nautical chart (north = +Z, east = -X) ---------- */
-const speedReading = () => Boat.backing ? '倒航 ' + (-Boat.u*1.944).toFixed(1) : (Math.max(Boat.u,0)*1.944).toFixed(1);
+const speedReading = (asternPrefix='倒航 ') => Boat.backing ? asternPrefix + (-Boat.u*1.944).toFixed(1) : (Math.max(Boat.u,0)*1.944).toFixed(1);
 const bearingText = deg => String(Math.round(deg) % 360).padStart(3, '0') + '°';
-const distanceText = (m, precision=1) => m < 1000 ? Math.round(m) + ' 米' : (m / 1852).toFixed(precision) + ' 海里';
+const distanceText = (m, precision=1) => m < 1000 ? navigationText('meters',{value:Math.round(m)}) :
+  navigationText('nauticalMiles',{value:(m / 1852).toFixed(precision)});
 const harbourApproachRange=1800;
-const lostFix='海图之外 · 雾中无法测位';
+const lostFix=()=>navigationText('lostFix');
+function writeShareStatus(status,key) {
+  status.dataset.navigationText=key;
+  setReadout(status,navigationText(key));
+}
 // The frigate grounds in 3.72 m. Sound the centreline and both sides of a
 // turning ship, using the same seabed as the keel, including across 180°.
 const passageRoom = 16;
@@ -81,7 +94,10 @@ Globe.passage = function(x, z, goalX, goalZ) {
   const goal = {x:this.xNear(goalX,x),z:goalZ};
   const start = {x,z}, distance = Math.hypot(goal.x-x,goal.z-z);
   const coastal=distance<=3000;
-  if ((coastal ? turnClear : Globe.clearLeg)(x,z,goal.x,goal.z)) return [goal];
+  // Even an ocean crossing starts with a harbour manoeuvre. Reserve the
+  // same turning room as a coastal route until the first offshore mark.
+  const departing=!coastal && harbourNear(x,z);
+  if ((coastal || departing ? turnClear : Globe.clearLeg)(x,z,goal.x,goal.z)) return [goal];
   const steps = [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1]];
   // Recheck each proposed straightening against the seabed. Keep intermediate
   // longitudes continuous even when the usable passage takes the longer way round.
@@ -165,6 +181,15 @@ Globe.passage = function(x, z, goalX, goalZ) {
     if (this.clearLeg(x,z,goal.x,goal.z)) return [goal];
     const narrow=search(60,distance+1600);
     if (narrow) return narrow;
+  }
+  if (departing) {
+    const outbound=(ax,az,bx,bz)=>{
+      const first=(ax===x && az===z) || (bx===x && bz===z);
+      return (first ? turnClear : Globe.clearLeg)(ax,az,bx,bz);
+    };
+    const wide=search(600,Infinity,outbound);
+    if (wide) return wide;
+    if (this.clearLeg(x,z,goal.x,goal.z)) return [goal];
   }
   return search(600,Infinity) || search(150,Infinity);
 };
@@ -251,8 +276,10 @@ function harbourFairway(x,z,port,wind) {
 }
 // An offshore skipper can make southing here before turning across the wind
 // for the quay last marked. The roadstead keeps the same offset from either berth.
-const southernApproach={kind:'sounding',id:'south-roadstead',name:'南侧转舷处',x:DEPARTURE.x-1080,z:DEPARTURE.z-330,
-  R:8,radius:45,description:'泊位附近水浅。南面的开阔水域留得出转舷余地。到这里再看风向，从海域笔记改标收件港。'};
+const southernApproach={kind:'sounding',id:'south-roadstead',x:DEPARTURE.x-1080,z:DEPARTURE.z-330,R:8,radius:45,
+  get name() { return navigationText('chartSouthernApproach'); },
+  get description() { return navigationText('chartSouthernApproachNote'); }
+};
 // A north-up survey in metres. Sampling the grounding surface also captures
 // intertidal cuts inside the nominal outline, including Moon Gate's channel.
 const beachPigment=[215,186,133];
@@ -260,10 +287,11 @@ const chartLandTiles = new Map();
 let chartLandPixels = 0;
 // A generator, so a coast survey can be painted in slices between frames.
 function* paintChartLand(I, size, divisions, column, row) {
-  const warm = I.warm ?? .65;
-  const foothills = I.iceCap ? [191,200,186] : I.grove ? [113,140,93] :
-    I.landGroup==='red-coast' || I.landGroup==='west-fells' ? [181,134,81] :
-    warm>.7 ? [149,156,94] : [137,148,107];
+  // The same coast keeps its pigment as the chart swaps between preview and detail tiles.
+  const {warm,moisture}=seaClimateAt(I.x,I.z,0);
+  const foothills=I.iceCap?[191,200,186]:[
+    lerp(181,116,moisture), lerp(128,151,moisture)+7*warm,lerp(83,111,moisture)-14*warm
+  ];
   const summits = I.iceCap ? [247,247,226] :
     I.landGroup==='basalt-chain' ? [174,156,130] : [224,196,148];
   const tile=document.createElement('canvas');
@@ -475,14 +503,19 @@ const markedWaters=voyages.filter(v=>v.waterMark).map(v=>({
   ...v.waterMark, kind:'sounding', id:v.id, voyageId:v.id, R:8
 }));
 const woodlandAnchorage=markedWaters.find(m=>m.voyageId==='pine-camp');
-function inWaterDirectory(place) { return place.kind==='sea' || !!place.voyageId; }
+function inWaterDirectory(place) { return place.kind==='sea' || !!place.voyageId || place.pole!==undefined; }
+function showTargetWords(place) {
+  setReadout(byId('chart-destination'),place ? ChartSurvey.name(place) : navigationText('chartChooseDestination'));
+  const water=fishingGrounds[place?.id];
+  setReadout(byId('chart-note'),place ? place.description+(water ? ' '+water.hint : '') : '');
+}
 const Chart = {
   woodlandAnchorage,
   places: [],
   firstTack: null,
   target: null, focus: null, waters: true, world:true, passage:null, tacking:null, zoom: 0, region:null, hits: [], labels: [], rows: new Map(), symbols: new Map(), pan:null,
   init() {
-    this.places=[...SeaRegions.places, ...markedWaters, ...Islands.landmarks, templeSite, ...HARBOURS, homeBayBerth, tideLine].filter(place=>!fogChartless(place.z));
+    this.places=[...SeaRegions.places, ...markedWaters, ...polarMouths, ...Islands.landmarks, templeSite, ...HARBOURS, homeBayBerth, tideLine, ...northernLighthouseMarks].filter(place=>!fogChartless(place.z));
     this.plot = byId('chart-plot');
     this.ctx = this.plot.getContext('2d');
     this.quill=getComputedStyle(byId('chart')).getPropertyValue('--quill').trim();
@@ -503,16 +536,19 @@ const Chart = {
     this.homeCoast={x:(west+east)/2,z:(north+south)/2,width:west-east,height:north-south};
     for (const I of this.places) {
       const button = document.createElement('button');
-      const symbol = I.symbol || I.voyageId || (I.kind === 'sea' ? I.id : I.kind);
+      const symbol = chartSymbol(I);
       button.className = 'place'; button.setAttribute('aria-pressed', 'false');
       button.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-' + symbol + '"/></svg><span><span class="place-name"></span><span class="place-range"></span></span>';
       button.querySelector('.place-name').textContent = I.name;
-      this.symbols.set(symbol, new Path2D(byId('i-' + symbol).querySelector('path').getAttribute('d')));
+      if (!this.symbols.has(symbol)) {
+        const drawing=byId('i-'+symbol);
+        this.symbols.set(symbol,I.kind==='sea' ? composeSeaStamp(drawing) :
+          new Path2D(drawing.querySelector('path').getAttribute('d')));
+      }
       button.hidden = !inWaterDirectory(I);
       button.onclick = () => {
         if (!ChartSurvey.knows(I)) return;
-        if (I.kind==='sea') this.openRegion(I);
-        else this.select(I);
+        this.select(I);
       };
       byId('places').appendChild(button);
       this.rows.set(I.id, button);
@@ -527,11 +563,14 @@ const Chart = {
     byId('chart-coasts').onclick = () => this.catalog(false);
     byId('clear-target').onclick = () => this.select(null);
     byId('chart-weather').addEventListener('toggle',()=>this.draw());
+    byId('chart-marginalia').addEventListener('toggle',event=>{
+      if (event.currentTarget.open) this.revealTargetRow();
+    });
     byId('chart-share').onclick = () => this.copyMark();
     byId('chart-share-position').onclick = () => this.copyPosition();
     addEventListener('hashchange',()=>this.openSharedWaypoint(location.hash));
     byId('chart-steer').onclick = () => {
-      PassagePilot.stop('已接管船舵');
+      PassagePilot.stop(navigationText('pilotRetookHelm'));
       UI.leaveChart(); setSail();
     };
     byId('southern-approach').onclick=()=>{
@@ -540,8 +579,7 @@ const Chart = {
       this.select(next); this.updateRoute();
     };
     byId('chart-nearest').onclick = () => {
-      if (this.nearest?.kind==='sea') this.openRegion(this.nearest);
-      else if (this.nearest) this.select(this.nearest);
+      if (this.nearest) this.select(this.nearest);
     };
     for (const side of ['port','starboard']) {
       byId('tack-' + side).onclick = () => {
@@ -618,10 +656,9 @@ const Chart = {
     this.plot.onclick=e=>{
       if (dragged) {dragged=false;return;}
       const {x,y}=pointer(e), marker=this.markAt(x,y);
-      if (this.world && marker?.I.kind==='sea') {this.openRegion(marker.I);return;}
       if (marker) {this.select(marker.I,!this.world);return;}
       const area=this.waterAt(x,y);
-      if (this.world && area) this.openRegion(area);
+      if (this.world && area) this.select(area);
     };
     this.plot.oncontextmenu=e=>{
       e.preventDefault();
@@ -657,11 +694,6 @@ const Chart = {
     const area=SeaRegions.at(v.cx-(x-v.w/2)/v.scale,z);
     return area && ChartSurvey.knows(area) ? area : null;
   },
-  openRegion(place) {
-    if (fogChartless(place.z)) return;
-    this.updateView(false,null,place);
-    this.select(place,true);
-  },
   zoomBy(step,x,y) {
     const v=this.view;
     if (!v) return;
@@ -680,7 +712,11 @@ const Chart = {
     if (next===this.zoom) return;
     const nextScale=v.scale*1.65**(next-this.zoom);
     const dx=(x ?? v.w/2)-v.w/2,dz=(y ?? v.h/2)-v.h/2;
-    this.pan={x:Globe.xNear(v.cx+dx*(1/nextScale-1/v.scale),DEPARTURE.x),z:v.cz+dz*(1/nextScale-1/v.scale),baseScale:v.baseScale};
+    // A centred zoom on a live fix is not a request to pin the paper there.
+    const following=!this.region && (!this.focus || this.focus===Boat);
+    if (this.pan || !following || dx || dz) {
+      this.pan={x:Globe.xNear(v.cx+dx*(1/nextScale-1/v.scale),DEPARTURE.x),z:v.cz+dz*(1/nextScale-1/v.scale),baseScale:v.baseScale};
+    }
     this.zoom=next;
     this.draw(true);
   },
@@ -727,39 +763,40 @@ const Chart = {
     if (!mark || !this.places.includes(mark)) return;
     const url=new URL(document.querySelector('link[rel="canonical"]').href);
     url.searchParams.set('mark',mark.id);
-    return this.copyShareLink(url,'已复制航标链接');
+    return this.copyShareLink(url,'copiedMark');
   },
   copyPosition() {
     const x=Globe.xNear(Math.round(Weather.absX()),DEPARTURE.x), z=Math.round(Weather.absZ());
     if (!this.canMarkSharedWaypoint(x,z)) {
       this.clearShareLink();
       const status=byId('chart-share-status');
-      status.textContent=fogChartless(z) ? lostFix : '此处无法标为安全航点，请驶到开阔水面后再分享。';
+      writeShareStatus(status,fogChartless(z) ? 'lostFix' : 'unsafeWaypoint');
       status.hidden=false;
       return;
     }
     const url=new URL(document.querySelector('link[rel="canonical"]').href);
     // The fragment lets the client read the coordinates without sending them to the host.
     url.hash='#waypoint=1,'+x+','+z;
-    return this.copyShareLink(url,'已复制本船航点链接');
+    return this.copyShareLink(url,'copiedBoatWaypoint');
   },
-  async copyShareLink(url,copied) {
+  async copyShareLink(url,copiedKey) {
     this.clearShareLink();
     this.shareRequest=url;
     const input=byId('chart-share-link'), status=byId('chart-share-status');
     try {
       await navigator.clipboard.writeText(url.href);
       if (this.shareRequest!==url) return;
-      status.textContent=copied;
+      writeShareStatus(status,copiedKey);
     } catch {
       if (this.shareRequest!==url) return;
       input.value=url.href;
       input.hidden=false;
       input.focus();
       input.select();
-      status.textContent='请选择并复制上方链接';
+      writeShareStatus(status,'manualCopy');
     }
     status.hidden=false;
+    this.revealTargetRow();
   },
   clearShareLink() {
     this.shareRequest=null;
@@ -767,6 +804,11 @@ const Chart = {
   },
   select(I,keepView=false) {
     if (I && fogChartless(I.z)) return;
+    // A sea marked from the journal needs the same plate as a directory selection.
+    if (!keepView && I?.kind==='sea') {
+      this.updateView(false,null,I);
+      keepView=true;
+    }
     if (this.target !== I) {
       this.approachFromSea=I?.kind==='harbour' && courseTo(I).range>=harbourApproachRange;
       if (!keepView) this.zoom=0;
@@ -782,9 +824,9 @@ const Chart = {
     if (!keepView) {
       this.focus=I;
       this.pan=null;
-      if (I && I.kind!=='sea' && !inWaterDirectory(I) && this.region) this.updateView(false,I,null);
+      if (I && !inWaterDirectory(I) && this.region) this.updateView(false,I,null);
     }
-    byId('chart-destination').textContent=I ? ChartSurvey.name(I) : '选择目的地';
+    showTargetWords(I);
     ChartSurvey.documentPlace(I);
     byId('chart-steer').hidden=byId('chart-marginalia').hidden=!I;
     byId('chart-teleport').hidden=!I || voyageSlot!=='free';
@@ -793,24 +835,22 @@ const Chart = {
     this.clearShareLink();
     if (I!==southernApproach) this.approachPort=I?.kind==='harbour' ? I : null;
     if (this.approachPort) Object.assign(southernApproach,{x:this.approachPort.x-1080,z:this.approachPort.z-330});
-    const detour=byId('southern-approach');
-    detour.hidden=!this.approachPort;
-    detour.textContent=I===southernApproach && this.approachPort ? '改标'+this.approachPort.name : '标出南侧转舷处';
+    byId('southern-approach').hidden=!this.approachPort;
     byId('rlyeh-depart').hidden = I?.kind !== 'rlyeh';
     const launch = byId('sea-depart');
     const courseId = I && (I.voyageId || (I.kind==='sea' ? I.id : voyages.find(v=>v.mythSite===I)?.id));
     launch.hidden = !courseId;
     if (courseId) launch.href = '?scene=' + encodeURIComponent(courseId);
     byId('clear-target').hidden = !I; byId('route-key').hidden = !I;
-    const water = fishingGrounds[I?.id];
-    byId('chart-note').textContent = I ? I.description + (water ? ' ' + water.hint : '') : '';
     this.draw();
-    if (I) {
-      const list=byId('places'), bounds=list.getBoundingClientRect(), row=this.rows.get(I.id)?.getBoundingClientRect();
-      if (!row) return;
-      if (row.top < bounds.top) list.scrollTop += row.top-bounds.top;
-      else if (row.bottom > bounds.bottom) list.scrollTop += row.bottom-bounds.bottom;
-    }
+    this.revealTargetRow();
+  },
+  revealTargetRow() {
+    const selected=this.rows.get(this.target?.id);
+    if (!selected || selected.hidden) return;
+    const list=byId('places'), bounds=list.getBoundingClientRect(), row=selected.getBoundingClientRect();
+    if (row.top<bounds.top || row.height>bounds.height) list.scrollTop+=row.top-bounds.top;
+    else if (row.bottom>bounds.bottom) list.scrollTop+=row.bottom-bounds.bottom;
   },
   pilotage() {
     const I=this.target, x=Weather.absX(), z=Weather.absZ();
@@ -826,6 +866,13 @@ const Chart = {
     const fixedPoint=I.kind==='harbour' || I.kind==='sounding' || I.kind==='waypoint';
     const closeEnough=I===templeSite ? TempleView.near : fixedPoint ? nav.range<=I.radius :
       I.kind!=='sea' && nav.range<islandSightRange(I);
+    // The tow is still entering after our bow reaches the berth. Keep the
+    // inward leg until the same two-hull test used for handover succeeds.
+    if (I.kind==='harbour' && closeEnough && OffshoreMail.towing && !OffshoreMail.fix().canLand) {
+      p.mode='direct'; p.points=[nav]; p.helmReach=noGoAngle(Boat.ship);
+      p.aim=nav.range<helmRoom(0) ? heading : nav.bearing;
+      return p;
+    }
     if (p.anchored || nav.core || closeEnough) {
       this.firstTack=null; this.passage=null; this.tacking=null; p.mode='arrived'; return p;
     }
@@ -959,48 +1006,52 @@ const Chart = {
     const arrived=sailing && cargo && berth?.id===cargo.destination && Freight.nextMark(cargo)===berth;
     const missed=sailing && cargo?.warp && !arrived && !Anchorage.point && !HarbourContracts.towing;
     unload.toggleAttribute('hidden', !arrived && !missed);
-    if (arrived) setReadout(unload.firstElementChild,Freight.handoverLabel(cargo));
-    if (missed) setReadout(unload.firstElementChild,cargo.warp.pulling?'松缆':'收缆回泊');
+    if (arrived || missed) {
+      setReadoutAttribute(unload,'lang',document.documentElement.dataset.gameLanguage==='zh'?'zh-Hans':'en');
+      setReadout(unload.firstElementChild,arrived ? quayHandoverText(Freight.handoverLabel(cargo)) :
+        navigationText(cargo.warp.pulling?'quayWarpRelease':'quayWarpBack'));
+    }
     reply.toggleAttribute('hidden', !sailing || !!cargo || !Freight.reply || S.t>=Freight.reply.until);
     el.toggleAttribute('hidden', (!I && !arrived && !missed) || !reply.hidden || Activity.trial==='sailing');
     CompassTape.mark('wind-mark', p.windFrom === null ? null : p.windFrom - p.heading);
     const compassAim = SailTrial.currentGate ? SailTrial.bearing : p.aim;
     CompassTape.mark('course-mark', compassAim === null ? null : compassAim - p.heading);
-    let steer = '', note = '在图上或目录中点选一处，标下目的地。';
-    if (p.aim !== null) {
-      const error = angWrap((p.aim - p.heading) * radiansPerDegree) / radiansPerDegree;
-      if (Math.abs(error) < 4) steer = '保持航向';
-      else if (Boat.backing) steer = error > 0 ? '倒航 · 压左舵' : '倒航 · 压右舵';
-      else steer = (error > 0 ? '右转 ' : '左转 ') + Math.round(Math.abs(error)) + '°';
-    }
+    const steer=p.aim===null?'':chartSteeringText(p.aim,p.heading,Boat.backing);
+    let note=navigationText('chartPickDestination');
     const fixKnown=!fogChartless(Weather.absZ());
     if (p.nav && fixKnown) {
-      let route = bearingText(p.nav.bearing) + ' · ' + distanceText(p.nav.range);
+      const remaining=navigationText('remaining',{distance:distanceText(p.nav.range)});
+      let route = bearingText(p.nav.bearing) + ' · ' + remaining;
       if (p.anchored) {
-        route='已锚泊 · 起锚后升帆';
-        note='船已停在林边锚地。要继续航行，先起锚，再升帆。';
+        route=navigationText('chartAnchorRoute');
+        note=navigationText('chartAnchorAdvice');
       } else if (p.mode === 'arrived') {
-        route = p.nav.core ? '已到近处' : '已抵近 · ' + distanceText(p.nav.range);
-        note = I.kind==='waypoint' ? '已抵达共享航点。' : I.kind==='sounding' ? I.description : p.nav.core ? '已驶入'+I.name+'近处。'+I.description : I.kind==='harbour' ? '靠稳泊位了，打开港务就能交货补给。' : I === templeSite ? '已到神殿上方，可潜入海底。' : '已望见' + I.name + '，近岸留意浅滩。';
+        route = p.nav.core ? navigationText('chartNearRoute') : navigationText('chartArrivedRoute',{distance:distanceText(p.nav.range)});
+        if (I.kind==='waypoint') note=navigationText('chartWaypointArrived');
+        else if (I.kind==='sounding') note=I.description;
+        else if (p.nav.core) note=navigationText('chartAreaArrived',{place:I.name,description:I.description});
+        else if (I.kind==='harbour') note=navigationText('chartHarborArrived');
+        else if (I===templeSite) note=navigationText('chartTempleArrived');
+        else note=navigationText('chartLandmarkSighted',{place:I.name});
       } else if (p.mode === 'blocked') {
-        route='航道受阻'; note='眼下没法直穿过去，先开向开阔水面，或换个航标。';
+        route=navigationText('chartBlockedRoute'); note=navigationText('chartBlockedAdvice');
       } else if (p.mode === 'tack') {
-        const tack = p.tack === 'port' ? '左舷' : '右舷';
-        route = distanceText(p.nav.range) + '　' + tack + '受风 ' + bearingText(p.aim) +
-          (p.turn ? ' · ' + distanceText(p.turn.range) + '后换舷' : ' · 一舷入海');
-        note = p.turn ? '先驶 ' + bearingText(p.aim) + '，约 ' + distanceText(p.turn.range) + '后换舷。' :
-          '靠' + tack + '受风，沿 ' + bearingText(p.aim) + ' 可驶入海域。';
-        if (Boat.backing) { route += '　' + steer; note += steer + '。'; }
+        const bearing=bearingText(p.aim);
+        route=remaining+'　'+navigationText(p.tack==='port'?'chartPortTackRoute':'chartStarboardTackRoute',{bearing})+' · '+
+          (p.turn ? navigationText('chartTackIn',{distance:distanceText(p.turn.range)}) : navigationText('chartSingleTack'));
+        note = p.turn ? navigationText('chartTackAfter',{bearing,distance:distanceText(p.turn.range)}) :
+          navigationText(p.tack==='port'?'chartTackEnterPort':'chartTackEnterStarboard',{bearing});
+        if (Boat.backing) { route += '　' + steer; note += navigationText('chartTackHelmAdvice',{steer}); }
       } else if (p.mode === 'calm') {
-        route += '　等风';
-        note = '风太轻，等帆吃风后再定航向。';
+        route += '　'+navigationText('chartWaitWind');
+        note = navigationText('chartCalmAdvice');
       } else {
         route += '　' + steer;
-        note = '可直驶 ' + bearingText(p.aim) + '。' + steer + '，让罗盘菱标对准船首。';
+        note = navigationText('chartDirectAdvice',{bearing:bearingText(p.aim),steer});
       }
-      if (p.nav.inside && !p.nav.core && p.mode!=='blocked') note='已进入'+I.name+'，继续往近处开。'+note;
+      if (p.nav.inside && !p.nav.core && p.mode!=='blocked') note=navigationText('chartInsideArea',{place:I.name,note});
       if (p.points.length>1 && p.mode!=='blocked') {
-        route+=' · 绕岸'; note+=' 全程 '+distanceText(p.nav.range)+'，航线已绕开岸线和浅滩。';
+        route+=' · '+navigationText('coastDetour'); note+=navigationText('chartDetourAdvice',{distance:distanceText(p.nav.range)});
       }
       if (PassagePilot.target===I && (p.mode==='direct' || p.mode==='tack')) {
         // Use the route through the turns, not instant VMG (negative on some
@@ -1008,56 +1059,61 @@ const Chart = {
         const speed=PassagePilot.cruiseSpeed;
         // A moment at 1× clearing the pier does not set the speed of the entire crossing.
         const rate=PassagePilot.rate;
-        const distance=Math.max(0,p.nav.range-(I.radius || 0));
-        const final=Math.min(distance,Math.max(0,4*helmRoom(speed)-(I.radius || 0)));
+        // At low speed the last boat can still be half a minute outside.
+        const tow=I.kind==='harbour' && OffshoreMail.towing && OffshoreMail.live.hull;
+        const trail=tow ? Math.max(0,courseTo(I,tow.x,tow.z).range-p.directRange) : 0;
+        const distance=Math.max(0,p.nav.range+trail-(I.radius || 0));
+        const final=Math.min(distance,Math.max(0,4*helmRoom(speed)+trail-(I.radius || 0)));
         const seconds=(final+(distance-final)/rate)/speed;
-        const eta=speed<.25 ? '等船提速' : seconds<60 ? '约 '+Math.max(5,Math.round(seconds/5)*5)+' 秒' :
-          '约 '+Math.round(seconds/60)+' 分钟';
-        const turn=p.mode==='tack' ? ' · 逆风折航，'+distanceText(p.turn.range)+'后换舷' :
-          p.points.length>1 ? ' · 绕岸' : '';
-        route='直距 '+distanceText(p.directRange)+' · '+eta+turn;
+        const eta=speed<.25 ? navigationText('waitingForSpeed') : seconds<60 ?
+          navigationText('etaSeconds',{value:Math.max(5,Math.round(seconds/5)*5)}) : navigationText('etaMinutes',{value:Math.round(seconds/60)});
+        const turn=p.mode==='tack' ? ' · '+navigationText('upwindTack',{distance:distanceText(p.turn.range)}) :
+          p.points.length>1 ? ' · '+navigationText('coastDetour') : '';
+        route=navigationText('directDistance',{distance:distanceText(p.directRange)})+' · '+eta+turn;
       }
       if (cargo && I.id===cargo.destination) {
         if (p.mode==='arrived') note='栈桥有人接货，回到船上即可交给对方。';
         else if (cargo.kind==='mail') {
           const left=Freight.mailMinutes*60-cargo.elapsed;
-          route+=left>=0 ? ' · 急信余 '+Math.ceil(left/60)+' 分钟' : ' · 急信已逾时';
+          route+=' · '+(left>=0 ? navigationText('quayMailRemaining',{minutes:Math.ceil(left/60)}) : navigationText('quayMailLate'));
         }
-        else if (cargo.clinkUntil>S.simT) route+=' · '+cargo.clinkHint;
-        else route+=' · 货物完好 '+Math.round(cargo.condition*100)+'%';
+        else if (cargo.clinkUntil>S.simT) route+=' · '+quayClinkText(cargo.clinkHint);
+        else route+=' · '+navigationText('quayCondition',{percent:Math.round(cargo.condition*100)});
       }
       if (!arrived && !missed) setReadout(el.lastElementChild, I.name + '　' + route);
     }
-    if (!fixKnown && I) setReadout(el.lastElementChild,I.name+' · '+lostFix);
-    if (arrived) setReadout(el.lastElementChild, berth.name+
-      (Boat.area>.1 && Math.hypot(Boat.u,Boat.v)>.6 ? ' · 收帆减速，现在就能交货' : ' · 栈桥有人接船'));
-    if (missed) setReadout(el.lastElementChild,cargo.warp.pulling?'岸上正在收缆，转舵可接管':'刚驶过泊位，可沿原路退回');
+    if (!fixKnown && I) setReadout(el.lastElementChild,I.name+' · '+lostFix());
+    if (arrived) setReadout(el.lastElementChild,berth.name+' · '+
+      navigationText(Boat.area>.1 && Math.hypot(Boat.u,Boat.v)>.6?'quaySlow':'quayReady'));
+    if (missed) setReadout(el.lastElementChild,navigationText(cargo.warp.pulling?'quayWarpPulling':'quayWarpMissed'));
     if (byId('chart').open) {
-      const speed = (p.windSpeed * 1.944).toFixed(1) + ' 节';
-      setReadout(byId('wind-reading'), (p.windFrom === null ? '风微' : compassPoint(p.windFrom) + ' ' + bearingText(p.windFrom)) + ' · ' + speed);
-      setReadout(byId('heading-reading'), compassPoint(p.heading) + ' ' + bearingText(p.heading));
-      if(!I && this.nearest) note='可从下方选择最近海区，也可点图中的航标。';
-      setReadout(byId('pilot-note'),fixKnown ? note : lostFix);
+      const speed=navigationText('chartKnots',{speed:(p.windSpeed*1.944).toFixed(1)});
+      const from=p.windFrom===null ? navigationText('chartLightAir') : CompassTape.direction(p.windFrom)+' '+bearingText(p.windFrom);
+      setReadout(byId('wind-reading'),from+' · '+speed);
+      setReadout(byId('heading-reading'),CompassTape.direction(p.heading)+' '+bearingText(p.heading));
+      if(!I && this.nearest) note=navigationText('chartPickNearby');
+      setReadout(byId('pilot-note'),fixKnown ? note : lostFix());
       const riskReadout=byId('chart-risk');
       if (fixKnown) {
         const points=p.turn ? [p.turn,...p.points] : p.points;
         const ax=Weather.absX(),az=Weather.absZ();
         const hasRoute=!!points.length, markOnly=I && !hasRoute && p.mode!=='arrived';
         const risk=markOnly ? SeaRisk.route(I.x,I.z,[]) : SeaRisk.route(ax,az,points);
-        const riskLabel=hasRoute ? '航线最高风险' : markOnly ? '航标所在' : '当前';
-        const recommended=['','I','II','III','IV'][risk.level];
-        const storm=risk.storm ? (hasRoute ? ' · 航线上有风暴' : ' · 风暴经过') : '';
+        const scope=navigationText(hasRoute?'chartRouteRisk':markOnly?'chartWaypointRisk':'chartCurrentRisk');
+        const grade=['','I','II','III','IV'][risk.level];
+        const waters=navigationText('chartRiskWaters'+risk.level);
+        const storm=risk.storm ? ' · '+navigationText(hasRoute?'chartRouteStorm':'chartPassingStorm') : '';
         setReadoutAttribute(riskReadout,'data-level',String(risk.level));
-        setReadout(riskReadout,riskLabel+' · '+risk.label+' · 建议 '+recommended+' 级船'+storm);
+        setReadout(riskReadout,navigationText('chartRiskShip',{scope,waters,grade})+storm);
       } else {
         riskReadout.removeAttribute('data-level');
-        setReadout(riskReadout,lostFix);
+        setReadout(riskReadout,lostFix());
       }
       byId('tack-options').toggleAttribute('hidden', !fixKnown || p.mode !== 'tack');
       if (fixKnown && p.mode === 'tack') for (const side of ['port','starboard']) {
         const btn = byId('tack-' + side);
         btn.toggleAttribute('disabled', !p.options[side]);
-        setReadout(btn, (side === 'port' ? '左舷 ' : '右舷 ') + bearingText(p[side]));
+        setReadout(btn,navigationText(side==='port'?'chartPortTack':'chartStarboardTack',{bearing:bearingText(p[side])}));
         setReadoutAttribute(btn, 'aria-pressed', String(p.tack === side));
       }
     }
@@ -1067,11 +1123,11 @@ const Chart = {
     if (!forecast.open) return [];
     const table=byId('chart-weather-table'), note=byId('chart-weather-note');
     let unavailable='';
-    if (fogChartless(Weather.absZ())) unavailable=lostFix;
-    else if (Weather.ovr>=0) unavailable='当前为天气预览 · '+OVR[Weather.ovr].name+'。恢复自然天气后可查预报。';
-    else if (Weather.preview.amount>.02) unavailable='正在恢复自然天气，等预览天气散去后可查预报。';
-    else if (Weather.paused || Weather.hourTgt!==null) unavailable='船钟恢复正常走时后可查预报。';
-    else if (FogVoyage.live && !FogVoyage.live.rest) unavailable='当前航程的近岸雾情以同行渔船的观察为准。';
+    if (fogChartless(Weather.absZ())) unavailable=lostFix();
+    else if (Weather.ovr>=0) unavailable=navigationText('chartForecastPreview',{preset:t('settings',OVR[Weather.ovr].labelKey)});
+    else if (Weather.preview.amount>.02) unavailable=navigationText('chartForecastClearing');
+    else if (Weather.paused || Weather.hourTgt!==null) unavailable=navigationText('chartForecastClock');
+    else if (FogVoyage.live && !FogVoyage.live.rest) unavailable=navigationText('chartForecastEscort');
     table.hidden=!!unavailable;
     if (unavailable) {setReadout(note,unavailable);return [];}
 
@@ -1080,13 +1136,13 @@ const Chart = {
     const points=hasRoute ? (pilot.turn ? [pilot.turn,...pilot.points] : pilot.points) : [];
     const speed=Boat.u>.5 ? Boat.u : 2;
     byId('chart-weather-route').hidden=!hasRoute;
-    const windKnots=wind=>Math.round(wind*1.944)+' 节';
-    setReadout(note,hasRoute ? '按 '+windKnots(speed)+' 沿图上航线估算。阵风、减速和改道会影响实际天气。' :
-      '估算原地天气。标出可航路线后可比较沿途天气。');
+    const windKnots=wind=>navigationText('chartKnots',{speed:Math.round(wind*1.944)});
+    setReadout(note,hasRoute ? navigationText('chartForecastRouteNote',{speed:windKnots(speed)}) : navigationText('chartForecastHereNote'));
     const format=weather=>{
       const {wind,windFrom,swell}=weather;
-      const breeze=wind<CALM_WIND ? '风微' : compassPoint(windFrom)+'来风 '+windKnots(wind);
-      return skyReading(weather,0)[1]+' · '+breeze+(swell>=2.5?' · 大涌浪':'');
+      const breeze=wind<CALM_WIND ? navigationText('chartLightAir') :
+        navigationText('chartForecastWindFrom',{direction:CompassTape.direction(windFrom),speed:windKnots(wind)});
+      return chartForecastSky(skyReading(weather,0))+' · '+breeze+(swell>=2.5?' · '+navigationText('chartForecastSwell'):'');
     };
     const marks=[];
     for (const hours of [1,3]) {
@@ -1216,7 +1272,7 @@ const Chart = {
       }
       if(known && this.rows.has(I.id) && (!overview||sea||I.voyageId) && x>l && x<r && y>t && y<b){
         if ((!sea && (!art || !rise)) || sea && I===this.target) {
-          const symbol=this.symbols.get(I.symbol || I.voyageId || (sea?I.id:I.kind));
+          const symbol=this.symbols.get(chartSymbol(I));
           c.save();c.translate(-8,-8);c.scale(.67,.67);c.lineJoin='round';c.lineCap='round';
           c.strokeStyle='#f3e7c5';c.lineWidth=4.5;c.stroke(symbol);
           c.strokeStyle='#524e37';c.lineWidth=2;c.stroke(symbol);c.restore();
@@ -1240,7 +1296,10 @@ const Chart = {
       }
       c.restore();
     }
-    if (exploring) ChartSurvey.veil(c,gx,Y(Globe.zMax),period,Globe.zSpan*scale);
+    const paperBounds={left:l,top:t,right:r,bottom:b};
+    const survey=exploring ? ChartSurvey.paperGrid(gx-period/2,Y(Globe.zMax),period,Globe.zSpan*scale,cv.width/w,cv.height/h) : null;
+    if (survey) ChartSurvey.veil(c,survey,paperBounds);
+    shadeFogMargins(c,paperBounds,Y(northernFog.north),Y(northernFog.south),northernFog.fade*scale,cv.height/h);
     // Show the active commissions' landmarks alongside the player's selected mark.
     const contractMarks=HarbourContracts.chartMarks();
     const mark=this.target;
@@ -1292,7 +1351,7 @@ const Chart = {
         previousX=x;previousY=y;
         c.save();c.translate(x,y);
         c.beginPath();c.arc(0,0,3,0,TAU);c.fill();
-        const label='+'+mark.hours+' 时';
+        const label=navigationText('chartForecastMarkHour',{hours:mark.hours});
         c.fillText(label,7,9);
         annotations.push({left:x-4,right:x+10+c.measureText(label).width,top:y-4,bottom:y+16});
         if (mark.wind>=CALM_WIND) {
@@ -1309,7 +1368,7 @@ const Chart = {
       {left:sx-2,right:sx+grid+10,top:sy-22,bottom:sy+5},
     );
     this.drawLabels(c,X,Y,compact,{
-      left:l,top:t,right:r,bottom:b,
+      ...paperBounds,survey,fog:fogVisible?{left:l,right:r,top:fogTop,bottom:fogBottom}:null,
       occluded:[
         ...this.labels,
         {left:controlsX-4,right:w,top:controlsY-3,bottom:controlsY+controls.offsetHeight+3},
@@ -1358,7 +1417,7 @@ const Chart = {
       if (fogBottom-fogTop>=15) {
         c.save(); c.textAlign='center'; c.textBaseline='middle';
         c.font=(compact ? 11 : 13)+'px '+this.quill; c.fillStyle='#263b35';
-        c.fillText('海图之外', (l+r)/2,(fogTop+fogBottom)/2);
+        c.fillText(navigationText('chartFogBoundary'), (l+r)/2,(fogTop+fogBottom)/2);
         c.restore();
       }
       this.drawFrame(c,X,l,r,t,b,overview,compact);
@@ -1370,22 +1429,35 @@ const Chart = {
     byId('chart-in').toggleAttribute('disabled',this.zoom===3);
     byId('chart-out').toggleAttribute('disabled',overview || !this.region && this.zoom===-3);
     if (panOnly) return; // The directory follows the vessel, independently of the paper's position.
-    setReadout(byId('chart-title'),overview?'世界航海图':this.region?ChartSurvey.name(this.region):'近海航行图');
-    setReadout(byId('chart-drag-hint'),overview?'点选海域查看详情':'拖动空白处平移');
+    const title=byId('chart-title'), titleWord=overview?'worldChartTitle':this.region?'':'coastalChartTitle';
+    if (titleWord) {
+      setReadoutAttribute(title,'data-chart-title',titleWord);
+      setReadoutAttribute(title,'lang',document.documentElement.dataset.gameLanguage==='zh'?'zh-Hans':'en');
+      setReadout(title,navigationText(titleWord));
+    } else {
+      title.removeAttribute('data-chart-title');
+      title.removeAttribute('lang');
+      setReadout(title,ChartSurvey.name(this.region));
+    }
+    setReadout(byId('chart-drag-hint'),navigationText(overview?'chartPickSeaHint':'chartDragChartHint'));
     const region=SeaRegions.at(ax,az), risk=SeaRisk.at(ax,az);
-    const water=ChartSurvey.enabled ? (region && ChartSurvey.knows(region) ? ChartSurvey.name(region) : '公海') : risk.name;
+    const water=ChartSurvey.enabled ? (region && ChartSurvey.knows(region) ? ChartSurvey.name(region) : navigationText('chartUnchartedWater')) : risk.name;
     const lon=-Globe.dx(ax-DEPARTURE.x)*360/Globe.width,lat=Globe.latitude(az)*90;
     setReadout(byId('chart-position'),fixKnown ? water+' · '+Math.abs(lat).toFixed(1)+'°'+(lat<0?'S':'N')+
-      ' '+Math.abs(lon).toFixed(1)+'°'+(lon<0?'W':'E') : lostFix);
-    setReadout(byId('chart-log'), '航程 ' + distanceText(S.dist,2) +
-      (exploring ? ' · 已测绘 '+ChartSurvey.count+' 格' : ' · 已遇岛屿 '+Islands.found.size));
+      ' '+Math.abs(lon).toFixed(1)+'°'+(lon<0?'W':'E') : lostFix());
+    setReadout(byId('chart-log'), navigationText('voyageDistance',{distance:distanceText(S.dist,2)})+' · '+
+      (exploring ? navigationText('mappedCells',{count:ChartSurvey.count}) : navigationText('islandsSighted',{count:Islands.found.size})));
     byId('chart-survey-empty').hidden=!exploring;
     ChartSurvey.documentPlace(this.target);
-    if (this.target) setReadout(byId('chart-destination'),ChartSurvey.name(this.target));
-    const prev=this.directoryFix;
-    if (prev && prev.exploring===exploring && prev.x===ax && prev.z===az && prev.found===Islands.found.size &&
+    const prev=this.directoryFix, language=document.documentElement.dataset.gameLanguage;
+    // Switching language must not reselect the waypoint or reset its route or share link.
+    if (prev?.language!==language) showTargetWords(this.target);
+    else if (this.target) setReadout(byId('chart-destination'),ChartSurvey.name(this.target));
+    if(this.approachPort) setReadout(byId('southern-approach'),this.target===southernApproach ?
+      navigationText('chartRemarkHarbor',{port:this.approachPort.name}) : navigationText('chartMarkSouthernApproach'));
+    if (prev && prev.language===language && prev.exploring===exploring && prev.x===ax && prev.z===az && prev.found===Islands.found.size &&
         prev.visited===TempleView.visited && prev.target===this.target) return;
-    this.directoryFix={x:ax,z:az,exploring,found:Islands.found.size,visited:TempleView.visited,target:this.target};
+    this.directoryFix={x:ax,z:az,exploring,found:Islands.found.size,visited:TempleView.visited,target:this.target,language};
     let nearest=null,best=Infinity,nearBearing=null;
     for (const I of this.places) {
       const row = this.rows.get(I.id), known=ChartSurvey.knows(I);
@@ -1400,9 +1472,11 @@ const Chart = {
       const range=nav.core ? '已在近处' : (nav.inside?'海域内 · ':'') + bearingText(nav.bearing) + ' · ' + distanceText(nav.range) + ((I === templeSite ? TempleView.visited : Islands.found.has(I.id)) ? ' · 已抵近' : '');
       setReadout(row.querySelector('.place-range'),risk+range);
     }
+    if (prev?.language!==language) this.revealTargetRow();
     this.nearest=nearest;
     const nearestButton=byId('chart-nearest');nearestButton.toggleAttribute('hidden',!!this.target||!nearest);
-    if(nearest) setReadout(nearestButton, '标往'+nearest.name+' · '+compassPoint(nearBearing)+' '+bearingText(nearBearing)+' · '+distanceText(best));
+    if(nearest) setReadout(nearestButton,navigationText('chartNearestMark',{place:nearest.name,
+      direction:CompassTape.direction(nearBearing),bearing:bearingText(nearBearing),distance:distanceText(best)}));
   },
   drawRisks(c,X,Y,scale,period,l,r,t,b) {
     for (const area of SeaRisk.regions()) {
@@ -1453,7 +1527,8 @@ const Chart = {
       }
     }
   },
-  drawLabels(c,X,Y,compact,{left,top,right,bottom,occluded}) {
+  drawLabels(c,X,Y,compact,{left,top,right,bottom,occluded,survey,fog}) {
+    const firstLabel=this.labels.length;
     const overlap=(a,b)=>a.left<b.right && a.right>b.left && a.top<b.bottom && a.bottom>b.top;
     const place=(text,x,y,size,ink,I,availableWidth)=>{
       c.font=size+'px '+this.quill;
@@ -1516,6 +1591,11 @@ const Chart = {
         [1,-1,2,3].map(line=>[x,anchor+line*(size+6)]);
       for(const [tx,ty] of positions) if(place(name,tx,ty,size,'#574330',null,width)) break;
     }
+    if (overview) {
+      const labels=this.labels.slice(firstLabel).filter(({I})=>I?.kind==='sea' && I!==this.target &&
+        (!survey || ChartSurvey.places[I.id]));
+      drawSeaStamps(c,{labels,paths:this.symbols,occluded,bounds:{left,top,right,bottom},fog,survey,compact});
+    }
     c.restore();
   },
   landmarkArt: {
@@ -1523,8 +1603,14 @@ const Chart = {
     needles:{col:0,row:1,span:2.10,maxWidth:196}, pines:{col:1,row:1,span:2.14,maxWidth:202},
   },
   drawSea(c,X,Y,grid,period,l,r,t,b,compact) {
+    const {cx,cz,scale,w,h}=this.view,midX=w/2,midY=h/2;
+    const waterPigment=(x,y,alpha)=>{
+      const {warm}=seaClimateAt(cx-(x-midX)/scale,cz-(y-midY)/scale,0);
+      const rgb=[Math.round(lerp(93,108,warm)),Math.round(lerp(133,173,warm)),Math.round(lerp(155,145,warm))];
+      return 'rgba('+rgb.join(',')+','+alpha+')';
+    };
     const wash=c.createLinearGradient(0,t,0,b);
-    for (const [stop,ink] of [[0,'#6a999a58'],[.3,'#83aeab6c'],[.65,'#6c9a9584'],[1,'#66938d64']]) wash.addColorStop(stop,ink);
+    for (const [stop,alpha] of [[0,.35],[.3,.42],[.65,.52],[1,.39]]) wash.addColorStop(stop,waterPigment(midX,lerp(t,b,stop),alpha));
     c.fillStyle=wash;c.fillRect(l,t,r-l,b-t);
     // Watercolour blooms are fixed to the chart, so they pan with the sea.
     const bloomStep=Math.max(grid*3,180), phaseBX=X(DEPARTURE.x), phaseBY=Y(DEPARTURE.z);
@@ -1533,7 +1619,7 @@ const Chart = {
         const k=Math.round((x-phaseBX)/bloomStep)*7+Math.round((y-phaseBY)/bloomStep)*13;
         const jx=((k*37)%23-11)/23*bloomStep, jy=((k*53)%19-9)/19*bloomStep, size=bloomStep*(.55+((k*29)%10)/20);
         const bloom=c.createRadialGradient(x+jx,y+jy,0,x+jx,y+jy,size);
-        bloom.addColorStop(0,k%3?'#3f7a7c14':'#2d5f6a1c');bloom.addColorStop(1,'#3f7a7c00');
+        bloom.addColorStop(0,waterPigment(x+jx,y+jy,.25));bloom.addColorStop(1,'#3f7a7c00');
         c.fillStyle=bloom;c.fillRect(x+jx-size,y+jy-size,2*size,2*size);
       }
     // Portolan rhumb lines from compass hubs replace a square grid.

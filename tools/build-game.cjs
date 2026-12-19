@@ -8,6 +8,7 @@ const bundleGame = require('./bundle-game.cjs');
 const {bundleObserver, isOnDemand, mediaReference, pageTemplate, runtimeAssets} = require('./game-runtime.cjs');
 const {addGameSeo} = require('./web-seo.cjs');
 const {webAnalytics} = require('./web-analytics.cjs');
+const {assertPlayerRelease} = require('./dev-panel-core.cjs');
 const {websiteFiles} = require('./build-website.cjs');
 const {addLocalCache} = require('./local-cache.cjs');
 const {sceneCatalog, sceneOrigin} = require('../src/world/vantage-scenes.js');
@@ -41,7 +42,12 @@ function assemble() {
     if (template.split('<!-- ' + slot + ' -->').length !== 2) throw Error('Missing or repeated template slot: ' + slot);
   }
   const page = template.replace('<!-- styles -->', () => '<style>\n' + css.outputFiles[0].text + '</style>');
-  return {page, startup: read('startup/cover.js'), styles: Object.keys(css.metafile.inputs)};
+  const startup = buildSync({
+    absWorkingDir: root, entryPoints: ['src/startup/cover.js'], bundle: true, format: 'iife', charset: 'utf8',
+    target: 'es2022', metafile: true, write: false
+  });
+  return {page, startup: startup.outputFiles[0].text, sources: Object.keys(startup.metafile.inputs),
+    styles: Object.keys(css.metafile.inputs)};
 }
 
 function renderEdition(online, code, glsl, {page, startup, readAsset}, previewSite, cacheRelease = false) {
@@ -82,7 +88,7 @@ function renderEdition(online, code, glsl, {page, startup, readAsset}, previewSi
     }
     html = addGameSeo(files, html, assetURL).replace('</head>', () => webAnalytics() + '</head>');
     const websiteURL = previewSite ? '/discover/' : 'https://wiki.lonelysail.app/';
-    html = html.replace('<!-- discover-link -->', '<a id="discover-link" href="' + websiteURL + '">关于孤帆 <span aria-hidden="true">↗</span></a>');
+    html = html.replace('<!-- discover-link -->', '<a id="discover-link" href="' + websiteURL + '"><span data-startup-text="about">About LonelySail</span> <span aria-hidden="true">↗</span></a>');
     const configuredApi = process.env.LONELYSAIL_COMMUNITY_API;
     if (configuredApi) {
       const api = new URL(configuredApi);
@@ -111,6 +117,8 @@ function renderEdition(online, code, glsl, {page, startup, readAsset}, previewSi
 }
 
 function renderBuild(online, options = {}) {
+  if(options.developerPlayer && (online || options.checkSources))
+    throw Error('Developer player is an offline-only private artifact');
   const game = bundleGame(root, options);
   const shell = assemble();
   shell.readAsset = readChestAssets(assetReader(root));
@@ -121,7 +129,7 @@ function renderBuild(online, options = {}) {
       throw Error('The observer and player bundles must use separate entry points');
     }
     const included = new Set([...game.sources, ...observer.sources, ...shell.styles, 'src/startup/spectator-cover.js',
-      'src/startup/cover.js', 'src/startup/web-entry.js', 'src/startup/web-analytics.js', 'src/startup/departure-passages.js',
+      ...shell.sources, 'src/startup/web-entry.js', 'src/startup/web-analytics.js', 'src/startup/departure-passages.js',
       'src/story/preview.js' /* diagnostic builds only, see tools/qa-bundle.cjs */]);
     for (const name of fs.readdirSync(src, {recursive: true})) {
       const relative = 'src/' + name.split(path.sep).join('/');
@@ -157,10 +165,8 @@ async function main() {
   }
   await prepareAssets(root);
   const files = renderBuild(true, {checkSources: true});
-  if (command === '--check') {
-    require('./check-source.cjs')(files);
-    return;
-  }
+  assertPlayerRelease(files);
+  if (command === '--check') return require('./check-source.cjs')(files);
   const record = path.join(root, '.pages-files.json');
   if (fs.existsSync(record)) {
     // Remove only preview pages and fingerprinted assets recorded by the previous build.

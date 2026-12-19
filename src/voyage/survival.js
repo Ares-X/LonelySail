@@ -1,3 +1,4 @@
+import { splitPolarCargo } from '../world/polar-passages.js';
 import { harbourAt } from '../harbour/port.js';
 import { advanceHarbourTrip, harbourTrip } from '../harbour/voyage-trips.js';
 import { FreeSeaEncounters, Provisions, UI } from './aboard.js';
@@ -7,6 +8,7 @@ import { finishDeparturePreview } from '../startup/departure-preview.js';
 import { HARBOURS } from '../world/geography.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId, closeDeckTools, setReadout, setReadoutAttribute, toast } from '../ui/dom.js';
+import { t } from '../i18n/language.js';
 import { fromRlyeh, isVoyagePreview, voyage } from './catalog.js';
 import { runtimeHalted } from '../startup/runtime-status.js';
 import { bootRoot, isDepartureQueued } from '../startup/cover-state.js';
@@ -130,7 +132,7 @@ const VoyageSurvival = {
         !Number.isSafeInteger(saved.savedAt) || nav.casualty || nav.position?.swimmer ||
         saved.savedAt<=(nav.position?.savedAt ?? 0) || !saved.boat) return null;
     const boat=readGraphicsVoyage(saved.boat);
-    if (boat?.epoch===nav.epoch && boat.ship===Ledger.state.fleet.active) {
+    if (boat?.epoch===nav.epoch && boat.ship===Ledger.state.fleet.active && !splitPolarCargo(boat,Ledger.state.freight.cargo)) {
       return {...boat,savedAt:saved.savedAt,weatherTime:boat.airTime,swimmer:null};
     }
     return null;
@@ -188,7 +190,7 @@ const VoyageSurvival = {
   async relocate({ship=Boat.ship.id,x=Weather.absX(),z=Weather.absZ(),heading=Boat.heading}) {
     if (!this.canAct) throw Error('请先回到船上。');
     this.clearDeck(true,{keepFishing:true});
-    const position={...this.position(),ship,x,z,heading,v:0,swimmer:null};
+    const position={...this.position(),ship,x,z,heading,v:0,swimmer:null,circuit:null};
     await Ledger.change(draft=>{
       draft.fleet.owned[ship]=true; draft.fleet.active=ship;
       delete draft.fleet.salvage[ship];
@@ -424,7 +426,7 @@ const VoyageSurvival = {
     const swimmer=this.swimmer;
     this.phase='aboard'; this.swimmer=null; this.swimKeys.clear();
     this.playWaterTransition(swimmer,true);
-    Cam.first=true; toast('已攀回船 · 先稳住船身');
+    Cam.first=true; toast(t('swim-rescue','aboard'));
     this.checkpoint(true,true); this.refresh();
   },
   playWaterTransition({x,z},climbing) {
@@ -629,7 +631,11 @@ const VoyageSurvival = {
     this.refresh();
   },
   resetAtPort(berth) {
-    if (this.phase==='wrecked') { VoyageLog.finish(); S.dist=0; }
+    if (this.phase==='wrecked') {
+      VoyageLog.finish();
+      S.dist=0;
+      S.worldCircuit=null;
+    }
     this.phase='aboard'; this.pending=null; this.lookout=null; this.reason='';
     this.swimmer=null; this.swimKeys.clear();
     this.sinkTime=this.flood=this.danger=this.tiltTime=0; this.rescueId=null;
@@ -667,8 +673,8 @@ const VoyageSurvival = {
     const lines=[];
     if (crest) {
       const degrees=Math.round((360-a.bearing/radiansPerDegree%360)%360);
-      const action=Fishing.phase==='off'?'收帆迎浪':'退出船钓，收帆迎浪';
-      lines.push(`巨浪 ${bearingText(degrees)} · 约 ${Math.ceil(a.seconds)} 秒 · ${action}`);
+      const action=t('voyage-warning',Fishing.phase==='off'?'headIntoWave':'leavingFishing');
+      lines.push(t('voyage-warning','crest',{bearing:bearingText(degrees),seconds:Math.ceil(a.seconds),action}));
     }
     if (flooding) {
       const rising=condition<Shipyard.floodThreshold(Boat.ship.id) && !this.leakSealed;
@@ -676,6 +682,7 @@ const VoyageSurvival = {
     }
     CompassTape.mark('wave-mark',crest?-(a.bearing-Boat.heading)/radiansPerDegree:null);
     notice.hidden=!lines.length;
+    notice.toggleAttribute('data-crest',!!crest);
     if (lines.length) { setReadout(notice,lines.join('\n')); setReadoutAttribute(notice,'data-lines',String(lines.length)); }
     const water=byId('voyage-waterline');
     water.hidden=!aboard || condition>=95;
@@ -684,7 +691,7 @@ const VoyageSurvival = {
     byId('hud').classList.toggle('survival-swimming',!swim.hidden);
     if (!swim.hidden) {
       const seconds=Math.ceil(this.swimmer.seconds);
-      setReadout(byId('swim-seconds'),`${seconds} 秒`);
+      setReadout(byId('swim-seconds'),t('swim-rescue','seconds',{seconds}));
       setReadoutAttribute(swim,'style',`--air:${seconds/this.airTime}`);
       setReadoutAttribute(swim,'data-low',String(seconds<=5));
       byId('voyage-climb').disabled=!this.canClimb();

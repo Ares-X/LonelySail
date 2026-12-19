@@ -2942,7 +2942,15 @@ fn shadeLand() {
         let moon = unnamed.uMoonCol * clouds.y * smoothstep(.01f,.21f,unnamed.uMoonDir.y);
         lit_6 += openSand*moon*vec3(2.2f,2.7f,3.6f) + handLamp(unnamed.uHandLamp.xyz-vW_1,N_2);
     }
+    // At sea the wet lower rock catches the reflected sky even on the
+    // lee of the headland. Keep the higher silhouette and inland shade.
+    let tidalBelt = unnamed.uNight * (1f-smoothstep(1.4f,10f,vH_1)) * skyVisibility;
+    let exposure = 0.28f + 0.72f*max(0f,N_2.y);
+    let rimLight = moonlight * (0.42f + 1.7f*max(0f,dot(N_2,unnamed.uMoonDir)));
+    lit_6 += tidalBelt * (rimLight + unnamed.uAmbTop * 2.2f * exposure);
     col_4 = alb_2 * lit_6;
+    let wetEdge = tidalBelt * (1f-smoothstep(0.25f,1.7f,vH_1)) * (1f-veg_2);
+    col_4 += wetEdge * (0.28f+0.72f*exposure) * (0.16f*moonlight + 0.26f*unnamed.uHorizon);
     if (campArea > 0f) {
         col_4 = col_4 * (1f - 0.3f * campRoof);
         toFire = unnamed.uCampFire.xyz - vW_1;
@@ -2996,7 +3004,8 @@ fn shadeLand() {
     dryHeight = step(1.5f, unnamed.uWorldCoast) * smoothstep(5f, 43f, vH_1) * (1f - smoothstep(0.28f, 0.7f, unnamed.uSkyFog));
     clearUpland = step(0.000001f, unnamed.uReliefSurvey.x) * (1f - smoothstep(0.14f, 0.65f, unnamed.uSkyFog));
     air = 0.00012f * (1f - 0.47f * clearUpland) + unnamed.uNeedleCoast * 0.00024f * (1f - smoothstep(16f, 58f, vH_1));
-    a_8 = 1f - exp(-dist * (air + 0.8f * unnamed.uFogDen * (1f - unnamed.uPineCoast)) * (1f - 0.85f * dryHeight));
+    // The fog path below accounts for droplets. Match the water's single extinction path.
+    a_8 = 1f - exp(-dist * air * (1f - 0.85f * dryHeight));
     col_4 = mix(col_4, hor_1 * 0.97f, vec3(clamp(a_8, 0f, 0.97f)));
     // Distance haze on the low reef receives the same bank light as the water
     // and sky immediately behind it. This also applies in the reflection pass.

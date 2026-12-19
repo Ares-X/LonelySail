@@ -1,5 +1,5 @@
 import { Activity } from '../voyage/activity.js';
-import { Boat } from '../vessels/boat-state.js';
+import { Boat, noGoAngle } from '../vessels/boat-state.js';
 import { byId, toast } from '../ui/dom.js';
 import { bootRoot, getModelFiles, isOnDemandModel, releaseLaunchListener, requestDeparture } from './cover-state.js';
 import { QS, fromRlyeh, isVoyagePreview, rainLighthouseTrial, voyage } from '../voyage/catalog.js';
@@ -10,6 +10,7 @@ import { Waves } from '../world/waves.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { OVR, WMap, Weather, rlyehFront } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
+import { installNorthernLighthouses } from '../world/ancient-lighthouses.js';
 import { initializeWaterplanes } from '../vessels/hull-dynamics.js';
 import { Fish } from '../wildlife/flying-fish.js';
 import { Birds } from '../wildlife/seabirds.js';
@@ -28,7 +29,7 @@ import { HomeBay } from '../voyage/home-bay.js';
 import { Chart } from '../navigation/chart.js';
 import { harbourAt } from '../harbour/port.js';
 import { TempleView } from '../voyage/temple-view.js';
-import { departureReach, HelmAssist, PassagePilot } from '../navigation/pilotage.js';
+import { departureCourses, departureReach, HelmAssist, PassagePilot } from '../navigation/pilotage.js';
 import { installHelmInput, resetInput } from '../input/helm.js';
 import { Naturalist } from '../journal/naturalist.js';
 import { Archaeology } from '../journal/archaeology.js';
@@ -63,6 +64,7 @@ import { prepareVoyageModels } from '../render/scene/asset-gltf.js';
 import { beginDeparturePreview, departureSailArea, finishDeparturePreview, isDeparturePreview } from './departure-preview.js';
 import { advanceSeaState } from '../voyage/sea-state.js';
 import { openStartScreen } from './start-screen.js';
+import { startupText } from './player-text.js';
 import { initFreeSail } from '../voyage/free-sail.js';
 import { StoryRunner } from '../story/runner.js';
 
@@ -110,7 +112,7 @@ function setSail(manual=false) {
   byId('keeper-call').hidden=true; manualPace.sync();
   steadyDeparture(departureHeading);
   activateVoyageAudio(true);
-  toast(PassagePilot.departureHeading!==null ? '已稳住出港航向 · 转舵即可接管' : '已启航');
+  toast(startupText(PassagePilot.departureHeading!==null ? 'sailingHeading' : 'underway'));
 }
 
 function startVoyage() {
@@ -121,7 +123,7 @@ function startVoyage() {
   restoreVoyageEntry();
   Boat.ship=FLEET[0];
   initializeWaterplanes(FLEET);
-  initializeSceneResources();
+  initializeSceneResources(installNorthernLighthouses);
   initializeStaticTargets();
   watchGraphicsRecovery();
   /* ---------- boot ---------- */
@@ -187,6 +189,7 @@ function startVoyage() {
   if (resumeVoyage) {
     Waves.originX=resumeVoyage.x; Waves.originZ=resumeVoyage.z;
     S.dist=resumeVoyage.distance; S.wt=resumeVoyage.airTime;
+    S.worldCircuit=resumeVoyage.circuit ?? null;
     manualPace.fast=resumeVoyage.fast===true; manualPace.sync();
   }
   if (companionDeparture) {
@@ -230,7 +233,13 @@ function startVoyage() {
   }
   if (voyage) {
     if (rainCape) Boat.heading=rainApproachHeading(Waves.originX,Waves.originZ,rainCape)+.24;
-    else if (voyage.course != null) Boat.heading = -voyage.course * Math.PI / 180;
+    else if (voyage.course != null) {
+      Boat.heading = -voyage.course*radiansPerDegree;
+      // Atlas views have an authored course but sail in the actual wind.
+      // If the wind has headed it, take the nearer reach on the same tack.
+      if (voyage.id===voyage.region?.id && Math.abs(angWrap(Boat.heading-harbourWind+Math.PI))<noGoAngle(Boat.ship))
+        Boat.heading=departureCourses(harbourWind,Boat.heading)[0];
+    }
     Boat.u = voyage.speed ?? 2.4; Boat.area = voyage.area ?? 1;
     if (!fromRlyeh) {
       Cam.mode = voyage.view ?? 0;

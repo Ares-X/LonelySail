@@ -3,6 +3,7 @@ import { bootRoot, graphicsLossKey, graphicsRecoveryKey, graphicsRecoveryMode, s
 import { adapterInfo, canvas, device, deviceLost } from '../render/context.js';
 import { RT, RenderResolution } from '../render/targets.js';
 import { haltVoyage } from './runtime-status.js';
+import { startupText } from './player-text.js';
 import { VoyageLog } from '../journal/voyage-log.js';
 import { VoyageSurvival } from '../voyage/survival.js';
 import { Ledger } from '../storage/ledger.js';
@@ -29,7 +30,7 @@ async function restartGraphics() {
   };
   if (pendingVoyageWrites) {
     const notice=setTimeout(()=>{
-      showError('航簿仍在保存。可以继续等候，或从上次写入的进度重新启航。',undefined,reload);
+      showError(startupText('savePending'),undefined,reload);
     },3000);
     await pendingVoyageWrites;
     clearTimeout(notice);
@@ -82,10 +83,9 @@ function recoverGraphics(info, renderer) {
   const savedPosition=rendererReady && saveGraphicsVoyage();
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
   document.dispatchEvent(new Event('gpudevicelost'));
-  const message=graphicsRecoveryMode ? '显卡再次中断了画面，航行已暂停。' :
-    '显卡中断了画面，图形恢复后会自动重启一次。';
-  const restartAt=savedPosition ? '低显存模式将从刚才的船位续航。' : '重新启航会打开当前航线。';
-  haltVoyage(message+restartAt+' 已写入航簿的进度会保留。',graphicsLossReport(info,renderer),restartGraphics);
+  const message=startupText(graphicsRecoveryMode ? 'graphicsAgain' : 'graphicsLost');
+  const resume=startupText(savedPosition ? 'resumePosition' : 'resumeRoute');
+  haltVoyage(startupText('recoveryNotice',{message,resume}),graphicsLossReport(info,renderer),restartGraphics);
   checkpointVoyageWrites();
   // Only the first failure restarts the page automatically. Repeated resets
   // on an unstable driver leave the message and a user-controlled retry in place.

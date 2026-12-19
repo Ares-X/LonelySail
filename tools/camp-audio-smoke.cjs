@@ -57,13 +57,14 @@ async function recordVoyage(browser,file,dir){
       await advance(page,seconds);
     };
     await hold('雨中火塘',1.3);
-    await walkTo(page,null,axes,-1.3,2.25,advance);
+    // Approach the bench from the fire side. Its seat is solid until the player sits.
+    await walkTo(page,null,axes,-1.3,.8,advance);
     await page.locator('#shore-seat').click(); await hold('天幕下坐听棚雨',1.5);
     await page.locator('#camp-bank').click(); await hold('压低火焰，留下余烬',1.5);
     await page.locator('#camp-add-wood').click(); await hold('向余烬添柴',1.4);
     await page.locator('#camp-extinguish').click(); await hold('熄火后留下棚雨与海声',1.2);
     await page.locator('#shore-seat').click();
-    await walkTo(page,null,await walkingAxes(page,null),-1.3,.8,advance);
+    await walkTo(page,null,await walkingAxes(page,null),-1.3,-.6,advance);
     await hold('走出天幕',1);
     await page.locator('#shore-return').click(); await hold('回船，岸浪仍在',1.1);
     const {audio,stages}=await page.evaluate(()=>campTrack.finish());

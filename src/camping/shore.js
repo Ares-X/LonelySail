@@ -20,6 +20,7 @@ import { Keys, resetInput } from '../input/helm.js';
 
 
 import { CampLife } from './life.js';
+import { applyCampText, campText } from './text.js';
 import { advanceShoreGait, bindShoreButtonTouches, campPostStepBlocker, slideCampStep, SHORE_WALK_SPEED } from './controls.js';
 import { MailRelay } from '../harbour/mail-relay.js';
 import { Freight } from '../harbour/freight.js';
@@ -69,6 +70,20 @@ const CampShore = {
     this.pad.onpointerup=this.pad.onpointercancel=this.pad.onlostpointercapture=e=>{
       if (this.stick.pointer===e.pointerId) this.resetStick();
     };
+    this.syncLanguage();
+    byId('game-language').addEventListener('change',()=>queueMicrotask(()=>{
+      this.syncLanguage();
+      this.syncLanding();
+      if (this.active) {
+        this.syncSeat();
+        CampLife.syncControls();
+      }
+    }));
+  },
+  syncLanguage() {
+    applyCampText(this.controls);
+    setReadout(this.landButton,campText('goAshore'));
+    setReadout(this.go,campText('goAnchorage'));
   },
   nearWater(point,range) {
     const w=this.site.landingWater;
@@ -99,25 +114,25 @@ const CampShore = {
     const distance=Math.hypot(Globe.dx(Weather.absX()-water.x),Weather.absZ()-water.z);
     const guiding=PassagePilot.target===Chart.woodlandAnchorage;
     if (!can && !this.active && underway && distance<=(point ? 72 : 450) && (guiding || this.idle())) {
-      const range='距林边锚地直线 '+Math.ceil(distance)+' 米';
+      const range=campText('shoreRange',{metres:Math.ceil(distance)});
       if (guiding || distance>25 && !point) {
         advice=range;
         offer=!guiding;
       } else if (point) {
-        advice=!this.nearLanding(point) ? '这里离登岸处还远，起锚后再靠近林边锚地' :
-          Anchorage.exposureWarning(point) || '等船在锚位停稳再登岸';
+        advice=!this.nearLanding(point) ? campText('shoreTooFar') :
+          Anchorage.exposureWarning(point) || campText('shoreSettle');
       } else {
         const result=Anchorage.dropSurvey();
         if (typeof result==='string') advice=result;
-        else if (result) advice=this.nearLanding(result) ? '可在「航具」里抛锚，停稳后登岸' : '再靠近林边锚地，才能抛锚登岸';
+        else if (result) advice=this.nearLanding(result) ? campText('shoreDrop') : campText('shoreApproach');
       }
     }
     if (offer && S.simT<Anchorage.adviceUntil) {
       const reason=Anchorage.dropSurvey();
-      if (typeof reason==='string') advice+='。'+reason;
+      if (typeof reason==='string') advice=campText('shoreJoin',{advice,reason});
     }
     if (this.go.hidden===offer) this.go.hidden=!offer;
-    if (advice) setReadout(byId('shore-advice'),advice+'。');
+    if (advice) setReadout(byId('shore-advice'),campText('shoreClose',{advice}));
     if (this.approach.hidden===!!advice) this.approach.hidden=!advice;
   },
   land() {
@@ -180,7 +195,7 @@ const CampShore = {
   syncSeat() {
     const near=this.seated || this.canSit();
     if (this.seatButton.hidden===near) this.seatButton.hidden=!near;
-    setReadout(this.seatButton,this.seated?'起身':'坐在木凳上');
+    setReadout(this.seatButton,campText(this.seated ? 'stand' : 'sit'));
   },
   toggleSeat() {
     if (!this.active || (!this.seated && !this.canSit())) return;

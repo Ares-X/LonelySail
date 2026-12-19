@@ -4,7 +4,9 @@ import { byId, toast } from '../ui/dom.js';
 import { Weather } from '../world/weather.js';
 import { fogChartless, northernFog } from '../world/layout.js';
 import { Islands, islandSightRange } from '../world/coastlines.js';
+import { navigationText } from './text.js';
 import { Chart } from './chart.js';
+import { shadeUnvisitedChart, unvisitedChartRuns } from './chart-paper.js';
 
 import { readLocal, voyageSlot, writeLocal } from '../storage/keys.js';
 import { Ledger } from '../storage/ledger.js';
@@ -12,7 +14,7 @@ import { underway } from '../voyage/state.js';
 
 // Chart pixels and saved cell indices both run east and south from the map's upper-left corner.
 const ChartSurvey={
-  enabled:false, pendingCells:new Set(), pendingPlaces:new Set(), elapsed:0,
+  enabled:false, pendingCells:new Set(), pendingPlaces:new Set(), elapsed:0, panelNotice:null,
   ...surveyRecord,
   decode(cells) {
     return cells ? Uint8Array.from(atob(cells),value=>value.charCodeAt(0)) : new Uint8Array(surveyBytes);
@@ -28,7 +30,7 @@ const ChartSurvey={
       this.cells=this.decode(survey.cells);
       this.count=0;
       for (const id of this.pendingCells) this.cells[id>>3]|=1<<(id&7);
-      this.mask=null;
+      this.uncharted=null;
       for (let id=0;id<surveyColumns*surveyRows;id++) if (this.has(id)) this.count++;
     }
     if (this.enabled) {
@@ -60,6 +62,7 @@ const ChartSurvey={
       this.documentPlace(Chart.target);
     };
     addEventListener('ledgerchange',()=>this.load());
+    byId('game-language').addEventListener('change',()=>queueMicrotask(()=>this.renderPanelNotice()));
     if (Ledger.loaded) this.load();
   },
   has(id) { return !!(this.cells[id>>3] & (1<<(id&7))); },
@@ -84,18 +87,26 @@ const ChartSurvey={
     }
     byId('chart-survey-coordinate').value=this.coordinate(place);
   },
+  setPanelNotice(key,values) {
+    this.panelNotice={key,values};
+    this.renderPanelNotice();
+  },
+  renderPanelNotice() {
+    const notice=this.panelNotice;
+    byId('chart-survey-status').textContent=notice ? navigationText(notice.key,notice.values) : '';
+  },
   async rename() {
-    const place=Chart.target, status=byId('chart-survey-status');
+    const place=Chart.target;
     if (!this.enabled || !this.places[place?.id]) return;
     const nickname=byId('chart-survey-alias').value.trim() || true;
-    if (!this.validName(nickname)) { status.textContent='请输入 24 字符以内的别名。'; return; }
+    if (!this.validName(nickname)) { this.setPanelNotice('aliasInvalid'); return; }
     try {
       await this.flush();
       await Ledger.change(account=>{
         if (account.exploration.places[place.id]) account.exploration.places[place.id]=nickname;
       });
-      status.textContent='海图别名已保存。';
-    } catch (error) {status.textContent='别名未保存 · '+error.message;}
+      this.setPanelNotice('aliasSaved');
+    } catch (error) {this.setPanelNotice('aliasFailed',{reason:error.message});}
   },
   postcard() {
     const place=Chart.target;
@@ -108,11 +119,11 @@ const ChartSurvey={
     ctx.fillStyle='#f1e6cd'; ctx.fillRect(0,0,card.width,card.height);
     ctx.fillStyle='#25434a'; ctx.font='bold 34px serif';
     ctx.fillText(this.name(place),margin,48,artWidth);
-    ctx.font='16px sans-serif';ctx.fillText('孤帆 · 海图明信片　'+this.coordinate(place),margin,74,artWidth);
+    ctx.font='16px sans-serif';ctx.fillText(navigationText('chartPostcard',{coordinate:this.coordinate(place)}),margin,74,artWidth);
     ctx.drawImage(source,margin,94,artWidth,artHeight);
     ctx.strokeStyle='#b29a72'; ctx.strokeRect(15,15,card.width-30,card.height-30);
     card.toBlob(blob=>{
-      if (!blob) {byId('chart-survey-status').textContent='明信片未能生成。';return;}
+      if (!blob) {this.setPanelNotice('postcardFailed');return;}
       const href=URL.createObjectURL(blob), link=document.createElement('a');
       link.href=href;link.download='lonelysail-'+place.id+'-postcard.png';
       document.body.append(link);link.click();link.remove();
@@ -141,7 +152,7 @@ const ChartSurvey={
         this.cells[id>>3]|=1<<(id&7);
         this.count++;
         this.pendingCells.add(id);
-        this.mask?.getContext('2d').clearRect(column,j,1,1);
+        this.uncharted=null;
         changed=true;
       }
     }
@@ -157,7 +168,7 @@ const ChartSurvey={
     }
     if (changed) Chart.directoryFix=null;
     if (this.pendingCells.size || this.pendingPlaces.size)
-      this.flush().catch(error=>toast('海图未能保存 · '+error.message));
+      this.flush().catch(error=>toast(navigationText('surveySaveFailed',{reason:error.message})));
   },
   flush() {
     if (this.writing) return this.writing.then(()=>this.flush());
@@ -175,21 +186,13 @@ const ChartSurvey={
     }).finally(()=>{this.writing=null;});
     return this.writing;
   },
-  veil(c,gx,top,period,height) {
-    if (!this.mask) {
-      const mask=this.mask=document.createElement('canvas');
-      mask.width=surveyColumns;
-      mask.height=surveyRows;
-      const ctx=mask.getContext('2d');
-      ctx.fillStyle='#4b5551a0';
-      ctx.fillRect(0,0,mask.width,mask.height);
-      for (let id=0;id<surveyColumns*surveyRows;id++)
-        if (this.has(id)) ctx.clearRect(id%surveyColumns,Math.floor(id/surveyColumns),1,1);
-    }
-    c.save();
-    c.imageSmoothingEnabled=true;
-    for (const copy of [-1,0,1]) c.drawImage(this.mask,gx+(copy-.5)*period,top,period,height);
-    c.restore();
+  paperGrid(left,top,period,height,pxX,pxY) {
+    return {left,top,period,height,pxX,pxY,columns:surveyColumns,rows:surveyRows,has:id=>this.has(id)};
+  },
+  veil(c,grid,bounds) {
+    this.uncharted??=unvisitedChartRuns(grid);
+    this.neutral??=document.createElement('canvas');
+    shadeUnvisitedChart(c,this.neutral,grid,this.uncharted,bounds);
   },
 };
 

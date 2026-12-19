@@ -4,6 +4,7 @@ import { readLocal, writeLocal } from '../storage/keys.js';
 import { releaseShowerAtlas, sizeShowerAtlas } from './static-targets.js';
 import { COLOR_FORMAT, DEPTH_FORMAT, adapterInfo, canvas, maxTextureSize, webkitEngine } from './context.js';
 import { canTimeFrames, linear, makeTarget, makeTexture, resolveMirror, textureView, timeNextFrame, trilinear, watchAllocation } from './gpu.js';
+import { FrameTimingUnavailable } from './gpu-webgpu.js';
 
 const recoveringGraphics=typeof graphicsRecoveryMode!=='undefined' && graphicsRecoveryMode;
 const fullShower={scale:1,steps:56,interval:.045};
@@ -68,6 +69,9 @@ const seaFrameTimer = {
     timeNextFrame().then(frame=>{
       this.waiting=false;
       if (epoch===this.epoch) this.seconds=frame.seconds;
+    }, error=>{
+      this.waiting=false;
+      if (!(error instanceof FrameTimingUnavailable)) throw error;
     });
     return true;
   }

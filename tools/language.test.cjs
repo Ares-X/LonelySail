@@ -1,0 +1,453 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const {test} = require('node:test');
+const {strings,additions,staleEntries,growManifest} = require('./language-check.cjs');
+
+test('a saved locale wins, otherwise only a Chinese browser defaults to Chinese', async () => {
+  const {preferredLanguage,setLanguage,t}=await import('../src/i18n/language.js');
+  assert.equal(preferredLanguage(null,'zh-Hans-CN'),'zh');
+  assert.equal(preferredLanguage(null,'zh-TW'),'zh');
+  assert.equal(preferredLanguage('wrong','ja-JP'),'en');
+  assert.equal(preferredLanguage(null,'en-GB'),'en');
+  assert.equal(preferredLanguage('zh','en-US'),'zh');
+  assert.equal(preferredLanguage('en','zh-CN'),'en');
+  setLanguage('en'); assert.equal(t('settings','tab'),'Settings');
+  setLanguage('zh'); assert.equal(t('settings','tab'),'设置');
+});
+
+test('every Free-mode preset has a distinct English label and keeps its Chinese name', async () => {
+  const {OVR}=await import('../src/world/weather-presets.js');
+  const {setLanguage,t}=await import('../src/i18n/language.js');
+  try {
+    setLanguage('zh');
+    assert.deepEqual(OVR.map(({labelKey})=>t('settings',labelKey)),OVR.map(({name})=>name));
+    setLanguage('en');
+    const labels=OVR.map(({labelKey})=>t('settings',labelKey));
+    assert.ok(labels.every(label=>typeof label==='string' && label.length>0 && !/\p{Script=Han}/u.test(label)));
+    assert.equal(new Set(labels).size,OVR.length);
+  } finally {setLanguage('en');}
+});
+
+test('the helm compass relabels its existing ticks without moving the heading or marks',()=>{
+  const {buildSync}=require('esbuild'), {runInNewContext}=require('node:vm');
+  const script=buildSync({bundle:true,write:false,format:'iife',stdin:{resolveDir:process.cwd(),contents:`
+    import {CompassTape} from './src/ui/compass-tape.js';
+    import {setLanguage} from './src/i18n/language.js';
+    window.compass=CompassTape;
+    window.choose=language=>{document.documentElement.dataset.gameLanguage=language; setLanguage(language); CompassTape.localize();};
+  `}}).outputFiles[0].text;
+  const element=()=>({style:{},dataset:{},children:[],replaceChildren(...nodes){this.children=nodes;}});
+  const nodes={'compass-scale':element(),'course-read':element(),'compass-tape':{clientWidth:400},
+    'wind-mark':{style:{},hidden:true,classList:{toggle(){}}}};
+  const document={documentElement:element(),createElement:element,getElementById:id=>nodes[id]}, window={};
+  runInNewContext(script,{document,window,addEventListener(){}});
+  window.choose('zh'); // Language settings are initialized before the HUD is built.
+  window.compass.init();
+  window.compass.setHeading(89.91,'090°');
+  window.compass.mark('wind-mark',45);
+  const scale=nodes['compass-scale'], before=scale.children.slice(), transform=scale.style.transform, wind=nodes['wind-mark'].style.transform;
+  const labels=()=>scale.children.map(tick=>tick.textContent).slice(4,12);
+  assert.equal(scale.lang,'zh-Hans');
+  assert.equal(nodes['course-read'].lang,'zh-Hans');
+  assert.equal(nodes['course-read'].textContent,'090° 东');
+  assert.equal(window.compass.direction(99),'东');
+  assert.equal(window.compass.direction(22.5),'东北');
+  assert.equal(scale.children.length,17);
+  assert.equal(scale.style.width,'2160px');
+  assert.equal(transform,'translateX(-810px)');
+  assert.equal(wind,'translateX(135px)');
+  assert.deepEqual(labels(),['北','东北','东','东南','南','西南','西','西北']);
+  window.choose('en');
+  assert.equal(scale.lang,'en');
+  assert.equal(nodes['course-read'].lang,'en');
+  assert.equal(nodes['course-read'].textContent,'090° E');
+  assert.equal(window.compass.direction(99),'E');
+  assert.equal(window.compass.direction(22.5),'NE');
+  assert.equal(window.compass.direction(359.99),'N');
+  assert.deepEqual(labels(),['N','NE','E','SE','S','SW','W','NW']);
+  for(const [i,tick] of scale.children.entries()){
+    assert.equal(tick,before[i]);
+    assert.equal(tick.style.left,i*135+'px');
+    assert.equal(tick.className,i%2===0?'cardinal':undefined);
+  }
+  assert.equal(scale.style.transform,transform);
+  assert.equal(nodes['wind-mark'].style.transform,wind);
+  window.choose('zh');
+  assert.equal(nodes['course-read'].textContent,'090° 东');
+  assert.deepEqual(labels(),['北','东北','东','东南','南','西南','西','西北']);
+});
+
+test('chart forecasting keeps the existing sky classes and does not confuse snow with light rain',async ()=>{
+  const {setLanguage}=await import('../src/i18n/language.js');
+  const {chartForecastSky}=await import('../src/navigation/text.js');
+  const cases=[
+    ['storm','雷暴','Thunderstorm'], ['tempest','风暴','Storm'], ['drizzle','飘雪','Light snow'],
+    ['downpour','暴雨','Very heavy rain'], ['heavyRain','大雨','Heavy rain'], ['rain','中雨','Moderate rain'],
+    ['drizzle','小雨','Light rain'], ['fog','有雾','Fog'], ['gale','大风','Strong wind'], ['calm','无风','No wind'],
+    ['breeze','微风','Light breeze'], ['overcast','阴天','Overcast'], ['cloud','多云','Cloudy'],
+    ['night','晴夜','Clear night'], ['clear','晴朗','Clear skies']
+  ];
+  try {
+    for (const [icon,zh,en] of cases) {
+      setLanguage('en');assert.equal(chartForecastSky([icon,zh]),en);
+      setLanguage('zh');assert.equal(chartForecastSky([icon,zh]),zh);
+    }
+  } finally {setLanguage('en');}
+});
+
+test('chart steering keeps the wrap, hold threshold, and reversed helm under sternway in both languages',async ()=>{
+  const {setLanguage}=await import('../src/i18n/language.js');
+  const {chartSteeringText}=await import('../src/navigation/text.js');
+  const cases=[
+    [2,359,false,'Hold course','保持航向'],
+    [4,0,false,'Turn 4° to starboard','右转 4°'],
+    [1,355,false,'Turn 6° to starboard','右转 6°'],
+    [355,1,false,'Turn 6° to port','左转 6°'],
+    [1,355,true,'Backing · Helm to port','倒航 · 压左舵'],
+    [355,1,true,'Backing · Helm to starboard','倒航 · 压右舵'],
+    [92,90,true,'Hold course','保持航向']
+  ];
+  try {
+    for (const [language,index] of [['en',3],['zh',4]]) {
+      setLanguage(language);
+      for (const row of cases) assert.equal(chartSteeringText(...row.slice(0,3)),row[index]);
+    }
+  } finally {setLanguage('en');}
+});
+
+test('boatyard specs and boarding retain numbers and distinguish localized hull types',async()=>{
+  const {setLanguage,t}=await import('../src/i18n/language.js');
+  const {boatyardText,boatyardBlockText}=await import('../src/i18n/boatyard-card.js');
+  const {FLEET_SPECS}=await import('../src/vessels/fleet-catalog.js');
+  const names=FLEET_SPECS.map(ship=>ship.name);
+  try {
+    setLanguage('en');
+    const en=(key,values)=>boatyardText(key,values,'en'), zh=(key,values)=>boatyardText(key,values,'zh');
+    assert.equal(t('fleet','draft',{draft:1.48}),'Unladen draft 1.48 m');
+    assert.equal(t('fleet','rating',{rating:100}),'Seaworthiness 100');
+    assert.equal(boatyardBlockText('靠港后才能换船','en'),'Dock before switching boats');
+    assert.equal(boatyardBlockText('靠港后才能换船','zh'),'靠港后才能换船');
+    assert.equal(boatyardBlockText('Unrelated error','en'),'Unrelated error');
+    assert.deepEqual(FLEET_SPECS.map(({id,type})=>en('type-'+id,{value:type})),[
+      'Gaff-rigged fishing sloop','Two-masted square-rigger','Chinese junk',
+      'Wooden catamaran','Three-masted, black-sailed ship'
+    ]);
+    assert.equal(en('capacity',{value:900}),'Capacity 900 kg');
+    assert.equal(en('cargoAboard',{weight:8.25}),'Cargo aboard 8.25 kg');
+    assert.equal(en('buyDirect',{price:840}),'Buy at full price · 840 silver');
+    assert.equal(en('buyVoucher',{price:600}),'Buy with voucher · 600 silver');
+    setLanguage('zh');
+    assert.deepEqual(FLEET_SPECS.map(({id,handling})=>zh('handling-'+id,{value:handling})),
+      FLEET_SPECS.map(ship=>ship.handling));
+    assert.equal(zh('capacity',{value:900}),'载重 900 公斤');
+    assert.equal(zh('cargoAboard',{weight:8.25}),'载货 8.25 公斤');
+    assert.equal(zh('buyDirect',{price:840}),'商行直购 · 840 银币');
+    assert.deepEqual(FLEET_SPECS.map(ship=>ship.name),names);
+  } finally {setLanguage('en');}
+});
+
+test('boatyard identity re-labels sailcloth in place and keeps save limits and unknown errors intact',async()=>{
+  const {applySailclothLanguage,boatyardIdentityErrorText,boatyardText}=await import('../src/i18n/boatyard-card.js');
+  const {nameLimit}=await import('../src/vessels/fleet-catalog.js');
+  const options=['original','indigo','madder'].map(value=>({value}));
+  const select={options,value:'indigo'};
+  applySailclothLanguage(select,'en');
+  assert.deepEqual(options.map(o=>[o.value,o.textContent,o.lang]),[
+    ['original','Original sailcloth','en'],['indigo','Sea indigo','en'],['madder','Madder red','en']]);
+  assert.equal(select.options,options);
+  assert.equal(select.value,'indigo');
+  applySailclothLanguage(select,'zh');
+  assert.deepEqual(options.map(o=>[o.value,o.textContent,o.lang]),[
+    ['original','原装帆布','zh-Hans'],['indigo','海靛蓝帆','zh-Hans'],['madder','茜草红帆','zh-Hans']]);
+  assert.equal(select.options,options);
+  assert.equal(select.value,'indigo');
+  assert.equal(boatyardText('identitySaved',undefined,'en'),'Ship details saved.');
+  assert.equal(boatyardText('identitySaved',undefined,'zh'),'船只档案已保存。');
+  const tooLong='船名最多 '+nameLimit+' 个字符。';
+  assert.equal(boatyardIdentityErrorText(tooLong,nameLimit,'en'),'Use no more than '+nameLimit+' characters for the ship name.');
+  assert.equal(boatyardIdentityErrorText(tooLong,nameLimit,'zh'),tooLong);
+  assert.equal(boatyardIdentityErrorText('靠港后才可更换帆布。',nameLimit,'en'),'Dock before changing sailcloth.');
+  assert.equal(boatyardIdentityErrorText('Storage interrupted',nameLimit,'en'),'Storage interrupted');
+});
+
+test('Han literals and player text are found with line numbers, not comments', () => {
+  const js="/* 注释 */\nexport const a='船';\nexport const b=\`港\${a}湾\`;\nexport const c='\\u6d77';";
+  assert.deepEqual(strings('src/a.js',js),[
+    {line:2,value:'船'}, {line:3,value:'港'}, {line:3,value:'湾'}, {line:4,value:'海'}
+  ]);
+  const html='<!-- 注释 -->\n<button title="离港">\n启航</button>\n<p>&#x6d77;</p>';
+  assert.deepEqual(strings('src/a.html',html),[
+    {line:2,value:'离港'},{line:3,value:'启航'},{line:4,value:'海'}
+  ]);
+  assert.deepEqual(strings('src/a.css','/* 注释 */\n.a {content:"\\6e2f";}'),[{line:2,value:'港'}]);
+});
+
+test('moving or duplicating an allowed literal and enlarging the allowance are rejected', () => {
+  const allowed={'src/a.js':{'港':1,'旧':1}};
+  const live=new Map([
+    ['src/a.js',[{value:'港',line:11},{value:'港',line:12}]],
+    ['src/b.js',[{value:'港',line:3}]]
+  ]);
+  assert.deepEqual(additions(live,allowed),[
+    'src/a.js:12 Unregistered Han text: "港"','src/b.js:3 Unregistered Han text: "港"'
+  ]);
+  assert.match(staleEntries(live,allowed)[0],/remove unused allowance.*旧/);
+  assert.deepEqual(growManifest(allowed,{'src/a.js':{'港':1}}),[]);
+  assert.equal(growManifest(allowed,{'src/a.js':{'港':2},'src/b.js':{'港':1}}).length,2);
+});
+
+test('the same lighthouse mark can change language without changing its location or signal',async()=>{
+  const {setLanguage}=await import('../src/i18n/language.js');
+  const {northernLighthouseMarks:marks}=await import('../src/navigation/northern-lighthouse-marks.js');
+  const geometry=()=>marks.map(({id,x,z,R,radius})=>[id,x,z,R,radius]);
+  const original=geometry();
+  try {
+    setLanguage('zh');
+    assert.deepEqual(marks.map(m=>m.name),['回帆海盆灯塔','星潮海灯塔','风暴海峡灯塔废墟','南回海盆灯塔',
+      '长屿水道灯塔','浮翠环礁灯塔','北冕冰缘灯塔']);
+    assert.equal(marks[1].description,'灯质：短闪、长闪（8 秒一组）。航标在塔外水面。');
+    assert.match(marks[2].description,/^废墟不发光。旧灯质：长闪、短闪、短闪（11 秒一组）/);
+    assert.match(marks[6].description,/^目前未点亮。灯质：短闪、短闪（9 秒一组）/);
+    setLanguage('en');
+    assert.deepEqual(geometry(),original);
+    assert.equal(marks[2].name,'Storm Strait Lighthouse Ruins');
+    assert.match(marks[2].description,/Former light pattern: long flash, short flash, short flash \(every 11 seconds\)/);
+    assert.ok(marks.every(m=>!/\p{Script=Han}/u.test(m.name+m.description)));
+  } finally {setLanguage('en');}
+});
+
+test('the pre-game cover uses the saved locale before any game module and keeps a native failure intact',async()=>{
+  const {buildSync}=require('esbuild');
+  const {runInNewContext}=require('node:vm');
+  const script=buildSync({entryPoints:[require.resolve('../src/startup/cover.js')],
+    bundle:true,format:'iife',target:'es2022',write:false}).outputFiles[0].text;
+  const buildNode=(dataset={})=>({
+    dataset, firstChild:{textContent:''}, children:[],setAttribute(){},removeAttribute(){},hasAttribute(){return false;},
+    toggleAttribute(){},replaceChildren(...children){this.children=children;},append(...children){this.children.push(...children);}
+  });
+  for(const [language,opposite,words] of [
+    ['en','zh-CN',['LonelySail','Reload page','Copy diagnostic report','Technical details']],
+    ['zh','en-US',['孤帆','刷新页面','复制诊断报告','技术细节']]
+  ]) {
+    const root=buildNode({boot:'loading'}),title=buildNode({startupText:'brand'}),subtitle=buildNode();
+    const alert=buildNode(),report=[];
+    const document={documentElement:root,querySelectorAll:()=>[title],addEventListener(){},createElement:()=>buildNode(),
+      getElementById:id=>({'err':alert,'departure-subtitle':subtitle})[id]};
+    const native='Apple WebGPU: fixture device negotiation failure';
+    const window={addEventListener(){},removeEventListener(){}};
+    runInNewContext(script,{URLSearchParams,document,window,location:{search:'',origin:'file:',pathname:'/isolated.html'},
+      sessionStorage:{getItem:()=>null},localStorage:{getItem:()=>language},
+      performance:{now:()=>1},screen:{width:800,height:550},devicePixelRatio:1,
+      navigator:{language:opposite,gpu:{requestAdapter:async()=>{throw Error(native);}},clipboard:{writeText:async value=>report.push(JSON.parse(value))}}});
+    const cover=window.LoneSailCover;
+    cover.applyStartupLanguage();
+    assert.equal(root.dataset.gameLanguage,language);
+    assert.equal(title.textContent,words[0]);
+    assert.equal(subtitle.hidden,language==='en');
+    cover.startGraphics(()=>assert.fail('a failed adapter cannot start the game'));
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(root.dataset.boot,'error');
+    const [,details,reload,copy]=alert.children;
+    assert.deepEqual([reload.textContent,copy.textContent,details.children[0].textContent],words.slice(1));
+    assert.match(details.children[1].textContent,/Apple WebGPU: fixture device negotiation failure/);
+    await copy.onclick();
+    assert.equal(report[0].schema,'lonelysail-failure/1');
+    assert.equal(report[0].failStage,'scene');
+    assert.match(report[0].cause,/Apple WebGPU: fixture device negotiation failure/);
+  }
+});
+
+test('the final sea-ready label switches languages without reopening the voyage or changing 100%',()=>{
+  const {buildSync}=require('esbuild');
+  const {runInNewContext}=require('node:vm');
+  const script=buildSync({entryPoints:[require.resolve('../src/startup/cover.js')],
+    bundle:true,format:'iife',target:'es2022',write:false}).outputFiles[0].text;
+  const root={dataset:{boot:'ready'},toggleAttribute(){}},status={dataset:{}},subtitle={},percent={hidden:false};
+  const progress={value:99,max:100,hasAttribute:()=>true};
+  const nodes={'boot-status':status,'boot-progress':progress,'boot-percent':percent,'departure-subtitle':subtitle};
+  const window={addEventListener(){}};
+  const document={documentElement:root,addEventListener(){},getElementById:id=>nodes[id],
+    querySelectorAll:()=>status.dataset.startupText?[status]:[]};
+  runInNewContext(script,{URLSearchParams,window,document,location:{search:''},navigator:{language:'en-US'},
+    sessionStorage:{getItem:()=>null},localStorage:{getItem:()=>null}});
+  const cover=window.LoneSailCover;
+  cover.bootReadyStatus();
+  assert.deepEqual([status.textContent,status.lang,progress.value,progress.max,percent.hidden],['Ready to sail','en',100,100,true]);
+  cover.applyStartupLanguage('zh');
+  assert.deepEqual([status.textContent,status.lang,root.dataset.boot,progress.value],['海面就绪','zh-Hans','ready',100]);
+  cover.applyStartupLanguage('en');
+  assert.equal(status.textContent,'Ready to sail');
+});
+
+test('a saved fallback reason remains evidence, not the active language of the failure notice',async()=>{
+  const {buildSync}=require('esbuild');
+  const {runInNewContext}=require('node:vm');
+  const script=buildSync({entryPoints:[require.resolve('../src/startup/cover.js')],
+    bundle:true,format:'iife',target:'es2022',write:false}).outputFiles[0].text;
+  const native='WebGPU 未能编译启动管线：ocean WGSL device error 734';
+  const element=()=>({children:[],append(...children){this.children.push(...children);},replaceChildren(...children){this.children=children;}});
+  const alert=element(),root={dataset:{boot:'loading'},setAttribute(){},removeAttribute(){},hasAttribute(){return false;},toggleAttribute(){}};
+  const window={addEventListener(){},removeEventListener(){}};
+  const document={documentElement:root,addEventListener(){},createElement:element,getElementById:id=>({
+    err:alert,c:{getContext(kind){assert.equal(kind,'webgl2');return null;}}
+  })[id]};
+  runInNewContext(script,{URLSearchParams,document,window,location:{search:''},localStorage:{getItem:()=> 'en'},
+    sessionStorage:{getItem:key=>key==='lone-sail.graphics-api' ? native : null},
+    navigator:{language:'zh-CN',gpu:{requestAdapter:()=>assert.fail('the existing fallback must not reopen WebGPU')}}});
+  window.LoneSailCover.startGraphics(()=>assert.fail('neither graphics API is usable'));
+  await new Promise(resolve=>setImmediate(resolve));
+  const [main,details]=alert.children;
+  assert.match(main,/WebGPU could not start earlier in this tab/);
+  assert.doesNotMatch(main,/\p{Script=Han}/u);
+  assert.equal(details.children[1].textContent,native);
+});
+
+test('hull insurance translates the live quote and UI receipt without changing the transaction',async()=>{
+  const {boatyardText,boatyardInsurance}=await import('../src/i18n/boatyard-card.js');
+  const quote={term:4,premium:42,total:600,hull:600,fittings:0,dyes:0,fee:180};
+  for(const [locale,active,uninsured,fee] of [
+    ['en','1/4 deliveries left','Uninsured','Salvage costs 180 silver (30%).'],
+    ['zh','余 1/4 期','未投保','沉船打捞费 30% = 180 银币'],
+  ]){
+    assert.equal(boatyardText('insuranceLeft',{left:1,total:4},locale),active);
+    assert.equal(boatyardText('insuranceNone',undefined,locale),uninsured);
+    assert.ok(boatyardText('insuranceBreakdown',quote,locale).endsWith(fee));
+    const bank=boatyardText('insuranceBankInfo',quote,locale);
+    assert.ok(bank.includes('4') && bank.includes('30%') && !bank.includes('undefined'));
+    assert.ok(boatyardText('insuranceBankAboard',{name:'Cove 四'},locale).startsWith('Cove 四'));
+  }
+  const original='Cove 四 已续保 4 期船险，付了 42 银币。';
+  let calls=0;
+  assert.equal(await boatyardInsurance.buy(async()=>{calls++;return original;},quote,'en'),'Hull insured for 4 deliveries. Paid 42 silver.');
+  assert.equal(calls,1);
+  assert.equal(await boatyardInsurance.buy(async()=>original,quote,'zh'),original);
+  await assert.rejects(boatyardInsurance.buy(async()=>{throw Error('船险保费刚变动，重看一次报价。');},quote,'en'),/premium has changed/);
+  const native=Error('Native ledger I/O failed');
+  await assert.rejects(boatyardInsurance.buy(async()=>{throw native;},quote,'en'),error=>error===native);
+});
+
+test('the first pilot-lamp offer keeps the actual cargo, pay range and known refusal text in both languages',async()=>{
+  const {pilotLampWord:word,pilotLampError:describe,pilotLampCondition:condition}=await import('../src/i18n/pilot-lamps.js');
+  const offer={kg:140,bonus:72}, en={from:'Setsail Harbor',to:'Beacon Cape',kg:140,condition:condition(.6,true,'en')};
+  const zh={from:'起航港',to:'灯岬港',kg:140,condition:condition(.6,true,'zh')};
+  assert.equal(word('pier',offer,'en'),'140 kg · Deliver to the pier');
+  assert.match(word('offer',offer,'en'),/16–48 silver.*plus 72 silver/);
+  assert.equal(word('weightRoute',en,'en'),'Setsail Harbor → Beacon Cape · 140 kg · Cargo condition 60%');
+  assert.equal(word('handover',undefined,'en'),'Deliver cargo');
+  assert.equal(word('weightRoute',zh,'zh'),'起航港 → 灯岬港 · 140 公斤 · 货物成色 60%');
+  assert.equal(word('offerShort',offer,'zh'),'16–48 (+72) 银币');
+  assert.equal(describe('把货送到收货港再交。','en'),'Take the cargo to the receiving port before you hand it over.');
+  assert.equal(describe('超出本船的装载上限。','zh'),'超出本船的装载上限。');
+  assert.equal(describe('Ledger I/O failed','en'),'Ledger I/O failed');
+});
+
+test('only a first-light quote that rounds up to 60% says the cargo is still below 60%',async()=>{
+  const {pilotLampCondition}=await import('../src/i18n/pilot-lamps.js');
+  const raw=[.5,.5949,.595,.599,.59999,.60,.6001,.61];
+  const normal=[50,59,60,60,60,60,60,61];
+  for(const [lang,prefix,below] of [
+    ['en','Cargo condition ','Cargo condition: Below 60%'],
+    ['zh','货物成色 ','货物成色未到 60%'],
+  ]){
+    assert.deepEqual(raw.map(n=>pilotLampCondition(n,false,lang)),normal.map(n=>prefix+n+'%'));
+    assert.deepEqual(raw.map(n=>pilotLampCondition(n,true,lang)),normal.map((n,i)=>i>=2&&i<=4?below:prefix+n+'%'));
+  }
+});
+
+test('the crest warning retains the original bearing, countdown and steering advice in both languages', async () => {
+  const {setLanguage,t}=await import('../src/i18n/language.js');
+  const cases={
+    zh:['巨浪 359° · 约 13 秒 · 收帆迎浪','巨浪 359° · 约 13 秒 · 退出船钓，收帆迎浪','眼下有巨浪 · 请掌舵'],
+    en:['Breaking wave from 359° · ~13s · Lower sail; head into it',
+      'Breaking wave from 359° · ~13s · Stop fishing; lower sail and head into it','Breaking wave nearby · Take the helm']
+  };
+  try {
+    for(const [locale,messages] of Object.entries(cases)) {
+      setLanguage(locale);
+      for(const [index,key] of ['headIntoWave','leavingFishing'].entries()) {
+        const action=t('voyage-warning',key);
+        assert.equal(t('voyage-warning','crest',{bearing:'359°',seconds:13,action}),messages[index]);
+      }
+      assert.equal(t('voyage-warning','takeHelm'),messages[2]);
+    }
+  } finally {setLanguage('en');}
+});
+
+test('the sailing status keeps directionless wind, force, wave height, distance and clock state', async () => {
+  const {setLanguage,t}=await import('../src/i18n/language.js');
+  const {seaStatusText}=await import('../src/navigation/text.js');
+  const cases={
+    zh:['风微 0 级 · 浪高 0.4 米 · 已航 980 米','西南风 12 级 · 浪高 9.8 米 · 已航 12.30 海里 · 航行时钟已减速'],
+    en:['Calm (force 0) · Waves\u00a00.4\u00a0m · Sailed\u00a0980\u00a0m','SW wind, force 12 · Waves\u00a09.8\u00a0m · Sailed\u00a012.30\u00a0nm · Simulation running slow']
+  };
+  try {
+    for(const [locale,messages] of Object.entries(cases)){
+      setLanguage(locale);
+      assert.equal(seaStatusText({direction:null,force:0,waveHeight:.36,distance:t('navigation','meters',{value:980}),clockSlowed:false}),messages[0]);
+      const light=seaStatusText({direction:null,force:1,waveHeight:.36,distance:t('navigation','meters',{value:980}),clockSlowed:false});
+      assert.equal(light,locale==='zh' ? '风微 1 级 · 浪高 0.4 米 · 已航 980 米' : 'Wind force 1 · Waves\u00a00.4\u00a0m · Sailed\u00a0980\u00a0m');
+      const stronger=seaStatusText({direction:null,force:6,waveHeight:.36,distance:t('navigation','meters',{value:980}),clockSlowed:false});
+      assert.equal(stronger,locale==='zh' ? '风微 6 级 · 浪高 0.4 米 · 已航 980 米' : 'Wind force 6 · Waves\u00a00.4\u00a0m · Sailed\u00a0980\u00a0m');
+      const direction=t('navigation','compassSW'), distance=t('navigation','nauticalMiles',{value:'12.30'});
+      assert.equal(seaStatusText({direction,force:12,waveHeight:9.8,distance,clockSlowed:true}),messages[1]);
+    }
+  } finally {setLanguage('en');}
+});
+
+test('the helm readout preserves rudder direction, rounding and sail end stops in both languages',async ()=>{
+  const {setLanguage}=await import('../src/i18n/language.js');
+  const {helmReadoutText}=await import('../src/navigation/text.js');
+  const cases=[
+    [0,56,0,'中舵 · 帆 56%','Centered · Sail 56%'],
+    [.49,0,1,'中舵 · 落帆 0%','Centered · Sail down 0%'],
+    [-.49,100,-1,'中舵 · 满帆 100%','Centered · Full sail 100%'],
+    [.51,1,1,'左舵 1° · 升帆 1%','1° port · Raising sail 1%'],
+    [-.51,99,-1,'右舵 1° · 降帆 99%','1° starboard · Lowering sail 99%'],
+    [12.1,75,-.14,'左舵 12° · 降帆 75%','12° port · Lowering sail 75%'],
+    [-49.91,25,.14,'右舵 50° · 升帆 25%','50° starboard · Raising sail 25%']
+  ];
+  try {
+    for(const [angle,percent,order,zh,en] of cases) {
+      const reading={rudder:angle*Math.PI/180,percent,order};
+      setLanguage('zh'); assert.equal(helmReadoutText(reading),zh);
+      setLanguage('en'); assert.equal(helmReadoutText(reading).replaceAll('\u00a0',' '),en);
+    }
+  } finally {setLanguage('en');}
+});
+
+test('trim advice retains its helm direction, action and sail feedback in each language',async ()=>{
+  const {setLanguage}=await import('../src/i18n/language.js');
+  const {trimReadoutText}=await import('../src/navigation/text.js');
+  const cases=[
+    [{key:'trimSailDown'},'帆已落下','Sail down'],
+    [{key:'trimNoGo'},'迎风失速 · 偏离来风','Into the wind · Turn\u00a0away'],
+    [{key:'trimSheetIn'},'帆在抖 · 收紧帆索','Sail luffing · Sheet in'],
+    [{key:'trimEaseSheet'},'帆太紧 · 放松帆索','Sheet too tight · Ease it'],
+    [{key:'trimSquareSpill'},'正提下层横帆脚','Lifting the lower sail’s foot'],
+    [{key:'trimSquareDraw'},'下层横帆重新展开','Lower square sail unfurling'],
+    [{key:'trimHoldHelm',reach:'trimUpwind',side:'trimPort'},'左舷迎风 · 稳舵','Port tack · Upwind · Hold course'],
+    [{key:'trimSailFlutter',reach:'trimBroadReach',side:'trimStarboard'},'右舷斜顺风 · 帆缘拍动','Starboard broad reach · Sail fluttering']
+  ];
+  try{
+    for(const [state,zh,en] of cases){
+      setLanguage('zh'); assert.equal(trimReadoutText(state),zh);
+      setLanguage('en'); assert.equal(trimReadoutText(state),en);
+    }
+  }finally{setLanguage('en');}
+});
+
+test('the sail panel distinguishes sail area, sail or yard angle, and heel in both languages',async()=>{
+  const {setLanguage}=await import('../src/i18n/language.js');
+  const {rigReadoutText}=await import('../src/navigation/text.js');
+  const sailing={auto:true,percent:76,square:false,angle:24,heel:11};
+  const square={auto:false,percent:0,square:true,angle:52,heel:7};
+  try {
+    setLanguage('zh');
+    assert.deepEqual(rigReadoutText(sailing),{gauge:'帆角 24°',mode:'自动调帆 · 帆 76%',angles:'帆角 24° · 横倾 11°'});
+    assert.deepEqual(rigReadoutText(square),{gauge:'横桁角 52°',mode:'手动调帆 · 帆 0%',angles:'横桁角 52° · 横倾 7°'});
+    setLanguage('en');
+    assert.deepEqual(rigReadoutText(sailing),{gauge:'Sail angle 24°',mode:'Auto · Sail 76%',angles:'Sail angle 24° · Heel 11°'});
+    assert.deepEqual(rigReadoutText(square),{gauge:'Yard angle 52°',mode:'Manual · Sail 0%',angles:'Yard angle 52° · Heel 7°'});
+  } finally {setLanguage('en');}
+});

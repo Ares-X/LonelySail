@@ -280,6 +280,16 @@ async function main() {
     for(const kind of ['tail','breach','entry','rail-slap','cradle','net','release']) assert.ok(impacts[kind]>.001,JSON.stringify(impacts));
     assert.ok(await page.evaluate(()=>audioTrial.surface.every(e=>e.kind==='breach' ? e.clear :
       e.kind==='entry' || e.kind==='tail' ? !e.clear : true)),'鱼体离开水面时没有尾拍水声');
+    // At equal winding and payout rates the handle and pawl move, but no line passes the guides.
+    const sounds=await page.evaluate(()=>{
+      const {FishingSound:s}=sailQA;
+      const turn=(wind,slip)=>{
+        s.spool(wind,.6,slip);
+        return [!!s.windWheel.voice,!!s.dragWheel.voice,!!s.guides.voice];
+      };
+      return [turn(1,0),turn(0,1),turn(1,1),turn(0,0)];
+    });
+    assert.deepEqual(sounds,[[true,false,true],[false,true,true],[true,true,false],[false,false,false]]);
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify({follow,jawSound,slow,winding,payout,finish,released,stow,impacts,hits,kg:bite}));
   } finally {await browser.close()}

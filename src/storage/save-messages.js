@@ -1,26 +1,29 @@
-const messages={
-  zh:{
-    version:'这个版本读不了旧存档。',
-    unreadable:'这份存档无法读取。',
-    restart:'开始新游戏会替换这份存档，其他模式的进度不变。',
-    start:'开始新游戏'
-  },
-  en:{
-    version:'This version cannot read older saves.',
-    unreadable:'This save cannot be read.',
-    restart:'Starting a new game will replace this save. Progress in other modes will not change.',
-    start:'Start a new game'
-  },
-  ja:{
-    version:'このバージョンでは古いセーブデータを読み込めません。',
-    unreadable:'このセーブデータを読み込めません。',
-    restart:'新しく始めるとこのセーブデータが置き換わります。他のモードの進行状況は変わりません。',
-    start:'新しく始める'
-  }
+import { t } from '../i18n/language.js';
+import en from '../i18n/storage.en.js';
+import zh from '../i18n/storage.zh.js';
+
+// Existing save recovery has a Japanese fallback for a player who has not set the game language.
+const japanese={
+  version:'このバージョンでは古いセーブデータを読み込めません。',
+  versionRecovery:'このバージョンで作成したバックアップを使うか、タイトル画面に戻って新しく始めてください。',
+  unreadable:'このセーブデータを読み込めません。',
+  restart:'新しく始めるとこのセーブデータが置き換わります。他のモードの進行状況は変わりません。',
+  start:'新しく始める'
 };
 
-export function saveMessage(key,language=globalThis.navigator?.language) {
-  return (messages[language?.split('-')[0]] ?? messages.zh)[key];
+export function saveMessage(key,language) {
+  if (language!==undefined) {
+    const base=language?.split('-')[0];
+    return (base==='ja' ? japanese : base==='en' ? en : zh)[key];
+  }
+  if (/^ja(?:-|$)/i.test(globalThis.navigator?.language)) {
+    // Keep schema validation importable without booting the browser and its renderer.
+    let saved;
+    try { saved=globalThis.localStorage?.getItem('lone-sail.language'); }
+    catch { saved=null; }
+    if (saved!=='en' && saved!=='zh') return japanese[key];
+  }
+  return t('storage',key);
 }
 
 export class SaveVersionError extends Error {

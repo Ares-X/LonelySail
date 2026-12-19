@@ -6,20 +6,32 @@ const worldDatum={x:-275712,z:54016,width:67200,south:39600,north:21600,equatorO
 const northernFog={south:worldDatum.z+11_200,north:worldDatum.z+12_800,fade:500};
 const fogChartless=z=>z>=northernFog.south && z<=northernFog.north;
 
-function sea(id,name,dx,dz,inner,R,aspect,angle,phase,description,sailing,climate,ecology) {
-  return {id,kind:'sea',offsetM:[dx,dz],name,inner,R,aspect,angle,phase,description,sailing,climate,ecology};
+function sea(id,name,dx,dz,inner,R,aspect,angle,phase,description,climate,ecology) {
+  return {id,kind:'sea',offsetM:[dx,dz],name,inner,R,aspect,angle,phase,description,climate,ecology};
 }
 function landmark(kind,name,description,dx,dz,type,R,H,seed,terrainSeeds,anchorId) {
   return {id:'charted-'+kind,kind:'landmark',offsetM:[dx,dz],anchorId,name,description,landform:kind,type,R,H,seed,terrainSeeds};
 }
 
 // Fishing outside authored seas shares these two named definitions.
+// Guide prose is read in the playable voyage, not by the scenery's shared place registry.
+const fishingGroundHints={
+  'coast': '礁边的沙蚕招牙鲆，石隙常藏菖鲉。活竹荚鱼守在散群外，可能引出龙趸。',
+  'offshore': '浮沫下面有青花鲭和长鳍金枪鱼。把活竹荚鱼抛在挤紧的小鱼群外，留意蓝鳍金枪鱼。',
+  'cloud-mirror': '晨光下针鱼排成长列，米诺贴外缘容易招花鲈。活竹荚鱼还会引来巡游的高体鰤。',
+  'rose-swell': '夕涌下铁板能探到真鲷和红娘鱼。黄昏在受惊的鱼群外放活竹荚鱼，等高体鰤或剑鱼。',
+  'star-tide': '夜间带鱼沿亮潮排开，星点鲹追亮片。把活竹荚鱼挂在外缘，深水里有大眼金枪鱼和剑鱼。',
+  'flying-fish': '暖流托起飞鱼和纺锤鰤，鬼头刀紧随其后。黑枪鱼围群时，将活竹荚鱼投在长浪外侧。',
+  'lantern-gyre': '夜间发光鲷沿水母暖涡上浮，星点鲹在光暗交界巡游。把活竹荚鱼放在紧缩鱼群的外侧，可等蛇鲭或剑鱼。',
+  'squall-passage': '风墙间的鲱群和青花鲭随浪列队，鲣鱼也来追食。清晨或白昼遇阴云或大风，可把活竹荚鱼抛向鱼群外缘，留意蓝鳍金枪鱼。',
+  'verdant-atoll': '蓝黄梅鲷在藻带和深湾间成群，虾与铁板适合探石斑、真鲷。猎食的浪人鲹会沿外礁扑向活竹荚鱼。',
+  'polar-drift': '冰带外侧可见毛鳞鱼与青花鲭。冰下深槽藏大比目鱼，活竹荚鱼或停沉的铁板能引它离底。',
+};
+
 const nearReefEdge={groundId:'coast',maxShoreDistanceMExclusive:170};
 const genericFishingGrounds={
-  coast: {name:'近岸礁缘', berth:'cape', forage:['scad','sardine'], hunters:['giant-grouper'],
-    hint:'礁边的沙蚕招牙鲆，石隙常藏菖鲉。活竹荚鱼守在散群外，可能引出龙趸。'},
-  offshore: {name:'近海潮线', berth:'tide-line', reefEdge:nearReefEdge, forage:['mackerel','scad','sardine'], hunters:['bluefin'],
-    hint:'浮沫下面有青花鲭和长鳍金枪鱼。把活竹荚鱼抛在挤紧的小鱼群外，留意蓝鳍金枪鱼。'}
+  coast: {name:'近岸礁缘', berth:'cape', forage:['scad','sardine'], hunters:['giant-grouper']},
+  offshore: {name:'近海潮线', berth:'tide-line', reefEdge:nearReefEdge, forage:['mackerel','scad','sardine'], hunters:['bluefin']}
 };
 
 // Each part keeps its terrain seed. Coordinates are already authored for this layout;
@@ -100,47 +112,48 @@ const places=[
   // The home sea (#732): the departure quay, the cape across the bay, Moon Gate, the
   // Needles and Wind-Pine Isle lie inside; the temple waits in the fog past the north rim.
   sea('cloud-mirror','云镜海',-800,1800,970,2550,.70,2.4,.58,'风停时，云影仿佛沉到了水底。背风的海湾平静如镜，起风后，水面才泛起细纹。',
-    {hour:8.15,course:270,orbit:23,distance:16,pitch:.115,frameX:-.23,speed:1.6},
     {risk:{level:2,stormSeed:6},fairWeatherTargets:{calm:.72,swellNoise:.13,windNoise:.27},
       fairWeatherSky:{weight:.58,cloudTarget:.34}},
-    {reefEdge:nearReefEdge, forage:['halfbeak','scad','sardine'], hunters:['greater-amberjack'],
-      hint:'晨光下针鱼排成长列，米诺贴外缘容易招花鲈。活竹荚鱼还会引来巡游的高体鰤。'}),
+    {reefEdge:nearReefEdge, forage:['halfbeak','scad','sardine'], hunters:['greater-amberjack']}),
   sea('rose-swell','回帆海盆',11800,-4600,2450,7400,.64,.32,1.43,'外洋的长涌穿过宽阔海盆。傍晚面向西边，浪峰接到金光，波谷仍是紫蓝色。',
-    {dx:2200,dz:600,hour:17.74,course:255,orbit:4,distance:16,pitch:.12,frameX:.27,speed:2.7},
     {risk:{level:2,stormSeed:7},fairWeatherTargets:{swellNoise:.70},
       fairWeatherSky:{weight:.46,cloudTarget:.38}},
-    {forage:['mackerel','yellowtail','scad'], hunters:['greater-amberjack','swordfish'],
-      hint:'夕涌下铁板能探到真鲷和红娘鱼。黄昏在受惊的鱼群外放活竹荚鱼，等高体鰤或剑鱼。'}),
+    {forage:['mackerel','yellowtail','scad'], hunters:['greater-amberjack','swordfish']}),
   sea('star-tide','星潮海',14200,2300,1900,5600,.78,-.39,2.26,'晴夜可见银河倒影。鳐群翻身，或船尾划开海水时，深处便泛起幽蓝微光。',
-    {hour:.80,course:76,orbit:50,distance:11,pitch:.15,frameX:.15,speed:3.4},
     {risk:{level:2,stormSeed:8},fairWeatherSky:{weight:.83,cloudTarget:.11},wetSeason:{weight:.60,fade:[.3572222222222222,.6372222222222222]}},
-    {forage:['star-trevally','scad','cutlassfish'], hunters:['bigeye-tuna','swordfish'],
-      hint:'夜间带鱼沿亮潮排开，星点鲹追亮片。把活竹荚鱼挂在外缘，深水里有大眼金枪鱼和剑鱼。'}),
+    {forage:['star-trevally','scad','cutlassfish'], hunters:['bigeye-tuna','swordfish']}),
   sea('flying-fish','长屿水道',-13300,-2700,1800,6200,.56,.40,-.76,'赤道暖流沿岛链流过，透亮的青蓝水上有贴浪滑翔的飞鱼，落点留下串串水圈。',
-    {dx:1400,dz:900,hour:14.40,course:92,orbit:35,distance:13,pitch:.13,frameX:.18,speed:3.0},
     {risk:{level:2,stormSeed:9},fairWeatherSky:{weight:.55,cloudTarget:.22},wetSeason:{weight:.73,fade:[.33,.61]}},
-    {guideLast:true,forage:['flying-fish','rainbow-runner','sardine'], hunters:['black-marlin'],
-      hint:'暖流托起飞鱼和纺锤鰤，鬼头刀紧随其后。黑枪鱼围群时，将活竹荚鱼投在长浪外侧。'}),
+    {guideLast:true,forage:['flying-fish','rainbow-runner','sardine'], hunters:['black-marlin']}),
   sea('lantern-gyre','南回海盆',-9600,-8800,1600,6200,.78,-.55,1.83,'暖涡聚起透明水母，入夜能看清伞盖里的微光，有时鲸会在磷光间跃出。',
-    {hour:23.40,course:85,orbit:42,distance:13,pitch:.12,frameX:.24,speed:2.3},
     {risk:{level:2,stormSeed:10}},
-    {forage:['lanternbelly','star-trevally','sardine'], hunters:['oilfish','swordfish'],
-      hint:'夜间发光鲷沿水母暖涡上浮，星点鲹在光暗交界巡游。把活竹荚鱼放在紧缩鱼群的外侧，可等蛇鲭或剑鱼。'}),
+    {forage:['lanternbelly','star-trevally','sardine'], hunters:['oilfish','swordfish']}),
   sea('squall-passage','风暴海峡',15500,8700,2800,7600,.57,-.32,2.89,'这里很少有平静的日子。西风将雨幕推过岬角；即使出了海峡，外洋的长涌仍会追上一程。',
-    {hour:14.20,course:322,orbit:3,distance:14,pitch:.23,frameX:.19,speed:2.7},
     {risk:{level:3,stormSeed:11}},
-    {forage:['atlantic-herring','mackerel','scad'], hunters:['yellowfin'],
-      hint:'风墙间的鲱群和青花鲭随浪列队。晴隙中若有鲣鱼和黄鳍金枪鱼逼群，把活竹荚鱼抛在鱼群前方。'}),
+    {forage:['atlantic-herring','mackerel','scad'], hunters:['bluefin']}),
   sea('verdant-atoll','浮翠环礁',-18600,-300,1150,4200,.74,.64,-1.6,'暖流汇入岛环，藻毯聚在翠水表面，红树林露出水根。林岛之间留有可航的深湾。',
-    {hour:15.60,course:35,orbit:18,distance:14,pitch:.14,frameX:.24,speed:2.1},
     {risk:{level:2,stormSeed:12},wetSeason:{weight:1,fade:[.30583333333333335,.5858333333333333]}},
-    {forage:['fusilier','rainbow-runner','scad'], hunters:['giant-trevally'],
-      hint:'蓝黄梅鲷在藻带和深湾间成群，虾与铁板适合探石斑、真鲷。猎食的浪人鲹会沿外礁扑向活竹荚鱼。'}),
+    {forage:['fusilier','rainbow-runner','scad'], hunters:['giant-trevally']}),
   sea('polar-drift','北冕外海',-3600,15600,2150,7400,.50,.14,.72,'浮冰在长夜里缓缓漂移。沿水道向西北是双脊冰川，晴朗的夜晚，极光会照亮浪间的冰影。',
-    {hour:9.60,course:316,orbit:27,distance:15,pitch:.13,frameX:.20,speed:2.1},
     {risk:{level:3,stormSeed:13}},
-    {forage:['capelin','mackerel','sardine'], hunters:['pacific-halibut'],
-      hint:'冰带外侧可见毛鳞鱼与青花鲭。冰下深槽藏大比目鱼，活竹荚鱼或停沉的铁板能引它离底。'}),
+    {forage:['capelin','mackerel'], hunters:['pacific-halibut']}),
+
+  // Southern chart places use the old appearance families but keep their own
+  // names, climate and chart identity. Names are provisional.
+  ...[
+    ['verdant-atoll',sea('south-coral','南珊瑚海（暂名）',10600,-20560,1100,3500,.72,.25,1.8,
+      '暖水绕过浅珊瑚礁，明亮的水色到外缘才转深。',
+      {risk:{level:2,stormSeed:14},wetSeason:{weight:.72,fade:[.30,.60]}})],
+    ['cloud-mirror',sea('copper-current','铜岸寒流（暂名）',-12600,-20840,1500,4000,.68,1.32,.6,
+      '凉水沿沉铜大陆西岸北上，晨雾下常有成片饵鱼。',
+      {risk:{level:2,stormSeed:15},marineFog:.68})],
+    ['squall-passage',sea('roaring-westerlies','咆哮西风带（暂名）',6800,-29240,2100,6000,.51,.08,2.7,
+      '西风沿着开阔水面吹过，浪头退下，背后还有从远洋来的长涌。',
+      {risk:{level:3,stormSeed:16},longSwell:.78})],
+    ['polar-drift',sea('south-polar-drift','南冠浮冰海（暂名）',1500,-34560,1750,4500,.67,.06,.9,
+      '南极光浮在长夜里，海面能看到被风缓缓推开的平顶冰。',
+      {risk:{level:3,stormSeed:17}})]
+  ].map(([appearance,place])=>({...place,appearance,symbol:appearance})),
 
   // The headland is across the bay; its berth and Moon Gate keep their offsets.
   landmark('lighthouse', '鸬鹚灯岬', '红白灯塔立在层叠的岬角上，入夜可循闪光辨向。', -2180, 1260, 1, 70, 24, 16),
@@ -151,6 +164,7 @@ const places=[
   landmark('dagon', '达贡碑礁', '旧海图将这里记作碑礁。渔民很少在附近过夜。暴雨中，礁外偶有弯曲的背脊露出，其间透得过远方的天光。', -650, 270, 2, 55, 4, 721, undefined, 'flying-fish'),
   landmark('dagon-tablet', '深渊独石', '漆黑的独石立在海中。斜光擦过潮痕，露出一头鲸；靠近才看清，鲸旁的手指之间连着蹼。', -780, -620, 2, 34, 2.4, 731, undefined, 'lantern-gyre'),
   {id:'charted-setsail',kind:'point',anchorId:'home',offsetM:[0,-195]},
+  {id:'south-light-skerry',kind:'point',offsetM:[-944,-309]},
   {id:'south-ice-vantage',kind:'point',offsetM:[849,-worldDatum.south+3643]},
   landmark('devil-reef', '魔鬼礁', '老水手入夜绕开这道黑礁。月下有几道水痕横穿波列，一前一后向礁外游去。', 500, 1530, 2, 28, 3.0, 733, undefined, 'squall-passage'),
 
@@ -182,4 +196,4 @@ const weatherRiskOverlays=[
   {id:'ink-channel',anchorId:'ink-sea',level:3,stormSeed:5}
 ];
 
-export {fogChartless,genericFishingGrounds,homeIslandSurvey,northernFog,openWaterClearings,placePoint,places,weatherRiskOverlays,worldDatum,worldLandGroups};
+export {fishingGroundHints,fogChartless,genericFishingGrounds,homeIslandSurvey,northernFog,openWaterClearings,placePoint,places,weatherRiskOverlays,worldDatum,worldLandGroups};

@@ -16,6 +16,7 @@ import {
 } from './grounds-and-gear.js';
 import { fishingBaits, fishingSpecies } from './species.js';
 import { Fishing, specimenVisualSeed } from './angling.js';
+import { buildTunaSurface } from './landed-tuna-visual.js';
 import { FirstBiteLesson } from './first-bite-lesson.js';
 import { buildFlatfishSurface, flatfishInk, landedFlatfishProfiles } from './landed-flatfish-visual.js';
 import { FishingRodMotion, FishingVisual } from './tackle-renderer.js';
@@ -38,7 +39,9 @@ function drawFishPlate(canvas, fish, unlocked, visualSeed, pixels) {
   const key=[fish.id,unlocked,w,h,visualSeed].join('/');
   if (canvas.dataset.plate===key) return;
   const flat=unlocked && Object.hasOwn(landedFlatfishProfiles,fish.id);
-  const mesh=flat ? buildFlatfishSurface(fish.id,true) : FishingVisual.buildFish(fish);
+  const tuna=unlocked && fish.id==='bluefin';
+  const mesh=flat ? buildFlatfishSurface(fish.id,true) :
+    tuna ? buildTunaSurface(fish.id,true) : FishingVisual.buildFish(fish);
   const {p:pos,index}=mesh, pattern=FishingVisual.skinPattern(fish), chartRGB=[0,0,0];
   const marking=FishingVisual.skinMarking(visualSeed);
   const xyz=new Float32Array(pos.length), tone=new Float32Array(pos.length);
@@ -117,6 +120,16 @@ function drawFishPlate(canvas, fish, unlocked, visualSeed, pixels) {
         const arc=Math.abs(Math.hypot(lx-Math.floor(lx)-.5,(ly-.28)*.82)-.50);
         wash*=1+.11*flank*(1-smooth(.01,.13,arc))*smooth(145,390,scale);
       }
+      // On the bluefin the closed jaw and gill cover sit flush with the head.
+      // Ink their edges in body coordinates, independent of the specimen spots.
+      if (tuna && mat===8 && bodyZ>.20) {
+        const lip=Math.abs(fy-.009+.19*(.50-bodyZ));
+        const gill=Math.abs(bodyZ-.246-4.6*fy*fy);
+        const seam=(1-smooth(.001,.004,lip))*smooth(.36,.39,bodyZ);
+        const rim=(1-smooth(.0008,.003,gill))*(1-smooth(.058,.079,Math.abs(fy)));
+        wash-=.59*Math.max(seam,rim);
+      }
+      if (tuna && mat===3) wash+=3*(1-smooth(.002,.005,Math.hypot(bodyZ-.396,fy-.054)));
       if ((mat===1 || mat===8) && marking[3]>0) {
         const qx=(bodyZ-marking[1])/marking[3];
         if (qx>=-1 && qx<2.2) {
@@ -214,7 +227,9 @@ const FishGuide = {
       if (Activity.fishing==='ready') toggleFishing();
       UI.locateOnChart(place);
     };
-    this.readTarget();
+    // Old targets get their starting weight from the first published ledger.
+    if (Ledger.loaded) this.readTarget();
+    else addEventListener('ledgerchange',()=>this.readTarget(),{once:true});
     addEventListener('ledgerchange',()=>{
       if (Activity.fishing!=='off' || byId('fish-book').open) Fishing.readLog();
       if (byId('fish-book').open && !byId('fish-folio').hidden) this.fill();
@@ -1056,8 +1071,10 @@ const FishingHUD = {
       }
       if (previous === 'off') action.focus({preventScroll:true});
     }
+    const rail=phase==='fight' && Fishing.rail;
+    const cue=rail ? Fishing.landingCue : null;
     this.timer -= dt;
-    if (!changed && dt > 0 && this.timer > 0) {
+    if (!changed && cue===this.landingCue && dt > 0 && this.timer > 0) {
       if ((slipChanged || dragChanged) && !Number.isFinite(Fishing.rail?.netAge)) {
         if (slipChanged) this.syncReelStatus(false);
         if (FishingStation.heavyFight) {
@@ -1090,13 +1107,14 @@ const FishingHUD = {
       const heel = Math.round(Boat.roll*180/Math.PI);
       byId('fish-heel').textContent = (heel > 0 ? '右倾 ' : heel < 0 ? '左倾 ' : '横倾 ') + Math.abs(heel) + '°';
     }
-    const rail=phase==='fight' && Fishing.rail, land=byId('fish-land');
+    this.landingCue=cue;
+    const land=byId('fish-land');
     const netBusy=Number.isFinite(rail?.netAge), handling=rail && Fishing.alongside(catchFish);
     land.hidden=!rail;
     if (rail) {
       land.querySelector('span').textContent=handling?'稳鱼':'抄网';
       land.title=handling?'在水中扶稳鱼身（N）':'把网口送到鱼头前（N）';
-      land.dataset.open=String(Fishing.canLand);
+      land.dataset.open=String(cue);
       land.disabled=netBusy || rail.stage==='scoop';
     }
     const stageTitle=phase==='sound'?'测铅探底':rail?'近舷搏鱼':title;

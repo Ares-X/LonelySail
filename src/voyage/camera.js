@@ -35,7 +35,7 @@ const Cam = {
     this.mode=mode;
     this.yawOff=mode===0 && !PassagePilot.target ? this.yawRest : 0;
     this.first=true;
-    UI.toast(['追随镜头','远景镜头','甲板视角'][mode]);
+    UI.cameraViewToast(mode);
   },
   enterPassage() {
     Cabin.close();
@@ -86,9 +86,15 @@ const Cam = {
     } else if (glancing) {
       const x=Globe.dx(companion.x-Waves.originX), z=companion.z-Waves.originZ;
       const bearing=Math.atan2(x-Boat.x,z-Boat.z);
-      const rail=Boat.ship.beam*.5, h=Boat.ship.depth+1.3;
-      this.pos=[Boat.x+rail*Math.sin(bearing), Math.max(Boat.y,Waves.height(Boat.x,Boat.z))+h, Boat.z+rail*Math.cos(bearing)];
-      this.tgt=[x,Waves.height(x,z)+2.4,z];
+      const tow=this.glanceSubject==='mail' && OffshoreMail.towing;
+      // Look across the tow from the quarter. A dead-astern view puts the
+      // whole short line on the centre of the mailboat's stem.
+      const rail=Boat.ship.beam*.5, h=Boat.ship.depth+(tow ? 2.1 : 1.3);
+      const offset=tow ? rail+1 : 0;
+      this.pos=[Boat.x+rail*Math.sin(bearing)+offset*Math.cos(bearing),
+        Math.max(Boat.y,Waves.height(Boat.x,Boat.z))+h,
+        Boat.z+rail*Math.cos(bearing)-offset*Math.sin(bearing)];
+      this.tgt=[x,Waves.height(x,z)+(tow ? 1.15 : 2.4),z];
       this.up=[0,1,0]; this.fov=52*radiansPerDegree;
     } else if (fishing) {
       FishingStation.camera(this, dt);

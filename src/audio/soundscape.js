@@ -290,7 +290,7 @@ const Snd = {
     }).catch(() => false);
     this.actionFoleyReady = this.actionBank.then(foley => {
       this.deckWaterPan = this.fxPan(0, 0, this.weatherBed);
-      this.deckWater = bed(foley.deckWater, 'lowpass', 3200, .72, this.deckWaterPan, 1, 0);
+      this.deckWater = texture(foley.deckWater, 'lowpass', 3200, .72, this.deckWaterPan);
       Object.assign(this.foley, foley);
       return true;
     }).catch(() => false);
@@ -530,12 +530,9 @@ const Snd = {
   mixDeckWater(ashore) {
     const bed = this.deckWater;
     if (!bed) return;
-    if (ashore || Activity.temple || Boat.ship.id !== 'junk' || !DeckWash.rails) {
-      this.P(bed.gain, 0, .16);
-      return;
-    }
+    const aboard = !ashore && !Activity.temple && DeckWash.ship === Boat.ship;
     let water = 0, inflow = 0, weighted = 0, x = 0, y = 0, z = 0;
-    for (let i = 0; i < DeckWash.water.length; i++) {
+    for (let i = 0; aboard && i < DeckWash.water.length; i++) {
       const weight = DeckWash.water[i] + 6*DeckWash.influx[i];
       const [railX, railY, railZ] = DeckWash.rails[i];
       water += DeckWash.water[i];
@@ -544,7 +541,7 @@ const Snd = {
       x += weight*railX; y += weight*railY; z += weight*railZ;
     }
     if (weighted < .004) {
-      this.P(bed.gain, 0, .16);
+      this.groundTexture(bed, 0);
       return;
     }
     // Use the water that is actually moving over the deck. The wood can
@@ -555,9 +552,8 @@ const Snd = {
     const entry = smooth(.001, .050, inflow);
     const tilt = clamp(3*Math.abs(Boat.roll) + 2*Math.abs(Boat.pitch), 0, 1);
     const reach = 1 / (1 + (distance/8)**2);
-    this.P(bed.gain, reach*(.55*flow*(.51+.49*tilt) + .32*entry), entry > .1 ? .06 : .18);
-    this.P(bed.filter.frequency, 1300 + 1900*reach + 550*entry, .20);
-    this.P(bed.rate, .80 + .17*tilt + .19*entry, .23);
+    this.groundTexture(bed, reach*(.55*flow*(.51+.49*tilt) + .32*entry),
+      780 + 1040*reach + 880*entry, .62 + .12*tilt + .26*entry);
     this.P(this.deckWaterPan.pan, pan, .10);
   },
   mixPeerWake(ashore) {
@@ -1180,7 +1176,7 @@ const Snd = {
     if (CampAudio.visit!==null) level*=.32;
     const throat = this.fxPan(pan, .16);
     bird.callRegister ??= .91+.18*random();
-    const f = (goose ? 360 : tern ? 1910 : 1090)*bird.callRegister;
+    const f = (goose ? 330 : tern ? 1590 : 825)*bird.callRegister;
     // Each bird keeps its register, but can answer with either of its other calls.
     const phrase = bird.callPhrase === undefined ? Math.floor(random()*3)
       : (bird.callPhrase + 1 + Math.floor(random()*2))%3;
@@ -1192,20 +1188,31 @@ const Snd = {
     let at = t;
     for (let i = 0; i < count; i++) {
       const last = i === count-1;
-      const dur = (tern ? .13 : goose ? .23 : .31)*(last && !diving && phrase !== 1 ? 1.32 : .73)*breath;
-      const accent = f*(1+.08*i-.07*phrase), peak = accent*(tern ? 1.14 : goose ? 1.12 : 1.34)*inflection;
+      const dur = (tern ? .13 : goose ? .26 : .36)*(last && !diving && phrase !== 1 ? 1.32 : .73)*breath;
+      // A rasp starts with the rush of air. As the bill opens the
+      // upper partials carry, then the call breaks up on the way down.
+      const accent = f*(1+.044*i-.048*phrase)*inflection;
       const voice = this.ctx.createOscillator(), gain = this.g(0);
-      const formant = this.flt('bandpass', accent*(goose ? 2.4 : 1.6), 1.12);
-      voice.type = goose ? 'sawtooth' : 'triangle';
-      voice.frequency.setValueAtTime(accent*(phrase === 2 ? 1.06 : .81), at);
-      voice.frequency.exponentialRampToValueAtTime(peak, at+dur*(last ? .38 : .20));
-      voice.frequency.exponentialRampToValueAtTime(accent*(tern ? .98 : last ? .65 : .91), at+dur);
-      formant.frequency.setTargetAtTime(accent*(goose ? 1.65 : 1.24), at+dur*.42, dur*.21);
-      gain.gain.setValueAtTime(0, at); gain.gain.linearRampToValueAtTime(.15*level, at+dur*.17);
-      gain.gain.linearRampToValueAtTime(.10*level, at+dur*.62); gain.gain.linearRampToValueAtTime(0, at+dur);
+      const formant = this.flt('bandpass', accent*(goose ? 2.8 : 1.85), 1.45);
+      voice.type = 'sawtooth';
+      // Use the original breath offset as the local seed so that vocal
+      // texture does not change the next caller or the gap between calls.
+      const offset=random(), rasp=mulberry32(offset*0x100000000);
+      const pulses = Math.ceil(dur*(goose ? 72 : tern ? 106 : 86));
+      const fall = last && !diving ? .36 : .13;
+      for (let j=0;j<=pulses;j++) {
+        const u=j/pulses, time=at+dur*u;
+        const lift = smooth(0,.19,u)*(goose ? .19 : .29);
+        const pitch = .80+lift-fall*smooth(.34,1,u);
+        const rough = (.014+.046*u)*Math.sin(2.41*j) + (rasp()-.5)*(tern ? .13 : .12);
+        voice.frequency.linearRampToValueAtTime(accent*(pitch+rough), time);
+        const pressure = smooth(0,.14,u)*(1-smooth(.49,1,u));
+        gain.gain.linearRampToValueAtTime(.091*level*pressure*(.54+.66*rasp()),time);
+      }
+      formant.frequency.setTargetAtTime(accent*(goose ? 1.75 : 1.22), at+dur*.32, dur*.22);
       voice.connect(formant); formant.connect(gain); gain.connect(throat);
       voice.start(at); voice.stop(at+dur+.005);
-      this.burst(this.pink, at+.012, dur*.75, f*2.3, 1.6, .08*level, 'bandpass', throat, .012, f*2.3, random());
+      this.burst(this.pink, at, dur, accent*2.1, 1.85, .42*level, 'bandpass', throat, dur*.21, accent*1.4, offset);
       at += dur + ((phrase === 2 ? .17 : .068) + (goose ? .05 : 0))/breath;
     }
   },

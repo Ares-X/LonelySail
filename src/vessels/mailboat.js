@@ -10,6 +10,7 @@ const MailboatWater = (() => {
     sites[route]={...placePoint(id),name,kind:'sounding',id,R:8,radius:22,
       description:'邮班最后传信的水面。到这里需要再辨认失帆邮艇的位置。'};
   }
+  const ship={length:6.8,beam:2.06,depth:.91,sternTaper:.62};
   const bowAttachmentZ=3.18;
   const ropeLength=line=>line==='long'?20:7.5;
   function spawn(route,seed) {
@@ -61,11 +62,30 @@ const MailboatWater = (() => {
     tug.yawRate+=lateral*reaction/(tug.ship.length*.30);
     if (pull>.02) h.heading=angWrap(h.heading+clamp(angWrap(Math.atan2(nx,nz)-h.heading),-1,1)*dt*Math.min(.89,pull*.7));
     let nextX=h.x+h.vx*dt, nextZ=h.z+h.vz*dt;
-    // Keep the towed hull out of the tug when the line goes slack in a turn.
+    // A slack line lets the mailboat turn broadside. Project both waterline
+    // boxes onto the four hull axes, then resolve only the shallowest contact.
     const ox=Globe.dx(nextX-tugX), oz=nextZ-tugZ;
-    const longitudinal=ox*fx+oz*fz, transverse=ox*fz-oz*fx;
-    const radius=Math.hypot(longitudinal/(stern+2.7),transverse/(tug.ship.beam*.49+1.05));
-    if (radius<1 && radius>.001) {nextX+=ox*(1/radius-1); nextZ+=oz*(1/radius-1);}
+    if (Math.hypot(ox,oz)<(ship.length+ship.beam+tug.ship.length+tug.ship.beam)*.5) {
+      const sx=Math.sin(h.heading), sz=Math.cos(h.heading);
+      let overlap=Infinity, ax,az;
+      for (const [x,z] of [[fx,fz],[fz,-fx],[sx,sz],[sz,-sx]]) {
+        const distance=ox*x+oz*z;
+        const span=tug.ship.length*Math.abs(fx*x+fz*z)+tug.ship.beam*Math.abs(fz*x-fx*z)
+          +ship.length*Math.abs(sx*x+sz*z)+ship.beam*Math.abs(sz*x-sx*z);
+        const depth=span*.5-Math.abs(distance);
+        if (depth<overlap) {
+          const sign=distance<0?-1:1;
+          overlap=depth; ax=x*sign; az=z*sign;
+          if (depth<=0) break;
+        }
+      }
+      if (overlap>0) {
+        nextX+=ax*overlap; nextZ+=az*overlap;
+        // Keep the tangential slide while removing inward relative velocity.
+        const closing=(tug.u*fx+tug.v*fz-h.vx)*ax+(tug.u*fz-tug.v*fx-h.vz)*az;
+        if (closing>0) {h.vx+=ax*closing; h.vz+=az*closing;}
+      }
+    }
     const aground=depthAt(nextX,nextZ)>-.95;
     if (aground) {h.vx=0; h.vz=0;} else {h.x=nextX;h.z=nextZ;}
     const snatch=lerp(1,.45,paidFraction)*Math.min(1.8,waveHeight)*windBeam*smooth(.7,3.6,speed);
@@ -75,7 +95,7 @@ const MailboatWater = (() => {
     h.overload=clamp(h.overload+dt*(h.strain>1?Math.min(1.7,.58+2*(h.strain-1)):-1.3),0,5);
     return {strain:h.strain,parted:h.overload>=(snubber?3.65:2.9)};
   }
-  return {site:id=>sites[id],bowAttachmentZ,ropeLength,spawn,step};
+  return {ship,site:id=>sites[id],bowAttachmentZ,ropeLength,spawn,step};
 })();
 
 export { MailboatWater };

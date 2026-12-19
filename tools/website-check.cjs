@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {Script} = require('node:vm');
 const {websiteFiles, ostCovers, ostAudio} = require('./build-website.cjs');
-const {pageTemplate} = require('./game-runtime.cjs');
+const {bundleObserver, pageTemplate} = require('./game-runtime.cjs');
 const {locales} = require('./website-locales.cjs');
 const official = 'https://wiki.lonelysail.app';
 const routes = Object.keys(locales[0].pages).map(slug => slug && slug + '/');
@@ -32,11 +32,13 @@ const websiteSources = fs.readdirSync(path.join(__dirname, '../website'), {recur
   .filter(name => /\.(js|css)$/.test(name)).map(name => name.split(path.sep).join('/'));
 const coastFiles = Array.from(pageTemplate().matchAll(/\bdata-coast-src="([^"]+)"/g), match => match[1]);
 
+const observerBundle = bundleObserver();
+
 for (const preview of [false, true]) {
   const origin = preview ? 'https://lonelysail-staging.pages.dev' : official;
   const mount = preview ? '/discover/' : '/';
   const game = preview ? '/' : 'https://lonelysail.app/';
-  const files = websiteFiles(preview);
+  const files = websiteFiles(preview, observerBundle);
   const publishedAssets = new Set([...files.keys()]
     .filter(name => name.startsWith('assets/website/'))
     .map(name => name.slice('assets/website/'.length).replace(/\.[a-f0-9]{16}\./, '.')));

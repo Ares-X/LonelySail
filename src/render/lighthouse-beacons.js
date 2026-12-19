@@ -12,8 +12,10 @@ function lighthouseBeacons(eye,vp) {
     if (!I.light) continue;
     const lx=I.x-Waves.originX, lz=I.z-Waves.originZ;
     if (vp && !inView(vp,lx,lz,I.R*1.65+5,I.H*1.9+100)) continue;
-    // The island's own light record is the stable instance key of its tower.
-    lights.push({key:I.light,p:[lx+I.light.lx,I.light.h,lz+I.light.lz],ph:I.light.ph,d:Math.hypot(lx-eye[0],lz-eye[2])});
+    const {mesh,ph,h}=I.light,x=lx+I.light.lx,z=lz+I.light.lz;
+    // Legacy Cape reach is measured from the headland, not the lamp foot.
+    const d=Math.hypot((mesh?x:lx)-eye[0],(mesh?z:lz)-eye[2]);
+    lights.push({key:I.light,p:[x,h,z],ph,d,mesh,power:mesh?I.light.power():S.lanternOn});
   }
   return lights;
 }
@@ -25,8 +27,8 @@ const beamHeading = () => S.simT*TAU/12;
 // The nearest lit lighthouse within reach of its beam, for the sea: lens position and strength, or null.
 function nearestBeacon(eye) {
   let best=null;
-  for (const beacon of lighthouseBeacons(eye)) if (beacon.d<2600 && (!best || beacon.d<best.d)) best=beacon;
-  return best && [best.p[0],best.p[1]+lighthouseLensY,best.p[2],S.lanternOn];
+  for (const beacon of lighthouseBeacons(eye)) if (beacon.d<2600 && (!beacon.mesh || beacon.power>0) && (!best || beacon.d<best.d)) best=beacon;
+  return best && [best.p[0],best.p[1]+lighthouseLensY,best.p[2],best.power];
 }
 
 export { beamHeading, lighthouseBeacons, nearestBeacon };

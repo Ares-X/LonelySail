@@ -3821,6 +3821,9 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     foamCol = foamCol + crestLight * (1.28f * sqrt(spiller) + 2.25f * freshBubbles);
     foamCol += crestLight * ((.06f + 1.02f*smoothstep(.04f,.16f,ridge.x)) * wakeFoam);
     foamCol = foamCol + crestLight * (1.75f * sqrt(rockFoam) + 0.9f * sqrt(shore));
+    // Only crests breaking on rock or beach catch this extra low-angle light.
+    let surfLine = unnamed.uNight * sqrt(max(rockFoam,shore));
+    foamCol += surfLine * (moonlight*2.8f + crestLight*3.2f);
     foamCol = foamCol * mix(1f, rim * (1.05f + 0.58f * spiller), unnamed.uGaleSea.x);
     if (unnamed.uCoastalBank.z > 0.002f) {
         // A break in the low deck reflects as scattered silver facets on the windward slopes.

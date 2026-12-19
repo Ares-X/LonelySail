@@ -10,6 +10,7 @@ import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
 import { Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
+import { placePoint } from '../world/layout.js';
 import { buildArchaeologyProp, loadKilnWreck } from '../world/archaeology-props.js';
 import { Snd } from '../audio/soundscape.js';
 import { unfoldPaper } from '../audio/voyage-audio.js';
@@ -27,25 +28,27 @@ import { Ledger } from '../storage/ledger.js';
 import { PortOffice } from '../harbour/port-office.js';
 
 /* ---------- From the broken light to the sunken kiln ---------- */
-const archaeologyMark=(id,name,dx,dz,radius,description)=>({
-  id:'archaeology-'+id, name, x:DEPARTURE.x+dx, z:DEPARTURE.z+dz,
+const archaeologyMark=(id,name,anchor,dx,dz,radius,description)=>({
+  id:'archaeology-'+id, name, x:anchor.x+dx, z:anchor.z+dz,
   kind:'sounding', R:8, radius, description, journalMark:true
 });
 const capeBerth=HARBOURS.find(port=>port.id==='cape');
+const southLightSkerry=placePoint('south-light-skerry');
+const needles=placePoint('charted-needles');
 const Archaeology = {
   // Observe from surveyed water, while the masonry and the wreck sit on rock.
   sites:[
-    archaeologyMark('bottle','起航港东口漂瓶',-74,17,17,'放慢船，找青瓶上系着的麻绳。'),
-    archaeologyMark('light','南角旧灯',-882,-235,29,'绕过暗礁，从北面看旧塔上那块未拆的引航牌。'),
-    archaeologyMark('wreck','云镜海南口 · 断桅',-514,190,27,'断桅露出水面，船骨搁在礁边。留在三针礁北侧的深水辨认它。'),
+    archaeologyMark('bottle','起航港东口漂瓶',DEPARTURE,-74,17,17,'放慢船，找青瓶上系着的麻绳。'),
+    archaeologyMark('light','南角旧灯',southLightSkerry,62,74,29,'绕过暗礁，从北面看旧塔上那块未拆的引航牌。'),
+    archaeologyMark('wreck','云镜海南口 · 断桅',needles,56,154,27,'断桅露出水面，船骨搁在礁边。留在三针礁北侧的深水辨认它。'),
   ],
   approaches:{
-    2:archaeologyMark('north-offing','三针礁北外水',-850,270,36,'先从礁西驶过这片外水，再向东转回断桅。'),
-    3:archaeologyMark('cape-offing','灯岬北外水',capeBerth.x-DEPARTURE.x+100,capeBerth.z-DEPARTURE.z+330,36,'从灯岬和月门岩之间的外水过，再往北，神殿标记在灯照的尽头。')
+    2:archaeologyMark('north-offing','三针礁北外水',DEPARTURE,-850,270,36,'先从礁西驶过这片外水，再向东转回断桅。'),
+    3:archaeologyMark('cape-offing','灯岬北外水',capeBerth,100,330,36,'从灯岬和月门岩之间的外水过，再往北，神殿标记在灯照的尽头。')
   },
   props:{
-    light:{x:DEPARTURE.x-946,z:DEPARTURE.z-314,yaw:.62},
-    wreck:{x:DEPARTURE.x-542,z:DEPARTURE.z+112,yaw:2.02}
+    light:{x:southLightSkerry.x-2,z:southLightSkerry.z-5,yaw:.62},
+    wreck:{x:needles.x+28,z:needles.z+76,yaw:2.02}
   },
   chapters:[
     {title:'瓶中的值夜簿', action:'捞起青瓶', clue:'起航港东口漂着一只系麻绳的青瓶，船慢一点就够得到。'},

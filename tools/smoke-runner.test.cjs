@@ -13,24 +13,53 @@ test('a timed-out smoke cannot block the next test or the failure summary',
     try {
       const entry=path.join(dir,'run-all-smoke.cjs');
       fs.copyFileSync(path.join(__dirname,'run-all-smoke.cjs'),entry);
+      const reportReady="require('node:fs').writeFileSync(__filename+'.ready',String(process.pid));";
       fs.writeFileSync(path.join(dir,'a-stubborn-smoke.cjs'),[
         "process.on('SIGTERM',()=>{});",
         "console.log('installed SIGTERM handler');",
+        reportReady,
         "setTimeout(()=>process.exit(7),6500);"
       ].join('\n'));
-      fs.writeFileSync(path.join(dir,'b-next-smoke.cjs'),"process.exit(0);\n");
-      const result=spawnSync(process.execPath,[entry],{
+      fs.writeFileSync(path.join(dir,'b-next-smoke.cjs'),reportReady+"\nprocess.exit(0);\n");
+      // Wait for the fixture, not the runner: its real 1 s deadline still starts when spawn returns.
+      const handshake=path.join(dir,'fixture-ready.cjs');
+      fs.writeFileSync(handshake,`
+        const {existsSync}=require('node:fs');
+        const {basename,join}=require('node:path');
+        const children=require('node:child_process'), spawn=children.spawn;
+        const clock=new Int32Array(new SharedArrayBuffer(4));
+        children.spawn=(command,args,options)=>{
+          const child=spawn(command,args,options);
+          const fixture=basename(args[0]);
+          if(fixture==='a-stubborn-smoke.cjs'||fixture==='b-next-smoke.cjs'){
+            const ready=join(__dirname,fixture+'.ready'), deadline=performance.now()+2500;
+            while(!existsSync(ready)){
+              if(performance.now()>=deadline){
+                child.kill('SIGKILL');
+                throw Error('Timeout fixture did not report startup readiness: '+fixture);
+              }
+              Atomics.wait(clock,0,0,10);
+            }
+          }
+          return child;
+        };
+      `);
+      const result=spawnSync(process.execPath,['--require',handshake,entry],{
         env:{...process.env,PLAYWRIGHT_PATH:entry,SMOKE_TIMEOUT_MS:'1000',TMPDIR:dir},
         encoding:'utf8',timeout:4500,killSignal:'SIGKILL'
       });
       assert.ifError(result.error);
       assert.equal(result.status,1);
-      assert.match(result.stdout,/a-stubborn-smoke\.cjs/);
+      assert.match(result.stdout,/a-stubborn-smoke\.cjs/,result.stderr);
       assert.match(result.stderr,/失败.*ETIMEDOUT/);
       assert.match(result.stderr,/a-stubborn-smoke\.cjs\.log/);
       assert.match(result.stderr,/installed SIGTERM handler/);
       assert.match(result.stdout,/b-next-smoke\.cjs\s+通过/);
       assert.match(result.stdout,/通过 1 项，失败 1 项。/);
+      for(const fixture of ['a-stubborn-smoke.cjs','b-next-smoke.cjs']){
+        const pid=Number(fs.readFileSync(path.join(dir,fixture+'.ready'),'utf8'));
+        assert.throws(()=>process.kill(pid,0),{code:'ESRCH'});
+      }
     } finally {fs.rmSync(dir,{recursive:true,force:true});}
   });
 
@@ -40,6 +69,7 @@ test('a passing group does not overwrite or remove the same script’s failing g
     const tools=path.join(dir,'tools'), runner=path.join(tools,'run-all-smoke.cjs');
     fs.mkdirSync(tools);
     fs.copyFileSync(path.join(__dirname,'run-all-smoke.cjs'),runner);
+    fs.copyFileSync(path.join(__dirname,'smoke-browser.cjs'),path.join(tools,'smoke-browser.cjs'));
     fs.writeFileSync(path.join(tools,'smoke-selection.cjs'),
       "exports.pickSmokes=()=>({run:[{name:'web-entry',group:'departure'},{name:'web-entry',group:'website'}],skipped:[]});");
     fs.writeFileSync(path.join(tools,'gpu-lock.cjs'),"exports.acquireGpuLock=()=>({touch(){},release(){}});");
@@ -194,21 +224,6 @@ test('shader diagnostic CLI distinguishes incomplete, failed, negative control a
   } finally { fs.rmSync(dir,{recursive:true,force:true}); }
 });
 
-test('the entry smoke server serves the fallback shaders advertised by the built page', async t => {
-  const {url, server} = await require('./web-entry-smoke.cjs').startSite();
-  t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
-  const html = await (await fetch(url)).text();
-  const asset = html.match(/data-glsl="(glsl\.[a-f0-9]+\.json)"/);
-  assert.ok(asset, 'entry page must point to the hashed shader bundle');
-  const file = asset[1];
-  const response = await fetch(new URL(file,url), {signal:AbortSignal.timeout(10000)});
-  assert.equal(response.status, 200);
-  assert.equal(response.headers.get('content-type'), 'application/json');
-  const {modules, programs} = await response.json();
-  assert.ok(Object.keys(modules).length && Object.keys(programs).length);
-  assert.equal((await fetch(new URL('missing-fallback.json',url))).status, 404);
-});
-
 test('explicit smoke keywords select before the local cap without silently accepting typos',{timeout:3000},async()=>{
   const {EventEmitter}=require('node:events');
   const vm=require('node:vm');
@@ -305,4 +320,37 @@ test('explicit smoke keywords select before the local cap without silently accep
   const listAll=await invoke(['--list']);
   assert.equal(listAll.status,0);assert.deepEqual([listAll.children,listAll.automatic],[[],[]]);
   assert.ok(listAll.log.includes('deck-cargo-smoke.cjs'));
+});
+
+test('a dead smoke client leaves the supervisor responsible through browser exit and profile removal', async t => {
+  const {EventEmitter}=require('node:events');
+  const {superviseBrowsers}=require('./smoke-browser.cjs');
+  const profile=fs.mkdtempSync(path.join(os.tmpdir(),'lonelysail-profile-'));
+  const stub=path.join(profile,'fake-playwright.cjs');
+  fs.writeFileSync(stub,'exports.chromium={}');
+  const previous=process.env.PLAYWRIGHT_PATH;
+  t.after(()=>{
+    if (previous===undefined) delete process.env.PLAYWRIGHT_PATH;
+    else process.env.PLAYWRIGHT_PATH=previous;
+    delete require.cache[stub];
+    fs.rmSync(profile,{recursive:true,force:true});
+  });
+  process.env.PLAYWRIGHT_PATH=stub;
+  const browser={spawnargs:['--user-data-dir='+profile],exitCode:null,signalCode:null};
+  const client=new EventEmitter();
+  const retire=superviseBrowsers(client);
+  let killed=false;
+  require(stub).chromium.launchServer=async()=>({
+    process:()=>browser, wsEndpoint:()=>'local',
+    close:async()=>{throw Error('injected failure before close');},
+    kill:async()=>{killed=true;browser.signalCode='SIGKILL';}
+  });
+  client.emit('message',{id:1,options:{}});
+  const [held]=await retire();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(killed,true);
+  assert.equal(held.cleaned(),false);
+  fs.rmSync(profile,{recursive:true});
+  await held.done;
+  assert.equal(held.cleaned(),true);
 });

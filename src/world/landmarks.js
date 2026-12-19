@@ -6,61 +6,17 @@ import { coastMaterial, farPierLens, pearlFinish, shoreCanvas } from '../shaders
 import { pearlDeckMaterial, vesselMaterial } from '../vessels/materials.js';
 import { PINE_HEIGHT_WIDTH } from '../shaders/composite.js';
 import { Waves } from './waves.js';
+import { addCapeStageDeck, addCapeGangwayDeck } from '../vessels/parts/cape-deck.js';
+import { addWhale } from '../wildlife/whale-geometry.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { fbmJ, vnJ } from './weather.js';
 import { Islands, WoodlandMesh, addIslandScrub, finishScenery, islHeightJ, islShapeJ } from './coastlines.js';
 
 /* ---------------- Whale & lighthouse geometry ---------------- */
 function buildWhale() {
-  const B = new MeshBuilder();
-  const NZ = 40, NA = 18, L0 = -7.6, L1 = 7.4;
-  const prof = z => { const t = (z - L0) / (L1 - L0); return 1.6 * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.72)), 0.85) + 0.12; };
-  const P = [], C = [];
-  for (let i = 0; i <= NZ; i++) {
-    const z = L0 + (L1 - L0) * i / NZ, r = prof(z); P[i] = []; C[i] = [];
-    for (let j = 0; j <= NA; j++) {
-      const a = j / NA * TAU; const cx = Math.cos(a), cy = Math.sin(a);
-      const flat = z > 3 ? 0.78 : 0.9;
-      const arch=.30*Math.exp(-((z-.85)**2)/9.6)+.16*Math.exp(-((z+2.9)**2)/1.1);
-      const y = cy*r*flat*(cy<0?.95:1)+arch*Math.max(cy,0)**2+(z>4?(z-4)*-.06:0);
-      const rostrum=.34*smooth(2.5,5.8,z)*(1-smooth(6.6,7.4,z));
-      P[i][j] = [cx*(r*1.05+rostrum), y, z];
-      const belly = smooth(-0.1, -0.6, cy);
-      let col = mix3([0.022, 0.024, 0.028], [0.5, 0.5, 0.52], belly * 0.85);
-      if (cy < -0.4 && z > -2 && z < 5) col = mix3(col, [0.35, 0.36, 0.38], 0.5 * Math.abs(Math.sin(a * 14))); // throat grooves
-      C[i][j] = col;
-    }
-  }
-  B.grid(P, C, 6, true);
-  const D = [0.022, 0.024, 0.028], Wt = [0.55, 0.55, 0.57];
-  // Cambered pectorals and flukes have a thick root and a tapering,
-  // recurved tip. Their pale undersides emerge as the breaching whale rolls.
-  const pectoral=[[1.10,-.47,2.67,1.30,.18],[1.73,-.62,2.79,.92,.19],[2.42,-.83,2.54,.44,.17],
-    [3.15,-1.11,2.07,.13,.13],[3.96,-1.43,1.30,-.12,.09],[4.73,-1.76,.61,-.36,.06],[5.28,-2.10,-.19,-.30,.018]];
-  const fluke=[[.01,0,-6.95,-8.21,.22],[.36,.012,-7.07,-8.70,.22],[1.08,.05,-7.20,-8.91,.18],
-    [1.84,.14,-7.69,-9.15,.13],[2.59,.22,-8.26,-9.30,.073],[3.10,.32,-8.95,-9.13,.022]];
-  for (const sx of [1, -1]) {
-    for(const section of [pectoral,fluke]){
-      const fins=[],tones=[];
-      for(const [x,y,front,aft,h] of section){
-        const ring=[],colors=[];
-        for(let i=0;i<=12;i++){
-          const angle=TAU*i/12, side=Math.sin(angle);
-          ring.push([x*sx,y+h*side,lerp(aft,front,.5+.5*Math.cos(angle))]);
-          colors.push(mix3(D,Wt,smooth(.14,-.85,side)*(section===fluke?.78:.92)));
-        }
-        fins.push(ring);tones.push(colors);
-      }
-      B.grid(fins,tones,6,sx<0);
-    }
-  }
-  // The short recurved dorsal rises from a long, low hump behind mid-back.
-  const finTip=[0,2.13,-3.57], crest=[0,1.90,-2.99], root=[0,1.45,-1.55], notch=[0,1.47,-3.29], aft=[0,1.13,-4.13];
-  for (const side of [-1,1]) {
-    const heel=[side*.26,1.1,-2.94];
-    B.tri(root,crest,heel,D,6); B.tri(heel,crest,finTip,D,6); B.tri(heel,finTip,notch,D,6); B.tri(heel,notch,aft,D,6);
-  }
-  return B.build();
+  const mesh = new MeshBuilder();
+  addWhale(mesh);
+  return mesh.build();
 }
 const lighthouseLensY=19.4;
 function addShoreOilBurner(mesh,x,y,z,radius,wickMaterial=3){
@@ -70,18 +26,41 @@ function addShoreOilBurner(mesh,x,y,z,radius,wickMaterial=3){
   mesh.cyl([x,y-radius*.28,z],[x,y+radius*.52,z],radius*.19,radius*.075,7,[.84,.56,.24],wickMaterial,true);
 }
 
-function buildLighthouse() {
-  const B = new MeshBuilder(), {towerPaint, forgedIron}=vesselMaterial;
-  const limewash=[.76,.70,.57], ochre=[.49,.14,.075];
-  for (let i = 0; i < 6; i++) {
+const lighthouseLimewash=[.76,.70,.57];
+function addLighthouseShaft(B,courses){
+  const {towerPaint}=vesselMaterial,ochre=[.49,.14,.075];
+  for (let i = 0; i < courses; i++) {
     const y0=i*3, y1=y0+3;
-    B.cyl([0,y0,0],[0,y1,0],2.3-i*.14,2.3-(i+1)*.14,20,i===3||i===4?ochre:scale3(limewash,.90+.019*i),towerPaint);
+    B.cyl([0,y0,0],[0,y1,0],2.3-i*.14,2.3-(i+1)*.14,20,i===3||i===4?ochre:scale3(lighthouseLimewash,.90+.019*i),towerPaint);
   }
+}
+function buildLighthouseRuin(){
+  const B=new MeshBuilder(),{towerPaint}=vesselMaterial,limewash=lighthouseLimewash;
+  addLighthouseShaft(B,3);
+  // Broken masonry, no room left for a lantern or its iron balcony.
+  const rim=[9,9,9.4,10.1,10.7,10.4,9.8,9.2,9,9,9,9,9,9.5,10.2,10.5,10,9.6,9.25,9];
+  for(let i=0;i<rim.length;i++){
+    const k=(i+1)%rim.length;
+    if(rim[i]===9 && rim[k]===9) continue;
+    const at=(j,r,y)=>[r*Math.cos(j*TAU/rim.length),y,r*Math.sin(j*TAU/rim.length)];
+    const a=at(i,1.88,rim[i]), b=at(k,1.88,rim[k]);
+    const innerA=at(i,1.44,Math.max(9,rim[i]-.2)),innerB=at(k,1.44,Math.max(9,rim[k]-.2));
+    B.quad(at(i,1.88,9),a,b,at(k,1.88,9),scale3(limewash,.68),towerPaint);
+    B.quad(a,innerA,innerB,b,scale3(limewash,.56),towerPaint);
+    B.quad(at(i,1.44,9),at(k,1.44,9),innerB,innerA,scale3(limewash,.52),towerPaint);
+  }
+  B.box(-3,-1,-3,3,.2,3,[.40,.35,.28],coastMaterial.quayStone);
+  return B.build();
+}
+function buildLighthouse(state='lit') {
+  const B=new MeshBuilder(),{towerPaint,forgedIron}=vesselMaterial,limewash=lighthouseLimewash;
+  addLighthouseShaft(B,6);
   B.cyl([0, 18, 0], [0, 18.4, 0], 2.2, 2.2, 14, [0.08, 0.08, 0.08], forgedIron);
   const iron = [0.047, 0.061, 0.061];
   B.cyl([0,18.40,0],[0,18.71,0],1.28,1.19,16,iron,forgedIron,true);
   B.cyl([0,18.70,0],[0,18.94,0],.30,.34,10,iron,forgedIron,true);
-  addShoreOilBurner(B,0,lighthouseLensY,0,.36);
+  // The new towers' flashes use the shared glow; a closed shutter must not leave a luminous wick mesh.
+  if(state==='lit') addShoreOilBurner(B,0,lighthouseLensY,0,.36);
   // A brass backplate reflects the oil flame through the seaward opening.
   B.cyl([0,19.39,-.47],[0,19.39,-.34],.48,.56,14,[.38,.25,.116],pearlFinish.bronze,true);
   // Recessed landings follow the stairs around the limewashed shaft.
@@ -352,11 +331,7 @@ function buildHarbourWorks(id) {
       for(let i=0;i<12;i++)B.tri(rim[i+1],rim[i],[x,cap,z],capTone,timber);
     }
     const ties=[-8.4,-3,3,8.4],px=w-.39;
-    for(let i=0;i<80;i++){
-      const z=-l+i*2*l/80;
-      B.box(-w,top,z,w,deck,z+2*l/80-.010,scale3(greyOak,.84+.28*r()),timber);
-    }
-    for(const x of [-px,0,px])B.box(x-.13,top-.26,-l,x+.13,top,l,joist,timber);
+    addCapeStageDeck(B,{halfLength:l,halfWidth:w,top,pileX:px,random:r,oak:greyOak,joist,timber});
     for(const z of ties){
       B.box(-w+.05,top-.53,z-.19,w-.05,top-.26,z+.19,scale3(joist,1.18),timber);
       for(const side of [-1,1]){
@@ -381,12 +356,7 @@ function buildHarbourWorks(id) {
     let landing=-w;
     while(landing> -work.gangway && bed(landing,0)<.12)landing-=.25;
     const bays=Math.ceil((-landing-w)/3.75),bay=(-landing-w)/bays;
-    const boards=Math.round((-landing-w)/.23),board=(-landing-w)/boards;
-    for(let i=0;i<boards;i++){
-      const x=landing+i*board;
-      B.box(x,top,-1.14,x+board-.012,deck,1.14,scale3(greyOak,.78+.27*r()),timber);
-    }
-    for(const z of [-.88,.88])B.box(landing,top-.24,z-.105,-w,top,z+.105,joist,timber);
+    addCapeGangwayDeck(B,{landing,outerEdge:-w,top,random:r,oak:greyOak,joist,timber});
     for(let i=0;i<=bays;i++){
       const x=landing+i*bay;
       B.box(x-.14,top-.45,-1.22,x+.14,top-.24,1.22,joist,timber);
@@ -1162,7 +1132,7 @@ function buildCoastalPines(I,site) {
 
 export {
   addShoreBoulder, addShoreOilBurner, addShorePennant, addShoreRocks, buildCapeScenery,
-  buildCoastalPines, buildDagonTablet, buildHarbourWorks, buildLighthouse, buildReefRemains,
+  buildCoastalPines, buildDagonTablet, buildHarbourWorks, buildLighthouse, buildLighthouseRuin, buildReefRemains,
   buildStoneArch, buildWhale, collisionPiers, harbourContact, harbourModel, harbourWorks,
   homeBayPier, lighthouseLensY, placeShoreRocks
 };

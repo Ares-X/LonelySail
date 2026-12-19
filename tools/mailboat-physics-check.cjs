@@ -27,3 +27,18 @@ test('a recovered mailboat resumes at the logged cable length and reacts on the 
   MailboatWater.step(hull,.02,order,tug,water);
   assert.deepEqual([hull.x,hull.z,hull.vx,hull.vz],[x,z,0,0]);
 });
+
+test('a slack tow slides alongside without swinging its bow through the tug', () => {
+  const tug={heading:0,ship:{length:8,beam:3},massKg:9000,u:0,v:0,yawRate:0};
+  const order={stage:'tow',line:'short'};
+  for (const angle of [0,Math.PI/2]) {
+    const h=MailboatWater.spawn('mirror',42);
+    const water={wind:0,waveHeight:0,tugX:h.x-3,tugZ:h.z,depthAt:()=>-10};
+    Object.assign(h,{heading:angle,vx:-1,vz:.4});
+    MailboatWater.step(h,.02,order,tug,water);
+    const extent=angle===0?MailboatWater.ship.beam:MailboatWater.ship.length;
+    assert.ok(h.x-water.tugX>=(tug.ship.beam+extent)*.5-1e-8);
+    assert.ok(h.vz>0);
+    if (angle!==0) assert.ok(h.vx>=0);
+  }
+});

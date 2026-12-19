@@ -53,6 +53,37 @@ async function upwindDeparture(page) {
   }
 }
 
+async function anchorLanguage(page,point) {
+  const card=page.locator('#anchor-watch'), holding=page.locator('#anchor-holding'), depth=point.depth.toFixed(1);
+  assert.equal(await holding.textContent(),`锚泊中 · ${depth} 米 · 砂砾底`);
+  async function choose(language) {
+    await page.keyboard.press('h');
+    await page.locator('#help button[data-manual="settings"]').click();
+    const before=await page.evaluate(state);
+    await page.locator('#game-language').selectOption(language);
+    const after=await page.evaluate(state);
+    for (const key of ['point','clock','sim','cargo']) assert.deepEqual(after[key],before[key],key);
+    assert.equal(await card.getAttribute('lang'),language==='en'?'en':'zh-Hans');
+    assert.equal(await holding.textContent(),language==='en'?`At anchor · ${depth} m · Sand and gravel`:`锚泊中 · ${depth} 米 · 砂砾底`);
+    await page.keyboard.press('Escape');
+  }
+  await choose('en');
+  assert.equal(await card.getAttribute('aria-label'),'Anchorage');
+  assert.equal(await card.getByRole('button',{name:'Weigh anchor'}).isVisible(),true);
+  await card.getByRole('button',{name:'Rest until dawn'}).click();
+  const dialog=page.getByRole('dialog',{name:'Rest until dawn'}), message=dialog.locator('#decision-message');
+  assert.equal(await dialog.getAttribute('lang'),'en');
+  assert.match(await message.textContent(),/wake aboard, still at anchor/);
+  assert.match(await message.textContent(),/Resting doesn’t count toward freight deadlines/);
+  assert.equal(await dialog.getByRole('button',{name:'Rest',exact:true}).isVisible(),true);
+  await dialog.evaluate(node=>node.addEventListener('close',()=>{node.dataset.anchorSmokeClosed='';},{once:true}));
+  await dialog.getByRole('button',{name:'Cancel',exact:true}).click();
+  await page.locator('#decision[data-anchor-smoke-closed]').waitFor({state:'attached'});
+  assert.equal(await page.locator('#decision').getAttribute('lang'),null);
+  await choose('zh');
+  assert.equal(await card.getAttribute('aria-label'),'锚泊');
+}
+
 async function desktop(page) {
   await boot(page);
   await page.evaluate(()=>sailQA.Ledger.change(account=>{
@@ -67,6 +98,7 @@ async function desktop(page) {
   assert.equal(saved.point.kind,'sand');
   assert.ok(saved.point.depth>2 && saved.point.depth<18);
   assert.equal(await page.locator('#anchor-watch').isVisible(),true);
+  await anchorLanguage(page,saved.point);
   const controls=await page.evaluate(()=>{
     sailQA.manualPace.fast=true;
     const before=sailQA.S.simT;
@@ -278,24 +310,33 @@ async function waterAndHeavyHull(page) {
   console.log('Shallow water, deep water, heavy-hull survey, floating origin and touch storm controls passed');
 }
 
-async function woodlandBerth(page) {
+async function woodlandBerth(page,fast=false) {
   await boot(page,'?test&scene=pine-camp&seed=154');
   // Start just inside the arrival circle. Let the hull coast beyond
   // the chart radius while the anchor stays in the landing area.
-  const start=await page.evaluate(()=>{
+  const start=await page.evaluate(fast=>{
     const {Chart,Boat,Waves,markedWaters}=sailQA;
     const mark=markedWaters.find(m=>m.voyageId==='pine-camp');
     Chart.select(mark);
     Boat.x=mark.x-Waves.originX; Boat.z=mark.z+14.85-Waves.originZ;
-    Boat.heading=0; Boat.u=.68; Boat.v=0;
+    Boat.heading=0; Boat.v=0;
+    if(fast)Boat.u=.68;
     return {range:Chart.pilotage().nav.range,radius:mark.radius};
-  });
+  },fast);
   assert.ok(start.range<start.radius);
   await drop(page);
   const drift=await page.evaluate(()=>{
     sailQA.warm(1.6);
     return {range:sailQA.Chart.pilotage().nav.range,landing:sailQA.CampShore.canLand()};
   });
+  // The faster approach carries through the mark on a following swell.
+  // Being anchored must not bypass the boarding speed check.
+  if(fast){
+    const speed=await page.evaluate(()=>Math.hypot(sailQA.Boat.u,sailQA.Boat.v));
+    assert.ok(drift.range>start.radius && speed>.72 && !drift.landing,JSON.stringify({start,drift,speed}));
+    await page.locator('#anchor-raise').click();
+    return;
+  }
   assert.ok(drift.range>start.radius && drift.landing,JSON.stringify({start,drift}));
   await page.locator('#shore-land').click();
   await page.locator('#shore-return').click();
@@ -333,7 +374,11 @@ async function leeTrial(browser,site) {
       Waves.setSea(6,2.30,.5,Weather.cur.ripple);
       const dx=Math.sin(bearing),dz=Math.cos(bearing);
       let point=water;
-      if (site==='open') point={x:island.x-450*dx,z:island.z-450*dz};
+      if (site==='open') {
+        // The former point 450 m upwind is now on the departure headland.
+        point={x:island.x-1450*dx,z:island.z-1450*dz};
+        if (Islands.chartDepth(point.x,point.z)>-18) throw Error('Expected open water upwind');
+      }
       if (site==='windward') {
         for(let d=85;d<=160;d++) {
           const p={x:island.x-d*dx,z:island.z-d*dz};
@@ -350,6 +395,16 @@ async function leeTrial(browser,site) {
       return {bearing,offshore:Waves.Hs,point};
     },site);
     assert.ok(before.offshore>=3.45 && before.offshore<=3.5,JSON.stringify(before));
+    // The windward control is the first safe swing circle, on the reef
+    // margin. Test the drop there immediately, before drifting off it.
+    const approach=await page.evaluate(site=>{
+      if (site!=='windward') for(let i=0;i<140;i++) sailQA.step(.05,0);
+      return {height:sailQA.Waves.Hs, anchored:!!sailQA.Anchorage.point};
+    },site);
+    assert.equal(approach.anchored,false);
+    if (site==='lee') assert.ok(approach.height<=.6*before.offshore,JSON.stringify(approach));
+    else assert.ok(approach.height>=.95*before.offshore,JSON.stringify(approach));
+    before.approach=approach.height;
     if (site!=='open') {
       await drop(page);
       const result=await page.evaluate(state);
@@ -394,7 +449,7 @@ async function islandShelter(browser) {
       const errors=[];page.on('pageerror',e=>errors.push(e.message));
       try {
         if (mobile) await waterAndHeavyHull(page);
-        else { await desktop(page); await fishingRode(page); await woodlandBerth(page); await upwindDeparture(page); }
+        else { await desktop(page); await fishingRode(page); await woodlandBerth(page,true); await woodlandBerth(page); await upwindDeparture(page); }
         assert.deepEqual(errors,[]);
       } finally {await page.close();}
     }
