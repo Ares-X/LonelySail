@@ -116,7 +116,11 @@ async function pressControl(page, selector, touchSession, gesture='tap') {
       if (campButton) {
         accepted=cancelled ? ['touchcancel'] : gesture==='drag-out' ? ['touchend','touchcancel'] : ['touchend','click'];
       }
-    } else await page.mouse.click(x,y);
+    } else {
+      // Returning aboard reflows the HUD. Resolve the live button after
+      // layout settles, then verify that it received a trusted click below.
+      await page.locator(selector).click();
+    }
     await page.waitForFunction(({hit,accepted})=>accepted.some(type=>hit.received.includes(type)),{hit,accepted},{polling:100});
   } catch (cause) {
     const observation=await hit.evaluate((hit,selector)=>{
