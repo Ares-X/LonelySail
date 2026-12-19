@@ -70,7 +70,7 @@ function renderEdition(online, code, glsl, {page, startup, readAsset}, previewSi
   // web needs the small impressions. Offline already carries both originals.
   if (online) {
     const {Transformer}=require('@napi-rs/image');
-    const proofs=[['paper',800,38],['landmarks',480,68]].map(([name,width,quality])=>{
+    const proofs=[['paper',800,38],['landmarks',720,50]].map(([name,width,quality])=>{
       const image=new Transformer(readAsset('assets/ui/chart-'+name+'.webp')).resize(width).webpSync(quality);
       return '<img id="chart-'+name+'-proof" hidden alt="" src="data:image/webp;base64,'+image.toString('base64')+'">';
     });
