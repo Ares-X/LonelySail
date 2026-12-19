@@ -380,6 +380,9 @@ const PassagePilot = {
       const turnLead=docking ? Math.max(9,Boat.ship.length,speed*5) : Math.max(22,Boat.ship.length*2,speed*12);
       if(canTack && (p.turn.range<turnLead ||
           (this.tackWatch && S.simT-this.tackWatch.since>=12))) {
+        // A short beat clears a bank in two legs. Keep its surveyed endpoint
+        // after rounding the turn instead of laying a new beat to the distant quay.
+        if (p.turn.range<turnLead && p.options[p.tack].short) Chart.passage.points.unshift(p.end);
         Chart.firstTack=alternate; this.nextTack=S.simT+25; p=Chart.pilotage();
       }
       this.heading=-p.aim*radiansPerDegree; this.helmReach=p.helmReach;

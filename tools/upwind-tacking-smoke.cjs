@@ -242,6 +242,27 @@ function laidTurn() {
     relaid:shifted.mode==='direct' || !!shifted.turn && Math.hypot(Globe.dx(shifted.turn.x-opposite.turn.x),shifted.turn.z-opposite.turn.z)>1};
 }
 
+// The first safe beat out of the cape is only half the direct route. Place
+// a real fix just before its turning mark and let the normal pilot round it.
+function roundShortBeat() {
+  const {Boat,Chart,PassagePilot,Weather,HARBOURS,input,radiansPerDegree:r}=window.sailQA;
+  const cape=HARBOURS.find(port=>port.id==='cape'),home=HARBOURS.find(port=>port.id==='home');
+  Boat.x+=cape.x-Weather.absX(); Boat.z+=cape.z-Weather.absZ();
+  Boat.tw=[10*Math.sin(315*r),10*Math.cos(315*r)];
+  Boat.heading=0;Boat.area=1;Boat.u=1;Boat.v=Boat.yawRate=0;
+  Chart.target=home;Chart.passage=Chart.tacking=Chart.firstTack=null;Chart.approachFromSea=true;
+  const first=Chart.pilotage();
+  if (!first.options?.[first.tack]?.short) throw Error('Expected a surveyed two-leg beat out of the cape');
+  PassagePilot.start(first);
+  const at=first.aim*r;
+  Boat.x+=first.turn.x+8*Math.sin(at)-Weather.absX();
+  Boat.z+=first.turn.z-8*Math.cos(at)-Weather.absZ();
+  Boat.heading=-at;Boat.u=2.9;Boat.v=0;
+  Object.assign(input,{steer:0,sheet:0,sail:0,spill:false});PassagePilot.nextFix=0;
+  PassagePilot.steer(.02);
+  return {active:PassagePilot.target===home,keptEnd:Chart.passage?.points[0]===first.end};
+}
+
 // At 3 m/s the first turn is still kilometres away. A short gust and a lasting
 // 30-degree header favour the same tack, but only the latter warrants a turn.
 async function lightAirHeader(page) {
@@ -586,6 +607,7 @@ async function main() {
       await board(survey,'sloop');
       const result=await survey.evaluate(laidTurn);
       assert.ok(result.drift<.001 && result.switched && result.relaid,JSON.stringify(result));
+      assert.deepEqual(await survey.evaluate(roundShortBeat),{active:true,keptEnd:true});
     } finally { await survey.close(); }
     const results = [];
     for (const ship of ships) {
