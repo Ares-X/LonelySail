@@ -1,7 +1,7 @@
 import { Activity } from '../../voyage/activity.js';
 import { Boat } from '../../vessels/boat-state.js';
 import { Globe, tabletSite } from '../../world/geography.js';
-import { inView, M4, TAU, add3, clamp, lerp, norm3, scale3 } from '../../core/math.js';
+import { inView, M4, TAU, add3, clamp, lerp, mulberry32, norm3, scale3, smooth } from '../../core/math.js';
 import { State, bindTexture, draw, drawPoints, fullscreen, makeTexture, setU } from '../gpu.js';
 import { Waves } from '../../world/waves.js';
 import { Sky } from '../../world/sky.js';
@@ -294,6 +294,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     if (!mirrored && packetLamp.intensity>.05) lights.push(packetLamp);
     setU(P,'uLanternPos',lanternPos); setU(P,'uLanternOn',S.lanternOn); setU(P,'uLanternCol',[1,.6,.26]);
   }
+  drawKelp(P,vp);
   ShoreSalvage.draw(P);
   FreeSeaEncounters.active?.pod?.draw(P,omit);
   EncounterVessel.draw(P,vp,eye,frameTime,mirrored);
@@ -383,3 +384,54 @@ function drawNavigationLights(W, lights, lanternPos) {
 }
 
 export { drawNavigationLights, drawSurfaceObjects, noRelief, trialBuoys };
+
+// Torn bull kelp rides the long swell in loose rafts. Share one mesh per
+// frond shape, but sample the wave separately at each floating holdfast.
+const kelpMeshes=[];
+function kelpMesh(index){
+  if(kelpMeshes[index])return kelpMeshes[index];
+  const b=new MeshBuilder(), random=mulberry32(3197+index);
+  for(let blade=0;blade<14;blade++){
+    const angle=2.8*(random()-.5),length=.6+random()*1.5,phase=TAU*random();
+    const tint=[.45+.21*random(),.205+.12*random(),.043];
+    const rows=[],inks=[];
+    for(let i=0;i<=12;i++){
+      const t=i/12, bend=phase+7*t, width=.017+.074*Math.sin(Math.PI*t);
+      const y=.051+.065*Math.sin(bend)+.053*Math.sin(t*19+phase)-t**6*.2;
+      const u=t*length,v=.13*Math.sin(bend);
+      rows.push([-1,0,1].map(k=>[Math.cos(angle)*(v+k*width)+Math.sin(angle)*u,
+        y+(k===0?.033:.026*k*Math.sin(t*23)),Math.cos(angle)*u-Math.sin(angle)*(v+k*width)]));
+      inks.push([.69,1,.78].map(l=>scale3(tint,l*(1-.28*t))));
+    }
+    b.grid(rows,inks,0,true);
+  }
+  b.cyl([0,.08,-.33],[0,.09,.16],.04,.12,8,[.58,.34,.07],0,true);
+  b.cyl([0,.09,.16],[0,.04,.29],.12,.035,8,[.48,.28,.05],0,true);
+  kelpMeshes[index]=b.build();
+  return kelpMeshes[index];
+}
+function drawKelp(P,vp){
+  const coast=Weather.cur.westerly;
+  if(!(coast>.05))return;
+  const ax=Weather.absX()-S.simT*.26,az=Weather.absZ()+S.simT*.09;
+  const pitchMetres=12, cx=Math.floor(ax/pitchMetres),cz=Math.floor(az/pitchMetres);
+  for(let i=cx-3;i<=cx+3;i++)for(let j=cz-3;j<=cz+3;j++){
+    const r=mulberry32(Math.imul(i,73856093)^Math.imul(j,19349663));
+    if(r()>.64)continue;
+    const dx=(i+r())*pitchMetres-ax,dz=(j+r())*pitchMetres-az;
+    if(!inView(vp,Boat.x+dx,Boat.z+dz,9,6))continue;
+    const n=2+Math.floor(r()*4);
+    for(let k=0;k<n;k++){
+      const x=Boat.x+dx+k*1.86,z=Boat.z+dz+r()*2.3-k*.6;
+      const range=Math.hypot(x-Boat.x,z-Boat.z);
+      const size=smooth(.05,.86,coast)*(1-smooth(21,31,range))*smooth(Boat.ship.beam*.6,Boat.ship.length*.65,range);
+      if(size<.04)continue;
+      const pitch=-Math.atan(Waves.height(x,z+.5)-Waves.height(x,z-.5));
+      const roll=Math.atan(Waves.height(x+.5,z)-Waves.height(x-.5,z));
+      const pose=M4.mul(M4.trs([x,Waves.height(x,z),z],0,pitch,roll),M4.trs([0,0,0],1.8+.4*Math.sin(k+i),0,0));
+      for(let a=0;a<12;a++)pose[a]*=size;
+      setU(P,'uModel',pose);
+      draw(P,kelpMesh(k%3),State.opaque);
+    }
+  }
+}

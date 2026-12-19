@@ -165,6 +165,29 @@ const Sky = {
     this.moonDisk = scale3(mix3([1.0,.84,.69],[1.0,.98,.93],moonHeight),1.17*mvis*transmission);
     zen = add3(zen, scale3([.0012,.0023,.0054], mvis*(1-ov)));
     hor = add3(hor, scale3([.0018,.0030,.0062], mvis*(1-ov)));
+    // A low ragged roof over the strait; a strip of warm light reaches
+    // the sea beyond the rain. Pale salt haze over the western swell.
+    const day=smooth(-.13,.24,s);
+    const passage=W.squallWater*day;
+    const west=W.westerly*day;
+    const ice=W.iceShelf;
+    // Airglow is spread by the lowest clouds even when the moon is hidden.
+    const airglow=this.night*(1-.55*mvis*transmission);
+    hor=add3(hor,scale3([.009,.016,.027],airglow));
+    zen=add3(zen,scale3([.001,.002,.004],airglow));
+    const overcast=smooth(.15,.82,W.cloud);
+    zen=mix3(zen,[.046,.043,.079],passage*(.31+.55*overcast));
+    hor=mix3(hor,[.59,.39,.22],passage*(.29+.48*overcast));
+    this.cloudBase*=1-.46*passage;
+    hor=mix3(hor,[.45,.73,.65],west*.76);
+    zen=mix3(zen,[.054,.18,.17],west*(.31+.47*overcast));
+    // A cool sky above the volcanic reach is reflected in the ridges.
+    zen=mix3(zen,[.07,.13,.37],day*W.ink*.59);
+    hor=mix3(hor,[.41,.52,.79],day*W.ink*.52);
+    // Ice blink is diffuse. It stays after the low sun and moon disappear.
+    const blink=ice*(.56+.34*overcast);
+    hor=mix3(hor,mix3([.028,.056,.075],[.54,.78,.86],day),blink);
+    zen=mix3(zen,mix3([.003,.008,.019],[.07,.17,.28],day),blink*.8);
     // anti-solar horizon: cooler, pink-violet near sunset (belt of Venus), same as horizon at midday
     const low = smooth(0.35, 0.0, Math.abs(s)) * (1 - ov) * (1-this.bankCloud);
     const lum = hor[0] * 0.3 + hor[1] * 0.55 + hor[2] * 0.15;
@@ -203,6 +226,10 @@ const Sky = {
     this.fogCol = add3(this.fogCol, scale3(glow, 0.12));
     this.ambTop = add3(scale3(zen, 0.95), scale3(mix3(hor,this.horAnti,.56*twilight), 0.45));
     this.ambBot = scale3(add3(hor, W.water), 0.18);
+    // The sea reflects diffuse skylight on a moonless night. Keep a cool
+    // distinction between the wave face, the rail and the line of the sky.
+    this.ambTop=add3(this.ambTop,scale3([.014,.023,.038],airglow));
+    this.ambBot=add3(this.ambBot,scale3([.002,.004,.007],airglow));
     const sideLight=smooth(-.18,-.045,s)*(1-smooth(.14,.58,s))*(1-.85*ov)*(1-marineLayer);
     this.horizonBias=hor.map((c,i)=>sideLight*(.36*(c-this.horAnti[i])+.12*glow[i]));
     this.expo = W.expo * (1-.15*this.bankCloud) * lerp(1.0, 2.15, this.night) * lerp(1, 1.25, smooth(0.15, -0.05, s) * (1 - this.night));

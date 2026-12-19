@@ -17,6 +17,7 @@ import { Snd } from '../voyage/aboard.js';
 /* ---------------- seabirds ---------------- */
 const BIRD_MAX = 80;
 // A suppressed call must not change the random stream used by flight and fishing.
+const soaringRandom=mulberry32(0x534f4152);
 const birdSoundRandom = sideRandom(0x25a9f348);
 // Opportunistic tern dives and their spray are visual, not voyage draws.
 const ternDiveRandom = mulberry32(0x5445524e);
@@ -81,6 +82,15 @@ const Birds = {
   list: [], soup: null, albaT: 60, vT: 50, flocked: new Set(), callT: 3,
   init() { this.soup = new Soup(BIRD_MAX*20+4*238,coastMaterial.flightFeathers); },
   add(o,random=voyageRandom) { if (this.list.length >= BIRD_MAX) return null; const b = Object.assign({ ph: random() * TAU, bank: 0, t: 0, flapK: 0, glide: 0 }, o); this.list.push(b); return b; },
+  soarAcrossSwell(){
+    const [fx,fz]=Boat.fwd();
+    for(const [along,across,height] of [[21,-38,5],[14,-46,4],[29,-18,8]]){
+      const x=Boat.x+fx*along+fz*across,z=Boat.z+fz*along-fx*across;
+      this.add({kind:'alba',mode:'line',p:[x,Waves.height(x,z)+height,z],
+        v:[10*fz,0,-10*fx],span:3.3,spd:10,life:20,
+        cBody:[.88,.89,.86],cWing:[.068,.074,.084]},soaringRandom);
+    }
+  },
   spawnAlbatross() {
     const f = Boat.fwd(), s = voyageRandom() < 0.5 ? 1 : -1;
     this.add({ kind: 'alba', mode: 'escort', p: [Boat.x - f[0] * 260 + f[1] * s * 90, 18, Boat.z - f[1] * 260 - f[0] * s * 90], v: [f[0] * 11, 0, f[1] * 11],
@@ -155,6 +165,12 @@ const Birds = {
   },
   update(dt, W) {
     const day = Sky.sunDir[1] > -0.02, sy = Sky.sunDir[1];
+    // The westerlies carry small parties low across the crests.
+    this.nextSoar=Math.max(0,(this.nextSoar||0)-dt);
+    if(day && W.westerly>.6 && W.storm<.65 && !this.nextSoar && !this.list.some(b=>b.kind==='alba')){
+      this.soarAcrossSwell();
+      this.nextSoar=48;
+    }
     // albatross companion in open ocean
     this.albaT -= dt;
     if (this.albaT <= 0) { this.albaT = 140 + voyageRandom() * 200; if (day && W.storm < 0.7 && Islands.nearestShore(Boat.x, Boat.z).d > 2500 && !this.list.some(b => b.kind === 'alba')) this.spawnAlbatross(); }
@@ -196,7 +212,8 @@ const Birds = {
           b.bank+=(bank-b.bank)*-Math.expm1(-1.8*dt);
           const turn=-Math.tan(b.bank)*2.5/b.spd*dt, c=Math.cos(turn), s=Math.sin(turn);
           const vx=b.v[0]; b.v[0]=vx*c+b.v[2]*s; b.v[2]=b.v[2]*c-vx*s;
-          b.v[1]+=(.55*Math.cos(.72*b.t)-.38-b.v[1])*-Math.expm1(-1.3*dt);
+          const clearance=Waves.height(b.p[0]+.55*b.v[0],b.p[2]+.55*b.v[2])+2.1-b.p[1];
+          b.v[1]+=(Math.max(clearance*2,.55*Math.cos(.72*b.t)-.38)-b.v[1])*-Math.expm1(-1.3*dt);
         } else b.v[1]=Math.sin(b.t+b.ph)*.3;
         b.p=add3(b.p,scale3(b.v,dt));
         if (b.life < 0) { this.list.splice(i, 1); continue; }
