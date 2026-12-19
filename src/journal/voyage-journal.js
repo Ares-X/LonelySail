@@ -4,8 +4,7 @@ import { fishingSpecies } from '../fishing/species.js';
 import { UI, ShoreSalvage } from '../voyage/aboard.js';
 import { distanceText } from '../navigation/chart.js';
 import { Naturalist } from './naturalist.js';
-import { journalText } from './text.js';
-import zhJournal from '../i18n/journal.zh.js';
+import { journalText, voyageEventText, voyageWaterText } from './text.js';
 import { VoyageLog } from './voyage-log.js';
 import { Ledger } from '../storage/ledger.js';
 import { PortOffice } from '../harbour/port-office.js';
@@ -120,25 +119,11 @@ const VoyageJournal = {
     search.setAttribute('aria-label',journalText('searchLabel')); search.value=this.search;
     const history=document.createElement('div');
     history.className='voyage-log-history';
-    const eventTitle=e=>{
-      if (e.id.startsWith('photo:')) return e.label.replace(/^拍下/,'记下');
-      if (/^leg:[1-9]\d*$/.test(e.id)) {
-        const distance=/^航过 (\d+) (米|m)$|^航过 (\d+\.\d{2}) (海里|nm)$/.exec(e.label);
-        if (distance) return journalText('sailedDistance',{
-          distance:distance[1]
-            ? journalText('meters',{number:distance[1]})
-            : journalText('nauticalMiles',{number:distance[3]})
-        });
-      }
-      const circuit=e.id==='world-circuit:poles' ? 'circuitPoles' :
-        e.id==='world-circuit:longitude' ? 'circuitLongitude' : null;
-      if (circuit && e.label===zhJournal[circuit]) return journalText(circuit);
-      return e.label;
-    };
     const draw=()=>{
       const needle=search.value.trim().toLocaleLowerCase();
       const match=Ledger.state.logbook.voyages.filter(v=>!needle ||
-        [v.ship,v.note,...v.events.map(e=>e.water+' '+eventTitle(e))].some(text=>text.toLocaleLowerCase().includes(needle)));
+        [v.ship,v.note,...v.events.flatMap(e=>[e.water+' '+e.label,voyageWaterText(e.water)+' '+voyageEventText(e)])]
+          .some(text=>text.toLocaleLowerCase().includes(needle)));
       history.replaceChildren();
       for (const v of match) {
         const details=document.createElement('details');
@@ -155,13 +140,13 @@ const VoyageJournal = {
           const stamp=document.createElement('time');
           stamp.textContent=e.clock;
           const label=document.createElement('span');
-          const title=eventTitle(e);
-          label.textContent=title+' · '+e.water;
+          const title=voyageEventText(e), water=voyageWaterText(e.water);
+          label.textContent=title+' · '+water;
           const map=document.createElement('button');
           map.type='button'; map.className='nature-action';
           map.textContent=journalText('markOnChart');
           map.onclick=()=>UI.locateOnChart({id:'log-'+e.id,kind:'sounding',name:title,x:e.x,z:e.z,R:8,radius:25,
-            description:e.water+' · '+VoyageLog.coordinates(e.x,e.z)});
+            description:water+' · '+VoyageLog.coordinates(e.x,e.z)});
           item.append(stamp,label,map); timeline.append(item);
         }
         details.append(summary,timeline,...this.note(v.id,journalText('voyageOnDate',{date:time}),v.note,book=>book.voyages.find(x=>x.id===v.id)));
@@ -234,7 +219,7 @@ const VoyageJournal = {
     c.drawImage(image,(w-width)/2,65+(388-height)/2,width,height);
     c.fillStyle='#514a37'; c.font='16px system-ui, sans-serif';
     const coordinates=Number.isFinite(photo.x) && Number.isFinite(photo.z) ? VoyageLog.coordinates(photo.x,photo.z) : '';
-    c.fillText([photo.water,coordinates,photo.ship,photo.clock].filter(Boolean).join('  ·  '),38,478,724);
+    c.fillText([voyageWaterText(photo.water),coordinates,photo.ship,photo.clock].filter(Boolean).join('  ·  '),38,478,724);
     c.strokeStyle='#bda77e'; c.beginPath(); c.moveTo(38,491.5); c.lineTo(762,491.5); c.stroke();
     c.font='italic 19px Georgia, serif'; c.fillStyle='#383d31';
     const lines=[];

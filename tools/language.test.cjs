@@ -469,3 +469,85 @@ test('each fish and bait has a readable English journal entry without changing i
     }
   }
 });
+
+test('the voyage log translates automatic events without rewriting the saved note, photo or chart mark',async()=>{
+  const {build}=require('esbuild'), {runInNewContext}=require('node:vm');
+  const stub={
+    '../fishing/species.js':'export const fishingSpecies=[];',
+    '../voyage/aboard.js':'export const UI={locateOnChart(point){globalThis.pin=point;}}, ShoreSalvage={};',
+    '../navigation/chart.js':'export const distanceText=()=>{throw Error("Timeline does not render the daily story");};',
+    './naturalist.js':'export const Naturalist={};',
+    './voyage-log.js':'export const VoyageLog={noteLimit:180,coordinates:(x,z)=>x+","+z};',
+    '../storage/ledger.js':'export const Ledger=globalThis.ledger;',
+    '../harbour/port-office.js':'export const PortOffice={status:globalThis.status};'
+  };
+  const script=await build({bundle:true,write:false,format:'iife',stdin:{resolveDir:process.cwd(),contents:
+    "import {VoyageJournal} from './src/journal/voyage-journal.js';"+
+    "import {setLanguage,t} from './src/i18n/language.js';"+
+    "globalThis.book=VoyageJournal;globalThis.language=setLanguage;globalThis.albumEmpty=()=>t('journal','emptyAlbum');"
+  },plugins:[{name:'voyage-log-boundaries',setup(plugin){
+    plugin.onResolve({filter:/./},args=>Object.hasOwn(stub,args.path) &&
+      args.importer.endsWith('/journal/voyage-journal.js') ? {path:args.path,namespace:'menu-fixture'}:undefined);
+    plugin.onLoad({filter:/./,namespace:'menu-fixture'},args=>({contents:stub[args.path]}));
+  }}]});
+  const node=tag=>({tag,children:[],append(...items){this.children.push(...items);},
+    replaceChildren(...items){this.children=items;},setAttribute(key,value){this[key]=value;}});
+  const make=(id,label,water='公海')=>({id,label,water,clock:'06:17',x:30,z:-47});
+  const initial={logbook:{voyages:[{id:'original-voyage',started:Date.UTC(2026,8,4),ship:'White Heron',distance:780,
+    note:'旧手记',events:[
+      make('departure','启航 · 晴朗'),make('weather:1','海况转为飘雪'),make('weather:2','海况转为小雨'),
+      make('port:home:3','驶入起航港水域','云镜海'),make('port:home:4','驶入旧港水域'),
+      make('photo:abcdef','拍下港里一盏灯'),make('leg:7','航过 780 米'),
+      make('fish:seven','钓得玉筋鱼')
+    ]}],days:[]}};
+  let stored=JSON.stringify(initial);
+  const ledger={state:JSON.parse(stored),async change(change){
+    const draft=JSON.parse(stored);
+    change(draft);
+    stored=JSON.stringify(draft); this.state=JSON.parse(stored);
+  }};
+  const shell={ledger,status:{textContent:''},document:{createElement:node}};
+  runInNewContext(script.outputFiles[0].text,shell);
+  const root=node('section');
+  const timeline=()=>root.children[2].children[0].children[1];
+  const rows=()=>timeline().children.map(item=>item.children[1].textContent);
+  const find=text=>{const input=root.children[1]; input.value=text; input.oninput(); return root.children[2].children;};
+  const photo={id:'kept-photo',title:'港里一盏灯',water:'公海',x:30,z:-47,ship:'White Heron',clock:'06:17'};
+  const postcard=()=>{
+    const lines=[],noop=()=>{};
+    const context={fillRect:noop,strokeRect:noop,drawImage:noop,beginPath:noop,moveTo:noop,lineTo:noop,
+      stroke:noop,fillText:text=>lines.push(text),measureText:text=>({width:text.length*19})};
+    shell.book.drawCard({width:800,height:610,getContext:()=>context},{naturalWidth:640,naturalHeight:360},
+      Object.freeze(photo),'A lamp at the harbor.');
+    return lines;
+  };
+  shell.language('en'); shell.book.render(root);
+  assert.equal(shell.albumEmpty(),'This album is empty.');
+  assert.deepEqual(postcard(),['LonelySail · 港里一盏灯','Open sea  ·  30,-47  ·  White Heron  ·  06:17','A lamp at the harbor.']);
+  assert.equal(root.children[0].children[0].textContent,'Voyage log');
+  assert.deepEqual(rows().slice(0,5),[
+    'Under way · Clear skies · Open sea','Weather changed · Light snow · Open sea',
+    'Weather changed · Light rain · Open sea','Entered Setsail Harbor waters · 云镜海','Entered 旧港 waters · Open sea'
+  ]);
+  assert.deepEqual(rows().slice(5),['Recorded 港里一盏灯 · Open sea','Sailed 780 m · Open sea','钓得玉筋鱼 · Open sea']);
+  assert.equal(find('setsail harbor')[0].tag,'details');
+  assert.equal(find('启航')[0].tag,'details');
+  assert.equal(find('陆地')[0].textContent,'No voyages match your search.');
+  find('');
+  timeline().children[0].children[2].onclick();
+  assert.deepEqual({...shell.pin},{id:'log-departure',kind:'sounding',name:'Under way · Clear skies',
+    x:30,z:-47,R:8,radius:25,description:'Open sea · 30,-47'});
+  assert.equal(stored,JSON.stringify(initial),'reading, searching and marking do not rewrite the save');
+
+  const [, ,note,save]=root.children[2].children[0].children;
+  assert.equal(note.value,'旧手记');
+  note.value='  A lamp at the harbor.  '; note.oninput(); await save.onclick();
+  assert.equal(shell.status.textContent,'Note saved.');
+  shell.language('zh'); shell.book.render(root);
+  assert.equal(shell.albumEmpty(),'图册里没有照片。');
+  assert.deepEqual(postcard(),['孤帆 · 港里一盏灯','公海  ·  30,-47  ·  White Heron  ·  06:17','A lamp at the harbor.']);
+  assert.deepEqual(rows().slice(0,4),['启航 · 晴朗 · 公海','海况转为飘雪 · 公海','海况转为小雨 · 公海','驶入起航港水域 · 云镜海']);
+  assert.equal(rows()[5],'记下港里一盏灯 · 公海');
+  assert.equal(root.children[2].children[0].children[2].value,'A lamp at the harbor.');
+  assert.deepEqual(JSON.parse(stored).logbook.voyages[0],{...initial.logbook.voyages[0],note:'A lamp at the harbor.'});
+});

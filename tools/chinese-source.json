@@ -1465,9 +1465,6 @@
     "鲸背出水": 1,
     "鲸跃": 1
   },
-  "src/journal/voyage-journal.js": {
-    "记下": 1
-  },
   "src/journal/voyage-log.js": {
     "公海": 1,
     "启航 · ": 1,
