@@ -6,6 +6,7 @@ const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {launchBrowser} = require('./browser.cjs');
 const {cast,findBite,land}=require('./fishing-smoke.cjs');
+const {ensureUnderway}=require('./fleet-fixture.cjs');
 const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
 
 async function market(page,desk='market') {
@@ -287,11 +288,12 @@ async function checkSeasonalBuyer(browser) {
   } finally {await context.close();}
 }
 
-async function main() {
-  const browser=await launchBrowser();
+async function checkMarketVoyage(browser) {
+  const context=await browser.newContext({viewport:{width:950,height:700}});
+  const errors=[];
+  let caughtKg=0;
   try {
-    const context=await browser.newContext({viewport:{width:950,height:700}});
-    const page=await context.newPage(), errors=[];
+    const page=await context.newPage();
     page.on('pageerror',e=>errors.push(e.message));
     await page.goto(game.href+'?test&seed=154');
     await page.evaluate(()=>sailQA.Ledger.change(({fishMarket})=>{
@@ -317,6 +319,7 @@ async function main() {
     assert.equal(afterShop,120-68-6,'购买钓竿和六份沙蚕正确扣款');
 
     await page.keyboard.press('Escape');
+    await ensureUnderway(page);
     await page.locator('#fish-open').click();
     await page.locator('#fish-kit').click();
     await page.locator('#fish-rod').selectOption('surf');
@@ -361,7 +364,6 @@ async function main() {
       sailQA.pickFeedingFish=(weight,random,pool)=>draw(weight,()=>0,pool);
     });
     const berth=await page.evaluate(()=>({x:sailQA.Weather.absX(),z:sailQA.Weather.absZ(),heading:sailQA.Boat.heading}));
-    let caughtKg=0;
     for(let count=1;count<=2;count++) {
       await cast(page,'float');
       await findBite(page,'float');
@@ -382,6 +384,7 @@ async function main() {
         assert.equal(await page.evaluate(async()=>{await sailQA.Ledger.ready; return sailQA.Ledger.state.fishMarket.hold.sardine?.count}),2,
           '航海账本就绪时已经加回待入舱鱼获');
         await checkCargoMass(page,caughtKg,'跨页重开仅入舱一次，船体增加实际鱼重');
+        await ensureUnderway(page);
         await page.locator('#fish-open').click();
         assert.equal(await page.evaluate(()=>sailQA.Fishing.records.sardine.count),2,'立即重开，图鉴和鱼舱各有两尾');
         assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),null,'确认入舱后撤下凭据');
@@ -469,6 +472,14 @@ async function main() {
     });
     assert.deepEqual(layout,{overflow:0,tappable:true},'窄屏页签与钓具选择可点按');
     await phone.close();
+  } finally { await context.close(); }
+  return {caughtKg,errors};
+}
+
+async function main() {
+  const browser=await launchBrowser();
+  try {
+    const {caughtKg,errors}=await checkMarketVoyage(browser);
     await checkPrices(browser);
     await checkCurrentAccount(browser);
     await checkSeasonalBuyer(browser);
@@ -477,4 +488,5 @@ async function main() {
     console.log(`两尾鱼实重 ${caughtKg.toFixed(4)} kg；双标签交餐后 ${(caughtKg/2).toFixed(4)} kg，售空 0 kg。鱼舱与新票据合计 1.75 kg。`);
   } finally { await browser.close(); }
 }
-main().catch(error=>{console.error(error);process.exitCode=1;});
+if (require.main===module) main().catch(error=>{console.error(error);process.exitCode=1;});
+module.exports={checkMarketVoyage};
