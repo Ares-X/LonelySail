@@ -9,7 +9,7 @@ const { pathToFileURL } = require('node:url');
 const {launchBrowser} = require('./browser.cjs');
 const {ensureUnderway}=require('./fleet-fixture.cjs');
 
-const file = process.argv[2] || qaGamePath();
+const file = process.argv.slice(2).find(arg=>!arg.startsWith('--')) || qaGamePath();
 const game = pathToFileURL(path.resolve(file));
 const phase = page => page.evaluate(() => sailQA.Fishing.phase);
 
@@ -394,10 +394,42 @@ async function checkTouchStrike(page) {
   }
 }
 
+// A real cast and net first: a synthetic landed phase cannot reveal a broken return to the helm.
+async function checkCatchInspection(page) {
+  await enter(page); await cast(page,'float'); await findBite(page,'float'); await land(page);
+  await advance(page,1.3); // past the automatic glance
+  const read=()=>page.evaluate(()=>{
+    const {Fishing:f,Cam,render}=sailQA, fish=f.catchFish;
+    return {id:fish.species.id,seed:fish.visualSeed,receipt:fish.voyageReceipt,count:f.records[fish.species.id].count,
+      fov:Cam.fov,presented:render(),alongside:f.alongside(fish)};
+  });
+  const {fov:wide,...before}=await read();
+  assert.ok(before.presented && !before.alongside);
+  const view=page.locator('#fish-view');
+  await view.click(); assert.equal(await view.getAttribute('aria-pressed'),'true');
+  const {fov:close,...after}=await read();
+  assert.deepEqual(after,before); assert.ok(close<wide);
+  await page.keyboard.press('c'); assert.equal(await view.getAttribute('aria-pressed'),'false');
+  await view.click(); await page.keyboard.press('Escape'); assert.equal(await phase(page),'off');
+  const rudder=await page.evaluate(()=>sailQA.Boat.rudder);
+  await page.keyboard.down('a'); await advance(page,.7); await page.keyboard.up('a');
+  assert.ok(await page.evaluate(start=>sailQA.Boat.rudder>start+.05,rudder));
+  await page.locator('#fish-open').click({timeout:12000}); // ordinary click, never force or dispatch
+  assert.equal(await phase(page),'ready');
+  assert.deepEqual(await page.evaluate(()=>[sailQA.FishingStation.catchView,sailQA.render()]),[false,true]);
+  console.log('Catch inspection: same landed fish and ledger, returned to helm and reopened fishing.');
+}
+
 async function main() {
-  const browser = await launchBrowser();
+  const inspection=process.argv.includes('--catch-inspection');
+  const browser = await launchBrowser(inspection?{args:[...(process.platform==='darwin'?['--use-angle=metal']:[]),'--mute-audio']}:undefined);
   try {
     const errors = [];
+    if(inspection) {
+      const page=await browser.newPage({viewport:{width:800,height:600}});
+      page.on('pageerror',e=>errors.push(e.message));
+      await checkCatchInspection(page); assert.deepEqual(errors,[]); return;
+    }
     const desktop = await browser.newContext({viewport: {width: 1000, height: 680}});
     const page = await desktop.newPage();
     page.on('pageerror', e => errors.push(e.message));

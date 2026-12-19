@@ -1,7 +1,7 @@
 import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId } from '../ui/dom.js';
-import { M4, TAU, add3, clamp, lerp, mix3, mulberry32, norm3, scale3, smooth } from '../core/math.js';
+import { M4, TAU, add3, clamp, cross3, lerp, mix3, mulberry32, norm3, scale3, smooth } from '../core/math.js';
 import { Waves } from '../world/waves.js';
 import { harbourContact } from '../world/landmarks.js';
 import { vessel } from '../render/scene-resources.js';
@@ -24,13 +24,14 @@ import { setSail, UI } from '../voyage/aboard.js';
 
 /* ---------- fishing from the port rail ---------- */
 const FishingStation = {
-  aim: 0, fightView: null, lensScale:1,
+  aim: 0, fightView: null, catchView:false, lensScale:1,
   landingMotion:globalThis.matchMedia?.('(prefers-reduced-motion: reduce)') ?? {matches:true},
   get heavyFight() { return Activity.fishing === 'fight' && Fishing.fightClass !== 'small'; },
   chaseActive() { return this.heavyFight && (this.fightView ?? Fishing.fightClass === 'giant'); },
   toggleView() {
-    if (!this.heavyFight) return;
-    this.fightView = !this.chaseActive();
+    if (Activity.fishing==='landed' && !Fishing.alongside(Fishing.catchFish)) this.catchView=!this.catchView;
+    else if (this.heavyFight) this.fightView = !this.chaseActive();
+    else return;
     Cam.first = true; Cam.update(0); FishingHUD.update(0);
   },
   get bearing() {
@@ -161,7 +162,8 @@ const FishingStation = {
       up=norm3(mix3(up,[0,1,0],atRail));
       fov=lerp(fov,2*Math.atan(Math.max(.46,(.36+.115*narrow)/aspect)),atRail);
       // One look at the secured fish, ending with its 1.15 s pose transfer.
-      const show=Activity.fishing==='landed' && !this.landingMotion.matches
+      const inspecting=Activity.fishing==='landed' && !alongside && this.catchView;
+      const show=inspecting ? 1 : Activity.fishing==='landed' && !this.landingMotion.matches
         ? smooth(0,.55,Fishing.age)*(1-smooth(.61,1.15,Fishing.age)) : 0;
       if(show>0){
         const tanY=Math.max(alongside?.57:.46,.43/aspect);
@@ -171,8 +173,19 @@ const FishingStation = {
         if(!alongside)viewEye[1]+=.58+.40*viewRange;
         viewEye[1]=Math.max(viewEye[1],Waves.height(viewEye[0],viewEye[2])+(alongside?.80:.95));
         desiredEye=mix3(desiredEye,viewEye,show);
-        focus=mix3(focus,mix3(pose.p,grip,alongside?.06:.13),show);
-        fov=lerp(fov,2*Math.atan(tanY),show);
+        focus=mix3(focus,inspecting ? pose.p : mix3(pose.p,grip,alongside?.06:.13),show);
+        // Frame this fish without moving the eye through the net on short catches.
+        let halfAngle=tanY;
+        if(inspecting){
+          const ray=add3(pose.p,scale3(viewEye,-1)), height=(.80*fish.length+.055)/Math.min(aspect,1.25);
+          halfAngle=height/Math.hypot(...ray);
+          // Leave the lower-left catch slip its own space on a wide screen.
+          if(innerWidth>680 && aspect>1){
+            const ahead=norm3(ray),right=norm3(cross3(ahead,up)),above=cross3(right,ahead);
+            focus=add3(focus,add3(scale3(right,-.13*height*aspect),scale3(above,-.23*height)));
+          }
+        }
+        fov=lerp(fov,2*Math.atan(halfAngle),show);
       }
     }
     const frameTip=atRail<.01?raised:tipBlend<1?raised*tipBlend:0;

@@ -20,6 +20,8 @@ import { Fishing, specimenVisualSeed } from './angling.js';
 import { buildTunaSurface } from './landed-tuna-visual.js';
 import { FirstBiteLesson } from './first-bite-lesson.js';
 import { buildFlatfishSurface, flatfishInk, landedFlatfishProfiles } from './landed-flatfish-visual.js';
+import enCatch from '../i18n/fish-catch.en.js';
+import zhCatch from '../i18n/fish-catch.zh.js';
 import { FishingRodMotion, FishingVisual } from './tackle-renderer.js';
 import { FishingSound, FishingStation, fishingSplash, toggleFishing } from './station-and-sound.js';
 import { S } from '../voyage/state.js';
@@ -1095,7 +1097,11 @@ const FishingHUD = {
       hud.classList.toggle('fishing-active', active);
       hud.classList.toggle('fishing-tow-touch', Fishing.towingHelm);
       if (phase === 'ready') FishingStation.fightView = null;
-      byId('fish-view').hidden = !FishingStation.heavyFight;
+      FishingStation.catchView=false;
+      const inspect=phase==='landed' && !Fishing.alongside(Fishing.catchFish);
+      const view=byId('fish-view');
+      view.hidden=!(FishingStation.heavyFight || inspect);
+      if (!inspect) view.removeAttribute('aria-pressed');
       FirstBiteLesson.phaseChanged(phase);
       if (!active) {
         if (byId('fish-book').open) byId('fish-book').close();
@@ -1130,8 +1136,21 @@ const FishingHUD = {
     const title = taught ? j('strikeNow') : landed && catchFish ? fishName(catchFish.species) : heavy
       ? (Fishing.fightClass === 'giant' ? j('giant') : j('bigRun')) : titles[display];
     byId('fish-tow').hidden = !heavy;
+    if (landed && !Fishing.alongside(catchFish)) {
+      const view=byId('fish-view'), label=view.querySelector('.tool-label');
+      const chinese=document.documentElement.dataset.gameLanguage==='zh';
+      const lang=chinese?'zh-Hans':'en', text=(chinese?zhCatch:enCatch).inspect;
+      if(label.lang!==lang) label.lang=lang;
+      if(label.textContent!==text) label.textContent=text;
+      const pressed=String(FishingStation.catchView);
+      if(view.getAttribute('aria-pressed')!==pressed) view.setAttribute('aria-pressed',pressed);
+    }
     if (heavy) {
-      byId('fish-view').querySelector('.tool-label').textContent = FishingStation.chaseActive() ? j('railView') : j('sternView');
+      const label=byId('fish-view').querySelector('.tool-label');
+      const lang=document.documentElement.dataset.gameLanguage==='zh'?'zh-Hans':'en';
+      const viewText=FishingStation.chaseActive()?j('railView'):j('sternView');
+      if(label.lang!==lang) label.lang=lang;
+      if(label.textContent!==viewText) label.textContent=viewText;
       const drag = byId('fish-drag'), setting = [j('loose'),j('medium'),j('tight')][Fishing.dragIndex];
       drag.value = Fishing.dragIndex; drag.setAttribute('aria-valuetext',setting);
       byId('fish-drag-read').value = setting;
