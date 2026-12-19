@@ -2,18 +2,14 @@
 'use strict';
 const {holdVoyageFrames}=require('./manual-voyage-frames.cjs');
 const {waitForGameControls}=require('./game-ready.cjs');
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 const assert = require('node:assert/strict');
-const path = require('node:path');
-const {pathToFileURL} = require('node:url');
-const {launchBrowser} = require('./browser.cjs');
+const {runBrowserSmoke} = require('./browser.cjs');
 
-const game = pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
+const game = qaGameURL(process.argv[2]);
 const dimensions = page => page.evaluate(() => [sailQA.canvas.width, sailQA.canvas.height]);
 
-(async () => {
-  const browser = await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const page = await browser.newPage({viewport: {width: 3840, height: 2160}});
     await page.context().setOffline(true);
     const errors = [];
@@ -180,5 +176,4 @@ const dimensions = page => page.evaluate(() => [sailQA.canvas.width, sailQA.canv
     assert.equal(await phone.evaluate(() => sailQA.runtimeHalted), false);
     assert.deepEqual(errors, []);
     console.log('4K 自动画质、连续长帧与恢复、手动设置、30 帧节能模式及手机横竖屏与各画质档通过');
-  } finally { await browser.close(); }
-})().catch(error => { console.error(error); process.exitCode = 1; });
+});

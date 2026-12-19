@@ -1,10 +1,8 @@
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
-const path=require('node:path');
-const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
-const game=pathToFileURL(qaGamePath()).href+'?test';
+const {runBrowserSmoke} = require('./browser.cjs');
+const game=qaGameURL()+'?test';
 
 async function ready(page) {
   await page.goto(game);
@@ -135,12 +133,9 @@ async function verifyQuotaFallback(page) {
   assert.deepEqual([result.queued,result.slip,result.receipts,result.logged,result.held],[false,null,[],1,1]);
 }
 
-(async()=>{
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const context=await browser.newContext(), page=await context.newPage(), errors=[];
     context.on('weberror',error=>errors.push(error.error().message));
     await ready(page); await verifyWatch(page); await verifyFishLog(context,page); await verifyQuotaFallback(page); assert.deepEqual(errors,[]);
     console.log('Validated old albums, repeated checkpoints, corrupt watches, short-range travel, two-tab fish receipts and quota fallback.');
-  } finally {await browser.close();}
-})().catch(e=>{console.error(e);process.exitCode=1;});
+});

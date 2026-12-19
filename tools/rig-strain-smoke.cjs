@@ -3,7 +3,7 @@ const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
 const path=require('node:path');
-const {defaultBrowserArgs, launchBrowser} = require('./browser.cjs');
+const {defaultBrowserArgs, runBrowserSmoke} = require('./browser.cjs');
 const {grantFixtureHull,waitForFixtureHull}=require('./fleet-fixture.cjs');
 
 async function measure(page,id) {
@@ -109,9 +109,7 @@ async function measure(page,id) {
   console.log(id,JSON.stringify(result));
 }
 
-(async()=>{
-  const browser=await launchBrowser({args:process.env.RIG_SOFTWARE?['--use-angle=swiftshader','--enable-unsafe-swiftshader']:defaultBrowserArgs()});
-  try {
+runBrowserSmoke(async browser=>{
     const page=await browser.newPage({viewport:{width:580,height:380}}), errors=[];
     page.on('pageerror',error=>errors.push(error.message));
     const html=process.argv[2] || qaGamePath();
@@ -125,5 +123,4 @@ async function measure(page,id) {
     await measure(page,'sloop');
     await measure(page,'black-pearl');
     assert.deepEqual(errors,[]);
-  } finally {await browser.close();}
-})().catch(error=>{console.error(error);process.exitCode=1;});
+}, {args:process.env.RIG_SOFTWARE?['--use-angle=swiftshader','--enable-unsafe-swiftshader']:defaultBrowserArgs()});

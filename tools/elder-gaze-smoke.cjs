@@ -4,11 +4,9 @@ const {qaGamePath} = require('./qa-build.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const {launchBrowser} = require('./browser.cjs');
+const {runBrowserSmoke} = require('./browser.cjs');
 
-async function main() {
-  const browser = await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const page = await browser.newPage({viewport: {width: 768, height: 432}});
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
@@ -184,8 +182,4 @@ async function main() {
     assert.equal(await page.evaluate(()=>sailQA.runtimeHalted), false);
     assert.equal((await page.locator('#err').textContent()).trim(), '');
     console.log(JSON.stringify({travel,approach,exposed,reduced,hidden,relief,crossing,daylight}));
-  } finally {
-    await browser.close();
-  }
-}
-main().catch(error => { console.error(error); process.exitCode=1; });
+});

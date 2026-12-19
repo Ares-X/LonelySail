@@ -1,13 +1,11 @@
 // Exercise the hull solver through the same shipyard and freight orders used in play.
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 const {grantFixtureHull,waitForFixtureHull}=require('./fleet-fixture.cjs');
 const assert = require('node:assert/strict');
-const path = require('node:path');
-const {pathToFileURL} = require('node:url');
-const {launchBrowser} = require('./browser.cjs');
+const {runBrowserSmoke} = require('./browser.cjs');
 
-const base = pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
+const base = qaGameURL(process.argv[2]);
 const ships = ['sloop', 'junk', 'catamaran', 'corsair', 'black-pearl'];
 const seawater = 1025;
 
@@ -217,9 +215,7 @@ async function stormRun(page, id, seconds=100, closeHauled=false) {
   }, {seconds,closeHauled});
 }
 
-async function main() {
-  const browser = await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const page=await browser.newPage({viewport:{width:840,height:540}}), errors=[];
     page.on('pageerror', e=>errors.push(e.message));
     await page.goto(base+'?test');
@@ -299,6 +295,4 @@ async function main() {
       'the sampled hull clears the natural sea and subsequently returns');
     assert.ok(light.pitchRms>heavy.pitchRms*1.2, 'different hulls respond differently to the same starting sea');
     assert.deepEqual(errors,[]);
-  } finally {await browser.close();}
-}
-main().catch(err=>{console.error(err);process.exitCode=1;});
+});

@@ -4,10 +4,8 @@ const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
-async function main(){
-  const browser=await launchBrowser();
-  try{
+const {runBrowserSmoke} = require('./browser.cjs');
+runBrowserSmoke(async browser=>{
     const touch=!!process.env.RELAY_TOUCH;
     const context=await browser.newContext({viewport:touch?{width:390,height:844}:{width:1060,height:740},hasTouch:touch});
     const p=await context.newPage(),errors=[];
@@ -167,6 +165,4 @@ async function main(){
     assert.equal(await peer.evaluate(()=>sailQA.Ledger.state.coins),settled.coins);
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify({deep,approach,ret,settled}));
-  }finally{await browser.close();}
-}
-main().catch(e=>{console.error(e);process.exitCode=1;});
+});

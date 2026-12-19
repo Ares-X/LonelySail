@@ -1,16 +1,12 @@
 // Check the chart through pointer input, and the helm's time readout against actual simulated time.
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 const {ensureUnderway}=require('./fleet-fixture.cjs');
 const assert=require('node:assert/strict');
-const path=require('node:path');
-const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
-const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
+const {runBrowserSmoke} = require('./browser.cjs');
+const url=qaGameURL(process.argv[2]);
 
-(async()=>{
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const page=await browser.newPage({viewport:{width:800,height:550},hasTouch:true});
     const errors=[]; page.on('pageerror',e=>errors.push(e.message));
     await page.goto(url+'?test');
@@ -159,5 +155,4 @@ const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
     assert.ok(sailing.label.includes(Number(sailing.pace.toFixed(1))+'×'),sailing.label);
     assert.match(sailing.target,/最高.*24/);
     assert.deepEqual(errors,[]);
-  } finally { await browser.close(); }
-})().catch(e=>{console.error(e);process.exitCode=1;});
+});

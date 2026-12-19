@@ -1,11 +1,10 @@
 /* Follow a seeded fog sighting with the real helm and save it through the camera. */
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
-const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
-const game=pathToFileURL(qaGamePath()).href+'?scene=rose-swell&test';
+const {runBrowserSmoke} = require('./browser.cjs');
+const game=qaGameURL()+'?scene=rose-swell&test';
 
 async function helm(page, away, stopAt) {
   let held=null;
@@ -36,9 +35,7 @@ async function helm(page, away, stopAt) {
   }
 }
 
-(async()=>{
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const page=await browser.newPage({viewport:{width:960,height:540}});
     const errors=[];
     page.on('pageerror',error=>errors.push(error.message));
@@ -162,5 +159,4 @@ async function helm(page, away, stopAt) {
     assert.match(await page.locator('.nature-discoveries').textContent(),/无主漂灯/);
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify({first,reached,cooldown:cooldown.next,vertices:cooldown.mesh,photos:recorded.photos.length}));
-  }finally{await browser.close();}
-})().catch(error=>{console.error(error);process.exitCode=1;});
+});

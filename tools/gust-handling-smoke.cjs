@@ -6,7 +6,7 @@ const {waitForFixtureHull}=require('./fleet-fixture.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const {launchBrowser} = require('./browser.cjs');
+const {runBrowserSmoke} = require('./browser.cjs');
 
 const file = path.resolve(process.argv[2] || qaGamePath());
 const url = pathToFileURL(file).href + '?test';
@@ -127,9 +127,7 @@ async function touchRecovery(browser) {
   } finally { await context.close(); }
 }
 
-async function main() {
-  const browser = await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const page = await browser.newPage({viewport: {width: 800, height: 500}});
     const errors = [];
     page.on('pageerror', err => errors.push(err.message));
@@ -168,6 +166,4 @@ async function main() {
     await touchRecovery(browser);
     assert.deepEqual(errors, []);
     console.log('Touch hold, release, interruption and focus loss passed.');
-  } finally { await browser.close(); }
-}
-main().catch(err => { console.error(err); process.exitCode = 1; });
+});

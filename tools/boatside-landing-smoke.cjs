@@ -1,7 +1,7 @@
 /* A real cast through the final run, a missed landing and a second opportunity. */
 'use strict';
 const assert = require('node:assert/strict');
-const {launchBrowser} = require('./browser.cjs');
+const {runBrowserSmoke} = require('./browser.cjs');
 const {rig} = require('./big-water-smoke.cjs');
 
 async function seek(page, until, seconds=140) {
@@ -51,9 +51,7 @@ async function count(page,id) {
   return page.evaluate(id=>({guide:sailQA.Fishing.records[id]?.count||0,hold:sailQA.Ledger.state.fishMarket.hold[id]?.count||0}),id);
 }
 
-async function main(){
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const errors=[],page=await browser.newPage({viewport:{width:1000,height:710}});
     page.on('pageerror',e=>errors.push(e.message));
     const giant=await rig(page,'sloop','giant'), before=await count(page,giant.name);
@@ -123,6 +121,4 @@ async function main(){
     assert.equal(await phone.evaluate(()=>sailQA.runtimeHalted),false); assert.deepEqual(errors,[]);
     console.log(JSON.stringify({giant:giant.kg,small:small.kg,stages:ended.stages,runRange:first.runRange,
       payout:first.runPayout,pull:first.runPull,roll:first.turnRoll,smallStages:net.stages}));
-  } finally {await browser.close();}
-}
-main().catch(e=>{console.error(e);process.exitCode=1;});
+});

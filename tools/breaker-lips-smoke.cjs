@@ -1,12 +1,10 @@
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 const {waitForGameControls} = require('./game-ready.cjs');
 const assert=require('node:assert/strict');
-const path=require('node:path');
-const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
+const {runBrowserSmoke} = require('./browser.cjs');
 
-const url=pathToFileURL(qaGamePath()).href;
+const url=qaGameURL();
 async function check(page, storm) {
   const errors=[]; page.on('pageerror',e=>errors.push(e.message));
   await page.goto(url+'?test&scene=squall-passage&seed=132');
@@ -125,9 +123,7 @@ async function check(page, storm) {
   return result;
 }
 
-async function main(){
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const page=await browser.newPage({viewport:{width:960,height:540},offline:true});
     try {
       const result=await check(page,true);
@@ -147,6 +143,4 @@ async function main(){
     const calm=await browser.newPage({viewport:{width:800,height:450},offline:true});
     try {assert.deepEqual(await check(calm,false),{count:0,halted:false});}
     finally {await calm.close();}
-  } finally {await browser.close();}
-}
-main().catch(error=>{console.error(error);process.exitCode=1;});
+});

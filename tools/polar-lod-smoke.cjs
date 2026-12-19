@@ -5,7 +5,7 @@ const assert=require('node:assert/strict');
 const {writeFileSync}=require('node:fs');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
+const {runBrowserSmoke} = require('./browser.cjs');
 const {webgpuArgs} = require('./webgpu/run.cjs');
 const {installBufferRecording} = require('./qa-readback.cjs');
 
@@ -123,9 +123,7 @@ async function probe({kind,save}){
     return {faces,boundaryDifference,maxStep,maxChanged,pictures,errors};
   }finally{sailQA.polarSceneryView=choose;}
 }
-(async()=>{
-  const browser=await launchBrowser({args:webgpuArgs()});
-  try{
+runBrowserSmoke(async browser=>{
     for(const [scene,kind] of [['glacier-approach','twin-ridge-glacier'],['north-ice-approach','north-ice-7'],['south-ice-approach','south-ice-8']]){
       const page=await browser.newPage({viewport:{width:720,height:405}});
       try{
@@ -145,5 +143,4 @@ async function probe({kind,save}){
         assert.ok(result.maxStep>0 && result.faces.every(n=>n>0),'Coast actually refines');
       }finally{await page.close();}
     }
-  }finally{await browser.close();}
-})().catch(err=>{console.error(err);process.exitCode=1;});
+}, {args:webgpuArgs()});

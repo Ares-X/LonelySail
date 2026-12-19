@@ -4,11 +4,9 @@ const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
+const {runBrowserSmoke} = require('./browser.cjs');
 
-async function main() {
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     for (const width of [1180,390]) {
       const page=await browser.newPage({viewport:{width,height:800},hasTouch:width===390});
       const errors=[];
@@ -66,6 +64,4 @@ async function main() {
       await page.close();
     }
     console.log('Dockside camera, journal return and departure work on wide and narrow screens.');
-  } finally {await browser.close();}
-}
-main().catch(e=>{console.error(e);process.exitCode=1;});
+});

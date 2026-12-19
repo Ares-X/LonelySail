@@ -6,7 +6,7 @@ const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
+const {runBrowserSmoke} = require('./browser.cjs');
 const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
 
 // Below one half the fish first runs to the side these trials steer against.
@@ -259,9 +259,7 @@ async function towPair(browser) {
   return compareTow(rows);
 }
 
-async function main(){
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     console.log('same swordfish load',JSON.stringify(await towPair(browser)));
     const page=await browser.newPage({viewport:{width:920,height:620}}),errors=[];
     page.on('pageerror',error=>errors.push(error.message));
@@ -328,6 +326,4 @@ async function main(){
     assert.ok(slack.phase==='fight' && slack.distance>.001 && slack.loose>.08,'松线负对照必须有船体惯性位移');
     assert.deepEqual([slack.pull,slack.load,slack.haul],[0,0,0],'松线位移不能作为受拉位移');
     assert.deepEqual(errors,[]);
-  } finally {await browser.close();}
-}
-main().catch(error=>{console.error(error);process.exitCode=1;});
+});

@@ -1,15 +1,14 @@
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const os=require('node:os');
 const path=require('node:path');
-const {pathToFileURL}=require('node:url');
 const {waitForVoyageFrame}=require('./game-ready.cjs');
 const {openBreezeDeparture}=require('./fleet-fixture.cjs');
-const {launchBrowser} = require('./browser.cjs');
-const game=pathToFileURL(qaGamePath()).href;
+const {runBrowserSmoke} = require('./browser.cjs');
+const game=qaGameURL();
 
 async function album(page) {
   if (!await page.locator('#port-office').isVisible()) await page.locator('#port-open').click();
@@ -101,9 +100,7 @@ async function dailyLog(browser,anchored) {
   await page.close();
 }
 
-(async()=>{
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const context=await browser.newContext({viewport:{width:1024,height:650},offline:true,acceptDownloads:true});
     const page=await context.newPage(), errors=[];
     page.on('pageerror',error=>errors.push(error.message));
@@ -255,5 +252,4 @@ async function dailyLog(browser,anchored) {
     await context.close();
     await dailyLog(browser,false);
     await dailyLog(browser,true);
-  } finally {await browser.close();}
-})().catch(error=>{console.error(error);process.exitCode=1;});
+});

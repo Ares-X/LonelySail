@@ -381,3 +381,31 @@ test('a dead smoke client leaves the supervisor responsible through browser exit
   await held.done;
   assert.equal(held.cleaned(),true);
 });
+
+test('a standalone smoke passes its browser options through, awaits cleanup and keeps its error exit',async()=>{
+  const {runInNewContext}=require('node:vm');
+  const source=fs.readFileSync(require.resolve('./browser.cjs'),'utf8');
+  for(const failure of [null,'launch','run','close']) {
+    const trace=[],messages=[],module={exports:{}};
+    const process={env:{PLAYWRIGHT_PATH:'fixture'},platform:'darwin',exitCode:0};
+    const browser={newContext:async opts=>trace.push(opts.locale),async close(){
+      await Promise.resolve();trace.push('close');if(failure==='close')throw Error('close');
+    }};
+    const chromium={async launch(opts){
+      assert.equal(opts.channel,'other');
+      assert.equal(opts.args[0],'--mute-audio');
+      trace.push('launch');if(failure==='launch')throw Error('launch');return browser;
+    }};
+    runInNewContext(source,{module,process,require:name=>{
+      assert.equal(name,'fixture');return {chromium};
+    },console:{error:error=>messages.push(error.message)}});
+    await module.exports.runBrowserSmoke(async received=>{
+      assert.equal(received,browser);trace.push('run');
+      await received.newContext({locale:'en-US'});
+      if(failure==='run')throw Error('run');
+    },{channel:'other',args:['--mute-audio']});
+    assert.deepEqual(trace,failure==='launch'?['launch']:['launch','run','en-US','close']);
+    assert.deepEqual(messages,failure?[failure]:[]);
+    assert.equal(process.exitCode,failure?1:0);
+  }
+});

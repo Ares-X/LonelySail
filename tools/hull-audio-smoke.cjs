@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
-const {launchBrowser} = require('./browser.cjs');
+const {runBrowserSmoke} = require('./browser.cjs');
 
 const effects = ['creak', 'haul', 'gybeSnd', 'slap', 'soundCanvas', 'thud', 'glassTap'];
 const rate = 32000, seconds = 30;
@@ -164,9 +164,7 @@ async function measure(browser, file, name, scene, preset) {
   } finally { await page.close(); }
 }
 
-async function main() {
-  const browser = await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const file = path.resolve(process.argv[2] || qaGamePath());
     const results = {};
     for (const trial of [['moored'], ['departure'], ['calm','02'], ['fair','01'], ['gale','01','大风'],
@@ -196,6 +194,4 @@ async function main() {
     const canvas = rough.effects.soundCanvas;
     assert.ok(canvas.times.length > 0 && canvas.times.length < 20 && canvas.peak > .001,
       'rough wind should move the canvas audibly without beating throughout the gust');
-  } finally { await browser.close(); }
-}
-main().catch(error => { console.error(error); process.exitCode = 1; });
+});

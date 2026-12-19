@@ -1,11 +1,10 @@
 // Test the ordinary voyage clock and the main sky pass.
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
-const {pathToFileURL}=require('node:url');
 const {launchBrowser} = require('./browser.cjs');
-const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
+const game=qaGameURL(process.argv[2]);
 
 async function verify(browser){
   const page=await browser.newPage({viewport:{width:640,height:450},reducedMotion:'reduce'});

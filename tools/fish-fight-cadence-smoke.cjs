@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
-const {launchBrowser} = require('./browser.cjs');
+const {runBrowserSmoke} = require('./browser.cjs');
 
 const entry = process.argv[2] || qaGamePath();
 const url = /^(https?|file):/.test(entry) ? new URL(entry) : pathToFileURL(path.resolve(entry));
@@ -151,9 +151,7 @@ async function replay(browser, hz, stall, tactic, netTick) {
   } finally {await page.close();}
 }
 
-async function main() {
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     for (const tactic of ['land','overload','give-line','slack']) {
       const runs=[];
       for (const [hz,stall] of [[60,false],[30,false],[120,false],[60,true]]) {
@@ -193,6 +191,4 @@ async function main() {
         }
       }
     }
-  } finally {await browser.close();}
-}
-main().catch(error=>{console.error(error);process.exitCode=1;});
+});

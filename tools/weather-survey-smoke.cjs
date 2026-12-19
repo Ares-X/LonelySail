@@ -1,12 +1,10 @@
 // Exercise the offline PortOffice and its IndexedDB boundaries for a survey watch.
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 const {ensureUnderway}=require('./fleet-fixture.cjs');
 const assert=require('node:assert/strict');
-const path=require('node:path');
-const {pathToFileURL}=require('node:url');
 const {launchBrowser} = require('./browser.cjs');
-const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?test';
+const url=qaGameURL(process.argv[2])+'?test';
 const action=(page,key)=>page.locator('[data-office-key="weather-survey-'+key+'"]');
 
 async function office(page) {

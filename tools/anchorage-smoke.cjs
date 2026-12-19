@@ -1,14 +1,12 @@
 /* Use the in-game cockpit to drop, sleep, fish and raise. The test clock makes the
    swing, world wrap and mission timing deterministic without changing input. */
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
-const path=require('node:path');
-const {pathToFileURL}=require('node:url');
-const {defaultBrowserArgs, launchBrowser} = require('./browser.cjs');
+const {defaultBrowserArgs, runBrowserSmoke} = require('./browser.cjs');
 const {grantFixtureHull,waitForFixtureHull}=require('./fleet-fixture.cjs');
-const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
+const game=qaGameURL(process.argv[2]);
 const scene='?test&scene=fishing-ledge&seed=154';
 
 async function boot(page,query=scene) {
@@ -491,9 +489,7 @@ async function islandShelter(browser) {
   assert.ok(lee.height<=.6*open.height && lee.roll<=.6*open.roll && lee.wind<open.wind);
 }
 
-(async()=>{
-  const browser=await launchBrowser({args:process.env.ANCHORAGE_SOFTWARE?['--use-angle=swiftshader','--enable-unsafe-swiftshader']:defaultBrowserArgs()});
-  try {
+runBrowserSmoke(async browser=>{
     await islandShelter(browser);
     for (const mobile of [false,true]) {
       const page=await browser.newPage(mobile?{viewport:{width:390,height:844},hasTouch:true,isMobile:true}:{viewport:{width:960,height:600}});
@@ -504,5 +500,4 @@ async function islandShelter(browser) {
         assert.deepEqual(errors,[]);
       } finally {await page.close();}
     }
-  } finally {await browser.close();}
-})().catch(e=>{console.error(e);process.exitCode=1;});
+}, {args:process.env.ANCHORAGE_SOFTWARE?['--use-angle=swiftshader','--enable-unsafe-swiftshader']:defaultBrowserArgs()});

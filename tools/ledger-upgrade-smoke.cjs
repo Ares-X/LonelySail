@@ -3,7 +3,7 @@ const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
+const {runBrowserSmoke} = require('./browser.cjs');
 const game=new URL(process.argv[2] || pathToFileURL(qaGamePath()));
 game.searchParams.set('test','');
 const future=new URL(game);
@@ -73,13 +73,10 @@ async function upgrade(context) {
   console.log('Version 1 yielded to version 2, the blocked upgrade resumed, captain and photo rows survived, and two refreshed tabs synchronized writes.');
 }
 
-(async()=>{
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const context=await browser.newContext({viewport:{width:640,height:400},offline:game.protocol==='file:'});
     const errors=[];
     context.on('weberror',event=>errors.push(event.error().message));
     await upgrade(context);
     assert.deepEqual(errors,[]);
-  } finally {await browser.close();}
-})().catch(error=>{console.error(error);process.exitCode=1;});
+});

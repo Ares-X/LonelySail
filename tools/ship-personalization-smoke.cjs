@@ -1,11 +1,9 @@
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const {grantFixtureHull}=require('./fleet-fixture.cjs');
-const path=require('node:path');
-const {pathToFileURL}=require('node:url');
-const {defaultBrowserArgs, launchBrowser} = require('./browser.cjs');
-const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?test';
+const {defaultBrowserArgs, runBrowserSmoke} = require('./browser.cjs');
+const game=qaGameURL(process.argv[2])+'?test';
 const names={sloop:'夜潮',corsair:'Marea Alta',junk:'<b>青湾</b>',catamaran:'آفتاب', 'black-pearl':'极夜船 🌙'};
 
 async function ready(page) {
@@ -136,9 +134,7 @@ async function restoring(browser,archive) {
   } finally {await page.close();}
 }
 
-(async()=>{
-  const browser=await launchBrowser({args:process.env.SHIP_IDENTITY_SOFTWARE?['--use-angle=swiftshader','--enable-unsafe-swiftshader']:defaultBrowserArgs()});
-  try {
+runBrowserSmoke(async browser=>{
     const page=await browser.newPage({viewport:{width:900,height:640}}), errors=[];
     page.on('pageerror',error=>errors.push(error.message));
     const archive=await desktop(page);
@@ -146,5 +142,4 @@ async function restoring(browser,archive) {
     await page.close();
     await restoring(browser,archive);
     console.log('Five ship names, text-only rendering, saved sails and fittings, refresh, archive import, and touch form passed.');
-  } finally {await browser.close();}
-})().catch(error=>{console.error(error);process.exitCode=1;});
+}, {args:process.env.SHIP_IDENTITY_SOFTWARE?['--use-angle=swiftshader','--enable-unsafe-swiftshader']:defaultBrowserArgs()});
