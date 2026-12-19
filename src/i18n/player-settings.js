@@ -209,7 +209,28 @@ export function initializeLanguageSettings() {
       node.textContent=t('storage',word);
     }
     for (const [id,word,attribute] of [
+      ['sail-trim','rigInstrument','aria-label'], ['gauge','rigGauge','aria-label'],
+      ['rig-controls','rigControls','aria-label'], ['sheet-controls','rigSheetControls','aria-label'],
+      ['trim-mode','rigModeHint','title'], ['spill-wind','rigSpillTip','title']
+    ]) {
+      const node=byId(id);
+      node.lang=tag;
+      node.setAttribute(attribute,t('navigation',word));
+    }
+    for (const [id,word] of [['rig-toggle','rigOpen'],['spill-wind','rigSpill']])
+      byId(id).firstChild.textContent=t('navigation',word)+' ';
+    for (const [code,label,hint] of [
+      ['KeyQ','rigSheetIn','rigSheetInHint'],['KeyE','rigEaseSheet','rigEaseSheetHint'],
+      ['KeyW','rigRaiseSail','rigRaiseSailHint'],['KeyS','rigLowerSail','rigLowerSailHint']
+    ]) {
+      const button=byId('sheet-controls').querySelector('[data-steer="'+code+'"]');
+      button.textContent=t('navigation',label);
+      button.setAttribute('aria-label',t('navigation',hint));
+    }
+    for (const [id,word,attribute] of [
       ['instruments','hudSpeedAndSea','aria-label'], ['speed-astern','hudSpeedAstern'], ['speed-unit','hudSpeedUnit'],
+      ['chart-open-label','chartOpen'], ['chart-open','chartOpenTitle','title'], ['chart-open','chartOpenTitle','aria-label'],
+      ['sea-depart','chartCastOff'], ['sea-depart','chartCastOffTitle','title'],
       ['chart-world','worldChartView'], ['chart-local','coastalChartView'],
       ['chart-scale-group','chartViewGroup','aria-label'],
       ['chart-plot','chartPlotLabel','aria-label'],

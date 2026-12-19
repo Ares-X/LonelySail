@@ -9,7 +9,7 @@ import { harbourAt } from '../harbour/port.js';
 import { Activity } from '../voyage/activity.js';
 import { Boat, noGoAngle } from '../vessels/boat-state.js';
 import { CompassTape } from './compass-tape.js';
-import { showHelmReadout } from './helm-readout.js';
+import { showHelmReadout, showRigReadout, showTrimReadout } from './helm-readout.js';
 import { byId, closeDeckTools, deckToolsOpen, localizedToast, setReadout, setReadoutAttribute, settle, toast, toastClock } from './dom.js';
 import { QS, fromRlyeh, isVoyagePreview, rainLighthouseTrial, voyage, voyages } from '../voyage/catalog.js';
 import { rainCue, rainWords } from '../voyage/rain-lighthouse.js';
@@ -36,7 +36,7 @@ import { TempleView } from '../voyage/temple-view.js';
 import { Fishing } from '../fishing/angling.js';
 import { HomeBay } from '../voyage/home-bay.js';
 import { Chart, bearingText, distanceText, speedReading } from '../navigation/chart.js';
-import { seaStatusText } from '../navigation/text.js';
+import { navigationText, seaStatusText } from '../navigation/text.js';
 
 import { ASSIST_PRESETS, HelmAssist, PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import {
@@ -405,7 +405,7 @@ const UI = {
     const auto = !Boat.autoTrim;
     if (auto) { cancelButtonOrder('KeyQ'); cancelButtonOrder('KeyE'); }
     PassagePilot.stop('已接管调帆'); Boat.autoTrim = auto;
-    this.toast(auto ? '自动调帆已开启' : '手动调帆 · 收索或松索调整帆角');
+    localizedToast(navigationText(auto?'rigAutoOn':'rigManualOn'),byId('sail-trim').lang);
     this.gauge();
   },
   startTrial() {
@@ -851,21 +851,19 @@ const UI = {
     setReadout(byId('speed-value'), speedReading(''));
     const area=Math.round(100*Boat.area);
     showHelmReadout(Boat.rudder,area,input.sail);
-    const windward = Boat.apparent[0] > 0 ? '右舷' : '左舷';
-    const reach = Boat.awa > 2.66 ? '顺风' : windward + (Boat.awa < 1.21 ? '迎风' : Boat.awa < 1.94 ? '横风' : '斜顺风');
     setReadoutAttribute(byId('spill-wind'), 'aria-pressed', String(input.spill));
-    const trimRead = byId('trim-read');
-    const sailDown = Boat.area < .02;
-    setReadoutAttribute(trimRead,'lang',sailDown && document.documentElement.dataset.gameLanguage!=='zh' ? 'en' : 'zh-Hans');
-    setReadout(trimRead, sailDown ? t('navigation','trimSailDown') : Boat.aws < .8 ? '风微 · 等待来风'
-      : Boat.spill > .03 ? (input.spill ? (ship.squareRig ? '正提下层横帆脚' : '主帆索已松开') : (ship.squareRig ? '下层横帆重新展开' : '主帆重新吃风'))
-      : S.gust.k > 1.08 && Boat.heel > .30 && Math.abs(Boat.roll) > .24 ? '阵风压舷 · 可卸风'
-      : Boat.awa < noGo ? '迎风失速 · 偏离来风' : Boat.trimErr === 1 ? '帆在抖 · 收紧帆索'
-      : Boat.trimErr === -1 ? '帆太紧 · 放松帆索' : reach + (Boat.luff > .48 ? ' · 帆缘拍动' : PassagePilot.departureHeading!==null ? ' · 稳舵' : ' · 帆已吃风'));
-    setReadoutAttribute(this.cv,'title',(ship.squareRig ? '横桁角 ' : '帆角 ') + Math.round(Math.abs(ship.squareRig ? Boat.yard : Boat.boom)*180/Math.PI) + '°');
+    const trimWarning = Boat.area < .02 ? 'trimSailDown' : Boat.aws < .8 ? 'trimLightWind'
+      : Boat.spill > .03 ? (input.spill ? (ship.squareRig ? 'trimSquareSpill' : 'trimMainSpill') : (ship.squareRig ? 'trimSquareDraw' : 'trimMainDraw'))
+      : S.gust.k > 1.08 && Boat.heel > .30 && Math.abs(Boat.roll) > .24 ? 'trimGust'
+      : Boat.awa < noGo ? 'trimNoGo' : Boat.trimErr === 1 ? 'trimSheetIn'
+      : Boat.trimErr === -1 ? 'trimEaseSheet' : null;
+    const reach = Boat.awa > 2.66 ? 'trimRun' : Boat.awa < 1.21 ? 'trimUpwind' : Boat.awa < 1.94 ? 'trimBeamReach' : 'trimBroadReach';
+    const side = Boat.apparent[0] > 0 ? 'trimStarboard' : 'trimPort';
+    showTrimReadout(trimWarning ?? (Boat.luff > .48 ? 'trimSailFlutter' : PassagePilot.departureHeading!==null ? 'trimHoldHelm' : 'trimSailDrawing'),
+      trimWarning ? null : reach,side);
     setReadoutAttribute(byId('trim-mode'), 'aria-pressed', String(Boat.autoTrim));
-    setReadout(byId('trim-mode'), (Boat.autoTrim ? '自动调帆' : '手动调帆') + ' · 帆 ' + Math.round(Boat.area * 100) + '%');
-    setReadout(byId('rig-read').lastElementChild, this.cv.title + ' · 横倾 ' + Math.round(Math.abs(Boat.roll) * 180 / Math.PI) + '°');
+    showRigReadout(Boat.autoTrim,area,ship.squareRig,Math.round(Math.abs(ship.squareRig ? Boat.yard : Boat.boom)*180/Math.PI),
+      Math.round(Math.abs(Boat.roll)*180/Math.PI));
   }
 };
 

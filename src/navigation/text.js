@@ -4,12 +4,41 @@ import navigationZh from '../i18n/navigation.zh.js';
 
 export const navigationText=(key,values)=>t('navigation',key,values);
 
+// The freight owner still produces the original labels and warnings. Only this HUD translates them.
+const quayHandoverKeys=new Map(['Lamps','Floats','Mail','Glass','Supplies','Survey']
+  .map(kind=>'quayHandover'+kind).map(key=>[navigationZh[key],key]));
+const quayClinkKeys=new Map(['Landing','Slam','Heel']
+  .map(kind=>'quayClink'+kind).map(key=>[navigationZh[key],key]));
+
+export function quayHandoverText(label) {
+  const key=quayHandoverKeys.get(label);
+  return key ? navigationText(key) : navigationText('quayHandoverOther',{label});
+}
+
+export function quayClinkText(label) {
+  const key=quayClinkKeys.get(label);
+  return key ? navigationText(key) : label;
+}
+
+export function rigReadoutText({auto,percent,square,angle,heel}) {
+  const gauge=navigationText(square?'rigYardAngle':'rigSailAngle',{degrees:angle});
+  return {
+    gauge, mode:navigationText(auto?'rigAuto':'rigManual',{percent}),
+    angles:navigationText('rigHeel',{angle:gauge,degrees:heel})
+  };
+}
+
 export function helmReadoutText({rudder,percent,order}) {
   const degrees=Math.round(Math.abs(rudder)*180/Math.PI);
   const blade=degrees===0 ? 'helmRudderCentered' : rudder>0 ? 'helmRudderPort' : 'helmRudderStarboard';
   const sail=percent===100 ? 'helmSailFull' : percent===0 ? 'helmSailDown' :
     order>0 ? 'helmSailRaising' : order<0 ? 'helmSailLowering' : 'helmSailSet';
   return navigationText(blade,{degrees})+' · '+navigationText(sail,{percent});
+}
+
+export function trimReadoutText({key,reach,side}) {
+  const hint=navigationText(key);
+  return reach ? navigationText(reach,{side:navigationText(side)})+' · '+hint : hint;
 }
 
 export function seaStatusText({direction,force,waveHeight,distance,clockSlowed}) {

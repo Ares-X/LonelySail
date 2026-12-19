@@ -60,7 +60,7 @@
     <button type="button" id="temple-look" class="hud-button" hidden title="潜入海底（V）"><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg><span class="tool-label">潜入海底</span><span class="shortcut" aria-hidden="true">V</span></button>
     <button type="button" id="fish-view" class="hud-button" hidden><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg><span class="tool-label">船尾视角</span><span class="shortcut" aria-hidden="true">C</span></button>
     <button type="button" id="free-open" class="hud-button" aria-haspopup="dialog" hidden><svg class="icon" aria-hidden="true"><use href="#pi-helm"/></svg><span id="free-open-label" class="tool-label" lang="en">Free mode</span></button>
-    <button type="button" id="chart-open" class="hud-button" aria-haspopup="dialog" title="海图（G）"><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg><span class="tool-label">海图</span> <kbd class="shortcut" aria-hidden="true">G</kbd></button>
+    <button type="button" id="chart-open" class="hud-button" aria-haspopup="dialog" title="Open chart (G)" aria-label="Open chart (G)" lang="en"><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg><span id="chart-open-label" class="tool-label">Chart</span> <kbd class="shortcut" aria-hidden="true">G</kbd></button>
     <button type="button" id="fish-open" class="hud-button" aria-pressed="false" title="船钓（F）"><svg class="icon" aria-hidden="true"><use href="#i-fish-rod"/></svg><span class="fish-nav-label">钓鱼</span><span class="shortcut" aria-hidden="true">F</span></button>
     <button type="button" id="port-open" class="hud-button" aria-haspopup="dialog" title="Harbor Office and Journal (K)" lang="en"><svg class="icon" aria-hidden="true"><use href="#pi-anchor"/></svg><span id="port-open-label" class="tool-label">Harbor Office</span> <kbd class="shortcut" aria-hidden="true">K</kbd></button>
     <div id="story-people"></div>
@@ -85,7 +85,7 @@
     <section id="rain-lighthouse-guide" class="hud-card" aria-label="雨中的灯塔试航" hidden><strong id="rain-guide-title">雨中的灯塔 · 序章试航</strong><p id="rain-guide-words" role="status">看远处的灯塔。你可以随时结束独立试航。</p><button id="rain-land" type="button" aria-haspopup="dialog" hidden>上岸</button></section>
     <div id="quay-reply" class="hud-card" role="status" hidden><span></span><small></small></div>
     <div id="anchor-retry" class="hud-card" hidden></div>
-    <section id="anchor-watch" class="hud-card" aria-label="锚泊" hidden><strong id="anchor-holding"></strong><div><button id="shore-land" type="button" hidden>登岸</button><button id="anchor-raise" type="button">起锚</button><button id="anchor-rest" type="button" aria-haspopup="dialog">休息至清晨</button></div></section>
+    <section id="anchor-watch" class="hud-card" data-camp-aria="anchorWatch" aria-label="Anchorage" lang="en" hidden><strong id="anchor-holding"></strong><div><button id="shore-land" type="button" hidden>登岸</button><button id="anchor-raise" type="button" data-camp-text="anchorRaise">Weigh anchor</button><button id="anchor-rest" type="button" data-camp-text="anchorRest" aria-haspopup="dialog">Rest until dawn</button></div></section>
     <section id="provision-repair-card" class="hud-card" aria-label="海上修补" hidden><strong id="provision-repair-text" role="status"></strong><div><button id="provision-repair-cancel" type="button">收起</button></div></section>
     <section id="shore-approach" class="hud-card" hidden><span id="shore-advice"></span> <button type="button" id="shore-go" hidden>去林边锚地</button></section>
     <section id="deck-controls" aria-label="Deck stations" hidden>
@@ -160,14 +160,14 @@
     </div>
   </section>
   <section id="instruments"><div id="speed-read"><span><span id="speed-astern" hidden></span> <span id="speed-value"></span></span> <small id="speed-unit"></small> <button id="manual-pace" type="button" hidden aria-pressed="false" title="Switch how fast time passes: 1× or 3×. The speed readout still shows the boat’s actual speed." lang="en">Normal 1×</button></div><div id="status"></div><div id="voyage-waterline" hidden></div></section>
-  <section id="sail-trim" aria-label="帆况" data-hud-shortcut="U Hide interface"><canvas id="gauge" width="190" height="186" aria-label="帆角与风向仪"></canvas><div id="trim-read"></div>
+  <section id="sail-trim" aria-label="Sail state" lang="en" data-hud-shortcut="U Hide interface"><canvas id="gauge" width="190" height="186" aria-label="Sail angle and wind direction"></canvas><div id="trim-read"></div>
     <div id="helm-read"></div>
-    <div id="rig-controls" role="group" aria-label="帆装控制" hidden>
-      <div id="rig-read"><button id="trim-mode" type="button" title="切换自动与手动调帆（R）"></button><div></div></div>
-      <div id="sheet-controls" aria-label="手动调帆"><button type="button" data-steer="KeyQ" aria-label="按住收紧帆索">收索</button><button type="button" data-steer="KeyE" aria-label="按住放松帆索">松索</button><button type="button" data-steer="KeyW" aria-label="按住升帆">升帆</button><button type="button" data-steer="KeyS" aria-label="降帆减速">降帆</button></div>
+    <div id="rig-controls" role="group" aria-label="Sail controls" hidden>
+      <div id="rig-read"><button id="trim-mode" type="button" title="Switch between automatic and manual sail trim (R)"></button><div></div></div>
+      <div id="sheet-controls" aria-label="Manual sail controls"><button type="button" data-steer="KeyQ" aria-label="Hold to sheet in">Sheet in</button><button type="button" data-steer="KeyE" aria-label="Hold to ease the sheet">Ease sheet</button><button type="button" data-steer="KeyW" aria-label="Hold to raise sail">Raise sail</button><button type="button" data-steer="KeyS" aria-label="Lower sail to slow down">Lower sail</button></div>
     </div>
-    <div id="sail-hands"><button id="rig-toggle" type="button" aria-expanded="false" aria-controls="rig-controls">帆装 <span aria-hidden="true">⌃</span></button>
-      <button type="button" id="spill-wind" data-steer="KeyX" aria-pressed="false" aria-keyshortcuts="X" title="按住临时卸风，松手重新吃风">按住卸风 <span class="shortcut">X</span></button></div></section>
+    <div id="sail-hands"><button id="rig-toggle" type="button" aria-expanded="false" aria-controls="rig-controls">Sail <span aria-hidden="true">⌃</span></button>
+      <button type="button" id="spill-wind" data-steer="KeyX" aria-pressed="false" aria-keyshortcuts="X" title="Hold to spill wind. Release to let the sail fill again.">Spill wind <span class="shortcut">X</span></button></div></section>
   <div id="helm" role="group" aria-label="Helm" lang="en"><button type="button" data-steer="KeyA" aria-label="Steer left">◀</button>
     <div id="helm-axis" role="slider" tabindex="0" aria-label="Steer left or right. Release to center." aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" aria-valuetext="Centered"><span id="helm-rail" aria-hidden="true"></span></div>
     <button type="button" data-steer="KeyD" aria-label="Steer right">▶</button></div>
