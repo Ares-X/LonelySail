@@ -1,4 +1,9 @@
 export default {
+  "rodLiftOffer": "小鱼靠舷了。按住收线，抬竿提上船，也可以抄网。",
+  "rodLiftHaul": "稳住竿，继续收线。压竿可把鱼放回水里。",
+  "rodLiftLower": "鱼正回到水里，等它侧身再抄。",
+  "rodLiftFailed": "鱼没能带回舷边。重新下钩。",
+  "rodLiftLanded": "鱼落上甲板了，正在记入鱼舱。",
   "baitStolen": "鱼叼走了饵，钩上空了。重新抛竿。",
   "cutBait": "切一尾做 {portions} 份饵",
   "cutBaitDone": "做了 {portions} 份沙丁鱼片，已放进饵盒。",

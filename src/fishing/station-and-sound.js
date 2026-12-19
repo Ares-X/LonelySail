@@ -141,7 +141,11 @@ const FishingStation = {
       // Settle against the working quarter. The fish and the tool share a frame;
       // backing out on the last run preserves the direction it broke away.
       const fish=Fishing.catchFish,r=Fishing.rail;
-      const pose=Activity.fishing==='fight'?FishingVisual.fightPose():alongside?FishingVisual.specimenPose():FishingVisual.nettedPose();
+      // Track the fish centre through the swing and into the cockpit. The
+      // ordinary net's resting point is outside the boat.
+      const lift=Fishing.rodLanding;
+      const pose=lift ? {p:M4.xform(Boat.model,add3(lift.rig.mouth,scale3(lift.up,-.48*fish.length)))} :
+        Activity.fishing==='fight'?FishingVisual.fightPose():alongside?FishingVisual.specimenPose():FishingVisual.nettedPose();
       const side=[Math.cos(Boat.heading),0,-Math.sin(Boat.heading)];
       const along=[Math.sin(Boat.heading),0,Math.cos(Boat.heading)];
       const span=Math.hypot(grip[0]-pose.p[0],grip[2]-pose.p[2]);
@@ -152,6 +156,15 @@ const FishingStation = {
       // the frame and the angler can see the head pass the lip of the hoop.
       const close=add3(add3(grip,scale3(side,-.47)),scale3(along,-reach*(1+.35*narrow)));
       close[1]=Math.max(grip[1]+.54+.29*reach*(1+narrow),Waves.height(close[0],close[2])+1.10);
+      if(lift) {
+        // Step around the working hand before the fish crosses the rail.
+        const swing=smooth(-.72,.85,lift.warm+lift.time);
+        const out=M4.xform(Boat.model,[1.13,2.26,-1.67]);
+        for(let i=0;i<3;i++){
+          close[i]=lerp(close[i],out[i],swing);
+          aim[i]=lerp(aim[i],pose.p[i],swing);
+        }
+      }
       atRail=1-smooth(3.5+fish.length,7+fish.length,span);
       if(r.stage==='turn')atRail*=smooth(0,.48,r.age);
       if(Activity.fishing==='fight' && r.stage==='settle' && !r.strong && r.age<.20){
@@ -162,6 +175,7 @@ const FishingStation = {
       desiredEye=mix3(desiredEye,close,atRail); focus=mix3(focus,aim,atRail);
       up=norm3(mix3(up,[0,1,0],atRail));
       fov=lerp(fov,2*Math.atan(Math.max(.46,(.36+.115*narrow)/aspect)),atRail);
+      if(lift)fov=lerp(fov,2*Math.atan(Math.max(.30,.32/aspect)),smooth(-.64,.65,lift.warm+lift.time));
       // One look at the secured fish, ending with its 1.15 s pose transfer.
       const inspecting=Activity.fishing==='landed' && !alongside && this.catchView;
       const show=inspecting ? 1 : Activity.fishing==='landed' && !this.landingMotion.matches
@@ -170,7 +184,7 @@ const FishingStation = {
         const tanY=Math.max(alongside?.57:.46,.43/aspect);
         const viewRange=Math.max(.86,(.74*fish.length+.20)/(tanY*Math.min(aspect,1.35)));
         const viewEye=alongside ? mix3(desiredEye,trophy.eye,.75) :
-          add3(add3(pose.p,scale3(side,.76*viewRange)),scale3(along,-.56*viewRange));
+          add3(add3(pose.p,scale3(side,.76*viewRange)),scale3(along,(lift?.32:-.56)*viewRange));
         if(!alongside)viewEye[1]+=.58+.40*viewRange;
         viewEye[1]=Math.max(viewEye[1],Waves.height(viewEye[0],viewEye[2])+(alongside?.80:.95));
         desiredEye=mix3(desiredEye,viewEye,show);
