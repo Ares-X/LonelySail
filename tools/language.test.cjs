@@ -469,3 +469,37 @@ test('each fish and bait has a readable English journal entry without changing i
     }
   }
 });
+
+test('mail and freight show known receipts in either language without changing saved text', async () => {
+  const {contractRecord,contractEntry,contractWord}=await import('../src/i18n/harbour-contracts.js');
+  for (const [original,english] of [
+    ['禾婆婆','Maud Greer'],['守灯的阿岚','Ruth, the lighthouse keeper'],['阿穗','Tess'],['小满','Pip'],
+    ['过路船','Passing boat'],['本船','Your boat']
+  ]) {
+    assert.equal(contractRecord(original,'zh'),original);
+    assert.equal(contractRecord(original,'en'),english);
+  }
+  for (const [original,english] of [
+    ['交邮 · 灯岬家书','Mail delivery · A letter from Beacon Cape'],
+    ['外海邮资 · 迟迟未归的邮艇','Offshore postage · The overdue mailboat'],
+    ['冰块运费','Freight: ice'],['买进玻璃','Glass purchase']
+  ]) {
+    assert.equal(contractEntry(original,'en'),english);
+    assert.equal(contractEntry(original,'zh'),original);
+  }
+  // Do not match someone else's note just because it starts like a contract label.
+  const other='交邮 · a note in my own words';
+  assert.equal(contractEntry(other,'en'),other);
+  assert.equal(contractWord('depthAt',{depth:17},'zh'),'记下水深 17 米，返港交测绘簿。');
+  assert.equal(contractWord('depthAt',{depth:17},'en'),'Sounding recorded: 17 m. Return the log to port.');
+});
+
+test('contract prompts and stories keep the same fields in both languages',async ()=>{
+  const [en,zh]=await Promise.all(['en','zh'].map(locale=>import('../src/i18n/harbour-contracts.'+locale+'.js').then(m=>m.default)));
+  const fields=value=>[...value.matchAll(/\{(\w+)\}/g)].map(match=>match[1]).sort();
+  assert.deepEqual(Object.keys(en).sort(),Object.keys(zh).sort());
+  for(const key of Object.keys(zh)) {
+    assert.deepEqual(fields(en[key]),fields(zh[key]),key);
+    assert.doesNotMatch(en[key],/\p{Script=Han}/u,key);
+  }
+});
