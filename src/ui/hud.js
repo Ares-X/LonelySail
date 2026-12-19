@@ -9,6 +9,7 @@ import { harbourAt } from '../harbour/port.js';
 import { Activity } from '../voyage/activity.js';
 import { Boat, noGoAngle } from '../vessels/boat-state.js';
 import { CompassTape } from './compass-tape.js';
+import { showMastheadLocation, showMastheadVessel } from './masthead.js';
 import { showHelmReadout, showRigReadout, showTrimReadout } from './helm-readout.js';
 import { byId, closeDeckTools, deckToolsOpen, localizedToast, setReadout, setReadoutAttribute, settle, toast, toastClock } from './dom.js';
 import { QS, fromRlyeh, isVoyagePreview, rainLighthouseTrial, voyage, voyages } from '../voyage/catalog.js';
@@ -657,7 +658,7 @@ const UI = {
     button.dataset.shipPolicy=!preview && Ledger.loaded && Boat.ship.price>0 ?
       (activePolicy?'insuranceInsuredShort':'insuranceNone') : '';
     applyFleetShortcutLanguage(button);
-    setReadout(byId('deck-vessel'),name);
+    showMastheadVessel(Boat.ship,Shipyard.fit(Boat.ship.id).name);
   },
   syncFleetIdentity(resetFields=false) {
     const form=byId('fleet-identity'), name=byId('fleet-name'), dye=byId('fleet-dye');
@@ -784,9 +785,8 @@ const UI = {
     setReadout(byId('weather-read'), chartForecastSky(skyReading(W)));
     const pilot = Chart.pilotage();
     PassagePilot.sync(pilot);
-    const water = harbourAt()?.name || SeaRegions.at(Weather.absX(),Weather.absZ())?.name || '公海';
-    setReadout(byId('deck-location'), water);
-    setReadout(byId('deck-vessel'), Shipyard.displayName(Boat.ship));
+    showMastheadLocation(harbourAt() ?? SeaRegions.at(Weather.absX(),Weather.absZ()));
+    showMastheadVessel(Boat.ship,Shipyard.fit(Boat.ship.id).name);
     const status=byId('status');
     const direction=pilot.windFrom===null ? null : CompassTape.direction(pilot.windFrom+180*S.polarCompass);
     setReadout(status,seaStatusText({direction,force:bft<0 ? 12 : bft,waveHeight:Waves.Hs,distance:distanceText(S.dist,2),clockSlowed:S.clockSlowed}));
