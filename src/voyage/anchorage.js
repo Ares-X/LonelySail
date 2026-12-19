@@ -243,14 +243,16 @@ const Anchorage = {
     this.skyline={point,angle,transmission};
     return transmission;
   },
-  exposureWarning(point) {
+  exposureWarning(point,waiting=false) {
     const W=Weather.cur;
     if (W.storm>.50 || W.wind>15) return campText('anchorStrongWind');
     const transmission=this.transmission(point);
     // The renderer and hull already see the attenuation at the current berth.
     const height=Waves.Hs*transmission/Waves.transmission;
     if (height>2.3 || (Waves.surge && Waves.Hs>2.3)) return campText('anchorHeavySwell');
-    if (transmission===1 && !(W.wind<10 && height<1.45)) return campText('anchorExposed');
+    // At the surveyed landing a crew can stay aboard on anchor watch in
+    // a moderate swell. Keep the stricter landing and overnight limits.
+    if (transmission===1 && (W.wind>=10 || (!waiting && height>=1.45))) return campText('anchorExposed');
     return '';
   },
   exposed(point) {
@@ -258,7 +260,7 @@ const Anchorage = {
   },
   // Shared by the approach card and the click. Re-sound at the bow on
   // every attempt: the hull can drift between HUD updates.
-  dropSurvey(stowing=false) {
+  dropSurvey(stowing=false,waiting=false) {
     if (HomeBay.held) return campText('anchorUntieHome');
     if (!VoyageSurvival.canAct || VoyageSurvival.forcedPace) return;
     if (!underway || this.point || modalPaused(PassagePilot.target) || (!stowing && Activity.fishing!=='off') || Activity.naturalist || Activity.temple) return;
@@ -272,10 +274,10 @@ const Anchorage = {
     const point={x:Globe.xNear(Weather.absX()+fx*this.bow,DEPARTURE.x),z:Weather.absZ()+fz*this.bow};
     const survey=this.survey(point,Boat.ship,Freight.cargoKg,voyagePosition());
     if (typeof survey==='string') return campText(survey);
-    return this.exposureWarning(survey) || survey;
+    return this.exposureWarning(survey,waiting && CampShore.nearLanding(survey)) || survey;
   },
-  drop() {
-    const survey=this.dropSurvey();
+  drop(waiting=false) {
+    const survey=this.dropSurvey(false,waiting);
     if (!survey) return;
     if (typeof survey==='string') { this.adviceUntil=S.simT+20; toast(survey); return; }
     this.adviceUntil=0;
