@@ -1004,7 +1004,10 @@ const Chart = {
       const option=tacks[side];
       if(option)p[side]=chartLeg(x,z,option.turn.x,option.turn.z).bearing;
     }
-    p.nav.range+=p.turn.range+chartLeg(p.turn.x,p.turn.z,p.end.x,p.end.z).range-chartLeg(x,z,p.end.x,p.end.z).range;
+    // Once off the route axis, the end of a short beat is not on the straight
+    // line from the boat to the next mark. Count both surveyed legs explicitly.
+    p.nav.range+=p.turn.range+chartLeg(p.turn.x,p.turn.z,p.end.x,p.end.z).range-leg.range;
+    if (choice.short) p.nav.range+=chartLeg(p.end.x,p.end.z,next.x,next.z).range;
     if (choice.short) p.points=[choice.end,...points];
     return p;
   },
