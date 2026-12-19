@@ -197,6 +197,43 @@ test('the kiln wreck clue and model follow the Needles without moving other arch
   }finally{reef.offsetM=offset;}
 });
 
+test('the offshore freight stop follows Cloud Mirror without moving the ports',async()=>{
+  const source=await readFile(new URL('../src/harbour/freight.js',import.meta.url),'utf-8');
+  const {code}=await transform(source,{format:'cjs'});
+  const load=compileFunction(code,['require','module']);
+  const cargo={kind:'offshore',destination:'cape'}, cape=HARBOURS.find(port=>port.id==='cape');
+  let ship=DEPARTURE;
+  const modules={
+    '../world/geography.js':{DEPARTURE,HARBOURS,sleeperBank},
+    '../world/layout.js':{placePoint},
+    '../world/weather.js':{Weather:{absX:()=>ship.x,absZ:()=>ship.z}},
+    '../navigation/chart.js':{courseTo:mark=>chartLeg(ship.x,ship.z,mark.x,mark.z)},
+    '../core/voyage-random.js':{randomId:()=> 'freight-test'},
+    '../i18n/harbour-contracts.js':{originalContractWord:key=>key}
+  };
+  const office=()=>{const module={exports:{}};load(id=>modules[id]??{},module);return module.exports.Freight;};
+  const at=(freight,p)=>{ship=p;return freight.atMark(cargo);};
+  const point=({x,z})=>({x,z});
+  const freight=office(),mark=freight.nextMark(cargo),original=point(mark);
+  assert.deepEqual(original,{x:-276512,z:55116});
+  assert.equal(mark.radius,95);
+  assert.equal(at(freight,{x:mark.x+95,z:mark.z}),true);
+  assert.equal(at(freight,{x:mark.x+96,z:mark.z}),false);
+  assert.equal(freight.nextMark({kind:'mail',destination:'cape'}),cape);
+
+  const mirror=places.find(place=>place.id==='cloud-mirror'),offset=mirror.offsetM;
+  try{
+    mirror.offsetM=[offset[0]+128,offset[1]-96];
+    const relocated=office(), moved=point(relocated.nextMark(cargo));
+    assert.deepEqual(moved,{x:mark.x+128,z:mark.z-96});
+    assert.equal(at(relocated,moved),true);
+    assert.equal(at(relocated,original),false);
+    assert.equal(relocated.nextMark({...cargo,station:{...moved,depth:null}}),cape);
+    assert.equal(relocated.nextMark({kind:'mail',destination:'cape'}),cape);
+    assert.deepEqual(point(relocated.nextMark({kind:'survey'})),point(freight.nextMark({kind:'survey'})));
+  }finally{mirror.offsetM=offset;}
+});
+
 test('the eight sea ids still feed the original near and distant uniform slots',()=>{
   const north=['cloud-mirror','rose-swell','star-tide','flying-fish','lantern-gyre','squall-passage','verdant-atoll','polar-drift'];
   assert.deepEqual(SeaRegions.places.slice(0,8).map(({id})=>id),north);
