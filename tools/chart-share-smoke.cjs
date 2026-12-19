@@ -117,7 +117,10 @@ const {launchBrowser} = require('./browser.cjs');
       const read=()=>{
         const p=Chart.pilotage();
         Chart.updateRoute(p);
-        return {fix:[Chart.target.id,Weather.absX(),Weather.absZ(),p.directRange,p.nav.range],text:byId('route').lastElementChild.textContent};
+        const course=[{x:Weather.absX(),z:Weather.absZ()},...(p.turn?[p.turn]:[]),...p.points];
+        const distance=course.slice(1).reduce((sum,point,i)=>sum+
+          Math.hypot(Globe.dx(point.x-course[i].x),point.z-course[i].z),0);
+        return {fix:[Chart.target.id,Weather.absX(),Weather.absZ(),p.directRange,p.nav.range],distance,text:byId('route').lastElementChild.textContent};
       };
       const before=read();
       PassagePilot.stop();
@@ -126,7 +129,10 @@ const {launchBrowser} = require('./browser.cjs');
     assert.ok(handover.visible);
     assert.deepEqual(handover.before.fix,handover.after.fix);
     assert.match(handover.before.text,/南回海盆.*直距 1\.1 海里/);
-    assert.match(handover.after.text,/航线余程 3\.3 海里/);
+    // The planner's tacks can change. Independently measure the legs drawn on the chart.
+    const {distance,fix,text}=handover.after;
+    assert.ok(distance>fix[3] && Math.abs(distance-fix[4])<.01);
+    assert.ok(text.includes('航线余程 '+(distance/1852).toFixed(1)+' 海里'),text);
     await page.locator('#chart-center').click();
     await page.locator('#chart-in').click();
     const start=await page.evaluate(()=>{

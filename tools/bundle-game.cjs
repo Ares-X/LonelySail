@@ -7,6 +7,7 @@ const {stageShaders} = require('./wgsl-sources.cjs');
 const {translate} = require('./wgsl-glsl.cjs');
 const storyContent = require('./story-content.cjs');
 
+let atlas;
 // The bundle is built from a copy of the sources in which the WGSL modules are minified and, for an entry that draws
 // only some of the shader programs (the website observer), limited to those: esbuild's synchronous API takes no plugins
 // to do that on the way in. The copy sits inside the repository so package imports resolve as usual.
@@ -56,6 +57,10 @@ module.exports = function bundleGame(root, {diagnostics = false, entry, programs
     // naga's GLSL of the same modules, for the WebGL2 backend of the game: shipped beside the bundle, read only where
     // WebGPU is missing. The website observer draws with WebGPU only.
     const glsl = entry ? null : JSON.stringify(translate(path.join(root, 'src/shaders/wgsl'), programs));
+    if (!observerScenes) {
+      atlas ??= JSON.stringify(require('./chart-atlas.mjs').surveyChart());
+      options.define.CHART_ATLAS = atlas;
+    }
     if (rehearsal) rehearsal(copy, options);
     if (diagnostics) return {...require('./qa-bundle.cjs')(copy, options), glsl};
     const build = buildSync(options);
