@@ -1074,7 +1074,7 @@ const Chart = {
         route=navigationText('directDistance',{distance:distanceText(p.directRange)})+' · '+eta+turn;
       }
       if (cargo && I.id===cargo.destination) {
-        if (p.mode==='arrived') note='栈桥有人接货，回到船上即可交给对方。';
+        if (p.mode==='arrived') note=navigationText('quayFinishDelivery');
         else if (cargo.kind==='mail') {
           const left=Freight.mailMinutes*60-cargo.elapsed;
           route+=' · '+(left>=0 ? navigationText('quayMailRemaining',{minutes:Math.ceil(left/60)}) : navigationText('quayMailLate'));
@@ -1337,8 +1337,9 @@ const Chart = {
       if(pilot.turn){
         const x=X(pilot.turn.x),y=Y(pilot.turn.z);c.beginPath();c.arc(x,y,4,0,TAU);c.fillStyle='#f4dfb3';c.fill();c.stroke();
         c.font='14px '+this.quill;c.textAlign='left';c.textBaseline='middle';
-        c.strokeStyle='#edd8ad';c.lineWidth=2;c.strokeText('换舷',x+7,y);c.fillStyle='#863f2d';c.fillText('换舷',x+7,y);
-        annotations.push({left:x-5,right:x+10+c.measureText('换舷').width,top:y-8,bottom:y+8});
+        const label=navigationText('canvasTack');
+        c.strokeStyle='#edd8ad';c.lineWidth=2;c.strokeText(label,x+7,y);c.fillStyle='#863f2d';c.fillText(label,x+7,y);
+        annotations.push({left:x-5,right:x+10+c.measureText(label).width,top:y-8,bottom:y+8});
       }
       c.restore();
     }
@@ -1397,9 +1398,10 @@ const Chart = {
           c.moveTo(wx+4,wy-4); c.lineTo(wx-4,wy+4);
           c.stroke();
           c.lineWidth=2; c.strokeStyle='#f4dba9cc';
-          c.strokeText('沉 · '+wreck.name,wx+6,wy);
+          const label=navigationText('canvasWreck',{name:wreck.name});
+          c.strokeText(label,wx+6,wy);
           c.strokeStyle='#6c382bb8';
-          c.fillText('沉 · '+wreck.name,wx+6,wy);
+          c.fillText(label,wx+6,wy);
         }
       }
       c.restore();
