@@ -469,3 +469,18 @@ test('each fish and bait has a readable English journal entry without changing i
     }
   }
 });
+
+test('live fishing cues switch language without changing a tentative bite, an actual take or a lost fish',async()=>{
+  const {anglingText,anglingReadout}=await import('../src/i18n/angling.js');
+  const states=['floatFirstTap','floatStrike','spatRetry','spatGone','slackLost','lineSnapped','netMissed','netAboard'];
+  const zh=states.map(key=>anglingText(key,undefined,'zh'));
+  const en=zh.map(cue=>anglingReadout(cue,'en'));
+  assert.deepEqual(zh.map(cue=>anglingReadout(cue,'zh')),zh);
+  assert.equal(new Set(en).size,states.length);
+  assert.ok(en.every(cue=>cue && !/\p{Script=Han}/u.test(cue)));
+  assert.match(en[1],/strike/i); assert.doesNotMatch(en[0],/strike/i);
+  assert.match(en[4],/slack/i); assert.match(en[5],/snap/i);
+  assert.equal(anglingReadout('5.0 m','en'),'5.0 m');
+  const bait='bait $&'; // A player-visible value, not a replacement pattern.
+  for (const language of ['en','zh']) assert.ok(anglingText('outOfBait',{bait},language).includes(bait));
+});
