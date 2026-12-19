@@ -269,8 +269,8 @@ async function waterAndHeavyHull(page) {
     return {bay,shallow,deep,fits};
   });
   assert.equal(typeof checks.bay,'object',JSON.stringify(checks));
-  assert.match(checks.shallow,/水太浅|岩礁底/);
-  assert.match(checks.deep,/水太深/);
+  assert.match(checks.shallow,/^(anchorTooShallow|anchorRock)$/);
+  assert.equal(checks.deep,'anchorTooDeep');
   assert.ok(checks.fits.every(Boolean),JSON.stringify(checks));
   const moveToBay=()=>page.evaluate(bay=>{
     const position={...sailQA.voyagePosition(),ship:'black-pearl',heading:0,u:0,v:0,area:0,

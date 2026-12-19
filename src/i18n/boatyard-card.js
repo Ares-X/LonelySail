@@ -8,6 +8,14 @@ export function boatyardText(key,values,language=document.documentElement.datase
   return values ? label.replace(/\{(\w+)\}/g,(_,name)=>values[name]) : label;
 }
 
+export function applyFleetShortcutLanguage(button,language=document.documentElement.dataset.gameLanguage) {
+  const {shipName,shipType,shipPolicy}=button.dataset;
+  const words=[boatyardText('shortcutTitle',undefined,language)];
+  if (shipType) words.push(shipName,boatyardText(shipType,undefined,language));
+  if (shipPolicy) words.push(boatyardText(shipPolicy,undefined,language));
+  button.title=words.join(' · ');
+}
+
 // The shared shipyard still reports its original reason. Translate it only
 // when the player's boatyard displays it, not in ship or observer logic.
 const blockKeys=['recoverBeforeBoarding','weighAnchor','atHarbor','contractActive','awaitingSalvage','overweight','overSlotCap'];

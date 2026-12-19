@@ -20,8 +20,8 @@ function openWater({x,z}) {
 }
 async function teleport() {
   const mark=Chart.target, spot=mark && openWater(mark);
-  if (!spot) { toast('这附近没有可以停船的深水'); return; }
-  try { await VoyageSurvival.relocate(spot); toast('已抵达'+mark.name+'附近'); }
+  if (!spot) { toast(t('settings','freeTeleportNoWater')); return; }
+  try { await VoyageSurvival.relocate(spot); toast(t('settings','freeTeleportArrived',{place:mark.name})); }
   catch (error) { toast(error.message); }
 }
 

@@ -2,7 +2,7 @@ import { hailPacket } from '../voyage/passing-packet.js';
 import { applyFleetCardLanguage, applyTrialSceneLinkLanguage, applyTrialSurgeLanguage, automaticQualityReadout } from '../i18n/player-settings.js';
 import { t } from '../i18n/language.js';
 import {
-  applySailclothLanguage, boatyardBlockText, boatyardIdentityErrorText, boatyardInsurance, boatyardText as fleetWord
+  applyFleetShortcutLanguage, applySailclothLanguage, boatyardBlockText, boatyardIdentityErrorText, boatyardInsurance, boatyardText as fleetWord
 } from '../i18n/boatyard-card.js';
 import { VoyageEncounters } from '../world/voyage-encounters.js';
 import { harbourAt } from '../harbour/port.js';
@@ -331,7 +331,7 @@ const UI = {
       finally { delete form.dataset.saving; this.syncFleetIdentity(); }
     };
     const stat=(key,value,style='ship-length')=>
-      `<span class="${style}" data-fleet-stat="${key}" data-value="${value}"></span>`;
+      `<span class="${style}" data-fleet-stat="${key}"${value===undefined?'':' data-value="'+value+'"'}></span>`;
     for (const ship of [...FLEET].sort((a,b)=>a.price-b.price)) {
       const wrap = document.createElement('article');
       wrap.className = 'fleet-card';
@@ -342,13 +342,13 @@ const UI = {
       const draft=keelDraft(ship).toFixed(2), rating=Math.round(ship.seaworthiness*100);
       card.innerHTML = `<canvas width="320" height="196" aria-hidden="true"></canvas>
         <span class="ship-profile"><span class="ship-state"><svg class="icon" aria-hidden="true"><use href="#pi-helm"/></svg><span data-fleet-stat="aboard"></span></span>
-          <bdi class="ship-name"></bdi>${stat('handling-'+ship.id,ship.handling,'ship-handling')}
+          <bdi class="ship-name"></bdi>${stat('handling-'+ship.id,undefined,'ship-handling')}
           <span class="ship-pills"></span>
-          <span class="ship-spec"><span class="ship-type"><span data-fleet-stat="grade-${ship.grade}"></span> · <span data-fleet-stat="type-${ship.id}" data-value="${ship.type}"></span></span>
+          <span class="ship-spec"><span class="ship-type"><span data-fleet-stat="grade-${ship.grade}"></span> · <span data-fleet-stat="type-${ship.id}"></span></span>
             ${stat('length',ship.length)}${stat('lightWeight',(waterplanes.get(ship).hydro.dryMassKg/1000).toFixed(1))}
             ${stat('capacity',ship.capacityKg)}${stat('draft',draft)}${stat('rating',rating)}${stat('rudder',Math.round(ship.helm*100/ship.inertia))}
             <span class="ship-length" data-load hidden></span></span>
-          <span class="ship-note">${ship.note}</span><span class="ship-board"></span>
+          ${stat('note-'+ship.id,undefined,'ship-note')}<span class="ship-board"></span>
         </span>`;
       card.onclick = async () => {
         if (this.fleetBusy) return;
@@ -649,8 +649,12 @@ const UI = {
     this.syncFleetIdentity(resetIdentity);
     const name=Shipyard.displayName(Boat.ship);
     const activePolicy=Boat.ship.price>0 ? Shipyard.policyOf(Boat.ship.id) : null;
-    const riskSuffix=!preview && Ledger.loaded && Boat.ship.price>0 ? ' · '+fleetWord(activePolicy?'insuranceInsuredShort':'insuranceNone') : '';
-    byId('fleet-open').title = '船坞（B） · ' + name + ' · ' + Boat.ship.type + riskSuffix;
+    const button=byId('fleet-open');
+    button.dataset.shipName=name;
+    button.dataset.shipType='type-'+Boat.ship.id;
+    button.dataset.shipPolicy=!preview && Ledger.loaded && Boat.ship.price>0 ?
+      (activePolicy?'insuranceInsuredShort':'insuranceNone') : '';
+    applyFleetShortcutLanguage(button);
     setReadout(byId('deck-vessel'),name);
   },
   syncFleetIdentity(resetFields=false) {

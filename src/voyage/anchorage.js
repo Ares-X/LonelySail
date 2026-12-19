@@ -106,6 +106,7 @@ const Anchorage = {
     const card=byId('anchor-watch');
     const localize=()=>{
       card.lang=document.documentElement.dataset.gameLanguage==='zh' ? 'zh-Hans' : 'en';
+      byId('anchor-retry').lang=card.lang;
       applyCampText(card);
       this.syncHolding();
     };
@@ -123,7 +124,7 @@ const Anchorage = {
     const card=byId('anchor-retry');
     const reason=!this.point && S.simT<this.adviceUntil && byId('shore-approach').hidden && this.dropSurvey();
     card.hidden=!reason;
-    if (reason) setReadout(card,typeof reason==='string' ? reason : '现在可以抛锚');
+    if (reason) setReadout(card,typeof reason==='string' ? reason : campText('anchorReady'));
     this.syncHolding();
   },
   syncHolding() {
@@ -134,12 +135,12 @@ const Anchorage = {
   survey(point,ship,cargoKg,position) {
     // Sound from mean sea level so a passing crest cannot change a berth.
     const bed=fishingBedAt(point,0);
-    if (bed.kind==='deep' || bed.depth>18) return '水太深，找一处浅湾再抛锚';
-    if (bed.kind==='rock') return '岩礁底容易挂锚，找砂砾或软泥底';
+    if (bed.kind==='deep' || bed.depth>18) return 'anchorTooDeep';
+    if (bed.kind==='rock') return 'anchorRock';
     const sections=waterplanes.get(ship);
     const draft=1.3*ship.depth+ship.loadDraft+cargoKg/(seaDensity*sections.hydro.waterplaneM2);
     const safeDepth=draft+.55;
-    if (bed.depth<safeDepth) return '水太浅，船底留不出安全余量';
+    if (bed.depth<safeDepth) return 'anchorTooShallow';
     const bow=.38*ship.length, scope=clamp(.38*bed.depth,1.2,5);
     // The entire swept berth has to clear the bed, including the loaded keel
     // and stern as the boat swings around its bow. Test the same quay fenders
@@ -147,11 +148,11 @@ const Anchorage = {
     const radius=bow+scope;
     const clear=(x,z,fx,fz)=>{
       if (harbourContact(x,z,fx,fz,ship.length*.53,sections[1].edge+.7))
-        return '附近有码头或栈桥，留出回转余地再抛锚';
+        return 'anchorPier';
       for (const section of sections) for (let side=-1;side<=1;side+=2) {
         const edge=side*(section.edge+.7);
         if (Islands.chartDepth(x+section.z*fx+edge*fz,z+section.z*fz-edge*fx)>-safeDepth)
-          return '附近有浅礁，留出回转余地再抛锚';
+          return 'anchorReef';
       }
       return '';
     };
@@ -200,12 +201,12 @@ const Anchorage = {
   },
   exposureWarning(point) {
     const W=Weather.cur;
-    if (W.storm>.50 || W.wind>15) return '风浪太大，等风势减弱、浪小些再试';
+    if (W.storm>.50 || W.wind>15) return campText('anchorStrongWind');
     const transmission=this.transmission(point);
     // The renderer and hull already see the attenuation at the current berth.
     const height=Waves.Hs*transmission/Waves.transmission;
-    if (height>2.3 || (Waves.surge && Waves.Hs>2.3)) return '风浪太大，等浪小些再试';
-    if (transmission===1 && !(W.wind<10 && height<1.45)) return '这里风浪太大，等风浪减弱或换到背风锚位';
+    if (height>2.3 || (Waves.surge && Waves.Hs>2.3)) return campText('anchorHeavySwell');
+    if (transmission===1 && !(W.wind<10 && height<1.45)) return campText('anchorExposed');
     return '';
   },
   exposed(point) {
@@ -214,19 +215,19 @@ const Anchorage = {
   // Shared by the approach card and the click. Re-sound at the bow on
   // every attempt: the hull can drift between HUD updates.
   dropSurvey() {
-    if (HomeBay.held) return '先解开归帆湾的缆绳';
+    if (HomeBay.held) return campText('anchorUntieHome');
     if (!VoyageSurvival.canAct || VoyageSurvival.forcedPace) return;
     if (!underway || this.point || modalPaused(PassagePilot.target) || Activity.fishing!=='off' || Activity.naturalist || Activity.temple) return;
     if (Activity.trial==='sailing' || FogVoyage.live || OffshoreMail.live || MailRelay.live) {
-      return '先结束正在进行的试航或外海任务';
+      return campText('anchorMission');
     }
-    if (Boat.area>.08) return '先收帆，等船慢下来再抛锚';
+    if (Boat.area>.08) return campText('anchorFurlSail');
     const speed=Math.hypot(Boat.u,Boat.v);
-    if (speed>.72) return `船速还有 ${speed.toFixed(1)} 米/秒，等船慢下来再抛锚`;
+    if (speed>.72) return campText('anchorSlow',{speed:speed.toFixed(1)});
     const fx=Math.sin(Boat.heading), fz=Math.cos(Boat.heading);
     const point={x:Globe.xNear(Weather.absX()+fx*this.bow,DEPARTURE.x),z:Weather.absZ()+fz*this.bow};
     const survey=this.survey(point,Boat.ship,Freight.cargoKg,voyagePosition());
-    if (typeof survey==='string') return survey;
+    if (typeof survey==='string') return campText(survey);
     return this.exposureWarning(survey) || survey;
   },
   drop() {
