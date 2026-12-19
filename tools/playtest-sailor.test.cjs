@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 const test=require('node:test');
-const {advanceWindow,addSpans,heapAfterGC,options,framePlan,reviewBudget,captureFrames,recorder,matchedFrameEvent,noteRender,voyageStop,chooseBaitPacks,restockBait}=require('./playtest-sailor.cjs');
+const {advanceWindow,addSpans,heapAfterGC,options,framePlan,reviewBudget,captureFrames,recorder,matchedFrameEvent,noteRender,voyageStop,chooseBaitPacks,restockBait,playOne}=require('./playtest-sailor.cjs');
 const {summarize,topFive,report}=require('./playtest-sailor-report.cjs');
 const clock=()=>({player:0,sea:0,rates:[]});
 const base=(changes={})=>({schemaVersion:2,personality:'trader',seed:1763,minutes:90,terminal:'completed',
@@ -149,4 +149,42 @@ test('new tackle UI picks largest affordable 24/12/6; proof comes from debit, st
  }
  assert.equal(chooseBaitPacks({harbour:'home',stock:0,id:'shrimp',selected:'shrimp',busy:false,
    pack:6,price:9,coins:100,revision:3,turn:2,choices:[1,2]}),2);
+});
+
+test('a terminal wreck uses six actual pre-impact draws including the last frame, never post-wreck padding',async()=>{
+ const kind='shipwreck-without-matched-warning',key='尾浪';
+ const [p]=framePlan([{kind,key,at:20,rank:1}]);const files=new Map();
+ const page={async screenshot({path}){files.set(path,step);}};
+ assert.ok(reviewBudget([p],19.3).limit<=1/30+1e-6);
+ let step=0;
+ // Real observation comes a little earlier than the reference. Stop on that draw, with no later calls.
+ for(;;step++){
+   await captureFrames(page,[p],19.34+step/30,step,true,'/example',true);
+   if(voyageStop({sailedState:step>=14?'wrecked':'aboard'},0,0))break;
+ }
+ const at=19.34+14/30;
+ assert.ok(reviewBudget([p],at).active);assert.equal(files.size,6);
+ assert.deepEqual(p.frames.map(f=>f.sequence),[9,10,11,12,13,14]);
+ assert.deepEqual(p.frames.map(f=>files.get('/example/'+f.file)),[9,10,11,12,13,14]);
+ assert.equal(matchedFrameEvent(p,[{kind,key,at}]).at,at);
+ assert.equal(matchedFrameEvent(p,[{kind,key,at:at+.02}]),null);
+ assert.equal(matchedFrameEvent(p,[{kind,key,at:at-.02}]),null);
+ const [early]=framePlan([{kind,key,at:.06,rank:1}]);
+ await captureFrames(page,[early],.02,1,true,'/example',true);
+ await captureFrames(page,[early],.04,2,true,'/example',true);
+ await captureFrames(page,[early],.06,3,true,'/example',true);
+ assert.equal(matchedFrameEvent(early,[{kind,key,at:.06}]),null);
+});
+
+test('a crashed tab needs no key release and a failing context close must not erase the original crash',async()=>{
+ const handlers={};let closes=0;
+ const page={setDefaultTimeout(){},on(event,callback){handlers[event]=callback;},
+    async goto(){handlers.crash();throw Error('Target crashed');}};
+ const browser={async newContext(){return {newPage:async()=>page,async close(){closes++;throw Error('Context already gone');}};}};
+ const run=await playOne(browser,'sail.html','trader',1763,{minutes:90});
+ assert.equal(closes,1);assert.equal(run.terminal,'setup-failed');assert.equal(run.error,'Target crashed');
+ assert.deepEqual(run.errors,[{player:0,text:'page crashed'}]);
+ assert.deepEqual(run.cleanupErrors,['context close: Context already gone']);
+ const md=report([summarize(run)],['browser close: disconnected']);
+ assert.match(md,/Target crashed.*Context already gone/);assert.match(md,/browser close: disconnected/);
 });

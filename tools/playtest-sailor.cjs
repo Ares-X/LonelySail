@@ -845,7 +845,6 @@ function strategy(personality,rate){
      if(s.anchor)return 'anchored';
      return 'sailing-manual';
    },
-   async release(page){await releaseWave(page);await releaseFishing(page);await rescue.release(page);},
    wishes(s){
      if(!quote||quote.ship!==s.ship)return null;
      return quote.offers.slice(0,1);
@@ -903,14 +902,20 @@ function markRoute(rec,state,old,clock,route){
 }
 // Verification replay, not a movie of the previous run. Match the reported finding on the same seed after replay;
 // unmatchable or missing real frames remain explicitly unverified.
+const terminalFindings=new Set(['shipwreck-without-matched-warning','runtime-halted','render-unavailable','clock-stalled']);
 function framePlan(targets,end=Infinity){
- return targets.map(t=>({kind:t.kind,key:t.key,at:t.at,rank:t.rank,frames:[],invalid:false,from:Math.max(0,Math.min(t.at-2/30,end-6/30))}));
+ return targets.map(t=>{
+   const terminal=terminalFindings.has(t.kind);
+   const from=Math.max(0,Math.min(t.at-(terminal ? .5+6/30 : 2/30),end-6/30));
+   return {kind:t.kind,key:t.key,at:t.at,rank:t.rank,terminal,frames:[],invalid:false,from};
+ });
 }
 function matchedFrameEvent(p,findings){
  const first=p.frames[0]?.playerSeconds,last=p.frames.at(-1)?.playerSeconds;
  if(p.invalid||p.frames.length!==6)return null;
  return findings.find(f=>f.kind===p.kind&&(p.key===undefined||f.key===p.key)&&
-   Math.abs(f.at-p.at)<=.5&&f.at>=first-1e-6&&f.at<=last+1e-6)??null;
+   Math.abs(f.at-p.at)<=.5&&f.at>=first-1e-6&&f.at<=last+1e-6&&
+   (!p.terminal||Math.abs(f.at-last)<=1e-6))??null;
 }
 // A normal renderer can skip one or two calls while pipelines are settling. Three consecutive misses are not verified play.
 function noteRender(skips,rendered){return rendered?0:skips+1;}
@@ -918,7 +923,7 @@ function voyageStop(s,skips,idle){
  return s.sailedState==='wrecked'?'shipwreck':s.halted?'runtime-halted':skips>=3?'render-unavailable':idle>=3?'clock-stalled':null;
 }
 function reviewBudget(plan,time){
- const candidate=plan.filter(p=>!p.invalid&&p.frames.length<6&&time<=p.at+.45)
+ const candidate=plan.filter(p=>!p.invalid&&(p.terminal||p.frames.length<6)&&time<=p.at+.5)
     .sort((a,b)=>a.from-b.from)[0];
  if(!candidate)return {limit:Infinity,active:null};
  if(time+1e-6<candidate.from)return {limit:candidate.from-time,active:null};
@@ -926,16 +931,30 @@ function reviewBudget(plan,time){
 }
 async function captureFrames(page,plan,time,frame,rendered,dir,step){
  for(const p of plan){
-   if(p.invalid||p.frames.length>=6||time+1e-6<p.from||time>p.at+.45)continue;
-   if(!rendered||!step||p.frames.length&&p.frames.at(-1).sequence!==frame-1){p.invalid=true;continue;}
-   const name='issue-'+p.rank+'-'+(p.frames.length+1)+'.png';
+   if(p.invalid||!p.terminal&&p.frames.length>=6||time+1e-6<p.from||time>p.at+.5+1e-6)continue;
+   const gap=p.frames.length&&p.frames.at(-1).sequence!==frame-1;
+   if(!rendered||!step||gap){
+     if(!p.terminal){p.invalid=true;continue;}
+     p.frames.length=0; // After a skipped render, build a fresh consecutive run.
+     if(!rendered||!step)continue;
+   }
+   // Stop events are only known after their last real draw. Keep a six-frame rolling buffer before it;
+   // the replay loop never renders after the casualty just to complete the review.
+   const slot=p.terminal?frame%6+1:p.frames.length+1;
+   const name='issue-'+p.rank+'-'+slot+'.png';
    await page.screenshot({path:path.join(dir,name),timeout:5000});
    p.frames.push({file:name,sequence:frame,playerSeconds:time});
+   if(p.frames.length>6)p.frames.shift();
  }
+}
+async function closeForReport(resource,errors,label){
+ if(!resource)return;
+ try{await resource.close();}
+ catch(e){errors.push(label+': '+e.message);}
 }
 async function playOne(browser,file,personality,seed,o,waitForVoyageFrame,targets=[]){
  const clock={player:0,sea:0,rates:[]},run={schemaVersion:ROW_VERSION,personality,seed,minutes:o.minutes,
-   samples:[],events:[],errors:[],timing:clock,terminal:'setup-failed'};
+   samples:[],events:[],errors:[],cleanupErrors:[],timing:clock,terminal:'setup-failed'};
  const sessionFrames=framePlan(targets,o.minutes*60), skipper=strategy(personality,24), route={open:null};
  const wallStart=performance.now();
  let context,page,rec;
@@ -1001,8 +1020,8 @@ async function playOne(browser,file,personality,seed,o,waitForVoyageFrame,target
  }finally{
    if(route.open)run.openRoute=route.open;
    if(rec)run.events=rec.consume();
-   try{if(page&&!page.isClosed())await skipper.release(page);}
-   finally{if(context)await context.close();}
+   // An isolated context releases its own keys. A crashed page cannot service a keyboard release.
+   await closeForReport(context,run.cleanupErrors,'context close');
    run.wallSeconds=(performance.now()-wallStart)/1000;
  }
  if(sessionFrames.length){
@@ -1043,17 +1062,17 @@ async function main(argv){
    o.output=path.join(o.frames,'replay.json');o.report=path.join(o.frames,'replay.md');
  }
  assert(!fs.existsSync(o.output)&&!fs.existsSync(o.report)&&path.resolve(o.output)!==path.resolve(o.report),'Output paths must be new and distinct');
- const runs=[],browser=await launchBrowser({...o.chrome?{channel:undefined,executablePath:path.resolve(o.chrome)}:{},args:[...defaultBrowserArgs(),'--mute-audio',...(o.softwareGpu?['--enable-unsafe-webgpu','--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader']:[])]});
+ const runs=[],cleanupErrors=[],browser=await launchBrowser({...o.chrome?{channel:undefined,executablePath:path.resolve(o.chrome)}:{},args:[...defaultBrowserArgs(),'--mute-audio',...(o.softwareGpu?['--enable-unsafe-webgpu','--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader']:[])]});
  try{
    for(const {role,seed,targets} of jobs){
      const run=await playOne(browser,file,role,seed,o,waitForVoyageFrame,targets);
      runs.push(run);
      if(run.terminal==='setup-failed')break;
    }
- }finally{await browser.close();}
- fs.writeFileSync(o.output,JSON.stringify({schemaVersion:ROW_VERSION,build,softwareGpu:Boolean(o.softwareGpu),minutes:o.minutes,runs},null,2)+'\n',{flag:'wx',mode:0o600});
- fs.writeFileSync(o.report,report(runs.map(summarize)),{flag:'wx'});
- if(runs.some(r=>!['completed','shipwreck'].includes(r.terminal)))process.exitCode=1;
+ }finally{await closeForReport(browser,cleanupErrors,'browser close');}
+ fs.writeFileSync(o.output,JSON.stringify({schemaVersion:ROW_VERSION,build,softwareGpu:Boolean(o.softwareGpu),minutes:o.minutes,runs,cleanupErrors},null,2)+'\n',{flag:'wx',mode:0o600});
+ fs.writeFileSync(o.report,report(runs.map(summarize),cleanupErrors),{flag:'wx'});
+ if(cleanupErrors.length||runs.some(r=>r.cleanupErrors.length||!['completed','shipwreck'].includes(r.terminal)))process.exitCode=1;
 }
-module.exports={options,advanceWindow,addSpans,heapAfterGC,recorder,framePlan,reviewBudget,captureFrames,matchedFrameEvent,noteRender,voyageStop,chooseBaitPacks,confirmBaitRestock,restockBait};
+module.exports={options,advanceWindow,addSpans,heapAfterGC,recorder,framePlan,reviewBudget,captureFrames,matchedFrameEvent,noteRender,voyageStop,chooseBaitPacks,confirmBaitRestock,restockBait,playOne};
 if(require.main===module)main(process.argv.slice(2)).catch(e=>{console.error(e.message);process.exitCode=EXIT.configuration;});

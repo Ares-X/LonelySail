@@ -9,7 +9,7 @@ function summarize(run){
  if(run.schemaVersion!==2)throw Error('Old game-time data cannot be used for player-time gates');
  const {personality:role,seed,terminal,samples,events,timing}=run;
  const knownDuration=Number.isFinite(timing.player)&&timing.player>0;
- const full=terminal==='completed'&&run.minutes===90&&timing.player>=5400-1e-6;
+ const full=terminal==='completed'&&!run.cleanupErrors?.length&&run.minutes===90&&timing.player>=5400-1e-6;
  const findings=[],seen=new Set(),novel=[],opportunities=[],warnings=new Map(),mouth=new Set(),paid=new Set();
  const recorded=(t)=>Math.max(0,Math.min(timing.player,t));
  const flag=(kind,at,detail,key)=>findings.push({role,seed,kind,at:recorded(at),detail,key});
@@ -93,7 +93,7 @@ function summarize(run){
    flag('quiet',gaps[i],'一小时内出现两段超过五分钟未观察到新事物或可用操作');
  return {role,seed,full,terminal,player:end,sea:timing.sea,findings,arrivals,attempted,
    open:inconclusive+Number(Boolean(run.openRoute)),shipwrecks,pageErrors:run.errors.length,
-   growth,rate,got,windows,largestGap,uncertainPayments,quietPeriods:gaps.length,reason:run.error??null};
+   growth,rate,got,windows,largestGap,uncertainPayments,quietPeriods:gaps.length,cleanupErrors:run.cleanupErrors??[],reason:run.error??null};
 }
 function topFive(rows){
  // Rank distinct issue classes rather than producing five clips of the same problem.
@@ -104,7 +104,7 @@ function topFive(rows){
  return [...grouped.values()].sort((a,b)=>priority.indexOf(a.kind)-priority.indexOf(b.kind)||b.count-a.count)
    .slice(0,5).map((f,i)=>({...f,rank:i+1}));
 }
-function report(rows){
+function report(rows,batchCleanup=[]){
  const min=(n)=>(n/60).toFixed(1),fmt=n=>n===null?'—':n.toFixed(1), safe=s=>String(s).replace(/\u001b\[[\d;]*m/g,'').replaceAll('|','\\|').replace(/[\r\n]+/g,' ');
  const route=rows.reduce((a,r)=>[a[0]+r.attempted,a[1]+r.arrivals,a[2]+r.open],[0,0,0]);
  const completed=rows.filter(r=>r.full).length;
@@ -115,14 +115,15 @@ function report(rows){
  const minutes=rows.reduce((a,r)=>a+r.player/60,0);
  const wrecks=rows.reduce((a,r)=>a+r.shipwrecks,0);
  const lines=['# 自动水手 · 玩家时间',
-   '覆盖：'+rows.length+'/12 局；完整 90 分钟 '+completed+' 局。'+(matrix&&completed===12?'时长齐全。':'非完整验收；不能把空白当通过。'),
+   '覆盖：'+rows.length+'/12 局；完整 90 分钟 '+completed+' 局。'+(matrix&&completed===12&&!batchCleanup.length?'时长齐全。':'非完整验收；不能把空白当通过。'),
    '页面报错 '+rows.reduce((a,r)=>a+r.pageErrors,0)+'；循标 '+route[0]+' 次，观察到抵达 '+route[1]+'，中断或截止未定 '+route[2]+'。未定不算到不了。',
    '沉船 '+wrecks+' 次 / '+minutes.toFixed(1)+' 玩家分钟；每 90 分钟 '+(minutes?fmt(wrecks*90/minutes):'—')+'（目标 ≤1）。半小时新见闻：'+(half?'有空档':rows.some(r=>r.player>=1800)?'未记录空档':'未覆盖半小时')+'；五分钟无事：'+(idle?'有一小时重复发生':rows.some(r=>r.player>=3600)?'未记录一小时重复发生':'未覆盖一小时')+'。',
    '| 水手/种子 | 玩家/海上 分 | 到港/启航 | 交单或上鱼/玩家小时 | 最长断饵 分 | GC 内存 90 对 30 | 结束 |',
    '|---|---:|---:|---:|---:|---:|---|'];
  for(const r of rows)lines.push('| '+r.role+'/'+r.seed+' | '+min(r.player)+' / '+min(r.sea)+' | '+r.arrivals+'/'+r.attempted+
    ' | '+(r.windows.length?r.windows.map(w=>fmt(w.rate)).join(' / '):'—')+(r.uncertainPayments?'（有未确认交款）':'')+' | '+(r.role==='fisher'?min(r.largestGap):'—')+
-   ' | '+(r.growth===null?'—':fmt(r.growth*100)+'%')+' | '+safe(r.reason??r.terminal)+' |');
+   ' | '+(r.growth===null?'—':fmt(r.growth*100)+'%')+' | '+safe([r.reason??r.terminal,...r.cleanupErrors].join('；'))+' |');
+ if(batchCleanup.length)lines.push('','关闭浏览器失败：'+batchCleanup.map(safe).join('；'));
  lines.push('','## 前五条待盲看');
  const top=topFive(rows);
  for(const f of top)lines.push(f.rank+'. '+safe(f.detail)+'（'+f.role+'/'+f.seed+'，玩家 '+min(f.at)+' 分；同类 '+f.count+' 次）');
