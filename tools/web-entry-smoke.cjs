@@ -293,7 +293,7 @@ async function stalledStartup(page, site) {
   const [download]=await Promise.all([page.waitForEvent('download'), page.evaluate(()=>{
     const box=document.getElementById('telemetry-toggle');
     box.checked=true; box.dispatchEvent(new Event('change'));
-    [...document.querySelectorAll('button')].find(button=>button.textContent==='下载 JSON').click();
+    [...document.querySelectorAll('button')].find(button=>button.textContent==='Download JSON').click();
   })]);
   const {build}=JSON.parse(await buffer(await download.createReadStream()));
   assert.equal(build.edition,'web');

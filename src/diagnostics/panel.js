@@ -10,6 +10,13 @@ import { Telemetry } from './telemetry.js';
 
 const SWITCH_KEY = 'lone-sail.telemetry', OPEN_KEY = 'lone-sail.telemetry-open', REFRESH_MS = 100, PASS_ROWS = 10;
 const na = 'N/A';
+const partName = {ocean:'Ocean',land:'Land, boats and ports',sky:'Sky, lightning and haze',rigging:'Rigging',
+  effects:'Rain, spray, lights and flotsam',mist:'Sea mist and campfires'};
+const eventName = new Map([
+  ['start','Diagnostics started'], ['texture','Large texture allocated'], ['visibility','Page visibility changed'],
+  ['error','Page error reported'], ['boot','Startup state changed'], ['device-lost','GPU device lost'],
+  ['quality','Quality changed'], ['diagnosis','Full diagnosis status changed']
+]);
 const ms = value => value === null ? na : value.toFixed(1);
 const count = value => value.toLocaleString('en-US');
 const mib = bytes => (bytes / 1048576).toFixed(1);
@@ -44,19 +51,20 @@ function metric(label, {bar = false, wide = false} = {}) {
 function build() {
   const root = element('aside', 'telemetry');
   root.id = 'telemetry';
-  root.setAttribute('aria-label', '性能诊断');
+  root.lang = 'en';
+  root.setAttribute('aria-label', 'Performance diagnostics');
   const head = element('div', 'telemetry-head'), compact = element('span', 'telemetry-compact'), toggle = element('button', 'telemetry-ctl');
   toggle.type = 'button';
-  head.append(element('i', 'telemetry-dot'), element('b', '', '性能诊断'), element('span', 'telemetry-badge', 'WebGPU'), compact, toggle);
+  head.append(element('i', 'telemetry-dot'), element('b', '', 'Performance diagnostics'), element('span', 'telemetry-badge', 'WebGPU'), compact, toggle);
   const body = element('div', 'telemetry-body');
   const subtitle = element('p', 'telemetry-subtitle');
   const cards = {
-    frame:metric('帧 FRAME', {bar:true}), callback:metric('帧回调 CPU', {bar:true}), gpu:metric('GPU 整帧', {bar:true}), load:metric('通道 / 绘制（每帧）'),
-    quality:metric('画质档 / 内部分辨率', {bar:true}), switches:metric('档位切换'), resources:metric('资源（估算）'), stream:metric('流式 / 稳定'),
-    breakdown:metric('主场景逐项（点“完整诊断”）', {wide:true}), conclusion:metric('诊断结论', {wide:true})
+    frame:metric('Frame interval', {bar:true}), callback:metric('CPU frame callback', {bar:true}), gpu:metric('GPU frame time', {bar:true}), load:metric('Passes / draws per frame'),
+    quality:metric('Quality / render resolution', {bar:true}), switches:metric('Quality changes'), resources:metric('Resources (estimated)'), stream:metric('Streaming / stability'),
+    breakdown:metric('Scene breakdown (run full diagnosis)', {wide:true}), conclusion:metric('Diagnosis', {wide:true})
   };
   const grid = element('div', 'telemetry-grid');
-  const passes = metric('GPU 通道（逐通道时间戳，区间互相重叠，不可相加，仅供同配置内相对比较）', {wide:true});
+  const passes = metric('GPU passes (timestamps overlap; do not add them. Compare within the same configuration.)', {wide:true});
   const passTitle = passes.card.firstChild;
   passes.sub.remove();
   passes.value.remove();
@@ -75,7 +83,7 @@ function build() {
   const previousNote = element('p', 'telemetry-subtitle telemetry-previous');
   previousNote.hidden = true;
   const actions = element('div', 'telemetry-actions');
-  const copy = element('button', '', '复制报告'), save = element('button', '', '下载 JSON'), measure = element('button', '', '完整诊断'), off = element('button', '', '关闭诊断');
+  const copy = element('button', '', 'Copy report'), save = element('button', '', 'Download JSON'), measure = element('button', '', 'Full diagnosis'), off = element('button', '', 'Turn off diagnostics');
   for (const button of [copy, save, measure, off]) button.type = 'button';
   actions.append(copy, measure, save, off);
   body.append(subtitle, grid, previousNote, actions);
@@ -85,13 +93,13 @@ function build() {
     body.hidden = !value;
     root.classList.toggle('telemetry-collapsed', !value);
     // Words, not a bare +/−: the report buttons live behind this control.
-    toggle.textContent = value ? '收起' : '报告';
+    toggle.textContent = value ? 'Collapse' : 'Report';
     toggle.setAttribute('aria-expanded', String(value));
-    toggle.title = value ? '收起诊断' : '展开诊断';
+    toggle.title = value ? 'Collapse diagnostics' : 'Expand diagnostics';
     toggle.setAttribute('aria-label', toggle.title);
   };
   toggle.onclick = () => { open(body.hidden); writeLocal(OPEN_KEY, body.hidden ? '0' : '1'); refresh(); };
-  copy.onclick = () => navigator.clipboard.writeText(reportText()).then(() => put(copy, '已复制'), () => put(copy, '复制失败，请下载'));
+  copy.onclick = () => navigator.clipboard.writeText(reportText()).then(() => put(copy, 'Copied'), () => put(copy, 'Copy failed. Download the report.'));
   save.onclick = () => {
     const link = element('a');
     link.href = URL.createObjectURL(new Blob([reportText()], {type:'application/json'}));
@@ -102,7 +110,7 @@ function build() {
   // About 40 seconds with the canvas covered; the result joins the report and its conclusion.
   measure.onclick = () => {
     measure.disabled = true;
-    measureBreakdown((done, total) => put(measure, `测量中 ${done}/${total}`)).finally(() => { measure.disabled = false; put(measure, '重新测量'); refresh(); });
+    measureBreakdown((done, total) => put(measure, `Measuring ${done}/${total}`)).finally(() => { measure.disabled = false; put(measure, 'Run again'); refresh(); });
   };
   off.onclick = () => { writeLocal(SWITCH_KEY, '0'); setSwitch(false); };
   previousNote.onclick = () => { forgetPrevious(); previousNote.hidden = true; };
@@ -113,56 +121,80 @@ function build() {
   return {root, compact, body, subtitle, previous:previousNote, copy, cards, barRows, passNote, passTitle};
 }
 
-function age(value) { return value === null ? na : (value / 1000).toFixed(1) + ' s 前'; }
+function age(value) { return value === null ? na : (value / 1000).toFixed(1) + ' s ago'; }
+
+// Use the report's decision, not its prose or a second set of bottleneck rules.
+function diagnosisSummary(report) {
+  const {frame, gpu, cpu}=report, interval=ms(frame.intervalMs.p50);
+  const fps=rate=>rate===null ? na : rate.toFixed(0);
+  switch (report.diagnosis.bottleneck) {
+    case 'gpu':
+      return gpu.wholeFrameMs?.p50 != null
+        ? `GPU bottleneck · GPU median ${ms(gpu.wholeFrameMs.p50)} ms (p95 ${ms(gpu.wholeFrameMs.p95)} ms)`
+        : `Likely GPU bottleneck · Frame interval ${interval} ms; GPU timing unavailable`;
+    case 'cpu':
+      return `CPU bottleneck · Frame callback median ${ms(cpu.callbackMs.p50)} ms of ${interval} ms between frames`;
+    case 'pacing':
+      return `Frame pacing · ${fps(frame.rafFps)} callbacks/s, ${fps(frame.presentFps)} frames presented/s`;
+    case 'none':
+      return `No clear bottleneck · ${fps(frame.presentFps ?? frame.rafFps)} FPS; median frame interval ${interval} ms`;
+    default:
+      return frame.paused ? 'Not enough samples. Bring the game to the foreground and resume.' :
+        'Not enough samples. Sail for 30 seconds, then check again.';
+  }
+}
 
 function refresh() {
   if (!panel || document.hidden) return;
   const now = performance.now(), c = chip(now);
-  put(panel.compact, `${c.rafFps === null ? na : c.rafFps.toFixed(0)} FPS · p95 ${ms(c.p95)} ms · GPU ${c.gpuSupported ? ms(c.gpuMs) : na} ms${previous() ? ' · 有中断快照' : ''}`);
+  put(panel.compact, `${c.rafFps === null ? na : c.rafFps.toFixed(0)} FPS · p95 ${ms(c.p95)} ms · GPU ${c.gpuSupported ? ms(c.gpuMs) : na} ms${previous() ? ' · Previous interruption saved' : ''}`);
   if (panel.body.hidden) return;
   const r = collect(now), k = panel.cards, f = r.frame, interval = f.intervalMs, g = r.gpu, q = r.graphics, geo = r.geometry, res = r.resources, st = r.streaming;
   const a = r.backend.adapter, sys = r.system, named = (...parts) => parts.filter(Boolean).join(' ') || na;
-  put(panel.subtitle, `${named(sys.os, sys.osVersion)} · ${named(sys.browser, sys.browserVersion)} · ${[a.vendor, a.architecture].filter(Boolean).join(' ') || na} · ${f.paused ? '暂停或后台' : '运行'} · 最近 ${r.windowSeconds} 秒`);
+  put(panel.subtitle, `${named(sys.os, sys.osVersion)} · ${named(sys.browser, sys.browserVersion)} · ${[a.vendor, a.architecture].filter(Boolean).join(' ') || na} · ${f.paused ? 'Paused or in background' : 'Running'} · Last ${r.windowSeconds} s`);
 
   put(k.frame.value, `${interval.mean === null ? na : (1000 / interval.mean).toFixed(1)} FPS · ${ms(interval.mean)} ms`);
-  put(k.frame.sub, `p95 ${ms(interval.p95)} · p99 ${ms(interval.p99)} · 1% low ${interval.onePercentLow === null ? na : interval.onePercentLow.toFixed(1)} · 长帧 ${interval.over40}/${interval.over100} · 呈现 ${f.presentFps ?? na} FPS`);
+  put(k.frame.sub, `p95 ${ms(interval.p95)} · p99 ${ms(interval.p99)} · 1% low ${interval.onePercentLow === null ? na : interval.onePercentLow.toFixed(1)} · Long frames ${interval.over40}/${interval.over100} · Presented ${f.presentFps ?? na} FPS`);
   k.frame.fill.style.width = pct(interval.p95, 33.4).toFixed(0) + '%';
 
   const cb = r.cpu.callbackMs;
   put(k.callback.value, `${ms(cb.p50)} / ${ms(cb.p95)} ms`);
-  put(k.callback.sub, `模拟 p95 ${ms(r.cpu.simulationMs.p95)} · 绘制提交 p95 ${ms(r.cpu.submitMs.p95)}（CPU，非 GPU）`);
+  put(k.callback.sub, `Simulation p95 ${ms(r.cpu.simulationMs.p95)} · Draw submission p95 ${ms(r.cpu.submitMs.p95)} (CPU, not GPU)`);
   k.callback.fill.style.width = pct(cb.p95, 16.7).toFixed(0) + '%';
 
   put(k.gpu.value, g.supported ? `${ms(g.wholeFrameMs.p50)} / ${ms(g.wholeFrameMs.p95)} ms` : na);
-  put(k.gpu.sub, g.supported ? `p50 / p95 · ${g.wholeFrameMs.count} 个样本 · ${age(g.sampleAgeMs)}` : '设备没有 timestamp-query，不显示 GPU 时间');
+  put(k.gpu.sub, g.supported ? `p50 / p95 · ${g.wholeFrameMs.count} samples · ${age(g.sampleAgeMs)}` : 'No timestamp-query support. GPU timing is unavailable.');
   k.gpu.fill.style.width = (g.supported ? pct(g.wholeFrameMs.p50, 16.7) : 0).toFixed(0) + '%';
 
   const role = geo.byRole;
-  put(k.load.value, `${geo.passes} 通道 · ${count(geo.drawsSubmitted)} 绘制`);
-  put(k.load.sub, `${kilo(geo.trianglesSubmitted)} 三角形（已提交）· 主/倒影/阴影 ${role.main.draws}/${role.reflection.draws}/${role.shadow.draws}`);
+  put(k.load.value, `${geo.passes} passes · ${count(geo.drawsSubmitted)} draws`);
+  put(k.load.sub, `${kilo(geo.trianglesSubmitted)} triangles submitted · Main/reflection/shadow ${role.main.draws}/${role.reflection.draws}/${role.shadow.draws}`);
 
-  put(k.quality.value, `${q.tier ?? na} · L${q.level}${q.automatic ? ' 自动' : ''}${q.eco ? ' 节能' : ''} · ${q.internal.width}×${q.internal.height}`);
-  put(k.quality.sub, `画布 ${q.canvas.width}×${q.canvas.height} · DPR ${q.devicePixelRatio} · 管线编译中 ${q.pipelinesCompiling}`);
+  put(k.quality.value, `${q.tier ?? na} · L${q.level}${q.automatic ? ' Auto' : ''}${q.eco ? ' Eco' : ''} · ${q.internal.width}×${q.internal.height}`);
+  put(k.quality.sub, `Canvas ${q.canvas.width}×${q.canvas.height} · DPR ${q.devicePixelRatio} · Pipelines compiling ${q.pipelinesCompiling}`);
   k.quality.fill.style.width = pct(q.level, 6).toFixed(0) + '%';
-  put(k.switches.value, `${q.switches.length} 次`);
-  put(k.switches.sub, q.switches.length ? q.switches.slice(-3).map(s => `${(s.t / 1000).toFixed(0)}s ${s.fromTier ?? na} L${s.fromLevel}→${s.toTier ?? na} L${s.toLevel}`).join('；') : '无');
+  put(k.switches.value, `${q.switches.length} changes`);
+  put(k.switches.sub, q.switches.length ? q.switches.slice(-3).map(s => `${(s.t / 1000).toFixed(0)}s ${s.fromTier ?? na} L${s.fromLevel}→${s.toTier ?? na} L${s.toLevel}`).join('; ') : 'None');
 
-  put(k.resources.value, `纹理 ${res.textures.count} ≈ ${mib(res.textures.bytes)} MiB`);
-  put(k.resources.sub, `缓冲 ${res.buffers.count} ≈ ${mib(res.buffers.bytes)} MiB · 当前存活，自页面载入起计`);
-  const d = r.diagnosis;
-  put(k.conclusion.value, d.summary);
-  put(k.conclusion.sub, [...d.findings.map(f => `· ${f.text}`), ...d.missing.map(text => `· ${text}`)].join('\n'));
+  put(k.resources.value, `Textures ${res.textures.count} ≈ ${mib(res.textures.bytes)} MiB`);
+  put(k.resources.sub, `Buffers ${res.buffers.count} ≈ ${mib(res.buffers.bytes)} MiB · Live allocations tracked since page load`);
+  put(k.conclusion.value, diagnosisSummary(r));
+  const evidence = [];
+  if (!g.supported) evidence.push('This device does not expose GPU timestamps.');
+  if (!r.breakdown && r.diagnosis.bottleneck !== 'unknown') evidence.push('Run full diagnosis to separate fixed from per-pixel costs.');
+  evidence.push('Download JSON for the detailed findings.');
+  put(k.conclusion.sub, evidence.join(' '));
   const b = r.breakdown;
-  put(k.breakdown.value, b ? `整帧 ${ms(b.full.frameMs)} ms = 固定 ${ms(b.frame.fixedMs)} + 每百万像素 ${ms(b.frame.perMegapixelMs)}` : '未测量');
-  put(k.breakdown.sub, b ? b.parts.map(part => `${part.label} ${ms(part.savedMs)}`).join(' · ') + ` · ${b.configuration} ${b.full.width}×${b.full.height}` :
-    '轮流关掉海面、陆地与船、天空、索具、雨与浪花、海雾，并在半分辨率下再测一次，拆出各部分耗时与固定、像素开销；测量时画面会被遮住约 50 秒');
+  put(k.breakdown.value, b ? `Frame ${ms(b.full.frameMs)} ms = fixed ${ms(b.frame.fixedMs)} + per megapixel ${ms(b.frame.perMegapixelMs)}` : 'Not measured');
+  put(k.breakdown.sub, b ? b.parts.map(part => `${partName[part.id] ?? part.label} ${ms(part.savedMs)}`).join(' · ') + ` · ${b.configuration} ${b.full.width}×${b.full.height}` :
+    'Full diagnosis times each scene component and separates fixed from per-pixel costs. The view is covered for about 50 seconds.');
   const s = st.coast, last = r.events.slice(-1)[0];
-  put(k.stream.value, `海岸队列 ${s.tiles + s.scenery + s.groves + s.shoreJobs}`);
-  put(k.stream.sub, `块/景/林/岸 ${s.tiles}/${s.scenery}/${s.groves}/${s.shoreJobs} · 驻留景物 ${s.resident} · 待用模型 ${st.modelsAwaitingUse} · 设备丢失 ${r.stability.deviceLostEvents} · ${r.stability.safeMode ? '安全模式（手册设置页可按原画质重新启航）' : '正常模式'}${last ? ` · ${(last.t / 1000).toFixed(0)}s ${last.text}` : ''}`);
+  put(k.stream.value, `Coast queue ${s.tiles + s.scenery + s.groves + s.shoreJobs}`);
+  put(k.stream.sub, `Tiles/props/groves/shore jobs ${s.tiles}/${s.scenery}/${s.groves}/${s.shoreJobs} · Resident props ${s.resident} · Models awaiting use ${st.modelsAwaitingUse} · Device losses ${r.stability.deviceLostEvents} · ${r.stability.safeMode ? 'Safe mode (restart at original quality in Settings)' : 'Normal mode'}${last ? ` · ${(last.t / 1000).toFixed(0)}s ${eventName.get(last.kind) ?? 'Event recorded'}` : ''}`);
 
   // Only the passes sampled in the configuration drawing now; the title names it and how many frames it has been timed on.
   const config = r.configurations.find(c => c.current);
-  put(panel.passTitle, `GPU 通道 · ${config.id} · n ${config.wholeFrameMs.count} 样本（逐通道时间戳，区间互相重叠，不可相加，仅供同配置内相对比较）`);
+  put(panel.passTitle, `GPU passes · ${config.id} · n ${config.wholeFrameMs.count} samples (timestamps overlap; do not add them. Compare within this configuration.)`);
   const timed = config.passes.slice().sort((x, y) => y.p50 - x.p50).slice(0, PASS_ROWS);
   const top = timed.length ? timed[0].p50 : 1;
   panel.barRows.forEach((bar, i) => {
@@ -173,10 +205,10 @@ function refresh() {
     bar.fill.style.width = (pass.p50 / top * 100).toFixed(0) + '%';
     put(bar.value, ms(pass.p50));
   });
-  put(panel.passNote, g.supported ? `各条以最长一项为满格；整帧时间见上方 GPU 整帧` : na);
+  put(panel.passNote, g.supported ? `Bars are relative to the slowest pass. See GPU frame time above for the full frame.` : na);
   const p = r.previousSession;
   panel.previous.hidden = !p;
-  if (p) put(panel.previous, `上次中断前（${(p.savedAtUptimeMs / 1000).toFixed(0)} s）：${p.frame.rafFps ?? na} FPS，p95 ${ms(p.frame.p95)} ms。点此清除。`);
+  if (p) put(panel.previous, `Before the last interruption (${(p.savedAtUptimeMs / 1000).toFixed(0)} s): ${p.frame.rafFps ?? na} FPS, p95 ${ms(p.frame.p95)} ms. Click to clear.`);
 }
 
 // A failure notice copies the full report when the panel is on, and the parts that need no frame history when it is not.

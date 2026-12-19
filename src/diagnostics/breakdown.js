@@ -57,7 +57,8 @@ async function measureBreakdown(onProgress) {
   running = true;
   const cover = document.createElement('div');
   cover.className = 'breakdown-cover';
-  cover.textContent = '正在完整诊断：轮流关掉画面各部分并换用半分辨率计时，画面暂时遮住，约 50 秒……';
+  cover.lang = 'en';
+  cover.textContent = 'Running full diagnosis. The view is covered while the game measures each component at two resolutions. This takes about 50 seconds.';
   document.body.append(cover);
   RenderResolution.held = true;
   Telemetry.event('diagnosis', `完整诊断开始，${RT.w}×${RT.h}`);
