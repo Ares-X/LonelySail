@@ -45,7 +45,7 @@ import { CampShore } from '../camping/shore.js';
 import { OffshoreMail } from '../harbour/offshore-mail.js';
 import { FogVoyage } from '../harbour/fog-voyage.js';
 
-const splice=.8, linkPitch=.046, maxLinks=144;
+const splice=.8, linkPitch=.046, maxLinks=144, windlassTime=1.3;
 const {forgedIron}=vesselMaterial;
 function link(mesh,point) {
   for(let i=0;i<10;i++)mesh.cyl(point(i*TAU/10),point((i+1)*TAU/10),.006,.006,5,[.083,.062,.049],forgedIron);
@@ -243,14 +243,16 @@ const Anchorage = {
     this.skyline={point,angle,transmission};
     return transmission;
   },
-  exposureWarning(point) {
+  exposureWarning(point,waiting=false) {
     const W=Weather.cur;
     if (W.storm>.50 || W.wind>15) return campText('anchorStrongWind');
     const transmission=this.transmission(point);
     // The renderer and hull already see the attenuation at the current berth.
     const height=Waves.Hs*transmission/Waves.transmission;
     if (height>2.3 || (Waves.surge && Waves.Hs>2.3)) return campText('anchorHeavySwell');
-    if (transmission===1 && !(W.wind<10 && height<1.45)) return campText('anchorExposed');
+    // At the surveyed landing a crew can stay aboard on anchor watch in
+    // a moderate swell. Keep the stricter landing and overnight limits.
+    if (transmission===1 && (W.wind>=10 || (!waiting && height>=1.45))) return campText('anchorExposed');
     return '';
   },
   exposed(point) {
@@ -258,7 +260,7 @@ const Anchorage = {
   },
   // Shared by the approach card and the click. Re-sound at the bow on
   // every attempt: the hull can drift between HUD updates.
-  dropSurvey(stowing=false) {
+  dropSurvey(stowing=false,waiting=false) {
     if (HomeBay.held) return campText('anchorUntieHome');
     if (!VoyageSurvival.canAct || VoyageSurvival.forcedPace) return;
     if (!underway || this.point || modalPaused(PassagePilot.target) || (!stowing && Activity.fishing!=='off') || Activity.naturalist || Activity.temple) return;
@@ -272,10 +274,10 @@ const Anchorage = {
     const point={x:Globe.xNear(Weather.absX()+fx*this.bow,DEPARTURE.x),z:Weather.absZ()+fz*this.bow};
     const survey=this.survey(point,Boat.ship,Freight.cargoKg,voyagePosition());
     if (typeof survey==='string') return campText(survey);
-    return this.exposureWarning(survey) || survey;
+    return this.exposureWarning(survey,waiting && CampShore.nearLanding(survey)) || survey;
   },
-  drop() {
-    const survey=this.dropSurvey();
+  drop(waiting=false) {
+    const survey=this.dropSurvey(false,waiting);
     if (!survey) return;
     if (typeof survey==='string') { this.adviceUntil=S.simT+20; toast(survey); return; }
     this.adviceUntil=0;
@@ -291,9 +293,14 @@ const Anchorage = {
     localizedToast(campText('anchorDown'),byId('anchor-watch').lang);
   },
   raise(quiet=false) {
+    if (quiet) this.motion=null;
     if (!this.point) return;
     if (CampShore.active) CampShore.returnToBoat();
-    this.motion=quiet?null:{point:this.point, started:S.simT, raising:true};
+    if (!quiet) {
+      const dx=Globe.dx(Weather.absX()-this.point.x)+this.bow*Math.sin(Boat.heading);
+      const dz=Weather.absZ()-this.point.z+this.bow*Math.cos(Boat.heading);
+      this.motion={point:this.point, started:S.simT, raising:true, reach:Math.hypot(dx,dz)};
+    }
     VoyageLog.update(true);
     this.point=null;
     if (!quiet) {
@@ -341,10 +348,16 @@ const Anchorage = {
     this.save();
     localizedToast(campText('anchorDawn'),byId('anchor-watch').lang);
   },
+  get weighing() {
+    return this.motion?.raising && S.simT-this.motion.started<windlassTime;
+  },
   restrain(boat,dt,fx,fz) {
-    const point=this.point,bow=this.bow;
+    const bow=this.bow, point=this.point || this.motion.point;
+    // While weighing, take in slack at the roller until the stock lifts.
+    // Only a taut rode can draw the bow, and only towards the real anchor.
+    const reach=this.point ? point.radius-bow : Math.max(0,this.motion.reach-(S.simT-this.motion.started)*.6);
     // Survey radius is measured to the hull centre; the line takes hold at the bow.
-    holdAnchorRode(boat,bow,point.radius-bow,Globe.dx(Weather.absX()-point.x),Weather.absZ()-point.z,fx,fz,dt);
+    holdAnchorRode(boat,bow,reach,Globe.dx(Weather.absX()-point.x),Weather.absZ()-point.z,fx,fz,dt);
   },
   play(raising) {
     if (!Snd.ready || Snd.ctx.state!=='running') return;
@@ -413,9 +426,9 @@ const Anchorage = {
   draw(P) {
     const active=this.motion;
     const elapsed=active ? S.simT-active.started : Infinity;
-    if (!this.point && elapsed>1.3) return;
+    if (!this.point && elapsed>windlassTime) return;
     const point=this.point || active.point;
-    const amount=elapsed>1.3?1: active.raising ? 1-smooth(0,1.3,elapsed) : smooth(0,1.3,elapsed);
+    const amount=elapsed>windlassTime?1: active.raising ? 1-smooth(0,windlassTime,elapsed) : smooth(0,windlassTime,elapsed);
     const bow=this.bow, ship=Boat.ship, hull=hullData(ship);
     const start=M4.xform(Boat.model,[0,hull.deck(bow)+.03,bow]);
     const bed=[start[0]+Globe.dx(point.x-Waves.originX-start[0]),-point.depth,point.z-Waves.originZ];
@@ -441,7 +454,7 @@ const Anchorage = {
     chainSpan(P,tackle.chain,elbow,join);
     // Retain the resting model matrix on the submerged portion of the rode.
     chainSpan(P,tackle.tail,axis,eye);
-    if (elapsed<1.3) {
+    if (elapsed<windlassTime) {
       const pitch=-Math.acos(clamp((eyeY-bed[1])/.61,0,1));
       setU(P,'uModel',M4.trs(eye,Boat.heading,pitch,0));
       draw(P,tackle.iron,State.opaque);

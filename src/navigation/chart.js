@@ -86,9 +86,9 @@ const roomToTurn = (p, room) => Array.from({length:8}, (_,i) => i*TAU/8)
 // straight strokes towards open water before asking for a full turning circle.
 // The hull keeps its current attitude during this short push, not the bearing
 // of a turn it has no room to perform.
-function offing(x,z) {
+function offing(x,z,drifting=false) {
   const {I,d}=Islands.nearestShore(Boat.x,Boat.z);
-  if (!I || d>90 || Boat.shoal || OffshoreMail.towing || roomToTurn({x,z},helmRoom(0))) return null;
+  if (!I || d>90 || Boat.shoal || OffshoreMail.towing || (!drifting && roomToTurn({x,z},helmRoom(0)))) return null;
   const out=Math.atan2(Globe.dx(x-I.x),z-I.z);
   for(const offset of [0,.38,-.38,.76,-.76,1.14,-1.14]) {
     const dx=Math.sin(out+offset), dz=Math.cos(out+offset);
@@ -367,6 +367,14 @@ function showTargetWords(place) {
 }
 const Chart = {
   woodlandAnchorage,
+  // A clear plotted leg doesn't guarantee that the hull has made the turn.
+  // Discard the old laylines and sound a way out on the present drift.
+  clearBank(x,z) {
+    this.offing=offing(x,z,true);
+    if (!this.offing) return false;
+    this.firstTack=this.passage=this.tacking=null;
+    return true;
+  },
   places: [],
   firstTack: null,
   target: null, focus: null, waters: true, world:true, passage:null, tacking:null, region:null, hits: [], labels: [], rows: new Map(), symbols: new Map(), pan:null,
