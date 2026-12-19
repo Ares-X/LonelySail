@@ -5,7 +5,7 @@ const {ensureUnderway}=require('./fleet-fixture.cjs');
 const {waitForVoyageFrame}=require('./game-ready.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
-const fs=require('node:fs/promises');
+const {buffer,json}=require('node:stream/consumers');
 const {pathToFileURL}=require('node:url');
 const {launchBrowser} = require('./browser.cjs');
 const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?test';
@@ -123,7 +123,7 @@ async function switchLanguage(page,from,to) {
     const cardDownload=page.waitForEvent('download');
     await page.locator('#chart-survey-card').click();
     const card=await cardDownload;
-    const png=await fs.readFile(await card.path());
+    const png=await buffer(await card.createReadStream());
     assert.equal(card.suggestedFilename(),'lonelysail-home-postcard.png');
     assert.equal(png.toString('ascii',1,4),'PNG');
     assert.equal(png.readUInt32BE(16),960);
@@ -157,7 +157,7 @@ async function switchLanguage(page,from,to) {
     assert.ok(result.count>9 && result.count<30);
     const download=page.waitForEvent('download');
     await page.evaluate(()=>sailQA.SaveArchive.exportFile());
-    const snapshot=JSON.parse(await fs.readFile(await (await download).path(),'utf8'));
+    const snapshot=await json(await (await download).createReadStream());
     assert.equal(snapshot.account.exploration.cells,result.saved);
     assert.equal(snapshot.account.exploration.places.home,'回帆湾');
     await page.reload();
