@@ -13,9 +13,9 @@ function summarize(run){
  const full=terminal==='completed'&&!run.cleanupErrors?.length&&run.minutes===90&&uninterrupted&&drawn>=5400-1e-6;
  const findings=[],seen=new Set(),novel=[],opportunities=[],warnings=new Map();
  const credited=new Map(events.filter(e=>e.kind===(role==='trader'?'delivery-completed':'fish-caught')).map(e=>[e.id,e.atSeconds]));
- const flag=(kind,at,detail,key)=>{
-   const proof=run.proofs?.find(p=>p.kind===kind&&p.key===key&&p.at===at);
-   findings.push({role,seed,kind,at,detail,key,evidence:proof?.evidence,evidenceError:proof?.evidenceError});
+ const flag=(kind,at,detail,key,frame)=>{
+   const proof=frame===undefined?null:run.proofs?.find(p=>p.kind===kind&&p.key===key&&p.at===at&&p.frame===frame);
+   findings.push({role,seed,kind,at,detail,key,frame,evidence:proof?.evidence,evidenceError:proof?.evidenceError});
  };
  let dry=null,largestGap=0,shipwrecks=0,stuck=0,arrivals=0,attempted=0,inconclusive=0;
  let uncertainPayments=false;
@@ -30,7 +30,7 @@ function summarize(run){
    if(e.kind==='stuck'){
      stuck++;
      flag('stuck',e.atSeconds,'卡死：'+e.place+'，连续 '+e.seconds.toFixed(1)+' 玩家秒未离开入区点 50 米半径'+
-       (e.grounding?'（当时显示触底）':''),e.place);
+       (e.grounding?'（当时显示触底）':''),e.place,e.frame);
    }
    if(e.kind==='shipwreck'){
      shipwrecks++;
@@ -42,9 +42,9 @@ function summarize(run){
        e.interrupted?'警示时段有未绘帧，连续间隔未知':'未记录到当前危险时段的可见警示，间隔未知';
      flag('shipwreck',e.atSeconds,'沉船：'+interval+(warned?'；警示「'+warned.reason+'」':'')+
        (e.sameCrest?'；记录到同编号浪警与冲击':'')+
-       '；'+(input?'警示后记录的键盘／登船输入：'+input:'未记录到该段输入'),e.reason??undefined);
+       '；'+(input?'警示后记录的键盘／登船输入：'+input:'未记录到该段输入'),e.reason??undefined,e.frame);
    }
-   if(e.kind==='grounded')flag('grounded',e.atSeconds,'触底');
+   if(e.kind==='grounded')flag('grounded',e.atSeconds,'触底',undefined,e.frame);
    if(e.kind==='route-start')attempted++;
    if(e.kind==='destination-arrived')arrivals++;
    if(e.kind==='route-ended')inconclusive++;
@@ -57,8 +57,8 @@ function summarize(run){
    }
  }
  supply(end);
- for(const e of run.errors)flag('page-error',e.player,e.text);
- if(['runtime-halted','render-unavailable','clock-stalled'].includes(terminal))flag(terminal,end,terminal);
+ for(const e of run.errors)flag('page-error',e.player,e.text,undefined,e.frame);
+ if(['runtime-halted','render-unavailable','clock-stalled'].includes(terminal))flag(terminal,end,terminal,undefined,timing.frame);
  // A cancelled route, or one spanning a draw gap, proves no ten-minute stall.
  const choices=new Set(samples[0]?.choices||[]);
  let leg=[];
@@ -69,14 +69,14 @@ function summarize(run){
    leg.push(s);
    while(s.player-leg[0].player>600+1e-6)leg.shift();
    if(s.player-leg[0].player>=600-1e-6&&s.range>25&&Math.min(...leg.map(p=>p.range))>=leg[0].range-1){
-     flag('destination-no-progress',s.player,s.target+'：连续十个玩家分钟未向目标靠近',s.target);
+     flag('destination-no-progress',s.player,s.target+'：连续十个玩家分钟未向目标靠近',s.target,s.frame);
      leg=[];
    }
  }
  const heap30=samples.find(s=>Math.abs(s.player-1800)<.001)?.heap;
  const heapEnd=samples.at(-1)?.heap;
  const growth=full&&heap30>0&&heapEnd>0?(heapEnd-heap30)/heap30:null;
- if(growth!==null&&growth>.2)flag('memory',end,'强制 GC 后比第 30 分钟高 '+Math.round(100*growth)+'%');
+ if(growth!==null&&growth>.2)flag('memory',end,'强制 GC 后比第 30 分钟高 '+Math.round(100*growth)+'%',undefined,samples.at(-1).frame);
  const got=['trader','fisher'].includes(role)?credited.size:null;
  const windows=[];
  if(got!==null)for(let start=0;start<end-1e-5;start+=3600){

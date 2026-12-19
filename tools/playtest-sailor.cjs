@@ -177,7 +177,7 @@ function recorder(first,clock){
  let previous=first, ordinal=0, events=[];
  const time=()=>clock.player;
  function add(state,kind,details={}){
-   const event={kind,atSeconds:clock.player,simSeconds:state.simSeconds-origin,...details};
+   const event={kind,atSeconds:clock.player,frame:clock.frame,simSeconds:state.simSeconds-origin,...details};
    events.push(event);return event;
  }
  function riskInput(operation,key){
@@ -1053,6 +1053,8 @@ function accountFrame(clock,{spans,rendered}){
 function voyageStop(s,skips,idle){
  return s.sailedState==='wrecked'?'shipwreck':s.halted?'runtime-halted':skips>=3?'render-unavailable':idle>=3?'clock-stalled':null;
 }
+// Equal clock readings can belong to different windows when physics pauses.
+const frameFindings=(findings,clock)=>findings.filter(f=>f.frame===clock.frame&&Math.abs(f.at-clock.player)<=1e-6);
 const matchesReview=(actual,wanted,now)=>actual.kind===wanted.kind&&actual.key===wanted.key&&
  Math.abs(actual.at-now)<=1e-6&&Math.abs(actual.at-wanted.at)<=.5;
 async function closeForReport(resource,errors,label){
@@ -1070,7 +1072,7 @@ async function captureFinding(page,finding,role,seed,evidence,drawn){
  }catch(error){finding.evidenceError=error.name;}
 }
 async function playOne(browser,file,personality,seed,o,waitForVoyageFrame,targets=[]){
- const clock={player:0,sea:0,drawn:0,missedFrames:0,rates:[],skips:0};
+ const clock={player:0,sea:0,drawn:0,missedFrames:0,rates:[],skips:0,frame:0};
  const run={schemaVersion:ROW_VERSION,personality,seed,minutes:o.minutes,samples:[],events:[],errors:[],cleanupErrors:[],
    proofs:[],timing:clock,terminal:'setup-failed'};
  const skipper=strategy(personality,24), route={open:null}, stall=stallWatch(), reviewed=new Map();
@@ -1079,8 +1081,8 @@ async function playOne(browser,file,personality,seed,o,waitForVoyageFrame,target
  try{
    context=await browser.newContext({viewport:{width:1280,height:720},locale:'zh-CN',offline:true});
    page=await context.newPage();page.setDefaultTimeout(7000);
-   page.on('pageerror',e=>run.errors.push({player:clock.player,text:e.message}));
-   page.on('crash',()=>run.errors.push({player:clock.player,text:'page crashed'}));
+   page.on('pageerror',e=>run.errors.push({player:clock.player,frame:clock.frame,text:e.message}));
+   page.on('crash',()=>run.errors.push({player:clock.player,frame:clock.frame,text:'page crashed'}));
    await page.goto(gameURL(file,seed),{waitUntil:'domcontentloaded',timeout:30000});
    await waitForVoyageFrame(page);
    await page.waitForFunction(()=>sailQA.Ledger.loaded&&sailQA.VoyageSurvival.loaded,null,{timeout:90000});
@@ -1098,7 +1100,7 @@ async function playOne(browser,file,personality,seed,o,waitForVoyageFrame,target
    recordKeys(page.keyboard,rec);
    let next=Math.min(1,o.minutes),activity='departure',idle=0,checkedErrors=0;
    const sample=async(s,heap=false)=>{
-     run.samples.push({player:clock.player,sea:clock.sea,place:s.place,harbour:s.harbour,activity,
+     run.samples.push({player:clock.player,frame:clock.frame,sea:clock.sea,place:s.place,harbour:s.harbour,activity,
        target:s.pilot,routeStart:route.open?.start,range:s.target?.distanceM??null,choices:s.choices,money:s.money,
        missedFrames:clock.missedFrames,heap:heap?await heapAfterGC(cdp):null});
    };
@@ -1107,6 +1109,7 @@ async function playOne(browser,file,personality,seed,o,waitForVoyageFrame,target
      detail=>rec.add(after,'wave-clock-restored',detail));
    run.terminal='active';
    while(clock.player+1e-6<o.minutes*60){
+     clock.frame++;
      activity=await skipper.act(page,state,rec);
      // The input may start the pilot, change targets, finish an order or enter combat without advancing either clock.
      const input=await page.evaluate(browserSnapshot);
@@ -1133,9 +1136,8 @@ async function playOne(browser,file,personality,seed,o,waitForVoyageFrame,target
      if(minute){await sample(s,next===30||reached);next=Math.min(next+1,o.minutes);}
      const wanted=targets.filter(t=>!reviewed.has(t.rank)&&Math.abs(t.at-clock.player)<=.5);
      if(wanted.length||(!targets.length&&(minute||stop||still||run.errors.length>checkedErrors||s.grounding&&!input.grounding))){
-       const findings=summarize({...run,events:rec.events(),terminal:stop||(reached?'completed':run.terminal)}).findings
-         .filter(f=>Math.abs(f.at-clock.player)<=1e-6);
-       for(const actual of findings){
+       const draft={...run,events:rec.events(),terminal:stop||(reached?'completed':run.terminal)};
+       for(const actual of frameFindings(summarize(draft).findings,clock)){
          const target=wanted.find(t=>matchesReview(actual,t,clock.player));
          if(targets.length?!target:run.proofs.some(f=>f.kind===actual.kind&&f.evidence))continue;
          await captureFinding(page,Object.assign(actual,{atSeconds:actual.at}),personality,seed,o.evidence,result.rendered);
@@ -1202,5 +1204,5 @@ async function main(argv){
  fs.writeFileSync(o.report,report(runs.map(summarize),cleanupErrors,{minutes:o.minutes,build,softwareGpu:o.softwareGpu,customChrome:Boolean(o.chrome)}),{flag:'wx'});
  if(cleanupErrors.length||runs.some(r=>r.cleanupErrors.length||!['completed','shipwreck'].includes(r.terminal)))process.exitCode=1;
 }
-module.exports={options,advanceWindow,addSpans,heapAfterGC,recorder,stallWatch,recordKeys,captureFinding,matchesReview,accountFrame,voyageStop,chooseBaitPacks,confirmBaitRestock,restockBait,chartMoves,strategy,playOne,checkClockBoundary,makeLandingInput,browserSnapshot};
+module.exports={options,advanceWindow,addSpans,heapAfterGC,recorder,stallWatch,recordKeys,captureFinding,matchesReview,frameFindings,accountFrame,voyageStop,chooseBaitPacks,confirmBaitRestock,restockBait,chartMoves,strategy,playOne,checkClockBoundary,makeLandingInput,browserSnapshot};
 if(require.main===module)main(process.argv.slice(2)).catch(e=>{console.error(e.message);process.exitCode=2;});

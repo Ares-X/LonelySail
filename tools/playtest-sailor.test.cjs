@@ -1,9 +1,9 @@
 'use strict';
 const assert=require('node:assert/strict');
 const test=require('node:test');
-const {advanceWindow,addSpans,heapAfterGC,options,recorder,stallWatch,recordKeys,captureFinding,matchesReview,accountFrame,voyageStop,chooseBaitPacks,confirmBaitRestock,chartMoves,strategy,playOne,checkClockBoundary}=require('./playtest-sailor.cjs');
+const {advanceWindow,addSpans,heapAfterGC,options,recorder,stallWatch,recordKeys,captureFinding,matchesReview,frameFindings,accountFrame,voyageStop,chooseBaitPacks,confirmBaitRestock,chartMoves,strategy,playOne,checkClockBoundary}=require('./playtest-sailor.cjs');
 const {ROW_VERSION,summarize,topFive,report}=require('./playtest-sailor-report.cjs');
-const clock=()=>({player:0,sea:0,drawn:0,missedFrames:0,skips:0,rates:[]});
+const clock=()=>({player:0,sea:0,drawn:0,missedFrames:0,skips:0,frame:0,rates:[]});
 const base=(changes={})=>({schemaVersion:ROW_VERSION,personality:'trader',seed:1763,minutes:90,terminal:'completed',
    timing:{player:5400,sea:7200,drawn:5400,missedFrames:0},samples:[{player:0,sea:0,choices:[]},{player:1800,sea:2500,choices:[],heap:100},
    {player:5400,sea:7200,choices:[],heap:120}],events:[],errors:[],...changes});
@@ -175,9 +175,21 @@ test('evidence is one actual draw/event, not an earlier screenshot or a differen
  assert.ok(matchesReview(sample,sample,180));assert.ok(!matchesReview(sample,sample,180.1));
  assert.ok(!matchesReview({...sample,key:'home'},sample,180));assert.ok(!matchesReview({...sample,at:181},sample,181));
 });
+test('the same player second in two different observation windows never lends a screenshot',()=>{
+ const c=clock(), state={simSeconds:0,fish:'off',journal:[]}, rec=recorder(state,c);
+ Object.assign(c,{frame:1,player:180});
+ rec.observe({...state,grounding:true},{drawn:false,missed:true});
+ const run=base({timing:c,events:rec.events(),terminal:'active'});
+ assert.deepEqual(frameFindings(summarize(run).findings,c).map(f=>f.kind),['grounded']);
+ c.frame=2;run.terminal='clock-stalled';
+ run.proofs=[{kind:'grounded',at:180,frame:2,evidence:{file:'unrelated.png'}}];
+ const {findings}=summarize(run);
+ assert.deepEqual(frameFindings(findings,c).map(f=>f.kind),['clock-stalled']);
+ assert.equal(findings.find(f=>f.kind==='grounded').evidence,undefined);
+});
 test('a verified 10-player-minute route binds its own frame; a draw gap or re-engagement breaks the claim',()=>{
- const event={at:600,kind:'destination-no-progress',key:'cape',evidence:{file:'one.png',type:'原运行帧'}};
- const samples=Array.from({length:11},(_,i)=>({player:i*60,target:'cape',range:120,routeStart:0,missedFrames:0,choices:[]}));
+ const event={at:600,frame:11,kind:'destination-no-progress',key:'cape',evidence:{file:'one.png',type:'原运行帧'}};
+ const samples=Array.from({length:11},(_,i)=>({player:i*60,frame:i+1,target:'cape',range:120,routeStart:0,missedFrames:0,choices:[]}));
  const found=changes=>summarize(base({samples,proofs:[event],...changes})).findings.find(f=>f.kind===event.kind);
  assert.equal(found().evidence.file,'one.png');
  for(const change of [{routeStart:320},{missedFrames:1}])
@@ -309,7 +321,7 @@ test('a crashed tab needs no key release and a failing context close must not er
  const browser={async newContext(){return {newPage:async()=>page,async close(){closes++;throw Error('Context already gone');}};}};
  const run=await playOne(browser,'sail.html','trader',1763,{minutes:90});
  assert.equal(closes,1);assert.equal(run.terminal,'setup-failed');assert.equal(run.error,'Target crashed');
- assert.deepEqual(run.errors,[{player:0,text:'page crashed'}]);
+ assert.deepEqual(run.errors,[{player:0,frame:0,text:'page crashed'}]);
  assert.deepEqual(run.cleanupErrors,['context close: Context already gone']);
  const md=report([summarize(run)],['browser close: disconnected']);
  assert.match(md,/Target crashed.*Context already gone/);assert.match(md,/browser close: disconnected/);
