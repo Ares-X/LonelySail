@@ -10,6 +10,9 @@
   overflow:hidden;color:var(--chart-ink);background:#e9d7ae;user-select:none;-webkit-user-select:none;border:1px solid #657073;border-radius:10px;
 }
 .chart-leaf,.chart-imprint{position:relative}
+/* Let the chart body give up space when the translated footer wraps. */
+.chart-imprint{display:flex;flex-direction:column;max-height:calc(100dvh - 18px)}
+#chart .panel-head,#chart-foot{flex:none}
 #chart .panel-head{gap:17px;padding:12px 18px;background:#142d39;border:0;color:#fff3d9}
 .chart-title-block{display:flex;align-items:center;gap:12px}
 .chart-seal{width:38px;height:38px;color:#e5c68e;flex:none}
@@ -20,7 +23,7 @@
 .chart-readings dt{color:#bcc8ca}.chart-readings dd{font-variant-numeric:tabular-nums;white-space:nowrap}
 #chart .panel-close,.chart-control{min-width:40px;min-height:40px;border-radius:5px;padding:0 6px}
 #chart .panel-close{color:#f4e9d3;border:1px solid #9ca8a766;font:25px/1 var(--sans)}
-.chart-body{display:grid;grid-template-columns:minmax(0,1fr) clamp(245px,22vw,300px);height:clamp(240px,calc(100dvh - 116px),1000px)}
+.chart-body{display:grid;grid-template-columns:minmax(0,1fr) clamp(245px,22vw,300px);height:clamp(240px,calc(100dvh - 116px),1000px);min-height:0}
 #plot-wrap{position:relative;min-width:0;min-height:0;overflow:hidden}
 .chart-sheet{position:absolute;inset:0;isolation:isolate;background:radial-gradient(ellipse at 48% 46%,#f4e8c7 32%,#e4cc9c 74%,#bf9b63);box-shadow:inset 0 0 70px #6b4a2a59,inset 0 0 14px #5a3c2040}
 .chart-sheet::before{content:"";position:absolute;inset:0;background:var(--chart-paper,none) center/110% 110% no-repeat;pointer-events:none;z-index:-1;opacity:.34;mix-blend-mode:multiply}
@@ -60,7 +63,8 @@
 #tack-options,.passage-controls{display:flex;align-items:stretch;gap:4px;margin:5px 0}
 #tack-options button,.passage-controls :is(button,select){flex:1;min-width:0;border:1px solid #9caa9f;color:#29434a;border-radius:4px;background:#f8f6ef;padding:6px 4px;font:600 12px/1.3 var(--sans)}
 #tack-options button[aria-pressed=true],.passage-controls #chart-steer{background:#294e57;border-color:#294e57;color:#fff4d9}
-.passage-controls :is(button,select){min-height:39px}
+.passage-controls{flex-wrap:wrap}
+.passage-controls :is(button,select){min-width:min(100%,6rem);min-height:39px}
 .passage-controls #passage-rate{flex:.95}
 .passage-controls button:disabled{color:#818c88;background:#e1e3d9}
 #chart-detail details summary{cursor:pointer;color:#51636a;font:12px/1.5 var(--sans);padding:4px 0}
@@ -262,5 +266,9 @@
   .ship-spec{margin-top:0}.ship-type{width:auto}.ship-board{margin-top:2px}
   .fleet-ship[aria-pressed=true] .ship-state{float:none;display:flex;font-size:11px}
   .ship-extra{padding:6px 9px}
+}
+@media(max-width:520px){
+  #fleet-identity{grid-template-columns:minmax(0,1fr) auto}
+  #fleet-identity label:first-child{grid-column:1/-1}
 }
 @media(max-height:450px){.fleet-ship canvas{height:74px}#fleet .panel-head{padding:3px 10px}}

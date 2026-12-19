@@ -1,15 +1,17 @@
 import { advanceNight, restByFire } from '../camping/night.js';
-import { campText } from '../camping/text.js';
+import { applyCampText, campText } from '../camping/text.js';
 import { CampLife, CampCooking, VoyageLog, HelmAssist } from './aboard.js';
 import { Activity } from './activity.js';
 import { Boat, noGoAngle } from '../vessels/boat-state.js';
-import { byId, confirmAction, setReadout, toast } from '../ui/dom.js';
+import { byId, confirmAction, localizedToast, setReadout, toast } from '../ui/dom.js';
 import { DEPARTURE, Globe } from '../world/geography.js';
 import { M4, TAU, clamp, lerp, mix3, smooth } from '../core/math.js';
 import { State, draw, setU } from '../render/gpu.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
 import { MeshBuilder } from '../vessels/geometry.js';
+import { addAnchorRollerCheek } from '../vessels/parts/anchor-roller-cheek.js';
+import { addAnchorRollerAxles } from '../vessels/parts/anchor-roller-axles.js';
 import { vesselMaterial } from '../vessels/materials.js';
 import { hullData } from '../vessels/hull-data.js';
 import { holdAnchorRode } from '../vessels/anchor-rode.js';
@@ -27,7 +29,7 @@ import { PassagePilot } from '../navigation/pilotage.js';
 import { resetInput } from '../input/helm.js';
 
 
-import { fishingBedAt, fishingBedNames } from '../fishing/grounds-and-gear.js';
+import { fishingBedAt } from '../fishing/grounds-and-gear.js';
 
 import { VoyageSurvival } from './survival.js';
 import { S, underway } from './state.js';
@@ -69,15 +71,12 @@ function anchorTackle() {
   tail.cyl([0,0,splice],[0,0,1],.018,.018,7,metal,forgedIron);
   for(const side of [-1,1]){
     const z=side*.055;
-    roller.box(-.46,-.079,z-.012,-.035,.007,z+.012,metal,forgedIron);
-    roller.box(-.462,-.016,z-.012,-.417,.081,z+.012,metal,forgedIron);
+    addAnchorRollerCheek(roller,z,metal);
     roller.cyl([-.067,0,z],[0,0,z],.013,.013,6,edge,forgedIron,true);
     iron.cyl([0,-.56,0],[side*.18,-.49,.02],.040,.035,6,metal,forgedIron);
     iron.cyl([side*.18,-.49,.02],[side*.26,-.33,.06],.035,.012,6,metal,forgedIron,true);
   }
-  // Stopper passes through the first (upright) link, between both cheeks.
-  roller.cyl([-.44,.057,-.078],[-.44,.057,.078],.009,.009,7,edge,forgedIron,true);
-  roller.cyl([-.049,0,-.08],[-.049,0,.08],.048,.048,10,edge,forgedIron,true);
+  addAnchorRollerAxles(roller,edge);
   for(let i=0;i<9;i++)link(roller,a=>{
     const u=.016*Math.cos(a), x=-.44+i*linkPitch+.029*Math.sin(a);
     return i%2 ? [x,.057+u,0] : [x,.057,u];
@@ -104,6 +103,14 @@ const Anchorage = {
     byId('anchor-drop').onclick=()=>this.drop();
     byId('anchor-raise').onclick=()=>this.raise();
     byId('anchor-rest').onclick=()=>this.rest();
+    const card=byId('anchor-watch');
+    const localize=()=>{
+      card.lang=document.documentElement.dataset.gameLanguage==='zh' ? 'zh-Hans' : 'en';
+      applyCampText(card);
+      this.syncHolding();
+    };
+    localize();
+    byId('game-language').addEventListener('change',()=>queueMicrotask(localize));
     addEventListener('pagehide',()=>this.save());
     document.addEventListener('visibilitychange',()=>{
       if (document.hidden) this.save();
@@ -117,8 +124,12 @@ const Anchorage = {
     const reason=!this.point && S.simT<this.adviceUntil && byId('shore-approach').hidden && this.dropSurvey();
     card.hidden=!reason;
     if (reason) setReadout(card,typeof reason==='string' ? reason : '现在可以抛锚');
+    this.syncHolding();
+  },
+  syncHolding() {
     if (!this.point) return;
-    setReadout(byId('anchor-holding'),`锚泊中 · ${this.point.depth.toFixed(1)} 米 · ${fishingBedNames[this.point.kind]}`);
+    const {depth,kind}=this.point;
+    setReadout(byId('anchor-holding'),campText('anchorHolding',{depth:depth.toFixed(1),bed:campText('anchorBed-'+kind)}));
   },
   survey(point,ship,cargoKg,position) {
     // Sound from mean sea level so a passing crest cannot change a berth.
@@ -232,7 +243,7 @@ const Anchorage = {
     this.play(false);
     this.sync();
     this.save();
-    toast('锚已下水，可以留在湾里休息或钓鱼');
+    localizedToast(campText('anchorDown'),byId('anchor-watch').lang);
   },
   raise(quiet=false) {
     if (!this.point) return;
@@ -245,7 +256,7 @@ const Anchorage = {
       this.play(true);
       const assisted=Boat.autoTrim && Boat.awa<noGoAngle(Boat.ship) && ['standard','casual'].includes(HelmAssist.preset());
       this.motion.boxing=assisted;
-      toast(assisted ? '船头正顶风。想往左转就按住左舵，往右转就按住右舵，船员会帮你升帆。' : '已起锚，可以升帆');
+      localizedToast(campText(assisted?'anchorRaisedHeadwind':'anchorRaised'),byId('anchor-watch').lang);
     }
     this.sync();
     this.save();
@@ -254,14 +265,16 @@ const Anchorage = {
   async rest() {
     const point=this.point;
     if (!point || !VoyageSurvival.canAct || modalPaused(PassagePilot.target)) return;
-    if (this.exposed(point)) { toast('风浪太大，眼下不宜休息'); return; }
+    if (this.exposed(point)) { localizedToast(campText('anchorRestExposed'),byId('anchor-watch').lang); return; }
     const ashore=CampShore.active;
     if (ashore && (!CampLife.inReach() || CampLife.sample().fire.state==='out')) return;
     if (ashore && CampCooking.round) { toast(campText('putAwayBeforeRest')); return; }
+    const dialog=byId('decision');
+    if (!ashore) dialog.lang=byId('anchor-watch').lang;
     const confirmed=ashore
       ? await confirmAction(campText('rest'),campText('restConfirm'),campText('restButton'))
-      : await confirmAction('休息至清晨','你会在船上醒来，船仍停在锚位。'+
-        '船钟和海况转至清晨。货运只计实际航行与停泊时间。','休息');
+      : await confirmAction(campText('anchorRest'),campText('anchorRestConfirm'),campText('restButton'));
+    if (!ashore) dialog.removeAttribute('lang');
     if (!confirmed) return;
     if (ashore!==CampShore.active) return;
     if (point!==this.point || !VoyageSurvival.canAct || this.exposed(point)) return;
@@ -281,7 +294,7 @@ const Anchorage = {
     CampLife.rest(hours);
     VoyageLog.update(true);
     this.save();
-    toast('清晨已到 · 船仍在锚位');
+    localizedToast(campText('anchorDawn'),byId('anchor-watch').lang);
   },
   restrain(boat,dt,fx,fz) {
     const point=this.point,bow=this.bow;

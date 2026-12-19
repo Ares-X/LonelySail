@@ -1,5 +1,8 @@
 import { byId } from '../ui/dom.js';
+import { applySailclothLanguage, boatyardText } from './boatyard-card.js';
 import { CompassTape } from '../ui/compass-tape.js';
+import { localizeHelmReadout } from '../ui/helm-readout.js';
+import { passageRateText } from '../navigation/text.js';
 import { readLocal, writeLocal } from '../storage/keys.js';
 import { languageName, preferredLanguage, setLanguage, t } from './language.js';
 
@@ -14,7 +17,8 @@ export function applyFleetCardLanguage(list) {
   for (const label of list.querySelectorAll('[data-fleet-stat]')) {
     const {fleetStat,value} = label.dataset;
     label.lang=tag;
-    label.textContent=t('fleet',fleetStat,{[fleetStat]:value});
+    label.textContent=fleetStat==='draft' || fleetStat==='rating' ?
+      t('fleet',fleetStat,{[fleetStat]:value}) : boatyardText(fleetStat,{value});
   }
 }
 
@@ -41,6 +45,7 @@ export function initializeLanguageSettings() {
     selector.value = language;
     window.LoneSailCover.applyStartupLanguage(language);
     CompassTape.localize();
+    localizeHelmReadout();
     // The rest of the document is still mostly Chinese during the migration.
     const tag = language==='zh' ? 'zh-Hans' : 'en';
     for (const [id,word,attr] of [
@@ -204,13 +209,45 @@ export function initializeLanguageSettings() {
       node.textContent=t('storage',word);
     }
     for (const [id,word,attribute] of [
+      ['sail-trim','rigInstrument','aria-label'], ['gauge','rigGauge','aria-label'],
+      ['rig-controls','rigControls','aria-label'], ['sheet-controls','rigSheetControls','aria-label'],
+      ['trim-mode','rigModeHint','title'], ['spill-wind','rigSpillTip','title']
+    ]) {
+      const node=byId(id);
+      node.lang=tag;
+      node.setAttribute(attribute,t('navigation',word));
+    }
+    for (const [id,word] of [['rig-toggle','rigOpen'],['spill-wind','rigSpill']])
+      byId(id).firstChild.textContent=t('navigation',word)+' ';
+    for (const [code,label,hint] of [
+      ['KeyQ','rigSheetIn','rigSheetInHint'],['KeyE','rigEaseSheet','rigEaseSheetHint'],
+      ['KeyW','rigRaiseSail','rigRaiseSailHint'],['KeyS','rigLowerSail','rigLowerSailHint']
+    ]) {
+      const button=byId('sheet-controls').querySelector('[data-steer="'+code+'"]');
+      button.textContent=t('navigation',label);
+      button.setAttribute('aria-label',t('navigation',hint));
+    }
+    for (const [id,word,attribute] of [
+      ['instruments','hudSpeedAndSea','aria-label'], ['speed-astern','hudSpeedAstern'], ['speed-unit','hudSpeedUnit'],
+      ['chart-open-label','chartOpen'], ['chart-open','chartOpenTitle','title'], ['chart-open','chartOpenTitle','aria-label'],
+      ['sea-depart','chartCastOff'], ['sea-depart','chartCastOffTitle','title'],
       ['chart-world','worldChartView'], ['chart-local','coastalChartView'],
       ['chart-scale-group','chartViewGroup','aria-label'],
       ['chart-plot','chartPlotLabel','aria-label'],
       ['chart-directory-title','chartDirectoryTitle'], ['chart-directory-group','chartDirectoryGroup','aria-label'],
       ['chart-waters','chartDirectoryWaters'], ['chart-coasts','chartDirectoryLandmarks'],
+      ['chart-survey-mode','chartSurveyMode'], ['chart-survey-empty','chartSurveyHint'],
+      ['chart-survey-alias-label','chartSurveyAlias'], ['chart-survey-alias','chartSurveyAliasPlaceholder','placeholder'],
+      ['chart-survey-alias-save','chartSurveyAliasSave'], ['chart-survey-coordinate-label','chartSurveyCoordinates'],
+      ['chart-survey-card','chartSurveyDownload'],
+      ['chart-key-boat','chartKeyBoat'], ['chart-key-wind','chartKeyWind'], ['chart-key-storm','chartKeyStorm'],
+      ['chart-key-own-track','chartKeyOwnTrack'], ['chart-key-escort','chartKeyEscort'], ['chart-key-pilot','chartKeyPilot'],
       ['chart-out','chartZoomOut','aria-label'], ['chart-in','chartZoomIn','aria-label'],
-      ['chart-center','chartCenterBoat','aria-label']
+      ['chart-center','chartCenterBoat','aria-label'],
+      ['chart-steer','chartTakeHelm'], ['clear-target','chartClearTarget'], ['chart-sea-notes','chartMarginalia'],
+      ['tack-options','chartTackGroup','aria-label'], ['chart-wind-label','chartTrueWindFrom'], ['chart-heading-label','chartHeading'],
+      ['chart-weather-title','chartForecastTitle'], ['chart-weather-table','chartForecastTable','aria-label'],
+      ['chart-weather-time','chartForecastShipTime'], ['chart-weather-here','chartForecastHere'], ['chart-weather-route','chartForecastAlongRoute']
     ]) {
       const node=byId(id), label=t('navigation',word);
       node.lang=tag;
@@ -218,6 +255,14 @@ export function initializeLanguageSettings() {
       else node.textContent=label;
       if (id==='chart-center') node.title=label;
     }
+    for (const id of ['chart-destination','chart-nearest','southern-approach','chart-readings','chart-risk','chart-weather','chart-drag-hint','chart-survey-status']) byId(id).lang=tag;
+    for (const hours of [1,3]) byId('chart-weather-hour-'+hours).textContent=t('navigation','chartForecastHour',{hours});
+    byId('chart-detail').setAttribute('aria-label',t('navigation','chartPilotNotes'));
+    const passageStart=byId('passage-start'), passageRate=byId('passage-rate');
+    passageStart.lang=passageRate.lang=tag;
+    passageStart.textContent=t('navigation',passageStart.dataset.navigationText ?? 'pilotFollow');
+    passageRate.setAttribute('aria-label',t('navigation','pilotRateLabel'));
+    for (const option of passageRate.options) option.textContent=passageRateText(Number(option.value));
     const chartTitle=byId('chart-title'), titleWord=chartTitle.dataset.chartTitle;
     if (titleWord) {
       chartTitle.lang=tag;
@@ -234,6 +279,17 @@ export function initializeLanguageSettings() {
     if (!shareStatus.hidden && shareStatus.dataset.navigationText)
       shareStatus.textContent=t('navigation',shareStatus.dataset.navigationText);
     applyFleetCardLanguage(byId('fleet-list'));
+    const closeFleet=byId('fleet-close');
+    closeFleet.lang=tag;
+    closeFleet.setAttribute('aria-label',boatyardText('close'));
+    for (const [id,key] of [['fleet-name-label','identityName'], ['fleet-dye-label','identityCloth'],
+      ['fleet-identity-save','identitySave'], ['fleet-name-hint','identityHint']]) {
+      const field=byId(id);
+      field.textContent=boatyardText(key);
+      field.lang=tag;
+    }
+    byId('fleet-identity-status').lang=tag;
+    applySailclothLanguage(byId('fleet-dye'),language);
   };
   apply(preferredLanguage(readLocal(key),navigator.language));
   selector.onchange=() => {

@@ -35,7 +35,7 @@ const standins={
 };
 const entry=[
  ['harbour/freight','Freight SpecialtyFreight'],['harbour/fish-market','FishMarket'],['harbour/provisions','Provisions'],
- ['i18n/language','setLanguage t'],
+ ['i18n/language','setLanguage t'],['i18n/boatyard-card','boatyardInsurance'],
  ['harbour/contracts','HarbourContracts'],['harbour/port','harbourAt'],['harbour/specialty-cargo','specialtyCargo'],['vessels/hull-dynamics','initializeWaterplanes waterplanes seaDensity'],
  ['harbour/shore-salvage','ShoreSalvage'],['harbour/treasury','Treasury'],['vessels/shipyard','Shipyard'],
  ['storage/ledger','Ledger'],['storage/account-schema','AccountSchema'],
@@ -110,13 +110,14 @@ async function workshop(e,action,inspect=false){
  const before=globalThis.document;
  globalThis.document={...before,createElement:node};
  try{
-   const panel=node('root');e.Shipyard.render(panel,(key,values)=>e.t('ship-fittings',key,values));
+   const panel=node('root');e.Shipyard.render(panel,(key,values)=>e.t('ship-fittings',key,values),e.boatyardInsurance);
    function find(x){if(!x||typeof x!=='object')return null;
      if(x.dataset.shipyard===action)return x;
      return x.children.map(find).find(Boolean);
    }
    const button=find(panel);
    assert.ok(button,action+' exists on the authored workshop panel');
+   if(typeof inspect==='function')return inspect(button,panel);
    if(inspect)return !button.disabled;
    assert.ok(!button.disabled,action+' is actually available on the authored workshop panel');
    return await button.onclick();
@@ -550,8 +551,22 @@ async function checkInsuranceRounding(e){
   assert.equal(Ledger.state.coins,balance-42);
   assert.equal(Shipyard.policyOf(ship.id).premium,42);
   const buttonBalance=dock(port);
-  await workshop(e,'insure');
+  const control=button=>({label:button.textContent,disabled:button.disabled});
+  assert.deepEqual(await workshop(e,'insure',control),{label:'Insure for 4 deliveries · 42 silver',disabled:false});
+  assert.equal(await workshop(e,'insure'),'Hull insured for 4 deliveries. Paid 42 silver.');
   assert.equal(Ledger.state.coins,buttonBalance-42);
+  assert.deepEqual(await workshop(e,'insure',control),{label:'Covered · Deliveries left: 4',disabled:true});
+  const renewalBalance=dock(port,{remaining:1,total:4,premium:42,insuredValue:600});
+  assert.deepEqual(await workshop(e,'insure',control),{label:'Renew for 4 deliveries · 42 silver',disabled:false});
+  if(port===HARBOURS[0]){
+   document.documentElement.dataset.gameLanguage='zh';
+   try{
+    assert.deepEqual(await workshop(e,'insure',control),{label:'续保至 4 期 · 42 银币',disabled:false});
+    assert.match(await workshop(e,'insure'),/已续保 4 期船险，付了 42 银币。/);
+   }finally{document.documentElement.dataset.gameLanguage='en';}
+   assert.equal(Ledger.state.coins,renewalBalance-42);
+   assert.equal(Shipyard.policyOf(ship.id).remaining,4);
+  }
  }
  const oldPolicy={remaining:4,total:4,premium:43,insuredValue:600};
  const oldBalance=dock(HARBOURS[0],oldPolicy);
@@ -565,12 +580,27 @@ async function checkInsuranceRounding(e){
  assert.equal(Shipyard.insuranceQuote(junk,state).premium,51,'50.0004 must still round up');
 }
 
+function checkFirstPilotLamps({AccountSchema,Freight,Ledger}){
+ const before=AccountSchema.fresh(), cargo={kind:'glass',origin:'home',destination:'cape'};
+ const saved=Ledger.state;
+ try {
+  Ledger.state=before;
+  assert.equal(Freight.job(cargo.kind,cargo.origin).kg,140);
+  assert.equal(Freight.firstLightBonus,72);
+  const conditions=[0,.5,.5949,.595,.599,.59999,.60,.6001,1];
+  assert.deepEqual(conditions.map(condition=>Freight.payment({...cargo,condition},before)),[16,32,35,35,35,35,107,107,120]);
+  before.freight.lensInstalled=true;
+  assert.deepEqual(conditions.map(condition=>Freight.payment({...cargo,condition},before)),[16,32,35,35,35,35,35,35,48],
+    'repeat deliveries do not award the first-light bonus');
+ } finally { Ledger.state=saved; }
+}
+
 async function main(){
  const check=process.argv.includes('--check');
  const seeds=check?4:Number(process.argv.find(x=>x.startsWith('--seeds='))?.slice(8)??200);
  assert.ok(Number.isSafeInteger(seeds)&&seeds>=1&&seeds<=1000);
  const e=await sourceHost(), results={};const transactionProbe=await checkTransactions(e);const specialty=await specialtyTrials(e);
- if(check){await checkFirstSoup(e);await checkInsuranceRounding(e);}
+ if(check){await checkFirstSoup(e);await checkInsuranceRounding(e);checkFirstPilotLamps(e);}
  if(process.argv.includes('--goods-only')){console.log(JSON.stringify({transactionProbe,specialty,actualImports:e.sourced},null,2));return;}
  let first;
  for(const k of Object.keys(profiles)){

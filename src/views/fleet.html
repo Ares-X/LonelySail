@@ -1,12 +1,12 @@
 <dialog id="fleet" aria-labelledby="fleet-title">
-  <header class="panel-head"><svg class="icon" aria-hidden="true"><use href="#pi-ship"/></svg><h2 id="fleet-title" lang="en">Boatyard</h2><button class="panel-close" aria-label="关闭船坞">×</button></header>
+  <header class="panel-head"><svg class="icon" aria-hidden="true"><use href="#pi-ship"/></svg><h2 id="fleet-title" lang="en">Boatyard</h2><button id="fleet-close" class="panel-close" lang="en" aria-label="Close boatyard">×</button></header>
   <p id="fleet-status" role="status"></p>
   <form id="fleet-identity">
-    <label>船名<input id="fleet-name" name="ship-name" type="text" dir="auto" maxlength="96" aria-describedby="fleet-name-hint"></label>
-    <label>帆布<select id="fleet-dye" name="sail-cloth"></select></label>
-    <button type="submit" disabled>保存</button>
-    <small id="fleet-name-hint">留空恢复原名。帆柜里的颜色可在港更换。</small>
-    <p id="fleet-identity-status" role="status"></p>
+    <label><span id="fleet-name-label" lang="en">Ship name</span><input id="fleet-name" name="ship-name" type="text" dir="auto" maxlength="96" aria-describedby="fleet-name-hint"></label>
+    <label><span id="fleet-dye-label" lang="en">Sailcloth</span><select id="fleet-dye" name="sail-cloth"></select></label>
+    <button id="fleet-identity-save" type="submit" lang="en" disabled>Save</button>
+    <small id="fleet-name-hint" lang="en">Leave the name blank to restore the original. You can change sailcloth you own in port.</small>
+    <p id="fleet-identity-status" lang="en" role="status"></p>
   </form>
   <section id="fleet-seamanship" aria-label="三线海历"></section>
   <div id="fleet-list"></div>

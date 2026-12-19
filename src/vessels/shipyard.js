@@ -404,14 +404,14 @@ const Shipyard = {
     }
     return records.length;
   },
-  ncdText(account=Ledger.state) {
+  ncdText(account,word) {
     const streak=account.finance?.noClaimStreak || 0, penalty=account.finance?.claimPenalty || 0;
     const ncd=Math.min(35,streak*5);
-    if (penalty>0) return '出险后保费 +20%（剩余 '+penalty+' 次投保）';
-    if (ncd>0) return '无理赔折扣 −'+ncd+'%（连续 '+streak+' 单平安交付）';
-    return '标准费率（平安交单每笔 −5%，最高 −35%）';
+    if (penalty>0) return word('insuranceSurcharge',{penalty});
+    if (ncd>0) return word('insuranceDiscount',{discount:ncd,streak});
+    return word('insuranceStandard');
   },
-  policyPips(policy) {
+  policyPips(policy,word) {
     const wrap=document.createElement('span');
     wrap.className='yard-rank policy-pips';
     const total=policy?.total || this.insuranceTerm, left=policy?.remaining || 0;
@@ -421,7 +421,7 @@ const Shipyard = {
       pip.setAttribute('aria-hidden','true');
       wrap.append(pip);
     }
-    wrap.append(left?('余 '+left+'/'+total+' 期'):'未投保');
+    wrap.append(left?word('insuranceLeft',{left,total}):word('insuranceNone'));
     return wrap;
   },
   // No ledger (the website observer) means every hull is as built.
@@ -443,7 +443,7 @@ const Shipyard = {
       if (applied) UI.toast('触礁 · '+this.displayName(ship)+' 船况 '+this.fit(shipId).condition+'%');
     } catch(error) { UI.toast('船况没记下来 · '+error.message); }
   },
-  render(root,fittingWord) {
+  render(root,fittingWord,insurance) {
     const account=Ledger.state, ship=Boat.ship, fit=this.fit(ship.id), balance=account.coins, port=harbourAt();
     const heading=document.createElement('h3');
     heading.append(document.createElement('bdi'), ' · '+this.grades[ship.grade]+' · '+ship.type);
@@ -505,32 +505,30 @@ const Shipyard = {
     meter.className='yard-condition'; meter.min=0; meter.max=100; meter.low=70; meter.optimum=100; meter.value=fit.condition;
     meter.setAttribute('aria-label',fittingWord('repairMeter')); conditionTitle.append(meter);
 
-    const val=this.valuation(ship);
-    const insBox=document.createElement('section'); insBox.className='yard-policy-card';
+    const val=this.valuation(ship), insuranceWord=insurance.word;
+    const insBox=document.createElement('section'); insBox.className='yard-policy-card'; insBox.lang=lang;
     const insHead=document.createElement('header');
-    const insTitle=document.createElement('strong'); insTitle.textContent='本船保险与总费用估值';
+    const insTitle=document.createElement('strong'); insTitle.textContent=insuranceWord('insuranceTitle');
     const quote=this.insuranceQuote(ship,account);
     const policy=this.policyOf(ship.id);
-    insHead.append(insTitle, quote ? this.policyPips(policy) : Object.assign(document.createElement('span'),{className:'policy-free',textContent:'免费备船 · 无需投保'}));
+    insHead.append(insTitle, quote ? this.policyPips(policy,insuranceWord) : Object.assign(document.createElement('span'),{className:'policy-free',textContent:insuranceWord('insuranceFree')}));
     const breakdown=document.createElement('p'); breakdown.className='yard-valuation';
     breakdown.textContent=quote
-      ? '总费用 '+val.total+' 银币（船体 '+val.hull+' + 改装 '+val.fittings+' + 帆布 '+val.dyes+'） · 沉船打捞费 30% = '+val.salvageFee+' 银币'
-      : '免费白鹭沉没后船坞会另备新船，已装改装 '+val.fittings+' 银币与帆布 '+val.dyes+' 银币不计入保单。';
+      ? insuranceWord('insuranceBreakdown',{...val,fee:val.salvageFee})
+      : insuranceWord('insuranceFreeNote',val);
     insBox.append(insHead,breakdown);
     if (quote) {
       const rule=document.createElement('small');
-      rule.textContent=(policy
-        ? '保障生效中：若遇海难，保留改装与帆柜，付 30% 总费用即可打捞。停在船坞与自由看海不扣期数。'
-        : '未投保：遇海难将永久失去本船与改装，海图落下沉船标。')+' '+this.ncdText(account)+'。';
+      rule.textContent=insuranceWord(policy?'insuranceInForce':'insuranceNoCover')+' '+this.ncdText(account,insuranceWord);
       const foot=document.createElement('footer');
       const rate=document.createElement('small');
-      rate.textContent='基准费率 '+Math.round(quote.baseRate*100)+'% · 每份保 '+quote.term+' 次正式交单';
+      rate.textContent=insuranceWord('insuranceRate',{rate:Math.round(quote.baseRate*100),term:quote.term});
       const canBuy=!policy || policy.remaining<=1;
       const btn=document.createElement('button');
       btn.type='button'; btn.dataset.shipyard='insure';
-      btn.textContent=!canBuy?'保障中（余 '+policy.remaining+' 期）':(policy?'续保至 '+quote.term+' 期 · ':'投保 '+quote.term+' 期 · ')+quote.premium+' 银币';
+      btn.textContent=!canBuy ? insuranceWord('insuranceActive',{left:policy.remaining}) : insuranceWord(policy?'insuranceRenewTerm':'insuranceBuyTerm',quote);
       btn.disabled=!port || !canBuy || balance<quote.premium;
-      btn.onclick=()=>PortOffice.run(()=>this.insure(port.id,ship.id,quote.premium));
+      btn.onclick=()=>PortOffice.run(()=>insurance.buy(()=>this.insure(port.id,ship.id,quote.premium),quote));
       foot.append(rate,btn);
       insBox.append(rule,foot);
     }

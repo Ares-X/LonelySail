@@ -9,7 +9,7 @@ import { Islands } from '../world/coastlines.js';
 import { Cam } from '../voyage/camera.js';
 import { HomeBay } from '../voyage/home-bay.js';
 import { Chart, helmRoom, passageRoom } from './chart.js';
-import { navigationText } from './text.js';
+import { navigationText, passageRateText } from './text.js';
 import { t } from '../i18n/language.js';
 import { FogWater } from '../harbour/fog-water.js';
 import { TempleView } from '../voyage/temple-view.js';
@@ -168,8 +168,8 @@ const PassagePilot = {
   init() {
     this.button=byId('passage-start'); this.picker=byId('passage-rate');
     this.helm=byId('passage-helm');
-    this.helm.onclick=()=>this.stop('已接管船舵');
-    for(const rate of [1,8,24]) this.picker.add(new Option(rate===1?'原速航行':'最高 '+rate+' 倍',String(rate)));
+    this.helm.onclick=()=>this.stop(navigationText('pilotRetookHelm'));
+    for(const rate of [1,8,24]) this.picker.add(new Option(passageRateText(rate),String(rate)));
     this.picker.value=String(this.rate);
     this.picker.onchange=()=>{this.rate=Number(this.picker.value); this.nextFix=0;};
     this.button.onclick=()=>this.target ? this.stop(navigationText('pilotEnded')) : this.start();
@@ -195,7 +195,10 @@ const PassagePilot = {
       Globe.clearLeg(Weather.absX(),Weather.absZ(),Weather.absX(),Weather.absZ());
     const available=p.mode==='direct' || p.mode==='tack' || !!wait;
     this.button.toggleAttribute('disabled', !this.target && (!available || !!Anchorage.point || HomeBay.held));
-    setReadout(this.button, this.target?'结束循标远航':Anchorage.point?'起锚后可循标':HomeBay.held?'解缆后可循标':wait?'守航候风':'循标远航');
+    const label=this.target?'pilotStop':Anchorage.point?'pilotWeighAnchor':
+      HomeBay.held?'pilotUnmoor':wait?'pilotWaitForWind':'pilotFollow';
+    setReadoutAttribute(this.button,'data-navigation-text',label);
+    setReadout(this.button,navigationText(label));
     this.helm.toggleAttribute('hidden',!this.target);
     if(this.target) {
       const maximum=this.measuredRate==null;
@@ -209,7 +212,7 @@ const PassagePilot = {
   start(p=Chart.pilotage()) {
     if (HomeBay.held) {toast('先解开归帆湾的缆绳');return;}
     if (Anchorage.point) { toast('先起锚，再循标远航'); return; }
-    if (VoyageSurvival.forcedPace) { toast('眼下有巨浪 · 请掌舵'); return; }
+    if (VoyageSurvival.forcedPace) { toast(t('voyage-warning','takeHelm')); return; }
     if (this.target) {
       if (this.target===Chart.target) return;
       // The escort advances its chart mark while this same watch is at the helm.
