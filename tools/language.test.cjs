@@ -469,3 +469,26 @@ test('each fish and bait has a readable English journal entry without changing i
     }
   }
 });
+
+test('harbor services preserve original dish records and describe the same actions in both languages', async () => {
+  const [{serviceWord:word,serviceOriginal:original,serviceRecord:record},{default:en},{default:zh}]=await Promise.all([
+    import('../src/i18n/harbour-services.js'),import('../src/i18n/harbour-services.en.js'),import('../src/i18n/harbour-services.zh.js')
+  ]);
+  const fields=text=>[...text.matchAll(/\{\w+\}/g)].map(match=>match[0]).sort();
+  assert.deepEqual(Object.keys(en).sort(),Object.keys(zh).sort());
+  for (const key of Object.keys(en)) assert.deepEqual(fields(en[key]),fields(zh[key]),key);
+  for (const [dish,originalName,translation] of [
+    ['crispy','双面脆皮','Fish with crisp skin'],['tender','余烬嫩烤','Ember-roasted fish'],['tea','烤鱼茶泡饭','Tea rice with grilled fish']
+  ]) {
+    assert.equal(original('gal.'+dish),originalName);
+    assert.equal(record(originalName,'en'),translation);
+    assert.equal(record(originalName,'zh'),originalName);
+  }
+  assert.equal(record('Mabel 四','en'),'Mabel 四');
+  assert.equal(record('东岸浅棚','en'),'East shore shoal');
+  assert.equal(record('灯岬港','en'),'Beacon Cape');
+  assert.match(word('fog.notedBait',{ground:'Mackerel run',bait:'sardine strips'},'en'),/Received 3 pieces of sardine strips$/);
+  assert.equal(word('fog.notedBait',{ground:'岬外鲭线',bait:'沙丁鱼片'},'zh'),'岬外鲭线已记上近海图 · 收到沙丁鱼片三份');
+  assert.match(word('fog.resumeRule',undefined,'en'),/saved position and time.*can’t resume with freight/);
+  assert.match(word('point.berthCape',undefined,'en'),/shallow inside the pier.*marker beyond the light/);
+});
