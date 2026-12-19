@@ -469,3 +469,40 @@ test('each fish and bait has a readable English journal entry without changing i
     }
   }
 });
+
+test('switching language keeps the selected course, chart aliases and meridians',async()=>{
+  const {sceneCatalog}=await import('../src/world/vantage-scenes.js');
+  const {FLEET_SPECS}=await import('../src/vessels/fleet-catalog.js');
+  const {polarMouths}=await import('../src/world/polar-passages.js');
+  const {chartedPlaceName,localizeSceneCourses}=await import('../src/i18n/world-places.js');
+  const {seaBearingCue}=await import('../src/world/sea-encounter-text.js');
+  const waters={dataset:{worldGroup:'waters'}},sights={dataset:{worldGroup:'sights'}};
+  const select={value:'12',querySelectorAll:()=>[waters,sights]};
+  const courses=[...sceneCatalog,{id:'rain-lighthouse',title:'雨中的灯塔 · 序章试航'}];
+  select.options=courses.map(({id,region,waterMark,mythSite,ship})=>({value:id,
+    parentElement:region||waterMark?waters:mythSite?sights:select,
+    dataset:{vessel:FLEET_SPECS.find(s=>s.id===ship)?.name}}));
+  for (const language of ['en','zh']) {
+    localizeSceneCourses(select,language);
+    assert.equal(select.value,'12');
+    for(const [i,{id,title}] of courses.entries()) {
+      const o=select.options[i], prefix=o.parentElement===select && /^\d+$/.test(id)?id+'　':'';
+      assert.equal(o.value,id);
+      if(language==='zh')assert.equal(o.textContent,prefix+title,id);
+      else {
+        assert.ok(o.textContent&&!o.textContent.includes('undefined'),id);
+        assert.ok(!/\p{Script=Han}/u.test(o.textContent.replace(o.dataset.vessel??'','')),id);
+      }
+    }
+  }
+  for (const mouth of polarMouths) {
+    assert.equal(chartedPlaceName(mouth,'zh'),mouth.name);
+    const [,pole,,longitude]=mouth.id.match(/^(north|south)-(polar-mouth)-(0|180)$/);
+    assert.equal(chartedPlaceName(mouth,'en'),(pole==='north'?'North':'South')+' polar channel '+longitude+'° (working name)');
+    assert.equal(chartedPlaceName({...mouth,name:'My buoy'},'en'),'My buoy');
+  }
+  for(const [direction,label] of Object.entries({北:'N',东北:'NE',东:'E',东南:'SE',南:'S',西南:'SW',西:'W',西北:'NW'})) {
+    assert.equal(seaBearingCue('oldWhaleCall',direction,'zh'),direction+'面有低沉鲸鸣。');
+    assert.equal(seaBearingCue('oldWhaleCall',direction,'en'),'A low whale call from '+label+'.');
+  }
+});

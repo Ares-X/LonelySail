@@ -61,5 +61,10 @@ export default {
   "unmoored-lantern.1.clue": "浪里露出一只小灯架。",
   "unmoored-lantern.1.near": "靠近了，才看得清那副灯架。",
   "unmoored-lantern.2.clue": "水上漂着盏灯，浪落时露一下。",
-  "unmoored-lantern.2.near": "想记下它，得让那盏灯落在镜头里。"
+  "unmoored-lantern.2.near": "想记下它，得让那盏灯落在镜头里。",
+  "oldLantern": "{direction}面雾里透出一盏漂灯。",
+  "oldWhale": "{direction}面有低沉鲸鸣，留意水面。",
+  "oldLanternNear": "{direction}面有漂灯，靠近后可以记下这件旧物。",
+  "oldWhaleNear": "留意{direction}面的鲸息，等鲸背浮出。",
+  "oldWhaleCall": "{direction}面有低沉鲸鸣。"
 };

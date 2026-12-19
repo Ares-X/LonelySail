@@ -19,8 +19,9 @@ import { communityV1 } from '../community/world-v1.js';
 import { Snd } from '../audio/soundscape.js';
 import { voyageSlot } from '../storage/keys.js';
 import { polarMouths } from '../world/polar-passages.js';
+import { journalChoice } from '../i18n/fishing-journal.js';
 import { ChartSurvey } from './chart-survey.js';
-import { chartedPlaceName } from '../i18n/world-places.js';
+import { chartedPlaceName, chartedPlaceNote, worldWords } from '../i18n/world-places.js';
 import { chartSymbol, composeSeaStamp, drawSeaStamps, shadeFogMargins } from './chart-paper.js';
 import { PassagePilot, SailTrial } from './pilotage.js';
 
@@ -508,7 +509,7 @@ function inWaterDirectory(place) { return place.kind==='sea' || !!place.voyageId
 function showTargetWords(place) {
   setReadout(byId('chart-destination'),place ? ChartSurvey.name(place) : navigationText('chartChooseDestination'));
   const water=fishingGrounds[place?.id];
-  setReadout(byId('chart-note'),place ? place.description+(water ? ' '+water.hint : '') : '');
+  setReadout(byId('chart-note'),place ? chartedPlaceNote(place)+(water ? ' '+journalChoice('hint',place.id,water.hint) : '') : '');
 }
 const Chart = {
   woodlandAnchorage,
@@ -1029,8 +1030,8 @@ const Chart = {
       } else if (p.mode === 'arrived') {
         route = p.nav.core ? navigationText('chartNearRoute') : navigationText('chartArrivedRoute',{distance:distanceText(p.nav.range)});
         if (I.kind==='waypoint') note=navigationText('chartWaypointArrived');
-        else if (I.kind==='sounding') note=I.description;
-        else if (p.nav.core) note=navigationText('chartAreaArrived',{place:chartedPlaceName(I),description:I.description});
+        else if (I.kind==='sounding') note=chartedPlaceNote(I);
+        else if (p.nav.core) note=navigationText('chartAreaArrived',{place:chartedPlaceName(I),description:chartedPlaceNote(I)});
         else if (I.kind==='harbour') note=navigationText('chartHarborArrived');
         else if (I===templeSite) note=navigationText('chartTempleArrived');
         else note=navigationText('chartLandmarkSighted',{place:chartedPlaceName(I)});
@@ -1469,8 +1470,8 @@ const Chart = {
       if (!fixKnown) {setReadout(row.querySelector('.place-range'),'');continue;}
       const nav=courseTo(I,ax,az);
       if(I.kind==='sea' && !nav.core && nav.range<best){best=nav.range;nearest=I;nearBearing=nav.bearing;}
-      const risk=inWaterDirectory(I) ? SeaRisk.at(I.x,I.z).label+' · ' : '';
-      const range=nav.core ? '已在近处' : (nav.inside?'海域内 · ':'') + bearingText(nav.bearing) + ' · ' + distanceText(nav.range) + ((I === templeSite ? TempleView.visited : Islands.found.has(I.id)) ? ' · 已抵近' : '');
+      const risk=inWaterDirectory(I) ? navigationText('chartRiskWaters'+SeaRisk.at(I.x,I.z).level)+' · ' : '';
+      const range=nav.core ? worldWords('range.near') : (nav.inside?worldWords('range.inside')+' · ':'') + bearingText(nav.bearing) + ' · ' + distanceText(nav.range) + ((I === templeSite ? TempleView.visited : Islands.found.has(I.id)) ? ' · '+worldWords('range.visited') : '');
       setReadout(row.querySelector('.place-range'),risk+range);
     }
     if (prev?.language!==language) this.revealTargetRow();

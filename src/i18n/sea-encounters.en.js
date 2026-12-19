@@ -61,5 +61,10 @@ export default {
   "unmoored-lantern.1.clue": "A little lantern frame shows between the swells.",
   "unmoored-lantern.1.near": "The frame is easier to make out from closer by.",
   "unmoored-lantern.2.clue": "A lantern is adrift, showing briefly as the swell falls.",
-  "unmoored-lantern.2.near": "To record it, bring the lantern into view through the spyglass."
+  "unmoored-lantern.2.near": "To record it, bring the lantern into view through the spyglass.",
+  "oldLantern": "A lantern shines through the fog. Bearing: {direction}.",
+  "oldWhale": "A low whale call. Watch the water to {direction}.",
+  "oldLanternNear": "Drifting lantern, {direction}. Get closer to record it.",
+  "oldWhaleNear": "Watch {direction} for the spout. Wait for the whale’s back to break the surface.",
+  "oldWhaleCall": "A low whale call from {direction}."
 };
