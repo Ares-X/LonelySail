@@ -33,14 +33,15 @@ const surfaces = {
   'wildlife/flying-fish.js': 'export const Fish={surfaceRing(){}};',
   'wildlife/schools.js': 'export const Schools={list:[]};',
   'journal/voyage-log.js': 'VoyageLog', 'harbour/fish-market.js': 'FishMarket',
-  'fishing/tackle-renderer.js': `export const FishingRodMotion={waterPoint:()=>${context}.waterPoint}, FishingVisual={};`,
+  'fishing/tackle-renderer.js': `export const FishingRodMotion={rigSide:0,waterPoint:()=>${context}.waterPoint}, FishingVisual={};`,
   'fishing/catch-journal.js': 'FishGuide FishingHUD FishingLead', 'storage/ledger.js': 'Ledger',
   'audio/soundscape.js': 'export const Snd={ready:false};',
   'render/targets.js': 'RT', 'voyage/camera.js': 'Cam', 'voyage/cabin.js': 'Cabin',
   'voyage/temple-view.js': 'TempleView', 'navigation/pilotage.js': 'PassagePilot SailTrial', 'input/helm.js': 'resetInput',
   'journal/naturalist.js': 'Naturalist', 'voyage/aboard.js': 'setSail UI Anchorage FogVoyage HomeBay',
-  'story/events.js': 'StoryEvents', 'fishing/first-bite-lesson.js': 'export const FirstBiteLesson={committed(){}};',
-  'storage/keys.js': `export const voyageSlot='preview', voyageProgressPrefix=()=> 'test.', localKeys={}, parseJSON=JSON.parse;
+  'story/events.js': 'StoryEvents', 'fishing/first-bite-lesson.js': 'export const FirstBiteLesson={committed(){},emptyCast(){}};',
+  'storage/keys.js': `export let voyageSlot='preview'; export const useFixtureSlot=slot=>{voyageSlot=slot;};
+    export const voyageProgressPrefix=()=> 'test.', localKeys={}, parseJSON=JSON.parse;
     const probe=${context};
     export const readLocal=key=>probe.storage?.get(key) ?? null;
     export const writeLocal=(key,value)=>{if(!probe.storage) throw Error('unexpected save'); return probe.storage.set(key,value);};`
@@ -187,6 +188,71 @@ test('adjacent fish schools distinguish feeding from the physical nearest school
       assert.equal(strike('gone'),null,'a retired school does not inherit the last catch');
       assert.equal(strike('far'),null,'a school that swam away does not inherit the last catch');
       assert.equal(strike(),second);
+    });
+
+    await t.test('the returning filefish can only take loose bait at the submerged hook',t=>{
+      const {placePoint}=require('../src/world/layout.js');
+      const {FishingRodMotion}=require('../src/fishing/tackle-renderer.js');
+      const {useFixtureSlot}=require('../src/storage/keys.js');
+      const {x,z}=placePoint('rose-swell');
+      const saved=[Waves.originX,Waves.originZ,Weather.hour,Weather.cur,probe.waterPoint];
+      const species=Fishing.species.find(f=>f.id==='filefish'), dt=1/60;
+      const nextFish=()=>({species,length:.27,weight:.30,kind:species.behaviour,side:1,elapsed:.55,duration:1,window:2});
+      let shelf=-2;
+      t.mock.method(Islands,'heightAt',(x,z)=>x===-.14 && z===13 ? shelf : -2);
+      useFixtureSlot('free');
+      try {
+        Object.assign(Waves,{originX:x,originZ:z});
+        Weather.hour=12; Weather.cur=Weather.forecastAt(x,z,200,12);
+        Object.assign(Weather.cur,{rain:0,storm:0,wind:0,fogA:0,cover:.25});
+        probe.waterPoint=[-.14,0,13];
+        FishingRodMotion.rigSide=.14;
+        function loosenBait() {
+          const take=nextFish(), f=Object.assign(Object.create(Fishing),{
+            phase:'wait', age:0, held:false, method:'float', baitId:'shrimp', rigBait:'baited',
+            floatDepth:.38, angle:0, target:{x,z:z+13}, take, catchFish:null, pursuit:null,
+            school:null, currentFeed:null, interest:0, records:{}
+          });
+          assert.ok(f.feedingWindow().pool.includes(species),'the existing rose-swell pool has this fish');
+          assert.ok(f.takeCue().peckGrip);
+          f.actionDown(); f.actionUp();
+          assert.equal(f.take,take);
+          assert.equal(take.loosenedBait,true);
+          return f;
+        }
+        function follow(f) {
+          for (let i=0; i<240 && f.phase==='wait' && f.take; i++) f.advanceFeed(dt);
+          assert.equal(f.catchFish,null);
+          assert.equal(f.tryLand(),false);
+        }
+        const wet=loosenBait();
+        follow(wet);
+        assert.deepEqual([wet.phase,wet.rigBait,wet.take],['lost','stolen',null]);
+
+        for (const bed of [.04,-.15]) {
+          shelf=-2;
+          const f=loosenBait();
+          shelf=bed;
+          assert.equal(f.waterColumn,2,'the centre of the cast still has water');
+          follow(f);
+          assert.deepEqual([f.phase,f.rigBait,f.take],['wait','baited',null],
+            'a fish cannot take bait from a dry hook or through the seabed');
+          shelf=-2;
+          // Rewetting neither replays the invalid grip nor consumes the bait.
+          f.advanceFeed(dt);
+          assert.equal(f.take,null);
+          assert.equal(f.rigBait,'baited');
+          f.take=nextFish();
+          for (let i=0; i<60 && f.phase==='wait'; i++) f.advanceFeed(dt);
+          assert.equal(f.phase,'bite');
+          assert.equal(f.rigBait,'baited');
+          assert.equal(f.catchFish.species,species);
+        }
+      } finally {
+        [Waves.originX,Waves.originZ,Weather.hour,Weather.cur,probe.waterPoint]=saved;
+        FishingRodMotion.rigSide=0;
+        useFixtureSlot('preview');
+      }
     });
 
     await t.test('cooling a saved school cannot recreate a removed receipt',()=>{

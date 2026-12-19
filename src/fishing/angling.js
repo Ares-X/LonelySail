@@ -926,12 +926,14 @@ const Fishing = {
     if (this.take) { this.take=null; this.interest=0; }
     this.message=this.waterGearHint='这里暂时没水，等浪回来。';
   },
-  commitTake() {
+  commitTake(takesBait=false) {
     // A retrieve or sideways take can cross the feeding ground before the bait is swallowed.
     const floating=this.method==='float';
-    const hook=(floating || this.method==='lure') && FishingRodMotion.rigSide ? FishingRodMotion.waterPoint() : null;
+    const hook=takesBait || ((floating || this.method==='lure') && FishingRodMotion.rigSide)
+      ? FishingRodMotion.waterPoint() : null;
     const sideWater=floating && hook ? hook[1]-Islands.heightAt(hook[0],hook[2]) : null;
-    if (sideWater!==null && sideWater<=0) {
+    // A returning fish must reach the bait itself, not just the float above it.
+    if (sideWater!==null && sideWater<=(takesBait ? this.hookDepth : 0)) {
       this.waitForFloatWater();
       return;
     }
@@ -940,6 +942,11 @@ const Fishing = {
     if (!pool.includes(species)) {
       this.dismissPursuit(); this.take=null; this.interest=0;
       if (hook) this.nextFeedCheck=0;
+      return;
+    }
+    if (takesBait) {
+      FirstBiteLesson.emptyCast();
+      this.loseBait();
       return;
     }
     // The fish can touch a wide hook before discovering it cannot take it.
@@ -1016,12 +1023,8 @@ const Fishing = {
     if (this.take) {
       this.take.elapsed+=dt;
       // The same fish must return and grip the loosened bait again. No new roll.
-      if (this.take.loosenedBait && this.takeCue()?.peckGrip) {
-        FirstBiteLesson.emptyCast();
-        this.loseBait();
-        return;
-      }
-      if (this.take.elapsed>=this.take.duration) this.commitTake();
+      const takesBait=this.take.loosenedBait && this.takeCue()?.peckGrip;
+      if (takesBait || this.take.elapsed>=this.take.duration) this.commitTake(takesBait);
       else this.message=this.takeCue()?.text ?? this.take.retryMessage;
       return;
     }
