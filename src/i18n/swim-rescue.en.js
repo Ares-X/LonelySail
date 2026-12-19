@@ -7,5 +7,17 @@ export default {
   right:'Swim right',
   climb:'Climb aboard',
   seconds:'{seconds} sec',
-  aboard:'Back aboard · steady the boat'
+  aboard:'Back aboard · steady the boat',
+  "wreckHardcore": "Hardcore voyage ended",
+  "wreckBackToStart": "Return to the title screen",
+  "wreckBackToPort": "Return to port",
+  "wreckTrial": "Sea trial ended",
+  "wreckFreeShip": "Free replacement boat",
+  "wreckFreeLoss": "{name} and the cargo aboard were lost. A new White Heron is waiting at the shipyard.",
+  "wreckInsured": "Insured · Awaiting salvage",
+  "wreckInsuredLoss": "{name} was valued at {total} silver. Its fittings and sailcloth are recoverable. In port, pay 30% ({fee} silver) at the shipyard or bank to salvage it. If you’re short of silver, you can take out a salvage loan. Cargo and catch were lost.",
+  "wreckLost": "Uninsured · Lost at sea",
+  "wreckLostSummary": "{name} (valued at {total} silver) and its cargo were lost for good. The wreck is marked on the chart. A White Heron is waiting at the shipyard.",
+  "wreckPending": "{name} and its cargo were lost. The policy is being settled…",
+  "wreckRetry": "{message} · Try returning to port again."
 };

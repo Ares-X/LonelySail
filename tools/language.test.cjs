@@ -129,7 +129,7 @@ test('boatyard specs and boarding retain numbers and distinguish localized hull 
     assert.equal(boatyardBlockText('靠港后才能换船','en'),'Dock before switching boats');
     assert.equal(boatyardBlockText('靠港后才能换船','zh'),'靠港后才能换船');
     assert.equal(boatyardBlockText('Unrelated error','en'),'Unrelated error');
-    assert.deepEqual(FLEET_SPECS.map(({id,type})=>en('type-'+id,{value:type})),[
+    assert.deepEqual(FLEET_SPECS.map(({id})=>en('type-'+id)),[
       'Gaff-rigged fishing sloop','Two-masted square-rigger','Chinese junk',
       'Wooden catamaran','Three-masted, black-sailed ship'
     ]);
@@ -138,13 +138,60 @@ test('boatyard specs and boarding retain numbers and distinguish localized hull 
     assert.equal(en('buyDirect',{price:840}),'Buy at full price · 840 silver');
     assert.equal(en('buyVoucher',{price:600}),'Buy with voucher · 600 silver');
     setLanguage('zh');
-    assert.deepEqual(FLEET_SPECS.map(({id,handling})=>zh('handling-'+id,{value:handling})),
-      FLEET_SPECS.map(ship=>ship.handling));
+    assert.deepEqual(FLEET_SPECS.map(({id})=>zh('handling-'+id)),
+      ['灵活转舵','顺风走货','横浪稳航','横风快航','顺风远航']);
     assert.equal(zh('capacity',{value:900}),'载重 900 公斤');
     assert.equal(zh('cargoAboard',{weight:8.25}),'载货 8.25 公斤');
     assert.equal(zh('buyDirect',{price:840}),'商行直购 · 840 银币');
     assert.deepEqual(FLEET_SPECS.map(ship=>ship.name),names);
+    assert.deepEqual(FLEET_SPECS.map(ship=>ship.id),['sloop','corsair','junk','catamaran','black-pearl']);
+    for (const {id} of FLEET_SPECS) {
+      assert.ok(en('note-'+id).includes('.'));
+      assert.ok(zh('note-'+id).includes('。'));
+      assert.doesNotMatch(en('note-'+id),/\p{Script=Han}|undefined|\{value\}/u);
+    }
   } finally {setLanguage('en');}
+});
+
+test('the five boat cards, an existing boatyard shortcut and port title follow a language change without rebuilding',async()=>{
+  const {applyFleetShortcutLanguage}=await import('../src/i18n/boatyard-card.js');
+  const {FLEET_SPECS}=await import('../src/vessels/fleet-catalog.js');
+  const {setLanguage}=await import('../src/i18n/language.js');
+  const node=(fleetStat,value)=>({dataset:value===undefined?{fleetStat}:{fleetStat,value}});
+  const cards=FLEET_SPECS.flatMap(({id})=>['type-','handling-','note-'].map(key=>node(key+id)));
+  const port=[node('grade-1'),node('type-sloop')], numbers=[node('rating','100'),node('capacity','240')];
+  const button={dataset:{shipName:'Cove 四',shipType:'type-sloop',shipPolicy:'insuranceInsuredShort'}};
+  const previousWindow=globalThis.window, previousDocument=globalThis.document;
+  try {
+    globalThis.window={LoneSailCover:{bootQuery:new URLSearchParams()}};
+    globalThis.document={documentElement:{dataset:{gameLanguage:'en'}}};
+    const {applyFleetCardLanguage}=await import('../src/i18n/player-settings.js');
+    const relabel=lang=>{
+      setLanguage(lang);
+      document.documentElement.dataset.gameLanguage=lang;
+      for (const labels of [cards,port,numbers])applyFleetCardLanguage({querySelectorAll:()=>labels});
+      applyFleetShortcutLanguage(button,lang);
+    };
+    relabel('en');
+    assert.match(cards[2].textContent,/patched grey hemp sail/);
+    assert.ok(cards.every(card=>card.lang==='en' && !/\p{Script=Han}/u.test(card.textContent)));
+    assert.deepEqual(port.map(card=>card.textContent),['Class I · Coastal','Gaff-rigged fishing sloop']);
+    assert.deepEqual(numbers.map(card=>card.textContent),['Seaworthiness 100','Capacity 240 kg']);
+    assert.equal(button.title,'Boatyard (B) · Cove 四 · Gaff-rigged fishing sloop · Insured');
+    relabel('zh');
+    assert.match(cards[2].textContent,/补过的灰麻帆/);
+    assert.ok(cards.every(card=>card.lang==='zh-Hans' && /\p{Script=Han}/u.test(card.textContent)));
+    assert.deepEqual(port.map(card=>card.textContent),['I · 近岸','单桅斜桁渔船']);
+    assert.deepEqual(numbers.map(card=>card.textContent),['抗浪 100','载重 240 公斤']);
+    assert.equal(button.title,'船坞（B） · Cove 四 · 单桅斜桁渔船 · 已投保');
+    relabel('en');
+    assert.equal(button.title,'Boatyard (B) · Cove 四 · Gaff-rigged fishing sloop · Insured');
+    assert.equal(button.dataset.shipName,'Cove 四');
+  } finally {
+    globalThis.document=previousDocument;
+    globalThis.window=previousWindow;
+    setLanguage('en');
+  }
 });
 
 test('boatyard identity re-labels sailcloth in place and keeps save limits and unknown errors intact',async()=>{
@@ -468,4 +515,153 @@ test('each fish and bait has a readable English journal entry without changing i
       assert.ok(!names.has(english),'ambiguous journal entry: '+english); names.add(english);
     }
   }
+});
+
+test('anchorage, berth, hull and temple readouts change language without changing the voyage', async()=>{
+  const {readFileSync}=require('node:fs'), {compileFunction}=require('node:vm');
+  const {transformSync}=require('esbuild');
+  const {campText,applyCampText}=await import('../src/camping/text.js');
+  const {t,setLanguage}=await import('../src/i18n/language.js');
+  const element=()=>({style:{},dataset:{},handlers:{},attributes:new Map(),
+    textContent:'',classList:{toggle(){}},querySelector:()=>element(),querySelectorAll:()=>[],
+    setAttribute(key,value){this.attributes.set(key,value);},getAttribute(key){return this.attributes.get(key);},
+    toggleAttribute(key,on){if(on)this.attributes.set(key,'');else this.attributes.delete(key);},
+    addEventListener(type,fn){(this.handlers[type]??=[]).push(fn);}});
+  const nodes=new Map(), byId=id=>{if(!nodes.has(id))nodes.set(id,element());return nodes.get(id);};
+  const document={documentElement:element(),getElementById:byId,addEventListener(){}};
+  const state={owned:false,lit:false,ornament:'none'}, ship={id:'sloop',length:9,price:0}, cutter={id:'junk',price:100,name:'丹霞'};
+  const label=element(), icon=element();
+  byId('temple-look').querySelector=selector=>selector==='use'?icon:label;
+  let writes=0, threshold=85, bed={depth:32,kind:'deep'}, trialStops=0;
+  const Ledger={state:{homeBay:state},loaded:true,async change(change){writes++;change(this.state);}};
+  const Boat={ship,area:0,u:.86,v:0};
+  const host={byId,t,campText,applyCampText,Ledger,Boat,
+    setReadout:(node,value)=>{node.textContent=value;},
+    setReadoutAttribute:(node,key,value)=>node.setAttribute(key,value),
+    Activity:{survival:'aboard',fishing:'off'},homeBayOrnaments:['none','shell'],
+    homeBayBerth:{x:42,z:200},Weather:{absX:()=>42,absZ:()=>200,cur:{storm:.8,wind:17}},
+    worldPropCollectors:new Set(),Globe:{dx:x=>x},
+    CompassTape:{mark(){}},FLEET:[ship,cutter],Shipyard:{fit:()=>({condition:90}),floodThreshold:()=>threshold},
+    voyageProgressPrefix:()=> 'test.',isVoyagePreview:()=>false,readLocalJSON:()=>null,vesselMaterial:{},
+    Fishing:{phase:'off'},Waves:{},fishingBedAt:()=>bed,PassagePilot:{},modalPaused:()=>false,harbourAt:()=>null,underway:true,
+    Cabin:{close(){}},Cam:{},SailTrial:{stop(){trialStops++;}},
+    FogVoyage:{},OffshoreMail:{},MailRelay:{}};
+  for (const path of ['home-bay','anchorage','survival','temple-view']) {
+    const name='src/voyage/'+path+'.js';
+    const {code}=transformSync(readFileSync(name,'utf8'),{format:'cjs'});
+    const module={exports:{}};
+    compileFunction(code,['module','require','document','addEventListener'],{filename:name})(
+      module,()=>host,document,()=>{});
+    Object.assign(host,module.exports);
+  }
+  const {HomeBay,Anchorage,VoyageSurvival,TempleView}=host;
+  setLanguage('en');
+  HomeBay.tiedShip=Boat.ship;
+  HomeBay.init();
+  TempleView.init();
+  HomeBay.panel.open=true;
+  HomeBay.refresh();
+  await byId('home-bay-claim').onclick();
+  const choose=async language=>{
+    document.documentElement.dataset.gameLanguage=language;setLanguage(language);
+    for (const handler of byId('game-language').handlers.change) handler();
+    await Promise.resolve();
+  };
+  assert.equal(byId('home-bay-tie').textContent,'Cast off');
+  assert.equal(byId('home-bay-status').textContent,'Home anchorage recorded.');
+  assert.equal(Anchorage.dropSurvey(),'Cast off from the Home Anchorage buoy first.');
+  const temple=byId('temple-look');
+  assert.equal(label.textContent,'Look underwater');
+  temple.onclick();
+  assert.equal(TempleView.active,undefined);
+  TempleView.near=true;
+  temple.onclick();
+  assert.equal(temple.getAttribute('aria-pressed'),'true');
+  assert.equal(icon.getAttribute('href'),'#pi-back');
+  assert.equal(temple.title,'Return to the surface (V)');
+  await choose('zh');
+  assert.equal(HomeBay.panel.lang,'zh-Hans');
+  assert.equal(TempleView.active,true);
+  assert.equal(trialStops,1);
+  assert.equal(temple.title,'返回海面（V）');
+  temple.onclick();
+  assert.equal(temple.getAttribute('aria-pressed'),'false');
+  assert.equal(icon.getAttribute('href'),'#pi-eye');
+  assert.equal(label.textContent,'潜入海底');
+  assert.equal(byId('home-bay-tie').textContent,'解开缆绳');
+  assert.equal(byId('home-bay-status').textContent,'已记下这处归航泊位。');
+  assert.equal(Anchorage.dropSurvey(),'先解开归帆湾的缆绳');
+  assert.equal(Anchorage.exposureWarning({x:0,z:0}),'风浪太大，等风势减弱、浪小些再试');
+  assert.equal(writes,1);
+  assert.deepEqual(state,{owned:true,lit:false,ornament:'none'});
+  assert.equal(HomeBay.tiedShip,Boat.ship);
+
+  HomeBay.release();
+  assert.equal(Anchorage.survey({x:0,z:0},ship,0),'anchorTooDeep');
+  bed={depth:2,kind:'rock'};
+  assert.equal(Anchorage.survey({x:0,z:0},ship,0),'anchorRock');
+  assert.equal(Anchorage.dropSurvey(),'船速还有 0.9 米/秒，等船慢下来再抛锚');
+  VoyageSurvival.flood=.3;
+  VoyageSurvival.refresh();
+  assert.equal(byId('voyage-danger').textContent,'船舱进水 30% · 正在排出');
+  await choose('en');
+  VoyageSurvival.refresh();
+  assert.equal(Anchorage.dropSurvey(),'Still making 0.9 m/s. Let the boat slow before you drop anchor.');
+  assert.equal(Anchorage.exposureWarning({x:0,z:0}),'Too rough to anchor. Wait for the wind and sea to ease.');
+  assert.equal(byId('voyage-danger').textContent,'Water in the hold: 30% · Draining.');
+  assert.equal(byId('voyage-waterline').textContent,'Hull condition 90%');
+  threshold=95;
+  VoyageSurvival.refresh();
+  assert.equal(byId('voyage-danger').textContent,'Water in the hold: 30% · Still rising. Head to port for repairs.');
+  assert.equal(VoyageSurvival.flood,.3);
+  const casualty=Object.freeze({ship:cutter.id,shipName:cutter.name,death:'港外失事',reason:'船舱进水，船只沉没',insured:true,
+    totalValue:150,salvageFee:45});
+  VoyageSurvival.paintWreck(casualty);
+  assert.equal(byId('wreck-title').textContent,casualty.death);
+  assert.equal(byId('wreck-reason').textContent,casualty.reason);
+  assert.equal(byId('wreck-badge').textContent,'Insured · Awaiting salvage');
+  assert.match(byId('wreck-loss').textContent,/丹霞 was valued at 150 silver.*30% \(45 silver\)/);
+  assert.equal(byId('wreck-return').textContent,'Return to port');
+  await choose('zh');
+  VoyageSurvival.paintWreck(casualty);
+  assert.equal(byId('wreck-badge').textContent,'已投保 · 登记待打捞');
+  assert.match(byId('wreck-loss').textContent,/丹霞总费用 150 银币.*30%（45 银币）/);
+  const epitaph='这份硬核存档已经清空。';
+  VoyageSurvival.paintWreck({...casualty,epitaph});
+  assert.equal(byId('wreck-loss').textContent,epitaph);
+  assert.equal(byId('wreck-return').textContent,'回到启动页');
+  assert.equal(writes,1);
+  setLanguage('en');
+});
+
+test('the existing Free-mode chart jump reports refusal or arrival without changing the target',async()=>{
+  const {readFileSync}=require('node:fs'), {compileFunction}=require('node:vm');
+  const {transformSync}=require('esbuild'), {t,setLanguage}=await import('../src/i18n/language.js');
+  const name='src/voyage/free-sail.js', {code}=transformSync(readFileSync(name,'utf8'),{format:'cjs'});
+  const module={exports:{}}, nodes=new Map(), lines=[], landings=[];
+  const byId=id=>{if(!nodes.has(id))nodes.set(id,{querySelector:()=>({})});return nodes.get(id);};
+  const mark=Object.freeze({id:'cape-lighthouse',name:'灯岬',x:70,z:90});
+  let water=-2;
+  const host={byId,t,voyageSlot:'free',Boat:{heading:Math.PI},OVR:[],
+    Chart:{target:mark}, Weather:{}, Islands:{chartDepth:()=>water}, Globe:{clearLeg:()=>true},
+    toast:line=>lines.push(line),VoyageSurvival:{relocate:async spot=>landings.push(spot)}};
+  compileFunction(code,['module','require'],{filename:name})(module,()=>host);
+  module.exports.initFreeSail();
+  try {
+    for(const [language,error,arrived] of [
+      ['en','There’s no water deep enough to stop near here.','Now near 灯岬.'],
+      ['zh','这附近没有可以停船的深水','已抵达灯岬附近']
+    ]) {
+      setLanguage(language);
+      water=-2; const count=landings.length;
+      await byId('chart-teleport').onclick();
+      assert.equal(lines.at(-1),error);
+      assert.equal(landings.length,count);
+      water=-4;
+      await byId('chart-teleport').onclick();
+      assert.equal(lines.at(-1),arrived);
+      assert.deepEqual(landings.at(-1),{x:70,z:90,heading:Math.PI});
+      assert.equal(host.Chart.target,mark);
+    }
+  } finally {setLanguage('en');}
 });
