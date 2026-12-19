@@ -71,7 +71,7 @@ const Whales = {
         yT = w.state === 'approach' ? -8 : (w.breach && w.surf >= 1 ? -9.5 : -4.5);
         const tgtH = Math.atan2(w.wp[0] - w.x, w.wp[1] - w.z);
         w.heading += clamp(angWrap(tgtH - w.heading), -0.15 * dt, 0.15 * dt);
-        if (w.t > (w.state === 'approach' ? 14 : 11) || Math.hypot(w.x - Boat.x, w.z - Boat.z) < 90) {
+        if (w.life >= (w.diveUntil ?? 0) && (w.t > (w.state === 'approach' ? 14 : 11) || Math.hypot(w.x - Boat.x, w.z - Boat.z) < 90)) {
           if (w.breach && w.surf >= 1 && w.y < -8) { w.state = 'breach'; w.t = 0; w.vy = 15.5; w.splashed = false; w.roll = 0; }
           else if (!(w.breach && w.surf >= 1)) { w.state = 'surface'; w.t = 0; w.blown = false; }
         }

@@ -115,7 +115,7 @@ const VoyageEncounters = {
   },
   sighting(whale) {
     const event=this.active;
-    return event?.whale===whale && this.range(event)<175 ? event.id : null;
+    return (event?.whale===whale || event?.companion===whale) && this.range(event)<175 ? event.id : null;
   },
   sightingObject(subject) {
     return FreeSeaEncounters.enabled?FreeSeaEncounters.encounterFor(this.active,subject):null;
