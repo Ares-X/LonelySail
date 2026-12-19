@@ -47,5 +47,5 @@ export function makeSeaEncounterDirector(kinds, random, {begin, progress, finish
     return active;
   }
   // Save only scheduling state. Passing actors belong to this document.
-  return {update,end,get active(){return active;},checkpoint:()=>({elapsed,next,last:[...last]})};
+  return {update,end,get active(){return active;},get elapsed(){return elapsed;},checkpoint:()=>({elapsed,next,last:[...last]})};
 }
