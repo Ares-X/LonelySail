@@ -46,7 +46,7 @@ function options(argv){
   const key=argv[i];
   if(key==='--self-check'){found.selfCheck=true;continue;}
   if(key==='--help'){found.help=true;continue;}
-  if(!['--minutes','--role','--seed','--game','--output','--captures','--chrome','--rate','--report','--reviews','--look-evidence','--fish-loss-evidence','--witness'].includes(key)||!argv[i+1]||argv[i+1].startsWith('--'))
+  if(!['--minutes','--role','--seed','--game','--output','--captures','--chrome','--rate','--report','--reviews','--look-evidence','--fish-loss-evidence','--witness','--checkpoint'].includes(key)||!argv[i+1]||argv[i+1].startsWith('--'))
     throw Error('Unknown/missing option '+key);
   const value=argv[++i];
   switch(key){
@@ -1014,6 +1014,26 @@ async function witnessFrame(page,witness,atSeconds,rendered){
  }
 }
 
+function openCheckpoint(o,file){
+ if(!o.checkpoint)return null;
+ const resolve=p=>path.join(fs.realpathSync(path.dirname(path.resolve(p))),path.basename(p));
+ const target=resolve(o.checkpoint);
+ assert(![file,o.output,o.report,o.reviews,o.lookEvidence,o.fishLossEvidence].some(p=>p&&fs.existsSync(path.dirname(path.resolve(p)))&&resolve(p)===target),
+   '--checkpoint needs a new, separate private file');
+ const fd=fs.openSync(target,'wx',0o600);
+ let failed=false;
+ const write=row=>{
+   if(failed)return;
+   try{fs.appendFileSync(fd,JSON.stringify(row)+'\n');}
+   catch(error){
+     failed=true;
+     console.warn('Sailor checkpoint incomplete; voyage and scoring unchanged: '+error.message);
+   }
+ };
+ write({type:'plan',schemaVersion:ROW_VERSION,roles:o.roles,seeds:o.seeds,targetMinutes:o.minutes,rate:o.rate});
+ return {write,close:()=>fs.closeSync(fd)};
+}
+
 async function playOne(browser,file,personality,seed,settings,helpers){
  const startWall=performance.now();
  const game=gameURL(file,seed), errors=[];
@@ -1053,6 +1073,8 @@ async function playOne(browser,file,personality,seed,settings,helpers){
      result.samples.push(minuteSample(state,activity,observer,minute,{
        heap,errors:errors.splice(0),frameStalled:stalled,wishes:skipper.wishes(state),wallSeconds:(performance.now()-playWall)/1000
      }));
+     // Write only the minute already sampled, not a new game observation.
+     helpers.checkpoint?.write({type:'minute',personality,seed,sample:result.samples.at(-1)});
      if(settings.captures){
        const name=personality+'-'+seed+'-m'+String(minute).padStart(3,'0')+'.png';
        await page.screenshot({path:path.join(settings.captures,name)});
@@ -1159,7 +1181,8 @@ function selfCheck(){
 async function main(argv){
  const o=options(argv);
  if(o.help){
-   console.log('node tools/playtest-sailor.cjs [--game OFFLINE_QA_HTML] [--role fisher,trader,wanderer,explorer] [--seed 1763,801,1649] [--minutes 180] [--rate 8] [--output FILE.json] [--captures DIR] [--chrome EXEC] [--report FILE.md] [--reviews FILE.json] [--fish-loss-evidence PRIVATE.json] [--witness START:END:NEW_DIRECTORY] [--self-check]');
+   console.log('node tools/playtest-sailor.cjs [--game OFFLINE_QA_HTML] [--role fisher,trader,wanderer,explorer] [--seed 1763,801,1649] [--minutes 180] [--rate 8] [--output FILE.json] [--captures DIR] [--chrome EXEC] [--report FILE.md] [--reviews FILE.json] [--fish-loss-evidence PRIVATE.json] [--witness START:END:NEW_DIRECTORY] [--checkpoint NEW_PRIVATE.ndjson] [--self-check]');
+   console.log('--checkpoint contains anonymous test-save observations. Read complete newline-terminated records after an interruption; a missing terminal means the outcome is unknown, not a completed or failed run.');
    return;
  }
  if(o.selfCheck){selfCheck();return;}
@@ -1180,16 +1203,21 @@ async function main(argv){
  if(o.captures)fs.mkdirSync(o.captures,{recursive:true});
  if(o.witness)fs.mkdirSync(o.witness.directory,{mode:0o700});
  const startWall=performance.now();
- const browser=await launchBrowser(o.chrome?{channel:undefined,executablePath:path.resolve(o.chrome)}:{});
- const runs=[];
+ const checkpoint=openCheckpoint(o,file), runs=[];
+ let browser;
  try {
+   browser=await launchBrowser(o.chrome?{channel:undefined,executablePath:path.resolve(o.chrome)}:{});
    matrix: for(const personality of o.roles)for(const seed of o.seeds){
-     const r=await playOne(browser,file,personality,seed,o,{waitForVoyageFrame});
+     const r=await playOne(browser,file,personality,seed,o,{waitForVoyageFrame,checkpoint});
      runs.push(r);
+     checkpoint?.write({type:'terminal',personality,seed,started:r.started,completed:r.completed,terminal:r.terminal});
      // A missing browser or boot contract is shared by all runs, not 12 fake defeats.
      if(!r.started)break matrix;
    }
- }finally{await browser.close();}
+ }finally{
+   try{if(browser)await browser.close();}
+   finally{checkpoint?.close();}
+ }
  const timing={totalWallSeconds:(performance.now()-startWall)/1000,
    simulatedSeconds:runs.reduce((n,r)=>n+(r.timing.simulatedSeconds??0),0),
    startedRuns:runs.filter(r=>r.started).length,completedRuns:runs.filter(r=>r.completed).length};

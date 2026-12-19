@@ -1375,3 +1375,95 @@ test('the report prints prior HUD context separately and only from a qualifying 
    {...wreck,kind:'grounded'}
  ])without([altered]);
 });
+
+function checkpointFixture(t){
+ const fs=require('node:fs'), {dirname,join}=require('node:path'), {tmpdir}=require('node:os');
+ const {spawn}=require('node:child_process'), {once}=require('node:events');
+ const dir=fs.mkdtempSync(join(tmpdir(),'sailor-checkpoint-fixture-'));
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const src=join(__dirname,'playtest-sailor.cjs'), game=join(dir,'qa.html');
+ fs.writeFileSync(game,'fixture');
+ const childSource=[
+   'const assert=require("node:assert/strict"), fs=require("node:fs");',
+   'const [src,game,out,report,phase,...args]=process.argv.slice(1);',
+   'const b=('+browserFixture.toString()+')();',
+   'const load=require("node:module").createRequire(src);',
+   'const original=b.browser.newContext;',
+   'b.browser.newContext=async o=>{ const c=await original(o), cdp=c.newCDPSession; c.newCDPSession=async page=>{',
+   'const session=await cdp(page), send=session.send; let samples=0;',
+   'session.send=async key=>{ if(key==="Performance.getMetrics"&&++samples===3&&phase==="interrupt"){',
+   'process.send("before-minute-2"); setInterval(()=>{},1000); await new Promise(()=>{}); } return send(key); };',
+   'return session; }; return c; };',
+   'const main={exports:{}}; let writes=0, openedBrowser=false;',
+   'const inject=name=>{ if(name==="node:perf_hooks")return {performance:{now:()=>0}};',
+   'if(name==="node:fs"&&phase==="full-disk")return {...fs,appendFileSync(...args){',
+   'if(++writes===3){throw Error("fixture disk full");}return fs.appendFileSync(...args);}};',
+   'if(name==="./browser.cjs")return {launchBrowser:async()=>{openedBrowser=true;return {...b.browser,close:async()=>{}};}};',
+   'if(name==="./game-ready.cjs")return b.helpers;return load(name); }; inject.main=main;',
+   'const silent={argv:["node",src,"--game",game,"--output",out,"--report",report,"--role","wanderer","--seed","801","--minutes","2",...args]};',
+   'const code=fs.readFileSync(src,"utf8").replace("if(require.main===module)main(","if(require.main===module)return main(");',
+   'const start=require("node:vm").compileFunction(code,["require","module","process","console"]);',
+   'start(inject,main,silent,console).then(()=>{process.send({calls:b.calls,openedBrowser,code:silent.exitCode??0});process.disconnect();});'
+ ].join('\n');
+ return {fs,dir,
+   rows:file=>fs.readFileSync(file,'utf8').split('\n').slice(0,-1).map(line=>JSON.parse(line)),
+   async launch(label,destination,phase='complete'){
+     const output=join(dir,label+'.json'), report=join(dir,label+'.md');
+     const args=destination?[ '--checkpoint', destination ]:[];
+     const child=spawn(process.execPath,['-e',childSource,src,game,output,report,phase,...args],{cwd:dirname(src),stdio:['ignore','ignore','pipe','ipc']});
+     t.after(()=>{if(child.exitCode===null&&child.signalCode===null)child.kill('SIGKILL');});
+     let observed, stderr='';
+     child.stderr.setEncoding('utf8').on('data',text=>{stderr+=text;});
+     child.on('message',m=>{observed=m;if(m==='before-minute-2')child.kill('SIGKILL');});
+     const [status,signal]=await once(child,'close');
+     return {output,report,status,signal,observed,stderr};
+   }};
+}
+
+test('checkpoint is private and matches the existing completed run without changing browser inputs or report', {timeout:5000}, async t=>{
+ const h=checkpointFixture(t), path=require('node:path');
+ const stock=await h.launch('stock'), file=path.join(h.dir,'checkpoint.ndjson');
+ const recorded=await h.launch('recorded',file), rows=h.rows(file);
+ assert.equal(stock.observed.code,0);assert.equal(recorded.observed.code,0);
+ assert.deepEqual(recorded.observed.calls,stock.observed.calls);
+ const read=p=>h.fs.readFileSync(p,'utf8');
+ assert.equal(read(recorded.output),read(stock.output));
+ assert.equal(read(recorded.report),read(stock.report));
+ const [run]=JSON.parse(read(stock.output)).runs;
+ assert.deepEqual(rows.map(x=>x.type),['plan','minute','minute','minute','terminal']);
+ assert.deepEqual(rows.filter(x=>x.type==='minute').map(x=>x.sample),run.samples);
+ assert.deepEqual(rows.at(-1).terminal,run.terminal);
+ if(process.platform!=='win32')assert.equal(h.fs.statSync(file).mode&0o777,0o600);
+ const older=read(file), refused=await h.launch('refused',file);
+ assert.equal(refused.observed.code,2);assert.equal(refused.observed.openedBrowser,false);
+ assert.equal(read(file),older);
+ const collision=await h.launch('same',path.join(h.dir,'same.json'));
+ assert.equal(collision.observed.code,2);assert.equal(collision.observed.openedBrowser,false);
+ assert.match(collision.stderr,/new, separate private file/);
+ assert.equal(h.fs.existsSync(collision.output),false);
+});
+
+test('an interrupted checkpoint retains only observed minutes, with no terminal or acceptance report', {skip:process.platform==='win32',timeout:5000}, async t=>{
+ const h=checkpointFixture(t), file=require('node:path').join(h.dir,'interrupted.ndjson');
+ const result=await h.launch('interrupted',file,'interrupt');
+ assert.equal(result.observed,'before-minute-2');assert.equal(result.signal,'SIGKILL');
+ const rows=h.rows(file);
+ assert.deepEqual(rows.map(x=>x.type),['plan','minute','minute']);
+ assert.deepEqual(rows.slice(1).map(x=>[x.personality,x.seed,x.sample.minute,x.sample.simSeconds]),[
+   ['wanderer',801,0,0],['wanderer',801,1,60]
+ ]);
+ assert.equal(h.fs.existsSync(result.output),false);
+ assert.equal(h.fs.existsSync(result.report),false);
+});
+
+test('a failed checkpoint write warns once and does not become a game, report or scoring error', {timeout:5000}, async t=>{
+ const h=checkpointFixture(t), file=require('node:path').join(h.dir,'full-disk.ndjson');
+ const result=await h.launch('full-disk',file,'full-disk');
+ assert.equal(result.observed.code,0);
+ assert.equal((result.stderr.match(/checkpoint incomplete/g)||[]).length,1);
+ assert.match(result.stderr,/fixture disk full/);
+ assert.deepEqual(h.rows(file).map(x=>x.type),['plan','minute']);
+ const [run]=JSON.parse(h.fs.readFileSync(result.output,'utf8')).runs;
+ assert.deepEqual(run.samples.map(x=>x.minute),[0,1,2]);assert.equal(run.terminal.kind,'completed');
+ assert(h.fs.existsSync(result.report));
+});
