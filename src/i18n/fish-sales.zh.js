@@ -1,4 +1,7 @@
 export default {
+  "catchAboard": "鱼已入舱。回港可卖给鱼贩或交给饭馆。",
+  "catchOverload": "鱼已入舱。船上载重 {load} 千克，超过额定的 {limit} 千克。",
+  "catchUnconfirmed": "未能确认这尾鱼已入舱，请查看鱼舱。",
   "baitStolen": "鱼叼走了饵，钩上空了。重新抛竿。",
   "reservedError": "这批鱼要交给饭馆，退单后才能整批卖出。",
   "changedPrice": "鱼舱或收购价已有变动，请查看新报价。",
