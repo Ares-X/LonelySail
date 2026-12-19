@@ -1736,3 +1736,77 @@ test('the narrow handbook gives the route option a full row and confines range c
   assert.match(mobile,/#help #scene-sail\{align-self:flex-start;min-height:44px\}/u);
   assert.match(mobile,rangeReset);
 });
+
+test('a visible album image is not proof of a loaded whale photograph',async()=>{
+  const {runInNewContext}=require('node:vm');
+  const {readAlbumPhoto}=require('./final-language.cjs');
+  const fixture=({broken=false,missing=false}={})=>{
+    let source='',disposed=false,attempts=0;
+    const img={currentSrc:'',getAttribute:()=>source,getClientRects:()=>[{}],isConnected:true,
+      complete:true,naturalWidth:0,naturalHeight:0,alt:'Whale spout',
+      async decode(){
+        attempts++;
+        if(!source || broken) throw Object.assign(new Error('Cannot decode'),{name:'EncodingError'});
+        this.currentSrc=source; this.naturalWidth=720; this.naturalHeight=450;
+      }};
+    const evaluate=async fn=>fn(img);
+    const page={locator:()=>({first:()=>({waitFor:async()=>{},evaluate})}),
+      async waitForFunction(fn,selector) {
+        const poll=runInNewContext('('+fn.toString()+')',{document:{querySelector:()=>img}});
+        assert.equal(poll(selector),null,'An already visible image has no source on the first read');
+        await Promise.resolve(); // The app's actual reader resolves after rendering the album.
+        if(missing) throw new Error('No album source');
+        source='data:image/jpeg;base64,fixture-image-bytes';
+        assert.equal(poll(selector),img);
+        return {evaluate,dispose:async()=>{disposed=true;}};
+      }};
+    return {img,page,observed:()=>({disposed,attempts})};
+  };
+  const delayed=fixture();
+  await assert.rejects(()=>delayed.img.decode(),{name:'EncodingError'}); // Old visible-only check.
+  assert.deepEqual(await readAlbumPhoto(delayed.page),{assignedScheme:'data',currentScheme:'data',
+    complete:true,width:720,height:450,connected:true,title:'Whale spout'});
+  assert.deepEqual(delayed.observed(),{disposed:true,attempts:2});
+  const broken=fixture({broken:true});
+  await assert.rejects(()=>readAlbumPhoto(broken.page),error=>{
+    assert.match(error.message,/did not decode: .*"assignedScheme":"data".*"width":0.*EncodingError/u);
+    assert.doesNotMatch(error.message,/fixture-image-bytes/u);
+    return true;
+  });
+  assert.deepEqual(broken.observed(),{disposed:true,attempts:1});
+  const missing=fixture({missing:true});
+  await assert.rejects(()=>readAlbumPhoto(missing.page),/did not assign a live source: .*"assignedScheme":null/u);
+  assert.equal(missing.observed().attempts,0);
+});
+
+test('Sea Post recovery waits for the real at-sea listening paper rather than racing a disappearing close button',async()=>{
+  const {openRestoredMailPaper}=require('./final-language.cjs');
+  const fixture=({paperAvailable=true}={})=>{
+    const events=[];
+    let dispatched=false,resumed=false,watching=false,paperOpen=false;
+    const locators={
+      '#port-office':{locator:key=>{assert.equal(key,'[data-mail-office=resume]');return {click:async()=>{dispatched=true;events.push('resume');}};},
+        waitFor:async options=>{assert.equal(options.state,'hidden');assert.ok(dispatched);resumed=true;events.push('office closed itself');}},
+      '#port-office .panel-close':{isVisible:async()=>dispatched&&!resumed,click:async()=>{resumed=true;throw Error('Close control disappeared');}},
+      'html[data-underway]':{waitFor:async options=>{assert.equal(options.state,'attached');assert.ok(resumed);events.push('restored sea');}},
+      '#mail-watch:not([hidden]) [data-mail-action=paper]:enabled':{
+        waitFor:async options=>{assert.equal(options.state,'visible');assert.ok(resumed);if(!paperAvailable) throw Error('No live listening paper');events.push('paper ready');},
+        click:async()=>{assert.ok(watching);paperOpen=true;events.push('real click');}},
+      '#course-read':{innerText:async()=>{assert.ok(resumed);return '080° E';}},
+      '#mail-paper[open] #mail-plot':{waitFor:async options=>{assert.equal(options.state,'visible');assert.ok(paperOpen);events.push('paper shown');}}
+    };
+    return {events,page:{locator:selector=>{assert.ok(locators[selector],selector);return locators[selector];},
+      evaluate:async()=>{watching=true;events.push('watch native text');}}};
+  };
+  const old=fixture();
+  await old.page.locator('#port-office').locator('[data-mail-office=resume]').click();
+  const close=old.page.locator('#port-office .panel-close');
+  assert.equal(await close.isVisible(),true);
+  await assert.rejects(()=>close.click(),/Close control disappeared/u);
+  const fixed=fixture();
+  assert.equal(await openRestoredMailPaper(fixed.page),'080° E');
+  assert.deepEqual(fixed.events,['resume','office closed itself','restored sea','paper ready','watch native text','real click','paper shown']);
+  const blocked=fixture({paperAvailable:false});
+  await assert.rejects(()=>openRestoredMailPaper(blocked.page),/No live listening paper/u);
+  assert.ok(!blocked.events.includes('real click'));
+});

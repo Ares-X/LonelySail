@@ -292,6 +292,40 @@ async function album(page) {
   await page.locator('#nature-open').waitFor({state:'visible'});
 }
 
+const albumPhotoSelector='.nature-album figure img';
+
+function albumPhotoReadout(img) {
+  const scheme=value=>value?.match(/^[a-z][a-z0-9+.-]*(?=:)/iu)?.[0] ?? (value?'relative':null);
+  return {assignedScheme:scheme(img.getAttribute('src')),currentScheme:scheme(img.currentSrc),
+    complete:img.complete,width:img.naturalWidth,height:img.naturalHeight,connected:img.isConnected,title:img.alt};
+}
+
+async function readAlbumPhoto(page) {
+  const albumImage=page.locator(albumPhotoSelector).first();
+  await albumImage.waitFor({state:'visible',timeout:5000});
+  let sourceReady;
+  try {
+    sourceReady=await page.waitForFunction(selector=>{
+      const img=document.querySelector(selector);
+      return img?.getClientRects().length && (img.currentSrc || img.getAttribute('src')) ? img : null;
+    },albumPhotoSelector,{timeout:5000});
+  } catch(error) {
+    const state=await albumImage.evaluate(albumPhotoReadout,undefined,{timeout:1500}).catch(()=>null);
+    throw new Error('Album did not assign a live source: '+JSON.stringify(state),{cause:error});
+  }
+  try {
+    const failure=await sourceReady.evaluate(async img=>{
+      try {await img.decode(); return null;}
+      catch(error) {return error.name;}
+    });
+    const photo=await sourceReady.evaluate(albumPhotoReadout);
+    assert.ok(!failure && photo.connected && photo.complete && photo.currentScheme && photo.width>0 && photo.height>0,
+      'Album image did not decode: '+JSON.stringify({...photo,failure}));
+    assert.match(photo.title,/^Whale (?:spout|tail slipping under|breaching|breaking the surface)$/u);
+    return photo;
+  } finally {await sourceReady.dispose();}
+}
+
 async function photoPostcard(browser,site) {
   await isolated(browser,site,'en',widths[0],async page=>{
     await page.goto(new URL('?scene=15',site.url).href,{waitUntil:'domcontentloaded'});
@@ -304,12 +338,13 @@ async function photoPostcard(browser,site) {
     await page.waitForFunction(()=>document.getElementById('nature-shutter')?.disabled===false);
     await page.locator('#nature-stow').click();
     await album(page);
-    const image=page.locator('.nature-album figure img').first();
-    await image.waitFor({state:'visible',timeout:5000});
-    assert.ok(await image.evaluate(async img=>{await img.decode();return img.naturalWidth>0 && img.naturalHeight>0;}));
-    await page.getByRole('button',{name:/Make a postcard/u}).click();
+    const photo=await readAlbumPhoto(page);
+    await page.getByRole('button',{name:'Make a postcard · '+photo.title,exact:true}).click();
     const card=page.locator('#postcard-preview');
     await card.waitFor({state:'visible'});
+    // The editor independently reads and decodes the original before wiring
+    // its redraw and enabling the download button.
+    await page.locator('#postcard-download:enabled').waitFor({state:'visible'});
     await page.evaluate(()=>window.harborReadout.watch('#postcard-preview'));
     // Editing this application control redraws the same real image; leave
     // the text empty again before the positive sample and actual download.
@@ -320,14 +355,15 @@ async function photoPostcard(browser,site) {
     const record=await page.evaluate(captureHarbour,'#office-content');
     const draws=record.canvas.filter(row=>row.canvas==='postcard-preview' && row.method==='fillText' && [51,478].includes(row.y));
     assert.deepEqual(draws.map(row=>row.y),[51,478]);
-    assert.match(draws[0].text,/^LonelySail · /u);
+    assert.equal(draws[0].text,'LonelySail · '+photo.title);
     assert.match(draws[1].text,/\s·\s+Egret\s+·\s/u);
     assert.deepEqual(languageFindings(record,'en'),[]);
     const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#postcard-download').click()]);
     const png=await buffer(await download.createReadStream());
     assert.equal(png.toString('ascii',1,4),'PNG');
-    assert.equal(png.readUInt32BE(16),800);
-    console.log(JSON.stringify({surface:'journal photo postcard',draws,bytes:png.length}));
+    const width=png.readUInt32BE(16),height=png.readUInt32BE(20);
+    assert.equal(width,800); assert.equal(height,610);
+    console.log(JSON.stringify({surface:'journal photo postcard',photo,draws,width,height,bytes:png.length}));
   });
 }
 
@@ -343,6 +379,23 @@ async function importProjectArchive(page,file,site,language) {
   await ordinaryReady(page,language);
 }
 
+async function openRestoredMailPaper(page) {
+  const office=page.locator('#port-office');
+  await office.locator('[data-mail-office=resume]').click();
+  // The voyage's new epoch restores its position and closes the office. Do
+  // not try to click a close control that the transaction is removing.
+  await office.waitFor({state:'hidden'});
+  await page.locator('html[data-underway]').waitFor({state:'attached'});
+  const paper=page.locator('#mail-watch:not([hidden]) [data-mail-action=paper]:enabled');
+  await paper.waitFor({state:'visible'});
+  const course=await page.locator('#course-read').innerText();
+  assert.match(course,/^\d{3}°\s*\S+/u);
+  await page.evaluate(()=>window.harborReadout.watch('#mail-plot'));
+  await paper.click();
+  await page.locator('#mail-paper[open] #mail-plot').waitFor({state:'visible'});
+  return course;
+}
+
 async function mailPlot(browser,site,archive) {
   assert.ok(archive,'A project test archive with real recorded bearings is required. Not exercised without it.');
   const raw=JSON.parse(await fs.readFile(archive,'utf8'));
@@ -351,15 +404,12 @@ async function mailPlot(browser,site,archive) {
   assert.equal(raw.version,3);
   assert.equal(voyage?.stage,'search');
   assert.ok(voyage.bearings.length>0,'No genuine bearings to plot');
+  const bearings=voyage.bearings.slice(-2).map(row=>String(Math.round(row.bearing)%360).padStart(3,'0')+'°');
   for (const language of ['en','zh']) await isolated(browser,site,language,widths[0],async page=>{
     await importProjectArchive(page,archive,site,language);
     await page.locator('#port-open').click();
     await page.locator('[data-office=mail]').click();
-    await page.locator('[data-mail-office=resume]').click();
-    if(await page.locator('#port-office .panel-close').isVisible()) await page.locator('#port-office .panel-close').click();
-    await page.evaluate(()=>window.harborReadout.watch('#mail-plot'));
-    await page.locator('[data-mail-action=paper]').click();
-    await page.locator('#mail-paper[open] #mail-plot').waitFor({state:'visible'});
+    const course=await openRestoredMailPaper(page);
     await page.waitForFunction(()=>window.harborReadout.read().some(row=>row.canvas==='mail-plot' && row.method==='fillText'));
     const record=await page.evaluate(captureHarbour,'#mail-paper');
     const words=record.canvas.filter(row=>row.canvas==='mail-plot' && row.method==='fillText').map(row=>row.text);
@@ -367,7 +417,10 @@ async function mailPlot(browser,site,archive) {
     assert.ok(words.includes(language==='en'?'A':'甲'));
     assert.deepEqual(languageFindings(record,language),[]);
     assert.match(await page.locator('#mail-paper-hint').innerText(),/\S/u);
-    console.log(JSON.stringify({surface:'Sea Post listening chart',language,words:[...new Set(words)],bearings:voyage.bearings.length}));
+    const notes=await page.locator('#mail-notes').innerText();
+    for(const bearing of bearings) assert.ok(notes.includes(bearing),'Missing original '+bearing+': '+notes);
+    console.log(JSON.stringify({surface:'Sea Post listening chart',language,course,words:[...new Set(words)],
+      bearings:voyage.bearings.length,notes}));
   });
 }
 
@@ -532,5 +585,6 @@ async function main(args=[]) {
   }
 }
 
-module.exports={chartPostcard,readChartCard,openOrdinaryStory,main,reviewMatrix,screens,launchWitness,floatDepthWitness,matrixScope};
+module.exports={chartPostcard,readChartCard,readAlbumPhoto,openOrdinaryStory,openRestoredMailPaper,main,reviewMatrix,screens,
+  launchWitness,floatDepthWitness,matrixScope};
 if(require.main===module) main(process.argv.slice(2)).catch(error=>{console.error(error);process.exitCode=1;});
