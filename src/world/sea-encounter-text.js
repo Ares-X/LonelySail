@@ -15,6 +15,7 @@ export const seaEncounterText=Object.fromEntries(ids.map(id=>[id,{
 }]));
 const names=Object.fromEntries(Object.entries(dictionaries).map(([language,words])=>
   [language,Object.fromEntries(ids.map(id=>[id,words[id+'.name']]))]));
+export const watchCue=(id,language)=>dictionaries[language]["watch."+id];
 export function seaEncounterNames(language=displayedLanguage()) { return names[language]; }
 
 export function seaEncounterClue({id,phase,textVariant=0},language=displayedLanguage()) {

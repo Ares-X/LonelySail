@@ -3,7 +3,13 @@ const SAME_KIND_SECONDS = 600, FIRST_MIN = 50, FIRST_SPREAD = 19, BEAT_MIN = 164
 const RETRY_SECONDS = 12, CUE_SECONDS = 9, MAX_EVENT_SECONDS = 156;
 
 function tryWeighted(kinds, sample, random, begin, last, now) {
-  const pool = kinds.filter(kind => now - (last.get(kind.id) ?? -Infinity) >= SAME_KIND_SECONDS)
+  // One first meeting per watch. Retry a declined crossing on the next beat.
+  const debut=kinds.find(k=>k.after && now>=k.after && !last.has(k.id));
+  if(debut){
+    const event=begin(debut.id,sample,(random()*0x100000000)>>>0);
+    if(event)return {...event,debut:debut.id};
+  }
+  const pool = kinds.filter(kind => !kind.after && now - (last.get(kind.id) ?? -Infinity) >= SAME_KIND_SECONDS)
     .map(kind => ({kind, weight:kind.weight(sample)})).filter(x=>x.weight>0);
   while (pool.length) {
     let rank=random()*pool.reduce((sum, item)=>sum+item.weight,0);
@@ -41,11 +47,12 @@ export function makeSeaEncounterDirector(kinds, random, {begin, progress, finish
     const event=tryWeighted(kinds,sample,random,begin,last,now);
     if(!event) { next=now+RETRY_SECONDS; return null; }
     // Cool down from an actual appearance, never from a failed spawn. Time spent drifting or in a menu buys nothing.
+    if(event.debut)last.set(event.debut,now);
     last.set(event.id,now);
     active={...event,started:now,phase:'cue'};
     next=now+BEAT_MIN+Math.floor(random()*BEAT_SPREAD);
     return active;
   }
   // Save only scheduling state. Passing actors belong to this document.
-  return {update,end,get active(){return active;},checkpoint:()=>({elapsed,next,last:[...last]})};
+  return {update,end,get elapsed(){return elapsed;},get active(){return active;},checkpoint:()=>({elapsed,next,last:[...last]})};
 }

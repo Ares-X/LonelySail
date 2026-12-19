@@ -1,3 +1,4 @@
+import { SeaWatch } from './sea-watch.js';
 import { Activity } from './activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { angWrap, clamp, lerp, smooth, M4 } from '../core/math.js';
@@ -163,6 +164,7 @@ function simulateVoyage(dt, helmDt, viewDt, travelDt=dt) {
   if (CampShore.active) CampShore.update(dt,viewDt);
   Cam.update(dt,viewDt);
   VoyageEncounters.update(W,travelDt);
+  SeaWatch.update(travelDt,W,VoyageEncounters.active);
   updateVoyageLantern(W);
 }
 function presentVoyage(presentDt, wallDt=presentDt) {

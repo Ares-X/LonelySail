@@ -1,4 +1,11 @@
 export default {
+  "watch.float": "红布下面有颗青玻璃网浮。减速，靠到舷边再伸钩。",
+  "watch.turtle": "礁边有海龟换气。放慢些，隔着水拍。",
+  "watch.beam": "看水上的灯影，等它再扫回来。",
+  "watch.ice": "两排浮冰之间露出了水面。",
+  "watch.backs": "礁边起了两道水纹，一前一后。",
+  "watch.hunt": "燕鸥在追飞鱼。试试在鸟群下面下钩。",
+  "watch.pair": "两头鲸一前一后浮上来。等第二口气。",
   "bow-dolphins.name": "海豚伴航",
   "bow-dolphins.0.clue": "舷边传来一阵拍水声。",
   "bow-dolphins.0.near": "海豚在船头逐浪，等它跃出水面再拍。",
