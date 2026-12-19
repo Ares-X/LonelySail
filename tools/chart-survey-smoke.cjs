@@ -97,6 +97,7 @@ async function switchLanguage(page,from,to) {
     const home=page.getByRole('button',{name:/起航港/});
     assert.equal(await home.isVisible(),true);
     await home.click();
+    assert.equal(await page.locator('#chart-destination').textContent(),'起航港');
     await page.locator('#chart-marginalia summary').click();
     await readSurveyForm(page,'zh');
     const coordinates=await page.locator('#chart-survey-coordinate').inputValue();
@@ -111,6 +112,7 @@ async function switchLanguage(page,from,to) {
     const notes=page.locator('#chart-marginalia');
     if (await notes.getAttribute('open')===null) await notes.locator('summary').click();
     await readSurveyForm(page,'en');
+    assert.equal(await page.locator('#chart-destination').textContent(),'Setsail Harbor');
     assert.equal(await page.locator('#chart-survey-coordinate').inputValue(),coordinates);
     await page.locator('#chart-survey-alias').fill('回帆湾');
     await page.locator('#chart-survey-alias-form button').click();
