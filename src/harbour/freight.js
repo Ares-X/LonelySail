@@ -90,9 +90,13 @@ const Freight = {
     return {mail:navOriginal.quayHandoverMail,trade:navOriginal.quayHandoverGlass,offshore:navOriginal.quayHandoverSupplies,survey:navOriginal.quayHandoverSurvey}[cargo.kind] ||
       (cargo.origin==='home'?navOriginal.quayHandoverLamps:navOriginal.quayHandoverFloats);
   },
-  manifestKg(cargo) {
+  manifestKg(cargo,account=Ledger.state) {
     if (specialtyCargo[cargo.kind]) return specialtyMass(cargo);
-    return cargo.kind==='trade' ? this.lots[cargo.terms.size].kg : this.job(cargo.kind,cargo.origin).kg;
+    return cargo.kind==='trade' ? this.lots[cargo.terms.size].kg : this.job(cargo.kind,cargo.origin,account).kg;
+  },
+  loadKg(account,cargo=this.aboardCargo(account)) {
+    return FishMarket.holdKg(account.fishMarket)+provisionsRecord.weightKg(account.provisions)
+      +(cargo ? this.manifestKg(cargo,account) : 0);
   },
   get cargoKg() {
     if (!Ledger.state) return 0; // The website observer sails without a ledger.
@@ -100,8 +104,7 @@ const Freight = {
     if (this.weighedAccount !== Ledger.state) {
       const cargo=this.current();
       this.meltingCargo=cargo?.kind==='glacier-ice';
-      this.loadedKg=FishMarket.holdKg(Ledger.state.fishMarket)+provisionsRecord.weightKg(Ledger.state.provisions)
-        +(cargo && !this.meltingCargo ? this.manifestKg(cargo) : 0);
+      this.loadedKg=this.loadKg(Ledger.state,this.meltingCargo ? null : cargo);
       this.weighedAccount=Ledger.state;
     }
     const ice=this.meltingCargo && this.current();
@@ -171,10 +174,15 @@ const Freight = {
       draft.freight.cargo=cargo;
     }).then(()=>this.markDestination());
   },
+  aboardCargo(account) {
+    const saved=account.freight.cargo;
+    if (!saved || saved.id===this.lostCargoId || saved.owner!==this.owner) return null;
+    return this.voyage?.id===saved.id ? this.voyage : saved;
+  },
   current() {
-    const saved=Ledger.state.freight.cargo;
-    if (!saved || saved.id===this.lostCargoId || saved.owner!==this.owner) {this.voyage=null; return null;}
-    if (this.voyage?.id!==saved.id) {this.voyage={...saved}; this.sinceSave=0;}
+    const cargo=this.aboardCargo(Ledger.state);
+    if (cargo && cargo!==this.voyage) {this.voyage={...cargo}; this.sinceSave=0;}
+    if (!cargo) this.voyage=null;
     return this.voyage;
   },
   markDestination() {

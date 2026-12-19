@@ -1210,7 +1210,9 @@ const FishingHUD = {
     const message = taught ? '' : ready ? castError || (Fishing.pendingCast ?
       j('castLocked',{range:Number(Fishing.pendingCast.range.toFixed(1))}) : Fishing.measuringCast ?
       j('castEstimate',{range:Fishing.plannedRange.toFixed(1)}) : empty?j('outOfBait'):FishingStation.aimHint()) : (display==='wait' || display==='retrieve') ? fishingWaterMessage() : anglingReadout(Fishing.fightTensionHint || Fishing.message);
-    byId('fish-message').textContent = S.clockSlowed ? message+j('lowFrame') : message;
+    const load=landed && catchFish?.loadWarning;
+    const warning=load ? '\n'+anglingText('catchOverload',{load:Number(load.afterKg.toFixed(2)),limit:load.capacityKg}) : '';
+    byId('fish-message').textContent = (S.clockSlowed ? message+j('lowFrame') : message)+warning;
     byId('fish-sound-row').hidden=!ready;
     byId('fish-sound').disabled=!!Fishing.pendingCast || Fishing.held;
     const sounded=ready && FishingLead.readingAt(Fishing.pendingCast?.point ?? Fishing.castPoint()), note=byId('fish-sound-note');
