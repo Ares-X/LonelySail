@@ -1,0 +1,41 @@
+{
+  "people": {
+    "samuel": "Samuel Wakefield",
+    "ruth": "Ruth Wakefield",
+    "amos": "Amos Pell",
+    "eli": "Eli Thorne",
+    "saul": "Saul Penrose",
+    "hattie": "Hattie Lyle",
+    "shaw": "Abner Shaw",
+    "tess": "Tess Wren",
+    "pip": "Pip Hollis",
+    "maud": "Maud Greer",
+    "mabel": "Mabel Greer"
+  },
+  "relations": [
+    [
+      "samuel",
+      "父女",
+      "ruth"
+    ],
+    [
+      "amos",
+      "照看灯塔",
+      "ruth"
+    ],
+    [
+      "maud",
+      "姐妹",
+      "mabel"
+    ],
+    [
+      "tess",
+      "邮班接替",
+      "pip"
+    ]
+  ],
+  "roles": {
+    "voice": "陌生的声音",
+    "player": "主角"
+  }
+}
