@@ -150,41 +150,72 @@ export function drawAtlas(sheet,ctx,view,survey,art){
     }
     c.stroke();
     drawSeas(c,art,view,survey);
-    const coast=new Path2D(),ice=new Path2D(),hills=new Path2D(),visible=[];
-    for(const plate of plates){
-      const radius=plate.r*scale, reach=radius*1.68+10;
-      const py=h/2-(plate.z-cz)*scale;
-      if(radius<.45 || py+reach<t || py-reach>b)continue;
-      const px=w/2-Globe.dx(plate.x-cx)*scale;
-      for(let offset=-1;offset<=1;offset++){
-        const left=px+offset*period;
-        if(left+reach<l || left-reach>r)continue;
-        const path=radius<54 ? (plate.small ??=new Path2D(plate.overview)) : (plate.large ??=new Path2D(plate.coast));
-        const matrix={a:scale/10,d:scale/10,e:left,f:py};
-        (plate.ice?ice:coast).addPath(path,matrix);
-        if(radius>18 && plate.hills)hills.addPath(plate.ridges ??=new Path2D(plate.hills),matrix);
-        visible.push({plate,px:left,py});
-      }
+    if(period<=2048){
+      // One complete turn around the globe. Crop at the same meridian as
+      // the live marks, and repeat only the strip crossing the date line.
+      const land=overviewLand(art);
+      const span=Globe.zSpan*scale,left=x-period/2,top=h/2+(cz-Globe.zCenter)*scale-span/2;
+      c.drawImage(land,left,top,period,span);
+      if(left>l)c.drawImage(land,left-period,top,period,span);
+      if(left+period<r)c.drawImage(land,left+period,top,period,span);
+    }else{
+      drawLand(c,art,view,x,y,period,repeat);
     }
-    c.lineJoin='round';
-    inks.surf.setTransform(new DOMMatrix([.55,0,0,.55,x,y]));
-    for(const outline of [ice,coast]){
-      // Stroke first. The opaque non-zero fill buries overlapping headlands.
-      // Short, uneven cuts read as combers on the seaward side of the line.
-      c.strokeStyle=inks.surf;c.lineWidth=Math.min(18,period*.007);c.stroke(outline);
-      for(const [width,ink] of [[14,'#8858290c'],[8,'#80552926'],[4,'#61391436'],[1.55,'#432819ba']]){
-        c.lineWidth=width;c.strokeStyle=ink;c.stroke(outline);
-      }
-      const pitch=period/(waveWidth*repeat);
-      print(c,outline===ice?inks.ice:inks.land,outline,x,y,pitch);
-    }
-    c.lineWidth=.68;c.strokeStyle='#77502c57';c.fillStyle='#7641191b';
-    c.fill(hills);c.stroke(hills);
-    coast.addPath(ice);c.clip(coast);
-    topography(c,art,visible,scale,w,h);
     c.restore();previous={...view,art,count:survey?.count,places:survey?.places};
   }
   ctx.drawImage(sheet,0,0,w,h);
+}
+
+// Coastlines, slopes and trees are independent of the player's discoveries.
+// Reuse a single transparent plate at small scales, under the live survey
+// mask. Regional and coastal charts retain the full measured paths.
+let overview;
+function overviewLand(art){
+  if(overview?.art===art)return overview.land;
+  const land=document.createElement('canvas');
+  const w=1024,scale=w/Globe.width,h=Globe.zSpan*scale;
+  land.width=1536;land.height=Math.round(h*1.5);
+  const c=land.getContext('2d');
+  c.scale(land.width/w,land.height/h);
+  drawLand(c,art,{w,h,l:0,t:0,r:w,b:h,cx:DEPARTURE.x,cz:Globe.zCenter,scale},
+    w/2,(Globe.zMax-DEPARTURE.z)*scale,w,1);
+  overview={land,art};
+  return land;
+}
+
+function drawLand(c,art,{w,h,l,r,t,b,cx,cz,scale},x,y,period,repeat){
+  const coast=new Path2D(),ice=new Path2D(),hills=new Path2D(),visible=[];
+  for(const plate of plates){
+    const radius=plate.r*scale, reach=radius*1.68+10;
+    const py=h/2-(plate.z-cz)*scale;
+    if(radius<.45 || py+reach<t || py-reach>b)continue;
+    const px=w/2-Globe.dx(plate.x-cx)*scale;
+    for(let offset=-1;offset<=1;offset++){
+      const left=px+offset*period;
+      if(left+reach<l || left-reach>r)continue;
+      const path=radius<96 ? (plate.small ??=new Path2D(plate.overview)) : (plate.large ??=new Path2D(plate.coast));
+      const matrix={a:scale/10,d:scale/10,e:left,f:py};
+      (plate.ice?ice:coast).addPath(path,matrix);
+      if(radius>18 && plate.hills)hills.addPath(plate.ridges ??=new Path2D(plate.hills),matrix);
+      visible.push({plate,px:left,py});
+    }
+  }
+  c.lineJoin='round';
+  inks.surf.setTransform(new DOMMatrix([.55,0,0,.55,x,y]));
+  for(const outline of [ice,coast]){
+    // Stroke first. The opaque non-zero fill buries overlapping headlands.
+    // Short, uneven cuts read as combers on the seaward side of the line.
+    c.strokeStyle=inks.surf;c.lineWidth=Math.min(18,period*.007);c.stroke(outline);
+    for(const [width,ink] of [[14,'#8858290c'],[8,'#80552926'],[4,'#61391436'],[1.55,'#432819ba']]){
+      c.lineWidth=width;c.strokeStyle=ink;c.stroke(outline);
+    }
+    const pitch=period/(waveWidth*repeat);
+    print(c,outline===ice?inks.ice:inks.land,outline,x,y,pitch);
+  }
+  c.lineWidth=.68;c.strokeStyle='#77502c57';c.fillStyle='#7641191b';
+  c.fill(hills);c.stroke(hills);
+  coast.addPath(ice);c.clip(coast);
+  topography(c,art,visible,scale,w,h);
 }
 
 export function drawVessel(c,compact){
