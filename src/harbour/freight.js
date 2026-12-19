@@ -444,7 +444,7 @@ function renderFleetInsurance(root, account, port, insurance) {
   discount.textContent=Shipyard.ncdText(account,word);
   const salvageBox=root.querySelector('.treasury-salvage');
   if (salvageBox) {
-    const count=Shipyard.renderSalvageEntries(salvageBox,account,port,'treasury');
+    const count=Shipyard.renderSalvageEntries(salvageBox,account,port,'treasury',insurance.salvage);
     salvageBox.hidden=!count;
   }
   const list=root.querySelector('.treasury-policies');

@@ -348,7 +348,7 @@ async function realEntrances(page,gallery,ids) {
   await page.keyboard.press('g');
   const entries=await page.locator('#places .place:visible .place-name').allTextContents();
   const soundings=await page.evaluate(()=>sailQA.markedWaters.map(mark=>mark.name));
-  const mouths=['北','南'].flatMap(pole=>[0,180].map(lon=>pole+'极水道 '+lon+'°（暂名）'));
+  const mouths=['北','南'].flatMap(pole=>[0,180].map(lon=>pole+'极水道 '+lon+'°'));
   assert.deepEqual(entries,[...links.map(l=>l.name),...soundings,...mouths]);
   const seaMark=name=>page.locator('#places').getByRole('button').filter({has:page.getByText(name,{exact:true})});
   for(const l of links){

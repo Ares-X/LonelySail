@@ -1,7 +1,7 @@
 import { harbourAt } from '../harbour/port.js';
 import { Activity } from '../voyage/activity.js';
 import { Boat, noGoAngle } from '../vessels/boat-state.js';
-import { Globe, HARBOURS, chartLeg } from '../world/geography.js';
+import { Globe, chartLeg } from '../world/geography.js';
 import { byId, setReadout, setReadoutAttribute, toast } from '../ui/dom.js';
 import { TAU, angWrap, clamp, smooth, radiansPerDegree, bearingDeg } from '../core/math.js';
 import { Weather } from '../world/weather.js';
@@ -10,6 +10,7 @@ import { Cam } from '../voyage/camera.js';
 import { HomeBay } from '../voyage/home-bay.js';
 import { Chart, helmRoom, passageRoom } from './chart.js';
 import { navigationText, passageRateText } from './text.js';
+import { chartedPlaceName } from '../i18n/world-places.js';
 import { t } from '../i18n/language.js';
 import { FogWater } from '../harbour/fog-water.js';
 import { TempleView } from '../voyage/temple-view.js';
@@ -188,7 +189,7 @@ const PassagePilot = {
     input.spill=true; input.sail=-1; input.offing=this.heading;
   },
   sync(p=Chart.pilotage()) {
-    if(this.target && Chart.target!==this.target) {this.stop('航标已更换，船舵已交还');return;}
+    if(this.target && Chart.target!==this.target) {this.stop(navigationText('pilotMarkChanged'));return;}
     this.picker.toggleAttribute('hidden',!Chart.target); this.button.toggleAttribute('hidden',!Chart.target);
     // On a marked mail passage the watch can keep time for the next breeze.
     // Use the same soundings as the chart; near a shore the helm goes back to the player.
@@ -213,8 +214,8 @@ const PassagePilot = {
     return available;
   },
   start(p=Chart.pilotage()) {
-    if (HomeBay.held) {toast('先解开归帆湾的缆绳');return;}
-    if (Anchorage.point) { toast('先起锚，再循标远航'); return; }
+    if (HomeBay.held) {toast(navigationText('pilotUnmoorFirst'));return;}
+    if (Anchorage.point) { toast(navigationText('pilotWeighFirst')); return; }
     if (VoyageSurvival.forcedPace) { toast(t('voyage-warning','takeHelm')); return; }
     if (this.target) {
       if (this.target===Chart.target) return;
@@ -225,14 +226,14 @@ const PassagePilot = {
       this.nextFix=this.nextTack=0; this.stall=this.approachWatch=this.towWatch=this.tackWatch=null;
       this.departureTack=p.tack;
       this.entered=p.nav.inside; this.waiting=p.mode==='calm';
-      if (!this.sync(p)) this.stop('前方无安全航线，改由手舵');
+      if (!this.sync(p)) this.stop(navigationText('pilotPathGone'));
       return;
     }
     if(!Chart.target || !this.sync(p)){
-      toast(p.mode==='arrived'?'已经到航标附近了':p.mode==='calm'?'风太轻，等风起来再走':'眼下找不到安全航线');
+      toast(p.mode==='arrived'?navigationText('pilotAlreadyNear'):p.mode==='calm'?navigationText('pilotTooLittleWind'):navigationText('pilotNoSafeCourse'));
       return;
     }
-    if(Fishing.phase!=='off' || TempleView.active) {toast('先回水面航行');return;}
+    if(Fishing.phase!=='off' || TempleView.active) {toast(navigationText('pilotSurfaceFirst'));return;}
     SailTrial.stop();
     // The harbour pilot casts off facing the marked fairway. This also permits
     // a return departure when the inbound vessel stopped facing the pier.
@@ -268,7 +269,7 @@ const PassagePilot = {
     if (this.waiting) toast(navigationText('pilotStartedWaiting'));
     else {
       const target=this.target;
-      const destination=target.id==='cape' && HARBOURS.includes(target) ? t('port-office','cape') : target.name;
+      const destination=chartedPlaceName(target);
       toast(navigationText('pilotStartedSailing',{destination}));
     }
   },
@@ -304,7 +305,7 @@ const PassagePilot = {
     }
     if(!this.target) return;
     if(input.steer || input.sheet || input.sail || (this.waiting && input.spill) || Fishing.phase!=='off' || TempleView.active ||
-       Chart.target!==this.target || Boat.ship!==this.ship) {this.stop('已接管船舵');return;}
+       Chart.target!==this.target || Boat.ship!==this.ship) {this.stop(navigationText('pilotManualControl'));return;}
     this.cruiseSpeed+=(Math.hypot(Boat.u,Boat.v)-this.cruiseSpeed)*-Math.expm1(-dt/30);
     const towing=OffshoreMail.towing;
     const stallWatch=12;
@@ -323,20 +324,20 @@ const PassagePilot = {
       if(p.mode==='arrived') {
         // Lower through the ordinary halyard so W can override.
         if (this.target.kind==='harbour' || this.target===Chart.woodlandAnchorage) keyHalyard.target=0;
-        this.stop(Freight.current()?.destination===this.target.id ? '' : '到'+this.target.name+'了，船舵交回给你');
+        this.stop(Freight.current()?.destination===this.target.id ? '' : navigationText('pilotArrivedAt',{destination:chartedPlaceName(this.target)}));
         return;
       }
       if(!this.entered && p.nav?.inside) {
-        this.entered=true; toast('进'+this.target.name+'了，接着往近处靠');
+        this.entered=true; toast(navigationText('pilotEnteringArea',{destination:chartedPlaceName(this.target)}));
       }
       if(p.mode==='calm') {
         this.stall=this.towWatch=this.tackWatch=null;
         this.waiting=true; this.effectiveRate=this.rate;
-        if (!this.sync(p)) this.stop('风太轻，船舵交回给你');
+        if (!this.sync(p)) this.stop(navigationText('pilotCalmTakeHelm'));
         return;
       }
       if(this.waiting) {this.waiting=false; this.sync(p);}
-      if(p.aim==null) {this.stop('前方无安全航线，改由手舵');return;}
+      if(p.aim==null) {this.stop(navigationText('pilotPathGone'));return;}
       const x=Weather.absX(), z=Weather.absZ(), speed=Math.hypot(Boat.u,Boat.v);
       if (towing && this.target.kind==='harbour') {
         // A beat can take us away from the quay. Compare both fixes to the
@@ -346,8 +347,9 @@ const PassagePilot = {
           this.towWatch={x,z,since:S.simT};
         } else if (S.simT-watch.since>=180) {
           const port=angWrap((p.heading-p.windFrom)*radiansPerDegree)>=0;
-          const side=port?'左舷':'右舷', helm=port!==Boat.backing?'左':'右';
-          this.stop('拖艇三分钟未能接近下一航标，已交还船舵。'+side+'受风没走通，试着压'+helm+'舵换舷。');
+          const side=navigationText(port?'pilotSidePort':'pilotSideStarboard');
+          const helm=navigationText(port!==Boat.backing?'pilotHelmPort':'pilotHelmStarboard');
+          this.stop(navigationText('pilotTowNoAdvance',{side,helm}));
           return;
         }
       }
@@ -360,7 +362,7 @@ const PassagePilot = {
           this.stop(); // Keep the selected quay and hand its chart back to the skipper.
           if (!byId('chart').open) UI.togglePanel('chart');
           byId('chart-marginalia').open=true;
-          byId('chart-note').textContent='港外已经走了两公里多，泊位仍在原来的距离。泊位附近水浅，南侧留得出转舷余地。也可以接手船舵，或继续原航线。';
+          byId('chart-note').textContent=navigationText('pilotHarbourSouthNote');
           byId('southern-approach').focus({preventScroll:true}); return;
         }
       }
@@ -546,7 +548,7 @@ const HelmAssist = {
       if (heading!==undefined) {
         Boat.castOff(bearingDeg(-heading));
         PassagePilot.departureHeading=heading;
-        toast('船员已撑离栈桥，转舵即可接管');
+        toast(navigationText('pilotPushedOffPier'));
       }
     }
     if (anchor?.boxing) {

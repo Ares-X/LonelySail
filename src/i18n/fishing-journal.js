@@ -10,8 +10,9 @@ export function journalText(key,values,locale=language()) {
   return values?text.replace(/\{(\w+)\}/g,(_,name)=>values[name]):text;
 }
 export function journalChoice(group,id,original,locale=language()) {
-  if (locale==='zh') return original;
   if (group==='ground' && id==='south-polar-open-water') id='south-polar-drift';
+  if (locale==='zh') return group==='ground' && zh['ground-record.'+id]===original ?
+    zh['ground.'+id] : original;
   return en[group+'.'+id] ?? (group==='place'?en['ground.'+id]:undefined) ?? original;
 }
 export const fishName=(f,locale=language())=>locale==='zh'?f.name:speciesEn['fish.'+f.id];

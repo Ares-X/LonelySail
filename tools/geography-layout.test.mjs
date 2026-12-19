@@ -9,9 +9,78 @@ import {southernFishingGrounds} from '../src/fishing/southern-grounds.js';
 import {seaClimateAt,seasonPhaseAt} from '../src/world/climate.js';
 import {communityV1} from '../src/community/world-v1.js';
 import {
-  DEPARTURE,Globe,HARBOURS,SeaRegions,chartLeg,chartedLandmarks,homeBayBerth,homeBayShore,
+  DEPARTURE,Globe,HARBOURS,SeaRegions,chartLeg,chartedLandmarks,chartedWorldLand,homeBayBerth,homeBayShore,
   nearSeaBounds,distantSeaBounds,nearSeaWeights,distantSeaWeights,pineLandingWater,sleeperBank,templeSite
 } from '../src/world/geography.js';
+import {chartedPlaceName,chartedPlaceNote} from '../src/i18n/world-places.js';
+import {journalChoice} from '../src/i18n/fishing-journal.js';
+
+test('built-in chart land and open water have English labels without replacing aliases or moving points',()=>{
+  const english={
+    'west-fells':'Copperfell Mainland','north-reach':'Whiteridge Mainland','red-coast':'Redbay Mainland',
+    'east-cape':'Thousand Capes','south-land':'Southreach Mainland','basalt-chain':'Crescent Isles',
+    'wind-chain':'Windward Isles','verdant-grove':'Jadefloat Islands','north-ice':'Northcrown Ice Sheet',
+    'south-ice':'Southcrown Ice Sheet','twin-ridge-glacier':'Twin Ridge Glacier'
+  };
+  const chinese={
+    'west-fells':'沉铜大陆','north-reach':'白脊大陆','red-coast':'赤湾大陆','east-cape':'千岬大陆',
+    'south-land':'南境大陆','basalt-chain':'弦月列岛','wind-chain':'听风群岛','verdant-grove':'浮翠林岛',
+    'north-ice':'北冕冰原','south-ice':'南冠极陆','twin-ridge-glacier':'双脊冰川'
+  };
+  const labelled=chartedWorldLand.filter(p=>p.labelLand);
+  assert.deepEqual(new Set(labelled.map(p=>p.landGroup)),new Set(Object.keys(english)));
+  for (const land of labelled) {
+    const fix=[land.id,land.x,land.z,land.name,land.description];
+    assert.equal(chartedPlaceName(land,'en'),english[land.landGroup]);
+    assert.equal(chartedPlaceName(land,'zh'),chinese[land.landGroup]);
+    const note=chartedPlaceNote(land,'en');
+    assert.ok(note,land.id);
+    assert.doesNotMatch(note,/\p{Script=Han}/u);
+    assert.equal(chartedPlaceName({...land,name:'自己的山'},'en'),'自己的山');
+    assert.deepEqual([land.id,land.x,land.z,land.name,land.description],fix);
+  }
+  assert.equal(chartedPlaceName({id:'open-water',name:'公海'},'en'),'Open sea');
+  for (const [id,en,zh] of [
+    ['inner-harbour','Inner Bay','两港内湾'],['mirror-lee','Cloudmirror Lee','云镜海背风区'],
+    ['glass-lee','Glass Lagoon','白沙浅湾'],['abyss',"Fog off R'lyeh",'拉莱耶雾海']
+  ]) {
+    const area=weatherRiskOverlays.find(p=>p.id===id);
+    assert.equal(chartedPlaceName(area,'en'),en);
+    assert.equal(chartedPlaceName(area,'zh'),zh);
+  }
+});
+
+test('the southern chart, scene and fish-book names omit editorial status without changing the stored originals',async()=>{
+  const {sceneCatalog}=await import('../src/world/vantage-scenes.js');
+  for (const [id,zh,en] of [
+    ['south-coral','南珊瑚海','South Coral Sea'],
+    ['copper-current','铜岸寒流','Copper Coast Current'],
+    ['roaring-westerlies','咆哮西风带','Roaring Westerlies'],
+    ['south-polar-drift','南冠浮冰海','Southcrown Ice Sea']
+  ]) {
+    const sea=SeaRegions.places.find(place=>place.id===id);
+    assert.equal(sea.name,zh+'（暂名）');
+    assert.equal(chartedPlaceName(sea,'zh'),zh);
+    assert.equal(chartedPlaceName(sea,'en'),en);
+    assert.equal(sceneCatalog.find(scene=>scene.id===id).title,zh);
+    assert.equal(journalChoice('ground',id,sea.name,'zh'),zh);
+    assert.equal(journalChoice('ground',id,sea.name,'en'),en);
+  }
+});
+
+test('published chart places and marked waters have English name and pilot notes for their original point',async()=>{
+  const {sceneCatalog}=await import('../src/world/vantage-scenes.js');
+  const marks=sceneCatalog.filter(scene=>scene.waterMark)
+    .map(scene=>({...scene.waterMark,id:scene.id,voyageId:scene.id,kind:'sounding'}));
+  const places=[...HARBOURS,...SeaRegions.places,...chartedLandmarks,homeBayBerth,templeSite,...marks];
+  for (const chartPlace of places) {
+    const xy=[chartPlace.x,chartPlace.z];
+    const name=chartedPlaceName(chartPlace,'en'), note=chartedPlaceNote(chartPlace,'en');
+    assert.ok(name && note,chartPlace.id);
+    assert.doesNotMatch(name+' '+note,/\p{Script=Han}|working name/iu,chartPlace.id);
+    assert.deepEqual([chartPlace.x,chartPlace.z],xy,chartPlace.id);
+  }
+});
 
 test('authored place ids are unique and all offsets resolve without a cycle',()=>{
   const byId=new Map(places.map(place=>[place.id,place]));
