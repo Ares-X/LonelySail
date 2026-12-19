@@ -7,6 +7,7 @@ import { pearlDeckMaterial, vesselMaterial } from '../vessels/materials.js';
 import { PINE_HEIGHT_WIDTH } from '../shaders/composite.js';
 import { Waves } from './waves.js';
 import { addCapeStageDeck, addCapeGangwayDeck } from '../vessels/parts/cape-deck.js';
+import { addHarbourMooringPost } from '../vessels/parts/harbour-mooring-post.js';
 import { addWhale } from '../wildlife/whale-geometry.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { fbmJ, vnJ } from './weather.js';
@@ -435,10 +436,7 @@ function buildHarbourWorks(id) {
     B.cyl([2.63,deck+4.41,z],[2.63,deck+1.68,z],.034,.034,6,tar,0);
     for(const pz of [-7.08,7.08]) signal(w-.38,pz,3.30);
   }
-  for(const z of [-l*.70,l*.69]) {
-    B.cyl([w-.56,deck,z],[w-.56,deck+.39,z],.12,.14,8,iron,vesselMaterial.forgedIron,true);
-    B.cyl([w-.56,deck+.37,z-.24],[w-.56,deck+.37,z+.24],.086,.086,8,iron,vesselMaterial.forgedIron,true);
-  }
+  for(const z of [-l*.70,l*.69]) addHarbourMooringPost(B,{x:w-.56,deck,z,iron});
   const fenders=[{x:0,z:0,width:w,length:l}];
   if(work.gangway) fenders.push({x:-(work.gangway+w)/2,z:0,width:(work.gangway-w)/2,length:1.18});
   return {mesh:B.build(),lamps,fenders};
