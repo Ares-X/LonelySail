@@ -1,6 +1,10 @@
 export const name = 'English';
 
 export default {
+  musicUnmuted:"Music on",
+  musicMuted:"Music muted",
+  weatherReturning:"Returning to natural weather",
+  weatherChanging:"Weather changing: {weather}",
   deckTools: 'Deck Tools',
   deckToolsSpyglass: 'Raise spyglass',
   deckToolsRest: 'Rest aboard',

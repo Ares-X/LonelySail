@@ -57,6 +57,18 @@ async function readTrimHint(page,language) {
   if (language==='en') assert.doesNotMatch(text,/\p{Script=Han}/u);
 }
 
+async function readMusicFeedback(page,language) {
+  const key='lone-sail.music-muted', zh=language==='zh', toast=page.locator('#toast');
+  const before=await page.evaluate(key=>localStorage.getItem(key)==='1',key);
+  for(const muted of [!before,before]){
+    await page.keyboard.press('m');
+    const text=muted?(zh?'音乐静音':'Music muted'):(zh?'音乐开启':'Music on');
+    await page.waitForFunction(text=>document.getElementById('toast').textContent===text,text);
+    assert.equal(await toast.textContent(),text);
+    assert.equal(await page.evaluate(key=>localStorage.getItem(key),key),muted?'1':'0');
+  }
+}
+
 async function readDiagnostics(page,language) {
   const {title,note}=diagnosticWords[language], tag=words[language].tag;
   const row=page.locator('label[for="telemetry-toggle"]');
@@ -417,6 +429,7 @@ async function chooseLighthouse(page,language) {
         await readSailingSpeed(page,expected);
         await readHelmReadout(page,expected);
         await readTrimHint(page,expected);
+        await readMusicFeedback(page,expected);
         await readChartEntry(page,expected);
         await readBoatyard(page,expected);
         const saved=await buyAndReadSave(page,expected);
@@ -441,6 +454,7 @@ async function chooseLighthouse(page,language) {
         assert.deepEqual(await readProgress(page),saved);
         assert.equal(await page.evaluate(()=>sailQA.SaveArchive.settings()['lone-sail.language']),next);
         await page.keyboard.press('Escape');
+        await readMusicFeedback(page,next);
         await readBoatyard(page,next);
         await page.locator('#chart-open').click();
         await readDirectory(page,next,false);

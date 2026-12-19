@@ -70,12 +70,14 @@ function observerPage(bundle, asset, mediaURL) {
   // The renderer needs its canvas and the coastline layers, nothing else.
   const coast = pageTemplate().match(/<div id="coast-materials"[\s\S]*?<\/div>/)[0]
     .replace(/data-coast-src="([^"]+)"/g,(_,file) => 'src="'+mediaURL(file)+'"');
+  const startup=require('../src/i18n/startup.zh.js').default, notices=Object.fromEntries(
+    ['renderDrawFault','renderStartupFault','renderTargetFault'].map(key=>[key,startup[key]]));
   return '<!doctype html>\n<html lang="zh-CN" data-observer data-boot="loading"><head>\n'+
     '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
     '<meta name="robots" content="noindex"><title>孤帆 · LonelySail</title>\n'+
     '<style>html,body,#c{margin:0;width:100%;height:100%;overflow:hidden;background:#112027}'+
     '#c{display:block;pointer-events:none}</style>\n'+
-    '<script>\n'+read('startup/spectator-cover.js')+'</script></head>\n<body inert><canvas id="c" tabindex="-1" aria-label="航行海景"></canvas>\n'+coast+'\n'+
+    "<script data-render-notices='"+JSON.stringify(notices).replace(/[&']/g,c=>c==='&'?'&amp;':'&#39;')+"'>\n"+read('startup/spectator-cover.js')+'</script></head>\n<body inert><canvas id="c" tabindex="-1" aria-label="航行海景"></canvas>\n'+coast+'\n'+
     '<script id="observer-runtime" type="application/json" data-models=\''+JSON.stringify(modelFiles)+'\' data-src="'+url+'"></script>\n</body></html>\n';
 }
 

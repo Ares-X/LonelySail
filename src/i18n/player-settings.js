@@ -148,6 +148,13 @@ export function initializeLanguageSettings() {
       helm.querySelector('[data-steer="'+code+'"]').setAttribute('aria-label',t('settings',word));
     }
     axis.setAttribute('aria-valuetext',helmAxisValueText(Number(axis.getAttribute('aria-valuenow'))));
+    const trialPanel=byId('trial-panel'), stopTrial=byId('trial-stop'), endTrial=t('navigation','trialEnd');
+    trialPanel.lang=tag;
+    trialPanel.setAttribute('aria-label',t('navigation','trialPanel'));
+    stopTrial.title=endTrial;
+    stopTrial.setAttribute('aria-label',endTrial);
+    byId('trial-plot').setAttribute('aria-label',t('navigation','trialPlotLabel'));
+    byId('trial-again').textContent=t('navigation','trialRetry');
     byId('trial-scene-station').setAttribute('aria-label',t('settings','trialSceneGroup'));
     applyTrialSceneLanguage(byId('scene-sail'));
     byId('weather-mode').title=t('settings','trialPreviewHint');
