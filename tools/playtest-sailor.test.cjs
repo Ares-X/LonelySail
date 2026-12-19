@@ -116,6 +116,7 @@ test('one visible warning per known crest; an observed warning over 20 seconds e
  c.player=25;
  const chain=sequence.observe({...s,sailedState:'wrecked',lastHit:'late'});
  assert.equal(chain.warningToWreck,15);assert.equal(chain.sameCrest,true);
+ assert.equal(chain.inputAnchor.kind,'warning');
  assert.equal(sequence.events().filter(e=>e.kind==='warning').length,2);
  assert.deepEqual(chain.inputs,[{after:1,operation:'down',key:'s'}]);
  const stale=recorder(s,c);
@@ -133,6 +134,38 @@ test('one visible warning per known crest; an observed warning over 20 seconds e
    const wreck=gap.observe({...s,lastHit:'later',sailedState:'wrecked'});
    assert.equal(wreck.sameCrest,true);assert.equal(wreck.warningToWreck,safe?4:null);
    assert.equal(wreck.interrupted,!safe);
+ }
+});
+test('a no-warning wreck retains actual risk inputs from the observed fall, not earlier same-second inputs',()=>{
+ const c=clock(), s={simSeconds:0,fish:'off',journal:[],sailedState:'aboard',inDanger:true,epoch:1,appliedEpoch:1};
+ const r=recorder(s,c);
+ c.player=2;r.riskInput('down','d');
+ r.observe({...s,sailedState:'overboard'},{drawn:false,missed:true});
+ c.player=3;r.riskInput('down','w');
+ c.player=4;r.riskInput('click','climb aboard');
+ c.player=8;const wreck=r.observe({...s,sailedState:'wrecked'});
+ assert.deepEqual(wreck.inputs,[{after:1,operation:'down',key:'w'},{after:2,operation:'click',key:'climb aboard'}]);
+ assert.equal(wreck.warningToWreck,null);
+ assert.deepEqual(wreck.inputAnchor,{kind:'overboard',atSeconds:2,frame:0});
+ assert.match(report([summarize(base({events:r.events()}))]),/未记录到当前危险时段的可见警示，间隔未知.*落水后.*1\.0 秒 按下 w.*2\.0 秒 点 climb aboard/);
+});
+test('safe samples delimit no-warning inputs, but neither an old epoch nor missing draws prove a safe boundary',()=>{
+ const safe={simSeconds:0,fish:'off',journal:[],sailedState:'aboard',inDanger:false,epoch:1,appliedEpoch:1};
+ for(const changes of [{},{gap:true},{epoch:2,appliedEpoch:2}]){
+   const c=clock(), r=recorder(safe,c), danger={...safe,...changes,inDanger:true};
+   c.player=1;r.observe(safe);
+   c.player=2;r.observe(danger,{drawn:!changes.gap,missed:Boolean(changes.gap)});
+   c.player=3;r.riskInput('up','s');
+   c.player=4;const wreck=r.observe({...danger,sailedState:'wrecked'});
+   assert.equal(wreck.warningToWreck,null);
+   if(Object.keys(changes).length){
+     assert.equal(wreck.inputAnchor,null);
+     assert.match(report([summarize(base({events:r.events()}))]),/动作窗口不明/);
+   }else{
+     assert.equal(wreck.inputAnchor.kind,'safe');
+     assert.deepEqual(wreck.inputs,[{after:2,operation:'up',key:'s'}]);
+     assert.match(report([summarize(base({events:r.events()}))]),/从最后一次确认安全起.*2\.0 秒 松开 s/);
+   }
  }
 });
 test('incomplete destination paths are unknown, not proven stuck; distinct issue classes only',()=>{
