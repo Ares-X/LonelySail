@@ -230,3 +230,7 @@ body:has(>#voyage-danger:not([hidden])) #toast,#hud:has(#deck-controls:not([hidd
 @media(max-width:450px){
   #actions #temple-look:not([hidden]){flex-direction:row;gap:6px}
 }
+
+#shoal-watch{position:absolute;top:24%;left:50%;transform:translateX(-50%);display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;width:max-content;max-width:90%;padding:7px 12px;border-left:3px solid var(--hud-brass);pointer-events:auto}
+#shoal-watch button{touch-action:none;user-select:none;background:var(--hud-brass);color:#13262c;font:600 14px var(--sans);border:0;border-radius:3px;padding:8px}
+#shoal-watch[hidden],#shoal-watch button[hidden]{display:none}

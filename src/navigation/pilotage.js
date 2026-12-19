@@ -184,6 +184,9 @@ const PassagePilot = {
       this.rateSeconds=this.rateAdvance=0;
     }
   },
+  pushOut() {
+    input.spill=true; input.sail=-1; input.offing=this.heading;
+  },
   sync(p=Chart.pilotage()) {
     if(this.target && Chart.target!==this.target) {this.stop('航标已更换，船舵已交还');return;}
     this.picker.toggleAttribute('hidden',!Chart.target); this.button.toggleAttribute('hidden',!Chart.target);
@@ -237,7 +240,7 @@ const PassagePilot = {
     const castOffFromNet=Chart.target.kind==='sounding' && FogVoyage.live?.stage==='escort' &&
       FogVoyage.live.leg===0 && FogVoyage.range(FogWater.meet)<59 && !FogVoyage.live.castOff;
     const fixedMark=['harbour','sounding','waypoint','sea'].includes(Chart.target.kind);
-    if ((berth && fixedMark && berth!==Chart.target) || castOffFromNet) {
+    if (!p.offing && ((berth && fixedMark && berth!==Chart.target) || castOffFromNet)) {
       if (castOffFromNet) FogVoyage.live.castOff=true;
       Boat.castOff(p.aim);
     }
@@ -271,6 +274,7 @@ const PassagePilot = {
   stop(reason) {
     if(!this.target) return;
     this.rateSeconds=this.rateAdvance=0; this.measuredRate=null;
+    this.offing=false; this.turningOut=false;
     this.target=null; this.waiting=false; this.effectiveRate=1; Boat.autoTrim=this.savedTrim; Cam.leavePassage();
     this.sync(); if (reason) toast(reason);
   },
@@ -308,6 +312,13 @@ const PassagePilot = {
     if(this.nextFix<=0) {
       this.nextFix=.65;
       let p=Chart.pilotage();
+      const clearOfBank=this.offing && !p.offing;
+      this.offing=p.offing;
+      if (p.offing) {
+        this.heading=-p.aim*radiansPerDegree;
+        this.effectiveRate=1;
+        this.pushOut(); return;
+      }
       if(p.mode==='arrived') {
         // Lower through the ordinary halyard so W can override.
         if (this.target.kind==='harbour') keyHalyard.target=0;
@@ -383,6 +394,7 @@ const PassagePilot = {
         Chart.firstTack=alternate; this.nextTack=S.simT+25; p=Chart.pilotage();
       }
       this.heading=-p.aim*radiansPerDegree; this.helmReach=p.helmReach;
+      if(clearOfBank) this.turningOut=true;
       // Check the actual drift direction as well as the drawn route: a hull takes
       // time to answer the helm, and can make sternway during a change of tack.
       const track=Boat.heading+Math.atan2(Boat.v,Boat.u), dx=Math.sin(track), dz=Math.cos(track);
@@ -409,6 +421,7 @@ const PassagePilot = {
       // Leave time to take the helm or use the hook as a drifting crate passes.
       this.effectiveRate=ShoreSalvage.passingCrate() || p.nav.range<clearance*4 || !clear(clearance*4) ? 1 : this.rate;
     }
+    if(this.offing) { this.pushOut(); return; }
     if(this.waiting) return;
     if (towing) {
       // Ease the working sail before a snatch parts the tow. The real sheet
@@ -424,6 +437,10 @@ const PassagePilot = {
     let target=angWrap(this.heading-wind);
     // Bear away a few degrees to regain steerage before pinching into the wind.
     if(Math.abs(target)<this.helmReach) target=Math.sign(target || current || 1)*this.helmReach;
+    if (this.turningOut) {
+      this.turningOut=Math.abs(angWrap(target-current))>.12;
+      input.ahead=this.turningOut;
+    }
     const drift=clamp(Math.atan2(this.slip,Math.max(.7,this.headway)),-.16,.16);
     let error=angWrap(target-current-drift);
     // A square rig changes tack by wearing through the lee; a fore-and-aft rig tacks

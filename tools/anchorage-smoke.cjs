@@ -84,6 +84,57 @@ async function anchorLanguage(page,point) {
   assert.equal(await card.getAttribute('aria-label'),'锚泊');
 }
 
+// A light northbound drift through the gravel apron at the cape. Check the
+// warning against actual keel contact, then repeat and use the offered anchor.
+async function driftingAngler(page) {
+  for (const dropAnchor of [false,true]) {
+    await boot(page,'?test&voyage=free&seed=1');
+    await page.waitForFunction(()=>sailQA.Ledger.loaded && sailQA.VoyageSurvival.loaded);
+    if(!await page.evaluate(()=>sailQA.underway)) await page.locator('#launch').click();
+    await page.evaluate(()=>{
+      const {Waves,Weather,S,Islands}=sailQA;
+      Waves.A.fill(0);Waves.Q.fill(0);Waves.shape.fill(0);Waves.surge=null;
+      Waves.Hs=Waves.windSeaHeight=Waves.setBound=0;
+      Waves.setSea=()=>{Waves.windAng=0; Weather.cur.wind=4;S.gust.k=1;S.gust.dir=0;};
+      Waves.setSea();Waves.stormEncounter=()=>null;
+      const cape=Islands.landmarks.find(i=>i.kind==='lighthouse');
+      sailQA.returnToVoyage({...sailQA.voyagePosition(),x:cape.x,z:cape.z-108.4,
+        heading:0,u:.55,v:0,area:0,autoTrim:true});
+      Islands.timer=0; Islands.update(0); sailQA.step(.02); sailQA.render();
+    });
+    await page.keyboard.press('f');
+    const lead=await page.evaluate(drop=>{
+      let warned=null;
+      for(let t=0;t<75;t+=.25){
+        for(let i=0;i<15;i++)sailQA.step(1/60,i===14?.25:0);
+        if (!document.getElementById('shoal-watch').hidden) warned??=t;
+        if (drop && warned!==null && !document.getElementById('fish-anchor').hidden) return t;
+        if (sailQA.Boat.shoal) return warned===null ? null : t-warned;
+      }
+      return null;
+    },dropAnchor);
+    assert.notEqual(lead,null);
+    if(dropAnchor){
+      await page.locator('#fish-anchor').click();
+      assert.ok(await page.evaluate(()=>!!sailQA.Anchorage.point && sailQA.Fishing.phase==='off'));
+    }else{
+      assert.ok(lead>=20,'seconds of drift warning: '+lead);
+      await page.keyboard.press('f');
+      await page.keyboard.down('z');
+      const elapsed=await page.evaluate(()=>{
+        for(let i=1;i<=1200;i++){
+          sailQA.step(.1,0);
+          if(!sailQA.Boat.shoal)return i/10;
+        }
+        return null;
+      });
+      await page.keyboard.up('z');
+      assert.ok(elapsed && elapsed<=120,'push-off seconds: '+elapsed);
+      console.log('Shoal warning and push-off (s)',lead,elapsed);
+    }
+  }
+}
+
 async function desktop(page) {
   await boot(page);
   await page.evaluate(()=>sailQA.Ledger.change(account=>{
@@ -449,7 +500,7 @@ async function islandShelter(browser) {
       const errors=[];page.on('pageerror',e=>errors.push(e.message));
       try {
         if (mobile) await waterAndHeavyHull(page);
-        else { await desktop(page); await fishingRode(page); await woodlandBerth(page,true); await woodlandBerth(page); await upwindDeparture(page); }
+        else { await driftingAngler(page); await desktop(page); await fishingRode(page); await woodlandBerth(page,true); await woodlandBerth(page); await upwindDeparture(page); }
         assert.deepEqual(errors,[]);
       } finally {await page.close();}
     }
