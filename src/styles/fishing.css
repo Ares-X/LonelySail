@@ -30,6 +30,9 @@
 #fishing-hud[data-phase=landed] #fish-stage{font-size:24px;letter-spacing:.025em;overflow-wrap:anywhere}
 #fishing-hud[data-phase=landed] #fish-reading{font-size:14px}
 #fishing-hud[data-phase=landed] #fish-target-note{margin:2px 0 8px;color:#f0d9a6;font:600 12px/1.45 var(--sans)}
+#fish-catch-preview{white-space:nowrap}
+#fish-catch-plate{display:block;width:100%;height:min(104px,24dvh);object-fit:contain;margin:0 0 6px;border:1px solid #b4a186;border-radius:4px;background:#ecdfc2}
+@media(pointer:coarse){#fish-catch-preview{min-height:44px}}
 .fish-instruction{display:flex;align-items:center;justify-content:space-between;gap:8px}
 #fish-land{flex:none;min-width:58px;min-height:38px;border:1px solid var(--brass);border-radius:3px;padding:0 8px;touch-action:manipulation;color:#f3dfbd;background:#18383b;font:600 13px var(--sans)}
 #fish-land kbd{margin-left:5px;font:11px var(--sans);opacity:.8}
