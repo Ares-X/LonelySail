@@ -31,6 +31,36 @@ test('authored place ids are unique and all offsets resolve without a cycle',()=
   }
 });
 
+test('Cape weather surveys and stored observations stay with the named strait',async()=>{
+  const {weatherSurveyBook:before}=await import('../src/harbour/contract-books.js');
+  const anchor=placePoint('squall-passage');
+  const [channel,south]=before.sites;
+  assert.deepEqual([channel.id,channel.x,channel.z,channel.radius],['channel-station',-257512,61866,240]);
+  assert.deepEqual([south.id,south.x,south.z,south.radius],['south-station',-257112,58316,240]);
+  assert.deepEqual([channel.x-anchor.x,channel.z-anchor.z,south.x-anchor.x,south.z-anchor.z],[2700,-850,3100,-4400]);
+  assert.deepEqual([before.portId,before.pay],['cape',260]);
+
+  const order=SeaRegions.places;
+  SeaRegions.places=[...order.slice(1),order[0]];
+  try {
+    const {weatherSurveyBook:reordered}=await import('../src/harbour/contract-books.js?reordered-survey');
+    assert.deepEqual(reordered.sites,before.sites);
+    for (const site of reordered.sites) {
+      const id=before.id+'/'+ '1'.repeat(32);
+      const reading={id:id+'/reading',site:site.id,x:site.x+240,z:site.z,
+        hour:10,time:60,wind:7,from:90,waves:1,rain:0,fog:.1};
+      for (const gross of [150,260]) {
+        const receipt={id,port:'cape',gross,net:gross,reading};
+        const book={...reordered.fresh(),receipt};
+        assert.doesNotThrow(()=>reordered.validate(book));
+        assert.throws(()=>reordered.validate({...book,receipt:{...receipt,reading:{...reading,x:reading.x+1}}}),/外海测候簿记录无效/);
+      }
+    }
+  } finally {
+    SeaRegions.places=order;
+  }
+});
+
 test('published port, landmark and chart-mark coordinates do not move',()=>{
   const home={x:-275712,z:54016}, cape={x:-277804,z:55202};
   assert.deepEqual(worldDatum,{...home,width:67200,south:39600,north:21600,equatorOffset:-14400});
