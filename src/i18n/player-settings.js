@@ -1,7 +1,7 @@
 import { byId } from '../ui/dom.js';
 import { applyFleetShortcutLanguage, applySailclothLanguage, boatyardText } from './boatyard-card.js';
 import {localizeSceneCourses} from './world-places.js';
-import {applyPageText} from './page.js';
+import {applyPageText,localizeWeatherPresets} from './page.js';
 import { CompassTape } from '../ui/compass-tape.js';
 import { localizeHelmReadout } from '../ui/helm-readout.js';
 import { localizeMasthead } from '../ui/masthead.js';
@@ -173,10 +173,8 @@ export function initializeLanguageSettings() {
     portOpen.lang=tag;
     portOpen.title=t('port-office','toolbarTitle');
     byId('port-open-label').textContent=t('port-office','toolbarLabel');
-    const freeWeather=byId('free-weather');
-    freeWeather.lang=tag;
-    for (const option of freeWeather.options)
-      option.textContent=t('settings',option.dataset.weatherLabel);
+    for (const id of ['weather-mode','free-weather'])
+      localizeWeatherPresets(byId(id),tag);
     const floatDepth=byId('fish-float-depth'), floatWeight=byId('fish-float-weight');
     floatDepth.lang=floatWeight.lang=tag;
     for (const option of floatDepth.options)

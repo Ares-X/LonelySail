@@ -18,3 +18,18 @@ export function applyPageText(root,tag) {
     if (pagePlaceholder) node.placeholder=t('page',pagePlaceholder);
   }
 }
+
+export function addWeatherPresets(select,presets,create=(label,value)=>new Option(label,value)) {
+  presets.forEach(({labelKey},i)=>{
+    const option=create(t('settings',labelKey),i);
+    option.dataset.weatherLabel=labelKey;
+    select.add(option);
+  });
+}
+export function localizeWeatherPresets(select,tag) {
+  select.lang=tag;
+  for (const option of select.options) {
+    if (!option.dataset.weatherLabel) continue;
+    option.textContent=t('settings',option.dataset.weatherLabel);
+  }
+}

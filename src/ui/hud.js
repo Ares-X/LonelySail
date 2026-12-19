@@ -1,3 +1,4 @@
+import { addWeatherPresets } from '../i18n/page.js';
 import { hailPacket } from '../voyage/passing-packet.js';
 import { applyFleetCardLanguage, applyTrialSceneLanguage, applyTrialSurgeLanguage, automaticQualityReadout } from '../i18n/player-settings.js';
 import { t } from '../i18n/language.js';
@@ -311,7 +312,7 @@ const UI = {
       applyTrialSurgeLanguage(this.surgeButton);
       UI.toast(navigationText('practiceSurgeApproaching'));
     };
-    OVR.forEach((preset,i) => mode.add(new Option(preset.name, i)));
+    addWeatherPresets(mode,OVR);
     mode.onchange = () => { this.previewWeather(+mode.value); byId('help').close(); };
     this.initFleet(); Chart.init(); PassagePilot.init();
   },

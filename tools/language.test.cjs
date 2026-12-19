@@ -29,6 +29,31 @@ test('every Free-mode preset has a distinct English label and keeps its Chinese 
   } finally {setLanguage('en');}
 });
 
+test('Handbook weather lists real preview presets in English, preserves the selected index, and restores Chinese', async()=>{
+  const {addWeatherPresets,localizeWeatherPresets}=await import('../src/i18n/page.js');
+  const {OVR}=await import('../src/world/weather-presets.js');
+  const {setLanguage,t}=await import('../src/i18n/language.js');
+  const natural={value:'-1',textContent:'Natural weather',dataset:{}};
+  const select={lang:'en',value:'2',options:[natural],add(option){this.options.push(option);}};
+  setLanguage('en');
+  try {
+    addWeatherPresets(select,OVR,(textContent,i)=>({textContent,value:String(i),dataset:{}}));
+    const entries=select.options.slice(1);
+    const options=entries.map(x=>x.value);
+    assert.deepEqual(options,OVR.map((_,i)=>String(i)));
+    assert.deepEqual(entries.map(o=>o.textContent),OVR.map(v=>t('settings',v.labelKey)));
+    assert.ok(entries.every(o=>!/\p{Script=Han}/u.test(o.textContent)));
+    setLanguage('zh'); localizeWeatherPresets(select,'zh-Hans');
+    assert.deepEqual(entries.map(o=>o.textContent),OVR.map(v=>v.name));
+    assert.deepEqual(entries.map(o=>o.value),options);
+    assert.equal(select.value,'2');
+    assert.equal(select.options[0],natural);
+    setLanguage('en'); localizeWeatherPresets(select,'en');
+    assert.deepEqual(entries.map(o=>o.textContent),OVR.map(v=>t('settings',v.labelKey)));
+    assert.equal(select.value,'2');
+  } finally {setLanguage('en');}
+});
+
 test('the helm compass relabels its existing ticks without moving the heading or marks',()=>{
   const {buildSync}=require('esbuild'), {runInNewContext}=require('node:vm');
   const script=buildSync({bundle:true,write:false,format:'iife',stdin:{resolveDir:process.cwd(),contents:`
