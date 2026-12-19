@@ -170,12 +170,13 @@ function recorder(first,clock){
  const seenSpecies=new Set();
  const seenDiscoveries=new Set(first.discoveries||[]);
  const seenPlaces=new Set([first.place]);
- let firstVisible=null, fallCrest=null, generic=null, interrupted=false;
+ let firstVisible=null, lastSafe=null, fall=null, fallCrest=null, generic=null, interrupted=false;
  const crests=new Set(),landedReceipts=new Map(),scoredCatches=new Set();
  let currentCast=null;
  const origin=first.simSeconds;
  let previous=first, ordinal=0, events=[];
  const time=()=>clock.player;
+ const boundary=kind=>({anchor:{kind,atSeconds:time(),frame:clock.frame},from:events.length});
  function add(state,kind,details={}){
    const event={kind,atSeconds:clock.player,frame:clock.frame,simSeconds:state.simSeconds-origin,...details};
    events.push(event);return event;
@@ -211,32 +212,42 @@ function recorder(first,clock){
  }
  function observe(s,{drawn=true,missed=false}={}){
    let wreck=null;
-   if(missed)interrupted=true;
+   const boundaryChanged=s.epoch!==previous.epoch||s.appliedEpoch!==previous.appliedEpoch||s.ship!==previous.ship;
+   if(boundaryChanged){
+     firstVisible=lastSafe=fall=fallCrest=generic=null;
+     interrupted=true;
+   }
+   if(missed){interrupted=true;lastSafe=null;}
    observeFishing(s);
-   const impact=s.lastHit!==previous.lastHit?s.lastHit:null;
+   const impact=!boundaryChanged&&s.lastHit!==previous.lastHit?s.lastHit:null;
    if(drawn){
      if(s.hudRiskNotice&&(s.waveCue||!s.crestNotice)){
        const crestId=s.waveCue?s.crestId:null, kind=s.waveCue?'wave':'flood';
        if(crestId!=null ? !crests.has(crestId) : generic!==kind){
          const warning=add(s,'warning',{id:'ship-warning-'+ ++ordinal,reason:s.hudRiskNotice,crestId,playerVisible:true});
          if(crestId!=null)crests.add(crestId);
-         firstVisible??=warning;
+         firstVisible??={...boundary('warning'),id:warning.id};
        }
        generic=crestId==null?kind:null;
      }else if(!s.hudRiskNotice&&s.sailedState==='aboard'&&!s.inDanger){
-       firstVisible=null;generic=null;interrupted=false;
+       firstVisible=fall=generic=null;interrupted=false;lastSafe=boundary('safe');
      }
    }
    if(s.sailedState!==previous.sailedState){
-     if(s.sailedState==='overboard'){fallCrest=impact;add(s,'overboard',{id:null,reason:s.casualtyReason,warningId:null});}
+     if(s.sailedState==='overboard'){
+       fallCrest=impact;
+       add(s,'overboard',{id:null,reason:s.casualtyReason,warningId:null});
+       fall=boundary('overboard');
+     }
      if(s.sailedState==='aboard')fallCrest=null;
      if(s.sailedState==='wrecked'){
        const matchingCrest=impact??(previous.sailedState==='overboard'?fallCrest:null);
-       const from=firstVisible?.atSeconds;
-       const inputs=events.filter(e=>e.kind==='risk-input'&&e.atSeconds>=from)
-         .map(({atSeconds,operation,key})=>({after:atSeconds-from,operation,key}));
+       const warning=interrupted?null:firstVisible;
+       const inputWindow=warning??fall??lastSafe, inputAnchor=inputWindow?.anchor??null;
+       const inputs=inputWindow?events.slice(inputWindow.from).filter(e=>e.kind==='risk-input')
+         .map(({atSeconds,operation,key})=>({after:atSeconds-inputAnchor.atSeconds,operation,key})):[];
        wreck=add(s,'shipwreck',{id:s.casualtyId,reason:s.casualtyReason,warningId:firstVisible?.id??null,
-         sameCrest:crests.has(matchingCrest),warningToWreck:from===undefined||interrupted?null:time()-from,inputs,interrupted});
+         sameCrest:crests.has(matchingCrest),warningToWreck:warning?time()-warning.anchor.atSeconds:null,inputAnchor,inputs,interrupted});
      }
    }
    if(!s.grounding&&previous.grounding)add(s,'refloated');

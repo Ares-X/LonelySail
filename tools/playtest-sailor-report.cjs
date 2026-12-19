@@ -39,10 +39,11 @@ function summarize(run){
      const input=(e.inputs||[]).map(({after,operation,key})=>after.toFixed(1)+' 秒 '+
        ({down:'按下',up:'松开',press:'按',click:'点'}[operation]||operation)+' '+key).join('、');
      const interval=delay!==null?'从本段首次可见警示到沉船 '+delay.toFixed(1)+' 玩家秒（不判定原因）':
-       e.interrupted?'警示时段有未绘帧，连续间隔未知':'未记录到当前危险时段的可见警示，间隔未知';
+       warned&&e.interrupted?'警示时段有未绘帧，连续间隔未知':'未记录到当前危险时段的可见警示，间隔未知';
+     const anchor={warning:'警示后',overboard:'落水后',safe:'从最后一次确认安全起'}[e.inputAnchor?.kind]??(warned&&input?'警示后':null);
      flag('shipwreck',e.atSeconds,'沉船：'+interval+(warned?'；警示「'+warned.reason+'」':'')+
        (e.sameCrest?'；记录到同编号浪警与冲击':'')+
-       '；'+(input?'警示后记录的键盘／登船输入：'+input:'未记录到该段输入'),e.reason??undefined,e.frame);
+       '；'+(anchor?anchor+(input?'记录的键盘／登船输入（时间线）：'+input:'未记录到键盘／登船输入'):'动作窗口不明'),e.reason??undefined,e.frame);
    }
    if(e.kind==='grounded')flag('grounded',e.atSeconds,'触底',undefined,e.frame);
    if(e.kind==='route-start')attempted++;
