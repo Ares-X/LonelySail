@@ -1,4 +1,5 @@
 export default {
+  salvageCapeFloatCue:'Green glass in the swell',
   "home": "Setsail Harbor",
   "cape": "Beacon Cape",
   "atSea": "At sea",

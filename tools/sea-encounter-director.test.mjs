@@ -3,7 +3,12 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { compileFunction } from 'node:vm';
 import { transformSync } from 'esbuild';
-import { mulberry32, smooth, TAU } from '../src/core/math.js';
+import { angWrap, clamp, M4, mulberry32, radiansPerDegree, scale3, smooth, TAU } from '../src/core/math.js';
+import { DEPARTURE, Globe, HARBOURS } from '../src/world/geography.js';
+import { setLanguage, t } from '../src/i18n/language.js';
+import { MeshGeometry } from '../src/vessels/mesh-geometry.js';
+import { vesselMaterial } from '../src/vessels/materials.js';
+import { shoreCanvas } from '../src/shaders/vessels.js';
 import { makeSeaEncounterDirector } from '../src/world/sea-encounter-director.js';
 import { seaEncounterClue, seaEncounterNames, seaEncounterText } from '../src/world/sea-encounter-text.js';
 
@@ -279,4 +284,143 @@ test('an actual free-sailing sighting keeps its pair and never advances encounte
     else if(a || b)assert.deepEqual(a,b);
   }
   assert.deepEqual(live.checkpoint(),resumed.checkpoint());
+});
+
+test('the late Cape float updates the real nearby card and temporarily slows passage',ctx=>{
+  ctx.after(()=>setLanguage('en'));
+  setLanguage('zh');
+  const s={landed:3,aboard:false,tipped:false}, nodes=new Map();
+  const Boat={u:.85,v:0,heading:0,ship:{length:8,beam:2.4},waterFlow:[0,0,0,0,0,0],tw:[0,-1],yawRate:0,aws:8,area:.4};
+  const position={x:0,z:0};
+  const target={kind:'sea'}, input={};
+  const host={
+    bootQuery:new URLSearchParams(),voyage:null,fromRlyeh:false,voyageSlot:'free',
+    makeSeaEncounterDirector,mulberry32,DEPARTURE,Globe:{...Globe,clearLeg:()=>true},HARBOURS,
+    Activity:{fishing:'off'},Boat,underway:true,FogVoyage:{},CampShore:{},S:{simT:0},t,
+    Ledger:{state:{salvage:s}},Weather:{absX:()=>position.x,absZ:()=>position.z},wreckWatch:()=>{},Freight:{current:()=>null},
+    Chart:{target,pilotage:()=>({mode:'direct',aim:0,nav:{range:1800},helmReach:.6})},
+    input,Fishing:{phase:'off'},TempleView:{},OffshoreMail:{},helmRoom:speed=>Math.max(16,Boat.ship.length*1.3,speed*7),
+    readLocalJSON:()=>null,angWrap,clamp,smooth,radiansPerDegree,
+    byId(id){if(!nodes.has(id))nodes.set(id,{});return nodes.get(id);},
+  };
+  const free=headless('voyage/free-sea-encounters.js',host).FreeSeaEncounters;
+  let crate=null;
+  host.FreeSeaEncounters={get active(){return crate && {crate};},get sailingSeconds(){return free.sailingSeconds;}};
+  const {ShoreSalvage:shore}=headless('harbour/shore-salvage.js',host);
+  host.ShoreSalvage=shore;
+  const {PassagePilot:pilot}=headless('navigation/pilotage.js',host);
+  Object.assign(pilot,{target,ship:Boat.ship,rate:24,effectiveRate:24,cruiseSpeed:0,headway:0,slip:0,sail:.4});
+  const pace=()=>{
+    // Step one ordinary fix interval; chart is distant and water clearance
+    // always passes, so a downshift here must come from the real salvage rule.
+    for(let i=0;i<17;i++){
+      Object.assign(input,{steer:0,sail:0,sheet:0,spill:false});
+      pilot.steer(.04);
+    }
+    assert.equal(pilot.rate,24,'keep the player’s selected cruise speed');
+    return pilot.effectiveRate;
+  };
+  shore.card={};
+  const age=elapsed=>free.restore({elapsed,next:Math.ceil(elapsed)+60,last:[],randomState:37});
+  const near=n=>{
+    s.landed=n;
+    const p=shore.point(n);
+    position.x=p.x+3;
+    position.z=p.z;
+    return p;
+  };
+  const hud=()=>{
+    shore.hud();
+    return [shore.card.hidden,host.byId('shore-title').textContent,
+      host.byId('shore-words').textContent,host.byId('shore-hooks').hidden];
+  };
+
+  const cape=HARBOURS.find(p=>p.id==='cape'), close=near(3);
+  assert.ok(Math.hypot(Globe.dx(close.x-cape.x),close.z-cape.z)<76);
+  assert.equal(shore.find(3).kind,'float');
+  age(3599.99);
+  const before=hud();
+  assert.deepEqual(before,[false,'漂来的玻璃浮球','绳圈贴着右舷，伸钩就能够到。',false]);
+  assert.equal(pace(),24,'do not reveal the late float through speed before its cue');
+  age(3600);
+  const checkpoint=structuredClone(free.checkpoint());
+  assert.deepEqual(hud(),[false,'浪里的青玻璃',...before.slice(2)]);
+  assert.equal(pace(),1,'downshift at the real nearby float');
+  setLanguage('en');
+  assert.equal(hud()[1],'Green glass in the swell');
+  setLanguage('zh');
+  assert.deepEqual(free.checkpoint(),checkpoint,'observing the card must not mutate the voyage clock');
+  Boat.u=2;
+  assert.deepEqual(hud(),[false,'浪里的青玻璃','失物在右舷。按住卸风，减到 3.6 节以内。',false]);
+  Boat.u=.85;
+  position.z+=8;
+  assert.equal(pace(),24,'once the float is astern, resume the selected speed');
+  position.x+=100;
+  assert.equal(hud()[0],true,'no new card outside the existing nearby band');
+  s.tipped=true;
+  assert.equal(hud()[1],'寻物口信','the distant clue does not reveal the late cue');
+  assert.equal(pace(),24,'a distant tip does not slow passage');
+  s.tipped=false;
+
+  const elsewhere=near(6);
+  assert.equal(shore.find(6),shore.find(3),'same kind and owner, different water');
+  assert.ok(Math.hypot(Globe.dx(elsewhere.x-cape.x),elsewhere.z-cape.z)>1000);
+  assert.deepEqual(hud(),before);
+  assert.equal(pace(),24,'same float at the wrong berth does not slow passage');
+  const otherCapeWater=near(12);
+  assert.ok(Math.hypot(Globe.dx(otherCapeWater.x-cape.x),otherCapeWater.z-cape.z)<49);
+  assert.deepEqual(hud(),[false,'浪里的青玻璃',...before.slice(2)],'the other real Cape water also works');
+  assert.equal(pace(),1);
+  near(2);
+  assert.equal(hud()[1],'漂来的船钉匣','other lost items at the Cape do not get the label');
+  assert.equal(pace(),24);
+
+  const cratePoint=near(3);
+  crate=cratePoint;
+  assert.equal(hud()[1],'漂来的木箱','the active crate takes precedence');
+  age(3599);
+  assert.equal(pace(),1,'passing a crate still slows the ship before the late cue unlocks');
+  crate=null;
+  age(3600);
+  s.aboard=true;
+  assert.equal(hud()[0],true,'after hoisting there is no extra offer');
+  assert.equal(pace(),24,'a float already on board does not slow passage');
+  s.aboard=false;
+  host.voyageSlot='story';
+  assert.deepEqual(hud(),before,'the free-sailing cue is not read in story mode');
+  assert.equal(pace(),24);
+  assert.equal(s.landed,3);
+});
+
+test('drawing the original Cape float submits bottle glass and a two-sided red rag that turns around its peg',()=>{
+  const cape=HARBOURS.find(port=>port.id==='cape'), calls=[];
+  class MeshBuilder extends MeshGeometry { build() { return this; } }
+  const s={landed:3,aboard:false};
+  const host={
+    DEPARTURE,Globe,HARBOURS,TAU,S:{simT:0},M4,scale3,vesselMaterial,shoreCanvas,MeshBuilder,
+    Waves:{originX:cape.x,originZ:cape.z,height:()=>0},
+    Boat:{x:0,z:0,ship:{id:'sloop'}}, Ledger:{state:{salvage:s}}, FreeSeaEncounters:{active:null},
+    State:{opaque:1},setU(P,id,value){P[id]=value;},
+    draw(P,mesh){calls.push({mesh,position:P.uModel.slice(12,15)});},
+  };
+  const {ShoreSalvage:shore}=headless('harbour/shore-salvage.js',host);
+  assert.equal(shore.find(s.landed).kind,'float');
+  shore.draw({});
+  assert.equal(calls.length,3,'the same net float and its two existing cork scraps');
+  const [{mesh,position}]=calls, point=shore.point(s.landed);
+  assert.ok(Math.abs(position[0]-Globe.dx(point.x-cape.x))<1e-5);
+  assert.ok(Math.abs(position[2]-(point.z-cape.z))<1e-5);
+  const glass=[],cloth=[];
+  for(let i=0;i<mesh.m.length;i++){
+    if(mesh.m[i]===vesselMaterial.parcelGlass)glass.push(mesh.p.slice(i*3,i*3+3));
+    if(mesh.m[i]===shoreCanvas)cloth.push({
+      position:mesh.p.slice(i*3,i*3+3),color:mesh.c.slice(i*3,i*3+3),normal:mesh.n.slice(i*3,i*3+3)
+    });
+  }
+  assert.ok(glass.length>0 && glass.every(v=>Math.abs(v[0])<=.67 && v[1]<.68 && Math.abs(v[2])<=.67));
+  assert.ok(cloth.length>0 && cloth.every(v=>v.position[1]>1.1 && v.position[1]<1.58 &&
+    v.color[0]>v.color[1]*2 && v.color[1]>v.color[2]));
+  assert.ok(cloth.some(v=>v.position[2]>.25) && cloth.some(v=>v.position[2]<0),
+    'the old red marker needs depth as well as a face');
+  assert.ok(cloth.some(v=>v.normal[2]<-.4) && cloth.some(v=>v.normal[2]>.4),'cloth remains two-sided');
 });

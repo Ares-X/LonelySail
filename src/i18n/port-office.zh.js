@@ -1,4 +1,5 @@
 export default {
+  salvageCapeFloatCue:'浪里的青玻璃',
   "home": "起航港",
   "cape": "灯岬港",
   "atSea": "海上翻看",
