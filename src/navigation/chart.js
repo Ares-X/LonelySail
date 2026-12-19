@@ -103,6 +103,53 @@ function offing(x,z) {
   return null;
 }
 
+// A crossing has two constraints at once: a fair exit and a final reach
+// into the berth. Intersect both rays before committing to either tack.
+function crossingTacks(x,z,goal,wind,nav) {
+  const offset=angWrap(nav.bearing*radiansPerDegree-wind);
+  const reach=Boat.ship.squareRig ? 1.14 : 1.10;
+  const plan={wind,next:goal,port:null,starboard:null,crossing:true};
+  if(Math.abs(offset)>=1.04) {
+    return Globe.clearLeg(x,z,goal.x,goal.z) ? {...plan,rounded:true} : null;
+  }
+  const room=helmRoom(0)*2;
+  // Penalize grazing a bank at sea. The two quays themselves have less
+  // space than this, so sound the first and last boat lengths separately.
+  function broad(a,b,length) {
+    const f=Math.min(.45,100/length), dx=Globe.dx(b.x-a.x)*f, dz=(b.z-a.z)*f;
+    return Globe.clearLeg(a.x+dx,a.z+dz,b.x-dx,b.z-dz,65);
+  }
+  // A narrow approach can still be usable. Favour the centre of the
+  // available sector so the turn can finish a little above or below it.
+  function approach(turn,length) {
+    const dx=Globe.dx(turn.x-goal.x), dz=turn.z-goal.z;
+    const scale=Math.min(.04,100/length);
+    return [-scale,scale].every(s=>Globe.clearLeg(turn.x+dz*s,turn.z-dx*s,goal.x,goal.z));
+  }
+  for(const key of ['port','starboard']) {
+    const side=key==='port'?1:-1;
+    let best=Infinity;
+    for(const open of [reach,reach+.1,1.01,reach+.23,reach+.4]) {
+      // Leave sea room for the stern to swing downwind while wearing.
+      for(const close of [reach+.09,reach+.19,reach,reach+.35,1.25]) {
+        const len=nav.range*Math.sin(close+side*offset)/Math.sin(close+open);
+        const run=nav.range*Math.sin(open-side*offset)/Math.sin(close+open);
+        if(len<room || run<room || len+run>=best) continue;
+        const course=wind+side*open;
+        const turn={x:x-len*Math.sin(course),z:z+len*Math.cos(course)};
+        if(!Globe.clearLeg(x,z,turn.x,turn.z) || !roomToTurn(turn,room*(Boat.ship.squareRig?4:1)) ||
+           !Globe.clearLeg(turn.x,turn.z,goal.x,goal.z)) continue;
+        const roomy=broad({x,z},turn,len) && broad(turn,goal,run);
+        const score=len+run+len*.03+(roomy?0:approach(turn,run)?nav.range*.4:nav.range);
+        if(score>=best) continue;
+        best=score;
+        plan[key]={turn,end:goal,course,approach:wind-side*close,score};
+      }
+    }
+  }
+  return plan.port || plan.starboard ? plan : null;
+}
+
 // Allow for the drift of a turning boat before taking a shortcut. Keep the
 // ordinary width at the ends: these can be berths alongside a pier.
 function turnClear(x,z,gx,gz) {
@@ -915,6 +962,39 @@ const Chart = {
     }
     if(this.offing) return leave();
     if(Boat.shoal){p.mode='blocked'; return p;}
+    const harbourRun=I.kind==='harbour' && windFrom!==null && !HarbourContracts.towing;
+    if (!this.passage && harbourRun && harbourAt()) {
+      const beat=crossingTacks(x,z,I,wind,nav);
+      if(beat) {
+        this.passage={x,z,wind,points:[I],beat,checkedFairway:true};
+        this.firstTack=beat.rounded ? null : (beat.port?.score??Infinity)<(beat.starboard?.score??Infinity)?'port':'starboard';
+      }
+    }
+    const beat=this.passage?.beat;
+    if(beat) {
+      const key=this.firstTack, choice=beat[key];
+      if (!harbourRun || beat.next!==I || (!beat.rounded && !choice) || Math.abs(angWrap(wind-beat.wind))>.14) this.passage=null;
+      else {
+        p.crossing=true;p.helmReach=Boat.ship.squareRig?1.00:.96;
+        p.points=[I];
+        if (beat.rounded) {
+          p.mode='direct';p.aim=nav.bearing;
+          // Wearing costs a square-rigger a turning circle to leeward. Rejoin
+          // the sounded track well before the narrows instead of cutting
+          // across the bank on a new straight line to the quay.
+          if (beat.inbound!==undefined && nav.range>450) {
+            const off=nav.range*Math.sin(nav.bearing*radiansPerDegree-beat.inbound);
+            p.aim=bearingDeg(beat.inbound+Math.atan2(off,450));
+          }
+        } else {
+          p.options=beat;p.mode='tack';p.tack=key;p.end=I;
+          for(const side of ['port','starboard']) if(beat[side]) p[side]=bearingDeg(beat[side].course);
+          p.turn=chartLeg(x,z,choice.turn.x,choice.turn.z);p.aim=p.turn.bearing;
+          p.nav={...nav,range:p.turn.range+chartLeg(p.turn.x,p.turn.z,I.x,I.z).range};
+        }
+        return p;
+      }
+    }
     const checkFairway=this.approachFromSea && I.kind==='harbour' && windFrom!==null && nav.range<=harbourApproachRange*2;
     const closing=checkFairway && nav.range<2*fairwayOffing();
     // A loaded hull needs a wider true-wind angle than its luffing limit.
@@ -926,7 +1006,8 @@ const Chart = {
       Freight.cargoKg<=Boat.massKg*.01 && !HarbourContracts.towing;
     // The helm holds the track the laylines are drawn on. A wider hold made a
     // square rig sail below its own plan, losing over half its ground to windward.
-    const angle=Math.max(noGoAngle(Boat.ship)+.22,inshore ? .99 : 1.13)+Math.round(4*smooth(4,15,windSpeed))*.035;
+    const angle=Boat.ship.squareRig && I.kind==='harbour' && !HarbourContracts.towing ?
+      1.12 : Math.max(noGoAngle(Boat.ship)+.22,inshore ? .99 : 1.13)+Math.round(4*smooth(4,15,windSpeed))*.035;
     p.helmReach=angle;
     // Inside the turning gate we can often lay the berth but not its centre.
     // Use the helm's real pointing angle and leave room for drift inside the arrival circle.
@@ -1001,38 +1082,52 @@ const Chart = {
     }
     // Each close-hauled leg must clear the same land and shoals as the voyage.
     // In a narrow passage, take a shorter pair of tacks along its safe axis.
+    const preferred=this.firstTack || (angWrap(heading*radiansPerDegree-wind)>=0?'port':'starboard');
     let tacks=this.tacking;
-    if (!tacks || tacks.next!==next || tacks.angle!==angle || Math.abs(angWrap(wind-tacks.wind))>.04 ||
-        Math.hypot(Globe.dx(x-tacks.x),z-tacks.z)>22) {
-      tacks=this.tacking={x,z,wind,angle,next,port:null,starboard:null};
+    // The helmsman needs a fixed patch of water to turn in. Rechecking a
+    // freshly sailed stretch for shoals must not move that patch farther on.
+    // Seven degrees is smaller than the helm's leeway correction; measure the
+    // change from the original sailing angle, so a steady header still counts.
+    const old=tacks?.[preferred], side=preferred==='port'?1:-1;
+    const shifted=tacks && Math.abs(angWrap(wind+side*angle-(tacks.wind+side*tacks.angle)))>7*radiansPerDegree;
+    const relaid=!old || tacks.next!==next || tacks.held!==preferred || shifted;
+    const movedFix=tacks && Math.hypot(Globe.dx(x-tacks.x),z-tacks.z)>22;
+    if (relaid || movedFix) {
       const room=helmRoom(Math.hypot(Boat.u,Boat.v));
+      const hold=!relaid && Globe.clearLeg(x,z,old.turn.x,old.turn.z) && roomToTurn(old.turn,room);
+      if (hold) {tacks.x=x; tacks.z=z;}
+      else tacks=this.tacking={x,z,wind,angle,next,port:null,starboard:null};
       for (const key of ['port','starboard']) {
-        const side=key==='port'?1:-1, first=wind+side*angle;
+        if (hold && key===preferred) continue;
+        tacks[key]=null;
+        const sign=key==='port'?1:-1, first=wind+sign*angle;
         const total=leg.range*Math.cos(offset)/Math.cos(angle);
         const across=leg.range*Math.sin(offset)/Math.sin(angle);
         for (let part=1;part>.007;part*=.5) {
-          const length=(total+side*across)*part*.5;
+          const length=(total+sign*across)*part*.5;
           if (length<9) break;
           const turn={x:x-length*Math.sin(first),z:z+length*Math.cos(first)};
           const end={x:x+Globe.dx(next.x-x)*part,z:z+(next.z-z)*part};
           if (Globe.clearLeg(x,z,turn.x,turn.z) && Globe.clearLeg(turn.x,turn.z,end.x,end.z) && roomToTurn(turn,room)) {
-            tacks[key]={turn,end,short:part<1};break;
+            tacks[key]={turn,end,course:first,short:part<1};break;
           }
         }
       }
     }
-    const preferred=this.firstTack || (angWrap(heading*radiansPerDegree-wind)>=0?'port':'starboard');
     const back=preferred==='port'?'starboard':'port';
     const key=tacks[preferred]?preferred:back, choice=tacks[key];
     if (!choice) return leave();
-    this.firstTack=key;p.mode='tack';p.tack=key;
+    tacks.held=this.firstTack=key;p.mode='tack';p.tack=key;
     p.port=bearingDeg(wind+angle);p.starboard=bearingDeg(wind-angle);
     p.options=tacks;p.turn=chartLeg(x,z,choice.turn.x,choice.turn.z);p.end=choice.end;p.aim=p.turn.bearing;
     for(const side of ['port','starboard']){
       const option=tacks[side];
       if(option)p[side]=chartLeg(x,z,option.turn.x,option.turn.z).bearing;
     }
-    p.nav.range+=p.turn.range+chartLeg(p.turn.x,p.turn.z,p.end.x,p.end.z).range-chartLeg(x,z,p.end.x,p.end.z).range;
+    // Once off the route axis, the end of a short beat is not on the straight
+    // line from the boat to the next mark. Count both surveyed legs explicitly.
+    p.nav.range+=p.turn.range+chartLeg(p.turn.x,p.turn.z,p.end.x,p.end.z).range-leg.range;
+    if (choice.short) p.nav.range+=chartLeg(p.end.x,p.end.z,next.x,next.z).range;
     if (choice.short) p.points=[choice.end,...points];
     return p;
   },
