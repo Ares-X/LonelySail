@@ -34,7 +34,7 @@ import { FogVoyage } from '../harbour/fog-voyage.js';
 import { Anchorage, CampShore, setSail, UI } from '../voyage/aboard.js';
 import { HarbourContracts } from '../harbour/contracts.js';
 
-import { chartForecastSky, chartSteeringText, navigationText } from './text.js';
+import { chartForecastSky, chartSteeringText, navigationText, quayClinkText, quayHandoverText } from './text.js';
 import { t } from '../i18n/language.js';
 
 /* ---------- Nautical chart (north = +Z, east = -X) ---------- */
@@ -1006,8 +1006,11 @@ const Chart = {
     const arrived=sailing && cargo && berth?.id===cargo.destination && Freight.nextMark(cargo)===berth;
     const missed=sailing && cargo?.warp && !arrived && !Anchorage.point && !HarbourContracts.towing;
     unload.toggleAttribute('hidden', !arrived && !missed);
-    if (arrived) setReadout(unload.firstElementChild,Freight.handoverLabel(cargo));
-    if (missed) setReadout(unload.firstElementChild,cargo.warp.pulling?'松缆':'收缆回泊');
+    if (arrived || missed) {
+      setReadoutAttribute(unload,'lang',document.documentElement.dataset.gameLanguage==='zh'?'zh-Hans':'en');
+      setReadout(unload.firstElementChild,arrived ? quayHandoverText(Freight.handoverLabel(cargo)) :
+        navigationText(cargo.warp.pulling?'quayWarpRelease':'quayWarpBack'));
+    }
     reply.toggleAttribute('hidden', !sailing || !!cargo || !Freight.reply || S.t>=Freight.reply.until);
     el.toggleAttribute('hidden', (!I && !arrived && !missed) || !reply.hidden || Activity.trial==='sailing');
     CompassTape.mark('wind-mark', p.windFrom === null ? null : p.windFrom - p.heading);
@@ -1072,17 +1075,17 @@ const Chart = {
         if (p.mode==='arrived') note='栈桥有人接货，回到船上即可交给对方。';
         else if (cargo.kind==='mail') {
           const left=Freight.mailMinutes*60-cargo.elapsed;
-          route+=left>=0 ? ' · 急信余 '+Math.ceil(left/60)+' 分钟' : ' · 急信已逾时';
+          route+=' · '+(left>=0 ? navigationText('quayMailRemaining',{minutes:Math.ceil(left/60)}) : navigationText('quayMailLate'));
         }
-        else if (cargo.clinkUntil>S.simT) route+=' · '+cargo.clinkHint;
-        else route+=' · 货物完好 '+Math.round(cargo.condition*100)+'%';
+        else if (cargo.clinkUntil>S.simT) route+=' · '+quayClinkText(cargo.clinkHint);
+        else route+=' · '+navigationText('quayCondition',{percent:Math.round(cargo.condition*100)});
       }
       if (!arrived && !missed) setReadout(el.lastElementChild, I.name + '　' + route);
     }
     if (!fixKnown && I) setReadout(el.lastElementChild,I.name+' · '+lostFix());
-    if (arrived) setReadout(el.lastElementChild, berth.name+
-      (Boat.area>.1 && Math.hypot(Boat.u,Boat.v)>.6 ? ' · 收帆减速，现在就能交货' : ' · 栈桥有人接船'));
-    if (missed) setReadout(el.lastElementChild,cargo.warp.pulling?'岸上正在收缆，转舵可接管':'刚驶过泊位，可沿原路退回');
+    if (arrived) setReadout(el.lastElementChild,berth.name+' · '+
+      navigationText(Boat.area>.1 && Math.hypot(Boat.u,Boat.v)>.6?'quaySlow':'quayReady'));
+    if (missed) setReadout(el.lastElementChild,navigationText(cargo.warp.pulling?'quayWarpPulling':'quayWarpMissed'));
     if (byId('chart').open) {
       const speed=navigationText('chartKnots',{speed:(p.windSpeed*1.944).toFixed(1)});
       const from=p.windFrom===null ? navigationText('chartLightAir') : CompassTape.direction(p.windFrom)+' '+bearingText(p.windFrom);
