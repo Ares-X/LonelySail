@@ -1,4 +1,4 @@
-import { drawAtlas, drawHarbour, drawTemple, drawVessel } from './chart-ink.js';
+import { drawAtlas, drawFogBank, drawHarbour, drawTemple, drawVessel } from './chart-ink.js';
 import { OffshoreMail } from '../harbour/offshore-mail.js';
 import { harbourAt } from '../harbour/port.js';
 import { Activity } from '../voyage/activity.js';
@@ -373,20 +373,9 @@ const Chart = {
     this.places=[...SeaRegions.places, ...markedWaters, ...polarMouths, ...Islands.landmarks, templeSite, ...HARBOURS, homeBayBerth, tideLine, ...northernLighthouseMarks].filter(place=>!fogChartless(place.z));
     this.plot = byId('chart-plot');
     this.ctx = this.plot.getContext('2d');
-    this.quill=getComputedStyle(byId('chart')).getPropertyValue('--quill').trim();
-    this.paper=byId('chart-paper');
-    this.paintings=byId('chart-landmarks');
     this.atlas=document.createElement('canvas');
     this.homeShore=placePoint('charted-setsail');
     byId('chart-index').onclick=()=>this.showIndex(byId('chart-aside').hidden);
-    // The paper supplies the texture under the survey ink and its fixed instruments.
-    const showPaper=()=>{
-      this.plot.parentElement.style.setProperty('--chart-paper','url("'+this.paper.src+'")');
-      this.draw();
-    };
-    if (this.paper.naturalWidth) showPaper();
-    else this.paper.addEventListener('load',showPaper,{once:true});
-    this.paintings.addEventListener('load',()=>this.draw(),{once:true});
     const home=Islands.landmarks.filter(I=>this.landmarkArt[I.kind]);
     const west=Math.max(...home.map(I=>I.x+I.R)), east=Math.min(...home.map(I=>I.x-I.R));
     const north=Math.max(...home.map(I=>I.z+I.R)), south=Math.min(...home.map(I=>I.z-I.R));
@@ -478,9 +467,7 @@ const Chart = {
         }
       }
       dragged=false;
-      const {x,y}=start;
-      const fixed=this.markAt(x,y) || this.labels.some(label=>this.onLabel(label,x,y));
-      drag={id:e.pointerId,start,view:this.viewport(),fixed};
+      drag={id:e.pointerId,start,view:this.viewport()};
     };
     this.plot.onpointermove=e=>{
       const point=pointer(e);
@@ -500,7 +487,6 @@ const Chart = {
       }
       if (!dragged && Math.hypot(x-drag.start.x,y-drag.start.y)<5) return;
       dragged=true;
-      if (drag.fixed) return;
       this.plot.style.cursor='grabbing';
       this.moveView(drag.view,1,drag.start,point);
     };
@@ -522,11 +508,27 @@ const Chart = {
       e.preventDefault();
       // Trackpad pinch arrives as ctrl+wheel. Accumulate even subpixel movements.
       const unit=e.deltaMode===1?16:e.deltaMode===2?this.view.h:1;
-      this.moveView(this.viewport(),Math.exp(-e.deltaY*unit*(e.ctrlKey ? .01 : .0035)),pointer(e));
+      const exponent=clamp(-e.deltaY*unit*(e.ctrlKey ? .01 : .0035),-1,1);
+      this.moveView(this.viewport(),Math.exp(exponent),pointer(e));
     },{passive:false});
     new ResizeObserver(() => {
       if (byId('chart').open && (this.view?.w!==this.plot.clientWidth || this.view?.h!==this.plot.clientHeight)) this.draw();
     }).observe(this.plot);
+  },
+  // Keep a single impression for the entire visit, including gestures.
+  // Offline has both originals ready. A web download can wait until reopening.
+  open() {
+    const ready=id=>{
+      const original=byId(id);
+      return original.complete && original.naturalWidth ? original : byId(id+'-proof') || original;
+    };
+    this.paper=ready('chart-paper');
+    this.paintings=ready('chart-landmarks');
+    const panel=byId('chart');
+    panel.style.setProperty('--chart-paper','url("'+this.paper.src+'")');
+    const fonts=getComputedStyle(panel).getPropertyValue('--quill').trim();
+    this.quill=document.fonts.check('18px "Sail Chart"')?fonts:fonts.slice(fonts.indexOf(',')+1);
+    this.draw();
   },
   onLabel(label,x,y) {
     return x>=label.left && x<=label.right && y>=label.top && y<=label.bottom;
@@ -562,7 +564,8 @@ const Chart = {
       // Preserve the geographic point under the cursor or moving pinch midpoint.
       const shift=(axis,mid)=>from ? (to[axis]-mid)/scale-(from[axis]-mid)/v.scale : 0;
       const cx=v.cx+shift('x',v.w/2), cz=v.cz+shift('y',v.h/2);
-      this.pan={cx:Globe.xNear(cx,DEPARTURE.x),cz,scale};
+      const room=Globe.zSpan*(1-v.minScale/scale)/2;
+      this.pan={cx:Globe.xNear(cx,DEPARTURE.x),cz:clamp(cz,Globe.zCenter-room,Globe.zCenter+room),scale};
     }
     if (!this.panFrame) this.panFrame=requestAnimationFrame(()=>{
       this.panFrame=0;
@@ -1128,7 +1131,9 @@ const Chart = {
         const xs=points.map(p=>Globe.xNear(p.x,ax)),zs=points.map(p=>p.z);
         const west=Math.max(...xs),east=Math.min(...xs),north=Math.max(...zs),south=Math.min(...zs);
         cx=(east+west)/2;cz=(north+south)/2;
-        baseScale=Math.min(localScale,(w-2*inset-44)/Math.max(1,west-east),(h-footerRoom-35)/Math.max(1,north-south));
+        // Leave room for the bow, harbour skyline, name and zoom bar at either end.
+        const roomX=Math.min(w*.26,compact?68:126),roomY=Math.min(h*.27,compact?74:110);
+        baseScale=Math.min(localScale,(w-2*roomX)/Math.max(1,west-east),(h-2*roomY)/Math.max(1,north-south));
       }
     }
     const scale=clamp(this.pan?.scale??baseScale,minScale,maxScale),period=Globe.width*scale;
@@ -1158,7 +1163,8 @@ const Chart = {
     const roseSize=compact?20:39,roseX=inset+roseSize+16,roseY=inset+roseSize+22;
     const controls=byId('plot-wrap').querySelector('.chart-tools');
     const controlsX=controls.offsetLeft,controlsY=controls.offsetTop;
-    drawAtlas(this.atlas,c,this.view);
+    const survey=exploring ? ChartSurvey.paperGrid(gx-period/2,Y(Globe.zMax),period,Globe.zSpan*scale,cv.width/w,cv.height/h) : null;
+    drawAtlas(this.atlas,c,this.view,survey);
     c.save();c.beginPath();c.rect(l,t,r-l,b-t);c.clip();
     const islands=this.places;
     this.hits=[];this.labels=[];
@@ -1185,10 +1191,11 @@ const Chart = {
       c.save();c.translate(x,y);
       const sea=I.kind==='sea', known=ChartSurvey.knows(I), art=known && this.landmarkArt[I.kind];
       let rise=0,depth=0,box;
-      if(!overview && known && I.id==='home' && scale>.09){
-        const dx=X(this.homeShore.x)-x,dy=Y(this.homeShore.z)-y;
+      if(!overview && known && I.kind==='harbour' && scale>.09){
+        const homePort=I.id==='home';
+        const dx=homePort?X(this.homeShore.x)-x:0,dy=homePort?Y(this.homeShore.z)-y:0;
         c.save();c.translate(dx,dy);
-        const size=drawHarbour(c,scale);c.restore();
+        const size=drawHarbour(c,scale,homePort);c.restore();
         rise=size*.32;depth=dy+size*.25;
         box={left:x+dx-size/2,right:x+dx+size/2,top:y+dy-rise,bottom:y+depth};
       } else if(!overview && known && I===templeSite && rad>6){
@@ -1229,7 +1236,6 @@ const Chart = {
       c.restore();
     }
     const paperBounds={left:l,top:t,right:r,bottom:b};
-    const survey=exploring ? ChartSurvey.paperGrid(gx-period/2,Y(Globe.zMax),period,Globe.zSpan*scale,cv.width/w,cv.height/h) : null;
     if (survey) ChartSurvey.veil(c,survey,paperBounds);
     shadeFogMargins(c,paperBounds,Y(northernFog.north),Y(northernFog.south),northernFog.fade*scale,cv.height/h);
     // Show the active commissions' landmarks alongside the player's selected mark.
@@ -1266,8 +1272,10 @@ const Chart = {
       for(const p of pilot.points){c.beginPath();c.arc(X(p.x),Y(p.z),2.6,0,TAU);c.fill();}
       const destination=points.at(-1);
       c.save();c.translate(X(destination.x),Y(destination.z));
-      c.strokeStyle='#9a2e1d';c.lineWidth=3.6;c.beginPath();
-      c.moveTo(-7,-5);c.lineTo(7,6);c.moveTo(-6,7);c.lineTo(5,-8);c.stroke();c.restore();
+      c.scale(compact?.72:1,compact?.72:1);
+      c.fillStyle='#962918';
+      c.fill(new Path2D('M-14 -8L-11 -8L-12 -10L-1 -3L8 -13L7 -10L11 -12L3 0L14 9L10 8L11 10L0 3L-12 13L-10 9L-14 11L-3 0Z'));
+      c.restore();
       if(pilot.turn){
         const x=X(pilot.turn.x),y=Y(pilot.turn.z);c.beginPath();c.arc(x,y,4,0,TAU);c.fillStyle='#f4dfb3';c.fill();c.stroke();
         c.font='14px '+this.quill;c.textAlign='left';c.textBaseline='middle';
@@ -1349,13 +1357,14 @@ const Chart = {
     }
     if (fogVisible) {
       // Ink stops at the fog. Paint over both the baked plate and the live pencil work.
-      const wash=c.createLinearGradient(0,Y(northernFog.north),0,Y(northernFog.south));
-      for (const [at,color] of [[0,'#d2b88e'],[.5,'#ab936e'],[1,'#d2b88e']]) wash.addColorStop(at,color);
-      c.fillStyle=wash; c.fillRect(l,fogTop,r-l,fogBottom-fogTop);
+      drawFogBank(c,l,r,fogTop,fogBottom,Y(northernFog.north),Y(northernFog.south),gx);
       if (fogBottom-fogTop>=15) {
         c.save(); c.textAlign='center'; c.textBaseline='middle';
-        c.font=(compact ? 11 : 13)+'px '+this.quill; c.fillStyle='#263b35';
-        c.fillText(navigationText('chartFogBoundary'), (l+r)/2,(fogTop+fogBottom)/2);
+        c.font=(compact ? 11 : 15)+'px '+this.quill; c.fillStyle='#54371f';
+        c.strokeStyle='#f0dbaa';c.lineWidth=4;c.lineJoin='round';
+        const caption=navigationText('chartFogBoundary');
+        c.strokeText(caption,(l+r)/2,(fogTop+fogBottom)/2);
+        c.fillText(caption,(l+r)/2,(fogTop+fogBottom)/2);
         c.restore();
       }
       this.drawFrame(c,X,l,r,t,b,overview,compact);

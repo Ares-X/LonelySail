@@ -188,7 +188,7 @@ const ChartSurvey={
     return this.writing;
   },
   paperGrid(left,top,period,height,pxX,pxY) {
-    return {left,top,period,height,pxX,pxY,columns:surveyColumns,rows:surveyRows,has:id=>this.has(id)};
+    return {left,top,period,height,pxX,pxY,count:this.count,places:this.places,columns:surveyColumns,rows:surveyRows,has:id=>this.has(id)};
   },
   veil(c,grid,bounds) {
     this.uncharted??=unvisitedChartRuns(grid);

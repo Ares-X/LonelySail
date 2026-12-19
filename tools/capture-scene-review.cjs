@@ -230,7 +230,7 @@ async function checkControls(context, base, record) {
     sailQA.Chart.draw();
     return sailQA.Chart.hits.filter(hit=>hit.rise>0).map(hit=>hit.I.kind).sort();
   });
-  assert.deepEqual(islands,['arch','harbour','lighthouse','needles','pines']);
+  assert.deepEqual(islands,['arch','harbour','harbour','lighthouse','needles','pines']);
   const plot=await free.locator('#chart-plot').boundingBox();
   const x=plot.x+plot.width/2, y=plot.y+plot.height/2;
   await free.mouse.move(x,y); await free.mouse.down();
@@ -238,7 +238,7 @@ async function checkControls(context, base, record) {
   assert.ok(await free.evaluate(()=>sailQA.Chart.pan && sailQA.Chart.target?.kind==='sea'));
   await free.locator('#chart-center').click();
   assert.ok(await free.evaluate(()=>!sailQA.Chart.pan && sailQA.Chart.focus===sailQA.Boat));
-  record.push('近海可见起航港和四座岛的地标，拖图保留航标，定位键返回本船。');
+  record.push('近海可见起航港、灯岬港和四座岛的地标，拖图保留航标，定位键返回本船。');
   await free.getByRole('button',{name:/达贡碑礁/}).click();
   const beforeTack = await free.evaluate(() => {
     const bearing = sailQA.courseTo(sailQA.Chart.target).bearing * Math.PI / 180;
