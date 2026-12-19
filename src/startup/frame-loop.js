@@ -1,3 +1,4 @@
+import { SeaWatch } from '../voyage/sea-watch.js';
 import { Cam } from '../voyage/camera.js';
 import { ShoreVisit } from '../harbour/shore-visit.js';
 import { Activity } from '../voyage/activity.js';
@@ -23,7 +24,7 @@ let last = null, running = true, faultStreak = 0;
 const ecoFrameInterval=1000/30;
 let nextEcoFrame=-Infinity, lastSlowFrameEnd=null;
 function voyageRate() {
-  if (VoyageSurvival.forcedPace) return 1;
+  if (VoyageSurvival.forcedPace || SeaWatch.remaining>0) return 1;
   if (PassagePilot.target) return PassagePilot.effectiveRate;
   return manualPace.fast && manualPace.available() ? 3 : 1;
 }

@@ -1,3 +1,4 @@
+import { FreeSeaEncounters } from '../voyage/aboard.js';
 import { Boat } from '../vessels/boat-state.js';
 import { Globe, turtleHabitat } from '../world/geography.js';
 import { placePoint } from '../world/layout.js';
@@ -23,7 +24,9 @@ const SeaTurtle={
     const z=site.z-Waves.originZ+9*Math.sin(angle);
     const sea=Waves.height(x,z), boatRange=Math.hypot(x-Boat.x,z-Boat.z);
     const phase=time%42;
-    const surface=smooth(.45,1.85,phase)*(1-smooth(4.9,7.3,phase))
+    // Rest at the surface on a long passage. A close approach still scares it down.
+    const rest=FreeSeaEncounters.enabled && FreeSeaEncounters.sailingSeconds>=1800 ? 14 : 4.9;
+    const surface=smooth(.45,1.85,phase)*(1-smooth(rest,rest+2.4,phase))
       *(1-smooth(.45,.82,W.storm))*(1-.85*(1-smooth(4,8,boatRange)));
     const height=lerp(-.78-.18*Math.sin(angle*3),.065+.012*Math.sin(time*1.8),surface);
     const yaw=Math.atan2(-14*Math.sin(angle),9*Math.cos(angle));
@@ -37,6 +40,8 @@ const SeaTurtle={
     if (this.animal && boatRange<64 && surface>.68 && this.animal.surface<=.68) {
       Fish.surfaceRing(x,z,Math.sin(yaw),Math.cos(yaw),false,2.4,1.02);
     }
+    if(this.animal && boatRange<64 && surface>.68 && Math.floor(phase/3)>Math.floor(this.animal.time%42/3))
+      Fish.surfaceRing(x,z,Math.sin(yaw),Math.cos(yaw),false,1.8,.72);
     this.animal={p,sea,slopeX,slopeZ,surface,height,yaw,pitch,roll,time,boatRange};
   },
   frame({vp,omit}) {

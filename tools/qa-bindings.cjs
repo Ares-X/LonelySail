@@ -112,6 +112,8 @@ module.exports = {
   "wildlife/flying-fish.js": "Fish",
   "wildlife/ice-and-reef.js": "ReefSwimmers",
   "wildlife/schools.js": "LanternJellies Schools",
+  "voyage/sea-watch.js": "SeaWatch",
+  "voyage/free-sea-encounters.js": "FreeSeaEncounters",
   "wildlife/sea-turtle.js": "SeaTurtle",
   "wildlife/seabirds.js": "Birds",
   "wildlife/whales.js": "Whales",

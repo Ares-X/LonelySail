@@ -151,8 +151,12 @@ const Cam = {
       const harbourSea=this.departureFraming*smooth(.15,.62,Weather.cur.storm)*smooth(1.8,5.3,hs);
       // A tall square rig needs room above the truck and a low view across the rail.
       const rigRoom=(Boat.ship.rigHeight || 0)*seaRoom;
+      // Keep the subject clear of the rig. Release the view on drag or danger.
+      const sight=!crest && !Activity.naturalist && this.idle>.15 && this.passingSight;
+      const k=-Math.expm1(-helmDt*2.3);
+      this.lean=lerp(this.lean||0,sight?.close ? 1 : 0,k);
       const dd=(this.dist*scale+hs*lerp(2.2,1.2,rough)*seaRoom+.15*rigRoom)*(1-.32*helm*room);
-      const p=this.pitch+hs*lerp(.035,-.006,rough)-.065*helm*room;
+      const p=this.pitch+.52*this.lean+hs*lerp(.035,-.006,rough)-.065*helm*room;
       const rigCentre=.405*rigRoom;
       const eyeDrop=.30*rigRoom*(1-smooth(.16,.75,this.pitch));
       const eyeBase=this.ty+Math.max(lerp(1.75,2.6,seaRoom)*scale,rigCentre)+hs*.35*seaRoom;
@@ -167,8 +171,17 @@ const Cam = {
       // Keep the camera on the keel line through a turn, damping only its height.
       if (passage) { this.pos[0]=want[0]; this.pos[2]=want[2]; }
       this.tgt = tgt; this.up = [0, 1, 0];
+      if(sight){
+        const unit=norm3(sight.point.slice(0,3).map((v,i)=>v-this.pos[i]));
+        this.sightDir=unit;
+      }
+      this.attention=lerp(this.attention||0,sight?1:0,k);
+      if(this.attention>.001){
+        const aim=add3(this.pos,scale3(this.sightDir,dd));
+        this.tgt=mix3(tgt,aim,this.attention*(.7+.10*this.lean));
+      }
       // Preserve the view to either side of the bow in portrait.
-      this.fov = 2 * Math.atan(Math.max(Math.tan(26 * Math.PI / 180), (sceneFrame && this.frameX ? .66 : .5) / frameAspect));
+      this.fov = 2 * Math.atan(Math.max(Math.tan(26 * Math.PI / 180), (sceneFrame && this.frameX ? .66 : .5) / frameAspect))*(1-.38*this.attention-.14*this.lean);
     } else if (this.mode === 1) {
       // distant, low, slow: a small boat in a big sea
       this.cin += dt;

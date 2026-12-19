@@ -64,7 +64,7 @@ function hoistBox(lift,n) {
 
 // Metres from the departure quay; the cape's waters follow the keeper's berth.
 const capeBerth=HARBOURS.find(port=>port.id==='cape');
-const fromCape=(x,z)=>[capeBerth.x-DEPARTURE.x+x,capeBerth.z-DEPARTURE.z+z];
+const fromCape=(x,z)=>[capeBerth.x-DEPARTURE.x+x,capeBerth.z-DEPARTURE.z+z,'cape'];
 const ShoreSalvage = {
   finds:[
     {kind:'keepsake',owner:'home',price:26},
@@ -80,6 +80,12 @@ const ShoreSalvage = {
   point(n) {
     const [x,z]=this.waters[n%this.waters.length], t=S.simT*.075+n;
     return {x:DEPARTURE.x+x+2.4*Math.sin(t), z:DEPARTURE.z+z+1.7*Math.sin(t*.68)};
+  },
+  capeFloat() {
+    const s=Ledger.state?.salvage;
+    if(!s || s.aboard || this.closeCrate() || this.find(s.landed).kind!=='float')return;
+    const water=this.waters[s.landed%this.waters.length];
+    if(water[2]==='cape')return this.point(s.landed);
   },
   closeCrate() {
     const p=FreeSeaEncounters.active?.crate;
@@ -268,6 +274,10 @@ const ShoreSalvage = {
         }
       }
       b.cord(Array.from({length:25},(_,i)=>shell(TAU*i/24,1.30,.021)),.027,.53,6);
+      if(kind==='float'){
+        b.cyl([0,.62,0],[0,.73,0],.19,.14,16,[.49,.91,.77],vesselMaterial.parcelGlass,true);
+        b.cord([[-.18,.66,0],[-.17,.88,0],[0,.97,0],[.17,.88,0],[.18,.66,0]],.032,.64);
+      }
       if (kind==='keepsake') {
         // Five pale cuts on the flat face of the potter's seal spell 禾.
         b.box(-.15,.10,.647,.15,.43,.688,[.24,.169,.086],15);
@@ -287,7 +297,8 @@ const ShoreSalvage = {
     if (kind!=='cork') {
       b.cord([[-.53,.14,.25],[-.83,.08,.6],[-1.09,.08,.45],[-1.01,.08,.20],[-.56,.16,.11]],.055,.84);
       b.cyl([.26,.31,0],[.42,1.58,0],.055,.035,7,wood,2);
-      addShorePennant(b,.40,1.33,0,.98,.48,[.56,.111,.057]);
+      if(kind==='float')addShorePennant(b,.40,1.33,0,1.38,.59,[.89,.13,.045]);
+      else addShorePennant(b,.40,1.33,0,.98,.48,[.56,.111,.057]);
     }
     const mesh=b.build(); this.meshes.set(kind,mesh); return mesh;
   },
