@@ -21,6 +21,7 @@ export default {
   "berthHere": "本船所在",
   "berthWaypoint": "设为航标",
   "letterOfferTitle": "寄往邻港的信",
+  "letterNoRoute": "两港之间没有可航的水路，眼下不收寄信件。",
   "letterOfferNote": "{kg} 公斤 · 开船前，有人送来一封刚封好的信，请你顺路带到邻港。{minutes} 分钟航行时间内送达可获得全额邮资；超时送达仍有最低邮资。",
   "letterOfferAccept": "收下这封信",
   "letterOfferReceipt": "信已收好，收信港已标在罗盘上。",

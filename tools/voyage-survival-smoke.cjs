@@ -49,8 +49,8 @@ async function toPort(page,id) {
   await page.locator('#chart-open').click();
   await page.locator('#passage-start').click();
   await installCrestHelm(page);
-  // The cape lies across the bay (#732): allow the urgent mail's full hour, in ten-second batches.
-  const batches=6*await page.evaluate(()=>sailQA.Freight.mailMinutes);
+  // Use the quoted postal crossing in ten-second batches, even on the glass run.
+  const batches=6*await page.evaluate(()=>sailQA.Freight.quoteMailMinutes(sailQA.Freight.current().origin));
   for (let batch=0;batch<batches;batch++) {
     if (await page.evaluate(target=>{
       for (let i=0;i<300;i++) {
