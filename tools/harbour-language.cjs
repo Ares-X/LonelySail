@@ -201,6 +201,18 @@ async function visitHarbour(browser, site, language, viewport, screenshotFolder)
       } else if (desk==='market') {
         const galley=page.locator('#galley');
         await content.locator('#galley-open').click();
+        await galley.locator('#galley-start').waitFor({state:'visible'});
+        const prep=await galley.locator('#galley-prep').evaluate(node=>{
+          const fish=node.querySelector('#galley-catch').getBoundingClientRect();
+          const start=node.querySelector('#galley-start').getBoundingClientRect();
+          return {layout:getComputedStyle(node).display,fishHeight:fish.height,buttonHeight:start.height,
+            width:node.clientWidth,fishWidth:fish.width,buttonWidth:start.width,stacked:fish.bottom<=start.top};
+        });
+        assert.ok(prep.fishHeight>=44 && prep.buttonHeight>=44,JSON.stringify(prep));
+        assert.equal(prep.layout,viewport.width<=420?'grid':'flex');
+        if (viewport.width<=420) {
+          assert.ok(prep.stacked && prep.fishWidth>=prep.width-1 && prep.buttonWidth>=prep.width-1,JSON.stringify(prep));
+        }
         await listen('galley',{selector:'#galley',witnesses:[['#galley-start','Put on grill','放上烤网']]});
         await galley.locator('#galley-start').click();
         const stove=galley.locator('#hearth'), heat=galley.locator('#galley-zone');
