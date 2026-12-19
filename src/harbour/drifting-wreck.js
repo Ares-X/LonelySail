@@ -31,7 +31,7 @@ function wreckHull(){
     b.cyl([x,.69,z],[x-.09,1.12+.16*Math.sin(9*z),z+.03],.061,.042,7,wood,15,true);
   }
   b.box(-1.42,1.02,-3.74,-1.27,1.13,-1.25,wood,15);
-  // White paint on the transom board spells 三川.
+  // White paint on the transom board spells the wreck’s original name, Sanchuan.
   b.box(-.82,.56,-4.58,.82,1.22,-4.44,[.104,.065,.033],15);
   for(const y of [.58,1.2])b.box(-.86,y-.026,-4.59,.86,y+.026,-4.5,wood,15);
   const stroke=(x,y,u,v)=>b.cyl([x,y,-4.593],[u,v,-4.593],.024,.035,6,white,0,true);

@@ -1,17 +1,18 @@
+import sceneLabels from '../core/scene-identifiers.js';
 import { MeshGeometry } from './mesh-geometry.js';
 import { vesselMaterial } from './materials.js';
 
 // The cloth, running rig and fishing gear are equipment, not interchangeable hull parts.
 const orientation = Object.freeze({forward: Object.freeze([0, 0, 1]), up: Object.freeze([0, 1, 0])});
 const templates = {
-  hull: ['船壳', 'hull-timber', vesselMaterial.planking],
-  deck: ['甲板', 'deck-planking', 15],
-  cabin: ['船舱', 'cabin-wood', vesselMaterial.transom],
-  carvingWear: ['雕刻与磨损', 'carving-wear', 15],
-  rudderTiller: ['舵与舵柄', 'rudder-timber', 5],
-  mastSpars: ['桅杆与帆桁', 'spar-timber', 15],
-  hatch: ['舱口', 'hatch-wood', vesselMaterial.transom],
-  lanternCover: ['灯罩', 'lantern-metal', 2],
+  hull: [sceneLabels['vessel-part-hull'], 'hull-timber', vesselMaterial.planking],
+  deck: [sceneLabels['vessel-part-deck'], 'deck-planking', 15],
+  cabin: [sceneLabels['vessel-part-cabin'], 'cabin-wood', vesselMaterial.transom],
+  carvingWear: [sceneLabels['vessel-part-carving'], 'carving-wear', 15],
+  rudderTiller: [sceneLabels['vessel-part-rudder'], 'rudder-timber', 5],
+  mastSpars: [sceneLabels['vessel-part-mast'], 'spar-timber', 15],
+  hatch: [sceneLabels['vessel-part-hatch'], 'hatch-wood', vesselMaterial.transom],
+  lanternCover: [sceneLabels['vessel-part-lantern'], 'lantern-metal', 2],
 };
 export const SLOOP_PART_IDS = Object.freeze(Object.keys(templates));
 

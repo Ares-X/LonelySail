@@ -1,3 +1,4 @@
+import { t } from '../i18n/language.js';
 import { Activity } from '../voyage/activity.js';
 import { Boat, noGoAngle } from '../vessels/boat-state.js';
 import { byId, toast } from '../ui/dom.js';
@@ -191,7 +192,7 @@ function startVoyage() {
     // existing Cape scene's short starting position and label it as such.
     if (start) {
       Waves.originX=start.x; Waves.originZ=start.z;
-    } else byId('rain-guide-title').textContent='雨中的灯塔 · 短程试航';
+    } else byId('rain-guide-title').textContent=t('page','rainTrialShort');
   }
   if (resumeVoyage) {
     Waves.originX=resumeVoyage.x; Waves.originZ=resumeVoyage.z;

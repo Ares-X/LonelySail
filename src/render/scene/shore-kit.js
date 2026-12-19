@@ -1,3 +1,4 @@
+import sceneLabels from '../../core/scene-identifiers.js';
 import {
   Box3,BoxGeometry,BufferGeometry,Color,CylinderGeometry,Euler,Float32BufferAttribute,
   Group,Matrix3,Matrix4,Mesh,MeshStandardMaterial,Quaternion,Vector3
@@ -127,7 +128,7 @@ export function shoreKit() {
         emissive:lit?0xffa54b:0,emissiveIntensity:0});
       material.userData.scene=look;
       const mesh=new Mesh(geometry,material);
-      mesh.name=lit?'窗与马灯':'建筑与街道';
+      mesh.name=lit?sceneLabels["windows-and-lanterns"]:sceneLabels["buildings-and-streets"];
 
       group.add(mesh);
     }

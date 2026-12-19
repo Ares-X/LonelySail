@@ -1,9 +1,9 @@
-import { FreeSeaEncounters } from '../voyage/aboard.js';
+import { FreeSeaEncounters, UI } from '../voyage/aboard.js';
 import { Boat } from '../vessels/boat-state.js';
 import { Globe, turtleHabitat } from '../world/geography.js';
 import { placePoint } from '../world/layout.js';
 import { storageScale } from '../render/context.js';
-import { inView, lerp, smooth, bearingDeg, compassPoint } from '../core/math.js';
+import { inView, lerp, smooth, bearingDeg, compassKey } from '../core/math.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
 import { Weather } from '../world/weather.js';
@@ -59,9 +59,8 @@ const SeaTurtle={
   cameraClue() {
     const a=this.animal;
     if (!a || a.boatRange>55 || harbourRenderer?.turtle?.assetState!=='ready') return '';
-    const bearing=compassPoint(bearingDeg(Math.atan2(Boat.x-a.p[0],a.p[2]-Boat.z)));
-    return a.surface>.62 ? bearing+'面的浅水里有海龟换气。' :
-      '留意'+bearing+'面的礁边，绿海龟会浮出水面换气。';
+    const bearing=compassKey(bearingDeg(Math.atan2(Boat.x-a.p[0],a.p[2]-Boat.z)));
+    return UI.turtleLookout(bearing,a.surface>.62);
   }
 };
 

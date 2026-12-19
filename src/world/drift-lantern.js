@@ -1,3 +1,4 @@
+import sceneLabels from '../core/scene-identifiers.js';
 import { Boat } from '../vessels/boat-state.js';
 import { readLocal, writeLocal } from '../storage/keys.js';
 import { byId } from '../ui/dom.js';
@@ -19,7 +20,7 @@ import { seaReflectionView } from '../render/frame.js';
 /* An unmoored lamp shares the weather, wave surface and voyage clock. */
 const DriftLantern = {
   id:'unmoored-lantern',
-  name:'无主漂灯',
+  name:sceneLabels['unmoored-lantern'],
   setting:'lone-sail.drift-lantern',
   mode:'standard',
   motion:matchMedia('(prefers-reduced-motion: reduce)'),

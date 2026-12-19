@@ -15,6 +15,11 @@ export function portVesselName(ship,customName,language=document.documentElement
   return customName || (language!=='zh' && namesZh[key]===ship.name ? namesEn[key] : ship.name);
 }
 
+export function chartWreckName(wreck,language=document.documentElement.dataset.gameLanguage) {
+  const builtIn=namesZh['repairShip-'+wreck.ship];
+  return wreck.defaultShipName===true && builtIn===wreck.name ? portVesselName({id:wreck.ship,name:builtIn},undefined,language) : wreck.name;
+}
+
 export function applyFleetShortcutLanguage(button,language=document.documentElement.dataset.gameLanguage) {
   const {shipName,shipType,shipPolicy,shipId,shipAlias}=button.dataset;
   const words=[boatyardText('shortcutTitle',undefined,language)];
@@ -29,8 +34,13 @@ export function applyFleetShortcutLanguage(button,language=document.documentElem
 const blockKeys=['recoverBeforeBoarding','weighAnchor','atHarbor','contractActive','awaitingSalvage','overweight','overSlotCap'];
 const blockWords=new Map(blockKeys.map(key=>[zh[key],key]));
 export function boatyardBlockText(reason,language=document.documentElement.dataset.gameLanguage) {
-  const key=blockWords.get(reason);
-  return key ? boatyardText(key,undefined,language) : reason;
+  const key=blockWords.get(reason) ?? (typeof reason==='string' ? blockWords.get(reason.replace(/。$/u,'')) : undefined);
+  return key && language!=='zh' ? boatyardText(key,undefined,language) : reason;
+}
+export function boatyardErrorText(error,language=document.documentElement.dataset.gameLanguage) {
+  const key=error.yardKey;
+  if (language!=='zh' && Object.hasOwn(en,key)) return boatyardText(key,error.yardValues,language);
+  return boatyardBlockText(error.message,language);
 }
 
 // Locale switches relabel the existing options without resetting an edit.
@@ -59,13 +69,13 @@ function salvageVesselName(ship,record,language=document.documentElement.dataset
   return portVesselName(ship,record.fit?.name || (name===ship.name ? undefined : name),language);
 }
 
-const salvageReasonKeys=['salvageStormOverboard','salvageBeamSea','salvageFollowingSea','salvageBowWave',
-  'salvageCapsized','salvageFlooded','salvageDidNotClimb','salvageWreck'];
-const salvageReasons=new Map(salvageReasonKeys.map(key=>[zh[key],key]));
-function salvageReasonText(reason,language=document.documentElement.dataset.gameLanguage) {
+const salvageReasonKeys=new Set(['salvageStormOverboard','salvageBeamSea','salvageFollowingSea','salvageBowWave',
+  'salvageCapsized','salvageFlooded','salvageDidNotClimb','salvageForfeitedCause','salvageWreck']);
+const salvageReasons=new Map([...salvageReasonKeys].map(key=>[zh[key],key]));
+export function wreckCauseText(reason,language=document.documentElement.dataset.gameLanguage) {
   if (!reason) return boatyardText('salvageWreck',undefined,language);
   return reason.split(' · ').map(part=>{
-    const key=salvageReasons.get(part);
+    const key=salvageReasonKeys.has(part)?part:salvageReasons.get(part);
     return key ? boatyardText(key,undefined,language) : part;
   }).join(' · ');
 }
@@ -75,7 +85,7 @@ const salvageErrors=new Map(['salvageRecordChanged','salvageQuoteChanged','salva
 const salvageCopy={
   word:boatyardText,
   name:salvageVesselName,
-  reason:salvageReasonText,
+  reason:wreckCauseText,
   async complete(action,kind) {
     try {
       const {ship,record,fee,loan,scrap}=await action();
@@ -117,8 +127,8 @@ export const boatyardInsurance={
       return language==='zh' ? message : boatyardText('insurancePaid',{term,premium},language);
     } catch (error) {
       const key=insuranceErrors.get(error.message);
-      if (!key || language==='zh') throw error;
-      throw Error(boatyardText(key,undefined,language),{cause:error});
+      if (language==='zh' || (!key && !error.yardKey)) throw error;
+      throw Error(key ? boatyardText(key,undefined,language) : boatyardErrorText(error,language),{cause:error});
     }
   }
 };

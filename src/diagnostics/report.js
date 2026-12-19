@@ -1,5 +1,5 @@
 // The figures the panel shows and the local JSON report (#435). The schema is documented in docs/performance.md
-// ("实时诊断"). A report carries no save data, no position and no player identity: it is timings, counts, the
+// (the live diagnostics panel). A report carries no save data, no position and no player identity: it is timings, counts, the
 // graphics configuration, the browser's own adapter description and the system it reports (system.js).
 import { canvas, graphics as device } from '../render/context.js';
 import { gpuMemory } from '../render/gpu.js';

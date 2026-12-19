@@ -31,14 +31,3 @@ export function rainCue({range,inPort,speed,area,roll,heading,windSeaAngle,dange
   if (speed<.4 && area<.35) return 'raise';
   return 'light';
 }
-
-export const rainWords=Object.freeze({
-  arrived:'已抵达灯岬。',
-  danger:'留意巨浪，收帆迎浪。',
-  slow:'靠近港湾了。按 S 或通过「帆装」降帆减速，留意浅水和礁石。',
-  berth:'慢慢驶进灯岬港的航标范围，收帆稳住船。',
-  beam:'船身横摇明显。转舵，让船头斜迎来浪，避免持续横受风浪。',
-  reef:'船身摇晃剧烈。按 S 或通过「帆装」收一点帆。',
-  raise:'船速较慢。适当升帆，调整航向借风，不要硬顶逆风。',
-  light:'看远处的灯塔与罗盘金标。A/D 或触屏舵柄掌舵，W/S 或帆装控制升降帆。'
-});

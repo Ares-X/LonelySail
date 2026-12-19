@@ -6,7 +6,8 @@ import { Boat } from '../vessels/boat-state.js';
 import { byId, closeDeckTools, confirmAction, officeIcon, toast } from '../ui/dom.js';
 import { canvas } from '../render/context.js';
 import { SeaRegions } from '../world/geography.js';
-import { M4, bearingDeg, compassPoint } from '../core/math.js';
+import { M4, bearingDeg } from '../core/math.js';
+import { CompassTape } from '../ui/compass-tape.js';
 import { Waves } from '../world/waves.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { Weather } from '../world/weather.js';
@@ -22,7 +23,7 @@ import { Cabin } from '../voyage/cabin.js';
 import { TempleView } from '../voyage/temple-view.js';
 import { cancelSailingButtons, shipClock } from '../input/helm.js';
 import { VoyageLog } from './voyage-log.js';
-import { journalText, voyageWaterText } from './text.js';
+import { journalText, recordedShip, savedSightingTitle, savedWaterName, sightingTitle, voyageWaterText } from './text.js';
 import { VoyageJournal } from './voyage-journal.js';
 import { Fishing } from '../fishing/angling.js';
 import { FishingHUD } from '../fishing/catch-journal.js';
@@ -55,7 +56,7 @@ const Naturalist = {
       const image=new Image();
       image.src=photo.image;
       try { await image.decode(); }
-      catch { throw Error('备份的图册原图无法读取。'); }
+      catch { throw Error(journalText('backupPhotoUnreadable')); }
     }
   },
   restoreArchiveAlbum(next,current,store) {
@@ -87,23 +88,25 @@ const Naturalist = {
   },
   update() {
     if (Fishing.phase!=='off' || TempleView.active) { this.close(); return; }
-    byId('nature-water').textContent=SeaRegions.at(Weather.absX(),Weather.absZ())?.name || '公海';
+    byId('nature-water').textContent=voyageWaterText(SeaRegions.at(Weather.absX(),Weather.absZ())?.name || savedWaterName);
     byId('nature-clock').textContent=shipClock();
     const nearby=Whales.list.find(w=>w.breath && w.breath.age<2.4 && Math.hypot(w.x-Boat.x,w.z-Boat.z)<220);
     if (nearby) {
-      const from=compassPoint(bearingDeg(Math.atan2(Boat.x-nearby.x,nearby.z-Boat.z)));
-      const toward=compassPoint(bearingDeg(-nearby.heading));
-      this.lastSighting={time:S.t, note:from+'面传来鲸息，鲸正向'+toward+'游。'};
+      const from=bearingDeg(Math.atan2(Boat.x-nearby.x,nearby.z-Boat.z));
+      const toward=bearingDeg(-nearby.heading);
+      this.lastSighting={time:S.t,from,toward};
     }
-    let text=VoyageEncounters.cameraClue() || SeaTurtle.cameraClue() || '拖动环视，寻找上浮的鲸或低飞的海鸟。';
+    let text=VoyageEncounters.cameraClue() || SeaTurtle.cameraClue() || journalText('lookForWildlife');
     if (VoyageEncounters.active?.id!==DriftLantern.id && this.lastSighting && S.t-this.lastSighting.time<42) {
-      text=this.lastSighting.note+(S.t-this.lastSighting.time>4?' 留意前方下一次浮头。':'');
+      const {from,toward,time}=this.lastSighting;
+      text=journalText('whaleBearing',{from:CompassTape.direction(from),toward:CompassTape.direction(toward)});
+      if (S.t-time>4) text+=' '+journalText('watchForNextBreath');
     }
     const seen=this.subject();
     if (seen) this.lastBearing={title:seen.title,angle:seen.angle,at:S.t};
     else if (this.lastBearing && S.t-this.lastBearing.at<15) {
       const {title,angle}=this.lastBearing;
-      text=title+'最后出现在'+compassPoint(angle)+'方（'+Math.round(angle)%360+'°）。';
+      text=journalText('lastBearing',{title:sightingTitle(title),direction:CompassTape.direction(angle),bearing:Math.round(angle)%360});
     }
     const note=this.feedback && S.t<this.feedbackUntil ? this.feedback : text;
     if (byId('nature-trace').textContent!==note) byId('nature-trace').textContent=note;
@@ -143,19 +146,19 @@ const Naturalist = {
     for (const w of Whales.list) {
       const b=w.breath;
       const encounter=VoyageEncounters.sighting(w);
-      if (b && b.age>.18 && b.age<2.85) consider(b,'鲸息',[b.p[0],b.p[1]+1.6,b.p[2]],4,encounter);
+      if (b && b.age>.18 && b.age<2.85) consider(b,savedSightingTitle('sightingWhaleSpout'),[b.p[0],b.p[1]+1.6,b.p[2]],4,encounter);
       if (w.state==='surface' || w.state==='fluke' || w.state==='breach') {
         const fluke=w.state==='fluke';
         const p=M4.xform(w.model,fluke?[0,.15,-8.4]:[0,1.35,-.8]);
         if (p[1]>Waves.height(p[0],p[2])-.12) {
-          const title=fluke?'鲸尾入水':w.state==='breach'?'鲸跃':'鲸背出水';
+          const title=fluke?savedSightingTitle('sightingWhaleFluke'):w.state==='breach'?savedSightingTitle('sightingWhaleBreach'):savedSightingTitle('sightingWhaleBack');
           if (!b || b.age>=2.85 || best?.omit!==b) consider(w,title,p,fluke?6:12,encounter);
         }
       }
     }
     for (const b of Birds.list) {
       const sighting=VoyageEncounters.sightingObject(b);
-      consider(Birds,sighting?seaEncounterText[sighting].name:'海鸟掠空',b.p,b.span,sighting);
+      consider(Birds,sighting?seaEncounterText[sighting].name:savedSightingTitle('sightingSeabird'),b.p,b.span,sighting);
     }
     for (const fish of VoyageEncounters.active?.fish || []) {
       const sighting=VoyageEncounters.sightingObject(fish);
@@ -166,7 +169,7 @@ const Naturalist = {
       if (d.clearance>-.12) consider(d,seaEncounterText[encounter.id].name,d.p,2.3,encounter.id);
     }
     const turtle=SeaTurtle.sighting();
-    if (turtle) consider(SeaTurtle,'绿海龟换气',turtle,1.2);
+    if (turtle) consider(SeaTurtle,savedSightingTitle('sightingTurtle'),turtle,1.2);
     const lantern=VoyageEncounters.active;
     if (lantern?.id===DriftLantern.id) {
       const light=DriftLantern.sighting(lantern);
@@ -215,7 +218,7 @@ const Naturalist = {
       });
       if (!visible) { this.report(journalText('viewBlocked')); return; }
       const photo={id:randomId(4),title:subject.title,
-        ...VoyageLog.position(),ship:Shipyard.displayName(Boat.ship),image:picture.toDataURL('image/jpeg',.82)};
+        ...VoyageLog.position(),...recordedShip(Boat.ship,Shipyard.fit(Boat.ship.id).name),image:picture.toDataURL('image/jpeg',.82)};
       const observation=VoyageLog.photoEvent(photo);
       const discovered=await Ledger.change(draft=>{
         if (draft.journal.photos.length>=this.capacity) throw new Error(journalText('albumFull'));
@@ -228,7 +231,7 @@ const Naturalist = {
       });
       this.report(discovered
         ? journalText('firstEncounter',{name:VoyageEncounters.names[subject.encounter]})
-        : journalText('addedSighting',{title:photo.title,clock:photo.clock}));
+        : journalText('addedSighting',{title:sightingTitle(photo.title),clock:photo.clock}));
     } catch(error) { this.report(error.message || journalText('sightingSaveFailed')); }
     finally { this.saving=false; byId('nature-shutter').disabled=false; }
   },
@@ -255,16 +258,17 @@ const Naturalist = {
     const gallery=make('div','nature-album');
     for (const entry of photos) {
       const figure=make('figure'), img=make('img'), caption=make('figcaption'), text=make('div'), meta=make('div','nature-meta');
-      img.alt=entry.title;
-      this.readImage(entry).then(src=>{if (src) img.src=src;}).catch(e=>{img.alt=journalText('imageLoadFailed',{title:entry.title}); console.error(e);});
+      const title=sightingTitle(entry.title);
+      img.alt=title;
+      this.readImage(entry).then(src=>{if (src) img.src=src;}).catch(e=>{img.alt=journalText('imageLoadFailed',{title}); console.error(e);});
       for (const [icon,label] of [['compass',voyageWaterText(entry.water)],['clock',entry.clock]]) {
         const mark=make('span'); mark.append(officeIcon(icon),label); meta.append(mark);
       }
-      text.append(make('strong','',entry.title),meta);
+      text.append(make('strong','',title),meta);
       const remove=make('button','nature-remove'); remove.type='button';
-      remove.append(officeIcon('trash')); remove.title=journalText('removeEntry'); remove.setAttribute('aria-label',journalText('removeEntryLabel',{title:entry.title}));
+      remove.append(officeIcon('trash')); remove.title=journalText('removeEntry'); remove.setAttribute('aria-label',journalText('removeEntryLabel',{title}));
       remove.onclick=async ()=>{
-        if (!await confirmAction(journalText('removeEntry'),journalText('removePrompt',{title:entry.title}),journalText('remove'))) return;
+        if (!await confirmAction(journalText('removeEntry'),journalText('removePrompt',{title}),journalText('remove'))) return;
         try { await Ledger.change((d,store)=>{
           d.journal.photos=d.journal.photos.filter(photo=>photo.id!==entry.id); store.delete('photo:'+entry.id);
         }); }
@@ -274,7 +278,7 @@ const Naturalist = {
         VoyageJournal.photo=entry;
         PortOffice.visit('postcard');
       });
-      postcard.setAttribute('aria-label',journalText('postcardLabel',{title:entry.title}));
+      postcard.setAttribute('aria-label',journalText('postcardLabel',{title}));
       const controls=make('div','nature-photo-controls');
       controls.append(postcard,remove);
       caption.append(text,controls); figure.append(img,caption); gallery.append(figure);

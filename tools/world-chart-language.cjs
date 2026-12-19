@@ -300,4 +300,4 @@ async function main(folder,{remaining=false,zhBoatyard=false}={}) {
   }
 }
 
-module.exports={main,directoryPointer,openFullCoastalSheet,boatyardWitnesses};
+module.exports={main,directoryPointer,openFullCoastalSheet,boatyardWitnesses,visit};

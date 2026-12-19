@@ -8,6 +8,7 @@ import { RT, RenderResolution, renderProfiles, tierPipelines } from '../render/t
 import { bootRoot } from '../startup/cover-state.js';
 import { Ring, summarize } from './stats.js';
 import { probeEnvironment } from './system.js';
+import { diagnosticWord } from '../i18n/diagnostic-words.js';
 
 const WINDOW_MS = 30000;
 // 240 frames a second for the whole window; the GPU is sampled at ~5 Hz, so a few hundred cover it.
@@ -21,13 +22,14 @@ const SWITCH_CAPACITY = 16;
 // A render configuration is a quality tier, multisampled or not, and an internal size. Its timings are kept apart from every other's,
 // so a pass that exists only in one is never shown beside the numbers of another. The newest CONFIG_CAPACITY are kept.
 const CONFIG_CAPACITY = 6, CONFIG_FRAMES = 1024, CONFIG_GPU = 256, PASS_SAMPLES = 64;
-const roleOf = label => /reflection|倒影|sky probe/i.test(label) ? 'reflection' : /shadow|日影|树影/i.test(label) ? 'shadow' : 'main';
+const roleOf = label => /reflection|sky probe/i.test(label) || String(label).includes(diagnosticWord('reflectionToken')) ? 'reflection' :
+  /shadow/i.test(label) || [diagnosticWord('sunShadowToken'),diagnosticWord('treeShadowToken')].some(token=>String(label).includes(token)) ? 'shadow' : 'main';
 
 // What gpu.js tells us it submitted. Counts are submissions from our own draw paths, not rasterised work.
 function createSink(state) {
   return {
     pass(label, graph) {
-      const key = label ?? '(未命名)';
+      const key = label ?? diagnosticWord('unnamed');
       const config = configuration(state);
       if (state.gpuPending && !state.timedConfig) state.timedConfig = config;
       if (!config.graph.has(key)) config.graph.set(key, graph);
@@ -47,7 +49,7 @@ function createSink(state) {
       state.current.triangles += triangles;
     },
     texture(label, size, format, bytes) {
-      if (bytes >= LARGE_TEXTURE_BYTES) Telemetry.event('texture', `${label ?? '(未命名)'} ${size.join('×')} ${format} 估算 ${(bytes / 1048576).toFixed(1)} MiB`);
+      if (bytes >= LARGE_TEXTURE_BYTES) Telemetry.event('texture', diagnosticWord('textureSize',{label:label??diagnosticWord('unnamed'),size:size.join('×'),format,mib:(bytes/1048576).toFixed(1)}));
     }
   };
 }
@@ -95,9 +97,9 @@ function createState() {
 
 let watcher = null;
 function watchPage() {
-  const visibility = () => Telemetry.event('visibility', document.hidden ? '页面进入后台' : '页面回到前台');
+  const visibility = () => Telemetry.event('visibility', diagnosticWord(document.hidden?'hidden':'visible'));
   const failed = event => Telemetry.event('error', String(event.message ?? event.reason?.message ?? event.reason ?? '').slice(0, 200));
-  const boot = new MutationObserver(() => Telemetry.event('boot', `boot=${bootRoot.dataset.boot}${bootRoot.hasAttribute('data-scene-presented') ? ' 首帧已呈现' : ''}`));
+  const boot = new MutationObserver(() => Telemetry.event('boot', `boot=${bootRoot.dataset.boot}${bootRoot.hasAttribute('data-scene-presented') ? diagnosticWord('firstFrame') : ''}`));
   document.addEventListener('visibilitychange', visibility);
   window.addEventListener('error', failed);
   window.addEventListener('unhandledrejection', failed);
@@ -126,7 +128,7 @@ const Telemetry = {
     this.enabled = true;
     observeGpu(state.sink);
     watcher = watchPage();
-    this.event('start', `诊断开启，boot=${bootRoot.dataset.boot}${bootRoot.hasAttribute('data-scene-presented') ? ' 首帧已呈现' : ''}`);
+    this.event('start', diagnosticWord('start',{boot:bootRoot.dataset.boot,frame:bootRoot.hasAttribute('data-scene-presented')?diagnosticWord('firstFrame'):''}));
     probeEnvironment();
   },
   stop() {
@@ -149,7 +151,7 @@ const Telemetry = {
   },
   deviceLost() {
     this.state.deviceLost++;
-    this.event('device-lost', '显卡设备丢失，页面将以低显存模式重载一次');
+    this.event('device-lost', diagnosticWord('deviceLost'));
   },
   events() {
     const s = this.state, out = [];
@@ -235,7 +237,7 @@ const Telemetry = {
         const change = {t:Math.round(now), fromLevel:s.level, toLevel:RenderResolution.level, fromTier:s.tier, toTier:tier,
           from:`${s.width}×${s.height}`, to:`${RT.w}×${RT.h}`};
         if (s.switches.push(change) > SWITCH_CAPACITY) s.switches.shift();
-        this.event('quality', `画质 ${s.tier ?? 'N/A'} L${s.level}→${tier ?? 'N/A'} L${RenderResolution.level}，内部尺寸 ${change.from}→${change.to}`);
+        this.event('quality', diagnosticWord('quality',{...change,fromTier:s.tier??'N/A',toTier:tier??'N/A'}));
       }
       s.level = RenderResolution.level; s.width = RT.w; s.height = RT.h; s.tier = tier;
     }

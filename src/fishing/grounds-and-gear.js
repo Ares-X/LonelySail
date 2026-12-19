@@ -12,7 +12,7 @@ import { fishingBaits, fishingSpecies } from './species.js';
 import { southernFishingGrounds } from './southern-grounds.js';
 import { S } from '../voyage/state.js';
 
-/* ---------- 船钓 · feeding grounds, tackle and line ---------- */
+/* ---------- Boat fishing: feeding grounds, tackle and line ---------- */
 // Clear the harbour shore and the 170 m reef edge through the whole arrival circle.
 const tideLine={kind:'sounding',id:'tide-line',symbol:'fish-rod',name:genericFishingGrounds.offshore.name,x:DEPARTURE.x-550,z:DEPARTURE.z-300,R:8,radius:40,
   get description(){return anglingText('tideLine');}};

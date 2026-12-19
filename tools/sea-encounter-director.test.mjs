@@ -5,7 +5,7 @@ import { compileFunction } from 'node:vm';
 import { transformSync } from 'esbuild';
 import { mulberry32, smooth, TAU } from '../src/core/math.js';
 import { makeSeaEncounterDirector } from '../src/world/sea-encounter-director.js';
-import { seaEncounterClue, seaEncounterNames, seaEncounterText } from '../src/world/sea-encounter-text.js';
+import { seaEncounterClue, seaEncounterNames, seaEncounterText, seaEncounterLine } from '../src/world/sea-encounter-text.js';
 
 const kinds=['whale','terns','fish','lantern'].map(id=>({id,weight:()=>1}));
 
@@ -225,7 +225,7 @@ test('an actual free-sailing sighting keeps its pair and never advances encounte
   // Controlled water and unavailable actors leave the existing drifting lantern as the successful spawn.
   const host={
     bootQuery:new URLSearchParams('seed=63'),fromRlyeh:false,voyage:null,voyageSlot:'free',
-    makeSeaEncounterDirector,mulberry32,seaEncounterClue,seaEncounterText,smooth,TAU,
+    makeSeaEncounterDirector,mulberry32,seaEncounterClue,seaEncounterLine:key=>seaEncounterLine(key,'zh'),seaEncounterText,smooth,TAU,
     Boat,Activity:{survival:'aboard'},underway:true,S,MailRelay:{},Anchorage:{},HomeBay:{},FogVoyage:{},CampShore:{},
     Whales:{list:[{}]},Schools:{list:Array.from({length:3},(_,i)=>({x:900+i,z:0,life:175,t:0}))},Birds:{list:[],spawnHunters:()=>[]},Fish:{spawn:()=>[]},
     Islands:{heightAt:()=>-25}, DriftLantern:{mode:'auto',position:e=>[e.x,e.z]},

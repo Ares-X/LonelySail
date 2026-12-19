@@ -1,41 +1,41 @@
 <dialog id="fish-book" aria-labelledby="fish-book-title">
-  <header class="panel-head"><h2 id="fish-book-title">随船钓具</h2><span id="fish-guide-progress" hidden></span><button type="button" id="fish-book-close" class="panel-close" aria-label="关闭钓具或图鉴">×</button></header>
+  <header class="panel-head"><h2 id="fish-book-title" data-page-copy="tackle">Tackle aboard</h2><span id="fish-guide-progress" hidden></span><button type="button" id="fish-book-close" class="panel-close" aria-label="Close tackle or fish guide" data-page-aria="closeTackle">×</button></header>
   <div id="fish-fitting">
-    <div class="fish-methods" role="group" aria-label="钓法"><button id="fish-method-float" type="button">浮漂垂钓</button><button id="fish-method-lure" type="button">路亚抛投</button><button id="fish-method-bottom" type="button">沉底钓</button><button id="fish-method-troll" type="button" hidden>拖钓</button></div>
-    <div class="fish-fit-row"><label for="fish-rod">钓竿</label><div><select id="fish-rod" aria-describedby="fish-rod-note"></select><p id="fish-rod-note"></p></div></div>
-    <div class="fish-fit-row"><label for="fish-bait">钓饵</label><div><select id="fish-bait" aria-describedby="fish-bait-note"></select><p id="fish-bait-note"></p></div></div>
-    <div class="fish-fit-row"><label for="fish-line-assist">辅助控线</label><div><select id="fish-line-assist" aria-describedby="fish-line-assist-note"><option value="off">关闭</option><option value="on">开启</option></select><p id="fish-line-assist-note">中鱼后按住收线，线绷紧时卷线器会卸力，拉力减小后继续收线。扬竿和抄鱼由你掌握。</p></div></div>
+    <div class="fish-methods" role="group" aria-label="Fishing method" data-page-aria="fishMethod"><button id="fish-method-float" type="button" data-page-copy="floatFish">Float fishing</button><button id="fish-method-lure" type="button" data-page-copy="lureFish">Lure fishing</button><button id="fish-method-bottom" type="button" data-page-copy="bottomFish">Bottom fishing</button><button id="fish-method-troll" type="button" hidden data-page-copy="trollFish">Trolling</button></div>
+    <div class="fish-fit-row"><label for="fish-rod" data-page-copy="rod">Rod</label><div><select id="fish-rod" aria-describedby="fish-rod-note"></select><p id="fish-rod-note"></p></div></div>
+    <div class="fish-fit-row"><label for="fish-bait" data-page-copy="bait">Bait</label><div><select id="fish-bait" aria-describedby="fish-bait-note"></select><p id="fish-bait-note"></p></div></div>
+    <div class="fish-fit-row"><label for="fish-line-assist" data-page-copy="lineAssist">Line assist</label><div><select id="fish-line-assist" aria-describedby="fish-line-assist-note"><option value="off" data-page-copy="lineAssistOff">Off</option><option value="on" data-page-copy="on">On</option></select><p id="fish-line-assist-note" data-page-copy="lineAssistNote">Hold to reel after hooking a fish. The reel pays out line under tension and winds it in again when the pull eases. You set the hook and handle the net.</p></div></div>
     <div class="fish-fit-row" id="fish-float-fitting"><label id="fish-float-depth-label" for="fish-float-depth" lang="en">Depth below float</label><div><select id="fish-float-depth" lang="en" aria-describedby="fish-float-note"><option value="0.5">0.5 m</option><option value="1.5" selected>1.5 m</option><option value="3">3 m</option><option value="6">6 m</option></select><p id="fish-float-note" lang="en">Sets how far below the float the bait should sink. The bait sinks gradually and stays close to the seabed in shallow water.</p></div></div>
     <div class="fish-fit-row" id="fish-float-weight-fitting"><label id="fish-float-weight-label" for="fish-float-weight" lang="en">Float</label><div><select id="fish-float-weight" lang="en" aria-describedby="fish-float-weight-note"><option value="standard">Standard</option><option value="heavy">Heavy</option></select><p id="fish-float-weight-note" lang="en">A heavy float bobs and tilts less when small fish nibble, but it can still slide sideways. It doesn’t change your depth setting.</p></div></div>
-    <div class="fish-fit-row" id="fish-bottom-fitting" hidden><label for="fish-sinker">铅坠</label><div><select id="fish-sinker" aria-describedby="fish-sinker-note"><option value="15">轻铅 · 15 克</option><option value="45" selected>中铅 · 45 克</option><option value="90">重铅 · 90 克</option></select><p id="fish-sinker-note">轻铅适合风浪小的时候。风浪拖着铅坠在海床上走时，可以换重铅。重铅入水声也更大。落底后看竿梢的红白目。</p></div></div>
-    <div class="fish-fit-row" id="fish-hook-fitting"><label for="fish-hook-size">鱼钩</label><div><select id="fish-hook-size" aria-describedby="fish-hook-note"><option value="standard">标准钩</option><option value="wide">宽门钩</option></select><p id="fish-hook-note">宽门钩可筛掉一部分小口鱼。鱼还会试饵，但嘴太小就吞不下带钩的饵。</p></div></div>
-    <div class="fish-fit-row" id="fish-sound-log" hidden><label for="fish-sound-marks">测过的点</label><div><select id="fish-sound-marks"></select></div></div>
+    <div class="fish-fit-row" id="fish-bottom-fitting" hidden><label for="fish-sinker" data-page-copy="sinker">Sinker</label><div><select id="fish-sinker" aria-describedby="fish-sinker-note"><option value="15" data-page-copy="lightSinker">Light · 15 g</option><option value="45" selected data-page-copy="mediumSinker">Medium · 45 g</option><option value="90" data-page-copy="heavySinker">Heavy · 90 g</option></select><p id="fish-sinker-note" data-page-copy="sinkerNote">Use a light sinker in calm water. Switch to a heavier one if the waves drag it along the bottom. It makes a louder splash. Once it settles, watch the red and white marks on the rod tip.</p></div></div>
+    <div class="fish-fit-row" id="fish-hook-fitting"><label for="fish-hook-size" data-page-copy="hook">Hook</label><div><select id="fish-hook-size" aria-describedby="fish-hook-note"><option value="standard" data-page-copy="standardHook">Standard hook</option><option value="wide" data-page-copy="wideHook">Wide-gape hook</option></select><p id="fish-hook-note" data-page-copy="wideHookNote">A wide-gape hook keeps some small-mouthed fish off the line. They can still nibble at the bait, but can’t take the hook.</p></div></div>
+    <div class="fish-fit-row" id="fish-sound-log" hidden><label for="fish-sound-marks" data-page-copy="soundings">Soundings</label><div><select id="fish-sound-marks"></select></div></div>
     <div class="fish-water-note"><strong id="fish-water-title"></strong><span id="fish-water-note"></span></div>
-    <button type="button" class="hud-button" id="fish-kit-done"><svg class="icon" aria-hidden="true"><use href="#pi-rod"/></svg>拿起钓竿</button>
+    <button type="button" class="hud-button" id="fish-kit-done" data-page-copy="pickUpRod"><svg class="icon" aria-hidden="true"><use href="#pi-rod"/></svg>Pick up the rod</button>
   </div>
   <div id="fish-folio" hidden data-page="list">
-    <section class="fish-index" aria-label="鱼种目录">
+    <section class="fish-index" aria-label="Species index" data-page-aria="speciesIndex">
       <div class="fish-folio-head">
-        <input type="search" id="fish-search" aria-label="按鱼名查找" placeholder="查找鱼名" autocomplete="off">
-        <select id="fish-waters" aria-label="渔场"><option value="">全部海域</option></select>
-        <select id="fish-rarity" aria-label="稀有度"><option value="">全部稀有度</option></select>
-        <select id="fish-collection-status" aria-label="收集状态"><option value="">全部收录状态</option><option value="missing">待发现</option><option value="caught">已收录</option></select>
+        <input type="search" id="fish-search" aria-label="Search by fish name" placeholder="Find a fish" autocomplete="off" data-page-aria="searchFish" data-page-placeholder="searchFishHint">
+        <select id="fish-waters" aria-label="Fishing ground" data-page-aria="fishWaters"><option value="" data-page-copy="allWaters">All waters</option></select>
+        <select id="fish-rarity" aria-label="Rarity" data-page-aria="fishRarity"><option value="" data-page-copy="allRarities">All rarities</option></select>
+        <select id="fish-collection-status" aria-label="Collection status" data-page-aria="collection"><option value="" data-page-copy="allStatuses">Any collection status</option><option value="missing" data-page-copy="notFound">Not yet caught</option><option value="caught" data-page-copy="found">Recorded</option></select>
       </div>
-      <div class="fish-folio-meta"><label><input id="fish-open-now" type="checkbox">此刻可钓</label><p id="fish-tally" role="status"></p></div>
-      <ul id="fish-records"></ul><p id="fish-empty" hidden>没有相符的鱼种。试试其他海域或收录状态。</p>
-      <p id="fish-bottom-short" hidden>预计落点太深，这支竿的余线够不到底。试试较浅的钓位，或换一种合适的钓法。</p>
+      <div class="fish-folio-meta"><label data-page-copy="feedingNow"><input id="fish-open-now" type="checkbox">Feeding now</label><p id="fish-tally" role="status"></p></div>
+      <ul id="fish-records"></ul><p id="fish-empty" hidden data-page-copy="emptyFishSearch">No species match. Try another ground or collection filter.</p>
+      <p id="fish-bottom-short" hidden data-page-copy="bottomTooDeep">The cast is likely to land where the line can’t reach bottom. Try shallower water or a different method.</p>
       <p id="fish-folio-now"></p>
     </section>
     <article id="fish-detail" aria-labelledby="fish-name">
-      <button type="button" id="fish-index-back">‹ 鱼种目录</button>
+      <button type="button" id="fish-index-back" data-page-copy="fishBack">‹ Species index</button>
       <div class="fish-plate-head"><h3 id="fish-name" tabindex="-1"></h3><span id="fish-seal"></span></div>
       <figure><canvas id="fish-plate" role="img"></canvas><figcaption id="fish-caption"></figcaption></figure>
       <div id="fish-keepsake" hidden>
-        <select id="fish-specimen" aria-label="选择鱼获标本"></select>
-        <button type="button" id="fish-export-card">保存鱼获纪念卡</button>
+        <select id="fish-specimen" aria-label="Choose a specimen" data-page-aria="fishSpecimen"></select>
+        <button type="button" id="fish-export-card" data-page-copy="fishCard">Save catch card</button>
       </div>
       <dl id="fish-facts"></dl><p id="fish-first-note" hidden></p>
-      <div class="fish-detail-controls"><button id="fish-track" type="button"></button><button id="fish-repeat" type="button" hidden>再挑战纪录</button><button id="fish-prepare" type="button" hidden></button><button id="fish-mark-ground" type="button" hidden></button></div>
+      <div class="fish-detail-controls"><button id="fish-track" type="button"></button><button id="fish-repeat" type="button" hidden data-page-copy="fishRecordAgain">Try for a new record</button><button id="fish-prepare" type="button" hidden></button><button id="fish-mark-ground" type="button" hidden></button></div>
     </article>
   </div>
 </dialog>

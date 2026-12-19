@@ -38,22 +38,39 @@ const han=/\p{Script=Han}/u;
 const temporaryName=/working name|（暂名）|\(暂名\)/iu;
 
 function installCanvasAudit() {
-  let scope, draws=[];
+  let scope, draws=[], detached, serialized=[];
   const proto=CanvasRenderingContext2D.prototype;
   for (const method of ['fillText','strokeText']) {
     const native=proto[method];
     proto[method]=function(...args) {
       const result=Reflect.apply(native,this,args);
-      if (scope && this.canvas.closest(scope) && this.canvas.getClientRects().length) {
-        const text=String(args[0]), canvas=this.canvas.id || this.canvas.className;
-        if (!draws.some(row=>row.canvas===canvas && row.method===method && row.text===text)) draws.push({canvas,method,text});
+      const target=this.canvas, text=String(args[0]);
+      if (scope && target.closest(scope) && target.getClientRects().length) {
+        const canvas=target.id || target.className;
+        if (!draws.some(row=>row.canvas===canvas && row.method===method && row.text===text)) draws.push({canvas,method,text,x:args[1],y:args[2]});
       }
+      if (detached && !target.isConnected) {
+        const rows=detached.get(target) ?? [];
+        if (!rows.length) detached.set(target,rows);
+        rows.push({method,text,x:args[1],y:args[2]});
+      }
+      return result;
+    };
+  }
+  if (window.HTMLCanvasElement) {
+    const canvas=window.HTMLCanvasElement.prototype, toBlob=canvas.toBlob;
+    canvas.toBlob=function(...args) {
+      const result=Reflect.apply(toBlob,this,args);
+      const text=detached?.get(this);
+      if (text?.length) serialized.push({width:this.width,height:this.height,type:args[1]??'image/png',text:[...text]});
       return result;
     };
   }
   window.harborReadout={
     watch(selector){scope=selector;draws=[];},
-    read(){return draws.slice();}
+    read(){return draws.slice();},
+    watchExport(){detached=new WeakMap();serialized=[];},
+    readExport(){detached=null;return serialized.slice();}
   };
 }
 
@@ -83,7 +100,7 @@ async function captureHarbour(scope) {
     if (!visible(node)) continue;
     const closure=node.closest('details:not([open])');
     if (closure && !closure.querySelector(':scope > summary')?.contains(node)) continue;
-    for (const name of ['aria-label','title','alt','placeholder']) {
+    for (const name of ['aria-label','aria-valuetext','title','alt','placeholder']) {
       const text=node.getAttribute(name);
       if (text) attr.push({path:getElementPath(node),name,text});
     }
@@ -127,7 +144,7 @@ async function checkContent(content,witnesses,language,place) {
       continue;
     }
     const text=(await node.innerText()).trim();
-    if (expected instanceof RegExp) assert.match(text,expected,place+' '+selector);
+    if (expected instanceof RegExp) assert.match(text,expected,place+' '+selector+' showed '+JSON.stringify(text));
     else assert.equal(text,expected,place+' '+selector);
     observed.push({selector,text});
   }
@@ -296,4 +313,5 @@ async function main(folder) {
   }
 }
 
-module.exports={installCanvasAudit,captureHarbour,languageFindings,checkContent,expectOrdinaryFree,openOrdinaryFree,main};
+module.exports={installCanvasAudit,captureHarbour,languageFindings,checkContent,expectOrdinaryFree,openOrdinaryFree,visitHarbour,main,
+  harborDeskIds:desks.map(([id])=>id)};

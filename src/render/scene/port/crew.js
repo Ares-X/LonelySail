@@ -1,3 +1,4 @@
+import sceneLabels from '../../../core/scene-identifiers.js';
 // Harbour extras. Metres, +Z is the face, feet on Y=0.
 // Each row is [height, half width, half depth, sagittal offset].
 
@@ -41,7 +42,7 @@ function grip(K, g, s, skin, carrying, wrist) {
       0.014,
     );
   } else {
-    const hand = K.group(g, '手掌', ...wrist);
+    const hand = K.group(g, sceneLabels["palm"], ...wrist);
     hand.rotation.z = s * -0.19;
     soften(K, hand, skin, 0, -0.035, 0, 0.029, 0.047, 0.043);
     for (let i = 0; i < 4; i++) {
@@ -141,7 +142,7 @@ function tailoring(K, g, coat, apron) {
         0,
         0,
       ]);
-    const pocket = K.group(g, '胸袋', -0.122, 1.274, 0.157, -0.37);
+    const pocket = K.group(g, sceneLabels["breast-pocket"], -0.122, 1.274, 0.157, -0.37);
     panel(K, pocket, coat, [
       [
         [-0.043, -0.065, 0.004],
@@ -186,7 +187,7 @@ function worker(K, parent, role, x, y, z, yaw, scale, coat, trousers) {
   const feet = K.group(parent, role, x, y, z, yaw);
   let g = feet;
   g.scale.setScalar(scale);
-  if (role !== 'climber') K.anchor(g, '足下', 0, 0, 0);
+  if (role !== 'climber') K.anchor(g, sceneLabels["foot-contact"], 0, 0, 0);
   const carrying = role === 'porter',
     apron = role === 'vendor',
     walker = role === 'climber';
@@ -201,7 +202,7 @@ function worker(K, parent, role, x, y, z, yaw, scale, coat, trousers) {
         stride * 0.58 + (apron ? 0.007 : carrying ? 0.121 : 0.063),
       ],
       hip = [s * (apron ? 0.075 : 0.098), carrying ? 0.87 : 0.929, carrying ? -0.038 : 0];
-    const foot = K.group(g, '皮靴', ankle[0], 0, stride, s * 0.124);
+    const foot = K.group(g, sceneLabels["leather-boots"], ankle[0], 0, stride, s * 0.124);
     if (carrying && s === 1) {
       foot.rotation.x = 0.39;
       foot.position.y = 0.074;
@@ -270,7 +271,7 @@ function worker(K, parent, role, x, y, z, yaw, scale, coat, trousers) {
       [0.095, 0.106, 0.096, 0.109, 0.102, 0.113, 0.12, 0.125, 0.122, 0.107],
     );
     if (!apron) {
-      const seam = K.group(foot, '鞋带', 0, 0.108, 0.132);
+      const seam = K.group(foot, sceneLabels["bootlaces"], 0, 0.108, 0.132);
       for (let j = 0; j < 3; j++)
         cord(
           K,
@@ -286,13 +287,13 @@ function worker(K, parent, role, x, y, z, yaw, scale, coat, trousers) {
     }
   }
   // Pivot the loaded shoulders and cargo together about the hips.
-  const hipMount = K.group(feet, '重心', 0, 0.89, 0);
+  const hipMount = K.group(feet, sceneLabels["center-of-balance"], 0, 0.89, 0);
   hipMount.rotation.set(
     carrying ? 0.065 : walker ? 0.1 : -0.018,
     carrying ? -0.046 : 0.025,
     carrying ? -0.052 : apron ? 0.041 : 0.022,
   );
-  g = K.group(hipMount, '上身', 0, -0.89, 0);
+  g = K.group(hipMount, sceneLabels["upper-body"], 0, -0.89, 0);
   profile(
     K,
     g,
@@ -469,7 +470,7 @@ function worker(K, parent, role, x, y, z, yaw, scale, coat, trousers) {
   return g;
 }
 export function harbourCrew(K, root, berths = {}) {
-  const g = K.group(root, '港民');
+  const g = K.group(root, sceneLabels["harbor-townsfolk"]);
   worker(K, g, 'porter', ...(berths.porter ?? [-1.331, 0.005, 3.214]), -0.214, 1, 0x605b52, 0x525154);
   worker(K, g, 'buyer', ...(berths.buyer ?? [1.952, 0.005, -0.325]), 2.105, 0.956, 0x40484c, 0x524637);
   worker(K, g, 'vendor', ...(berths.vendor ?? [3.079, 0.005, -0.72]), -1.07, 0.899, 0x674639, 0x393c3c);

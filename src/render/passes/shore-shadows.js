@@ -1,3 +1,4 @@
+import sceneLabels from '../../core/scene-identifiers.js';
 import {Matrix4,OrthographicCamera,PerspectiveCamera,Vector3} from 'three';
 import {portShadows} from '../scene/port/grade.js';
 import {DEPTH_FORMAT,maxTextureSize} from '../context.js';
@@ -24,7 +25,7 @@ function shadowMap(label,size,layers) {
 
 function projectLamp(shore) {
   const {size,near,far}=portShadows.lamp;
-  const lamp=shadowMap('栈桥挂灯投影',size,6);
+  const lamp=shadowMap(sceneLabels["pier-lantern-shadows"],size,6);
   // Exclude the brass cage around the wick, as in the study.
   const camera=new PerspectiveCamera(90,1,near,far);
   camera.position.fromArray(shore.lights);
@@ -48,7 +49,7 @@ export function projectShore(shore) {
   if(!shore?.caster)return;
   cached=shore;
   const {left,right,top,bottom,near,far,size}=portShadows.key;
-  const key=shore.key??=shadowMap('港街投影',Math.min(size,maxTextureSize),1);
+  const key=shore.key??=shadowMap(sceneLabels["harbor-street-shadows"],Math.min(size,maxTextureSize),1);
   if(shore.wet>0 && shore.lamp>0 && !shore.point)shore.point=projectLamp(shore);
   // Keep the static quay cached. Up the stairs, wind moves the canopy
   // through the sun view even when the visitor is standing still.

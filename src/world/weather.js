@@ -1,3 +1,4 @@
+import sceneLabels, { authoredPlace, authoredWeather } from '../core/scene-identifiers.js';
 import { Boat } from '../vessels/boat-state.js';
 import { Globe, HARBOURS, SeaRegions, elderBanks, homeBayShore, inkSeaMark, sleeperBank } from './geography.js';
 import { northernFog, placePoint, places, weatherRiskOverlays, worldDatum } from './layout.js';
@@ -83,10 +84,10 @@ const Field = {
 
 const seaRiskLevels=[
   null,
-  {label:'安全海域',chance:0,crest:0,ink:'#36625b'},
-  {label:'普通海域',chance:.05,crest:2.4,ink:'#755d3f'},
-  {label:'危险海域',chance:.25,crest:3.65,ink:'#984a32'},
-  {label:'深渊海域',chance:.50,crest:4.7,ink:'#62426a'}
+  {label:sceneLabels['safe-waters'],chance:0,crest:0,ink:'#36625b'},
+  {label:sceneLabels['ordinary-waters'],chance:.05,crest:2.4,ink:'#755d3f'},
+  {label:sceneLabels['dangerous-waters'],chance:.25,crest:3.65,ink:'#984a32'},
+  {label:sceneLabels['abyssal-waters'],chance:.50,crest:4.7,ink:'#62426a'}
 ];
 const climateBySea=new Map(places.filter(place=>place.kind==='sea').map(({id,climate})=>[id,climate]));
 const weatherSeas=new Map(SeaRegions.places.map((area,slot)=>[area.id,{area,slot,climate:climateBySea.get(area.id)}]));
@@ -121,7 +122,7 @@ function riskOverlay(config) {
 
 const SeaRisk = {
   window:360, cell:6400, areas:null,
-  openWater:{...seaRiskLevels[2],id:'open-water',name:'公海',level:2},
+  openWater:{...seaRiskLevels[2],id:'open-water',name:authoredPlace('open-water'),level:2},
   current:null, severity:0, fronts:[],
   encounterState:{id:0,bearing:0,seconds:0,height:0,impact:false},
   regions() {
@@ -241,7 +242,7 @@ const Weather = {
   stormPractice() {
     if (!isVoyagePreview()) return 0;
     const name=OVR[this.ovr]?.name;
-    return name==='风暴' || name==='雷暴' ? this.preview.amount : 0;
+    return name===authoredWeather('freeWeatherStorm') || name===authoredWeather('freeWeatherThunderstorm') ? this.preview.amount : 0;
   },
   openWaterWindBearing(t, windNoise, storm, strait, prevailing=0) {
     const offshore=prevailing+.4*Math.sin(t/900)+.6*(windNoise-.5)+.32*storm;
@@ -593,7 +594,7 @@ const WMap = {
     this.data = new Uint8Array(this.N * this.N * 4);
     this.airBytes = new Uint8Array(this.N * this.N * 2);
     this.builtAt = -Infinity;
-    this.tex = makeTexture({label:'天气图', size:[this.N, this.N], format:'rgba8unorm'});
+    this.tex = makeTexture({label:sceneLabels['weather-map'], size:[this.N, this.N], format:'rgba8unorm'});
   },
   build() {
     // Snap the background in air-mass space. Regional extreme fronts remain

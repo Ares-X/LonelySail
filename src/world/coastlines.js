@@ -1,3 +1,4 @@
+import sceneLabels from '../core/scene-identifiers.js';
 import { seaClimateAt } from './climate.js';
 import { polarSeamWater, polarShelfBed } from './polar-passages.js';
 import { ground, inChurchyard, lighthouseFoot, nearestLane, shores } from './port-shores.js';
@@ -412,7 +413,7 @@ function bindCoastalSurvey(P,I,lod,frameTime=performance.now()){
     if(tile.row<tile.n){setU(P,'uReliefSurvey',[0,0,0,0]);return false;}
   }
   if(!tile.texture){
-    tile.texture=makeTexture({label:'岸线地形',size:[tile.n,tile.n],format:'rg8unorm',filter:{...linear}});
+    tile.texture=makeTexture({label:sceneLabels['coastline-terrain'],size:[tile.n,tile.n],format:'rg8unorm',filter:{...linear}});
     writeTexture(tile.texture,tile.bytes,[tile.n,tile.n]);tile.bytes=null;
   }
   // A second tile can finish during the first fade on a fast approach.

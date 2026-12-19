@@ -1,3 +1,4 @@
+import sceneLabels from '../../../core/scene-identifiers.js';
 import * as T from 'three';
 import { seeded, pi } from './kit.js';
 import { dark, timber } from './fittings.js';
@@ -35,7 +36,7 @@ export function roofGrowth(K, face, side, span, depth) {
 
 // A lean-to built from sawn braces, overlapping boards and split shingles.
 export function leanTo(K, g, half) {
-  const hut = K.group(g, '盐鱼棚', -half, 0, -0.49);
+  const hut = K.group(g, sceneLabels["salt-fish-shed"], -half, 0, -0.49);
   const w = 1.49;
   K.box(hut, 'oak', dark, -0.73, 1.09, -1.86, w, 2.18, 3.74);
   for (let i = 0; i < 10; i++)

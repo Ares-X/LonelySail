@@ -37,6 +37,8 @@ export default {
   ledgerOpenFailed: "账本打不开 · {detail}",
   ledgerReloadFailed: "账本没读出来 · {detail}",
   ledgerRevisionInvalid: "账本修订号无效。",
+  storyFactInvalid: "剧情事实记录无效：{id}",
+  storyClaimInvalid: "剧情说法记录无效：{id}",
   ledgerSectionInvalid: "账本分节格式无效：{section}",
   logStillSaving: "航海日志尚未保存，请稍后再备份。",
   mealItemInvalid: "随船热食条目无效。",

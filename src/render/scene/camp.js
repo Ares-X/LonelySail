@@ -1,3 +1,4 @@
+import sceneLabels from '../../core/scene-identifiers.js';
 // Close-range contents of the windward-pines clearing. The voyage provides
 // terrain, trees, climate and a site-local fire sample for both colour passes.
 import {Group,PointLight,Vector3} from 'three';
@@ -11,7 +12,7 @@ function buildCamp(frame) {
   const {site,roof,sample}=frame, base=site.ground(0,0);
   const ground=(x,z)=>site.ground(x,z)-base;
   const group=new Group(), props=new Group();
-  group.name='风剪松岛营地';group.renderOrder=TEXTURED_PROP_RENDER_ORDER;
+  group.name=sceneLabels["windswept-pine-island-camp"];group.renderOrder=TEXTURED_PROP_RENDER_ORDER;
   const [ux,uz,vx,vz]=sample.roofAxes;
   props.matrix.makeBasis(new Vector3(ux,0,uz),new Vector3(0,1,0),new Vector3(vx,0,vz));
   props.matrixAutoUpdate=false;props.renderOrder=TEXTURED_PROP_RENDER_ORDER;group.add(props);
@@ -40,20 +41,20 @@ function buildCamp(frame) {
     const normal=new Vector3(ground(-.52,0)-ground(.52,0),1.04,ground(0,-.52)-ground(0,.52)).normalize();
     asset.quaternion.setFromUnitVectors(new Vector3(0,1,0),normal);
     asset.position.y=-.106;
-    asset.name='石圈火塘';
+    asset.name=sceneLabels["stone-ring-hearth"];
     try {
       prepare(asset);prepareProps(asset);
     } catch(error) {
       // The decoded asset is not yet owned by the scene; its prepared buffers belong to it.
       try { disposeCampProps(asset); }
-      catch (cleanupError) { throw new AggregateError([error,cleanupError],'营地石圈安装后清理失败'); }
+      catch (cleanupError) { throw new AggregateError([error,cleanupError],"Could not clean up the failed campfire-ring installation"); }
       throw error;
     }
     props.remove(fallback);disposeCampProps(fallback);
     pit=asset;props.add(pit);assetState='ready';
   }).catch(error=>{
     if(controller.signal.aborted) return;
-    assetState='fallback';console.warn('营地石圈暂用岸石',error);
+    assetState='fallback';console.warn("Using shore stones for the campfire ring",error);
   });
   return {
     group, get assetState(){return assetState;},

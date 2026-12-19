@@ -279,7 +279,7 @@ const ShoreSalvage = {
         b.cord([[-.18,.66,0],[-.17,.88,0],[0,.97,0],[.17,.88,0],[.18,.66,0]],.032,.64);
       }
       if (kind==='keepsake') {
-        // Five pale cuts on the flat face of the potter's seal spell 禾.
+        // Five pale cuts on the flat face of the potter's seal form the character for a grain stalk.
         b.box(-.15,.10,.647,.15,.43,.688,[.24,.169,.086],15);
         for (const [x,y,ex,ey] of [[.086,.398,-.078,.36],[-.118,.31,.118,.31],[0,.364,0,.137],[0,.3,-.114,.172],[0,.3,.113,.178]])
           b.cyl([x,y,.695],[ex,ey,.695],.010,.010,5,pale,0);

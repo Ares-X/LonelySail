@@ -1,3 +1,4 @@
+import sceneLabels from '../../core/scene-identifiers.js';
 import {harbourCrew} from './port/crew.js';
 import {bench,handcart,shipwright,timberStack} from './port/joinery.js';
 import {churchyard} from './port/churchyard.js';
@@ -72,24 +73,24 @@ export function building(kit,lot,i,detail,look) {
     const K=createParts(slots,seeded(154+i));
     K.lightPoints=[];
     const root=K.group(null,name);
-    const front=house(K,root,{...lot,rise,style,route:'code',stone:lot.stone||name==='守灯人小屋'||name==='港务处'});
+    const front=house(K,root,{...lot,rise,style,route:'code',stone:lot.stone||name===sceneLabels["lighthouse-keepers-cottage"]||name===sceneLabels["harbor-office"]});
     if(kind==='shop')bench(K,front,.52,.096,2.27);
-    if(name==='港务处') {
+    if(name===sceneLabels["harbor-office"]) {
       bench(K,front,1.86,.06,.54);
       handcart(K,front,2.58,.053,4.41);
     }
-    if(name==='守灯人小屋')bench(K,front,1.26,.07,1.05);
-    if(name==='船匠铺') {
+    if(name===sceneLabels["lighthouse-keepers-cottage"])bench(K,front,1.26,.07,1.05);
+    if(name===sceneLabels["shipwrights-workshop"]) {
       K.lightPoints=[];
       shipwright(K,front);
       timberStack(K,root);
     }
     kit.include(root);
-    if(name==='船匠铺')look.workLamp=lampPoints(K)[0];
+    if(name===sceneLabels["shipwrights-workshop"])look.workLamp=lampPoints(K)[0];
   } else silhouette(kit,lot,rise,i%3===1?0x5b4840:slate);
-  if(name==='港务处')watch(kit,d,detail);
+  if(name===sceneLabels["harbor-office"])watch(kit,d,detail);
   if(!detail)return;
-  if(name==='守灯人小屋') {
+  if(name===sceneLabels["lighthouse-keepers-cottage"]) {
     for(let j=0;j<12;j++)post(j%2?oak:trim,3-j%4*.22,.11+Math.floor(j/4)*.2,.85,.21,.98,.21,0,0,Math.PI/2);
   }
 }
@@ -109,7 +110,7 @@ export function dockWorkers(kit,look) {
       gaze.toArray(poses,(joint+1)*16);
     };
   };
-  const root=K.group(null,'岸上');
+  const root=K.group(null,sceneLabels["ashore"]);
   const crew=harbourCrew(K,root,{
     porter:[23.04,2.10,-55.65],buyer:[26.16,2.10,-60.1],
     vendor:[27.29,2.10,-60.49],climber:[23.16,2.09,-66.5]
@@ -124,7 +125,7 @@ export function dockWorkers(kit,look) {
 // Quarried fronts break the long cut below the houses. The downhill side
 // gets a guard rail; the opening at the other end faces the adjoining stair.
 function terrace(K,g,{at:[x,y,z],width,yaw}) {
-  const sill=K.group(g,'石台',x,y,z,yaw);
+  const sill=K.group(g,sceneLabels["stone-platform"],x,y,z,yaw);
   const side=yaw>0?-1:1;
   const w=width+.35;
   K.box(sill,'rock',0x887d6e,0,-1.5,1.48,w,3.12,3.12);
@@ -152,7 +153,7 @@ function lampPoints(K) {
 
 export function* hillside(kit,plan,look) {
   const K=createParts(slots,seeded(834));
-  const g=K.group(null,'坡镇');
+  const g=K.group(null,sceneLabels["hillside-town"]);
   K.lightPoints=[];
   for(const {flight} of plan.walks)if(flight)upperStreet(K,g,flight);
   for(const [x,d,h] of [
@@ -185,7 +186,7 @@ export function* hillside(kit,plan,look) {
   kit.include(g);
   const street=lampPoints(K);
   yield;
-  const ridge=K.group(null,'坡顶');
+  const ridge=K.group(null,sceneLabels["hilltop"]);
   K.lightPoints=[];
   churchyard(K,ridge);
   kit.include(ridge);
@@ -200,7 +201,7 @@ export function* hillside(kit,plan,look) {
 export function quayDetails(kit,plan) {
   const K=createParts(slots,seeded(642));
   K.lightPoints=[];
-  const g=K.group(null,'码头');
+  const g=K.group(null,sceneLabels["quay"]);
   if(plan.tower) {
     capeLanding(K,g,plan);
     cargo(K,g,-89,19.38,64,-.23,'code');
@@ -208,10 +209,10 @@ export function quayDetails(kit,plan) {
   } else {
     const bridge=plan.walks[0];
     const [x,y,start]=bridge.points[1];
-    const deck=K.group(g,'接桥',x,y+.025,0);
+    const deck=K.group(g,sceneLabels["gangway"],x,y+.025,0);
     const lip=-55.32;
     layDeck(K,deck,0,(start+lip)/2,bridge.width,start-lip,false,true);
-    const apron=K.group(g,'铺前木台',x,y+.10,0);
+    const apron=K.group(g,sceneLabels["shopfront-platform"],x,y+.10,0);
     layDeck(K,apron,0,(lip-65.12)/2,21,lip+65.12,false,true);
     for(const u of [-1,1]) {
       const posts=[-47.65,-50.34,-53.1,-55.67,-58.16,-60.5];
@@ -221,11 +222,11 @@ export function quayDetails(kit,plan) {
         if(j)K.rope(deck,0x99734e,[[q,.81,z],[q,.56,(z+posts[j-1])/2],[q,.81,posts[j-1]]],.034);
       }
     }
-    const hook=K.group(deck,'挂灯架',-1.46,0,-51.16);
+    const hook=K.group(deck,sceneLabels["hanging-lantern-bracket"],-1.46,0,-51.16);
     K.box(hook,'oak',0xa48866,0,1.33,0,.16,2.9,.16);
     K.box(hook,'oak',0x9c876f,.35,2.55,0,1.13,.13,.13);
     K.beam(hook,0x9a8366,[0,1.98,0],[.49,2.53,0],.086);
-    const fly=K.group(hook,'防雨篷',0,0,0);
+    const fly=K.group(hook,sceneLabels["rain-awning"],0,0,0);
     fly.scale.set(.69,.72,.79);
     tarpaulin(K,fly);
     hangingNet(K,hook,.01,2.27,.113,.32,.35);
