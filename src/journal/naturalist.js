@@ -22,7 +22,7 @@ import { Cabin } from '../voyage/cabin.js';
 import { TempleView } from '../voyage/temple-view.js';
 import { cancelSailingButtons, shipClock } from '../input/helm.js';
 import { VoyageLog } from './voyage-log.js';
-import { journalText } from './text.js';
+import { journalText, voyageWaterText } from './text.js';
 import { VoyageJournal } from './voyage-journal.js';
 import { Fishing } from '../fishing/angling.js';
 import { FishingHUD } from '../fishing/catch-journal.js';
@@ -257,7 +257,7 @@ const Naturalist = {
       const figure=make('figure'), img=make('img'), caption=make('figcaption'), text=make('div'), meta=make('div','nature-meta');
       img.alt=entry.title;
       this.readImage(entry).then(src=>{if (src) img.src=src;}).catch(e=>{img.alt=journalText('imageLoadFailed',{title:entry.title}); console.error(e);});
-      for (const [icon,label] of [['compass',entry.water],['clock',entry.clock]]) {
+      for (const [icon,label] of [['compass',voyageWaterText(entry.water)],['clock',entry.clock]]) {
         const mark=make('span'); mark.append(officeIcon(icon),label); meta.append(mark);
       }
       text.append(make('strong','',entry.title),meta);
@@ -285,7 +285,7 @@ const Naturalist = {
       image.setAttribute('aria-hidden','true');
       copy.append(make('small','',journalText('whaleWaters')),make('strong','',journalText('whalingBasin')),
         make('p','',journalText('whaleGuide')),waters);
-      site.append(image,copy); root.replaceChildren(head,site,index);
+      site.append(image,copy); root.replaceChildren(head,make('p','',journalText('emptyAlbum')),site,index);
     } else {
       index.append(waters);
       root.replaceChildren(head,gallery,index);
@@ -295,7 +295,7 @@ const Naturalist = {
       for (const entry of Ledger.state.journal.discoveries) {
         const row=make('li');
         row.append(make('strong','',VoyageEncounters.names[entry.id] || journalText('discovery')),
-          make('span','',entry.water+' · '+entry.clock));
+          make('span','',voyageWaterText(entry.water)+' · '+entry.clock));
         list.append(row);
       }
       discoveries.append(make('h3','',journalText('discoveries')),list);

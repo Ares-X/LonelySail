@@ -1,5 +1,5 @@
 (() => {
-  const bootRoot=document.documentElement;
+  const bootRoot=document.documentElement, notices=JSON.parse(document.currentScript.dataset.renderNotices);
   function showError(message,detail) {
     if (bootRoot.dataset.boot==='error') return;
     bootRoot.dataset.boot='error';
@@ -58,6 +58,7 @@
       return Object.hasOwn(files,id) ? fetchModel(files[id]) : null;
     },
     imageReady:image=>image.decode(),
+    startupText:key=>notices[key],
     startGraphics, preparedGraphics:()=>voyageGraphics,
     showError
   });

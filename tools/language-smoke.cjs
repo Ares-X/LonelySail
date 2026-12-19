@@ -57,6 +57,18 @@ async function readTrimHint(page,language) {
   if (language==='en') assert.doesNotMatch(text,/\p{Script=Han}/u);
 }
 
+async function readMusicFeedback(page,language) {
+  const key='lone-sail.music-muted', zh=language==='zh', toast=page.locator('#toast');
+  const before=await page.evaluate(key=>localStorage.getItem(key)==='1',key);
+  for(const muted of [!before,before]){
+    await page.keyboard.press('m');
+    const text=muted?(zh?'音乐静音':'Music muted'):(zh?'音乐开启':'Music on');
+    await page.waitForFunction(text=>document.getElementById('toast').textContent===text,text);
+    assert.equal(await toast.textContent(),text);
+    assert.equal(await page.evaluate(key=>localStorage.getItem(key),key),muted?'1':'0');
+  }
+}
+
 async function readDiagnostics(page,language) {
   const {title,note}=diagnosticWords[language], tag=words[language].tag;
   const row=page.locator('label[for="telemetry-toggle"]');
@@ -90,9 +102,11 @@ function readProgress(page) {
 }
 
 const fleetWords={
-  en:{close:'Close boatyard',handling:'Quick to turn',length:/^Length \d+(?:\.\d+)? m$/,
+  en:{close:'Close boatyard',handling:'Quick to turn',hull:'Gaff-rigged fishing sloop',tier:'Class I · Coastal',
+    note:/^The helmsman sits aft beneath a patched grey hemp sail/,shortcut:'Boatyard (B)',length:/^Length \d+(?:\.\d+)? m$/,
     capacity:/^Capacity \d+ kg$/,buy:/^Buy at full price · 840 silver · Not enough silver$/},
-  zh:{close:'关闭船坞',handling:'灵活转舵',length:/^船长 \d+(?:\.\d+)? 米$/,
+  zh:{close:'关闭船坞',handling:'灵活转舵',hull:'单桅斜桁渔船',tier:'I · 近岸',
+    note:/^掌舵人坐在艉板上/,shortcut:'船坞（B）',length:/^船长 \d+(?:\.\d+)? 米$/,
     capacity:/^载重 \d+ 公斤$/,buy:/^商行直购 · 840 银币 · 银币不足$/}
 };
 
@@ -142,6 +156,10 @@ async function readBoatyard(page,language) {
   const current=panel.locator('.fleet-ship[aria-pressed=true]');
   assert.equal(await current.locator('.ship-name').textContent(),'白鹭');
   assert.equal(await current.locator('.ship-handling').textContent(),words.handling);
+  assert.match(await current.locator('.ship-note').textContent(),words.note);
+  assert.equal(await current.locator('.ship-note').getAttribute('lang'),language==='zh'?'zh-Hans':'en');
+  assert.equal(await page.locator('#fleet-open').getAttribute('title'),words.shortcut+' · 白鹭 · '+words.hull);
+
   assert.equal(await current.locator('.ship-handling').getAttribute('lang'),language==='zh'?'zh-Hans':'en');
   assert.match(await current.locator('[data-fleet-stat=length]').textContent(),words.length);
   assert.match(await current.locator('[data-fleet-stat=capacity]').textContent(),words.capacity);
@@ -161,6 +179,13 @@ async function buyAndReadSave(page,language) {
   assert.equal(await boatyard.isVisible(),true);
   assert.equal(await boatyard.textContent(),language==='zh'?'选购或换乘船只':'Open boatyard');
   assert.equal(await boatyard.getAttribute('lang'),words[language].tag);
+  const heading=page.locator('#office-content > h3').first(), fleetText=fleetWords[language];
+  assert.equal(await heading.textContent(),'白鹭 · '+fleetText.tier+' · '+fleetText.hull);
+  assert.equal(await page.locator('.yard-dyes h3').textContent(),language==='zh'?'帆色':'Sail colours');
+  assert.equal(await page.locator('#yard-item-indigo').textContent(),language==='zh'?'海靛蓝帆':'Sea indigo');
+  assert.equal(await page.locator('[data-shipyard=indigo]').textContent(),language==='zh'?'染帆 · 28 银币':'Dye sails · 28 silver');
+  assert.equal(await page.locator('[data-shipyard=original]').isDisabled(),true);
+
   await page.locator('button[data-shipyard=helm]').click();
   await page.waitForFunction(()=>sailQA.Ledger.state.coins===102 && sailQA.Shipyard.fit('sloop').helm===1);
   await page.keyboard.press('Escape');
@@ -279,7 +304,7 @@ async function exerciseChartDeparture(page, language) {
   await page.keyboard.press('g');
   await chart.waitFor({state:'visible'});
   await chart.locator('#chart-waters').click();
-  await chartRow(page,'星潮海').click();
+  await chartRow(page,language==='zh'?'星潮海':'Startide Sea').click();
   await chart.locator('#chart-sea-notes').click();
   const launch=chart.getByRole('link',{name:expected.castOff,exact:true});
   assert.equal(await launch.isVisible(),true);
@@ -321,7 +346,7 @@ async function exerciseChartActions(page,language) {
   await (await readChartEntry(page,language)).click();
   const {coastButton}=await readDirectory(page,language,true);
   await coastButton.click();
-  const harbor=chartRow(page,'起航港');
+  const harbor=chartRow(page,language==='zh'?'起航港':'Setsail Harbor');
   await harbor.click();
   const original=await page.locator('#chart-destination').textContent();
   const detour=chart.locator('#southern-approach'), destination=chart.locator('#chart-destination');
@@ -404,6 +429,7 @@ async function chooseLighthouse(page,language) {
         await readSailingSpeed(page,expected);
         await readHelmReadout(page,expected);
         await readTrimHint(page,expected);
+        await readMusicFeedback(page,expected);
         await readChartEntry(page,expected);
         await readBoatyard(page,expected);
         const saved=await buyAndReadSave(page,expected);
@@ -428,6 +454,7 @@ async function chooseLighthouse(page,language) {
         assert.deepEqual(await readProgress(page),saved);
         assert.equal(await page.evaluate(()=>sailQA.SaveArchive.settings()['lone-sail.language']),next);
         await page.keyboard.press('Escape');
+        await readMusicFeedback(page,next);
         await readBoatyard(page,next);
         await page.locator('#chart-open').click();
         await readDirectory(page,next,false);

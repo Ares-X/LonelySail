@@ -57,7 +57,7 @@
   </div>
   <nav id="actions" aria-label="航行工具">
     <a id="practice-return" class="hud-button" href="?" data-startup-text="returnVoyage" hidden>Return to voyage</a>
-    <button type="button" id="temple-look" class="hud-button" hidden title="潜入海底（V）"><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg><span class="tool-label">潜入海底</span><span class="shortcut" aria-hidden="true">V</span></button>
+    <button type="button" id="temple-look" class="hud-button" hidden title="Look underwater (V)"><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg><span class="tool-label">Look underwater</span><span class="shortcut" aria-hidden="true">V</span></button>
     <button type="button" id="fish-view" class="hud-button" hidden><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg><span class="tool-label">船尾视角</span><span class="shortcut" aria-hidden="true">C</span></button>
     <button type="button" id="free-open" class="hud-button" aria-haspopup="dialog" hidden><svg class="icon" aria-hidden="true"><use href="#pi-helm"/></svg><span id="free-open-label" class="tool-label" lang="en">Free mode</span></button>
     <button type="button" id="chart-open" class="hud-button" aria-haspopup="dialog" title="Open chart (G)" aria-label="Open chart (G)" lang="en"><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg><span id="chart-open-label" class="tool-label">Chart</span> <kbd class="shortcut" aria-hidden="true">G</kbd></button>
@@ -67,14 +67,14 @@
     <button type="button" id="deck-tools-toggle" class="hud-button" popovertarget="deck-tools" aria-controls="deck-tools" aria-expanded="false" title="Deck Tools" lang="en"><svg class="icon" aria-hidden="true"><use href="#i-deck-tools"/></svg><span id="deck-tools-label" class="tool-label">Deck Tools</span></button>
   </nav>
   </div>
-  <button type="button" id="telemetry-corner" aria-pressed="false" aria-label="性能诊断" title="性能诊断：帧率与耗时">性能</button>
+  <button type="button" id="telemetry-corner" lang="en" aria-pressed="false" aria-label="Performance diagnostics" title="Performance diagnostics: frame rate and timings">Perf</button>
   <div id="deck-tools" popover="auto" role="group" aria-labelledby="deck-tools-label">
     <button type="button" id="fleet-open" class="hud-button" autofocus aria-haspopup="dialog" title="船坞（B）"><svg class="icon" aria-hidden="true"><use href="#pi-ship"/></svg><span class="tool-label">船坞</span> <kbd class="shortcut" aria-hidden="true">B</kbd></button>
     <button type="button" id="anchor-drop" class="hud-button" lang="en" hidden><svg class="icon" aria-hidden="true"><use href="#pi-anchor"/></svg><span>Drop anchor</span></button>
     <button type="button" id="deck-camera" class="hud-button" lang="en"><svg class="icon" aria-hidden="true"><use href="#pi-zoom"/></svg><span class="tool-label">Raise spyglass</span> <kbd class="shortcut" aria-hidden="true">P</kbd></button>
     <button type="button" id="provision-repair" class="hud-button" hidden><svg class="icon" aria-hidden="true"><use href="#pi-repair"/></svg><span class="tool-label">堵漏修补</span></button>
     <button type="button" id="provision-meal" class="hud-button" hidden><svg class="icon" aria-hidden="true"><use href="#pi-soup"/></svg><span class="tool-label">吃烤鱼</span></button>
-    <button type="button" id="home-bay-open" class="hud-button"><svg class="icon" aria-hidden="true"><use href="#i-lighthouse"/></svg>归帆湾</button>
+    <button type="button" id="home-bay-open" class="hud-button"><svg class="icon" aria-hidden="true"><use href="#i-lighthouse"/></svg><span data-camp-text="homeBayTitle">Home Anchorage</span></button>
     <button type="button" id="deck-walk" class="hud-button" aria-keyshortcuts="L"><svg class="icon" aria-hidden="true"><use href="#pi-helm"/></svg><span id="deck-walk-label" class="tool-label" lang="en">Walk the deck</span> <kbd class="shortcut" aria-hidden="true">L</kbd></button>
     <button type="button" id="cabin-open" class="hud-button" aria-controls="cabin-controls" lang="en"><svg class="icon" aria-hidden="true"><use href="#pi-ship"/></svg><span class="tool-label">Rest aboard</span></button>
     <button type="button" id="trial-start" class="hud-button" lang="en"><svg class="icon" aria-hidden="true"><use href="#i-buoy"/></svg><span class="tool-label">Three-gate trial</span></button>
@@ -103,10 +103,10 @@
         <button type="button" id="deck-leave" lang="en">Leave deck view</button>
       </div>
     </section>
-    <section id="trial-panel" aria-label="绕标试航">
+    <section id="trial-panel" aria-label="Three-gate trial" lang="en">
       <div id="trial-card" class="hud-card" hidden>
-        <div class="trial-heading"><strong id="trial-leg" aria-live="polite"></strong><time id="trial-time"></time><button id="trial-stop" type="button" title="结束试航" aria-label="结束试航">×</button></div>
-        <div class="trial-body"><canvas id="trial-plot" width="168" height="118" aria-label="北向上。船形箭头为本船，亮色横线为当前旗门，青线为本次航迹"></canvas><div><div id="trial-fix"></div><p id="trial-tip"></p></div></div><button id="trial-again" type="button" hidden>再跑一趟</button>
+        <div class="trial-heading"><strong id="trial-leg" aria-live="polite"></strong><time id="trial-time"></time><button id="trial-stop" type="button" title="End trial" aria-label="End trial">×</button></div>
+        <div class="trial-body"><canvas id="trial-plot" width="168" height="118" aria-label="North is up. The arrow is your boat, the bright bar is the current gate, and the teal line is your track."></canvas><div><div id="trial-fix"></div><p id="trial-tip"></p></div></div><button id="trial-again" type="button" hidden>Try again</button>
       </div>
     </section>
     <section id="fog-watch" class="hud-card" aria-label="雾里的赭帆" hidden><div class="fog-watch-head"><strong id="fog-watch-title" tabindex="-1"></strong><button type="button" id="fog-glance" aria-label="望向同行渔船" aria-pressed="false" title="望向同行渔船，片刻后回到原视角" hidden><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg>望船</button></div><p id="fog-watch-words"></p><div id="fog-watch-actions"></div></section>
@@ -267,7 +267,7 @@
   <h2 id="wreck-title">沉船</h2>
   <p id="wreck-reason"></p>
   <p id="wreck-badge" hidden></p><p id="wreck-loss"></p>
-  <button type="button" class="hud-button" id="wreck-return">返回港口</button>
+  <button type="button" class="hud-button" id="wreck-return">Return to port</button>
 </dialog>
 <!-- include views/fleet.html -->
 <!-- include views/chart.html -->

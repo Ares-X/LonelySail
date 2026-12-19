@@ -1,8 +1,8 @@
 import { hailPacket } from '../voyage/passing-packet.js';
-import { applyFleetCardLanguage, applyTrialSceneLinkLanguage, applyTrialSurgeLanguage, automaticQualityReadout } from '../i18n/player-settings.js';
+import { applyFleetCardLanguage, applyTrialSceneLanguage, applyTrialSurgeLanguage, automaticQualityReadout } from '../i18n/player-settings.js';
 import { t } from '../i18n/language.js';
 import {
-  applySailclothLanguage, boatyardBlockText, boatyardIdentityErrorText, boatyardInsurance, boatyardText as fleetWord
+  applyFleetShortcutLanguage, applySailclothLanguage, boatyardBlockText, boatyardIdentityErrorText, boatyardInsurance, boatyardText as fleetWord
 } from '../i18n/boatyard-card.js';
 import { VoyageEncounters } from '../world/voyage-encounters.js';
 import { harbourAt } from '../harbour/port.js';
@@ -15,9 +15,11 @@ import { QS, fromRlyeh, isVoyagePreview, rainLighthouseTrial, voyage, voyages } 
 import { rainCue, rainWords } from '../voyage/rain-lighthouse.js';
 import { graphicsRecoveryKey, graphicsRecoveryMode } from '../startup/cover-state.js';
 import { Globe, HARBOURS, SeaRegions } from '../world/geography.js';
-import { TAU, clamp, bearingDeg, compassPoint } from '../core/math.js';
+import { TAU, clamp, bearingDeg } from '../core/math.js';
 import { Waves } from '../world/waves.js';
 import { skyReading } from '../world/sky.js';
+import {chartedPlaceName, worldWords} from '../i18n/world-places.js';
+import {seaBearingCue,seaEncounterNames} from '../world/sea-encounter-text.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { OVR, Weather } from '../world/weather.js';
@@ -36,7 +38,7 @@ import { TempleView } from '../voyage/temple-view.js';
 import { Fishing } from '../fishing/angling.js';
 import { HomeBay } from '../voyage/home-bay.js';
 import { Chart, bearingText, distanceText, speedReading } from '../navigation/chart.js';
-import { navigationText, seaStatusText } from '../navigation/text.js';
+import { chartForecastSky, navigationText, seaStatusText } from '../navigation/text.js';
 
 import { ASSIST_PRESETS, HelmAssist, PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import {
@@ -276,18 +278,18 @@ const UI = {
       const trial=byId('rain-lighthouse-start'), url=new URL(trial.href);
       url.searchParams.set('graphics','safe'); trial.href=url.href;
     }
-    const seaCourses=document.createElement('optgroup'); seaCourses.label='海图航线';
-    const mythCourses=document.createElement('optgroup'); mythCourses.label='海上异闻';
+    const seaCourses=document.createElement('optgroup'); seaCourses.dataset.worldGroup='waters';
+    const mythCourses=document.createElement('optgroup'); mythCourses.dataset.worldGroup='sights';
     for (const v of voyages) {
-      if (v.region || v.waterMark) seaCourses.append(new Option(v.title,v.id));
-      else if(v.mythSite) mythCourses.append(new Option(v.title,v.id));
-      else course.add(new Option(/^\d+$/.test(v.id) ? v.id+'　'+v.title : v.title,v.id));
+      const option=new Option(v.title,v.id);
+      if (v.ship) option.dataset.vessel=FLEET.find(ship=>ship.id===v.ship).name;
+      (v.region || v.waterMark ? seaCourses : v.mythSite ? mythCourses : course).append(option);
     }
     course.append(mythCourses,seaCourses);
     if (voyage) {
       course.value = voyage.id; depart.target = '_self';
     }
-    applyTrialSceneLinkLanguage(depart);
+    applyTrialSceneLanguage(depart);
     const routeLink = () => {
       const url = new URL(location.href);
       url.searchParams.delete('encounter'); url.searchParams.delete('voyage'); url.searchParams.set('scene', course.value);
@@ -331,7 +333,7 @@ const UI = {
       finally { delete form.dataset.saving; this.syncFleetIdentity(); }
     };
     const stat=(key,value,style='ship-length')=>
-      `<span class="${style}" data-fleet-stat="${key}" data-value="${value}"></span>`;
+      `<span class="${style}" data-fleet-stat="${key}"${value===undefined?'':' data-value="'+value+'"'}></span>`;
     for (const ship of [...FLEET].sort((a,b)=>a.price-b.price)) {
       const wrap = document.createElement('article');
       wrap.className = 'fleet-card';
@@ -342,13 +344,13 @@ const UI = {
       const draft=keelDraft(ship).toFixed(2), rating=Math.round(ship.seaworthiness*100);
       card.innerHTML = `<canvas width="320" height="196" aria-hidden="true"></canvas>
         <span class="ship-profile"><span class="ship-state"><svg class="icon" aria-hidden="true"><use href="#pi-helm"/></svg><span data-fleet-stat="aboard"></span></span>
-          <bdi class="ship-name"></bdi>${stat('handling-'+ship.id,ship.handling,'ship-handling')}
+          <bdi class="ship-name"></bdi>${stat('handling-'+ship.id,undefined,'ship-handling')}
           <span class="ship-pills"></span>
-          <span class="ship-spec"><span class="ship-type"><span data-fleet-stat="grade-${ship.grade}"></span> · <span data-fleet-stat="type-${ship.id}" data-value="${ship.type}"></span></span>
+          <span class="ship-spec"><span class="ship-type"><span data-fleet-stat="grade-${ship.grade}"></span> · <span data-fleet-stat="type-${ship.id}"></span></span>
             ${stat('length',ship.length)}${stat('lightWeight',(waterplanes.get(ship).hydro.dryMassKg/1000).toFixed(1))}
             ${stat('capacity',ship.capacityKg)}${stat('draft',draft)}${stat('rating',rating)}${stat('rudder',Math.round(ship.helm*100/ship.inertia))}
             <span class="ship-length" data-load hidden></span></span>
-          <span class="ship-note">${ship.note}</span><span class="ship-board"></span>
+          ${stat('note-'+ship.id,undefined,'ship-note')}<span class="ship-board"></span>
         </span>`;
       card.onclick = async () => {
         if (this.fleetBusy) return;
@@ -404,19 +406,19 @@ const UI = {
   toggleTrim() {
     const auto = !Boat.autoTrim;
     if (auto) { cancelButtonOrder('KeyQ'); cancelButtonOrder('KeyE'); }
-    PassagePilot.stop('已接管调帆'); Boat.autoTrim = auto;
+    PassagePilot.stop(navigationText('trimTaken')); Boat.autoTrim = auto;
     localizedToast(navigationText(auto?'rigAutoOn':'rigManualOn'),byId('sail-trim').lang);
     this.gauge();
   },
   startTrial() {
-    if (Activity.fishing !== 'off' || Activity.temple) { this.toast('先回水面再试航','warn'); return; }
+    if (Activity.fishing !== 'off' || Activity.temple) { this.toast(navigationText('trialSurfaceFirst'),'warn'); return; }
     Cabin.close();
     const reason = SailTrial.start();
     if (reason) { this.toast(reason,'warn'); return; }
-    PassagePilot.stop('已接管船舵'); setSail();
+    PassagePilot.stop(navigationText('helmTaken')); setSail();
     this.trialIndex = SailTrial.index;
     this.trialReadout();
-    this.toast('从红旗和白旗之间驶过');
+    this.toast(navigationText('trialGateFlags'));
   },
   trialReadout() {
     const trial = SailTrial, idle = trial.phase === 'idle', done = trial.phase === 'finished';
@@ -424,37 +426,37 @@ const UI = {
     byId('trial-start').toggleAttribute('hidden', !idle || Activity.temple);
     byId('trial-card').toggleAttribute('hidden', idle);
     if (idle) return;
-    const labels = ['横风起速', '抢上风标', '放帆冲线'];
+    const legs=['trialBeamLeg','trialUpwindLeg','trialRunLeg'];
     const clock = t => Math.floor(t/60) + '′' + String(Math.floor(t%60)).padStart(2,'0') + '″';
     const leg = byId('trial-leg'), fix = byId('trial-fix'), tip = byId('trial-tip');
-    const flag = done ? '三门完航' : (trial.index+1) + '/3　' + labels[trial.index];
+    const flag = done ? navigationText('trialFinished') : (trial.index+1) + '/3　' + navigationText(legs[trial.index]);
     setReadout(leg, flag);
     setReadout(byId('trial-time'), clock(trial.elapsed));
     byId('trial-again').toggleAttribute('hidden', !done);
     this.trialPlot(trial);
     if (done) {
-      setReadout(fix, trial.splits.map((t,i) => ['横风','上风','冲线'][i]+' '+clock(t)).join('　'));
-      setReadout(tip, trial.previous ? '上一趟参考 '+clock(trial.previous.elapsed) : '');
+      setReadout(fix, trial.splits.map((t,i) => navigationText(['trialBeamSplit','trialUpwindSplit','trialFinishSplit'][i])+' '+clock(t)).join('　'));
+      setReadout(tip, trial.previous ? navigationText('trialPrevious',{elapsed:clock(trial.previous.elapsed)}) : '');
       return;
     }
     if (trial.index !== this.trialIndex) {
-      this.toast('已过第'+trial.index+'门 · 用时 '+clock(trial.splits[trial.index-1]));
+      this.toast(navigationText('trialGateClear',{gate:trial.index,elapsed:clock(trial.splits[trial.index-1])}));
       this.trialIndex = trial.index;
     }
     const vmg = trial.vmg * 1.944, gate = trial.currentGate;
-    setReadout(fix, bearingText(trial.bearing) + ' · ' + distanceText(trial.range) + '　向标 ' + vmg.toFixed(1) + ' 节');
-    const approach = compassPoint(bearingDeg(Math.atan2(gate.dx,-gate.dz)));
-    if (trial.missed) setReadout(tip, '错过旗门，绕回'+approach+'侧再进门');
-    else if (Boat.area < .06) setReadout(tip, '帆已收尽，升帆恢复航速');
-    else if (Boat.backing) setReadout(tip, '船在倒航，反舵让船头偏离来风');
+    setReadout(fix, bearingText(trial.bearing) + ' · ' + distanceText(trial.range) + '　' + navigationText('trialSpeedToMark',{speed:vmg.toFixed(1)}));
+    const direction = CompassTape.direction(bearingDeg(Math.atan2(gate.dx,-gate.dz)));
+    if (trial.missed) setReadout(tip, navigationText('trialMissed',{direction}));
+    else if (Boat.area < .06) setReadout(tip, navigationText('trialRaiseSail'));
+    else if (Boat.backing) setReadout(tip, navigationText('trialSternway'));
     else if (trial.range < Math.max(gate.half*2, Boat.ship.length*1.8)) {
       const next = trial.gates[trial.index+1];
-      const turn = next && (gate.dx*next.dz - gate.dz*next.dx > 0 ? '右转' : '左转');
-      setReadout(tip, next ? '穿过双旗后'+turn+'，'+(trial.index === 0 ? '抢上风标' : '顺风返航') : '从'+approach+'侧穿过双旗就到终点');
+      const turn = next && navigationText(gate.dx*next.dz - gate.dz*next.dx > 0 ? 'trialTurnRight' : 'trialTurnLeft');
+      setReadout(tip, next ? navigationText(trial.index===0?'trialNextUpwind':'trialNextDownwind',{turn}) : navigationText('trialFinishDirection',{direction}));
     }
-    else if (trial.index === 1) setReadout(tip, '斜迎风走，留足船速再换舷');
-    else if (trial.index === 2) setReadout(tip, '转向最后一道门，斜顺风可松索');
-    else setReadout(tip, '沿罗盘金标寻找双旗，留意下一门的转向');
+    else if (trial.index === 1) setReadout(tip, navigationText('trialKeepSpeed'));
+    else if (trial.index === 2) setReadout(tip, navigationText('trialEaseSheet'));
+    else setReadout(tip, navigationText('trialFindFlags'));
   },
   trialPlot(trial) {
     const plot = byId('trial-plot'), ctx = plot.getContext('2d'), w = plot.width, h = plot.height;
@@ -504,7 +506,7 @@ const UI = {
     }
     activateVoyageAudio();
     Weather.setOverride(i); byId('weather-mode').value = String(i);
-    this.toast(i < 0 ? '逐渐恢复自然天气' : '天气渐转' + OVR[i].name);
+    this.toast(i < 0 ? t('settings','weatherReturning') : t('settings','weatherChanging',{weather:t('settings',OVR[i].labelKey)}));
   },
   markShip(resetIdentity=false) {
     const list=byId('fleet-list'), seaStrip=byId('fleet-seamanship');
@@ -649,8 +651,12 @@ const UI = {
     this.syncFleetIdentity(resetIdentity);
     const name=Shipyard.displayName(Boat.ship);
     const activePolicy=Boat.ship.price>0 ? Shipyard.policyOf(Boat.ship.id) : null;
-    const riskSuffix=!preview && Ledger.loaded && Boat.ship.price>0 ? ' · '+fleetWord(activePolicy?'insuranceInsuredShort':'insuranceNone') : '';
-    byId('fleet-open').title = '船坞（B） · ' + name + ' · ' + Boat.ship.type + riskSuffix;
+    const button=byId('fleet-open');
+    button.dataset.shipName=name;
+    button.dataset.shipType='type-'+Boat.ship.id;
+    button.dataset.shipPolicy=!preview && Ledger.loaded && Boat.ship.price>0 ?
+      (activePolicy?'insuranceInsuredShort':'insuranceNone') : '';
+    applyFleetShortcutLanguage(button);
     setReadout(byId('deck-vessel'),name);
   },
   syncFleetIdentity(resetFields=false) {
@@ -724,9 +730,10 @@ const UI = {
     Snd.musicOn=!Snd.musicOn;
     writeLocal('lone-sail.music-muted',Snd.musicOn?'0':'1');
     applyVolume();
-    UI.toast(Snd.musicOn?'音乐开启':'音乐静音');
+    localizedToast(t('settings',Snd.musicOn?'musicUnmuted':'musicMuted'),byId('music-toggle').lang);
   },
-  toast,
+  toast, seaBearingCue, seaEncounterNames,
+  landmarkArrival(place) { toast(worldWords('landfall',{place:chartedPlaceName(place)}),'landmark'); },
   cameraViewToast(mode) {
     const lang=document.documentElement.dataset.gameLanguage==='zh' ? 'zh-Hans' : 'en';
     localizedToast(t('settings',['trialViewChase','trialViewDistant','trialViewDeck'][mode]),lang);
@@ -774,7 +781,7 @@ const UI = {
     const deg = bearingDeg(-Boat.heading+Math.PI*S.polarCompass);
     CompassTape.setHeading(deg,bearingText(deg));
     setReadout(byId('clock-read'), shipClock() + (Weather.paused ? ' Ⅱ' : ''));
-    setReadout(byId('weather-read'), skyReading(W)[1]);
+    setReadout(byId('weather-read'), chartForecastSky(skyReading(W)));
     const pilot = Chart.pilotage();
     PassagePilot.sync(pilot);
     const water = harbourAt()?.name || SeaRegions.at(Weather.absX(),Weather.absZ())?.name || '公海';

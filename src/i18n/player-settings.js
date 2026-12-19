@@ -1,5 +1,6 @@
 import { byId } from '../ui/dom.js';
-import { applySailclothLanguage, boatyardText } from './boatyard-card.js';
+import { applyFleetShortcutLanguage, applySailclothLanguage, boatyardText } from './boatyard-card.js';
+import {localizeSceneCourses} from './world-places.js';
 import { CompassTape } from '../ui/compass-tape.js';
 import { localizeHelmReadout } from '../ui/helm-readout.js';
 import { passageRateText } from '../navigation/text.js';
@@ -18,11 +19,12 @@ export function applyFleetCardLanguage(list) {
     const {fleetStat,value} = label.dataset;
     label.lang=tag;
     label.textContent=fleetStat==='draft' || fleetStat==='rating' ?
-      t('fleet',fleetStat,{[fleetStat]:value}) : boatyardText(fleetStat,{value});
+      t('fleet',fleetStat,{[fleetStat]:value}) : boatyardText(fleetStat,value===undefined ? undefined : {value});
   }
 }
 
-export function applyTrialSceneLinkLanguage(link) {
+export function applyTrialSceneLanguage(link) {
+  localizeSceneCourses(byId('scene-course'));
   link.lang = document.documentElement.dataset.gameLanguage==='zh' ? 'zh-Hans' : 'en';
   link.textContent = t('settings',link.target==='_self' ? 'trialSceneSwitch' : 'trialSceneOpen');
 }
@@ -146,8 +148,15 @@ export function initializeLanguageSettings() {
       helm.querySelector('[data-steer="'+code+'"]').setAttribute('aria-label',t('settings',word));
     }
     axis.setAttribute('aria-valuetext',helmAxisValueText(Number(axis.getAttribute('aria-valuenow'))));
+    const trialPanel=byId('trial-panel'), stopTrial=byId('trial-stop'), endTrial=t('navigation','trialEnd');
+    trialPanel.lang=tag;
+    trialPanel.setAttribute('aria-label',t('navigation','trialPanel'));
+    stopTrial.title=endTrial;
+    stopTrial.setAttribute('aria-label',endTrial);
+    byId('trial-plot').setAttribute('aria-label',t('navigation','trialPlotLabel'));
+    byId('trial-again').textContent=t('navigation','trialRetry');
     byId('trial-scene-station').setAttribute('aria-label',t('settings','trialSceneGroup'));
-    applyTrialSceneLinkLanguage(byId('scene-sail'));
+    applyTrialSceneLanguage(byId('scene-sail'));
     byId('weather-mode').title=t('settings','trialPreviewHint');
     applyTrialSurgeLanguage(byId('sea-surge'));
     const quality=byId('qual'), qualityOutput=quality.labels[0].querySelector('output');
@@ -279,6 +288,8 @@ export function initializeLanguageSettings() {
     if (!shareStatus.hidden && shareStatus.dataset.navigationText)
       shareStatus.textContent=t('navigation',shareStatus.dataset.navigationText);
     applyFleetCardLanguage(byId('fleet-list'));
+    applyFleetCardLanguage(byId('office-content'));
+    applyFleetShortcutLanguage(byId('fleet-open'),language);
     const closeFleet=byId('fleet-close');
     closeFleet.lang=tag;
     closeFleet.setAttribute('aria-label',boatyardText('close'));

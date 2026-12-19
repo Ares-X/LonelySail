@@ -1,6 +1,10 @@
 export const name = '简体中文';
 
 export default {
+  musicUnmuted:"音乐开启",
+  musicMuted:"音乐静音",
+  weatherReturning:"逐渐恢复自然天气",
+  weatherChanging:"天气渐转{weather}",
   deckTools: '航具',
   deckToolsSpyglass: '举起望远镜',
   deckToolsRest: '船上休息',
@@ -148,6 +152,11 @@ export default {
   freeFleetLabel: '换船',
   freeFleetNote: '船坞里任选一艘',
   freeTeleport: '传送',
+  templeLook: "潜入海底",
+  templeSurface: "返回海面",
+  templeViewShortcut: "{label}（V）",
+  freeTeleportNoWater: "这附近没有可以停船的深水",
+  freeTeleportArrived: "已抵达{place}附近",
   freeTeleportNote: '在海图上点选地点',
   boatyardTitle: '船坞选船',
   trialClockTitle: "天气与船钟",

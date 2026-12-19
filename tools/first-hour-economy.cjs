@@ -35,7 +35,7 @@ const standins={
 };
 const entry=[
  ['harbour/freight','Freight SpecialtyFreight'],['harbour/fish-market','FishMarket'],['harbour/provisions','Provisions'],
- ['i18n/language','setLanguage t'],['i18n/boatyard-card','boatyardInsurance'],
+ ['i18n/language','setLanguage t'],['i18n/boatyard-card','boatyardInsurance'],['i18n/angling','anglingText'],
  ['harbour/contracts','HarbourContracts'],['harbour/port','harbourAt'],['harbour/specialty-cargo','specialtyCargo'],['vessels/hull-dynamics','initializeWaterplanes waterplanes seaDensity'],
  ['harbour/shore-salvage','ShoreSalvage'],['harbour/treasury','Treasury'],['vessels/shipyard','Shipyard'],
  ['storage/ledger','Ledger'],['storage/account-schema','AccountSchema'],
@@ -366,13 +366,13 @@ async function checkTransactions(e){
  await workshop(e,'repair');
  assert.equal(Shipyard.fit('sloop').condition,100);assert.equal(Ledger.state.coins,before-full);
  await Freight.start('mail');const id=Ledger.state.freight.cargo.id;
- await assert.rejects(Freight.deliver(id),/收货港/);assert.equal(Ledger.state.freight.cargo.id,id);
+ await assert.rejects(Freight.deliver(id),/receiving port/);assert.equal(Ledger.state.freight.cargo.id,id);
  applyPort(cape);
  const debt=Ledger.state.finance.debt;
  await Freight.deliver(id);
  assert.ok(Ledger.state.finance.debt<debt);
  const closed=Ledger.state.coins;
- await assert.rejects(Freight.deliver(id),/收货港/);assert.equal(Ledger.state.coins,closed);
+ await assert.rejects(Freight.deliver(id),/receiving port/);assert.equal(Ledger.state.coins,closed);
  const tabQuote=Ledger.state.finance.debt;
  await Treasury.repay(cape.id,tabQuote);
  assert.equal(Ledger.state.finance.debt,0);
@@ -443,6 +443,64 @@ async function checkFirstSoup(e){
  }
 }
 
+async function checkCatchLoad(e){
+ const {AccountSchema,Boat,FishMarket,Freight,FLEET_SPECS,HARBOURS,Ledger,Provisions,VoyageSurvival,fishingSpecies,anglingText}=e;
+ const ship=FLEET_SPECS[0], sardine=fishingSpecies.find(f=>f.id==='sardine');
+ const key=id=>FishMarket.receiptPrefix+'load-'+id;
+ const setup=port=>{
+   memoryAccount(e,AccountSchema.fresh());
+   Object.assign(Boat,{ship,x:port.x,z:port.z});
+   Object.assign(VoyageSurvival,{canAct:true,epoch:0,flood:0});
+   Object.assign(Freight,{voyage:null,weighedAccount:null,lostCargoId:null});
+ };
+ const fish=(id,weight,kept=true)=>FishMarket.recordCatch(key(id),{species:sardine,weight},null,kept);
+ setup(HARBOURS.find(p=>p.id==='cape'));
+ await Provisions.buy('repairKit','cape');
+ await Provisions.buy('repairKit','cape');
+ await Provisions.buy('firestarter','cape');
+ await Freight.start('obsidian');
+ assert.equal(Freight.cargoKg,239);
+ const silver=Ledger.state.coins,slips=new Map();
+ // Keep the committed receipt so a second settlement of the same slip is exercised.
+ localStorage={getItem:k=>slips.get(k)??null,setItem:(k,v)=>slips.set(k,v),removeItem(){}};
+ const released=await fish('release',3,false);
+ assert.deepEqual(released,{kept:false,beforeKg:239,afterKg:239,capacityKg:240,crossedRating:false});
+ const [exact,crossed]=await Promise.all([fish('equal',1),fish('cross',2.3)]);
+ assert.deepEqual(exact,{kept:true,beforeKg:239,afterKg:240,capacityKg:240,crossedRating:false});
+ assert.deepEqual(crossed,{kept:true,beforeKg:240,afterKg:242.3,capacityKg:240,crossedRating:true});
+ const above=await fish('already-over',.7);
+ assert.deepEqual(above,{kept:true,beforeKg:242.3,afterKg:243,capacityKg:240,crossedRating:false});
+ assert.equal(Freight.cargoKg,243);
+ const duplicate=await FishMarket.settle([key('cross'),key('cross')]);
+ assert.equal(duplicate.get(key('cross')),null);
+ const slip=JSON.parse(slips.get(key('cross')));
+ slips.set(key('older-trip'),JSON.stringify({...slip,archiveId:'previous-archive'}));
+ assert.equal((await FishMarket.settle([key('older-trip')])).get(key('older-trip')),null);
+ const damage=Ledger.change(draft=>{draft.navigation.cargoLoss++;});
+ const missed=fish('stale-load',.4);
+ await damage;
+ const lost=await missed;
+ assert.deepEqual(lost,{kept:false,beforeKg:243,afterKg:243,capacityKg:240,crossedRating:false});
+ const lot=Ledger.state.fishMarket.hold.sardine;
+ assert.equal(lot.count,3);
+ assert.equal(lot.kg,4);
+ assert.equal(lot.value,3*FishMarket.baseValue[sardine.rarity]+[1,2.3,.7].reduce((sum,kg)=>sum+Math.round(4*kg),0));
+ assert.equal(Ledger.state.coins,silver);
+ assert.match(anglingText('catchOverload',{load:242.3,limit:240},'en'),/242\.3 kg.+240 kg/);
+ assert.match(anglingText('catchOverload',{load:242.3,limit:240},'zh'),/242\.3 千克.+240 千克/);
+ // With no localStorage, the draft receipt uses the same live melting cargo as the HUD.
+ setup(HARBOURS.find(p=>p.id==='home'));
+ await Freight.start('glacier-ice');
+ Freight.current().elapsed=1800;
+ const iceLoad=Freight.cargoKg;
+ assert.equal(Ledger.state.freight.cargo.elapsed,0);
+ assert.ok(Math.abs(iceLoad-113.1)<1e-8);
+ const melting=await fish('without-slip',.7);
+ assert.deepEqual(melting,{kept:true,beforeKg:iceLoad,afterKg:iceLoad+.7,capacityKg:240,crossedRating:false});
+ assert.equal(Freight.cargoKg,melting.afterKg);
+ return {released,exact,crossed,above,lost,melting,duplicateAndPreviousArchiveSkipped:true,unchangedSilver:true};
+}
+
 async function specialtyTrials(e){
  const {Ledger,AccountSchema,FLEET_SPECS,HARBOURS,Boat,VoyageSurvival,Freight,FishMarket,fishingSpecies,SpecialtyFreight,HarbourContracts,
    Shipyard,Provisions,S,specialtyCargo,initializeWaterplanes,waterplanes,seaDensity}=e;
@@ -468,7 +526,7 @@ async function specialtyTrials(e){
    Object.assign(Freight,{voyage:null,sinceSave:0,saving:false,lostCargoId:null,weighedAccount:null});
    e.setUnderway(true);S.t=S.simT=0;
    const here=origins[spec.origin], there=HARBOURS.find(x=>x!==here);
-   place(there);await assert.rejects(Freight.start(id),/另一座港装船/);
+   place(there);await assert.rejects(Freight.start(id),/loads at the other port/);
    place(here);
    assert.ok(HarbourContracts.freightOffers(here).includes(id));
    assert.ok(!HarbourContracts.freightOffers(there).includes(id));
@@ -488,7 +546,7 @@ async function specialtyTrials(e){
    else assert.equal(inHold.condition,1);
    if(washed&&id==='glacier-ice')assert.ok(Math.abs(kg-113.1)<1e-8);
    else assert.equal(kg,spec.kg);
-   await assert.rejects(Freight.deliver(before.id),/收货港/);
+   await assert.rejects(Freight.deliver(before.id),/receiving port/);
    place(there);
    const expected=washed?o.pay:spec.pay, startCash=Ledger.state.coins;
    assert.equal(Freight.payment(inHold),expected);
@@ -500,10 +558,10 @@ async function specialtyTrials(e){
    assert.equal(Ledger.state.navigation.berth,there.id);
    assert.equal(Ledger.state.finance.entries[0].amount,expected);
    assert.equal(Ledger.state.finance.turn,1);
-   assert.ok(text.includes('交货收入 '+expected+' 银币'));
-   if(washed){assert.ok(text.includes('原运费 '+spec.pay+' 银币'));assert.ok(text.includes(spec.cause));assert.ok(text.includes('货损少付 '+(spec.pay-expected)+' 银币'));}
-   else assert.doesNotMatch(text,/货损少付/);
-   await assert.rejects(Freight.deliver(before.id),/收货港/);
+   assert.ok(text.includes('Delivery paid '+expected+' silver'));
+   if(washed){assert.ok(text.includes('Quoted freight: '+spec.pay+' silver'));assert.ok(text.includes({'lighthouse-glass':'The boat heeled too far and the glass broke','sea-salt':'Bilge water soaked the salt',obsidian:'The loaded boat grounded; some stone was broken or lost','glacier-ice':'Ice melted on the passage'}[id]));assert.ok(text.includes('Damage deduction: '+(spec.pay-expected)+' silver'));}
+   else assert.doesNotMatch(text,/Damage deduction/);
+   await assert.rejects(Freight.deliver(before.id),/receiving port/);
    assert.equal(Ledger.state.coins,startCash+expected);
    rows.push({id,washed,condition:+inHold.condition.toFixed(4),kg:+kg.toFixed(3),
      addedContactDraftM:+(kg/(seaDensity*plane)).toFixed(6),earned:expected,loss:spec.pay-expected,
@@ -512,7 +570,7 @@ async function specialtyTrials(e){
  const setup=AccountSchema.fresh();memoryAccount(e,setup);place(origins.cape);
  for(let i=0;i<3;i++)await Provisions.buy('repairKit','cape');
  assert.ok(!Shipyard.canLoad(ship,specialtyCargo.obsidian.kg));
- await assert.rejects(Freight.start('obsidian'),/装载上限/);
+ await assert.rejects(Freight.start('obsidian'),/can’t carry that much cargo/);
  assert.equal(Ledger.state.freight.cargo,null);
  const fishControl=AccountSchema.fresh();
  memoryAccount(e,fishControl);place(origins.home);
@@ -600,6 +658,7 @@ async function main(){
  const seeds=check?4:Number(process.argv.find(x=>x.startsWith('--seeds='))?.slice(8)??200);
  assert.ok(Number.isSafeInteger(seeds)&&seeds>=1&&seeds<=1000);
  const e=await sourceHost(), results={};const transactionProbe=await checkTransactions(e);const specialty=await specialtyTrials(e);
+ const catchLoad=check ? await checkCatchLoad(e) : undefined;
  if(check){await checkFirstSoup(e);await checkInsuranceRounding(e);checkFirstPilotLamps(e);}
  if(process.argv.includes('--goods-only')){console.log(JSON.stringify({transactionProbe,specialty,actualImports:e.sourced},null,2));return;}
  let first;
@@ -616,7 +675,7 @@ async function main(){
    assert.equal(Object.keys(results).length,5);assert.ok(results.freight.actions.freight>0&&results.fishing.actions.catches>0);
    assert.ok(Object.values(results).every(x=>x.firstUseful.reached===seeds&&x.firstUseful.p50Minutes===0));
  }
- console.log(JSON.stringify({seeds, specialty,transactionProbe,actualImports:e.sourced,openingCash:first.openingCash,firstUsefulPartCoins:first.usefulPartCoins,
+ console.log(JSON.stringify({seeds, specialty,transactionProbe,catchLoad,actualImports:e.sourced,openingCash:first.openingCash,firstUsefulPartCoins:first.usefulPartCoins,
    harbourRangeM:first.harbourRangeM,assumptions:{profiles,route:'chart chord divided by hull-speed factor; no sail/wave solver',
    hours:'6:31 at start, one in-game hour per simulated minute for tariff-free feeding scenario',
    fishing:'controlled cast/landing rates; feeding ground sampled at boat position (no drift or cast trajectory), original bait prices, species masses and market settlement',

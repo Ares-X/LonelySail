@@ -19,7 +19,9 @@ import { communityV1 } from '../community/world-v1.js';
 import { Snd } from '../audio/soundscape.js';
 import { voyageSlot } from '../storage/keys.js';
 import { polarMouths } from '../world/polar-passages.js';
+import { journalChoice } from '../i18n/fishing-journal.js';
 import { ChartSurvey } from './chart-survey.js';
+import { chartedPlaceName, chartedPlaceNote, worldWords } from '../i18n/world-places.js';
 import { chartSymbol, composeSeaStamp, drawSeaStamps, shadeFogMargins } from './chart-paper.js';
 import { PassagePilot, SailTrial } from './pilotage.js';
 
@@ -507,7 +509,7 @@ function inWaterDirectory(place) { return place.kind==='sea' || !!place.voyageId
 function showTargetWords(place) {
   setReadout(byId('chart-destination'),place ? ChartSurvey.name(place) : navigationText('chartChooseDestination'));
   const water=fishingGrounds[place?.id];
-  setReadout(byId('chart-note'),place ? place.description+(water ? ' '+water.hint : '') : '');
+  setReadout(byId('chart-note'),place ? chartedPlaceNote(place)+(water ? ' '+journalChoice('hint',place.id,water.hint) : '') : '');
 }
 const Chart = {
   woodlandAnchorage,
@@ -539,7 +541,7 @@ const Chart = {
       const symbol = chartSymbol(I);
       button.className = 'place'; button.setAttribute('aria-pressed', 'false');
       button.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-' + symbol + '"/></svg><span><span class="place-name"></span><span class="place-range"></span></span>';
-      button.querySelector('.place-name').textContent = I.name;
+      button.querySelector('.place-name').textContent = chartedPlaceName(I);
       if (!this.symbols.has(symbol)) {
         const drawing=byId('i-'+symbol);
         this.symbols.set(symbol,I.kind==='sea' ? composeSeaStamp(drawing) :
@@ -1028,11 +1030,11 @@ const Chart = {
       } else if (p.mode === 'arrived') {
         route = p.nav.core ? navigationText('chartNearRoute') : navigationText('chartArrivedRoute',{distance:distanceText(p.nav.range)});
         if (I.kind==='waypoint') note=navigationText('chartWaypointArrived');
-        else if (I.kind==='sounding') note=I.description;
-        else if (p.nav.core) note=navigationText('chartAreaArrived',{place:I.name,description:I.description});
+        else if (I.kind==='sounding') note=chartedPlaceNote(I);
+        else if (p.nav.core) note=navigationText('chartAreaArrived',{place:chartedPlaceName(I),description:chartedPlaceNote(I)});
         else if (I.kind==='harbour') note=navigationText('chartHarborArrived');
         else if (I===templeSite) note=navigationText('chartTempleArrived');
-        else note=navigationText('chartLandmarkSighted',{place:I.name});
+        else note=navigationText('chartLandmarkSighted',{place:chartedPlaceName(I)});
       } else if (p.mode === 'blocked') {
         route=navigationText('chartBlockedRoute'); note=navigationText('chartBlockedAdvice');
       } else if (p.mode === 'tack') {
@@ -1049,7 +1051,7 @@ const Chart = {
         route += '　' + steer;
         note = navigationText('chartDirectAdvice',{bearing:bearingText(p.aim),steer});
       }
-      if (p.nav.inside && !p.nav.core && p.mode!=='blocked') note=navigationText('chartInsideArea',{place:I.name,note});
+      if (p.nav.inside && !p.nav.core && p.mode!=='blocked') note=navigationText('chartInsideArea',{place:chartedPlaceName(I),note});
       if (p.points.length>1 && p.mode!=='blocked') {
         route+=' · '+navigationText('coastDetour'); note+=navigationText('chartDetourAdvice',{distance:distanceText(p.nav.range)});
       }
@@ -1072,7 +1074,7 @@ const Chart = {
         route=navigationText('directDistance',{distance:distanceText(p.directRange)})+' · '+eta+turn;
       }
       if (cargo && I.id===cargo.destination) {
-        if (p.mode==='arrived') note='栈桥有人接货，回到船上即可交给对方。';
+        if (p.mode==='arrived') note=navigationText('quayFinishDelivery');
         else if (cargo.kind==='mail') {
           const left=Freight.mailMinutes*60-cargo.elapsed;
           route+=' · '+(left>=0 ? navigationText('quayMailRemaining',{minutes:Math.ceil(left/60)}) : navigationText('quayMailLate'));
@@ -1080,10 +1082,10 @@ const Chart = {
         else if (cargo.clinkUntil>S.simT) route+=' · '+quayClinkText(cargo.clinkHint);
         else route+=' · '+navigationText('quayCondition',{percent:Math.round(cargo.condition*100)});
       }
-      if (!arrived && !missed) setReadout(el.lastElementChild, I.name + '　' + route);
+      if (!arrived && !missed) setReadout(el.lastElementChild, chartedPlaceName(I) + '　' + route);
     }
-    if (!fixKnown && I) setReadout(el.lastElementChild,I.name+' · '+lostFix());
-    if (arrived) setReadout(el.lastElementChild,berth.name+' · '+
+    if (!fixKnown && I) setReadout(el.lastElementChild,chartedPlaceName(I)+' · '+lostFix());
+    if (arrived) setReadout(el.lastElementChild,chartedPlaceName(berth)+' · '+
       navigationText(Boat.area>.1 && Math.hypot(Boat.u,Boat.v)>.6?'quaySlow':'quayReady'));
     if (missed) setReadout(el.lastElementChild,navigationText(cargo.warp.pulling?'quayWarpPulling':'quayWarpMissed'));
     if (byId('chart').open) {
@@ -1335,8 +1337,9 @@ const Chart = {
       if(pilot.turn){
         const x=X(pilot.turn.x),y=Y(pilot.turn.z);c.beginPath();c.arc(x,y,4,0,TAU);c.fillStyle='#f4dfb3';c.fill();c.stroke();
         c.font='14px '+this.quill;c.textAlign='left';c.textBaseline='middle';
-        c.strokeStyle='#edd8ad';c.lineWidth=2;c.strokeText('换舷',x+7,y);c.fillStyle='#863f2d';c.fillText('换舷',x+7,y);
-        annotations.push({left:x-5,right:x+10+c.measureText('换舷').width,top:y-8,bottom:y+8});
+        const label=navigationText('canvasTack');
+        c.strokeStyle='#edd8ad';c.lineWidth=2;c.strokeText(label,x+7,y);c.fillStyle='#863f2d';c.fillText(label,x+7,y);
+        annotations.push({left:x-5,right:x+10+c.measureText(label).width,top:y-8,bottom:y+8});
       }
       c.restore();
     }
@@ -1395,9 +1398,10 @@ const Chart = {
           c.moveTo(wx+4,wy-4); c.lineTo(wx-4,wy+4);
           c.stroke();
           c.lineWidth=2; c.strokeStyle='#f4dba9cc';
-          c.strokeText('沉 · '+wreck.name,wx+6,wy);
+          const label=navigationText('canvasWreck',{name:wreck.name});
+          c.strokeText(label,wx+6,wy);
           c.strokeStyle='#6c382bb8';
-          c.fillText('沉 · '+wreck.name,wx+6,wy);
+          c.fillText(label,wx+6,wy);
         }
       }
       c.restore();
@@ -1441,7 +1445,7 @@ const Chart = {
     }
     setReadout(byId('chart-drag-hint'),navigationText(overview?'chartPickSeaHint':'chartDragChartHint'));
     const region=SeaRegions.at(ax,az), risk=SeaRisk.at(ax,az);
-    const water=ChartSurvey.enabled ? (region && ChartSurvey.knows(region) ? ChartSurvey.name(region) : navigationText('chartUnchartedWater')) : risk.name;
+    const water=ChartSurvey.enabled ? (region && ChartSurvey.knows(region) ? ChartSurvey.name(region) : navigationText('chartUnchartedWater')) : chartedPlaceName(risk);
     const lon=-Globe.dx(ax-DEPARTURE.x)*360/Globe.width,lat=Globe.latitude(az)*90;
     setReadout(byId('chart-position'),fixKnown ? water+' · '+Math.abs(lat).toFixed(1)+'°'+(lat<0?'S':'N')+
       ' '+Math.abs(lon).toFixed(1)+'°'+(lon<0?'W':'E') : lostFix());
@@ -1454,7 +1458,7 @@ const Chart = {
     if (prev?.language!==language) showTargetWords(this.target);
     else if (this.target) setReadout(byId('chart-destination'),ChartSurvey.name(this.target));
     if(this.approachPort) setReadout(byId('southern-approach'),this.target===southernApproach ?
-      navigationText('chartRemarkHarbor',{port:this.approachPort.name}) : navigationText('chartMarkSouthernApproach'));
+      navigationText('chartRemarkHarbor',{port:chartedPlaceName(this.approachPort)}) : navigationText('chartMarkSouthernApproach'));
     if (prev && prev.language===language && prev.exploring===exploring && prev.x===ax && prev.z===az && prev.found===Islands.found.size &&
         prev.visited===TempleView.visited && prev.target===this.target) return;
     this.directoryFix={x:ax,z:az,exploring,found:Islands.found.size,visited:TempleView.visited,target:this.target,language};
@@ -1468,14 +1472,14 @@ const Chart = {
       if (!fixKnown) {setReadout(row.querySelector('.place-range'),'');continue;}
       const nav=courseTo(I,ax,az);
       if(I.kind==='sea' && !nav.core && nav.range<best){best=nav.range;nearest=I;nearBearing=nav.bearing;}
-      const risk=inWaterDirectory(I) ? SeaRisk.at(I.x,I.z).label+' · ' : '';
-      const range=nav.core ? '已在近处' : (nav.inside?'海域内 · ':'') + bearingText(nav.bearing) + ' · ' + distanceText(nav.range) + ((I === templeSite ? TempleView.visited : Islands.found.has(I.id)) ? ' · 已抵近' : '');
+      const risk=inWaterDirectory(I) ? navigationText('chartRiskWaters'+SeaRisk.at(I.x,I.z).level)+' · ' : '';
+      const range=nav.core ? worldWords('range.near') : (nav.inside?worldWords('range.inside')+' · ':'') + bearingText(nav.bearing) + ' · ' + distanceText(nav.range) + ((I === templeSite ? TempleView.visited : Islands.found.has(I.id)) ? ' · '+worldWords('range.visited') : '');
       setReadout(row.querySelector('.place-range'),risk+range);
     }
     if (prev?.language!==language) this.revealTargetRow();
     this.nearest=nearest;
     const nearestButton=byId('chart-nearest');nearestButton.toggleAttribute('hidden',!!this.target||!nearest);
-    if(nearest) setReadout(nearestButton,navigationText('chartNearestMark',{place:nearest.name,
+    if(nearest) setReadout(nearestButton,navigationText('chartNearestMark',{place:chartedPlaceName(nearest),
       direction:CompassTape.direction(nearBearing),bearing:bearingText(nearBearing),distance:distanceText(best)}));
   },
   drawRisks(c,X,Y,scale,period,l,r,t,b) {

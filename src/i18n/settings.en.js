@@ -1,6 +1,10 @@
 export const name = 'English';
 
 export default {
+  musicUnmuted:"Music on",
+  musicMuted:"Music muted",
+  weatherReturning:"Returning to natural weather",
+  weatherChanging:"Weather changing: {weather}",
   deckTools: 'Deck Tools',
   deckToolsSpyglass: 'Raise spyglass',
   deckToolsRest: 'Rest aboard',
@@ -148,6 +152,11 @@ export default {
   freeFleetLabel: 'Open boatyard',
   freeFleetNote: 'Choose a boat there.',
   freeTeleport: 'Teleport',
+  templeLook: "Look underwater",
+  templeSurface: "Return to the surface",
+  templeViewShortcut: "{label} (V)",
+  freeTeleportNoWater: "There’s no water deep enough to stop near here.",
+  freeTeleportArrived: "Now near {place}.",
   freeTeleportNote: 'Pick a point on the chart.',
   boatyardTitle: 'Boatyard',
   trialClockTitle: "Weather and the ship’s clock",
