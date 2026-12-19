@@ -1720,3 +1720,19 @@ test('a focused ordinary review lists unselected views and never applies them to
   assert.equal(matrixScope('zh',390,true,true).expected.length,23);
   assert.deepEqual(matrixScope('en',390,false).expected,screens);
 });
+
+test('the narrow handbook gives the route option a full row and confines range corrections to the handbook',()=>{
+  const css=require('node:fs').readFileSync(require('node:path').join(__dirname,'../src/styles/chart.css'),'utf8');
+  const wide=css.slice(css.indexOf('.manual-station{'),css.indexOf('@media(max-width:680px), (max-height:500px)'));
+  const mobile=css.split('@media(max-width:680px){').find(block=>block.includes('.manual-course{')).split('@media(pointer:coarse)')[0];
+  const baseRoute=/^\.manual-course,\.manual-station label\{display:flex/mu;
+  const rangeReset=/#help \.setting-row>input\[type=range\]\{margin-inline:0;min-width:0\}/u;
+  const fullRoute=/#scene-course\{width:100%;min-height:44px\}/u;
+  assert.match(wide,baseRoute);
+  assert.doesNotMatch(wide,rangeReset);
+  assert.doesNotMatch(wide,fullRoute);
+  assert.match(mobile,/\.manual-course\{flex-direction:column;align-items:stretch\}/u);
+  assert.match(mobile,fullRoute);
+  assert.match(mobile,/#help #scene-sail\{align-self:flex-start;min-height:44px\}/u);
+  assert.match(mobile,rangeReset);
+});

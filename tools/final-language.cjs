@@ -5,7 +5,7 @@ const fs=require('node:fs/promises');
 const path=require('node:path');
 const {startSite}=require('./web-entry-smoke.cjs');
 const {defaultBrowserArgs,launchBrowser}=require('./browser.cjs');
-const {captureHarbour,checkContent,harborDeskIds,installCanvasAudit,languageFindings,visitHarbour}=require('./harbour-language.cjs');
+const {captureHarbour,checkContent,harborDeskIds,installCanvasAudit,languageFindings,openOrdinaryFree,visitHarbour}=require('./harbour-language.cjs');
 const {visit:visitWorld}=require('./world-chart-language.cjs');
 
 async function openOrdinaryStory(page,site) {
@@ -91,6 +91,18 @@ const widths=[{width:1280,height:800},{width:800,height:850},{width:390,height:8
 const selectLocale=language=>language==='en'?'en-US':'zh-CN';
 const plainHan=/\p{Script=Han}/u;
 
+function layoutOverflow(scope) {
+  const panel=document.querySelector(scope), edge=panel.getBoundingClientRect().left+panel.clientLeft+panel.clientWidth;
+  return [...panel.querySelectorAll('*')].flatMap(node=>{
+    if(!node.getClientRects().length || getComputedStyle(node).visibility!=='visible') return [];
+    const box=node.getBoundingClientRect(), excess=Math.max(0,box.right-edge), internal=node.scrollWidth-node.clientWidth;
+    if(excess<=1 && internal<=1) return [];
+    const style=getComputedStyle(node);
+    return [{path:node.tagName.toLowerCase()+(node.id?'#'+node.id:''),right:box.right,panelEdge:edge,
+      excess,internal,inlineMargins:[style.marginInlineStart,style.marginInlineEnd]}];
+  }).slice(0,16);
+}
+
 async function ordinaryReady(page,language,{scene,underway=false}={}) {
   await page.locator('html[data-boot=ready][data-scene-presented]').waitFor({state:'attached',timeout:90000});
   if (underway && !await page.locator('html[data-underway]').count()) {
@@ -114,6 +126,18 @@ async function audit(page,language,view,witnesses,screenshotFolder) {
   assert.ok(record.dom.length>0 && observed.length>0,place+' did not give a real DOM sample');
   const row={place,language,witnesses:observed,dom:record.dom.length,attributes:record.attr.length,
     findings:languageFindings(record,language),clipped:record.clipped,overflow:record.overflow};
+  if (row.findings.length || row.clipped.length || Object.values(row.overflow).some(width=>width>1)) {
+    row.selects=record.selects;
+    if (row.overflow.panel>1) row.overhang=await page.evaluate(layoutOverflow,scope);
+    const width=page.viewportSize().width;
+    if (screenshotFolder && width<=680) {
+      const name='failure-'+language+'-'+width+'-'+place+'.jpg';
+      try {
+        await page.screenshot({path:path.join(screenshotFolder,name),type:'jpeg',quality:90});
+        row.screenshot=name;
+      } catch(error) {row.screenshotError=error.message;}
+    }
+  }
   assert.deepEqual(row.findings,[],JSON.stringify(row));
   assert.deepEqual(row.clipped,[],JSON.stringify(row));
   assert.ok(Object.values(row.overflow).every(width=>width<=1),JSON.stringify(row));
@@ -153,15 +177,7 @@ async function commonScreens(page,site,language,measure,phase) {
   await page.keyboard.press('h');
   const help=page.locator('#help');
   for(const [key,selector,en,zh] of handbook) await phase('handbook '+key,async()=>{
-    const button=help.locator('#help-tabs button[data-manual='+key+']');
-    await button.click();
-    assert.equal(await button.getAttribute('aria-pressed'),'true');
-    const panel='#help-body .manual-page[data-manual='+key+']:not([hidden])';
-    if(key==='trial') await help.locator(panel+' details > summary').click();
-    if(key==='settings') {
-      const picker=help.locator('#game-language');
-      assert.deepEqual(await picker.locator('option').allTextContents(),language==='en'?['English','Simplified Chinese']:['English','简体中文']);
-    }
+    const panel=await openHandbook(help,key,language);
     await measure(['handbook-'+key,panel],[[selector,en,zh]]);
   });
   await help.locator('#help-close').click();
@@ -183,6 +199,55 @@ async function commonScreens(page,site,language,measure,phase) {
   await fish.locator('#fish-records [data-species=sardine] button').click();
   await measure(['fish-guide','#fish-book'],[['#fish-name','Sardine','沙丁鱼'],['#fish-facts',/\S/u,/\S/u]]);
   await fish.locator('#fish-book-close').click();
+}
+
+async function openHandbook(help,key,language) {
+  const button=help.locator('#help-tabs button[data-manual='+key+']');
+  await button.click();
+  assert.equal(await button.getAttribute('aria-pressed'),'true');
+  const panel='#help-body .manual-page[data-manual='+key+']:not([hidden])';
+  if(key==='trial') await help.locator(panel+' details > summary').click();
+  if(key==='settings') {
+    const picker=help.locator('#game-language');
+    assert.deepEqual(await picker.locator('option').allTextContents(),language==='en'?['English','Simplified Chinese']:['English','简体中文']);
+  }
+  return panel;
+}
+
+async function mobileHandbook(browser,site,screenshotFolder) {
+  const results=[], errors=[];
+  for(const language of ['en','zh']) {
+    try {await isolated(browser,site,language,widths[2],async page=>{
+      await openOrdinaryFree(page,site,language);
+      await ordinaryReady(page,language,{underway:true});
+      await page.keyboard.press('h');
+      const help=page.locator('#help');
+      for(const [key,selector,en,zh] of handbook.filter(([key])=>key==='settings'||language==='en'&&key==='trial')) {
+        try {
+          const panel=await openHandbook(help,key,language);
+          const row=await audit(page,language,['handbook-'+key,panel],[[selector,en,zh]],screenshotFolder);
+          if(key==='trial') {
+            const select=help.locator('#scene-course'), link=help.locator('#scene-sail');
+            await select.click({trial:true}); await link.click({trial:true});
+            assert.ok((await select.boundingBox()).height>=44 && (await link.boundingBox()).height>=44);
+            await select.selectOption('pine-camp');
+            const chosen=await page.evaluate(captureHarbour,panel);
+            const scene=chosen.selects.find(record=>record.path==='select#scene-course');
+            assert.equal(scene.selected,'Windswept Pine Island · Woodland anchorage');
+            assert.ok(scene.size<=scene.room,JSON.stringify(scene));
+            assert.deepEqual(chosen.clipped,[]);
+            assert.equal(new URL(await link.getAttribute('href')).searchParams.get('scene'),'pine-camp');
+            row.scene=scene;
+          }
+          const inner=await help.locator('#help-body').evaluate(node=>({scrollWidth:node.scrollWidth,clientWidth:node.clientWidth}));
+          assert.ok(inner.scrollWidth<=inner.clientWidth+1,JSON.stringify(inner));
+          results.push({...row,inner});
+        } catch(error) {errors.push({language,key,message:error.message});}
+      }
+    });} catch(error) {errors.push({language,stage:'ordinary entry',message:error.message});}
+  }
+  console.log(JSON.stringify({scope:'ordinary handbook at 390px',results,errors}));
+  assert.deepEqual(errors,[]);
 }
 
 async function campScreen(page,site,language,measure) {
@@ -366,7 +431,7 @@ function parseArgs(args) {
     if (i===-1) {
       if(arg==='--remaining') result.remaining=true;
       else {
-        assert.ok(['--postcard','--matrix','--photo','--mail','--daily'].includes(arg),arg);
+        assert.ok(['--postcard','--matrix','--photo','--mail','--daily','--handbook-mobile'].includes(arg),arg);
         result.mode=arg.slice(2);
       }
     } else {
@@ -456,6 +521,7 @@ async function main(args=[]) {
     else if(options.mode==='photo') await photoPostcard(browser,site);
     else if(options.mode==='mail') await mailPlot(browser,site,options['mail-backup']);
     else if(options.mode==='daily') await historicDailyLog(browser,site,options['daily-backup']);
+    else if(options.mode==='handbook-mobile') await mobileHandbook(browser,site,options.screenshots);
     else {
       await matrix(browser,site,{screenshots:options.screenshots,wreck:options['wreck-backup'],remaining:options.remaining});
       if(options.screenshots && !options.remaining) await contactSheet(options.screenshots);
