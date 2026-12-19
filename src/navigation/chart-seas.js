@@ -32,22 +32,24 @@ export function etching(c,sheet,index,x,y,width,height,alpha=1){
 // Fade the dense storm clouds and wave crests into the sea instead of
 // printing the rectangular edge of their copperplate. Reuse at every zoom.
 const vignettes=new WeakMap();
-function seaPrint(sheet,index){
+export function vignette(c,sheet,index,x,y,width,height,alpha){
   if(!vignettes.has(sheet))vignettes.set(sheet,new Map());
-  const scenes=vignettes.get(sheet);
-  if(!scenes.has(index)){
+  const cache=vignettes.get(sheet);
+  if(!cache.has(index)){
     const print=document.createElement('canvas');
-    const w=print.width=sheet.naturalWidth/3,h=print.height=w/2;
+    const w=print.width=sheet.naturalWidth/3,h=print.height=index>=9?w/2:w;
     const pen=print.getContext('2d');
     etching(pen,sheet,index,w/2,h/2,w,h);
     pen.scale(w/2,h/2);
-    const fade=pen.createRadialGradient(1,1,.64,1,1,1.17);
+    const fade=pen.createRadialGradient(1,1,index===8?.42:.64,1,1,index===8?1.01:1.14);
     fade.addColorStop(0,'#fff');fade.addColorStop(.56,'#ffffffb0');fade.addColorStop(1,'#ffffff00');
     pen.globalCompositeOperation='destination-in';pen.fillStyle=fade;
     pen.fillRect(0,0,2,2);
-    scenes.set(index,print);
+    cache.set(index,print);
   }
-  return scenes.get(index);
+  c.save();c.globalAlpha=alpha;c.globalCompositeOperation='multiply';
+  c.drawImage(cache.get(index),x-width/2,y-height/2,width,height);
+  c.restore();
 }
 export function drawSeas(c,sheet,{w,h,cx,cz,scale,l,r,t,b},survey){
   for(const sea of SeaRegions.places){
@@ -63,8 +65,7 @@ export function drawSeas(c,sheet,{w,h,cx,cz,scale,l,r,t,b},survey){
       for(const rect of rects)c.rect(...rect);
       c.clip();
     }
-    c.globalAlpha=.95*smooth(95,205,radius);c.globalCompositeOperation='multiply';
-    c.drawImage(seaPrint(sheet,index),x-width/2,y-width/4,width,width/2);
+    vignette(c,sheet,index,x,y,width,width/2,.95*smooth(95,205,radius));
     c.restore();
   }
 }
