@@ -11,10 +11,16 @@ const view={
   en:{world:'World chart',local:'Coastal chart',port:'Setsail Harbor',fleet:'Boatyard',
     names:['Egret','Danxia','Duxing','Yeya','Evernight'],
     seas:['Cloudmirror Sea','Turnsail Basin','Startide Sea','Longisle Channel','Capricorn Basin','Storm Strait','Northcrown Reach']},
-  zh:{world:'世界航海图',local:'近海航行图',port:'起航港',fleet:'船坞',
+  zh:{world:'世界航海图',local:'近海航行图',port:'起航港',fleet:'船坞选船',
     names:['白鹭','丹霞','渡星','夜鸦','永夜'],
     seas:['云镜海','回帆海盆','星潮海','长屿水道','南回海盆','风暴海峡','北冕外海']}
 };
+const boats=['sloop','junk','catamaran','corsair','black-pearl'];
+const boatyardWitnesses=[
+  ['#fleet-title',view.en.fleet,view.zh.fleet],
+  ...boats.map((id,i)=>['.fleet-ship[data-ship="'+id+'"] .ship-name',view.en.names[i],view.zh.names[i]]),
+  ['.fleet-ship[data-ship=sloop] [data-fleet-stat=length]',/^Length \d+(?:\.\d+)? m$/u,/^船长 \d+(?:\.\d+)? 米$/u]
+];
 const southernSeas=[
   ['south-coral','South Coral Sea','南珊瑚海'],['copper-current','Copper Coast Current','铜岸寒流'],
   ['roaring-westerlies','Roaring Westerlies','咆哮西风带'],['south-polar-drift','Southcrown Ice Sea','南冠浮冰海']
@@ -89,7 +95,7 @@ async function openFullCoastalSheet(page,chart,berth,watch) {
   await watch('#chart:has(#chart-aside[hidden] button[data-place=home][aria-pressed=true]) #plot-wrap[data-view=local]');
 }
 
-async function visit(browser,site,language,viewport,folder) {
+async function visit(browser,site,language,viewport,folder,{zhBoatyard}) {
   const labels=view[language], report=[], errors=[];
   const context=await browser.newContext({locale:language==='en'?'en-US':'zh-CN',viewport});
   const page=await context.newPage();
@@ -139,6 +145,7 @@ async function visit(browser,site,language,viewport,folder) {
     const canvas=canvasExpected.length ? chartText.length : region
       ? {status:fill.length?'native canvas text observed':'not exercised (no native fillText captured)',fill} : 'not sampled at this stage';
     report.push({place,named,findings,clipped,overflow,canvas,
+      ...(place==='boatyard'?{witnesses:observed}:{}),
       ...(region?{scopes:records.map((record,i)=>({selector:scopes[i],text:record.dom.length,attributes:record.attr.length}))}:{})});
     if (!region && place!=='coastal-index' && folder && language==='en' && viewport.width===1280) {
       await page.locator(selector).evaluate(node=>Promise.allSettled(node.getAnimations()
@@ -148,8 +155,7 @@ async function visit(browser,site,language,viewport,folder) {
     }
     return observed;
   }
-  try {
-    await openOrdinaryFree(page,site,language);
+  async function visitCharts() {
     await page.locator('#chart-open').click();
     // Close the real index while viewing the world sheet, to give names room
     // on a narrow screen; the same button opens it for choosing a harbor.
@@ -195,16 +201,17 @@ async function visit(browser,site,language,viewport,folder) {
     await openFullCoastalSheet(page,chart,berth,watch);
     await collect('coastal-chart','#chart',[['#chart-title',view.en.local,view.zh.local]],[labels.port]);
     await chart.locator('#chart-close').click();
+  }
+  try {
+    await openOrdinaryFree(page,site,language);
+    if (!zhBoatyard) await visitCharts();
     await watch('#fleet');
     await expectDeckName(labels.names[0]);
     await openBoatyard(language);
-    const boats=['sloop','junk','catamaran','corsair','black-pearl'];
     const cards=fleet.locator('.fleet-ship');
     await cards.first().waitFor({state:'visible'});
     assert.equal(await cards.count(),boats.length);
-    await collect('boatyard','#fleet',[['#fleet-title',view.en.fleet,view.zh.fleet],...boats.map((id,i)=>
-      ['.fleet-ship[data-ship="'+id+'"] .ship-name',view.en.names[i],view.zh.names[i]]),
-      ['.fleet-ship[data-ship=sloop] [data-fleet-stat=length]',/^Length \d+(?:\.\d+)? m$/u,/^船长 \d+(?:\.\d+)? 米$/u]]);
+    await collect('boatyard','#fleet',boatyardWitnesses);
     if(language==='en' && viewport.width===1280) {
       // Test player text separately from the anonymous zero-Han scan.
       const ownName='礁外来信', name=fleet.locator('#fleet-name'), activeName=fleet.locator('.fleet-ship[aria-pressed=true] .ship-name');
@@ -256,16 +263,18 @@ async function visit(browser,site,language,viewport,folder) {
   } finally {await context.close();}
 }
 
-async function main(folder,{remaining=false}={}) {
+async function main(folder,{remaining=false,zhBoatyard=false}={}) {
+  assert.ok(!remaining || !zhBoatyard,'Choose either --remaining or --zh-boatyard');
   if(folder) await fs.mkdir(folder,{recursive:true});
   const site=await startSite();
   let browser;
   try {
     browser=await launchBrowser({args:[...defaultBrowserArgs(),'--mute-audio']});
     const rows=[];
-    for(const language of ['en','zh']) for(const viewport of [{width:1280,height:800},{width:800,height:850},{width:390,height:844}]) {
+    const locales=zhBoatyard?['zh']:['en','zh'];
+    for(const language of locales) for(const viewport of [{width:1280,height:800},{width:800,height:850},{width:390,height:844}]) {
       if (remaining && language==='en' && viewport.width!==390) continue;
-      const row=await visit(browser,site,language,viewport,folder);
+      const row=await visit(browser,site,language,viewport,folder,{zhBoatyard});
       rows.push(row);
       console.log(JSON.stringify(row));
     }
@@ -275,6 +284,11 @@ async function main(folder,{remaining=false}={}) {
       ({language,viewport,lastStage:failure.lastStage,name:failure.name,message:failure.message}));
     assert.deepEqual({incomplete,failures},{incomplete:[],failures:[]},
       'Ordinary chart or boatyard did not complete, or has Han, provisional names or clipping');
+    if(zhBoatyard) {
+      console.log('Ordinary Chinese port-boatyard: '+rows.length+'/'+rows.length+
+        ' widths; title, five names, length and accessible region. This run did not visit any charts.');
+      return;
+    }
     const visits=rows.length*3, labels=rows.length*southernSeas.length;
     const observed=rows.flatMap(row=>row.report).filter(stage=>stage.place.startsWith('southern-region-') && stage.canvas.fill.length).length;
     console.log('Ordinary charts and boatyard: '+visits+'/'+visits+' chart and port-boatyard visits, real text on both chart canvases, '+labels+
@@ -286,4 +300,4 @@ async function main(folder,{remaining=false}={}) {
   }
 }
 
-module.exports={main,directoryPointer,openFullCoastalSheet};
+module.exports={main,directoryPointer,openFullCoastalSheet,boatyardWitnesses};

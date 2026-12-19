@@ -1473,6 +1473,27 @@ test('the coastal audit waits for a larger paper after closing the index with th
   }
 });
 
+test('the strict boatyard smoke uses the existing heading, five catalogued names and length in both locales',async()=>{
+  const {readFileSync}=require('node:fs'),{main,boatyardWitnesses}=require('./world-chart-language.cjs');
+  const {FLEET_SPECS}=await import('../src/vessels/fleet-catalog.js');
+  const {portVesselName,boatyardText}=await import('../src/i18n/boatyard-card.js');
+  const [en,zh]=await Promise.all(['en','zh'].map(language=>import('../src/i18n/settings.'+language+'.js')));
+  assert.match(readFileSync('src/i18n/player-settings.js','utf8'),/\['fleet-title','boatyardTitle'\]/u);
+  const [title,...values]=boatyardWitnesses,[length]=values.splice(-1);
+  assert.deepEqual(title,['#fleet-title',en.default.boatyardTitle,zh.default.boatyardTitle]);
+  assert.deepEqual(values.map(([selector])=>selector.match(/data-ship="([^"]+)"/u)[1]).sort(),FLEET_SPECS.map(ship=>ship.id).sort());
+  for(const [selector,english,chinese] of values) {
+    const id=selector.match(/data-ship="([^"]+)"/u)[1],ship=FLEET_SPECS.find(candidate=>candidate.id===id);
+    assert.deepEqual([portVesselName(ship,undefined,'en'),portVesselName(ship,undefined,'zh')],[english,chinese]);
+  }
+  assert.equal(length[0],'.fleet-ship[data-ship=sloop] [data-fleet-stat=length]');
+  const value=FLEET_SPECS.find(ship=>ship.id==='sloop').length;
+  assert.match(boatyardText('length',{value},'en'),length[1]);
+  assert.match(boatyardText('length',{value},'zh'),length[2]);
+  // Reject two narrowing modes together rather than silently giving one priority.
+  await assert.rejects(main(undefined,{remaining:true,zhBoatyard:true}),/Choose either --remaining or --zh-boatyard/u);
+});
+
 test('the real galley paint keeps drawing and updates both heat readouts in either language',async()=>{
   const {readFileSync}=require('node:fs'), path=require('node:path');
   const src=readFileSync(path.join(__dirname,'../src/harbour/galley.js'),'utf8');
