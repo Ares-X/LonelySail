@@ -237,7 +237,9 @@ export function initManualTestPanel({adapter,host,opener,fallbackFocus,locale}) 
           else problemState={rejected:true,reason:result.reason};
           return;
         }
-        if (result?.ok===true && result.applied===true && result.view==null) {
+        // A confirmed exit has no editor left to read back from.
+        const ended=kind==='leave' && result?.ok===true && result.ended===true;
+        if (result?.ok===true && result.applied===true && result.view==null && !ended) {
           unconfirmed={committed:true,kind};
           return;
         }
@@ -280,7 +282,7 @@ export function initManualTestPanel({adapter,host,opener,fallbackFocus,locale}) 
     },null,'place');
   },options);
   restore.addEventListener('click',()=>perform(()=>adapter.restoreNatural(),null,'restore'),options);
-  leave.addEventListener('click',()=>perform(()=>adapter.leaveTest(),close,'leave'),options);
+  leave.addEventListener('click',()=>perform(()=>adapter.leaveTest(),()=>panel.focus({preventScroll:true}),'leave'),options);
   closeButton.addEventListener('click',close,options);
   opener.addEventListener('click',toggle,options);
 
