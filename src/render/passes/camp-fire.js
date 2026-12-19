@@ -1,3 +1,4 @@
+import sceneLabels from '../../core/scene-identifiers.js';
 import { COLOR_FORMAT } from '../context.js';
 import { clamp, scale3 } from '../../core/math.js';
 import { State, beginPass, bindTexture, drawFS, endPass, makeTarget, makeTexture, setU } from '../gpu.js';
@@ -20,7 +21,7 @@ const CampFirePass={
   prepare(size){
     if(this.target?.size===size)return;
     this.release();
-    const tex=makeTexture({label:'营火体积',size:[size,size],format:COLOR_FORMAT,target:true,filter:{}});
+    const tex=makeTexture({label:sceneLabels["campfire-volume"],size:[size,size],format:COLOR_FORMAT,target:true,filter:{}});
     this.target={size,tex,fbo:makeTarget({color:[tex]})}; this.stats.targets=1;
   },
   pixels(center){

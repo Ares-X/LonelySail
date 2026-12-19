@@ -1,3 +1,4 @@
+import sceneLabels from '../../core/scene-identifiers.js';
 // Clearing metres, with one stable socket per plant or twig. Only a visit
 // ashore owns these meshes. The island retains the trunk and main boughs.
 import {BufferGeometry,Color,DoubleSide,Float32BufferAttribute,Group,Mesh,MeshStandardMaterial,Vector3} from 'three';
@@ -187,7 +188,7 @@ function stone(g,p,r){
 
 export function pineEdge(site,roof) {
   const group=new Group(), material=new MeshStandardMaterial({vertexColors:true,roughness:.94,side:DoubleSide});
-  group.name='风剪松岛 · 松林下层';
+  group.name=sceneLabels["windswept-pine-island-undergrowth"];
   const level=site.ground(0,0), r=mulberry32(78642), treeSeed=mulberry32(13);
   const foot=(x,z,lift)=>new Vector3(x,site.ground(x,z)-level+lift,z);
   for(const tree of site.pines){

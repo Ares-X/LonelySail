@@ -1368,6 +1368,40 @@ test('harbor language audit sees Canvas text, accessibility fields and exposed t
   assert.equal(harborReadout.read().length,0);
 });
 
+test('postcard audit only reports native text on the same detached canvas passed to toBlob',()=>{
+  const {installCanvasAudit}=require('./harbour-language.cjs');
+  const vm=require('node:vm');
+  class Canvas {
+    constructor(isConnected=false){Object.assign(this,{isConnected,width:960,height:610});}
+    toBlob(callback,type='image/png'){callback(type);}
+  }
+  class Context {
+    constructor(canvas){this.canvas=canvas;}
+    fillText(text){return text.length;}
+    strokeText(text){return text.length;}
+  }
+  const window={HTMLCanvasElement:Canvas};
+  vm.runInNewContext('('+installCanvasAudit.toString()+')()', {window,CanvasRenderingContext2D:Context});
+  const audit=window.harborReadout;
+  audit.watchExport();
+  const card=new Canvas(), unrelated=new Canvas(), visible=new Canvas(true);
+  new Context(visible).fillText('DOM canvas',32,48);
+  new Context(unrelated).fillText('An unsaved drawing',32,48);
+  assert.equal(new Context(card).fillText('Setsail Harbor',32,48),14);
+  new Context(card).fillText('LonelySail · Chart postcard',32,74);
+  let type;
+  card.toBlob(value=>{type=value;},'image/png');
+  const result=audit.readExport();
+  assert.equal(type,'image/png');
+  assert.deepEqual(JSON.parse(JSON.stringify(result)),[{width:960,height:610,type:'image/png',text:[
+    {method:'fillText',text:'Setsail Harbor',x:32,y:48},
+    {method:'fillText',text:'LonelySail · Chart postcard',x:32,y:74}
+  ]}]);
+  audit.watchExport();
+  unrelated.toBlob(()=>{});
+  assert.equal(audit.readExport().length,0,'A previous draw does not satisfy a new PNG');
+});
+
 test('the harbor audit rejects a nav-only desk and the wrong localized body',async()=>{
   const {checkContent}=require('./harbour-language.cjs');
   const witnesses=[['.offshore-post h3','Sea post · The overdue mailboat','外海邮报 · 迟迟未归的邮艇']];
@@ -1446,7 +1480,7 @@ test('the narrow chart hit audit rejects another row and a clipped label, but ac
 });
 
 test('static page translations retain child controls and keep the English language picker free of Han',async()=>{
-  const {applyPageText}=await import('../src/i18n/player-settings.js');
+  const {applyPageText}=await import('../src/i18n/page.js');
   const {languageName,setLanguage}=await import('../src/i18n/language.js');
   const text={nodeType:3,nodeValue:' Fish guide '}, shortcut={nodeType:1,value:'P'};
   const label={dataset:{pageCopy:'fishGuideShort',pageAria:'openFishGuide'},childNodes:[shortcut,text],

@@ -1,10 +1,11 @@
+import sceneLabels from '../../../core/scene-identifiers.js';
 import * as T from 'three';
 import { pi, seeded } from './kit.js';
 import { timber, dark, iron, hemp } from './fittings.js';
 
 // Axis from tail to nose. Paint the back, belly and gill directly on the rings.
 function herring(K, g, x, y, z, yaw, scale) {
-  const body = K.group(g, '鲱鱼', x, y, z, yaw);
+  const body = K.group(g, sceneLabels["herring"], x, y, z, yaw);
   body.rotation.x = 0.86;
   body.rotation.order = 'YXZ';
   body.scale.setScalar(scale);
@@ -51,7 +52,7 @@ function herring(K, g, x, y, z, yaw, scale) {
   );
 }
 export function fishBox(K, parent, x, y, z, angle = 0) {
-  const g = K.group(parent, '鱼市·今日到港', x, y, z, angle);
+  const g = K.group(parent, sceneLabels["fish-market-todays-catch"], x, y, z, angle);
   const rng = seeded(408);
   for (const s of [-1, 1]) {
     for (let i = 0; i < 4; i++) {
@@ -84,7 +85,7 @@ export function fishBox(K, parent, x, y, z, angle = 0) {
 
 // A cross-laid cord cage following a float's latitude circles.
 export function glassFloat(K, parent, x, y, z, r = 0.22) {
-  const g = K.group(parent, '玻璃网浮', x, y, z);
+  const g = K.group(parent, sceneLabels["glass-net-float"], x, y, z);
   K.orb(g, 'iron', 0x499894, 0, 0, 0, r, r, r, 14);
   for (const sign of [-1, 1])
     for (let i = 0; i < 8; i++) {
@@ -101,7 +102,7 @@ export function glassFloat(K, parent, x, y, z, r = 0.22) {
   K.hoop(g, 'plain', hemp, 0, r + 0.052, 0, 0.052, 0.013, [0, 0, 0]);
 }
 export function markerFloats(K, parent, x, y, z) {
-  const g = K.group(parent, '标网浮子', x, y, z);
+  const g = K.group(parent, sceneLabels["net-marker-float"], x, y, z);
   for (let i = 0; i < 3; i++) {
     const px = 0.168 * i,
       h = -0.67 - 0.27 * Math.sin(1.87 * i);
@@ -123,7 +124,7 @@ export function markerFloats(K, parent, x, y, z) {
 }
 
 export function gull(K, parent, x, y, z) {
-  const g = K.group(parent, '黑尾鸥', x, y, z, -0.38);
+  const g = K.group(parent, sceneLabels["black-tailed-gull"], x, y, z, -0.38);
   for (const s of [-1, 1]) {
     K.beam(g, 0xd29b50, [0, 0.014, s * 0.044], [-0.017, 0.131, s * 0.037], 0.014, 0.012, 'plain');
     K.beam(g, 0xd29b50, [0, 0.014, s * 0.044], [-0.064, 0.007, s * 0.051], 0.015, 0.014, 'plain');

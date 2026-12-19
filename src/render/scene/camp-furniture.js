@@ -1,3 +1,4 @@
+import sceneLabels from '../../core/scene-identifiers.js';
 // Campsite metres: x runs along the beach, +z goes inland. Every foot and
 // stake uses the same island survey as the walkable ground.
 import {BufferGeometry,Color,CylinderGeometry,Float32BufferAttribute,IcosahedronGeometry,
@@ -144,7 +145,7 @@ export function makeCampFurniture(ground,roof) {
   }
   const dryParts=parts.splice(outside);
   const sheltered=new Mesh(mergeGeometries(dryParts),new MeshStandardMaterial({vertexColors:true,roughness:.91,side:DoubleSide}));
-  sheltered.name='棚下座木与柴垛';
+  sheltered.name=sceneLabels["sheltered-seat-and-woodpile"];
   for(const part of dryParts) part.dispose();
   // Fractured charcoal in the same opaque batch as the billets. Negative
   // UVs encode heat on the broken faces and ash on the exposed top.
@@ -184,7 +185,7 @@ export function makeCampFurniture(ground,roof) {
   const geometry=mergeGeometries(parts);for(const part of parts) part.dispose();
   geometry.setDrawRange(0,initialCount);
   const material=new MeshStandardMaterial({vertexColors:true,roughness:.91,side:DoubleSide});
-  const furniture=new Mesh(geometry,material);furniture.name='林边天幕与火塘';furniture.add(sheltered);
+  const furniture=new Mesh(geometry,material);furniture.name=sceneLabels["woodland-awning-and-hearth"];furniture.add(sheltered);
   return {furniture,sheltered,setLogCount(count){geometry.setDrawRange(0,logEnds[count-1]??initialCount);}};
 }
 
@@ -201,5 +202,5 @@ export function makeHearthFallback(ground) {
     g.setAttribute('color',new Float32BufferAttribute(col,3));parts.push(g);
   }
   const mesh=new Mesh(mergeGeometries(parts),material);parts.forEach(g=>g.dispose());
-  mesh.name='石圈火塘 · 备体';return mesh;
+  mesh.name=sceneLabels["fallback-stone-ring-hearth"];return mesh;
 }

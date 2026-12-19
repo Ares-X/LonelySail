@@ -25,6 +25,10 @@ module.exports = function bundleGame(root, {diagnostics = false, entry, programs
     if (observerScenes) {
       const exports=Object.entries(observerScenes).map(([name,data])=>`export const ${name}=${JSON.stringify(data)};`);
       fs.writeFileSync(path.join(copy,'src/world/vantage-scenes.js'),exports.join('\n')+'\n');
+      // The observer has no scene inspector or telemetry export. Its scenery
+      // still shares lookup keys, without bundling the player's names.
+      fs.writeFileSync(path.join(copy,'src/core/scene-identifiers.js'),
+        'export default new Proxy(Object.create(null),{get:(_,key)=>key});\n');
     }
     stageShaders(path.join(root, 'src/shaders/wgsl'), path.join(copy, 'src/shaders/wgsl'), programs);
     let developerEntry;

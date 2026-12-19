@@ -1,3 +1,4 @@
+import sceneLabels from '../../../core/scene-identifiers.js';
 import * as T from 'three';
 import {first,run,treads,lane} from '../../../world/port-steps.js';
 import {seeded} from './kit.js';
@@ -5,7 +6,7 @@ import {hemp,dark,timber,lantern} from './fittings.js';
 
 export function pine(K, g, x, d, h, rand, y) {
   const lean = h * rand(0.09, 0.22);
-  const trunk = K.group(g, '海松', x, y - 0.24, -d, rand(-0.43, 0.48));
+  const trunk = K.group(g, sceneLabels["coastal-pine"], x, y - 0.24, -d, rand(-0.43, 0.48));
   K.beam(trunk, 0x574534, [0, 0, 0], [lean, h, 0], 0.047 * h, 0.039 * h);
   for (let i = 0; i < 10; i++) {
     const t = 0.49 + 0.054 * i,
@@ -161,7 +162,7 @@ export function washingLine(K, g) {
 }
 
 export function upperStreet(K,parent,{origin,scale}) {
-  const row=K.group(parent,'上街',...origin);
+  const row=K.group(parent,sceneLabels["upper-street"],...origin);
   row.scale.set(...scale);
   // A deeper skirt closes the risers against the game's 1.4 m terrain grid.
   stairStreet(K,row,1.68);

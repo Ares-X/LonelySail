@@ -1,3 +1,4 @@
+import { englishSceneLabel } from '../i18n/scene-labels.js';
 // The diagnostic switch and its panel (#435). One small fixed element beside the sailing HUD: a header with the two
 // headline numbers and a collapse button, and below it a grid of metric cards (label, value, detail line, bar). Its
 // card layout follows the telemetry HUD of https://github.com/ericflo/webgpu-virtual-mesh (commit 563e2b04,
@@ -176,7 +177,7 @@ function refresh() {
     const pass = timed[i];
     bar.row.hidden = !pass;
     if (!pass) return;
-    put(bar.name, pass.label);
+    put(bar.name, englishSceneLabel(pass.label));
     bar.fill.style.width = (pass.p50 / top * 100).toFixed(0) + '%';
     put(bar.value, ms(pass.p50));
   });

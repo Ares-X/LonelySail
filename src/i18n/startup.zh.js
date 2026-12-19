@@ -112,5 +112,15 @@ export default {
   load7:"邮船还没靠岸，栈桥上就已经有人在等信了。",
   load8:"阳光照下来，甲板上的海水渐渐干了，只留下一层薄盐。",
   load9:"一连几日无风，日志上记的仍是同一个港口。",
-  load10:"云散以后，桅杆上方露出一片星空。"
+  load10:"云散以后，桅杆上方露出一片星空。",
+  "observerNoWebGPU": "此浏览器没有 WebGPU。",
+  "observerNoAdapter": "浏览器没有提供可用的显卡（WebGPU adapter）。",
+  "observerNeedWebGPU": "孤帆需要 WebGPU 来绘制海面，这台设备或浏览器暂时不能提供。",
+  "observerTryBrowser": "请换用新版 Chrome、Edge 或 Safari，并在浏览器设置里打开硬件加速。已保存的航簿不受影响。",
+  "observerModelFailed": "模型读取失败 ({status})",
+  "observerDownloadFailed": "观景程序下载失败。",
+  "observerInterrupted": "观景画面已中断。",
+  "observerDrawFailed": "观景画面未能绘制。",
+  "observerAssetsFailed": "观景资源载入失败。",
+  "observerCanvas": "航行海景",
 };

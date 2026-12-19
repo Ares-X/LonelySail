@@ -1,3 +1,4 @@
+import sceneLabels from '../../../core/scene-identifiers.js';
 // Ink and ochre stops from the project's local landing study 56cdada6.
 // The painted grade interpolates the ramps and preserves lamp highlights.
 export const stops = {
@@ -41,7 +42,7 @@ export const portShadows = {
 
 export const weather = {
   rain: {
-    name: '雨夜',
+    name: sceneLabels["rainy-night"],
     fog: 0x405264,
     sky: 0x101f30,
     ground: 0x998e80,
@@ -55,7 +56,7 @@ export const weather = {
     wet: 1,
   },
   mist: {
-    name: '晨雾',
+    name: sceneLabels["morning-mist"],
     fog: 0xc9d0cb,
     sky: 0x728fa3,
     ground: 0x967961,
@@ -69,7 +70,7 @@ export const weather = {
     wet: 0.41,
   },
   day: {
-    name: '晴日',
+    name: sceneLabels["clear-day"],
     fog: 0xc2dae7,
     sky: 0x5a96bf,
     ground: 0xa5967a,
@@ -83,7 +84,7 @@ export const weather = {
     wet: 0,
   },
   dusk: {
-    name: '暮色',
+    name: sceneLabels["dusk"],
     fog: 0xd39a80,
     sky: 0x584e74,
     ground: 0x84594b,

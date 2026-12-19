@@ -9,8 +9,9 @@ import { sceneParts } from '../render/frame.js';
 import { RT, RenderResolution } from '../render/targets.js';
 import { probeEnvironment } from './system.js';
 import { Telemetry, tierName } from './telemetry.js';
+import { diagnosticWord } from '../i18n/diagnostic-words.js';
 
-const PARTS = [['ocean', '海面'], ['land', '陆地、船与港口'], ['sky', '天空、闪电与雾幕'], ['rigging', '索具'], ['effects', '雨、浪花、灯光与漂浮物'], ['mist', '海雾与营火']];
+const PARTS = ['ocean','land','sky','rigging','effects','mist'];
 const SIZES = [['full', 1], ['half', Math.SQRT1_2]];
 const ROUNDS = 3, SAMPLES = 8;
 let result = null, running = false;
@@ -61,8 +62,8 @@ async function measureBreakdown(onProgress) {
   cover.textContent = 'Running full diagnosis. The view is covered while the game measures each component at two resolutions. This takes about 50 seconds.';
   document.body.append(cover);
   RenderResolution.held = true;
-  Telemetry.event('diagnosis', `完整诊断开始，${RT.w}×${RT.h}`);
-  const states = [null, ...PARTS.map(([id]) => id)];
+  Telemetry.event('diagnosis', diagnosticWord('diagnosisStart',{width:RT.w,height:RT.h}));
+  const states = [null, ...PARTS];
   const runs = Object.fromEntries(SIZES.map(([size]) => [size, new Map(states.map(id => [id, {frame:[], passes:{}}]))]));
   const pixels = {}, sizes = {};
   const environment = probeEnvironment();
@@ -81,14 +82,14 @@ async function measureBreakdown(onProgress) {
       }
     }
   } finally {
-    for (const [id] of PARTS) sceneParts[id] = true;
+    for (const id of PARTS) sceneParts[id] = true;
     RenderResolution.measureScale = 1;
     RenderResolution.held = false;
     cover.remove();
     running = false;
   }
   await environment;
-  Telemetry.event('diagnosis', '完整诊断结束，已恢复原尺寸与画面各部分');
+  Telemetry.event('diagnosis', diagnosticWord('diagnosisEnd'));
   // Cost = fixed + perMegapixel × megapixels, from the two sizes.
   const megapixels = {full:pixels.full / 1e6, half:pixels.half / 1e6}, span = megapixels.full - megapixels.half;
   const split = (full, half) => {
@@ -108,10 +109,10 @@ async function measureBreakdown(onProgress) {
   result = {measuredAt:new Date().toISOString(), method:canTimeFrames ? 'gpu timestamps' : 'frame interval',
     configuration:`${tierName() ?? 'N/A'} · ${RT.ms ? '×4' : '×1'}`, samplesPerState:ROUNDS * SAMPLES, full, half,
     frame:split(full.frameMs, half.frameMs), scenePass:split(full.scenePassMs, half.scenePassMs),
-    parts:PARTS.map(([id, label]) => {
+    parts:PARTS.map(id => {
       const saved = size => { const base = median(whole(size).frame), without = median(runs[size].get(id).frame); return base === null || without === null ? null : base - without; };
       const savedFull = saved('full'), savedHalf = saved('half');
-      return {id, label, savedMs:round(savedFull), savedHalfMs:round(savedHalf), share:full.frameMs ? round(savedFull / full.frameMs) : null, ...split(savedFull, savedHalf)};
+      return {id, label:diagnosticWord(id), savedMs:round(savedFull), savedHalfMs:round(savedHalf), share:full.frameMs ? round(savedFull / full.frameMs) : null, ...split(savedFull, savedHalf)};
     }).sort((a, b) => b.savedMs - a.savedMs)};
   return result;
 }

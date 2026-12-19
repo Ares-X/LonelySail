@@ -1,3 +1,4 @@
+import sceneLabels from '../core/scene-identifiers.js';
 import { stairFlight,lane } from './port-steps.js';
 import { placePoint } from './layout.js';
 
@@ -15,10 +16,10 @@ function lot(name, x, z, y, width, depth, eaves, paint, kind = 'home', yaw = 0) 
 }
 const waterfront = [
   lot('鱼市棚', -36, -68, 2, 11, 6, 3.4, 0x827354, 'market'),
-  lot('港务处', -8, -69, 2, 9, 7, 6.3, 0xd1cbb1),
+  lot(sceneLabels['harbor-office'], -8, -69, 2, 9, 7, 6.3, 0xd1cbb1),
   lot('哈蒂饭馆', 17.9, -66, 2, 6.6, 6.4, 5.46, 0x59a5a2, 'shop', -.06),
   lot('船具铺', 30.4, -66.8, 2, 5.7, 6.1, 3.63, 0xb1987c, 'shed', .23),
-  lot('船匠铺', 51, -68, 2, 8, 10, 4, 0x9a8266, 'shed'),
+  lot(sceneLabels['shipwrights-workshop'], 51, -68, 2, 8, 10, 4, 0x9a8266, 'shed'),
 ];
 // Front sills follow the turns of the two stairs. The five trade buildings
 // occupy the cross streets; the sixteen dwellings climb to the ridge.
@@ -69,7 +70,7 @@ export const shores = {
     ],
     lots: [
       lot('船屋', -48, 22, 1.76, 6, 5, 3.5, 0x978e7d, 'shed', Math.PI),
-      lot('守灯人小屋', tx - 10, tz, 19.38, 7, 6, 3.5, 0xd4cbb5, 'home', Math.PI),
+      lot(sceneLabels['lighthouse-keepers-cottage'], tx - 10, tz, 19.38, 7, 6, 3.5, 0xd4cbb5, 'home', Math.PI),
       lot('油料间', tx - 21, tz + 2, 19.38, 4, 4, 2.8, 0x8a8278, 'home', Math.PI),
     ],
     walks: [
@@ -138,7 +139,7 @@ export const shores = {
     lots: [...waterfront, ...trades, ...homes].map(lot=>({
       ...lot,
       streetX:lot.at[0]-(lot.at[0]<0?east:west).origin[0],
-      canopy:['港务处','小酒馆','网具行','染帆作坊'].includes(lot.name),
+      canopy:[sceneLabels['harbor-office'],'小酒馆','网具行','染帆作坊'].includes(lot.name),
     })),
     walks: [
       walk(
@@ -192,7 +193,7 @@ export const shores = {
         47,
       ),
       office: site(
-        '港务处',
+        sceneLabels['harbor-office'],
         [-9, 3.6, -59],
         [-8, 4.8, -69],
         [
@@ -215,7 +216,7 @@ export const shores = {
         {counter:[19.98,3.25,-65.78]},
       ),
       yard: site(
-        '船匠铺',
+        sceneLabels['shipwrights-workshop'],
         [48.6, 3.6, -59],
         [51, 3.8, -68],
         [

@@ -1,3 +1,4 @@
+import sceneLabels from '../../core/scene-identifiers.js';
 import { Snd } from '../../voyage/aboard.js';
 import { Activity } from '../../voyage/activity.js';
 import { Globe, devilReef, elderBanks, sleeperBank, tabletSite } from '../../world/geography.js';
@@ -19,7 +20,7 @@ import { S, underway } from '../../voyage/state.js';
 
 // What the screen looked like when the gaze last held: a small copy with a mip chain, which the composite samples
 // by blur radius. It is black until the first capture.
-const retinaTexture=makeTexture({label:'凝视残像',size:[192,128],format:'rgba8unorm',mips:true,target:true,filter:trilinear});
+const retinaTexture=makeTexture({label:sceneLabels["gaze-afterimage"],size:[192,128],format:'rgba8unorm',mips:true,target:true,filter:trilinear});
 const retinaTarget=makeTarget({color:[textureView(retinaTexture)]});
 
 

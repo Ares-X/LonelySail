@@ -1,15 +1,9 @@
 import { t } from '../i18n/language.js';
 import en from '../i18n/storage.en.js';
 import zh from '../i18n/storage.zh.js';
+import japanese from '../i18n/storage.ja.js';
 
 // Existing save recovery has a Japanese fallback for a player who has not set the game language.
-const japanese={
-  version:'このバージョンでは古いセーブデータを読み込めません。',
-  versionRecovery:'このバージョンで作成したバックアップを使うか、タイトル画面に戻って新しく始めてください。',
-  unreadable:'このセーブデータを読み込めません。',
-  restart:'新しく始めるとこのセーブデータが置き換わります。他のモードの進行状況は変わりません。',
-  start:'新しく始める'
-};
 
 export function saveMessage(key,language) {
   if (language!==undefined) {

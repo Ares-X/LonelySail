@@ -1,3 +1,4 @@
+import { t } from '../i18n/language.js';
 import { Activity } from '../voyage/activity.js';
 import { bootRoot, requestDeparture } from '../startup/cover-state.js';
 import { Boat } from '../vessels/boat-state.js';
@@ -156,7 +157,7 @@ function bindSailingButton(button) {
   const code=button.dataset.steer;
   let pulseTimer;
   const press=source=>{
-    PassagePilot.stop('已接管船舵'); setSail(true);
+    PassagePilot.stop(t('navigation','helmTaken')); setSail(true);
     pressSailingKey(code,source);
   };
   button.onpointerdown=e=>{
@@ -219,7 +220,7 @@ const TouchHelm = {
     };
     thumb.onpointerdown=e=>{
       if(this.pointer!==null || e.button!==0) return;
-      e.preventDefault(); PassagePilot.stop('已接管船舵'); setSail(true);
+      e.preventDefault(); PassagePilot.stop(t('navigation','helmTaken')); setSail(true);
       DeckWalk.takeHelm();
       this.pointer=e.pointerId; this.trolling=towingTouch();
       thumb.setPointerCapture(e.pointerId); move(e);
@@ -232,7 +233,7 @@ const TouchHelm = {
       if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
       e.preventDefault(); e.stopPropagation();
       if(this.pointer!==null) return;
-      if(!e.repeat){PassagePilot.stop('已接管船舵'); setSail(true); DeckWalk.takeHelm();}
+      if(!e.repeat){PassagePilot.stop(t('navigation','helmTaken')); setSail(true); DeckWalk.takeHelm();}
       if(e.key==='Home' || e.key==='End') this.set(e.key==='Home'?-1:1);
       else this.set(-(this.axis??0)+(e.key==='ArrowLeft'?-.1:.1));
     };
@@ -352,7 +353,7 @@ function onHelmKeyDown(e) {
   }
   if (e.code.startsWith('Arrow')) e.preventDefault();
   if (helmKeys.has(e.code)) {
-    PassagePilot.stop('已接管船舵'); setSail(true);
+    PassagePilot.stop(t('navigation','helmTaken')); setSail(true);
   }
   if (towing) trollingShortcuts.add(e.code);
   pressSailingKey(e.code,towing?trollingShortcut:'shortcut');
@@ -363,18 +364,18 @@ function onHelmKeyDown(e) {
     if (k >= '1' && k <= '4') UI.previewWeather(+k - 1);
     if (k === 'y') UI.previewWeather(4);
     if (k === '0') UI.previewWeather(-1);
-    if (k === '5') { Weather.jumpHour(17.55); toast('时间 → 黄昏'); }
-    if (k === '6') { Weather.jumpHour(23); toast('时间 → 深夜'); }
-    if (k === '7') { Weather.jumpHour(6.1); toast('时间 → 清晨'); }
-    if (k === '8') { Whales.spawn(true); toast('附近出现了鲸鱼'); }
-    if (k === '9') { Birds.spawnAlbatross(); Birds.spawnV(); toast('海鸟飞来'); }
+    if (k === '5') { Weather.jumpHour(17.55); toast(t('page','practiceDusk')); }
+    if (k === '6') { Weather.jumpHour(23); toast(t('page','practiceNight')); }
+    if (k === '7') { Weather.jumpHour(6.1); toast(t('page','practiceDawn')); }
+    if (k === '8') { Whales.spawn(true); toast(t('page','practiceWhale')); }
+    if (k === '9') { Birds.spawnAlbatross(); Birds.spawnV(); toast(t('page','practiceSeabirds')); }
   }
   if (k === 'r') UI.toggleTrim();
   if (k === 'v' || ((k === 'c' || k === 'Escape') && Activity.temple)) { TempleView.toggle(); return; }
   if (k === 'c') Cam.selectView(Cam.encounter ? 0 : (Cam.mode+1)%3);
-  if ((isVoyagePreview() || QS.has('test')) && k === 't') { Weather.paused = !Weather.paused; toast(Weather.paused ? '时间暂停' : '时间流动'); }
-  if ((isVoyagePreview() || QS.has('test')) && k === 'BracketRight') { Weather.timeFlow = Math.min(Weather.timeFlow * 2, 32 / 60); Weather.paused = false; toast('时间流速 ×' + +(Weather.timeFlow * 60).toFixed(2)); }
-  if ((isVoyagePreview() || QS.has('test')) && k === 'BracketLeft') { Weather.timeFlow = Math.max(Weather.timeFlow / 2, 1 / 60 / 16); toast('时间流速 ×' + +(Weather.timeFlow * 60).toFixed(3)); }
+  if ((isVoyagePreview() || QS.has('test')) && k === 't') { Weather.paused = !Weather.paused; toast(Weather.paused ? t('page','practiceTimePaused') : t('page','practiceTimeResumed')); }
+  if ((isVoyagePreview() || QS.has('test')) && k === 'BracketRight') { Weather.timeFlow = Math.min(Weather.timeFlow * 2, 32 / 60); Weather.paused = false; toast(t('page','practiceTimeSpeed',{speed:+(Weather.timeFlow * 60).toFixed(2)})); }
+  if ((isVoyagePreview() || QS.has('test')) && k === 'BracketLeft') { Weather.timeFlow = Math.max(Weather.timeFlow / 2, 1 / 60 / 16); toast(t('page','practiceTimeSpeed',{speed:+(Weather.timeFlow * 60).toFixed(3)})); }
   if (k === 'm') UI.toggleMusic();
   if (k === 'l' || (k === 'Escape' && DeckWalk.previousView && !Activity.naturalist && !Activity.temple)) {
     DeckWalk.toggle();

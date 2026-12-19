@@ -1,3 +1,4 @@
+import sceneLabels from '../../../core/scene-identifiers.js';
 import * as T from 'three';
 import {pi, seeded, V} from './kit.js';
 import {lantern} from './fittings.js';
@@ -61,11 +62,11 @@ function turf(K, g) {
 // the dressed face. The darker stone behind them sits back from the bevel.
 function marker(K, parent, i, x, z) {
   const {rand} = K;
-  const g = K.group(parent, '石碑', x, 0, z, .12 * Math.sin(i * 9));
+  const g = K.group(parent, sceneLabels["stone-marker"], x, 0, z, .12 * Math.sin(i * 9));
   const height = .84 + .21 * Math.sin(i * 21), half = rand(.26, .33);
   K.box(g, 'rock', 0xb2aa98, 0, .105, 0, .82, .21, .5);
   K.box(g, 'rock', 0xc6bca6, 0, .223, 0, .74, .09, .39);
-  const tablet = K.group(g, '碑身', 0, .24, 0);
+  const tablet = K.group(g, sceneLabels["headstone"], 0, .24, 0);
   tablet.rotation.z = rand(-.063, .063);
   const rise = height - .19, shoulder = rise - (i % 3 === 0 ? .048 : .16);
   const slab = new T.Shape();
@@ -159,7 +160,7 @@ function groundCover(K,g) {
 }
 
 function windTree(K, parent) {
-  const g = K.group(parent, '风弯树', 5, 0, -3);
+  const g = K.group(parent, sceneLabels["wind-bent-tree"], 5, 0, -3);
   const fronds = [], needles = seeded(795);
   const {rand} = K;
   limb(K, g, [[-.55, -.09, 0], [-.25, .71, .12], [.29, 1.61, -.05], [.59, 2.41, .03], [1.48, 3.25, 0]], .342, .063);
@@ -209,9 +210,9 @@ function windTree(K, parent) {
 }
 
 export function churchyard(K, parent) {
-  const g = K.group(parent, '墓园', -70, 26, -181);
+  const g = K.group(parent, sceneLabels["churchyard"], -70, 26, -181);
   for (const side of [-1, 0, 1]) {
-    const wall = K.group(g, '围墙', side * 8, 0, side ? 0 : -7, side * pi/2);
+    const wall = K.group(g, sceneLabels["enclosure-wall"], side * 8, 0, side ? 0 : -7, side * pi/2);
     const width = side ? 15 : 16;
     K.box(wall, 'rock', 0xaba397, 0, .364, 0, width, .91, .52);
     for (let j = 0; j < width; j++)

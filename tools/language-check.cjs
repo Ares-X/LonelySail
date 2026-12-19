@@ -8,7 +8,7 @@ const {Linter} = require('eslint');
 
 const root = path.join(__dirname,'..'), manifest = 'tools/chinese-source.json';
 const han = /\p{Script=Han}/u;
-const dictionary = /^(src\/i18n\/[a-z][a-z-]*)\.(en|zh)\.js$/;
+const dictionary = /^(src\/i18n\/[a-z][a-z-]*)\.(en|zh|ja)\.js$/;
 const lint = new Linter();
 const blank = text => text.replace(/[^\n]/g,' ');
 const unicode = (num,base,source) => parseInt(num,base)<=0x10ffff ? String.fromCodePoint(parseInt(num,base)) : source;
@@ -110,6 +110,14 @@ async function checkDictionaries(files) {
   const reports=[];
   for (const file of files) {
     const [,base,locale]=file.match(dictionary);
+    if (locale==='ja') {
+      const [fallback,english]=await Promise.all([file,base+'.en.js'].filter(name=>files.has(name))
+        .map(name=>import(pathToFileURL(path.join(root,name))).then(module=>module.default)));
+      if (!english || !Object.keys(fallback).length || Object.entries(fallback).some(([key,text])=>
+        !Object.hasOwn(english,key) || typeof text!=='string' || !text))
+        reports.push(file+': unmatched fallback dictionary entry');
+      continue;
+    }
     const other=base+(locale==='en'?'.zh.js':'.en.js');
     if (!files.has(other)) {reports.push(file+': missing '+other);continue;}
     if (locale==='zh') continue;

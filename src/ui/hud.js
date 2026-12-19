@@ -14,7 +14,7 @@ import { showMastheadLocation, showMastheadVessel } from './masthead.js';
 import { showHelmReadout, showRigReadout, showTrimReadout } from './helm-readout.js';
 import { byId, closeDeckTools, deckToolsOpen, localizedToast, setReadout, setReadoutAttribute, settle, toast, toastClock } from './dom.js';
 import { QS, fromRlyeh, isVoyagePreview, rainLighthouseTrial, voyage, voyages } from '../voyage/catalog.js';
-import { rainCue, rainWords } from '../voyage/rain-lighthouse.js';
+import { rainCue } from '../voyage/rain-lighthouse.js';
 import { graphicsRecoveryKey, graphicsRecoveryMode } from '../startup/cover-state.js';
 import { Globe, HARBOURS, SeaRegions } from '../world/geography.js';
 import { TAU, clamp, bearingDeg } from '../core/math.js';
@@ -759,7 +759,7 @@ const UI = {
     // One gentle scripted weather transition in this practice only.
     if (port.id==='cape' && !this.rainEased && range<=85) {
       this.rainEased=true;
-      Weather.setOverride(OVR.findIndex(p=>p.name==='小雨'));
+      Weather.setOverride(OVR.findIndex(p=>p.labelKey==='freeWeatherLightRain'));
       byId('weather-mode').value=String(Weather.ovr);
     }
     const cue=rainCue({range,inPort:harbourAt()?.id===port.id,
@@ -769,7 +769,7 @@ const UI = {
     // Keep the trial completion flag, but don't offer landing after sailing away.
     byId('rain-land').hidden=cue!=='arrived';
     if (cue==='arrived') this.rainArrived=true;
-    setReadout(byId('rain-guide-words'),this.rainLeg?.words[cue] ?? rainWords[cue]);
+    setReadout(byId('rain-guide-words'),this.rainLeg?.words[cue] ?? t('page','rainGuide.'+cue));
   },
   update(dt, W) {
     if (toastClock.left > 0) { toastClock.left -= dt; if (toastClock.left <= 0) byId('toast').style.opacity = 0; }
