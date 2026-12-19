@@ -445,12 +445,19 @@ const Shipyard = {
   },
   render(root,fittingWord,insurance) {
     const account=Ledger.state, ship=Boat.ship, fit=this.fit(ship.id), balance=account.coins, port=harbourAt();
-    const heading=document.createElement('h3');
-    heading.append(document.createElement('bdi'), ' · '+this.grades[ship.grade]+' · '+ship.type);
-    heading.firstElementChild.textContent=this.displayName(ship);
+    const lang=document.documentElement.dataset.gameLanguage==='zh' ? 'zh-Hans' : 'en';
+    const insuranceWord=insurance.word;
+    const heading=document.createElement('h3'), name=document.createElement('bdi');
+    name.textContent=this.displayName(ship);
+    heading.append(name);
+    for (const key of ['grade-'+ship.grade,'type-'+ship.id]) {
+      const label=document.createElement('span');
+      label.dataset.fleetStat=key; label.lang=lang;
+      label.textContent=insuranceWord(key);
+      heading.append(' · ',label);
+    }
     root.append(heading);
     const fleet=document.createElement('button');
-    const lang=document.documentElement.dataset.gameLanguage==='zh' ? 'zh-Hans' : 'en';
     fleet.type='button'; fleet.dataset.shipyard='fleet'; fleet.lang=lang;
     fleet.textContent=fittingWord(voyageSlot==='free'?'fleetOpenFree':'fleetOpen');
     fleet.onclick=()=>UI.togglePanel('fleet');
@@ -458,7 +465,7 @@ const Shipyard = {
     const salvageRecords=Object.values(account.fleet?.salvage || {});
     if (salvageRecords.length) {
       const box=document.createElement('section'); box.className='yard-section yard-salvage';
-      const h=document.createElement('h3'); h.textContent='沉船待打捞（'+salvageRecords.length+'）'; box.append(h);
+      const h=document.createElement('h3'); h.lang=lang; h.textContent=fittingWord('salvageGroup',{count:salvageRecords.length}); box.append(h);
       this.renderSalvageEntries(box,account,port,'yard');
       root.append(box);
     }
@@ -487,7 +494,7 @@ const Shipyard = {
         const current=this.fit(ship.id,draft.shipyard);
         draft.shipyard[ship.id]=change(current);
         Treasury.post(draft,-price,ship.name+' · '+name);
-      }).then(()=>{if (id!=='stern-lantern-cover') StoryEvents.emit('refit',id);}),ship.name+' · '+(id==='repair'?'船况修到 100%':id==='stern-lantern-cover'?name+buttonText:name+'装好了')+(price?'，付了 '+price+' 银币。':'。'));
+      }).then(()=>{if (id!=='stern-lantern-cover') StoryEvents.emit('refit',id);}),display?.success ?? (ship.name+' · '+(id==='repair'?'船况修到 100%':id==='stern-lantern-cover'?name+buttonText:name+'装好了')+(price?'，付了 '+price+' 银币。':'。')));
       copy.append(title); if (detail) copy.append(note);
       entry.append(mark,copy,button); list.append(entry);
       return title;
@@ -505,7 +512,7 @@ const Shipyard = {
     meter.className='yard-condition'; meter.min=0; meter.max=100; meter.low=70; meter.optimum=100; meter.value=fit.condition;
     meter.setAttribute('aria-label',fittingWord('repairMeter')); conditionTitle.append(meter);
 
-    const val=this.valuation(ship), insuranceWord=insurance.word;
+    const val=this.valuation(ship);
     const insBox=document.createElement('section'); insBox.className='yard-policy-card'; insBox.lang=lang;
     const insHead=document.createElement('header');
     const insTitle=document.createElement('strong'); insTitle.textContent=insuranceWord('insuranceTitle');
@@ -566,8 +573,8 @@ const Shipyard = {
           return next;
         },{title:fittingWord('lanternTitle'),buttonText:fittingWord(removed?'lanternRefit':'lanternRemove')});
     }
-    const dyes=group('帆色','dyes');
-    const dyeNote=document.createElement('p'); dyeNote.textContent='主帆与前帆一并染制，购买后立即更换帆色。已收入本船帆柜的颜色可在港免费更换，并计入本船总费用估值。';
+    const dyes=group(fittingWord('dyeGroup'),'dyes',lang);
+    const dyeNote=document.createElement('p'); dyeNote.textContent=fittingWord('dyeDetail');
     dyes.before(dyeNote);
     const mainSail=vessel.sails.find(s=>s.rig!=='jib' && s.rig!=='lateen') || vessel.sails[0];
     for (const [id,dye] of Object.entries(this.dyes)) {
@@ -576,11 +583,13 @@ const Shipyard = {
       swatch.className='yard-swatch'; swatch.setAttribute('aria-hidden','true');
       const linearToSrgb=v=>Math.round(clamp(v<=.0031308?12.92*v:1.055*Math.pow(v,1/2.4)-.055,0,1)*255);
       swatch.style.backgroundColor='rgb('+(dye.cloth || mainSail.color).map(linearToSrgb).join(' ')+')';
+      const title=fittingWord('dye-'+id);
       row(dyes,id,swatch,dye.name,'',
-        equipped?'使用中':owned?'换上':'染帆 · '+dye.price+' 银币',owned?0:dye.price,!equipped,current=>{
+        fittingWord(equipped?'dyeEquipped':owned?'dyeChoose':'dyeBuy',{price:dye.price}),owned?0:dye.price,!equipped,current=>{
           if (current.dye===id || (id!=='original' && current.wardrobe.includes(id)!==owned)) throw Error('帆色刚换过，刷新后再看。');
           return {...current, dye:id, wardrobe:owned?current.wardrobe:[...current.wardrobe,id]};
-        });
+        },{title,dockOnly:fittingWord('dyeDockOnly'),insufficient,
+          success:fittingWord(owned?'dyeFitted':'dyeBought',{ship:ship.name,dye:title,price:dye.price})});
     }
   }
 };
