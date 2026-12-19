@@ -122,6 +122,7 @@ struct gl_DefaultUniformBlock {
     uDaySea: vec3<f32>,
     uWindDir: vec2<f32>,
     uWindTravel: vec2<f32>,
+    uWesterly: f32,
     uGaleSea: vec2<f32>,
     uCombAxes: vec4<f32>,
     uCombSea: vec2<f32>,
@@ -2861,7 +2862,8 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     let storm = unnamed.uCombSea.x;
     var streaks = remnants;
     var combLight = 1f;
-    if (storm > 0f) {
+    let fetch = unnamed.uWesterly * (1f - storm);
+    if (storm > 0f || fetch > .001f) {
         let broken = smoothstep(.045f,.29f,1f-J+.13f*(ft-.5f));
         let high = smoothstep(.18f,.7f,vH_1/(unnamed.uWaveH+.08f));
         // Open channels between clumps of bubbles. Carry both scales with
@@ -2891,8 +2893,14 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         let b = textureSampleGrad(uSeaFilm_image,uSeaFilm_sampler,axisB*drift,axisB*parcelDx,axisB*parcelDy);
         let ribbons = smoothstep(.44f,.71f,.64f*mix(a.z,b.z,unnamed.uCombSea.y)+.23f*wavelet.w+.13f*ft);
         streaks = max(streaks,storm*min(1f,trail)*ribbons*(.44f+.56f*holes));
+        // Westerly swell outruns its breaking lip. Residual foam collects
+        // in long windrows even after the individual cap has collapsed.
+        let rows = smoothstep(.47f,.74f,mix(a.z,b.z,unnamed.uCombSea.y)+.22f*(ft-.5f));
+        let lifted = smoothstep(-.08f,.39f,vH_1/(unnamed.uWaveH+.08f));
+        let lace = rows*(.16f+.55f*lifted)*(.24f+.76f*holes)*(.57f+.43f*grains);
+        streaks = max(streaks,fetch*(lace+.32f*lifted*broken*grains));
     }
-    foam = mix(max(spiller,streaks),max(spiller*(.4f+.48f*storm),streaks*.7f*storm),nearFilm);
+    foam = mix(max(spiller,streaks),max(spiller*(.4f+.48f*storm),streaks*(.7f*storm+.84f*fetch)),nearFilm);
     freshBubbles = spiller*.52f;
     if (vPassageFace_1.z > 0.026f) {
         // Wind ripples tear the crest on its way out. Foam gathers in patches
@@ -3031,7 +3039,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     openSky = openSky * (1f - 0.28f * catspaw * (1f - smoothstep(0.08f, 0.43f, V.y)) * (1f - 0.7f * unnamed.uRain));
     // Water seen in another wave face returns less light from the column. Thin
     // shoulders keep more of the diffuse light than a line of sight into the trough.
-    returnFraction = mix(vec3<f32>(0.19f, 0.29f, 0.4f), vec3<f32>(0.52f, 0.61f, 0.7f), vec3(crestDepth));
+    returnFraction = mix(vec3<f32>(0.048f, 0.096f, 0.32f), vec3<f32>(0.32f, 0.51f, 0.84f), vec3(crestDepth));
     reflectedTrough = reflectedTrough * mix(vec3<f32>(1f, 1f, 1f), returnFraction, vec3(inkWater));
     if (unnamed.uDaySea.x > 0.001f) {
         grazing = 1f - smoothstep(0.035f, 0.34f, max(V.y, 0f));
@@ -3268,7 +3276,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         body = mix(body, blueWater, vec3(0.88f * clearSea));
         sss = mix(sss, sss * vec3<f32>(0.29f, 1.16f, 1.15f), vec3(clearSea));
     }
-    body = body * mix(vec3<f32>(1f, 1f, 1f), vec3<f32>(0.085f, 0.105f, 0.17f), vec3(inkWater));
+    body = body * mix(vec3<f32>(1f, 1f, 1f), vec3<f32>(0.035f, 0.067f, 0.37f), vec3(inkWater));
     sss = sss * mix(vec3<f32>(1f, 1f, 1f), vec3<f32>(0.22f, 0.36f, 0.55f), vec3(inkWater));
     // Churning aerated micro-bubbles just below the surface inherit the local sea
     // hue so turquoise waters glow aqua while ink-dark waters stay cool steel-slate.
@@ -3698,6 +3706,10 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         }
     }
     col = mix(body + sss, refl, vec3(F));
+    // Diffuse sky return on the slopes visible beside the hull, even in
+    // the moon's shadow. No self-light on the foam or distant horizon.
+    col += unnamed.uAmbTop * unnamed.uNight * (0.012f + 0.64f * crestDepth * crestDepth + 0.34f * max(0f, dot(N.xz, unnamed.uWindDir)))
+        * (1f - smoothstep(28f, 125f, length(bd)));
     col = col * (1f - shoalInk * 0.15f * (1f - F));
     col = col + (col * 0.085f + amb * 0.006f) * shoalWake;
     exposure_3 = smoothstep(-0.24f, 0.26f, 0.36f * dot(swellNormal.xz, sunBearing) + 0.16f * vH_1 / (unnamed.uWaveH + 0.12f));
