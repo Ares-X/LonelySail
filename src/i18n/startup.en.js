@@ -1,4 +1,9 @@
 export default {
+  renderDrawFault:"The graphics device reported an error. Reload to try again.",
+  renderStartupFault:"The sea view couldn’t start. Reload to try again.",
+  renderTargetFault:"The game couldn’t prepare the voyage view. Try a smaller window, then reload.",
+  voyageResourcesFault:"Voyage assets couldn’t load. Check your connection and reload.",
+  positionRestored:"Resumed from your last position.",
   brand:"LonelySail",
   pageTitle:"LonelySail | Sailing game",
   seaView:"Sea view",

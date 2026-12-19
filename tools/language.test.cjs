@@ -305,6 +305,53 @@ test('the pre-game cover uses the saved locale before any game module and keeps 
   }
 });
 
+test('the render notice setting keeps the native error and recovery instructions separate',()=>{
+  const startupEn=require('../src/i18n/startup.en.js').default, startupZh=require('../src/i18n/startup.zh.js').default;
+  const {buildSync}=require('esbuild'),{runInNewContext}=require('node:vm');
+  const script=buildSync({bundle:true,write:false,format:'iife',stdin:{resolveDir:process.cwd(),contents:`
+    import {haltVoyage,voyageStopSignal} from './src/startup/runtime-status.js';
+    import {startupText} from './src/startup/cover-state.js';
+    window.fail=(key,cause,retry)=>haltVoyage(startupText(key),cause,retry);
+    window.signal=voyageStopSignal;
+  `}}).outputFiles[0].text;
+  const detail='The GPU did not create a render target',retry=()=>{};
+  for(const [dictionaries,key,expected] of [
+    [startupEn,'renderDrawFault','The graphics device reported an error. Reload to try again.'],
+    [startupEn,'renderTargetFault','The game couldn’t prepare the voyage view. Try a smaller window, then reload.'],
+    [startupZh,'renderStartupFault','海面未能启动。请刷新页面重试。'],
+    [startupZh,'voyageResourcesFault','航行资源未能载入。请检查网络后刷新页面。']
+  ]) {
+    const shown=[];
+    const window={LoneSailCover:{startupText:key=>dictionaries[key],showError:(...parts)=>shown.push(parts)}};
+    runInNewContext(script,{AbortController,window});
+    window.fail(key,detail,retry);
+    assert.equal(window.signal.aborted,true);
+    assert.deepEqual(shown,[[expected,detail,retry]]);
+  }
+});
+
+test('the chart and sailing trial display the same names, bearings, times and gate numbers',async()=>{
+  const {setLanguage,t}=await import('../src/i18n/language.js');
+  const {OVR}=await import('../src/world/weather-presets.js');
+  const {CompassTape}=await import('../src/ui/compass-tape.js');
+  try {
+    for(const zh of [false,true]){
+      setLanguage(zh?'zh':'en');
+      assert.equal(t('navigation','canvasTack'),zh?'换舷':'Tack');
+      assert.equal(t('navigation','canvasWreck',{name:'我的航标'}),zh?'沉 · 我的航标':'Wreck · 我的航标');
+      assert.equal(t('navigation','trialGateClear',{gate:2,elapsed:'1′08″'}),zh?'已过第2门 · 用时 1′08″':'Gate 2 cleared · 1′08″');
+      assert.equal(t('navigation','trialPrevious',{elapsed:'2′11″'}),zh?'上一趟参考 2′11″':'Previous trial: 2′11″');
+      assert.equal(t('navigation','trialSpeedToMark',{speed:'−1.2'}),zh?'向标 −1.2 节':'Toward the mark: −1.2 kn');
+      assert.equal(t('navigation','trialMissed',{direction:CompassTape.direction(315)}),zh?'错过旗门，绕回西北侧再进门':'Missed the gate. Circle back and enter from the NW.');
+      for(const {name,labelKey} of OVR){
+        const weather=t('settings',labelKey),notice=t('settings','weatherChanging',{weather});
+        assert.equal(notice,zh?'天气渐转'+name:'Weather changing: '+weather);
+        assert.ok(zh||!/\p{Script=Han}/u.test(notice));
+      }
+    }
+  } finally {setLanguage('en');}
+});
+
 test('the final sea-ready label switches languages without reopening the voyage or changing 100%',()=>{
   const {buildSync}=require('esbuild');
   const {runInNewContext}=require('node:vm');
