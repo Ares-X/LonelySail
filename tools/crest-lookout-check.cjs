@@ -1,6 +1,8 @@
 'use strict';
 const assert=require('node:assert/strict');
 const {test}=require('node:test');
+const fs=require('node:fs'), path=require('node:path'), {compileFunction}=require('node:vm');
+const {transformSync}=require('esbuild');
 
 const sloop={length:7,helm:1,inertia:1,hullSpeed:2.7};
 const boat={ship:sloop,heading:Math.PI,u:3.2};
@@ -73,4 +75,90 @@ test('crossing the eye of the wind costs time on either helm',async()=>{
   assert.ok(turn(1,-6)>turn(1,6));
   assert.equal(turn(-1,-6),turn(1,-6));
   assert.equal(turn(1,0),turn(1,6));
+});
+
+function boundSource(file,host,extra='') {
+  const source=fs.readFileSync(path.join(__dirname,'../src',file),'utf8')+extra;
+  const {code}=transformSync(source,{format:'cjs'});
+  const module={exports:{}};
+  compileFunction(code,['module','require','document','performance'],{filename:file})(
+    module,()=>host,{hidden:false},{now:()=>0});
+  return module.exports;
+}
+
+async function warningFrame({pilot=true,warning=true}={}) {
+  const [{readStormCrest},{radiansPerDegree}]=await Promise.all([
+    import('../src/world/crest-lookout.js'),import('../src/core/math.js')
+  ]);
+  const nodes=new Map(), frames=[], orders=[], crest={};
+  const host={
+    Activity:{survival:'aboard'}, Boat:{...boat,ship:{...sloop,id:'sloop'},roll:0,v:0},
+    CampShore:{active:false}, HomeBay:{held:false}, underway:true, voyageProgressPrefix:()=> 'test.',
+    Shipyard:{fit:()=>({condition:100}),floodThreshold:()=>70},
+    SeaRisk:{}, Waves:{Hs:3}, t:(_part,key)=>key, Fishing:{phase:'off'}, CompassTape:{mark(){}},
+    radiansPerDegree, bearingText:String, harbourAt:()=>null,
+    byId(id){
+      if(!nodes.has(id))nodes.set(id,{attrs:new Set(),classList:{toggle(){}},
+        toggleAttribute(key,on){if(on)this.attrs.add(key);else this.attrs.delete(key);}});
+      return nodes.get(id);
+    },
+    setReadout(el,text){el.textContent=text;},setReadoutAttribute(){},
+    Sky:{updateLighting(){}},S:{},Anchorage:{point:null},modalPaused:()=>false,
+    manualPace:{fast:!pilot,available:()=>true},
+    PassagePilot:{target:pilot?{id:'cape'}:null,effectiveRate:24,rate:24,
+      stop(reason){if(this.target)orders.push(reason);this.target=null;}}
+  };
+  Object.assign(host,boundSource('voyage/survival.js',host));
+  const survival=host.VoyageSurvival;
+  survival.loaded=true;
+  if(warning)assert.ok(readStormCrest(crest,false,'measured-roll',0,1,14,6,10,3,host.Boat,1.9));
+  let sim=0, substeps=0;
+  host.simulateVoyage=(dt)=>{
+    sim+=dt;
+    // The physical lookout first finds this real crest in the opening substep.
+    survival.observe(warning && substeps===0 ? crest : null,dt);
+    substeps++;
+  };
+  host.presentVoyage=()=>{
+    survival.refresh();
+    frames.push({sim,eta:survival.lookout?.seconds??null,drewWarning:host.byId('voyage-danger').attrs.has('data-crest')});
+  };
+  const clock=boundSource('startup/frame-loop.js',host,'\nexport {advanceFrame};');
+  return {clock,frames,orders,host};
+}
+
+test('a new fast-passage crest is shown before spending the rest of its first frame',async()=>{
+  const {clock,frames,orders,host}=await warningFrame();
+  const advanced=clock.advanceFrame(.5);
+  assert.equal(frames.length,1,'same frame still presents the normal warning');
+  assert.equal(frames[0].drewWarning,true);
+  assert.equal(frames[0].eta,.8,'do not spend reaction time before the prompt is presented');
+  assert.equal(frames[0].sim,.12,'finish only the substep already started at discovery');
+  assert.ok(Math.abs(advanced-.005)<1e-9);
+  assert.equal(orders.length,1);
+  assert.equal(clock.voyageRate(),1);
+  assert.equal(host.PassagePilot.rate,24,'leave the selected rate intact');
+  assert.equal(host.S.clockSlowed,false,'the deliberate handoff is not a performance warning');
+
+  assert.ok(Math.abs(clock.advanceFrame(.1)-.1)<1e-9);
+  assert.equal(frames.length,2);
+  assert.ok(Math.abs(frames[1].eta-.7)<1e-9,'an existing warning does not defer more steps or repay discarded time');
+  assert.equal(orders.length,1,'do not hand the helm over again');
+});
+
+test('calm fast passage and an already manual watch keep their usual frame budget',async()=>{
+  const calm=await warningFrame({warning:false});
+  assert.ok(Math.abs(calm.clock.advanceFrame(.04)-.04)<1e-9);
+  assert.ok(Math.abs(calm.frames[0].sim-.96)<1e-9);
+  assert.equal(calm.frames[0].drewWarning,false);
+  assert.equal(calm.clock.voyageRate(),24);
+
+  const manual=await warningFrame({pilot:false});
+  assert.ok(Math.abs(manual.clock.advanceFrame(.16)-.16)<1e-9);
+  assert.ok(Math.abs(manual.frames[0].sim-(.16+.04*2/3))<1e-9);
+  assert.equal(manual.frames[0].drewWarning,true);
+  assert.equal(manual.host.manualPace.fast,true);
+  assert.equal(manual.orders.length,0);
+  for(let n=0;n<12 && manual.clock.voyageRate()===1;n++)manual.clock.advanceFrame(.5);
+  assert.equal(manual.clock.voyageRate(),3,'the existing manual preference returns when the crest clears');
 });
