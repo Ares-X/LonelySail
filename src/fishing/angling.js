@@ -377,6 +377,8 @@ const Fishing = {
     const dx=Globe.dx(school.x-p.x), dz=school.z-p.z, range=Math.hypot(dx,dz);
     const startle=impact*(1-smooth(.18,.90,range/school.radius));
     if (startle<.12) return;
+    // Splash pressure needs current habitat even before the next resident survey.
+    if (school.iceEdge && fishingGroundAt({x:school.anchorX,z:school.anchorZ}).id==='south-polar-open-water') return;
     const heading=range>.12?Math.atan2(dx,dz):school.heading;
     const flight=school.radius*1.7*startle;
     const scatter=school.scatter ? null : {age:0,dx:Math.sin(heading)*flight,dz:Math.cos(heading)*flight,

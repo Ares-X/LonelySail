@@ -1,7 +1,7 @@
 import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId } from '../ui/dom.js';
-import { M4, TAU, add3, clamp, lerp, mix3, mulberry32, norm3, scale3, smooth } from '../core/math.js';
+import { M4, TAU, add3, clamp, cross3, lerp, mix3, mulberry32, norm3, scale3, smooth } from '../core/math.js';
 import { Waves } from '../world/waves.js';
 import { harbourContact } from '../world/landmarks.js';
 import { vessel } from '../render/scene-resources.js';
@@ -175,8 +175,16 @@ const FishingStation = {
         desiredEye=mix3(desiredEye,viewEye,show);
         focus=mix3(focus,inspecting ? pose.p : mix3(pose.p,grip,alongside?.06:.13),show);
         // Frame this fish without moving the eye through the net on short catches.
-        const halfAngle=inspecting ? (.80*fish.length+.055)/
-          (Math.hypot(...viewEye.map((v,i)=>v-pose.p[i]))*Math.min(aspect,1.25)) : tanY;
+        let halfAngle=tanY;
+        if(inspecting){
+          const ray=add3(pose.p,scale3(viewEye,-1)), height=(.80*fish.length+.055)/Math.min(aspect,1.25);
+          halfAngle=height/Math.hypot(...ray);
+          // Leave the lower-left catch slip its own space on a wide screen.
+          if(innerWidth>680 && aspect>1){
+            const ahead=norm3(ray),right=norm3(cross3(ahead,up)),above=cross3(right,ahead);
+            focus=add3(focus,add3(scale3(right,-.13*height*aspect),scale3(above,-.23*height)));
+          }
+        }
         fov=lerp(fov,2*Math.atan(halfAngle),show);
       }
     }
