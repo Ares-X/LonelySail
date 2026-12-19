@@ -71,7 +71,7 @@ export function createScenarioBinding({prove=()=>false,connect,base,readActual,o
       if(!active?.editor || !leaseRead() || !base.canOpen())return DENIED;
       revoke(); // Deny old store/frames before leaving the disposable realm.
       try{onExit();}catch{}
-      return Object.freeze({ok:true,applied:true,view:null});
+      return Object.freeze({ok:true,applied:true,view:null,ended:true});
     }
   });
   return Object.freeze({adapter,activate,revoke,canActivate:()=>valid()&&!active&&base.canOpen()});

@@ -44,9 +44,11 @@ test('proof loss closes and never re-arms a realm; Exit revokes before external 
  assert.equal(s.check().auth.writableSession(),null);
  assert.equal(s.check().closed,1);s.allow();assert.equal(s.b.activate(click).ok,false);
  const e=setup();e.allow();e.b.activate(click);
- assert.deepEqual(e.b.adapter.leaveTest(),{ok:true,applied:true,view:null});
+ assert.deepEqual(e.b.adapter.leaveTest(),{ok:true,applied:true,view:null,ended:true});
  assert.equal(e.check().exits,1);assert.equal(e.check().closed,1);
  assert.equal(e.b.adapter.leaveTest().ok,false);
+ assert.equal(e.b.adapter.apply({windSpeed:8}).ok,false);
+ assert.equal(e.b.activate(click).ok,false);
 });
 
 test('search and selection need a user click and the current private lease',()=>{
