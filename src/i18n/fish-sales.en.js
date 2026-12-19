@@ -1,4 +1,7 @@
 export default {
+  "catchAboard": "Fish in the hold. Sell it or take it to the restaurant in port.",
+  "catchOverload": "Fish in the hold. The load is {load} kg, above this boat’s {limit} kg rating.",
+  "catchUnconfirmed": "Couldn’t confirm the catch was stowed. Check the fish hold.",
   "baitStolen": "The fish took your bait. Cast again.",
   "reservedError": "This lot is reserved for a restaurant order. Cancel the order before selling the lot.",
   "changedPrice": "The catch or its price has changed. Check the new offer.",

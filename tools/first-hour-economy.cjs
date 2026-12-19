@@ -443,6 +443,59 @@ async function checkFirstSoup(e){
  }
 }
 
+async function checkCatchLoad(e){
+ const {AccountSchema,Boat,FishMarket,Freight,FLEET_SPECS,HARBOURS,Ledger,Provisions,VoyageSurvival,fishingSpecies}=e;
+ const ship=FLEET_SPECS[0], sardine=fishingSpecies.find(f=>f.id==='sardine');
+ const key=id=>FishMarket.receiptPrefix+'load-control-'+id;
+ const setup=port=>{
+   memoryAccount(e,AccountSchema.fresh());
+   Object.assign(Boat,{ship,x:port.x,z:port.z});
+   Object.assign(VoyageSurvival,{canAct:true,epoch:0,flood:0});
+   Object.assign(Freight,{voyage:null,weighedAccount:null,lostCargoId:null});
+ };
+ setup(HARBOURS.find(p=>p.id==='cape'));
+ await Provisions.buy('repairKit','cape');
+ await Provisions.buy('repairKit','cape');
+ await Provisions.buy('firestarter','cape');
+ await Freight.start('obsidian');
+ assert.equal(Freight.cargoKg,239);
+ const slips=new Map();
+ // Keep the committed slip available so a second owner can try to settle it.
+ localStorage={getItem:k=>slips.get(k)??null,setItem:(k,v)=>slips.set(k,v),removeItem(){}};
+ const fish=(id,weight,kept)=>FishMarket.recordCatch(key(id),{species:sardine,weight},null,kept);
+ const release=await fish('released',3,false);
+ assert.deepEqual(release,{kept:false,beforeKg:239,afterKg:239,capacityKg:240,overloaded:false});
+ assert.deepEqual(Ledger.state.fishMarket.hold,{});
+ const [limit,over]=await Promise.all([fish('at-limit',1,true),fish('above-limit',2.3,true)]);
+ assert.deepEqual(limit,{kept:true,beforeKg:239,afterKg:240,capacityKg:240,overloaded:false});
+ assert.deepEqual(over,{kept:true,beforeKg:240,afterKg:242.3,capacityKg:240,overloaded:true});
+ assert.equal(Freight.cargoKg,242.3);
+ const stale=JSON.parse(slips.get(key('above-limit')));
+ const duplicate=await FishMarket.settle([key('above-limit')]);
+ assert.equal(duplicate.get(key('above-limit')),null);
+ slips.set(key('old-archive'),JSON.stringify({...stale,archiveId:'previous-archive'}));
+ assert.equal((await FishMarket.settle([key('old-archive')])).get(key('old-archive')),null);
+ const loss=Ledger.change(draft=>{draft.navigation.cargoLoss++;});
+ const uncredited=fish('stale-cargo-loss',.3,true);
+ await loss;
+ const lost=await uncredited;
+ assert.deepEqual(lost,{kept:false,beforeKg:242.3,afterKg:242.3,capacityKg:240,overloaded:false});
+ assert.equal(Ledger.state.fishMarket.hold.sardine.count,2);
+
+ // The fallback commits the same receipt when localStorage is unavailable;
+ // it uses the live melting chest, not its earlier serialized weight.
+ setup(HARBOURS.find(p=>p.id==='home'));
+ await Freight.start('glacier-ice');
+ Freight.current().elapsed=1800;
+ const meltKg=Freight.cargoKg;
+ assert.equal(Ledger.state.freight.cargo.elapsed,0);
+ assert.ok(Math.abs(meltKg-113.1)<1e-8);
+ const melting=await fish('no-local-storage',.7,true);
+ assert.deepEqual(melting,{kept:true,beforeKg:meltKg,afterKg:meltKg+.7,capacityKg:240,overloaded:false});
+ assert.equal(Freight.cargoKg,melting.afterKg);
+ return {limit,over,release,lost,melting,duplicatesAndOldArchiveSkipped:true};
+}
+
 async function specialtyTrials(e){
  const {Ledger,AccountSchema,FLEET_SPECS,HARBOURS,Boat,VoyageSurvival,Freight,FishMarket,fishingSpecies,SpecialtyFreight,HarbourContracts,
    Shipyard,Provisions,S,specialtyCargo,initializeWaterplanes,waterplanes,seaDensity}=e;
@@ -600,6 +653,7 @@ async function main(){
  const seeds=check?4:Number(process.argv.find(x=>x.startsWith('--seeds='))?.slice(8)??200);
  assert.ok(Number.isSafeInteger(seeds)&&seeds>=1&&seeds<=1000);
  const e=await sourceHost(), results={};const transactionProbe=await checkTransactions(e);const specialty=await specialtyTrials(e);
+ const catchLoad=check ? await checkCatchLoad(e) : undefined;
  if(check){await checkFirstSoup(e);await checkInsuranceRounding(e);checkFirstPilotLamps(e);}
  if(process.argv.includes('--goods-only')){console.log(JSON.stringify({transactionProbe,specialty,actualImports:e.sourced},null,2));return;}
  let first;
@@ -616,7 +670,7 @@ async function main(){
    assert.equal(Object.keys(results).length,5);assert.ok(results.freight.actions.freight>0&&results.fishing.actions.catches>0);
    assert.ok(Object.values(results).every(x=>x.firstUseful.reached===seeds&&x.firstUseful.p50Minutes===0));
  }
- console.log(JSON.stringify({seeds, specialty,transactionProbe,actualImports:e.sourced,openingCash:first.openingCash,firstUsefulPartCoins:first.usefulPartCoins,
+ console.log(JSON.stringify({seeds, specialty,transactionProbe,catchLoad,actualImports:e.sourced,openingCash:first.openingCash,firstUsefulPartCoins:first.usefulPartCoins,
    harbourRangeM:first.harbourRangeM,assumptions:{profiles,route:'chart chord divided by hull-speed factor; no sail/wave solver',
    hours:'6:31 at start, one in-game hour per simulated minute for tariff-free feeding scenario',
    fishing:'controlled cast/landing rates; feeding ground sampled at boat position (no drift or cast trajectory), original bait prices, species masses and market settlement',

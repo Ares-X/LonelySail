@@ -1519,11 +1519,16 @@ const Fishing = {
     StoryEvents.emit('catch',fish.species.id);
     const {key,note}=this.logCatch(fish), kept=!this.alongside(fish);
     fish.voyageReceipt=key;
-    FishMarket.recordCatch(key,fish,note,kept).then(()=>{
+    FishMarket.recordCatch(key,fish,note,kept).then(receipt=>{
       this.pendingNotes.delete(key); this.readLog();
-      if (kept && this.catchFish===fish && this.phase==='landed') this.message='鱼已收入鱼舱。回港可卖给鱼贩或交给饭馆。';
+      if (!kept) return;
+      const message=receipt?.overloaded
+        ? t('fish-sales','catchOverload',{load:Number(receipt.afterKg.toFixed(2)),limit:receipt.capacityKg})
+        : t('fish-sales',receipt?.kept?'catchAboard':'catchUnconfirmed');
+      if (receipt?.overloaded) toast(message,'warn');
+      if (this.catchFish===fish && this.phase==='landed') this.message=message;
     }).catch(error=>{
-      if (kept && this.catchFish===fish && this.phase==='landed') this.message='抄网接住了鱼，航海存档尚未确认。';
+      if (kept && this.catchFish===fish && this.phase==='landed') this.message=t('fish-sales','catchUnconfirmed');
       toast('鱼获未能保存 · '+error.message);
     });
   },

@@ -14,6 +14,8 @@ import { Ledger } from '../storage/ledger.js';
 import { localKeys, parseJSON, readLocal, removeLocal, voyageProgressPrefix, writeLocal } from '../storage/keys.js';
 import { PortOffice } from './port-office.js';
 import { t } from '../i18n/language.js';
+import { Freight } from './freight.js';
+import { Shipyard } from '../vessels/shipyard.js';
 
 const baitPackCounts=[1,2,4];
 
@@ -30,27 +32,36 @@ const FishMarket = {
   holdKg(market) {
     return Object.values(market.hold).reduce((kg,lot)=>kg+lot.kg,0);
   },
-  recordCatch(key,fish,note,kept) {
+  async recordCatch(key,fish,note,kept) {
     const species=fish.species.id, kg=fish.weight, value=this.baseValue[fish.species.rarity]+Math.round(4*kg);
     const log=kept ? VoyageLog.fishEvent(key,'留存'+fish.species.name) : null;
     const slip={species,value,kg,note,kept,log,cargoLoss:Ledger.state.navigation.cargoLoss,archiveId:Ledger.state?.archiveId};
     if (!writeLocal(key,JSON.stringify(slip))) {
       // With no localStorage slip, retire the optimistic note at commit before
       // the open guide combines the new ledger with this tab's pending catches.
-      return Ledger.change(draft=>{
-        if (draft.archiveId!==slip.archiveId) return;
-        this.credit(draft.fishMarket,slip,draft.navigation);
-        if (log) VoyageLog.merge(draft.logbook,log);
-      },()=>Fishing.pendingNotes.delete(key));
+      return Ledger.change(draft=>this.creditSlip(draft,slip),()=>Fishing.pendingNotes.delete(key));
     }
-    return Ledger.ready.then(()=>this.settle([key]));
+    await Ledger.ready;
+    return (await this.settle([key])).get(key) ?? null;
+  },
+  creditSlip(draft,slip) {
+    if (draft.archiveId!==slip.archiveId) return null;
+    const {fishMarket,navigation,logbook}=draft;
+    const beforeKg=Freight.loadKg(draft);
+    const kept=this.credit(fishMarket,slip,navigation);
+    const afterKg=kept ? Freight.loadKg(draft) : beforeKg;
+    const {capacityKg}=Shipyard.active(draft);
+    const log=slip.log;
+    if (kept && log && VoyageLog.validVoyage(log) && log.events.length<=1) VoyageLog.merge(logbook,log);
+    return {kept,beforeKg,afterKg,capacityKg,overloaded:kept && afterKg>capacityKg+1e-6};
   },
   credit(market,slip,navigation=Ledger.state.navigation) {
     if (slip.note) Fishing.addSpecimen(market.log ||= {},slip.species,slip.note);
-    if (slip.kept===false || (slip.cargoLoss ?? 0)!==navigation.cargoLoss || navigation.casualty) return;
+    if (slip.kept===false || (slip.cargoLoss ?? 0)!==navigation.cargoLoss || navigation.casualty) return false;
     const {species,value}=slip, lot=market.hold[species] ||= {count:0,value:0,kg:0};
     lot.kg+=this.lotKg(species,{count:1,value,kg:slip.kg});
     lot.count++; lot.value+=value;
+    return true;
   },
   async restore() {
     const keys=localKeys(this.receiptPrefix);
@@ -59,12 +70,14 @@ const FishMarket = {
   async settle(keys) {
     // A landed fish stays on the delivery slip through a reload. Its receipt
     // and hold balance commit together, including when a second tab gets here first.
-    const settled=await Ledger.write(({fishMarket,archiveId,logbook,navigation},store)=>{
+    const settled=await Ledger.write((draft,store)=>{
+      const {fishMarket}=draft;
       const receipts=(fishMarket.receipts || []).filter(key=>readLocal(key)!==null);
-      const done=[];
+      const done=new Map();
       for (const key of keys) {
         const raw=readLocal(key);
         if (raw===null) continue;
+        done.set(key,null);
         if (!receipts.includes(key)) {
           const slip=parseJSON(raw);
           const id=slip?.species, note=slip?.note;
@@ -75,26 +88,19 @@ const FishMarket = {
           if (!valid) {
             // Retain the original slip for recovery, outside the pending queue.
             store.put(raw,'rejected-fish:'+key.slice(this.receiptPrefix.length));
-            done.push(key);
             continue;
           }
-          // Skip a previous voyage's catch if it landed during restoration. Keep
-          // the receipt until localStorage cleanup succeeds, as for credited fish.
-          if (slip.archiveId===archiveId) {
-            this.credit(fishMarket,slip,navigation);
-            const log=slip.log;
-            // Fish settlement is authoritative even if optional history data is damaged.
-            if (log && VoyageLog.validVoyage(log) && log.events.length<=1) VoyageLog.merge(logbook,log);
-          }
+          // Keep even an old archive's receipt until localStorage cleanup succeeds.
+          done.set(key,this.creditSlip(draft,slip));
           receipts.push(key);
         }
-        done.push(key);
       }
       fishMarket.receipts=receipts;
       return done;
     });
     // If the browser denies cleanup, the committed receipt still prevents re-credit.
-    for (const key of settled) removeLocal(key);
+    for (const key of settled.keys()) removeLocal(key);
+    return settled;
   },
   // The buyer pays the blended price for an entire lot. Each successive fish
   // uses the next demand step, including when one boat unloads the whole hold.

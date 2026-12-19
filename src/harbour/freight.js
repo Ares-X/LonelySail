@@ -86,9 +86,16 @@ const Freight = {
     return {mail:'递交急信',trade:'卸下玻璃',offshore:'交接补给',survey:'交测绘簿'}[cargo.kind] ||
       (cargo.origin==='home'?'递上引航灯':'递上浮球');
   },
-  manifestKg(cargo) {
+  manifestKg(cargo,account=Ledger.state) {
     if (specialtyCargo[cargo.kind]) return specialtyMass(cargo);
-    return cargo.kind==='trade' ? this.lots[cargo.terms.size].kg : this.job(cargo.kind,cargo.origin).kg;
+    return cargo.kind==='trade' ? this.lots[cargo.terms.size].kg : this.job(cargo.kind,cargo.origin,account).kg;
+  },
+  loadKg(account,cargo=account.freight.cargo) {
+    // An ice chest already aboard keeps melting between ledger writes.
+    if (cargo?.kind==='glacier-ice' && cargo.owner===this.owner && cargo.id===this.voyage?.id &&
+        this.voyage.elapsed>cargo.elapsed) cargo=this.voyage;
+    return FishMarket.holdKg(account.fishMarket)+provisionsRecord.weightKg(account.provisions)
+      +(cargo ? this.manifestKg(cargo,account) : 0);
   },
   get cargoKg() {
     if (!Ledger.state) return 0; // The website observer sails without a ledger.
@@ -96,8 +103,7 @@ const Freight = {
     if (this.weighedAccount !== Ledger.state) {
       const cargo=this.current();
       this.meltingCargo=cargo?.kind==='glacier-ice';
-      this.loadedKg=FishMarket.holdKg(Ledger.state.fishMarket)+provisionsRecord.weightKg(Ledger.state.provisions)
-        +(cargo && !this.meltingCargo ? this.manifestKg(cargo) : 0);
+      this.loadedKg=this.loadKg(Ledger.state,this.meltingCargo ? null : cargo);
       this.weighedAccount=Ledger.state;
     }
     const ice=this.meltingCargo && this.current();
