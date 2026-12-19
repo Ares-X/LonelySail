@@ -962,17 +962,29 @@ const Chart = {
     }
     // Each close-hauled leg must clear the same land and shoals as the voyage.
     // In a narrow passage, take a shorter pair of tacks along its safe axis.
+    const preferred=this.firstTack || (angWrap(heading*radiansPerDegree-wind)>=0?'port':'starboard');
     let tacks=this.tacking;
-    if (!tacks || tacks.next!==next || tacks.angle!==angle || Math.abs(angWrap(wind-tacks.wind))>.04 ||
-        Math.hypot(Globe.dx(x-tacks.x),z-tacks.z)>22) {
-      tacks=this.tacking={x,z,wind,angle,next,port:null,starboard:null};
+    // The helmsman needs a fixed patch of water to turn in. Rechecking a
+    // freshly sailed stretch for shoals must not move that patch farther on.
+    // Seven degrees is smaller than the helm's leeway correction; measure the
+    // change from the original sailing angle, so a steady header still counts.
+    const old=tacks?.[preferred], side=preferred==='port'?1:-1;
+    const shifted=tacks && Math.abs(angWrap(wind+side*angle-(tacks.wind+side*tacks.angle)))>7*radiansPerDegree;
+    const relaid=!old || tacks.next!==next || tacks.held!==preferred || shifted;
+    const movedFix=tacks && Math.hypot(Globe.dx(x-tacks.x),z-tacks.z)>22;
+    if (relaid || movedFix) {
       const room=helmRoom(Math.hypot(Boat.u,Boat.v));
+      const hold=!relaid && Globe.clearLeg(x,z,old.turn.x,old.turn.z) && roomToTurn(old.turn,room);
+      if (hold) {tacks.x=x; tacks.z=z;}
+      else tacks=this.tacking={x,z,wind,angle,next,port:null,starboard:null};
       for (const key of ['port','starboard']) {
-        const side=key==='port'?1:-1, first=wind+side*angle;
+        if (hold && key===preferred) continue;
+        tacks[key]=null;
+        const sign=key==='port'?1:-1, first=wind+sign*angle;
         const total=leg.range*Math.cos(offset)/Math.cos(angle);
         const across=leg.range*Math.sin(offset)/Math.sin(angle);
         for (let part=1;part>.007;part*=.5) {
-          const length=(total+side*across)*part*.5;
+          const length=(total+sign*across)*part*.5;
           if (length<9) break;
           const turn={x:x-length*Math.sin(first),z:z+length*Math.cos(first)};
           const end={x:x+Globe.dx(next.x-x)*part,z:z+(next.z-z)*part};
@@ -982,11 +994,10 @@ const Chart = {
         }
       }
     }
-    const preferred=this.firstTack || (angWrap(heading*radiansPerDegree-wind)>=0?'port':'starboard');
     const back=preferred==='port'?'starboard':'port';
     const key=tacks[preferred]?preferred:back, choice=tacks[key];
     if (!choice) { p.mode='blocked';return p; }
-    this.firstTack=key;p.mode='tack';p.tack=key;
+    tacks.held=this.firstTack=key;p.mode='tack';p.tack=key;
     p.port=bearingDeg(wind+angle);p.starboard=bearingDeg(wind-angle);
     p.options=tacks;p.turn=chartLeg(x,z,choice.turn.x,choice.turn.z);p.end=choice.end;p.aim=p.turn.bearing;
     for(const side of ['port','starboard']){
