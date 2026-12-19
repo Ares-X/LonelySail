@@ -51,25 +51,34 @@ function advanceFrame(elapsed, betweenFramesMs=0) {
   // first 16 ms and keep the usual budget after an isolated stall.
   const extraMs=betweenFramesMs>16 ? Math.min(9,(betweenFramesMs-16)*.25) : 0;
   const deadline=performance.now()+7+extraMs;
-  let remaining=interval, simulated=0;
+  let remaining=interval, simulated=0, presentingCrest=false;
   // Keep some progress after every visible stall. Discard the excess rather
   // than carrying old inputs into later frames, which can lead to a second stall.
   while (remaining>1e-7 && simulated<1.2-1e-7 && !modalPaused(PassagePilot.target)) {
     const rate=voyageRate();
-    const piloting=!!PassagePilot.target;
-    const dt=Math.min(remaining*rate, piloting && rate>1?.12:.04, 1.2-simulated);
+    const piloting=!!PassagePilot.target, fastPassage=piloting && rate>1;
+    const previousCrest=fastPassage ? VoyageSurvival.lookout?.id : null;
+    const dt=Math.min(remaining*rate, fastPassage?.12:.04, 1.2-simulated);
     const wall=dt/rate;
     const inputDt=wall*inputScale;
     simulateVoyage(dt,piloting ? dt : inputDt,inputDt,wall);
     simulated+=dt;
     remaining-=wall;
+    const crest=VoyageSurvival.lookout;
+    // Let the skipper see a new crest and take the helm before using the rest
+    // of this frame at 1×. Like any unused frame budget, it is not banked.
+    if (fastPassage && VoyageSurvival.forcedPace && Activity.survival==='aboard' &&
+        crest?.seconds>0 && crest.id!==previousCrest) {
+      presentingCrest=true;
+      break;
+    }
     if (remaining>1e-7 && performance.now()>=deadline) break;
   }
   const advanced=interval-remaining;
   // Fast passage already displays its measured multiplier. Surface overload
   // for normal sailing and fishing when their clock has materially slowed.
-  if (!PassagePilot.target && advanced<elapsed*.85) S.clockSlowed=true;
-  else if (PassagePilot.target || advanced>=elapsed*.95) S.clockSlowed=false;
+  if (presentingCrest || PassagePilot.target || advanced>=elapsed*.95) S.clockSlowed=false;
+  else if (advanced<elapsed*.85) S.clockSlowed=true;
   // The sun and night level drive the world on every step. Mix the final
   // sky palette before thunder, meteors and the renderer consume it.
   if (simulated>0) Sky.updateLighting();
