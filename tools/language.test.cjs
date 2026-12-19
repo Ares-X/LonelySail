@@ -436,3 +436,18 @@ test('trim advice retains its helm direction, action and sail feedback in each l
     }
   }finally{setLanguage('en');}
 });
+
+test('the sail panel distinguishes sail area, sail or yard angle, and heel in both languages',async()=>{
+  const {setLanguage}=await import('../src/i18n/language.js');
+  const {rigReadoutText}=await import('../src/navigation/text.js');
+  const sailing={auto:true,percent:76,square:false,angle:24,heel:11};
+  const square={auto:false,percent:0,square:true,angle:52,heel:7};
+  try {
+    setLanguage('zh');
+    assert.deepEqual(rigReadoutText(sailing),{gauge:'帆角 24°',mode:'自动调帆 · 帆 76%',angles:'帆角 24° · 横倾 11°'});
+    assert.deepEqual(rigReadoutText(square),{gauge:'横桁角 52°',mode:'手动调帆 · 帆 0%',angles:'横桁角 52° · 横倾 7°'});
+    setLanguage('en');
+    assert.deepEqual(rigReadoutText(sailing),{gauge:'Sail angle 24°',mode:'Auto · Sail 76%',angles:'Sail angle 24° · Heel 11°'});
+    assert.deepEqual(rigReadoutText(square),{gauge:'Yard angle 52°',mode:'Manual · Sail 0%',angles:'Yard angle 52° · Heel 7°'});
+  } finally {setLanguage('en');}
+});
