@@ -83,7 +83,8 @@ function options(argv){
  return found;
 }
 
-function browserSnapshot(observeFishLoss=false){
+function browserSnapshot(observation=false){
+ const observeFishLoss=observation===true||observation?.fishLoss===true;
  const q=window.sailQA;
  const {Boat,Chart,Weather,VoyageSurvival,Ledger,Anchorage,Fishing,Globe,SeaRegions,S,PassagePilot}=q;
  const account=Ledger.state;
@@ -129,7 +130,21 @@ function browserSnapshot(observeFishLoss=false){
  const own=account?.fleet?.owned||{};
  const journal=account?.journal;
  const discoveries=Array.isArray(journal?.discoveries)?journal.discoveries.map(d=>d?.id).filter(x=>typeof x==='string'&&x):null;
- return {simSeconds:S.simT,sailedM:S.dist,x,z,place:atHarbour?.id || SeaRegions.at(x,z)?.id || 'open-sea',
+ let helm;
+ if(observation?.checkpointHelm){
+   const finite=value=>Number.isFinite(value)?value:null;
+   helm={chartTargetId:chart?.id??null,pilotTargetId:PassagePilot.target?.id??null,
+     hullRevision:Boat.sailLoadRevision,
+     // Read the two airflow vectors (world/boat coordinates, pointing with the flow)
+     // and physical helm only when this existing snapshot can become a minute sample.
+     hull:Number.isFinite(observation.helmAt)&&S.simT>=observation.helmAt ? {
+       trueWindToMps:{x:finite(Boat.tw?.[0]),z:finite(Boat.tw?.[1])},
+       apparentWindToMps:{port:finite(Boat.apparent?.[0]),forward:finite(Boat.apparent?.[1])},
+       headingRad:finite(Boat.heading),yawRateRadPerSecond:finite(Boat.yawRate),
+       sailArea:finite(Boat.area),sheetRad:finite(Boat.sheet),rudderRad:finite(Boat.rudder)
+     }:null};
+ }
+ return {...(helm?{helm}:{}),simSeconds:S.simT,sailedM:S.dist,x,z,place:atHarbour?.id || SeaRegions.at(x,z)?.id || 'open-sea',
    harbour:atHarbour?.id || null,ship:Boat.ship.id,owned:Object.keys(own).filter(key=>own[key]),
    money:Number.isFinite(account?.coins)?account.coins:null,
    speedMps:Math.hypot(Boat.u,Boat.v), fish, hold:Fishing.held, strikeable:Boolean(Fishing.takeCue()?.ready),
@@ -1041,7 +1056,9 @@ async function playOne(browser,file,personality,seed,settings,helpers){
    samples:[],terminal:null,captureMode:settings.captures?'minute-screenshots':'none'};
  const skipper=strategy(personality,settings.rate,settings.lookProbes);
  let context,page,session,observer,playWall=null,activity='departure',lastPlace=null,latestSeconds;
- const read=()=>settings.fishLossRows?page.evaluate(browserSnapshot,true):page.evaluate(browserSnapshot);
+ const read=(helmAt=null)=>helpers.checkpoint
+   ? page.evaluate(browserSnapshot,{checkpointHelm:true,helmAt,fishLoss:Boolean(settings.fishLossRows)})
+   : settings.fishLossRows?page.evaluate(browserSnapshot,true):page.evaluate(browserSnapshot);
  try{
    context=await browser.newContext({viewport:{width:1280,height:720},locale:'zh-CN',offline:true});
    page=await context.newPage();page.setDefaultTimeout(7000);
@@ -1067,14 +1084,21 @@ async function playOne(browser,file,personality,seed,settings,helpers){
    await session.send('Performance.enable');
    result.started=true;
    let minute=0, lastView=first, stagnant=0, renderSamples=0, renderFailures=0, unknownDraw=false;
-   const sample=async(state,stalled)=>{
+   const sample=async(state,stalled,prior)=>{
      const {metrics}=await session.send('Performance.getMetrics');
      const heap=metrics.find(m=>m.name==='JSHeapUsedSize')?.value??null;
      result.samples.push(minuteSample(state,activity,observer,minute,{
        heap,errors:errors.splice(0),frameStalled:stalled,wishes:skipper.wishes(state),wallSeconds:(performance.now()-playWall)/1000
      }));
-     // Write only the minute already sampled, not a new game observation.
-     helpers.checkpoint?.write({type:'minute',personality,seed,sample:result.samples.at(-1)});
+     if(helpers.checkpoint){
+       const {chartTargetId,pilotTargetId,hullRevision,hull}=state.helm;
+       // Only publish wind/helm after a new sail-forces update in the ordinary window.
+       const priorRevision=prior?.helm.hullRevision;
+       const fresh=Number.isInteger(hullRevision)&&Number.isInteger(priorRevision)&&hullRevision>priorRevision&&
+         state.underway&&state.sailedState==='aboard'&&!state.paused&&!state.halted;
+       helpers.checkpoint.write({type:'minute',personality,seed,sample:result.samples.at(-1),
+         helm:{chartTargetId,pilotTargetId,hull:fresh?hull:null}});
+     }
      if(settings.captures){
        const name=personality+'-'+seed+'-m'+String(minute).padStart(3,'0')+'.png';
        await page.screenshot({path:path.join(settings.captures,name)});
@@ -1087,7 +1111,8 @@ async function playOne(browser,file,personality,seed,settings,helpers){
      const target=minute*60-observer.time(lastView);
      const lookout=watchWave(personality,lastView), budget=stepBudget(activity,lastView,target);
      const simulated=await simulateWindow(page,lookout&&lastView.waveCue?Math.min(.5,budget):budget,lookout&&!lastView.waveCue);
-     const s=await read(); lastPlace=s.place; latestSeconds=observer.time(s); observer.observe(s);
+     const s=await read(first.simSeconds+minute*60-1e-6);
+     lastPlace=s.place; latestSeconds=observer.time(s); observer.observe(s);
      if(simulated.simulated<.001)stagnant++;
      else stagnant=0;
      renderSamples++;
@@ -1098,7 +1123,7 @@ async function playOne(browser,file,personality,seed,settings,helpers){
        // become a green no-freeze result or a guessed renderer fault.
        const stalled=!unknownDraw&&renderSamples>=2 ?
          renderFailures===0?false:renderFailures===renderSamples?true:null : null;
-       await sample(s,stalled);
+       await sample(s,stalled,simulated.simulated>0?lastView:undefined);
        minute++;renderSamples=0;renderFailures=0;unknownDraw=false;
      }
      if(s.sailedState==='wrecked'||s.halted||stagnant===5){
@@ -1182,7 +1207,7 @@ async function main(argv){
  const o=options(argv);
  if(o.help){
    console.log('node tools/playtest-sailor.cjs [--game OFFLINE_QA_HTML] [--role fisher,trader,wanderer,explorer] [--seed 1763,801,1649] [--minutes 180] [--rate 8] [--output FILE.json] [--captures DIR] [--chrome EXEC] [--report FILE.md] [--reviews FILE.json] [--fish-loss-evidence PRIVATE.json] [--witness START:END:NEW_DIRECTORY] [--checkpoint NEW_PRIVATE.ndjson] [--self-check]');
-   console.log('--checkpoint contains anonymous test-save observations. Read complete newline-terminated records after an interruption; a missing terminal means the outcome is unknown, not a completed or failed run.');
+   console.log('--checkpoint contains anonymous test-save observations, including separate chart and pilot targets. Read complete newline-terminated records after an interruption; a missing terminal means the outcome is unknown, not a completed or failed run.');
    return;
  }
  if(o.selfCheck){selfCheck();return;}

@@ -30,7 +30,15 @@ function browserFixture({stopAt=null, failStart=false, drawn=()=>true, failScree
      assert.equal(selector,'#launch');G.underway=true;calls.push(['click',selector]);
    }};},
    async evaluate(f,arg){
-     if(f.name==='browserSnapshot')return raw(G.v==='wrecked'?{casualtyReason:'Capsize',casualtyId:'c-1'}:{});
+     if(f.name==='browserSnapshot'){
+       const snapshot=raw(G.v==='wrecked'?{casualtyReason:'Capsize',casualtyId:'c-1'}:{});
+       if(arg?.checkpointHelm)snapshot.helm={
+         chartTargetId:G.s>0?'home':null,pilotTargetId:G.s>0&&G.s<120?'home':null,
+         hullRevision:Math.floor(Math.min(G.s,60)),
+         hull:Number.isFinite(arg.helmAt)&&snapshot.simSeconds>=arg.helmAt?{sailArea:.5}:null
+       };
+       return snapshot;
+     }
      if(f.name==='missingBindings')return [];
      if(f.toString().includes('data-manual-frames'))return true;
      if(f.toString().includes('Chart.places'))return null;
@@ -1209,17 +1217,18 @@ const {runInNewContext}=require('node:vm');
 const waterNotice='船舱进水 93% · 仍在上涨，进港修船';
 
 function hudNoticeState(simSeconds,{text=null,visible=true,onScreen=true,hidden=false,phase='aboard',place='cape',ship='sloop',
- waveX,markVisible=true,overlay=false}={}){
+ waveX,markVisible=true,overlay=false,observation,chartTarget=null,pilotTarget=null,boat={}}={}){
  const root={hasAttribute:()=>true};
  const rect={left:onScreen?3:901,right:onScreen?300:1198,top:4,bottom:30,width:297,height:26};
  const node=text===null?null:{hidden:false,innerText:text,checkVisibility:options=>{
    assert(options.opacityProperty&&options.visibilityProperty);return visible;
  },getClientRects:()=>[rect]};
  const window={innerWidth:800,innerHeight:600,sailQA:{
-   Boat:{ship:{id:ship},u:1,v:0},Chart:{target:null},Weather:{absX:()=>0,absZ:()=>0},VoyageSurvival:{
+   Boat:{...boat,ship:{id:ship},u:1,v:0},Chart:{target:chartTarget,pilotage(){throw Error('An observation must not recompute the route');}},
+   Weather:{absX:()=>0,absZ:()=>0},VoyageSurvival:{
      phase,pending:phase==='wrecked'?{id:'wreck-actual',reason:'船舱进水，船只沉没'}:null
-   },Ledger:{state:{coins:120}},Anchorage:{},Fishing:{phase:'off',takeCue:()=>null},Globe:{},SeaRegions:{},
-   S:{simT:simSeconds},PassagePilot:{},harbourAt:()=>({id:place}),VoyageLog:{pending:[]}
+   },Ledger:{state:{coins:120}},Anchorage:{},Fishing:{phase:'off',takeCue:()=>null},Globe:{dx:x=>x},SeaRegions:{},
+   S:{simT:simSeconds},PassagePilot:{target:pilotTarget},harbourAt:()=>({id:place}),VoyageLog:{pending:[]}
  }};
  const elements={'voyage-danger':node,
    'wave-mark':waveX===undefined?null:{checkVisibility:()=>markVisible,getBoundingClientRect:()=>({
@@ -1228,8 +1237,34 @@ function hudNoticeState(simSeconds,{text=null,visible=true,onScreen=true,hidden=
    'compass-tape':{getBoundingClientRect:()=>({left:200,right:400,top:5,bottom:35})}};
  const document={hidden,documentElement:root,getElementById:id=>elements[id],querySelectorAll:()=>[],
    querySelector:()=>overlay?{}:null};
- return runInNewContext('('+hudBrowserSnapshot.toString()+')()',{window,document});
+ return runInNewContext('('+hudBrowserSnapshot.toString()+')(observation)',{window,document,observation});
 }
+
+test('the stock target stays unchanged, the private observation distinguishes a pin from a live pilot',()=>{
+ const chartTarget={id:'home',x:3,z:4};
+ const boat={tw:[1,2],apparent:[-.5,1.2],area:.4,sheet:.24,heading:.8,yawRate:NaN,rudder:-.2,sailLoadRevision:27};
+ const normal=hudNoticeState(20,{chartTarget,pilotTarget:chartTarget,boat});
+ assert.equal(Object.hasOwn(normal,'helm'),false);
+ const ask=(pilotTarget,helmAt)=>structuredClone(hudNoticeState(20,{
+   chartTarget,boat,pilotTarget,observation:{checkpointHelm:true,helmAt}
+ }));
+ const active=ask(chartTarget,20), handedBack=ask(null,20);
+ assert.deepEqual(active.target,{id:'home',distanceM:5});
+ assert.deepEqual(handedBack.target,active.target);
+ assert.equal(active.helm.pilotTargetId,'home');
+ assert.equal(handedBack.helm.pilotTargetId,null);
+ assert.equal(handedBack.helm.chartTargetId,'home');
+ const differentPilot=ask({id:'cape',x:0,z:1},20);
+ assert.equal(differentPilot.target.id,'cape');
+ assert.equal(differentPilot.helm.chartTargetId,'home');
+ assert.equal(differentPilot.helm.pilotTargetId,'cape');
+ assert.equal(ask(null,21).helm.hull,null);
+ assert.deepEqual(active.helm.hull,{
+   trueWindToMps:{x:1,z:2},apparentWindToMps:{port:-.5,forward:1.2},
+   headingRad:.8,yawRateRadPerSecond:null,sailArea:.4,sheetRad:.24,rudderRad:-.2
+ });
+});
+
 
 test('the current recorder quotes the last actually visible own-ship HUD notice strictly before a wreck',()=>{
  const opening=hudNoticeState(0), before=hudNoticeState(12,{text:waterNotice}), wreck=hudNoticeState(16,{phase:'wrecked'});
@@ -1389,7 +1424,10 @@ function checkpointFixture(t){
    'const b=('+browserFixture.toString()+')();',
    'const load=require("node:module").createRequire(src);',
    'const original=b.browser.newContext;',
-   'b.browser.newContext=async o=>{ const c=await original(o), cdp=c.newCDPSession; c.newCDPSession=async page=>{',
+   'b.browser.newContext=async o=>{ const c=await original(o), cdp=c.newCDPSession, makePage=c.newPage;',
+   'c.newPage=async()=>{const page=await makePage(), evaluate=page.evaluate;',
+   'page.evaluate=async (f,arg)=>{b.calls.push(["evaluate",f.name||f.toString().includes("q.advanceFrame")&&"advanceFrame"||"other"]);return evaluate(f,arg);};',
+   'return page; }; c.newCDPSession=async page=>{',
    'const session=await cdp(page), send=session.send; let samples=0;',
    'session.send=async key=>{ if(key==="Performance.getMetrics"&&++samples===3&&phase==="interrupt"){',
    'process.send("before-minute-2"); setInterval(()=>{},1000); await new Promise(()=>{}); } return send(key); };',
@@ -1431,7 +1469,14 @@ test('checkpoint is private and matches the existing completed run without chang
  assert.equal(read(recorded.report),read(stock.report));
  const [run]=JSON.parse(read(stock.output)).runs;
  assert.deepEqual(rows.map(x=>x.type),['plan','minute','minute','minute','terminal']);
- assert.deepEqual(rows.filter(x=>x.type==='minute').map(x=>x.sample),run.samples);
+ const minutes=rows.filter(x=>x.type==='minute');
+ assert.deepEqual(minutes.map(x=>x.sample),run.samples);
+ assert.deepEqual(minutes.map(m=>m.helm),[
+   {chartTargetId:null,pilotTargetId:null,hull:null},
+   {chartTargetId:'home',pilotTargetId:'home',hull:{sailArea:.5}},
+   {chartTargetId:'home',pilotTargetId:null,hull:null}
+ ]);
+ assert.equal(Object.hasOwn(run.samples[1],'helm'),false);
  assert.deepEqual(rows.at(-1).terminal,run.terminal);
  if(process.platform!=='win32')assert.equal(h.fs.statSync(file).mode&0o777,0o600);
  const older=read(file), refused=await h.launch('refused',file);
