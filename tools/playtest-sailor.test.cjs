@@ -58,8 +58,12 @@ test('credited receipts, real bait gaps and errors use player time, not sea time
 test('a warning must precede wreck by ≤20 player seconds with matching crest, not merely danger text',()=>{
  const s={simSeconds:210,place:'cape',ship:'a',fish:'off',journal:[],sailedState:'aboard',choices:[]},c=clock(),r=recorder(s,c);
  c.player=20;r.observe({...s,simSeconds:480,hudRiskNotice:'巨浪 168°',dangerText:'巨浪 168°',waveCue:true,crestId:'w'});
+ for(let i=1;i<19;i++) {
+   c.player=20+i;
+   r.observe({...s,simSeconds:480+i,hudRiskNotice:'巨浪 · 约 '+(19-i)+' 秒',waveCue:true,crestNotice:true,crestId:'w'});
+ }
  c.player=39;r.observe({...s,simSeconds:499,sailedState:'wrecked',casualtyId:'x',casualtyReason:'尾浪冲偏船尾 · 船身倾覆',lastHit:'w'});
- const events=r.consume();assert.ok(!summarize(base({events})).findings.some(f=>f.kind==='shipwreck-without-matched-warning'));
+ const events=r.consume();assert.equal(events.filter(e=>e.kind==='warning').length,1);assert.ok(!summarize(base({events})).findings.some(f=>f.kind==='shipwreck-without-matched-warning'));
  events.at(-1).atSeconds+=2;assert.ok(summarize(base({events})).findings.some(f=>f.kind==='shipwreck-without-matched-warning'));
  events.at(-1).atSeconds=39;events.at(-1).warningId=null;assert.ok(summarize(base({events})).findings.some(f=>f.kind==='shipwreck-without-matched-warning'));
 });

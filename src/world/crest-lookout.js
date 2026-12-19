@@ -24,11 +24,15 @@ export function crestNotice({ship,heading,u,tw},bearing) {
 // comes first; otherwise the highest one, and the sooner of two equal crests.
 // Two wave trains cross in a storm sea: a low crest just ahead must not hide
 // a higher one close behind it, or the higher crest arrives with no warning.
-export function readStormCrest(result,found,id,dx,dz,crest,reach,speed,height,boat,minimum,forecast) {
+export function readStormCrest(result,found,id,dx,dz,crest,reach,speed,height,boat,minimum,forecast,watch) {
   const seconds=Math.max(0,crest-reach)/Math.max(.8,speed);
   const impact=crest>=-2 && crest<=reach;
   const bearing=Math.atan2(-dx,-dz), required=crestNotice(boat,bearing);
-  if (crest<-2 || seconds>Math.max(13,required+.5)) return found;
+  // A fast watch scans before the normal turn window. Estimate the
+  // earliest arrival with the bow already turned into the oncoming sea.
+  const lead=watch?.fast ? 15 : 0;
+  const earliest=(crest-2-boat.ship.length*.39)/Math.max(speed,watch?.closing || 0);
+  if (crest<-2 || (seconds>Math.max(13,required+.5) && (!lead || earliest>lead+1))) return found;
   // A growing wave may only reach the dangerous height after the helm
   // must turn. At contact use only the height in the actual water.
   if (height<minimum) {
@@ -38,6 +42,6 @@ export function readStormCrest(result,found,id,dx,dz,crest,reach,speed,height,bo
   }
   if (found && (result.impact!==impact ? result.impact :
     result.height>height || (result.height===height && result.seconds<=seconds))) return true;
-  Object.assign(result,{id,bearing,seconds,height,impact,required});
+  Object.assign(result,{id,bearing,distance:crest,seconds,height,impact,required:Math.max(required,lead)});
   return true;
 }

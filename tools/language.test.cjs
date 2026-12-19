@@ -634,7 +634,7 @@ test('anchorage, berth, hull and temple readouts change language without changin
   let writes=0, threshold=85, bed={depth:32,kind:'deep'}, trialStops=0;
   const Ledger={state:{homeBay:state},loaded:true,async change(change){writes++;change(this.state);}};
   const Boat={ship,area:0,u:.86,v:0};
-  const host={byId,t,campText,applyCampText,Ledger,Boat,
+  const host={byId,t,campText,applyCampText,Ledger,Boat,Keys:{},
     setReadout:(node,value)=>{node.textContent=value;},
     setReadoutAttribute:(node,key,value)=>node.setAttribute(key,value),
     Activity:{survival:'aboard',fishing:'off'},homeBayOrnaments:['none','shell'],
@@ -702,16 +702,17 @@ test('anchorage, berth, hull and temple readouts change language without changin
   assert.equal(Anchorage.dropSurvey(),'船速还有 0.9 米/秒，等船慢下来再抛锚');
   VoyageSurvival.flood=.3;
   VoyageSurvival.refresh();
-  assert.equal(byId('voyage-danger').textContent,'船舱进水 30% · 正在排出');
+  assert.equal(byId('wave-orders').textContent,'船舱进水 30% · 正在排出');
+  assert.equal(byId('bail').textContent,'按住 O 舀水');
   await choose('en');
   VoyageSurvival.refresh();
   assert.equal(Anchorage.dropSurvey(),'Still making 0.9 m/s. Let the boat slow before you drop anchor.');
   assert.equal(Anchorage.exposureWarning({x:0,z:0}),'Too rough to anchor. Wait for the wind and sea to ease.');
-  assert.equal(byId('voyage-danger').textContent,'Water in the hold: 30% · Draining.');
+  assert.equal(byId('wave-orders').textContent,'Water in the hold: 30% · Draining.');
   assert.equal(byId('voyage-waterline').textContent,'Hull condition 90%');
   threshold=95;
   VoyageSurvival.refresh();
-  assert.equal(byId('voyage-danger').textContent,'Water in the hold: 30% · Still rising. Head to port for repairs.');
+  assert.equal(byId('wave-orders').textContent,'Water in the hold: 30% · Still rising. Head to port for repairs.');
   assert.equal(VoyageSurvival.flood,.3);
   const casualty=Object.freeze({ship:cutter.id,shipName:cutter.name,death:'港外失事',reason:'船舱进水，船只沉没',insured:true,
     totalValue:150,salvageFee:45});

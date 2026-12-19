@@ -180,7 +180,9 @@ function recorder(first,clock){
  }
  function observe(s){
    observeFishing(s);
-   if(s.hudRiskNotice && (s.hudRiskNotice!==previous.hudRiskNotice||s.crestId!==previous.crestId)){
+   // Bearing, countdown and water level update a live notice in place.
+   const crest=s.waveCue && s.crestId!=null;
+   if(s.hudRiskNotice && (crest ? !warnings.has(s.crestId) : !s.crestNotice && (!previous.hudRiskNotice || previous.crestNotice))){
      const id='ship-warning-'+ ++ordinal;
      if(s.waveCue&&s.crestId!=null)warnings.set(s.crestId,{id,time:time(s)});
      add(s,'warning',{id,reason:s.hudRiskNotice,crestId:s.waveCue?s.crestId:null,playerVisible:true});

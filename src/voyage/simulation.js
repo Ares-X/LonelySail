@@ -45,7 +45,8 @@ function advanceVoyageSea(dt) {
   SleeperPassage.update(dt,W);
   return advanceSeaState(dt, W, Weather.windBearing(W.storm), Weather.absX(), Weather.absZ(), weatherDt);
 }
-function advanceVoyageHull(dt,helmDt,W,controls,observer=false) {
+const crestWatch={fast:false,closing:0};
+function advanceVoyageHull(dt,helmDt,W,controls,observer=false,fast=false) {
   const harbourCircuit=!observer && isDeparturePreview();
   const n = Math.ceil(dt / 0.02); let slam = 0, landing = null; const px = Boat.x, pz = Boat.z;
   for (let i = 0; i < n; i++) {
@@ -53,7 +54,10 @@ function advanceVoyageHull(dt,helmDt,W,controls,observer=false) {
     if (Activity.survival==='wrecked') { VoyageSurvival.sink(dt/n); continue; }
     if (Activity.survival==='overboard') Object.assign(controls,{steer:0,sail:0,sheet:0,spill:true,ahead:false});
     slam = Math.max(slam, updateBoat(Boat, dt / n, controls, W, S.gust, helmDt / n, harbourCircuit, observer));
-    if (underway) VoyageSurvival.observe(SeaRisk.encounter(),dt/n);
+    if (underway) {
+      crestWatch.fast=fast || VoyageSurvival.lookout?.fromFast;
+      VoyageSurvival.observe(SeaRisk.encounter(crestWatch),dt/n);
+    }
     if (Boat.entryImpact > (landing?.strength || 0)) landing = { ...Boat.entryPoint, strength: Boat.entryImpact, landing: true };
   }
   if (underway) S.dist += Math.hypot(Boat.x - px, Boat.z - pz);
@@ -93,6 +97,7 @@ function updateVoyageLantern(W) {
   S.lanternOn = DeckWalk.lantern ?? clamp(Math.max(Sky.night * 1.1, W.dark * 0.6, W.fogA * 0.4, smooth(-0.02, -0.1, Sky.sunDir[1]) * 0.8), 0, 1);
 }
 function simulateVoyage(dt, helmDt, viewDt, travelDt=dt) {
+  if (underway) Weather.firstWatch+=travelDt;
   let wind=advanceVoyageSea(dt); const W=Weather.cur;
   input.steer = keyHelm.sample(helmDt);
   input.sail = keyHalyard.sample(helmDt);
@@ -111,7 +116,7 @@ function simulateVoyage(dt, helmDt, viewDt, travelDt=dt) {
   PassagePilot.steer(dt);
   if (input.sheet) Boat.autoTrim = false;
   const x0=Weather.absX(),z0=Weather.absZ();
-  const {slam,landing}=advanceVoyageHull(dt,helmDt,W,input);
+  const {slam,landing}=advanceVoyageHull(dt,helmDt,W,input,false,dt>travelDt || !!PassagePilot.target && PassagePilot.effectiveRate>1);
   const live=underway && Activity.survival==='aboard', dx=Globe.dx(Weather.absX()-x0);
   const pole=live ? crossingPole(x0,z0,Weather.absX(),Weather.absZ()) : null;
   if(pole!==null){

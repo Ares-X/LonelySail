@@ -120,8 +120,11 @@ const Cam = {
       this.tgt = add3(this.pos, [-sx*Math.cos(tilt), Math.sin(tilt), -cz*Math.cos(tilt)]);
       this.up = [0,1,0]; this.fov = 2*Math.atan(tanY);
     } else if (this.mode === 0) {
+      const crest=VoyageSurvival.lookout;
+      if (crest && this.idle<.15) this.freeLookCrest=crest.id;
+      const watching=crest?.fromFast && crest.seconds>0 && !Activity.naturalist && this.freeLookCrest!==crest.id;
       const rest = passage ? 0 : this.yawRest;
-      if (!Activity.naturalist && this.idle > 6) this.yawOff = rest + angWrap(this.yawOff - rest) * Math.exp(-helmDt * 0.2);
+      if (!watching && !Activity.naturalist && this.idle > 6) this.yawOff = rest + angWrap(this.yawOff - rest) * Math.exp(-helmDt * 0.2);
       const scale = Math.sqrt(Boat.ship.length / 7);
       const narrow = 1-smooth(.65,1.45,frameAspect);
       const followQuarter = voyage ? 0 : (Boat.ship.followQuarter || 0);
@@ -132,6 +135,12 @@ const Cam = {
       const room = 1-smooth(3.9,10.5,Boat.airRig?.height || 0)*lerp(.78,.98,narrow);
       const turn = clamp(Boat.yawRate*.75,-.22,.22)*smooth(.3,1.5,Math.abs(Boat.u))*smooth(.25,1.1,this.idle);
       const quarter = passage ? 0 : followQuarter + helm*(.27*room-turn) - .52*(this.frameX || 0)*narrow;
+      if (watching) {
+        // Keep the face of the sea clear of the mast. A drag gives the
+        // camera back to the player independently of the helm.
+        const aim=crest.bearing-Boat.heading-quarter+.24;
+        this.yawOff+=angWrap(aim-this.yawOff)*-Math.expm1(-helmDt*2);
+      }
       const yaw = Boat.heading + Math.PI + this.yawOff + quarter, hs = Waves.Hs;
       // Let the wave face rise into the storm view. Looking down by hand still clears the rig.
       const rough = smooth(.15,.85,Weather.cur.storm) * smooth(1.5,5.4,hs) * (1-smooth(.25,.75,this.pitch));

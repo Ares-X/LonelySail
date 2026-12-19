@@ -37,7 +37,7 @@ import {
 import { hardcoreDeathKey, markHardcoreDeath } from '../storage/slots.js';
 import { TempleView } from './temple-view.js';
 import { HelmAssist, PassagePilot, SailTrial } from '../navigation/pilotage.js';
-import { resetInput } from '../input/helm.js';
+import { Keys, resetInput } from '../input/helm.js';
 import { Naturalist } from '../journal/naturalist.js';
 import { VoyageLog } from '../journal/voyage-log.js';
 import { Fishing } from '../fishing/angling.js';
@@ -121,7 +121,10 @@ const VoyageSurvival = {
       this.checkpoint(true);
     });
   },
-  get forcedPace() { return this.phase!=='aboard' || this.danger>0; },
+  get bailing() {
+    return this.flood>0 && this.phase==='aboard' && Activity.fishing==='off' && !!Keys.KeyO;
+  },
+  get forcedPace() { return this.phase!=='aboard' || this.danger>0 || this.bailing; },
   get canAct() { return this.phase==='aboard' && !this.wreckReceipt(); },
   departingPosition(nav) {
     const raw=readSession(this.departureKey);
@@ -267,7 +270,11 @@ const VoyageSurvival = {
     }
     this.danger=Math.max(0,this.danger-dt);
     if (crest && !this.seen.has(crest.id)) {
-      this.lookout={...crest};
+      const prior=this.warned.get(crest.id);
+      const fromFast=prior?.fromFast ?? (!!this.lookout?.fromFast || (!this.danger && (PassagePilot.target ? PassagePilot.effectiveRate>1 : manualPace.fast)));
+      // A cross sea can hit us during the turn. Apply its load without
+      // replacing a visible order for the larger wave still approaching.
+      if (!crest.impact || !this.lookout || this.lookout.id===crest.id) this.lookout={...crest,fromFast};
       if (!this.danger) {
         const pilot=PassagePilot.target;
         PassagePilot.stop('来浪逼近 · 已交还船舵');
@@ -278,11 +285,13 @@ const VoyageSurvival = {
       // A boundary crossing can first expose a crest already inside the
       // turn window. Treat that contact like an unannounced one. Keep the
       // original judgement even if the player later turns away from it.
-      const notice=this.warned.get(crest.id) ?? {seconds:0,late:crest.seconds<crest.required};
+      const notice=prior ?? {seconds:0,fromFast,started:S.simT,late:crest.seconds<crest.required};
       if (crest.impact) {
         this.seen.add(crest.id); this.warned.delete(crest.id);
         if (this.seen.size>32) this.seen.delete(this.seen.values().next().value);
-        this.strike(crest,notice.late ? 0 : notice.seconds);
+        // Intervening cross seas use the same watch. Count the time a
+        // continuous order was visible even on the intervening impact.
+        this.strike(crest,notice.late ? 0 : Math.max(notice.seconds,S.simT-notice.started));
       } else {
         notice.seconds+=dt;
         this.warned.set(crest.id,notice);
@@ -297,6 +306,9 @@ const VoyageSurvival = {
     const floodLine=Shipyard.floodThreshold(Boat.ship.id);
     if (condition<floodLine && !this.leakSealed) this.flood=Math.min(1,this.flood+dt*(floodLine-condition)*.0013);
     else if (listing<.25) this.flood=Math.max(0,this.flood-dt*.005);
+    // A bucket clears water but leaves the breach open. The kit still
+    // seals it permanently. Work by hand, without the pilot or fast time.
+    if (this.bailing) this.flood=Math.max(0,this.flood-dt*.065);
     const dangerousSea=SeaRisk.current?.level>=3 && Waves.Hs>=2.3;
     const canCapsize=dangerousSea || this.flood>=.45;
     this.tiltTime=canCapsize && listing>1.25?this.tiltTime+dt:Math.max(0,this.tiltTime-2*dt);
@@ -316,8 +328,12 @@ const VoyageSurvival = {
     const load=clamp(Freight.cargoKg/ship.capacityKg,0,1);
     const fit=Shipyard.fit(ship.id);
     const resistance=ship.seaworthiness*lerp(.58,1,this.condition()/100)*(1+.12*fit.hull);
+    // A reefed hull can rise with a smaller crossing sea. Once the
+    // breaker reaches half a hull length, or the bow is driven into the
+    // face at speed, it takes the full blow.
+    const ride=(1-smooth(.18,.50,Boat.area))*(1-fast)*(1-smooth(.20,.50,crest.height/ship.length));
     const exposure=.18+.95*beam+.35*smooth(2,3.1,angle)+.38*Boat.area+.42*fast+.16*load;
-    const contact=crest.height*exposure/(1.75*resistance);
+    const contact=crest.height*exposure*(1-.65*ride)/(1.75*resistance);
     // A crest can form inside the lookout range on crossing a weather boundary.
     // Its first contact still damages the hull. Give the helm a readable warning
     // before a wave can sweep the deck or turn the ship over outright.
@@ -673,19 +689,38 @@ const VoyageSurvival = {
     const a=this.lookout, notice=byId('voyage-danger'), aboard=underway && this.phase==='aboard';
     const crest=aboard && a && a.seconds>0, condition=this.condition(), flooding=aboard && this.flood>=.05;
     const lines=[];
+    const bucket=byId('bail');
+    bucket.hidden=!flooding || Activity.fishing!=='off';
+    if (!bucket.hidden) setReadout(bucket,t('voyage-warning',this.bailing?'bailing':'bail'));
     if (crest) {
       const degrees=Math.round((360-a.bearing/radiansPerDegree%360)%360);
-      const action=t('voyage-warning',Fishing.phase==='off'?'headIntoWave':'leavingFishing');
+      const aligned=Math.cos(a.bearing-Boat.heading)>.94;
+      const action=t('voyage-warning',Fishing.phase!=='off'?'leavingFishing':
+        Boat.area>.35?'headIntoWave':aligned?'holdBow':'turnBow');
       lines.push(t('voyage-warning','crest',{bearing:bearingText(degrees),seconds:Math.ceil(a.seconds),action}));
     }
     if (flooding) {
       const rising=condition<Shipyard.floodThreshold(Boat.ship.id) && !this.leakSealed;
-      lines.push(t('voyage-warning',rising?'holdFloodRising':'holdFloodDraining',{percent:Math.round(this.flood*100)}));
+      const report=this.bailing?'bucketActive':this.flood>=.5 && rising?'needPatch':rising?'holdFloodRising':'holdFloodDraining';
+      lines.push(t('voyage-warning',report,{percent:Math.round(this.flood*100)}));
+    }
+    const pointer=byId('crest-position');
+    pointer.hidden=true;
+    if (crest && a.distance>Boat.ship.length*1.5 && Cam.vp) {
+      // Project the actual crest, not where the bow is predicted to meet it.
+      const x=Boat.x+Math.sin(a.bearing)*a.distance, z=Boat.z+Math.cos(a.bearing)*a.distance;
+      const m=Cam.vp, y=Waves.height(x,z), w=m[3]*x+m[7]*y+m[11]*z+m[15];
+      const [u,v]=M4.xform(m,[x,y,z]);
+      if (w>1 && Math.abs(u)<w*.93 && Math.abs(v)<w*.68) {
+        pointer.hidden=false;
+        pointer.style.left=(50+50*u/w)+'%';
+        pointer.style.top=(50-50*v/w)+'%';
+      }
     }
     CompassTape.mark('wave-mark',crest?-(a.bearing-Boat.heading)/radiansPerDegree:null);
     notice.hidden=!lines.length;
     notice.toggleAttribute('data-crest',!!crest);
-    if (lines.length) { setReadout(notice,lines.join('\n')); setReadoutAttribute(notice,'data-lines',String(lines.length)); }
+    if (lines.length) { setReadout(byId('wave-orders'),lines.join('\n')); setReadoutAttribute(notice,'data-lines',String(lines.length)); }
     const water=byId('voyage-waterline');
     water.hidden=!aboard || condition>=95;
     if (!water.hidden) setReadout(water,t('voyage-warning','hullCondition',{percent:condition}));
