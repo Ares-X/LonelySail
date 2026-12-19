@@ -3,6 +3,9 @@
 // run whose fixed and per-pixel costs decide whether a lower resolution can reach 60 frames.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {readFileSync} from 'node:fs';
+import {compileFunction} from 'node:vm';
+import {transformSync} from 'esbuild';
 import { diagnose } from '../src/diagnostics/diagnosis.js';
 
 const timing = (p50, p95 = p50, extra = {}) => ({count:500, p50, p95, p99:p95, mean:p50, max:p95, onePercentLow:null, over40:0, over100:0, ...extra});
@@ -81,4 +84,108 @@ test('a battery, a second GPU and a rising GPU time are reported', () => {
   assert.match(text, /正在用电池（电量 40%）/);
   assert.match(text, /另一块显卡.*nvidia ada/);
   assert.match(text, /GPU 时间从 20\.0 ms 升到 30\.0 ms/);
+});
+
+test('English diagnostics controls keep the original report and numeric readings on a Chinese game page',async()=>{
+  const base=report(), cube={count:2,bytes:1048576};
+  const rawDiagnosis=diagnose(base);
+  const readings={...base,windowSeconds:30,diagnosis:rawDiagnosis,
+    backend:base.backend,graphics:{...base.graphics,internal:{width:800,height:450},canvas:{width:1600,height:900},
+      devicePixelRatio:2,switches:[]},
+    geometry:{...base.geometry,passes:12,drawsSubmitted:125,trianglesSubmitted:1500000,
+      byRole:{main:{draws:112},reflection:{draws:10},shadow:{draws:3}}},
+    configurations:[{...base.configurations[0],id:'low · ×1 · 800×450',wholeFrameMs:{count:500}}],
+    resources:{textures:cube,buffers:cube},streaming:{coast:{tiles:1,scenery:2,groves:3,shoreJobs:4,resident:8},modelsAwaitingUse:1},
+    stability:{deviceLostEvents:0,safeMode:false},events:[{kind:'quality',t:1000,text:'画质 low L4→high L6'}],previousSession:null,
+    breakdown:{full:{frameMs:20,width:800,height:450},frame:{fixedMs:11,perMegapixelMs:12},
+      parts:[{id:'ocean',label:'海面',savedMs:9}],configuration:'low · ×1'}};
+  let resolveMeasure, reportSource, copied, downloaded, repaint;
+  const state={enabled:false,starts:0,stops:0}, stored=new Map(), listeners=new Map();
+  const node=tag=>({tag,style:{},children:[],parent:null,hidden:false,attrs:new Map(),classList:{add(){},toggle(){}},
+    get firstChild(){return this.children[0];},append(...children){this.children.push(...children);for(const child of children)child.parent=this;},
+    remove(){this.parent.children=this.parent.children.filter(child=>child!==this);},setAttribute(k,v){this.attrs.set(k,v);},
+    addEventListener(k,fn){this[k]=fn;},dispatchEvent(event){this[event.type]?.(event);},click(){this.onclick?.();}});
+  const document={documentElement:{lang:'zh-CN'},body:node('body'),createElement:node,
+    addEventListener:(k,fn)=>listeners.set(k,fn),removeEventListener:k=>listeners.delete(k),
+    dispatchEvent:event=>listeners.get(event.type)?.(event)};
+  const reportText=()=>JSON.stringify({schema:'lonelysail-telemetry/5',diagnosis:rawDiagnosis,events:readings.events});
+  const navigator={clipboard:{async writeText(value){copied=value;}}};
+  const host={bootQuery:new URLSearchParams(),setReportSource:fn=>{reportSource=fn;},
+    readLocal:key=>stored.get(key),writeLocal:(key,value)=>stored.set(key,value),
+    measureBreakdown:progress=>{progress(1,6);return new Promise(resolve=>{resolveMeasure=resolve;});},
+    baseline:()=>({schema:'lonelysail-telemetry/5'}),chip:()=>({rafFps:30,p95:50.1,gpuSupported:true,gpuMs:32.51}),
+    collect:()=>readings,previous:()=>null,reportText,Telemetry:{
+      get enabled(){return state.enabled;},start(){state.enabled=true;state.starts++;},stop(){state.enabled=false;state.stops++;}
+    }};
+  const globals={document,navigator,matchMedia:()=>({matches:false}),performance,setInterval:fn=>{repaint=fn;return 1;},clearInterval(){},
+    CustomEvent,Event,Blob,URL:{createObjectURL:blob=>{downloaded=blob;return 'blob:test';},revokeObjectURL(){}}};
+  const module={exports:{}}, name='src/diagnostics/panel.js';
+  const {code}=transformSync(readFileSync(name,'utf8'),{format:'cjs'});
+  compileFunction(code,['module','require',...Object.keys(globals)],{filename:name})(module,()=>host,...Object.values(globals));
+  const checkbox=node('input'), corner=node('button');
+  module.exports.initTelemetrySwitch(checkbox,corner);
+  assert.equal(reportSource().schema,'lonelysail-telemetry/5');
+  assert.equal(document.body.children.length,0);
+  assert.equal(state.starts,0);
+  corner.click();
+  const panel=document.body.firstChild;
+  assert.equal(panel.lang,'en');
+  assert.equal(panel.attrs.get('aria-label'),'Performance diagnostics');
+  assert.equal(document.documentElement.lang,'zh-CN');
+  const all=function* (root){yield root; for(const child of root.children) yield* all(child);};
+  const choose=selector=>[...all(panel)].find(selector), hasText=text=>choose(n=>n.textContent===text);
+  const toggle=hasText('Report');
+  assert.equal(toggle.attrs.get('aria-expanded'),'false');
+  toggle.click();
+  assert.equal(toggle.textContent,'Collapse');
+  assert.equal(toggle.attrs.get('aria-expanded'),'true');
+  assert.ok(hasText('GPU passes · low · ×1 · 800×450 · n 500 samples (timestamps overlap; do not add them. Compare within this configuration.)'));
+  assert.ok(hasText('12 passes · 125 draws'));
+  assert.ok(hasText('Frame 20.0 ms = fixed 11.0 + per megapixel 12.0'));
+  assert.ok(hasText('Ocean 9.0 · low · ×1 800×450'));
+  assert.ok(hasText('GPU bottleneck · GPU median 32.5 ms (p95 42.3 ms)'));
+  assert.ok(hasText('Download JSON for the detailed findings.'));
+  assert.ok(choose(n=>n.textContent?.endsWith('1s Quality changed')));
+  // Neither the opaque event nor the original conclusion has to be parsed to present this view.
+  const opaque=[{kind:'error',t:2000,text:'华丽未知报错'}];
+  readings.events=opaque;
+  repaint();
+  assert.ok(choose(n=>n.textContent?.endsWith('2s Page error reported')));
+  assert.equal([...all(panel)].some(n=>/\p{Script=Han}/u.test(n.textContent??'')),false);
+  const gpu=readings.gpu;
+  readings.gpu={supported:false,wholeFrameMs:null};
+  repaint();
+  assert.ok(hasText('Likely GPU bottleneck · Frame interval 33.3 ms; GPU timing unavailable'));
+  readings.gpu=gpu;
+  for (const [kind,text] of [
+    ['cpu','CPU bottleneck · Frame callback median 3.1 ms of 33.3 ms between frames'],
+    ['pacing','Frame pacing · 30 callbacks/s, 30 frames presented/s'],
+    ['none','No clear bottleneck · 30 FPS; median frame interval 33.3 ms'],
+    ['unknown','Not enough samples. Sail for 30 seconds, then check again.']
+  ]) {
+    readings.diagnosis={...rawDiagnosis,bottleneck:kind};
+    repaint();
+    assert.ok(hasText(text),kind);
+  }
+  readings.diagnosis=rawDiagnosis;
+  assert.equal(reportSource(),readings);
+
+  await hasText('Copy report').onclick();
+  hasText('Download JSON').onclick();
+  assert.equal(copied,reportText());
+  assert.equal(await downloaded.text(),copied);
+  assert.deepEqual(JSON.parse(copied).diagnosis,rawDiagnosis);
+  assert.deepEqual(JSON.parse(copied).events,opaque);
+  const measure=hasText('Full diagnosis');
+  measure.click();
+  assert.equal(measure.textContent,'Measuring 1/6');
+  assert.equal(measure.disabled,true);
+  resolveMeasure();
+  await Promise.resolve();
+  assert.equal(measure.textContent,'Run again');
+  assert.equal(measure.disabled,false);
+  hasText('Turn off diagnostics').click();
+  assert.deepEqual(state,{enabled:false,starts:1,stops:1});
+  assert.equal(stored.get('lone-sail.telemetry'),'0');
+  assert.equal(panel.hidden,true);
 });
