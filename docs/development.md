@@ -88,6 +88,8 @@ git push -u origin release/<日期>         # 再向 main 提发布 PR
 
 需要单独调用工具时，先运行 `npm run build` 并设置 Playwright 的包路径，再运行对应命令。
 
+旧的灯岬小屋联排是一次单独的离线试演，不再随日常工具保留；[原构建和说明](https://github.com/Ares-X/LonelySail/tree/ce3e711d679f4f63bc1a343156da6a466d6afbab/tools/prologue)仍可按该提交复做。正式 Ink 剧情继续用 `node tools/story-pipeline-smoke.cjs` 检查。
+
 ```sh
 export PLAYWRIGHT_PATH="$(node -p 'require.resolve("playwright-core")')"
 
