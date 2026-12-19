@@ -846,3 +846,90 @@ test('the voyage log translates automatic events without rewriting the saved not
   assert.equal(root.children[2].children[0].children[2].value,'A lamp at the harbor.');
   assert.deepEqual(JSON.parse(stored).logbook.voyages[0],{...initial.logbook.voyages[0],note:'A lamp at the harbor.'});
 });
+
+test('mail and freight show known receipts in either language without changing saved text', async () => {
+  const {contractRecord,contractEntry,contractWord}=await import('../src/i18n/harbour-contracts.js');
+  for (const [original,english] of [
+    ['禾婆婆','Maud Greer'],['守灯的阿岚','Ruth, the lighthouse keeper'],['阿穗','Tess'],['小满','Pip'],
+    ['过路船','Passing boat'],['本船','Your boat']
+  ]) {
+    assert.equal(contractRecord(original,'zh'),original);
+    assert.equal(contractRecord(original,'en'),english);
+  }
+  for (const [original,english] of [
+    ['交邮 · 灯岬家书','Mail delivery · A letter from Beacon Cape'],
+    ['外海邮资 · 迟迟未归的邮艇','Offshore postage · The overdue mailboat'],
+    ['冰块运费','Freight: ice'],['买进玻璃','Glass purchase']
+  ]) {
+    assert.equal(contractEntry(original,'en'),english);
+    assert.equal(contractEntry(original,'zh'),original);
+  }
+  // Do not match someone else's note just because it starts like a contract label.
+  const other='交邮 · a note in my own words';
+  assert.equal(contractEntry(other,'en'),other);
+  assert.equal(contractWord('depthAt',{depth:17},'zh'),'记下水深 17 米，返港交测绘簿。');
+  assert.equal(contractWord('depthAt',{depth:17},'en'),'Sounding recorded: 17 m. Return the log to port.');
+});
+
+test('contract prompts and stories keep the same fields in both languages',async ()=>{
+  const [en,zh]=await Promise.all(['en','zh'].map(locale=>import('../src/i18n/harbour-contracts.'+locale+'.js').then(m=>m.default)));
+  const fields=value=>[...value.matchAll(/\{(\w+)\}/g)].map(match=>match[1]).sort();
+  assert.deepEqual(Object.keys(en).sort(),Object.keys(zh).sort());
+  for(const key of Object.keys(zh)) {
+    assert.deepEqual(fields(en[key]),fields(zh[key]),key);
+    assert.doesNotMatch(en[key],/\p{Script=Han}/u,key);
+  }
+});
+
+test('real freight transactions localize the first lamp receipt and routine express mail without rewriting the ledger', async () => {
+  const {sourceHost,memoryAccount}=require('./first-hour-economy.cjs');
+  const prior=Object.fromEntries(['document','dispatchEvent','localStorage'].map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));
+  try {
+    globalThis.document={documentElement:{dataset:{gameLanguage:'en'}}};
+    const e=await sourceHost();
+    const {Ledger,Freight,AccountSchema,Boat,HARBOURS,FLEET_SPECS,S}=e;
+    const harbour=key=>HARBOURS.find(p=>p.id===key);
+    const place=key=>{const p=harbour(key);Boat.x=p.x;Boat.z=p.z;};
+    e.setLanguage('en');
+    Object.assign(Boat,{ship:FLEET_SPECS[0],u:0,v:0});
+    e.setUnderway(true);
+    for(const [kind,from,to,pay,entry,line] of [
+      ['glass','home','cape',120,'引航灯运费与亮灯礼金',
+        /^Ruth lights the pilot lamps\. .+ Delivery paid 120 silver, including 72 for lighting the pilot lamps\.$/u],
+      ['mail','cape','home',36,'港口运费',
+        /^The recipient breaks the seal right there on the quay\. .+ Delivery paid 36 silver$/u]
+    ]) {
+      // This is the original Ledger, including duplicate rejections. Only the
+      // port location in the CPU fixture changes; it is not a sailing trace.
+      const initial=AccountSchema.fresh(), flush=memoryAccount(e,initial), initialCoins=initial.coins;
+      Object.assign(Freight,{voyage:null,sinceSave:0,saving:false,lostCargoId:null,weighedAccount:null,litAt:-Infinity});
+      S.t=S.simT=0;
+      place(from);
+      await Freight.start(kind);
+      const {id,origin,destination,condition}=Ledger.state.freight.cargo;
+      assert.deepEqual({origin,destination,condition},{origin:from,destination:to,condition:1});
+      assert.equal(Ledger.state.coins,initialCoins);
+      await assert.rejects(Freight.start(kind),/no delivery in progress/);
+      await assert.rejects(Freight.deliver(id),/receiving port/);
+      place(to);
+      const text=await Freight.deliver(id);
+      await flush();
+      assert.match(text,line);
+      assert.doesNotMatch(text,/\p{Script=Han}/u);
+      assert.equal(Ledger.state.coins,initialCoins+pay);
+      assert.equal(Ledger.state.freight.cargo,null);
+      assert.equal(Ledger.state.freight.completed,1);
+      assert.equal(Ledger.state.freight.lensInstalled,kind==='glass');
+      assert.equal(Ledger.state.navigation.berth,to);
+      assert.deepEqual(Ledger.state.finance.entries.map(({amount,label})=>[amount,label]),[[pay,entry]]);
+      await assert.rejects(Freight.deliver(id),/receiving port/);
+      assert.equal(Ledger.state.coins,initialCoins+pay);
+      assert.equal(Ledger.state.finance.entries.length,1);
+    }
+  } finally {
+    for(const [key,descriptor] of Object.entries(prior)) {
+      if(descriptor) Object.defineProperty(globalThis,key,descriptor);
+      else delete globalThis[key];
+    }
+  }
+});

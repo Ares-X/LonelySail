@@ -28,6 +28,7 @@ import { compassPoint } from '../core/math.js';
 import { underway } from '../voyage/state.js';
 import { StoryEvents } from '../story/events.js';
 import { t } from '../i18n/language.js';
+import { contractWord as freightWord } from '../i18n/harbour-contracts.js';
 import { boatyardInsurance } from '../i18n/boatyard-card.js';
 import { pilotLampCondition, pilotLampError, pilotLampWord as lamps } from '../i18n/pilot-lamps.js';
 
@@ -228,7 +229,7 @@ const PortOffice = {
       const card=document.createElement('article');
       card.className='port-row cargo-offer';
       const pilotLamps=firstLights(kind,origin);
-      if (pilotLamps) card.lang=officeLang;
+      card.lang=officeLang;
       const art=document.createElement('span'), copy=document.createElement('div');
       art.className='cargo-art'; art.dataset.goods=kind==='mail' || kind==='survey' ? 'mail' : kind==='glass' && origin==='cape' ? 'float' : 'lens'; art.setAttribute('aria-hidden','true');
       if (art.dataset.goods==='lens') art.append(officeIcon('crate'));
@@ -242,7 +243,7 @@ const PortOffice = {
       } else {
         const job=Freight.job(kind,origin);
         title.textContent=mailOffer?t('port-office','letterOfferTitle'):job.name;
-        note.textContent=detail || (mailOffer?t('port-office','letterOfferNote',{kg:job.kg,minutes:Freight.mailMinutes}):job.kg+' 公斤 · '+job.note);
+        note.textContent=detail || (mailOffer?t('port-office','letterOfferNote',{kg:job.kg,minutes:Freight.mailMinutes}):freightWord('cargoSize',{kg:job.kg,note:job.note}));
       }
       const rating=renderWaveDifficulty(Freight.difficulty(kind),mailOffer ? {
         lang:t('port-office','tag'),
@@ -254,7 +255,7 @@ const PortOffice = {
       copy.className='cargo-copy'; copy.append(title,rating,note);
       const footer=document.createElement('footer'), money=document.createElement('span');
       const feeText=pilotLamps && typeof fee==='string' ? fee :
-        mailOffer || pilotLamps ? t('port-office','balance',{coins:fee}) : fee+' 银币';
+        t('port-office','balance',{coins:fee});
       money.className='cargo-fee'; money.append(officeIcon('coin'),document.createTextNode(feeText));
       if (mailOffer) title.lang=note.lang=money.lang=action.lang=t('port-office','tag');
       footer.append(money,action); card.append(art,copy,footer); list.append(card);
@@ -272,18 +273,17 @@ const PortOffice = {
     if (cargo) {
       const dest=HARBOURS.find(p=>p.id===cargo.destination), from=HARBOURS.find(p=>p.id===cargo.origin);
       const mark=Freight.nextMark(cargo), station=mark.kind==='sounding', pilotLamps=firstLights(cargo.kind,cargo.origin);
-      const freightTitle=heading(pilotLamps?lamps('inTransit'):cargo.kind==='trade'?'自购玻璃 · 在途':'在途运单','route');
-      if (pilotLamps) freightTitle.lang=officeLang;
-      const condition=pilotLampCondition(cargo.condition,pilotLamps,pilotLamps?undefined:'zh');
-      const status=cargo.kind==='mail' ? '已用 '+Math.floor(cargo.elapsed/60)+' / '+Freight.mailMinutes+' 分钟' : cargo.kind==='survey' ?
+      heading(pilotLamps?lamps('inTransit'):freightWord(cargo.kind==='trade'?'activeGlass':'activeCargo'),'route').lang=officeLang;
+      const condition=pilotLampCondition(cargo.condition,pilotLamps);
+      const status=cargo.kind==='mail' ? freightWord('mailClock',{used:Math.floor(cargo.elapsed/60),minutes:Freight.mailMinutes}) : cargo.kind==='survey' ?
         (station?'待测深':'已记水深 '+cargo.station.depth+' 米') : condition;
-      const leg=from.name+' → '+(station?mark.name+' → ':'')+dest.name, kg=Number(Freight.manifestKg(cargo).toFixed(2));
+      const leg=portName(from)+' → '+(station?mark.name+' → ':'')+portName(dest), kg=Number(Freight.manifestKg(cargo).toFixed(2));
       const receiptText=pilotLamps ? lamps('weightRoute',{from:portName(from),to:portName(dest),kg,condition})
-        : leg+' · '+kg+' 公斤 · '+status;
+        : freightWord('cargoLeg',{leg,kg,status});
       const describeError=pilotLamps?pilotLampError:undefined;
       const tag=(note)=>{if (pilotLamps) note.closest('.freight-entry').lang=officeLang;};
       parcel(root,cargo.kind,cargo.origin,receiptText,Freight.payment(cargo),
-        button('deliver',pilotLamps?lamps('handover'):cargo.kind==='survey'?'交测绘簿':'交货收款',
+        button('deliver',pilotLamps?lamps('handover'):cargo.kind==='survey'?'交测绘簿':freightWord('collectPay'),
           ()=>this.run(()=>Freight.deliver(cargo.id),undefined,describeError),!live || port!==dest || station));
       if (cargo.kind==='trade') {
         const {cost,premium}=cargo.terms, {sale,claim,profit}=Freight.proceeds(cargo.terms,cargo.condition);
@@ -311,17 +311,17 @@ const PortOffice = {
           button('pilot',pilotLamps?lamps('follow'):'循标出港',()=>this.mark(dest,true,pilotLamps))));
       } else tag(entry('pin',pilotLamps?lamps('receiver'):'收货泊位',
         pilotLamps && officeLang==='en'?lamps('receiverNote',{port:portName(dest)}):dest.description,
-        button('mark-receiver',pilotLamps?lamps('markReceiver'):'标往收货港',()=>this.mark(dest,false,pilotLamps))));
+        button('mark-receiver',pilotLamps?lamps('markReceiver'):freightWord('waypointReceiver'),()=>this.mark(dest,false,pilotLamps))));
       const merchant=cargo.kind==='trade';
-      const cancelLabel=merchant?t('port-office','glassDiscardAction'):pilotLamps?lamps('cancel'):'撤单';
+      const cancelLabel=merchant?t('port-office','glassDiscardAction'):pilotLamps?lamps('cancel'):freightWord('cargoCancel');
       const cancel=button('cancel',cancelLabel,async()=>{
         if (merchant && !await confirmAction(cancelLabel,t('port-office','glassDiscardWarning'),cancelLabel)) return;
-        this.run(()=>Freight.cancel(cargo.id),merchant?t('port-office','glassDiscardReceipt'):pilotLamps?lamps('cancelled'):'运单已撤回',describeError);
+        this.run(()=>Freight.cancel(cargo.id),merchant?t('port-office','glassDiscardReceipt'):pilotLamps?lamps('cancelled'):freightWord('cargoCancelled'),describeError);
       },!live);
       cancel.className='office-cancel';
-      const discardNote=entry('back',merchant?t('port-office','glassDiscardTitle'):pilotLamps?lamps('cancelTitle'):'撤回运单',
-        merchant?t('port-office','glassDiscardDetail'):pilotLamps?lamps('cancelNote'):'撤回运单后，不再领取这趟运费。',cancel);
-      if (merchant || pilotLamps) discardNote.closest('.freight-entry').lang=officeLang;
+      const discardNote=entry('back',merchant?t('port-office','glassDiscardTitle'):pilotLamps?lamps('cancelTitle'):freightWord('cargoCancelTitle'),
+        merchant?t('port-office','glassDiscardDetail'):pilotLamps?lamps('cancelNote'):freightWord('cargoCancelNote'),cancel);
+      discardNote.closest('.freight-entry').lang=officeLang;
     } else if (port) {
       const dest=HARBOURS.find(p=>p!==port), offers=document.createElement('div');
       const letter=this.keeperWaiting(port) && Activity.fishing==='off' && !Activity.naturalist && Activity.trial!=='sailing';
@@ -344,21 +344,21 @@ const PortOffice = {
           toast(lamps('castOffReceipt'));
         },undefined,pilotLampError)));
         root.append(card);
-        other=counter('急信、转运、自购玻璃与泊位'); berths=other;
-      } else heading('发往'+dest.name,'crate');
+        other=counter(freightWord('deskOther')); berths=other;
+      } else heading(freightWord('deskBound',{port:portName(dest)}),'crate').lang=officeLang;
       offers.className='freight-offers'; (other || root).append(offers);
       for (const kind of letter?['mail']:['mail','glass']) {
         const mail=kind==='mail', pilotLamps=firstLights(kind,port.id);
         const feeText=mail?'20–36':pilotLamps?lamps('offerShort',{bonus:Freight.firstLightBonus}):'16–48';
         parcel(offers,kind,port.id,'',feeText,
-          button('accept-'+kind,mail?t('port-office','letterOfferAccept'):pilotLamps?lamps('take'):'接下货物',()=>this.run(()=>Freight.start(kind),
-            mail?t('port-office','letterOfferReceipt'):pilotLamps?lamps('loaded'):'货已装船，收货港已标在罗盘上。',
+          button('accept-'+kind,mail?t('port-office','letterOfferAccept'):pilotLamps?lamps('take'):freightWord('takeCargo'),()=>this.run(()=>Freight.start(kind),
+            mail?t('port-office','letterOfferReceipt'):pilotLamps?lamps('loaded'):freightWord('freightLoaded'),
             pilotLamps?pilotLampError:undefined)),mail);
       }
       for (const kind of HarbourContracts.freightOffers(port)) {
         const job=Freight.job(kind,port.id), full=!Shipyard.canLoad(Boat.ship,job.kg);
         parcel(offers,kind,port.id,'',job.pay,
-          button('accept-'+kind,full?'装载空间不足':'接下货物',()=>this.run(()=>Freight.start(kind),job.name+'已装船，收货港已标在罗盘上。'),full));
+          button('accept-'+kind,full?freightWord('noSpace'):freightWord('takeCargo'),()=>this.run(()=>Freight.start(kind),freightWord('freightLoaded')),full));
       }
       if (!this.readLetter) {
         heading('远航委托','compass');
@@ -376,7 +376,7 @@ const PortOffice = {
             button('accept-'+kind,label,()=>this.run(()=>Freight.start(kind),'委托已接下，第一站已标在罗盘上'),!!(locked || done || full || exhausted)));
         }
       }
-      this.tradeOffer(other || counter('自购玻璃 · 看进价'),port,dest,button);
+      this.tradeOffer(other || counter(freightWord('deskTrade')),port,dest,button);
     }
     if (!this.readLetter) {
       ShoreSalvage.office(root,port);
@@ -400,7 +400,8 @@ const PortOffice = {
     }
     if (!ledger.completed) return;
     const total=document.createElement('p'); total.className='freight-summary';
-    total.textContent='跑完 '+ledger.completed+' 趟货'+(ledger.lensInstalled?' · 灯岬栈桥的绿灯已亮':'');
+    total.lang=officeLang;
+    total.textContent=freightWord(ledger.lensInstalled?'settledLight':'settledCount',{count:ledger.completed});
     root.append(total);
   },
   tradeOffer(root,port,dest,button) {

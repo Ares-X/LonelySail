@@ -366,13 +366,13 @@ async function checkTransactions(e){
  await workshop(e,'repair');
  assert.equal(Shipyard.fit('sloop').condition,100);assert.equal(Ledger.state.coins,before-full);
  await Freight.start('mail');const id=Ledger.state.freight.cargo.id;
- await assert.rejects(Freight.deliver(id),/收货港/);assert.equal(Ledger.state.freight.cargo.id,id);
+ await assert.rejects(Freight.deliver(id),/receiving port/);assert.equal(Ledger.state.freight.cargo.id,id);
  applyPort(cape);
  const debt=Ledger.state.finance.debt;
  await Freight.deliver(id);
  assert.ok(Ledger.state.finance.debt<debt);
  const closed=Ledger.state.coins;
- await assert.rejects(Freight.deliver(id),/收货港/);assert.equal(Ledger.state.coins,closed);
+ await assert.rejects(Freight.deliver(id),/receiving port/);assert.equal(Ledger.state.coins,closed);
  const tabQuote=Ledger.state.finance.debt;
  await Treasury.repay(cape.id,tabQuote);
  assert.equal(Ledger.state.finance.debt,0);
@@ -468,7 +468,7 @@ async function specialtyTrials(e){
    Object.assign(Freight,{voyage:null,sinceSave:0,saving:false,lostCargoId:null,weighedAccount:null});
    e.setUnderway(true);S.t=S.simT=0;
    const here=origins[spec.origin], there=HARBOURS.find(x=>x!==here);
-   place(there);await assert.rejects(Freight.start(id),/另一座港装船/);
+   place(there);await assert.rejects(Freight.start(id),/loads at the other port/);
    place(here);
    assert.ok(HarbourContracts.freightOffers(here).includes(id));
    assert.ok(!HarbourContracts.freightOffers(there).includes(id));
@@ -488,7 +488,7 @@ async function specialtyTrials(e){
    else assert.equal(inHold.condition,1);
    if(washed&&id==='glacier-ice')assert.ok(Math.abs(kg-113.1)<1e-8);
    else assert.equal(kg,spec.kg);
-   await assert.rejects(Freight.deliver(before.id),/收货港/);
+   await assert.rejects(Freight.deliver(before.id),/receiving port/);
    place(there);
    const expected=washed?o.pay:spec.pay, startCash=Ledger.state.coins;
    assert.equal(Freight.payment(inHold),expected);
@@ -500,10 +500,10 @@ async function specialtyTrials(e){
    assert.equal(Ledger.state.navigation.berth,there.id);
    assert.equal(Ledger.state.finance.entries[0].amount,expected);
    assert.equal(Ledger.state.finance.turn,1);
-   assert.ok(text.includes('交货收入 '+expected+' 银币'));
-   if(washed){assert.ok(text.includes('原运费 '+spec.pay+' 银币'));assert.ok(text.includes(spec.cause));assert.ok(text.includes('货损少付 '+(spec.pay-expected)+' 银币'));}
-   else assert.doesNotMatch(text,/货损少付/);
-   await assert.rejects(Freight.deliver(before.id),/收货港/);
+   assert.ok(text.includes('Delivery paid '+expected+' silver'));
+   if(washed){assert.ok(text.includes('Quoted freight: '+spec.pay+' silver'));assert.ok(text.includes({'lighthouse-glass':'The boat heeled too far and the glass broke','sea-salt':'Bilge water soaked the salt',obsidian:'The loaded boat grounded; some stone was broken or lost','glacier-ice':'Ice melted on the passage'}[id]));assert.ok(text.includes('Damage deduction: '+(spec.pay-expected)+' silver'));}
+   else assert.doesNotMatch(text,/Damage deduction/);
+   await assert.rejects(Freight.deliver(before.id),/receiving port/);
    assert.equal(Ledger.state.coins,startCash+expected);
    rows.push({id,washed,condition:+inHold.condition.toFixed(4),kg:+kg.toFixed(3),
      addedContactDraftM:+(kg/(seaDensity*plane)).toFixed(6),earned:expected,loss:spec.pay-expected,
@@ -512,7 +512,7 @@ async function specialtyTrials(e){
  const setup=AccountSchema.fresh();memoryAccount(e,setup);place(origins.cape);
  for(let i=0;i<3;i++)await Provisions.buy('repairKit','cape');
  assert.ok(!Shipyard.canLoad(ship,specialtyCargo.obsidian.kg));
- await assert.rejects(Freight.start('obsidian'),/装载上限/);
+ await assert.rejects(Freight.start('obsidian'),/can’t carry that much cargo/);
  assert.equal(Ledger.state.freight.cargo,null);
  const fishControl=AccountSchema.fresh();
  memoryAccount(e,fishControl);place(origins.home);
