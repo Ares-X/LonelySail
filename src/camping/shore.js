@@ -41,6 +41,8 @@ const CampShore = {
     this.controls=byId('shore-controls'); this.seatButton=byId('shore-seat');
     bindShoreButtonTouches(this.controls);
     this.landButton.onclick=()=>this.land();
+    this.drop=byId('shore-drop');
+    this.drop.onclick=()=>Anchorage.drop(true);
     this.go=byId('shore-go');
     this.go.onclick=()=>{
       if (Anchorage.point || !this.idle()) return;
@@ -109,7 +111,7 @@ const CampShore = {
     const point=Anchorage.point;
     const can=!!(point && this.canLand());
     if (this.landButton.hidden===can) this.landButton.hidden=!can;
-    let advice='', offer=false;
+    let advice='', offer=false, drop=false, watch=false;
     const water=this.site.landingWater;
     const distance=Math.hypot(Globe.dx(Weather.absX()-water.x),Weather.absZ()-water.z);
     const guiding=PassagePilot.target===Chart.woodlandAnchorage;
@@ -120,17 +122,23 @@ const CampShore = {
         offer=!guiding;
       } else if (point) {
         advice=!this.nearLanding(point) ? campText('shoreTooFar') :
-          Anchorage.exposureWarning(point) || campText('shoreSettle');
+          campText(Anchorage.exposed(point)?'shoreWait':'shoreSettle');
       } else {
-        const result=Anchorage.dropSurvey();
+        const result=Anchorage.dropSurvey(false,true);
         if (typeof result==='string') advice=result;
-        else if (result) advice=this.nearLanding(result) ? campText('shoreDrop') : campText('shoreApproach');
+        else if (result) {
+          drop=this.nearLanding(result);
+          watch=drop && Anchorage.exposed(result);
+          advice=!drop ? campText('shoreApproach') : campText(watch?'anchorExposed':'shoreDrop');
+        }
       }
     }
     if (offer && S.simT<Anchorage.adviceUntil) {
       const reason=Anchorage.dropSurvey();
       if (typeof reason==='string') advice=campText('shoreJoin',{advice,reason});
     }
+    if (this.drop.hidden===drop) this.drop.hidden=!drop;
+    if (drop) setReadout(this.drop,campText(watch?'shoreWatch':'shoreAnchor'));
     if (this.go.hidden===offer) this.go.hidden=!offer;
     if (advice) setReadout(byId('shore-advice'),campText('shoreClose',{advice}));
     if (this.approach.hidden===!!advice) this.approach.hidden=!advice;

@@ -197,6 +197,12 @@ async function approach(page, session) {
     await pressControl(page,'#anchor-drop');
     assert.equal(await page.evaluate(()=>sailQA.Anchorage.point),null);
     assert.ok(advice.includes(await page.locator('#toast').textContent()));
+    // A separate watch aboard keeps the landing and rest restrictions.
+    await pressControl(page,'#shore-drop');
+    assert.ok(await page.evaluate(()=>!!sailQA.Anchorage.point && !sailQA.CampShore.canLand()));
+    await pressControl(page,'#anchor-rest');
+    assert.match(await page.locator('#toast').textContent(),/风浪太大/);
+    await pressControl(page,'#anchor-raise');
     await page.evaluate(saved=>{Object.assign(sailQA.Waves,saved);sailQA.Anchorage.sync();},original);
     assert.match(await page.locator('#shore-approach').innerText(),/抛锚，停稳后登岸/);
   }
