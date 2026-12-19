@@ -42,7 +42,6 @@ import { Cabin } from '../voyage/cabin.js';
 import { DeckWalk } from '../voyage/deck-walk.js';
 import { HomeBay } from '../voyage/home-bay.js';
 import { FreeSeaEncounters } from '../voyage/free-sea-encounters.js';
-import { seaEncounterNames } from '../world/sea-encounter-text.js';
 import { clearGraphicsVoyage, readGraphicsVoyage } from '../voyage/position.js';
 import { crossPolarFrame } from '../voyage/polar-crossing.js';
 import { advanceWorldCircuit } from '../voyage/world-circuit.js';
@@ -61,7 +60,7 @@ export function boardVoyage() {
     PortOffice, Provisions, SailTrial, ShoreSalvage, Snd, StoryCutscene, StoryEvents, StoryPlaces, TempleView, Treasury, UI, VoyageLog, VoyageSurvival,
     advanceDepartureLight, advanceWorldCircuit, campScene, clearGraphicsVoyage, crossPolarFrame, departureSailArea, feedingCell, feedingTurn, fishingGroundAt,
     frame, input, isDeparturePreview, keyHalyard, keyHelm, modalPaused, readGraphicsVoyage,
-    permitsShoalFeedingSign, refreshDepartureWeather, resetVoyageClock, schoolProfile, seaEncounterNames, setSail, stopAnimationLoop,
+    permitsShoalFeedingSign, refreshDepartureWeather, resetVoyageClock, schoolProfile, setSail, stopAnimationLoop,
     strikeGrounding:(id,closing)=>Shipyard.strike(id,closing), voyageRate
   });
 }

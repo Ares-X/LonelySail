@@ -2,6 +2,7 @@ import {byId,calmInterface,setReadout} from '../ui/dom.js';
 import {clamp,dot3,M4,norm3} from '../core/math.js';
 import {Globe} from '../world/geography.js';
 import {Waves} from '../world/waves.js';
+import {chartedPlaceName,worldWords} from '../i18n/world-places.js';
 import {shores} from '../world/port-shores.js';
 import {Snd} from '../audio/soundscape.js';
 import {activateVoyageAudio} from '../audio/voyage-audio.js';
@@ -16,7 +17,7 @@ function footfall(step,planks) {
 
 // A port-office visit holds the existing voyage pause. Only the eye moves,
 // never the hull, cargo, pilot, clock or saved sailing camera.
-const counters={office:['货运栈桥','freight'],inn:['进饭馆','market'],yard:['船匠工坊','shipyard']};
+const counters={office:'freight',inn:'market',yard:'shipyard'};
 export const ShoreVisit={
   init(office) {
     const panel=this.panel=byId('shore-visit');
@@ -57,6 +58,10 @@ export const ShoreVisit={
   prepare(port) {
     this.start=performance.now();
     this.plan=shores[port.id];
+    this.port=port;
+    byId('shore-back').textContent=worldWords('shore.back');
+    this.skip.textContent=worldWords('shore.skip');
+    byId('shore-ways').setAttribute('aria-label',worldWords('shore.ways'));
     this.go('pier');
   },
   look(site) {
@@ -78,7 +83,7 @@ export const ShoreVisit={
       if(score>best){best=score;nearest=key;}
     }
     this.ahead=nearest;
-    setReadout(byId('shore-ahead'),'按 W 或点前方，走向'+this.plan.sites[nearest].name);
+    setReadout(byId('shore-ahead'),worldWords('shore.ahead',{place:worldWords('shore.'+nearest)}));
   },
   depart(key) {
     if(calmInterface())return this.go(key);
@@ -87,7 +92,7 @@ export const ShoreVisit={
     this.ways.hidden=true;
     this.skip.hidden=false;
     this.skip.focus({preventScroll:true});
-    byId('shore-ahead').textContent='正走向'+this.plan.sites[key].name;
+    byId('shore-ahead').textContent=worldWords('shore.walking',{place:worldWords('shore.'+key)});
   },
   go(key) {
     this.walk=null;
@@ -95,7 +100,7 @@ export const ShoreVisit={
     this.key=key;
     const site=this.plan.sites[key];
     this.look(site);
-    byId('shore-location').textContent=this.plan.title+' · '+site.name;
+    byId('shore-location').textContent=chartedPlaceName(this.port)+' · '+worldWords('shore.'+key);
     const nav=this.ways=byId('shore-ways');
     nav.hidden=false;
     nav.replaceChildren();
@@ -119,12 +124,12 @@ export const ShoreVisit={
       }
       nav.append(button);
     }
-    if(key==='cottage' && this.enterHut) action('hut','进小屋',this.enterHut);
+    if(key==='cottage' && this.enterHut) action('hut',worldWords('shore.hut'),this.enterHut);
     if(counters[key]) {
-      const [name,tab]=counters[key];
-      action('counter',name,()=>{this.panel.close();this.office.open(tab);});
+      const tab=counters[key];
+      action('counter',worldWords('shore.'+tab),()=>{this.panel.close();this.office.open(tab);});
     }
-    for(const next of site.exits) action(next,this.plan.sites[next].name,()=>this.depart(next));
+    for(const next of site.exits) action(next,worldWords('shore.'+next),()=>this.depart(next));
     if(this.panel.open)nav.firstElementChild.focus({preventScroll:true});
   },
   draw(cam,aspect,render,now) {

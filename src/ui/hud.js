@@ -1,5 +1,5 @@
 import { hailPacket } from '../voyage/passing-packet.js';
-import { applyFleetCardLanguage, applyTrialSceneLinkLanguage, applyTrialSurgeLanguage, automaticQualityReadout } from '../i18n/player-settings.js';
+import { applyFleetCardLanguage, applyTrialSceneLanguage, applyTrialSurgeLanguage, automaticQualityReadout } from '../i18n/player-settings.js';
 import { t } from '../i18n/language.js';
 import {
   applySailclothLanguage, boatyardBlockText, boatyardIdentityErrorText, boatyardInsurance, boatyardText as fleetWord
@@ -18,6 +18,8 @@ import { Globe, HARBOURS, SeaRegions } from '../world/geography.js';
 import { TAU, clamp, bearingDeg, compassPoint } from '../core/math.js';
 import { Waves } from '../world/waves.js';
 import { skyReading } from '../world/sky.js';
+import {chartedPlaceName, worldWords} from '../i18n/world-places.js';
+import {seaBearingCue,seaEncounterNames} from '../world/sea-encounter-text.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { OVR, Weather } from '../world/weather.js';
@@ -36,7 +38,7 @@ import { TempleView } from '../voyage/temple-view.js';
 import { Fishing } from '../fishing/angling.js';
 import { HomeBay } from '../voyage/home-bay.js';
 import { Chart, bearingText, distanceText, speedReading } from '../navigation/chart.js';
-import { navigationText, seaStatusText } from '../navigation/text.js';
+import { chartForecastSky, navigationText, seaStatusText } from '../navigation/text.js';
 
 import { ASSIST_PRESETS, HelmAssist, PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import {
@@ -276,18 +278,18 @@ const UI = {
       const trial=byId('rain-lighthouse-start'), url=new URL(trial.href);
       url.searchParams.set('graphics','safe'); trial.href=url.href;
     }
-    const seaCourses=document.createElement('optgroup'); seaCourses.label='海图航线';
-    const mythCourses=document.createElement('optgroup'); mythCourses.label='海上异闻';
+    const seaCourses=document.createElement('optgroup'); seaCourses.dataset.worldGroup='waters';
+    const mythCourses=document.createElement('optgroup'); mythCourses.dataset.worldGroup='sights';
     for (const v of voyages) {
-      if (v.region || v.waterMark) seaCourses.append(new Option(v.title,v.id));
-      else if(v.mythSite) mythCourses.append(new Option(v.title,v.id));
-      else course.add(new Option(/^\d+$/.test(v.id) ? v.id+'　'+v.title : v.title,v.id));
+      const option=new Option(v.title,v.id);
+      if (v.ship) option.dataset.vessel=FLEET.find(ship=>ship.id===v.ship).name;
+      (v.region || v.waterMark ? seaCourses : v.mythSite ? mythCourses : course).append(option);
     }
     course.append(mythCourses,seaCourses);
     if (voyage) {
       course.value = voyage.id; depart.target = '_self';
     }
-    applyTrialSceneLinkLanguage(depart);
+    applyTrialSceneLanguage(depart);
     const routeLink = () => {
       const url = new URL(location.href);
       url.searchParams.delete('encounter'); url.searchParams.delete('voyage'); url.searchParams.set('scene', course.value);
@@ -726,7 +728,8 @@ const UI = {
     applyVolume();
     UI.toast(Snd.musicOn?'音乐开启':'音乐静音');
   },
-  toast,
+  toast, seaBearingCue, seaEncounterNames,
+  landmarkArrival(place) { toast(worldWords('landfall',{place:chartedPlaceName(place)}),'landmark'); },
   cameraViewToast(mode) {
     const lang=document.documentElement.dataset.gameLanguage==='zh' ? 'zh-Hans' : 'en';
     localizedToast(t('settings',['trialViewChase','trialViewDistant','trialViewDeck'][mode]),lang);
@@ -774,7 +777,7 @@ const UI = {
     const deg = bearingDeg(-Boat.heading+Math.PI*S.polarCompass);
     CompassTape.setHeading(deg,bearingText(deg));
     setReadout(byId('clock-read'), shipClock() + (Weather.paused ? ' Ⅱ' : ''));
-    setReadout(byId('weather-read'), skyReading(W)[1]);
+    setReadout(byId('weather-read'), chartForecastSky(skyReading(W)));
     const pilot = Chart.pilotage();
     PassagePilot.sync(pilot);
     const water = harbourAt()?.name || SeaRegions.at(Weather.absX(),Weather.absZ())?.name || '公海';

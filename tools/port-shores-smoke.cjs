@@ -26,7 +26,7 @@ async function main() {
   }
   const browser=await launchBrowser();
   try {
-    const page=await browser.newPage({viewport:{width:1280,height:720},offline:true});
+    const page=await browser.newPage({viewport:{width:1280,height:720},offline:true,locale:'zh-CN'});
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
     const file=process.argv[2] || qaGamePath();

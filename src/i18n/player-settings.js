@@ -1,5 +1,6 @@
 import { byId } from '../ui/dom.js';
 import { applySailclothLanguage, boatyardText } from './boatyard-card.js';
+import {localizeSceneCourses} from './world-places.js';
 import { CompassTape } from '../ui/compass-tape.js';
 import { localizeHelmReadout } from '../ui/helm-readout.js';
 import { passageRateText } from '../navigation/text.js';
@@ -22,7 +23,8 @@ export function applyFleetCardLanguage(list) {
   }
 }
 
-export function applyTrialSceneLinkLanguage(link) {
+export function applyTrialSceneLanguage(link) {
+  localizeSceneCourses(byId('scene-course'));
   link.lang = document.documentElement.dataset.gameLanguage==='zh' ? 'zh-Hans' : 'en';
   link.textContent = t('settings',link.target==='_self' ? 'trialSceneSwitch' : 'trialSceneOpen');
 }
@@ -147,7 +149,7 @@ export function initializeLanguageSettings() {
     }
     axis.setAttribute('aria-valuetext',helmAxisValueText(Number(axis.getAttribute('aria-valuenow'))));
     byId('trial-scene-station').setAttribute('aria-label',t('settings','trialSceneGroup'));
-    applyTrialSceneLinkLanguage(byId('scene-sail'));
+    applyTrialSceneLanguage(byId('scene-sail'));
     byId('weather-mode').title=t('settings','trialPreviewHint');
     applyTrialSurgeLanguage(byId('sea-surge'));
     const quality=byId('qual'), qualityOutput=quality.labels[0].querySelector('output');

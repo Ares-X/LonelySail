@@ -17,7 +17,7 @@ import { Field, Weather, fbmJ, ihash, vnJ, elderWeather } from './weather.js';
 import { ShorePropagation } from './shore-propagation.js';
 import { addShoreBoulder, buildDagonTablet, placeShoreRocks } from './landmarks.js';
 import { S, scenePresented, underway } from '../voyage/state.js';
-import { toast } from '../ui/dom.js';
+import { UI } from '../voyage/aboard.js';
 
 /* ---------------- Islands (deterministic, infinite) ---------------- */
 const ISL_CELL = 3200;
@@ -628,7 +628,7 @@ const Islands = {
     for (const I of out) {
       if (this.found.has(I.id) || Math.hypot(I.x - ax, I.z - az) >= islandSightRange(I)) continue;
       this.found.add(I.id);
-      if (I.name && I.labelLand!==false && underway) toast('抵近' + I.name,'landmark');
+      if (I.name && I.labelLand!==false && underway) UI.landmarkArrival(I);
     }
   },
   // local (rebased) coordinates
