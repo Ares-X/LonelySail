@@ -1,4 +1,4 @@
-import { graphicsRecoveryMode } from '../startup/cover-state.js';
+import { graphicsRecoveryMode, startupText } from '../startup/cover-state.js';
 import { haltVoyage } from '../startup/runtime-status.js';
 import { readLocal, writeLocal } from '../storage/keys.js';
 import { releaseShowerAtlas, sizeShowerAtlas } from './static-targets.js';
@@ -319,7 +319,7 @@ function allocateSceneTargets(w,h,profile) {
 // targets are not drawn into (drawVoyageFrame waits on RT.confirming). The baseline retried at once, up to three times,
 // with a lower pixel cap and no multisampling; this does the same one answer at a time.
 function haltTier(error) {
-  haltVoyage('海面未能启动。请刷新页面重试。',error);
+  haltVoyage(startupText('renderStartupFault'),error);
   console.error(error);
 }
 function confirmSceneTargets(w,h,allocated) {
@@ -329,7 +329,7 @@ function confirmSceneTargets(w,h,allocated) {
     releaseSceneTargets();
     releaseShowerAtlas();
     if (++RT.allocationFailures>=3 || w*h<=320*180) {
-      haltVoyage('无法分配航行画面。可缩小窗口后重新加载。',error.message);
+      haltVoyage(startupText('renderTargetFault'),error.message);
       return;
     }
     RT.skipMSAA=true;

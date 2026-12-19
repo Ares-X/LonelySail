@@ -4,7 +4,7 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const {bundleObserver} = require('./game-runtime.cjs');
+const {bundleObserver,observerPage} = require('./game-runtime.cjs');
 const {passages} = require('./website-passages.cjs');
 
 const maxBytes = 1800000;
@@ -23,4 +23,18 @@ test('the website observer stays within budget and carries no gameplay', () => {
   const bytes = Buffer.byteLength(code);
   assert.ok(bytes <= maxBytes, `The observer bundle is ${bytes} bytes, budget ${maxBytes}. ` +
     'Raise the budget only for scenery it really shows.');
+});
+
+test('the observer can still show the three shared render faults without the game dictionary',()=>{
+  const {runInNewContext}=require('node:vm');
+  const createURL=name=>'/'+name, html=observerPage({code:''},createURL,createURL);
+  const inline=html.match(/<script data-render-notices='([^']+)'>([\s\S]+?)<\/script>/);
+  const renderNotices=inline[1].replaceAll('&#39;',"'").replaceAll('&amp;','&');
+  const window={addEventListener(){}}, document={currentScript:{dataset:{renderNotices}},documentElement:{dataset:{boot:'loading'}}};
+  runInNewContext(inline[2],{URLSearchParams,window,document,navigator:{gpu:{requestAdapter:()=>new Promise(()=>{})}}});
+  const {startupText}=window.LoneSailCover;
+  assert.equal(startupText('renderDrawFault'),'显卡报告了绘制错误。请刷新页面重试。');
+  assert.equal(startupText('renderStartupFault'),'海面未能启动。请刷新页面重试。');
+  assert.equal(startupText('renderTargetFault'),'无法分配航行画面。可缩小窗口后重新加载。');
+  assert.equal(startupText('newGame'),undefined);
 });

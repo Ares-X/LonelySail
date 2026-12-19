@@ -1,4 +1,9 @@
 export default {
+  renderDrawFault:"显卡报告了绘制错误。请刷新页面重试。",
+  renderStartupFault:"海面未能启动。请刷新页面重试。",
+  renderTargetFault:"无法分配航行画面。可缩小窗口后重新加载。",
+  voyageResourcesFault:"航行资源未能载入。请检查网络后刷新页面。",
+  positionRestored:"已接回中断时的船位",
   brand:"孤帆",
   pageTitle:"孤帆 · LonelySail｜帆船航海游戏",
   seaView:"航行海景",

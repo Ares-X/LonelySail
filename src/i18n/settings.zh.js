@@ -1,6 +1,10 @@
 export const name = '简体中文';
 
 export default {
+  musicUnmuted:"音乐开启",
+  musicMuted:"音乐静音",
+  weatherReturning:"逐渐恢复自然天气",
+  weatherChanging:"天气渐转{weather}",
   deckTools: '航具',
   deckToolsSpyglass: '举起望远镜',
   deckToolsRest: '船上休息',

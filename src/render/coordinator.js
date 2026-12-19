@@ -1,6 +1,6 @@
 import { haltVoyage, runtimeHalted } from '../startup/runtime-status.js';
 import {
-  bootRoot, bootReadyStatus, graphicsRecoveryMode, bootWork, consumeRecoveredDeparture, getAssetsReady, isDepartureQueued, startupError
+  bootRoot, bootReadyStatus, graphicsRecoveryMode, bootWork, consumeRecoveredDeparture, getAssetsReady, isDepartureQueued, startupError, startupText
 } from '../startup/cover-state.js';
 import { COLOR_FORMAT_NAME, adapterInfo, graphics } from './context.js';
 import { byId } from '../ui/dom.js';
@@ -28,7 +28,7 @@ function finishVoyageStartup() {
   resetVoyageClock();
   if (recoveredVoyage) {
     clearGraphicsVoyage();
-    UI.toast('已接回中断时的船位');
+    UI.toast(startupText('positionRestored'));
   }
   if (isDepartureQueued()) setSail(true);
   consumeRecoveredDeparture();
@@ -67,7 +67,7 @@ function startVoyageRenderer(modelsReady, templeView) {
     departureResourcesReady=true;
     finishVoyageStartup();
   }).catch(error=>{
-    if (!runtimeHalted) haltVoyage('航行资源未能载入。请检查网络后刷新页面。', error);
+    if (!runtimeHalted) haltVoyage(startupText('voyageResourcesFault'), error);
   });
   startRenderer(() => {
     if (byId('fleet').open) showDockModels();

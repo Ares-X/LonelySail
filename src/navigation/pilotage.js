@@ -81,14 +81,14 @@ const SailTrial = {
     return null;
   },
   start() {
-    if (this.phase==='sailing') return '试航已在进行中';
-    if (HomeBay.held) return '先解开归帆湾的缆绳';
-    if (Anchorage.point) return '先起锚，再开始试航';
-    if (Fishing.phase!=='off') return '先收竿，再开始试航';
-    if (TempleView.active) return '先回到水面，再开始试航';
+    if (this.phase==='sailing') return navigationText('trialAlreadyUnderway');
+    if (HomeBay.held) return navigationText('trialCastOffFirst');
+    if (Anchorage.point) return navigationText('trialWeighAnchor');
+    if (Fishing.phase!=='off') return navigationText('trialStowRod');
+    if (TempleView.active) return navigationText('trialSurfaceRequired');
     const x=Weather.absX(), z=Weather.absZ(), ship=Boat.ship;
     const wind=Math.hypot(...Boat.tw);
-    if (wind<2) return '风力太弱，等风起后再试航';
+    if (wind<2) return navigationText('trialLightWind');
     const wx=Boat.tw[0]/wind, wz=Boat.tw[1]/wind;
     // The previous run is a reference only when hull, leg geometry and
     // starting breeze match. Returning to the old start also reuses its marks.
@@ -96,7 +96,7 @@ const SailTrial = {
       this.windX*wx+this.windZ*wz>Math.cos(15*radiansPerDegree) && Math.abs(wind-this.wind)<.20*this.wind;
     const reuse=comparable && Math.hypot(Globe.dx(x-this.startX),z-this.startZ)<this.gates[0].half;
     const gates=reuse?this.gates:this.lay(x,z,ship,wx,wz);
-    if (!gates) return '附近水浅或回转余地不足，到开阔水面再试航';
+    if (!gates) return navigationText('trialOpenWater');
     trialBuoys.prepare();
     if (!reuse) {this.startX=x; this.startZ=z;}
     this.windX=wx; this.windZ=wz; this.wind=wind;
