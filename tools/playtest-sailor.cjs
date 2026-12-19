@@ -8,11 +8,11 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {performance}=require('node:perf_hooks');
-const {createTraderPortWindows}=require('./playtest-sailor-trader-port-windows.cjs');
+const {summarize, topFive, report}=require('./playtest-sailor-report.cjs');
 
 const PERSONALITIES=['fisher','trader','wanderer','explorer'];
 const SEEDS=[1763,801,1649];
-const ROW_VERSION=1;
+const ROW_VERSION=2;
 const SCOUT_ROLES=new Set(['wanderer','explorer']);
 // An automatic captain wants one depicted upgrade, not every item on the
 // desk. Use the actual displayed options and this policy in all worlds.
@@ -40,51 +40,25 @@ function gameURL(file,seed){
  return u.href;
 }
 function options(argv){
- const found={minutes:180,roles:PERSONALITIES.slice(),seeds:SEEDS.slice(),game:null,output:null,
-   captures:null,chrome:null,report:null,reviews:null,rate:8};
+ const o={minutes:90,roles:[...PERSONALITIES],seeds:[...SEEDS],output:'sailor-round.json',report:'sailor-round.md'};
  for(let i=0;i<argv.length;i++){
-  const key=argv[i];
-  if(key==='--self-check'){found.selfCheck=true;continue;}
-  if(key==='--help'){found.help=true;continue;}
-  if(!['--minutes','--role','--seed','--game','--output','--captures','--chrome','--rate','--report','--reviews','--look-evidence','--fish-loss-evidence','--witness','--checkpoint'].includes(key)||!argv[i+1]||argv[i+1].startsWith('--'))
-    throw Error('Unknown/missing option '+key);
-  const value=argv[++i];
-  switch(key){
-   case '--minutes':found.minutes=Number(value);break;
-   case '--role':found.roles=value.split(',');break;
-   case '--seed':found.seeds=value.split(',').map(Number);break;
-   case '--rate':found.rate=Number(value);break;
-   case '--fish-loss-evidence':found.fishLossEvidence=value;break;
-   case '--look-evidence':found.lookEvidence=value;break;
-   case '--witness':{
-    const parts=/^(\d+):(\d+):(.+)$/.exec(value);
-    assert(parts&&parts[3].trim(),'--witness requires START:END:NEW_DIRECTORY (game seconds)');
-    found.witness={startSeconds:Number(parts[1]),endSeconds:Number(parts[2]),directory:path.resolve(parts[3]),frames:[],captureError:null};
-    break;
-   }
-   default:found[key.slice(2)]=value;
-  }
+   if(argv[i]==='--help'){o.help=true;continue;}
+   if(argv[i]==='--software-gpu'){o.softwareGpu=true;continue;}
+   const key=argv[i].slice(2),v=argv[++i];
+   assert(v&&!v.startsWith('--')&&['minutes','role','seed','game','chrome','output','report','review','frames'].includes(key),'Invalid option or value');
+   if(key==='minutes')o.minutes=Number(v);
+   else if(key==='role')o.roles=v.split(',');
+   else if(key==='seed')o.seeds=v.split(',').map(Number);
+   else o[key]=v;
  }
- assert(Number.isInteger(found.minutes)&&found.minutes>=1&&found.minutes<=180,'--minutes: 1–180');
- assert(found.roles.length&&found.roles.every(x=>PERSONALITIES.includes(x))&&new Set(found.roles).size===found.roles.length,'Invalid or duplicate role');
- assert(found.seeds.length&&found.seeds.every(x=>Number.isSafeInteger(x)&&x>0&&x<=0xffffffff)&&new Set(found.seeds).size===found.seeds.length,'Invalid or duplicate seed');
- assert([1,8,24].includes(found.rate),'--rate: 1, 8 or 24');
- if(found.witness){
-   const {startSeconds,endSeconds}=found.witness;
-   assert(found.roles.length===1&&found.seeds.length===1,'--witness requires one role and seed');
-   assert(startSeconds<endSeconds&&endSeconds<=found.minutes*60&&endSeconds-startSeconds<=240,
-     '--witness window must be within the run and at most 240 game seconds');
-   assert(!found.captures&&!found.lookEvidence&&!found.fishLossEvidence,'--witness must be the only evidence capture');
- }
- if(found.lookEvidence)assert(found.roles.length===1&&SCOUT_ROLES.has(found.roles[0])&&found.seeds.length===1,
-   '--look-evidence requires one wanderer/explorer seed');
- if(found.fishLossEvidence)assert(found.fishLossEvidence.trim()&&found.roles.length===1&&found.roles[0]==='fisher'&&found.seeds.length===1,
-   '--fish-loss-evidence requires one fisher seed');
- return found;
+ assert(Number.isFinite(o.minutes)&&o.minutes>=1/60&&o.minutes<=90,'--minutes: 1 player second to 90 player minutes');
+ assert(o.roles.every(r=>PERSONALITIES.includes(r))&&new Set(o.roles).size===o.roles.length,'Invalid/duplicate role');
+ assert(o.seeds.every(n=>Number.isSafeInteger(n)&&n>0&&n<=0xffffffff)&&new Set(o.seeds).size===o.seeds.length,'Invalid/duplicate seed');
+ assert(Boolean(o.review)===Boolean(o.frames),'--review ROUND.json requires --frames NEW_DIR');
+ return o;
 }
 
-function browserSnapshot(observation=false){
- const observeFishLoss=observation===true||observation?.fishLoss===true;
+function browserSnapshot(){
  const q=window.sailQA;
  const {Boat,Chart,Weather,VoyageSurvival,Ledger,Anchorage,Fishing,Globe,SeaRegions,S,PassagePilot}=q;
  const account=Ledger.state;
@@ -115,12 +89,6 @@ function browserSnapshot(observation=false){
    }
  }
  const fish=Fishing.phase;
- const lossNode=observeFishLoss&&fish==='lost'?document.getElementById('fish-message'):null;
- const lossText=lossNode?.getClientRects().length&&lossNode.checkVisibility({opacityProperty:true,visibilityProperty:true})
-   ?lossNode.innerText.trim():null;
- // Only pair text with this exact lost state, not an old wait/strike notice.
- const reason=lossText?Fishing.message:null;
- const verifiedLossText=reason&&(lossText===reason||S.clockSlowed&&lossText===reason+' 帧率过低，动作暂时放慢。')?lossText:null;
  const f=account?.freight, cargo=f?.cargo ? {id:f.cargo.id,kind:f.cargo.kind,origin:f.cargo.origin,destination:f.cargo.destination} : null;
  // Watch journal ids from the durable ledger and its current pending spool.
  // These are observations only; never flush, replay or seed the journal.
@@ -130,32 +98,18 @@ function browserSnapshot(observation=false){
  const own=account?.fleet?.owned||{};
  const journal=account?.journal;
  const discoveries=Array.isArray(journal?.discoveries)?journal.discoveries.map(d=>d?.id).filter(x=>typeof x==='string'&&x):null;
- let helm;
- if(observation?.checkpointHelm){
-   const finite=value=>Number.isFinite(value)?value:null;
-   helm={chartTargetId:chart?.id??null,pilotTargetId:PassagePilot.target?.id??null,
-     hullRevision:Boat.sailLoadRevision,
-     // Read the two airflow vectors (world/boat coordinates, pointing with the flow)
-     // and physical helm only when this existing snapshot can become a minute sample.
-     hull:Number.isFinite(observation.helmAt)&&S.simT>=observation.helmAt ? {
-       trueWindToMps:{x:finite(Boat.tw?.[0]),z:finite(Boat.tw?.[1])},
-       apparentWindToMps:{port:finite(Boat.apparent?.[0]),forward:finite(Boat.apparent?.[1])},
-       headingRad:finite(Boat.heading),yawRateRadPerSecond:finite(Boat.yawRate),
-       sailArea:finite(Boat.area),sheetRad:finite(Boat.sheet),rudderRad:finite(Boat.rudder)
-     }:null};
- }
- return {...(helm?{helm}:{}),simSeconds:S.simT,sailedM:S.dist,x,z,place:atHarbour?.id || SeaRegions.at(x,z)?.id || 'open-sea',
+ return {simSeconds:S.simT,sailedM:S.dist,x,z,place:atHarbour?.id || SeaRegions.at(x,z)?.id || 'open-sea',
    harbour:atHarbour?.id || null,ship:Boat.ship.id,owned:Object.keys(own).filter(key=>own[key]),
    money:Number.isFinite(account?.coins)?account.coins:null,
    speedMps:Math.hypot(Boat.u,Boat.v), fish, hold:Fishing.held, strikeable:Boolean(Fishing.takeCue()?.ready),
    canLand:Boolean(Fishing.canLand), tension:Fishing.tension, fishSpecies:Fishing.catchFish?.species.id||null,
    fishReceipt:fish==='landed'?Fishing.catchFish?.voyageReceipt||null:null,
-   ...(observeFishLoss&&fish==='lost'?{fishLossText:verifiedLossText}:{}),
    caughtEntries, railNet:Number.isFinite(Fishing.rail?.netAge),lastFishReason:fish==='lost'?Fishing.message:null,
    underway:q.underway,paused:document.hidden,anchor:Boolean(Anchorage.point),
    pilot:PassagePilot.target?.id||null, target, cargo, sailedState:VoyageSurvival.phase,
    casualtyId:VoyageSurvival.pending?.id || account?.navigation?.casualty?.id || null,
    casualtyReason:VoyageSurvival.pending?.reason || account?.navigation?.casualty?.reason || VoyageSurvival.reason || null,
+   crestId:VoyageSurvival.lookout?.id??null,lastHit:[...VoyageSurvival.seen].at(-1)??null,
    grounding:Boolean(Boat.ground),dangerText,hudRiskNotice,waveCue,waveTurn,halted:q.runtimeHalted,frameNotice:pageError||null,
    clockSlowed:Boolean(S.clockSlowed),scenePresented:root.hasAttribute('data-scene-presented'),
    discoveries,journal:[...logs,...pending].filter(e=>e?.id).map(({id,label})=>({id,label})),
@@ -168,39 +122,23 @@ function missingBindings(){
  // checks exposure only; no hook or property in the game is changed.
  const expected={S:'object',Boat:'object',Weather:'object',Chart:'object',Fishing:'object',PassagePilot:'object',
   VoyageSurvival:'object',Ledger:'object',Anchorage:'object',Globe:'object',SeaRegions:'object',VoyageLog:'object',
-  harbourAt:'function',runtimeHalted:'boolean',advanceFrame:'function',render:'function',Naturalist:'object',Shipyard:'object'};
+  harbourAt:'function',runtimeHalted:'boolean',voyageRate:'function',advanceFrame:'function',render:'function',Naturalist:'object',Shipyard:'object'};
  return Object.keys(expected).filter(k=>!q||typeof q[k]!==expected[k]||q[k]===null);
 }
 
-function recorder(first,freightRows,fishLossRows){
- const freightTracker=freightRows ? createTraderPortWindows() : null;
+function recorder(first,clock){
  const known=new Set(first.journal.map(e=>e.id));
  const seenSpecies=new Set();
  const seenDiscoveries=new Set(first.discoveries||[]);
  const seenPlaces=new Set([first.place]);
+ let previousTime=0;
  const warnings=new Map(),landedReceipts=new Map(),scoredCatches=new Set();
  let currentCast=null;
  const origin=first.simSeconds;
  let previous=first, ordinal=0, events=[];
- const time=s=>Math.max(0,s.simSeconds-origin);
- function finishFreight(){
-   const row=freightTracker?.finish();
-   if(row)freightRows.push(row);
- }
- function add(state,kind,details={},freight){
-   const atSeconds=time(state);
-   events.push({kind,atSeconds,...details});
-   if(!freightTracker||!freight)return;
-   const {confirmation,after}=freight;
-   // A later navigation snapshot cannot replace the original desk's receipt berth or cargo.
-   const witness={...state,harbour:after.harbour,cargo:after.cargo};
-   if(kind==='cargo-accepted'){
-     finishFreight();
-     freightTracker.accept(atSeconds,witness,confirmation);
-   }else if(kind==='delivery-completed'){
-     const row=freightTracker.pay(atSeconds,witness,confirmation);
-     if(row)freightRows.push(row);
-   }
+ const time=()=>clock.player; // Manual frames are the only way this page advances.
+ function add(state,kind,details={}){
+   events.push({kind,atSeconds:clock.player,simSeconds:state.simSeconds-origin,...details});
  }
  function castStarted(s,id,result){
    currentCast={id,hookedSpecies:null};
@@ -226,18 +164,14 @@ function recorder(first,freightRows,fishLossRows){
      scoredCatches.add(e.id);
      add(s,'fish-caught',{id:e.id,attemptId:catchInfo.castId,item:catchInfo.species,reason:e.label});
    }
-   if(fishLossRows&&currentCast&&previous.fish!=='lost'&&s.fish==='lost')fishLossRows.push({
-     atSeconds:time(s),from:previous.fish,text:s.fishLossText??null
-   });
    if(s.fish==='off'||s.fish==='lost'||(s.fish==='ready'&&previous.fish==='landed'))currentCast=null;
  }
  function observe(s){
-   if(freightTracker)freightTracker.observe(time(s),s);
    observeFishing(s);
-   if(s.dangerText && s.dangerText!==previous.dangerText){
+   if(s.hudRiskNotice && (s.hudRiskNotice!==previous.hudRiskNotice||s.crestId!==previous.crestId)){
      const id='ship-warning-'+ ++ordinal;
-     warnings.set(s.dangerText,{id,time:time(s)});
-     add(s,'warning',{id,reason:s.dangerText,playerVisible:true});
+     if(s.waveCue&&s.crestId!=null)warnings.set(s.crestId,{id,time:time(s)});
+     add(s,'warning',{id,reason:s.hudRiskNotice,crestId:s.waveCue?s.crestId:null,playerVisible:true});
    }
    // Generic danger text and a later sinking do not establish causation.
    // If the exact casualty reason was visible earlier, link only that text.
@@ -245,11 +179,11 @@ function recorder(first,freightRows,fishLossRows){
      if(s.sailedState==='overboard')add(s,'overboard',{id:null,reason:s.casualtyReason,warningId:null});
      if(s.sailedState==='wrecked'){
        // Quote the immediately preceding visible HUD sample, never a causal link.
-       const atSeconds=time(previous), text=previous.hudRiskNotice;
+       const atSeconds=previousTime, text=previous.hudRiskNotice;
        const priorHudNotice=previous.sailedState==='aboard'&&previous.ship&&previous.ship===s.ship&&
          previous.place===s.place&&Number.isFinite(s.simSeconds)&&typeof text==='string'&&text.trim()&&Number.isFinite(previous.simSeconds)&&previous.simSeconds>=origin&&atSeconds<time(s)
          ? {source:'visible-voyage-danger',atSeconds,text} : null;
-       add(s,'shipwreck',{id:s.casualtyId,reason:s.casualtyReason,warningId:warnings.get(s.casualtyReason)?.id??null,
+       add(s,'shipwreck',{id:s.casualtyId,reason:s.casualtyReason,warningId:(s.lastHit!=null && /尾浪|横浪|船首拍进浪里|巨浪/.test(s.casualtyReason||'') ? warnings.get(s.lastHit)?.id : null)??null,
          ...(priorHudNotice?{priorHudNotice}:{})});
      }
    }
@@ -277,9 +211,9 @@ function recorder(first,freightRows,fishLossRows){
      seenSpecies.add(s.fishSpecies);
      add(s,'novelty',{id:'species:'+s.fishSpecies});
    }
-   previous=s;
+   previousTime=clock.player;previous=s;
  }
- return {time,observe,add,castStarted,finishFreight,consume(){const out=events;events=[];return out;}};
+ return {time,observe,add,castStarted,consume(){const out=events;events=[];return out;}};
 }
 
 function visible(page,css){return page.locator(css).first().isVisible();}
@@ -308,82 +242,25 @@ function readChartedBaitPort(fallback){
  return nearest;
 }
 
-function readBlockedChartNote({id,previousDraw}){
- const q=window.sailQA, chart=document.getElementById('chart');
- if (!chart?.open || document.hidden || !q?.underway || q.runtimeHalted!==false ||
-     q.VoyageSurvival?.phase!=='aboard' || q.QS?.get('voyage')!=='free' ||
-     !q.QS.has('test') || q.QS.has('scene') || q.isVoyagePreview?.()!==false ||
-     q.PassagePilot?.target || q.Chart?.target?.id!==id ||
-     !q.Chart.lastPilot || q.Chart.lastPilot===previousDraw) return null;
- const row=q.Chart.rows?.get(id), start=chart.querySelector('#passage-start');
- if (row?.getAttribute('aria-pressed')!=='true' || !chart.contains(row) ||
-     start && !start.matches(':disabled')) return null;
- const note=chart.querySelector('#chart-detail #pilot-note');
- if (!note || note.closest('[aria-hidden="true"], [inert]') ||
-     !note.checkVisibility?.({opacityProperty:true,visibilityProperty:true,contentVisibilityAuto:true})) return null;
- const range=document.createRange();
- range.selectNodeContents(note);
- const lines=[...range.getClientRects()].filter(({width,height})=>width>0&&height>0);
- if (!lines.length || lines.some(({left,right,top,bottom})=>
-   left<0||top<0||right>window.innerWidth||bottom>window.innerHeight||
-   [.05,.5,.95].some(t=>!note.contains(document.elementFromPoint(left+(right-left)*t,(top+bottom)/2))))) return null;
- const text=Array.from(note.innerText.trim()).slice(0,180).join('');
- return text?{source:'visible-pilot-note',text}:null;
-}
-
-function readWaveRefusal(previousText){
- const toast=document.getElementById('toast');
- // The chart hides the toast. Observe its freshly replaced text only once
- // back on the normal HUD, not a previous click or an unchecked guard flag.
- if(document.hidden||document.querySelector('dialog[open]')||!toast?.firstChild||toast.firstChild===previousText||
-   !toast.checkVisibility({opacityProperty:true,visibilityProperty:true,contentVisibilityAuto:true}))return null;
- const {left,top,right,bottom,width,height}=toast.getBoundingClientRect();
- if(width<=0||height<=0||left<0||top<0||right>window.innerWidth||bottom>window.innerHeight)return null;
- const text=toast.innerText.trim();
- return text==='眼下有巨浪 · 请掌舵'?{source:'visible-pilot-refusal',text}:null;
-}
-
-async function sailTo(page,{id,name,kind},rate,{restock,witnessWave}={}){
+async function sailTo(page,{id,name,kind},rate,{restock}={}){
  await page.keyboard.press('g');
  if(!await visible(page,BUTTON.chart))return {attempted:false,active:false,reason:'chart-not-open'};
- const scope=page.locator(BUTTON.chart);
- let previousDraw, previousToast, result;
- try {
-   if(kind==='sea')await activate(page,BUTTON.waters);
-   else await activate(page,BUTTON.coasts);
-   if(restock){
-     const port=await page.evaluate(readChartedBaitPort,id);
-     if(port)({id,name}=port);
-   }
-   const row=scope.locator('#places button.place').filter({has:page.getByText(name,{exact:true})});
+ try{
+   await activate(page,kind==='sea'?BUTTON.waters:BUTTON.coasts);
+   if(restock){const port=await page.evaluate(readChartedBaitPort,id);if(port)({id,name}=port);}
+   const row=page.locator('#chart #places button.place').filter({has:page.getByText(name,{exact:true})});
    if(await row.count()!==1||!await row.isVisible()||!await row.isEnabled())
      return {targetId:id,attempted:false,active:false,reason:'destination-not-selectable'};
-   // The selected row repaints the stock note; an unchanged chart draw is not evidence.
-   previousDraw=await page.evaluateHandle?.(()=>window.sailQA.Chart.lastPilot).catch(()=>null);
    await row.click();
-   if(await page.evaluate(id=>sailQA.Chart.target?.id!==id,id))
+   if(await page.evaluate(mark=>sailQA.Chart.target?.id!==mark,id))
      return {targetId:id,attempted:true,active:false,reason:'destination-did-not-mark'};
-   if(await visible(page,BUTTON.pace))await page.locator(BUTTON.pace).selectOption(String(rate));
-   if(witnessWave)previousToast=await page.evaluateHandle(()=>document.getElementById('toast')?.firstChild??null).catch(()=>null);
+   await page.locator(BUTTON.pace).selectOption(String(rate));
    const attempted=await activate(page,BUTTON.pilot);
-   const active=await page.evaluate(id=>sailQA.PassagePilot.target?.id===id,id);
-   const chartNotice=!active&&!attempted&&previousDraw
-     ? await page.evaluate(readBlockedChartNote,{id,previousDraw}).catch(()=>null) : null;
-   result={targetId:id,attempted,active,reason:active?null:attempted?'pilot-unavailable-or-rejected':'pilot-control-unavailable',
-     ...(chartNotice?{chartNotice}:{})};
- } finally {
-   if(previousDraw)await previousDraw.dispose().catch(()=>{});
-   try {
-     if(await visible(page,BUTTON.chart))await activate(page,BUTTON.closeChart);
-     if(previousToast&&result?.attempted&&!result.active){
-       const receipt=await page.evaluate(readWaveRefusal,previousToast).catch(()=>null);
-       if(receipt)result.pilotWaveRefusal=receipt;
-     }
-   }finally{
-     if(previousToast)await previousToast.dispose().catch(()=>{});
-   }
- }
- return result;
+   const active=await page.evaluate(mark=>sailQA.PassagePilot.target?.id===mark,id);
+   const note=page.locator('#chart #pilot-note');
+   const chartNotice=!active&&await note.isVisible()?{text:await note.innerText()}:null;
+   return {targetId:id,attempted,active,chartNotice,reason:active?null:'pilot-unavailable-or-rejected'};
+ }finally{if(await visible(page,BUTTON.chart))await activate(page,BUTTON.closeChart);}
 }
 
 function readFreightDesk(){
@@ -602,42 +479,19 @@ function readBoatOffers(intents){
  return {ship:ship.id,offers};
 }
 
-async function observePhoto(page,r,lookProbes,atSeconds){
- const note=(outcome,target)=>lookProbes?.push({atSeconds,outcome,encounterId:target?.lookEncounter??null});
- // Look even if no internal encounter is scheduled, as a player would.
- // Only the game's official shutter can write the discovery. Safety and
- // occlusion gates remain owned by Naturalist.capture.
+async function observePhoto(page,r){
  await page.keyboard.press('p');
- if(!await visible(page,BUTTON.camera)){note('camera-not-open');return false;}
+ if(!await visible(page,BUTTON.camera))return false;
  try{
-   const read=(includeEvidence=false)=>{
-     if(!sailQA.Naturalist.active)return includeEvidence?{lookUnknown:true}:null;
-     const subject=sailQA.Naturalist.subject();
-     const photos=sailQA.Ledger.state.journal.photos;
-     if(!Array.isArray(photos))return includeEvidence?{lookUnknown:true}:null;
-     if(!subject?.title)return null;
-     const target={title:subject.title,count:photos.length,last:photos[0]?.id||null};
-     if(includeEvidence&&typeof subject.encounter==='string')target.lookEncounter=subject.encounter;
-     return target;
-   };
-   const target=lookProbes?await page.evaluate(read,true):await page.evaluate(read);
-   if(!target||target.lookUnknown){note(target?'unknown':'no-framed-subject');return true;}
-   if(!await activate(page,BUTTON.shutter)){note('shutter-not-dispatched',target);return true;}
-   await page.waitForFunction(()=>!sailQA.Naturalist.saving,null,{timeout:4000}).catch(e=>{
-     if(e.name!=='TimeoutError')throw e;
-   });
-   const witnesses=await page.evaluate(pre=>{
-     const album=sailQA.Ledger.state.journal.photos;
-     const photo=album[0];
-     return photo && album.length>pre.count && photo.id!==pre.last
-       ? {photo:photo.id,title:photo.title} : null;
-   },target);
-   if(witnesses)r.add(await page.evaluate(browserSnapshot),'photo',{id:witnesses.photo,reason:witnesses.title,source:'in-game-shutter'});
-   note(witnesses?'album-saved':'shutter-no-receipt',target);
+   const before=await page.evaluate(()=>sailQA.Naturalist.active&&sailQA.Naturalist.subject()?.title
+     ? sailQA.Ledger.state.journal.photos[0]?.id||'' : null);
+   if(before===null||!await activate(page,BUTTON.shutter))return true;
+   await page.waitForFunction(()=>!sailQA.Naturalist.saving,null,{timeout:4000});
+   const photo=await page.evaluate(()=>sailQA.Ledger.state.journal.photos[0]);
+   if(photo&&photo.id!==before)r.add(await page.evaluate(browserSnapshot),'photo',{id:photo.id,reason:photo.title});
    return true;
  }finally{await activate(page,BUTTON.stow);}
 }
-
 
 function readSwimHud(){
  const q=window.sailQA, v=q.VoyageSurvival;
@@ -709,7 +563,7 @@ function watchWave(personality,s){
    !s.harbour&&!s.anchor&&!s.grounding&&s.fish==='off';
 }
 
-function strategy(personality,rate,lookProbes){
+function strategy(personality,rate){
  const rescue=createRescueInput();
  let lowering=false,waveHelm=null,steeredForWave=false;
  async function releaseWave(page){
@@ -772,11 +626,10 @@ function strategy(personality,rate,lookProbes){
    if(!target)return;
    // Running out of bait is a supply trip, not the next leg of the scenic circuit.
    const restock=Boolean(baitNeed&&!baitNeed.tried&&!s.harbour);
-   const witnessWave=personality==='explorer'&&s.hudRiskNotice?.startsWith('巨浪 ');
-   const move=await sailTo(page,target,rate,{restock,witnessWave});
+   const move=await sailTo(page,target,rate,{restock});
    const targetId=move.targetId??id;
    if(move.attempted)await sayAttempt(r,s,'navigate',keyId(),move.active,move.reason,{
-     targetId,...(move.pilotWaveRefusal?{pilotWaveRefusal:move.pilotWaveRefusal}:{})
+     targetId
    });
    // Only an observed UI blocker, not a dispatched or failed voyage.
    else if(!move.active)r.add(s,'navigation-ui-unverified',{targetId,harbour:s.harbour,reason:move.reason,
@@ -819,7 +672,7 @@ function strategy(personality,rate,lookProbes){
        r.add(now,action==='deliver'?'delivery-completed':'cargo-accepted',{
          id:cargo.id,origin:cargo.origin,destination:cargo.destination,
          ...(action==='deliver'?{amount:confirmation.gross,reason:'new-freight-counter-and-ledger-receipt'}:{})
-       },{confirmation,after});
+       });
        if(action==='deliver'){
          // Give the next ordinary harbour turn a chance to collect a return load
          // before the generic route leaves port. The real desk still decides.
@@ -829,7 +682,10 @@ function strategy(personality,rate,lookProbes){
      }
      // Ground truth is the pilot's actual target after the existing port UI,
      // not the chart mark, a different pilot target or a button click.
-     if(cargo?.kind==='glass'&&cargo.origin===before.harbour&&await activate(page,BUTTON.freightPilot)){
+     if(cargo?.kind==='glass'&&cargo.origin===before.harbour&&await visible(page,BUTTON.freightPilot)){
+       // Configure the ordinary chart selector before starting from the office. Both entry points use this selection.
+       if(await page.evaluate(()=>sailQA.PassagePilot.rate)!==rate)return false;
+       if(!await activate(page,BUTTON.freightPilot))return false;
        const now=await page.evaluate(browserSnapshot);
        const confirmed=now.pilot===cargo.destination;
        r.add(now,confirmed?'attempt-succeeded':'attempt-failed',{
@@ -970,7 +826,7 @@ function strategy(personality,rate,lookProbes){
      if(SCOUT_ROLES.has(personality)&&!s.harbour&&s.fish==='off'&&r.time(s)>=nextLook){
        const atSeconds=r.time(s);
        nextLook=atSeconds+130;
-       if(await observePhoto(page,r,lookProbes,atSeconds))return 'observing';
+       if(await observePhoto(page,r))return 'observing';
      }
      await navigate(page,s,r);
      if(s.pilot)return 'sailing';
@@ -985,294 +841,189 @@ function strategy(personality,rate,lookProbes){
  };
 }
 
-async function simulateWindow(page,limit,noticeWave=false){
- // Run the repository's ordinary frame budget. Small bursts give IndexedDB
- // transactions, input and rendering normal event-loop opportunities.
- return page.evaluate(({limit,noticeWave})=>{
-   const q=sailQA, from=q.S.simT, phase=q.VoyageSurvival.phase;
-   const warning=noticeWave?document.getElementById('voyage-danger'):null;
-   for(let count=0;count<120&&q.S.simT-from<limit&&!q.runtimeHalted;count++){
-     q.advanceFrame(Math.min(.25,limit),20);
-     if(q.VoyageSurvival.phase==='wrecked'||phase==='aboard'&&q.VoyageSurvival.phase==='overboard')break;
-     // Let the normal frame draw a newly published HUD cue before the next
-     // input, rather than jumping another five simulated seconds over it.
-     if(warning&&!warning.hidden&&warning.textContent.startsWith('巨浪 '))break;
-   }
-   const rendered=q.render();
-   return {simulated:q.S.simT-from,rendered:typeof rendered==='boolean'?rendered:null};
- },{limit,noticeWave});
+// Called inside the diagnostic document: one game physics substep per advanceFrame call.
+// Reading the true rate *before* that substep includes a change to 1× inside the same render window.
+// Count actual dt, never requested update time: modal pauses and CPU short-steps do not inflate play time.
+function advanceWindow({playerBudget, seaBudget, watch}){
+ const q=window.sailQA, initialPhase=q.VoyageSurvival.phase, spans=[];
+ let sea=0,player=0;
+ for(let n=0;n<256 && playerBudget-player>1e-6 && seaBudget-sea>1e-6 && !q.runtimeHalted;n++){
+   const rate=q.voyageRate();
+   if(!(Number.isFinite(rate)&&rate>0))throw Error('Invalid game rate '+rate);
+   const maxDt=q.PassagePilot.target&&rate>1?.12:.04;
+   const allowed=Math.min(maxDt,seaBudget-sea,(playerBudget-player)*rate);
+   const before=q.S.simT;
+   q.advanceFrame(allowed/rate,20);
+   const dt=q.S.simT-before;
+   if(dt<=0)break;
+   if(dt>allowed+1e-6)throw Error('Game advanced beyond the sampled rate segment');
+   const prev=spans.at(-1);
+   if(prev&&prev.rate===rate)prev.sea+=dt;else spans.push({rate,sea:dt});
+   sea+=dt;player+=dt/rate;
+   if(q.VoyageSurvival.phase==='wrecked'||q.VoyageSurvival.phase!==initialPhase)break;
+   if(watch){const hud=document.getElementById('voyage-danger');
+     if(hud&&!hud.hidden&&hud.textContent.startsWith('巨浪 '))break;}
+ }
+ return {spans,rendered:q.render()===true};
 }
-
-function minuteSample(state,activity,record,minute,extra={}){
- return {minute,simSeconds:record.time(state),wallSeconds:extra.wallSeconds??null,place:state.place,activity,speedMps:state.speedMps,
-   speedSource:'boat-horizontal-magnitude',targetId:state.target?.id??null,targetDistanceM:state.target?.distanceM??null,
-   money:state.money,heapBytes:extra.heap??null,
-   wanted:extra.wishes?extra.wishes.map(o=>o.name+' L'+o.level+' · '+o.price+' 银币'):null,
-   observedOffers:extra.wishes??null,events:record.consume(),pageErrors:extra.errors||[],
-   frameStalled:extra.frameStalled??null,position:{x:state.x,z:state.z},eligibleChoices:null,visibleActionIds:state.choices,
-   health:{grounded:state.grounding,phase:state.sailedState,rendererHalted:state.halted,
-    frameNotice:state.frameNotice,clockSlowed:state.clockSlowed,sailedM:state.sailedM}};
-}
-
-async function witnessFrame(page,witness,atSeconds,rendered){
- // Only sample the frame already drawn by the ordinary loop. Do not insert
- // steps to meet this cadence: missing or sparse frames stay visible in the index.
- if(rendered!==true||atSeconds<witness.startSeconds||atSeconds>witness.endSeconds||
-   atSeconds-(witness.frames.at(-1)?.atSeconds??-Infinity)<2)return;
- const file='frame-'+String(witness.frames.length+1).padStart(3,'0')+'.png';
- try{
-   await page.screenshot({path:path.join(witness.directory,file),timeout:3000});
-   witness.frames.push({file,atSeconds});
- }catch(error){
-   // Unavailable evidence does not mean the game halted.
-   witness.captureError=error.message;
+function addSpans(clock,spans){
+ for(const {sea,rate} of spans){
+   if(!(sea>0&&Number.isFinite(sea)&&rate>0&&Number.isFinite(rate)))throw Error('Invalid clock segment');
+   const last=clock.rates.at(-1);
+   if(!last||last.rate!==rate)clock.rates.push({seaFrom:clock.sea,playerFrom:clock.player,rate});
+   clock.player+=sea/rate; clock.sea+=sea;
  }
 }
-
-function openCheckpoint(o,file){
- if(!o.checkpoint)return null;
- const resolve=p=>path.join(fs.realpathSync(path.dirname(path.resolve(p))),path.basename(p));
- const target=resolve(o.checkpoint);
- assert(![file,o.output,o.report,o.reviews,o.lookEvidence,o.fishLossEvidence].some(p=>p&&fs.existsSync(path.dirname(path.resolve(p)))&&resolve(p)===target),
-   '--checkpoint needs a new, separate private file');
- const fd=fs.openSync(target,'wx',0o600);
- let failed=false;
- const write=row=>{
-   if(failed)return;
-   try{fs.appendFileSync(fd,JSON.stringify(row)+'\n');}
-   catch(error){
-     failed=true;
-     console.warn('Sailor checkpoint incomplete; voyage and scoring unchanged: '+error.message);
-   }
- };
- write({type:'plan',schemaVersion:ROW_VERSION,roles:o.roles,seeds:o.seeds,targetMinutes:o.minutes,rate:o.rate});
- return {write,close:()=>fs.closeSync(fd)};
+async function heapAfterGC(session){
+ await session.send('HeapProfiler.collectGarbage');
+ const {usedSize}=await session.send('Runtime.getHeapUsage');
+ assert(Number.isFinite(usedSize)&&usedSize>0,'Heap reading unavailable after GC');
+ return usedSize;
 }
-
-async function playOne(browser,file,personality,seed,settings,helpers){
- const startWall=performance.now();
- const game=gameURL(file,seed), errors=[];
- const result={schemaVersion:ROW_VERSION,personality,seed,targetMinutes:settings.minutes,started:false,completed:false,
-   samples:[],terminal:null,captureMode:settings.captures?'minute-screenshots':'none'};
- const skipper=strategy(personality,settings.rate,settings.lookProbes);
- let context,page,session,observer,playWall=null,activity='departure',lastPlace=null,latestSeconds;
- const read=(helmAt=null)=>helpers.checkpoint
-   ? page.evaluate(browserSnapshot,{checkpointHelm:true,helmAt,fishLoss:Boolean(settings.fishLossRows)})
-   : settings.fishLossRows?page.evaluate(browserSnapshot,true):page.evaluate(browserSnapshot);
+function markRoute(rec,state,old,clock,route){
+ const id=state.pilot, t=clock.player;
+ if(route.open&&route.open.id!==id){
+   const reached=route.open.id===state.harbour||route.open.id===state.place;
+   rec.add(state,reached?'destination-arrived':'route-ended',{id:route.open.id,from:route.open.start,remainingM:old.target?.distanceM??null});
+   route.open=null;
+ }
+ if(id&&!route.open){route.open={id,start:t};rec.add(state,'route-start',{id});}
+}
+// Verification replay, not a movie of the previous run. Match the reported finding on the same seed after replay;
+// unmatchable or missing real frames remain explicitly unverified.
+function framePlan(targets){
+ return targets.map(t=>({kind:t.kind,at:t.at,rank:t.rank,frames:[],invalid:false,from:Math.max(0,t.at-6/30)}));
+}
+function reviewBudget(plan,time){
+ const candidate=plan.filter(p=>!p.invalid&&p.frames.length<6&&time<=p.at+.45)
+    .sort((a,b)=>a.from-b.from)[0];
+ if(!candidate)return {limit:Infinity,active:null};
+ if(time+1e-6<candidate.from)return {limit:candidate.from-time,active:null};
+ return {limit:1/30,active:candidate};
+}
+async function captureFrames(page,plan,time,frame,rendered,dir,step){
+ for(const p of plan){
+   if(p.invalid||p.frames.length>=6||time+1e-6<p.from||time>p.at+.45)continue;
+   if(!rendered||!step||p.frames.length&&p.frames.at(-1).sequence!==frame-1){p.invalid=true;continue;}
+   const name='issue-'+p.rank+'-'+(p.frames.length+1)+'.png';
+   await page.screenshot({path:path.join(dir,name),timeout:5000});
+   p.frames.push({file:name,sequence:frame,playerSeconds:time});
+ }
+}
+async function playOne(browser,file,personality,seed,o,waitForVoyageFrame,targets=[]){
+ const clock={player:0,sea:0,rates:[]},run={schemaVersion:ROW_VERSION,personality,seed,minutes:o.minutes,
+   samples:[],events:[],errors:[],timing:clock,terminal:'setup-failed'};
+ const sessionFrames=framePlan(targets), skipper=strategy(personality,24), route={open:null};
+ const wallStart=performance.now();
+ let context,page,rec;
  try{
    context=await browser.newContext({viewport:{width:1280,height:720},locale:'zh-CN',offline:true});
    page=await context.newPage();page.setDefaultTimeout(7000);
-   page.on('pageerror',e=>errors.push(e.message));
-   page.on('crash',()=>errors.push('page crashed'));
-   await page.goto(game,{waitUntil:'domcontentloaded',timeout:30000});
-   await helpers.waitForVoyageFrame(page);
-   await page.waitForFunction(()=>sailQA.Ledger.loaded && sailQA.VoyageSurvival.loaded,null,{timeout:90000});
+   page.on('pageerror',e=>run.errors.push({player:clock.player,text:e.message}));
+   page.on('crash',()=>run.errors.push({player:clock.player,text:'page crashed'}));
+   await page.goto(gameURL(file,seed),{waitUntil:'domcontentloaded',timeout:30000});
+   await waitForVoyageFrame(page);
+   await page.waitForFunction(()=>sailQA.Ledger.loaded&&sailQA.VoyageSurvival.loaded,null,{timeout:90000});
    const missing=await page.evaluate(missingBindings);
    assert(!missing.length,'Missing QA bindings: '+missing.join(', '));
-   assert(await page.evaluate(()=>document.documentElement.hasAttribute('data-manual-frames') &&
-     sailQA.Ledger.loaded&&sailQA.VoyageSurvival.loaded&&!sailQA.isVoyagePreview()),'Expected ready ordinary free-voyage QA document');
-   const initial=await read();
-   assert(!initial.underway,'Fresh anonymous captain must not start at sea');
-   assert.equal(initial.harbour,'home','Ordinary captain must start at the home berth');
+   assert(await page.evaluate(()=>document.documentElement.hasAttribute('data-manual-frames')&&!sailQA.isVoyagePreview()),'Expected an ordinary, manual-frame test game');
+   let state=await page.evaluate(browserSnapshot);
+   assert(!state.underway&&state.harbour==='home','Not a fresh anonymous home berth');
    await page.locator(BUTTON.launch).click();
    await page.waitForFunction(()=>sailQA.underway);
-   const first=await read();lastPlace=first.place;latestSeconds=0;
-   if(personality==='trader')result.traderPortWindows=[];
-   observer=recorder(first,result.traderPortWindows,settings.fishLossRows);
-   playWall=performance.now();
-   session=await context.newCDPSession(page);
-   await session.send('Performance.enable');
-   result.started=true;
-   let minute=0, lastView=first, stagnant=0, renderSamples=0, renderFailures=0, unknownDraw=false;
-   const sample=async(state,stalled,prior)=>{
-     const {metrics}=await session.send('Performance.getMetrics');
-     const heap=metrics.find(m=>m.name==='JSHeapUsedSize')?.value??null;
-     result.samples.push(minuteSample(state,activity,observer,minute,{
-       heap,errors:errors.splice(0),frameStalled:stalled,wishes:skipper.wishes(state),wallSeconds:(performance.now()-playWall)/1000
-     }));
-     if(helpers.checkpoint){
-       const {chartTargetId,pilotTargetId,hullRevision,hull}=state.helm;
-       // Only publish wind/helm after a new sail-forces update in the ordinary window.
-       const priorRevision=prior?.helm.hullRevision;
-       const fresh=Number.isInteger(hullRevision)&&Number.isInteger(priorRevision)&&hullRevision>priorRevision&&
-         state.underway&&state.sailedState==='aboard'&&!state.paused&&!state.halted;
-       helpers.checkpoint.write({type:'minute',personality,seed,sample:result.samples.at(-1),
-         helm:{chartTargetId,pilotTargetId,hull:fresh?hull:null}});
-     }
-     if(settings.captures){
-       const name=personality+'-'+seed+'-m'+String(minute).padStart(3,'0')+'.png';
-       await page.screenshot({path:path.join(settings.captures,name)});
-     }
+   state=await page.evaluate(browserSnapshot);
+   const origin=state.simSeconds;
+   const cdp=await context.newCDPSession(page);
+   rec=recorder(state,clock);
+   let next=Math.min(1,o.minutes),activity='departure',idle=0,sequence=0;
+   const sample=async(s,heap=false)=>{
+     run.samples.push({player:clock.player,sea:clock.sea,place:s.place,harbour:s.harbour,activity,
+       target:s.pilot,range:s.target?.distanceM??null,choices:s.choices,money:s.money,
+       heap:heap?await heapAfterGC(cdp):null});
    };
-   await sample(first,null);
-   minute++;
-   while(minute<=settings.minutes){
-     activity=await skipper.act(page,lastView,observer);
-     const target=minute*60-observer.time(lastView);
-     const lookout=watchWave(personality,lastView), budget=stepBudget(activity,lastView,target);
-     const simulated=await simulateWindow(page,lookout&&lastView.waveCue?Math.min(.5,budget):budget,lookout&&!lastView.waveCue);
-     const s=await read(first.simSeconds+minute*60-1e-6);
-     lastPlace=s.place; latestSeconds=observer.time(s); observer.observe(s);
-     if(simulated.simulated<.001)stagnant++;
-     else stagnant=0;
-     renderSamples++;
-     if(simulated.rendered===null)unknownDraw=true;
-     if(simulated.rendered===false)renderFailures++;
-     if(observer.time(s)+1e-6>=minute*60){
-       // Observe progress, not one last frame. Missing evidence must not
-       // become a green no-freeze result or a guessed renderer fault.
-       const stalled=!unknownDraw&&renderSamples>=2 ?
-         renderFailures===0?false:renderFailures===renderSamples?true:null : null;
-       await sample(s,stalled,simulated.simulated>0?lastView:undefined);
-       minute++;renderSamples=0;renderFailures=0;unknownDraw=false;
+   await sample(state);
+   run.terminal='active';
+   while(clock.player+1e-6<o.minutes*60){
+     activity=await skipper.act(page,state,rec);
+     // The input may start the pilot, change targets, finish an order or enter combat without advancing either clock.
+     const input=await page.evaluate(browserSnapshot);
+     markRoute(rec,input,state,clock,route);rec.observe(input);
+     const look=watchWave(personality,input), review=reviewBudget(sessionFrames,clock.player);
+     const seaBudget=activity==='fishing'||input.fish!=='off'||input.sailedState==='overboard'?.20:look&&input.waveCue?.45:5;
+     const left=Math.min(next*60-clock.player,review.limit);
+     const result=await page.evaluate(advanceWindow,{playerBudget:left,seaBudget,watch:look&&!input.waveCue});
+     addSpans(clock,result.spans);
+     const s=await page.evaluate(browserSnapshot);
+     if(Math.abs(s.simSeconds-origin-clock.sea)>1e-4)throw Error('Simulation moved outside measured substeps');
+     rec.observe(s);markRoute(rec,s,input,clock,route);
+     sequence++;
+     if(sessionFrames.length&&review.active)
+       await captureFrames(page,sessionFrames,clock.player,sequence,result.rendered,o.frames,result.spans.length>0);
+     if(clock.player+1e-6>=next*60){
+       await sample(s,next===30||next===o.minutes);next=Math.min(next+1,o.minutes);
      }
-     if(s.sailedState==='wrecked'||s.halted||stagnant===5){
-       result.terminal={kind:s.sailedState==='wrecked'?'shipwreck':s.halted?'runtime-halted':'clock-stalled',
-         atSeconds:observer.time(s),place:s.place,reason:s.casualtyReason||s.frameNotice||null,events:observer.consume(),pageErrors:errors.splice(0)};
-       return result;
+     idle=result.spans.length?0:idle+1;
+     if(s.sailedState==='wrecked'||s.halted||idle===3){
+       run.terminal=s.sailedState==='wrecked'?'shipwreck':s.halted?'runtime-halted':'clock-stalled';break;
      }
-     if(errors.length && !s.scenePresented){
-       result.terminal={kind:'scene-unavailable',atSeconds:observer.time(s),place:s.place,events:observer.consume(),pageErrors:errors.splice(0)};
-       return result;
-     }
-     if(settings.witness&&!settings.witness.captureError)await witnessFrame(page,settings.witness,latestSeconds,simulated.rendered);
-     lastView=s;
+     state=s;
    }
-   assert(reachedHorizon(result),'Cannot finish before consecutive simulation-minute samples');
-   result.completed=true;
-   result.terminal={kind:'completed',atSeconds:observer.time(lastView),place:lastView.place,events:observer.consume(),pageErrors:errors.splice(0)};
-   return result;
+   if(run.terminal==='active')run.terminal='completed';
  }catch(e){
-   result.terminal={kind:result.started?'runner-error':'setup-failed',reason:e.message,
-     atSeconds:observer&&latestSeconds!==undefined?latestSeconds:null,place:lastPlace,events:observer?observer.consume():[],pageErrors:errors.splice(0)};
-   return result;
+   run.error=e.message;run.terminal=run.terminal==='setup-failed'?'setup-failed':'runner-error';
  }finally{
-   const endPlayWall=performance.now();
-   observer?.finishFreight();
-   if(page&&!page.isClosed())await skipper.release(page).catch(()=>{});
-   if(context)await context.close();
-   const endWall=performance.now();
-   // Runtime planning metrics: no wall-clock field participates in minute
-   // eligibility, sampling gates, game progress or acceptance scoring.
-   result.timing={setupWallSeconds:((playWall??endPlayWall)-startWall)/1000,
-     playWallSeconds:playWall===null?null:(endPlayWall-playWall)/1000,
-     cleanupWallSeconds:(endWall-endPlayWall)/1000,totalWallSeconds:(endWall-startWall)/1000,
-     simulatedSeconds:result.terminal?.atSeconds??null};
+   if(route.open)run.openRoute=route.open;
+   if(rec)run.events=rec.consume();
+   try{if(page&&!page.isClosed())await skipper.release(page);}
+   finally{if(context)await context.close();}
+   run.wallSeconds=(performance.now()-wallStart)/1000;
  }
+ if(sessionFrames.length){
+   const observed=summarize(run).findings;
+   run.review=sessionFrames.map(p=>({rank:p.rank,kind:p.kind,expectedPlayer:p.at,
+     matchingEvent:observed.some(e=>e.kind===p.kind&&Math.abs(e.at-p.at)<=.5),
+     consecutive:!p.invalid&&p.frames.length===6,frames:p.frames,blindVerdict:'pending'}));
+ }
+ return run;
 }
-
-function stepBudget(activity,state,remaining){
- // Strikes can expire in well under a normal 5-second navigation batch.
- return Math.min(activity==='fishing'||state.fish!=='off'||state.sailedState==='overboard'?.22:5,Math.max(.04,remaining));
-}
-
-function reachedHorizon(result){
- return result.started && result.samples.length===result.targetMinutes+1 &&
-  result.samples.every((row,minute)=>row.minute===minute && Number.isFinite(row.simSeconds) &&
-    row.simSeconds+1e-6>=minute*60);
-}
-
-function selfCheck(){
- const launch=new URL(gameURL('output/qa/lonelysail.html',1763));
- assert.equal(launch.protocol,'file:');assert.equal(launch.searchParams.get('voyage'),'free');
- assert.equal(launch.searchParams.get('seed'),'1763');
- assert.deepEqual([...launch.searchParams.keys()],['test','voyage','seed']);
- assert.equal(options([]).roles.length*options([]).seeds.length,12);
- assert.throws(()=>options(['--minutes','181']));assert.throws(()=>options(['--role','trader,trader']));
- const s={journal:[],place:'home',simSeconds:22,sailedState:'aboard'};
- const r=recorder(s);
- const open={...s,place:'cloud-mirror',simSeconds:28,dangerText:'Wave warning'};
- r.observe(open);r.observe({...open,simSeconds:29});r.observe({...open,simSeconds:40,place:'home'});
- r.observe({...open,simSeconds:41,sailedState:'wrecked',casualtyId:'x',casualtyReason:'Another reason'});
- const e=r.consume();
- assert.deepEqual(e.map(x=>x.kind),['warning','novelty','shipwreck']);
- assert.equal(e[2].warningId,null);
- assert.equal(minuteSample({...open,money:null},'sailing',r,1).money,null);
- assert.equal(stepBudget('fishing',{fish:'wait'},5),.22);
- assert.equal(stepBudget('sailing',{fish:'off'},5),5);
- assert.equal(stepBudget('sailing',{fish:'off'},.08),.08);
- const baseRun={started:true,targetMinutes:2,samples:[{minute:0,simSeconds:0},{minute:1,simSeconds:60}]};
- assert(!reachedHorizon(baseRun));
- assert(!reachedHorizon({...baseRun,samples:[...baseRun.samples,{minute:2,simSeconds:119.9}]}));
- assert(!reachedHorizon({...baseRun,samples:[...baseRun.samples,{minute:1,simSeconds:120}]}));
- assert(reachedHorizon({...baseRun,samples:[...baseRun.samples,{minute:2,simSeconds:120}]}));
- assert(!reachedHorizon({...baseRun,started:false,targetMinutes:1}));
- const same=recorder(s);
- same.observe(open);same.observe({...open,simSeconds:50,sailedState:'wrecked',casualtyReason:'Wave warning'});
- assert.equal(same.consume().at(-1).warningId,'ship-warning-1');
- console.log('Playtest sailor collector self-check passed (no browser).');
-}
-
 async function main(argv){
  const o=options(argv);
- if(o.help){
-   console.log('node tools/playtest-sailor.cjs [--game OFFLINE_QA_HTML] [--role fisher,trader,wanderer,explorer] [--seed 1763,801,1649] [--minutes 180] [--rate 8] [--output FILE.json] [--captures DIR] [--chrome EXEC] [--report FILE.md] [--reviews FILE.json] [--fish-loss-evidence PRIVATE.json] [--witness START:END:NEW_DIRECTORY] [--checkpoint NEW_PRIVATE.ndjson] [--self-check]');
-   console.log('--checkpoint contains anonymous test-save observations, including separate chart and pilot targets. Read complete newline-terminated records after an interruption; a missing terminal means the outcome is unknown, not a completed or failed run.');
-   return;
- }
- if(o.selfCheck){selfCheck();return;}
- if(o.lookEvidence){
-   assert(![o.output,o.report,o.reviews,o.game].some(p=>p&&path.resolve(p)===path.resolve(o.lookEvidence))&&
-     !fs.existsSync(o.lookEvidence),'--look-evidence needs a new, separate private path');
-   o.lookProbes=[];
- }
- if(o.fishLossEvidence){
-   assert(![o.output,o.report,o.reviews,o.game].some(p=>p&&path.resolve(p)===path.resolve(o.fishLossEvidence))&&
-     !fs.existsSync(o.fishLossEvidence),'--fish-loss-evidence needs a new, separate private path');
-   o.fishLossRows=[];
- }
- const {launchBrowser}=require('./browser.cjs');
- const {waitForVoyageFrame}=require('./game-ready.cjs');
+ if(o.help){console.log([
+   'node tools/playtest-sailor.cjs [--minutes 90] [--role fisher,trader,wanderer,explorer] [--seed 1763,801,1649]',
+   '[--game offline-QA.html] [--chrome EXEC] [--software-gpu: cloud software renderer] [--output NEW.json] [--report NEW.md]',
+   'Replay six consecutive drawn frames per top finding: --review ROUND.json --frames NEW_DIRECTORY (same build).',
+   'Times in report: effective player seconds and simulation seconds. Each pilot requests 24× via the ordinary chart.'
+ ].join('\n'));return;}
+ const {launchBrowser,defaultBrowserArgs}=require('./browser.cjs'),{waitForVoyageFrame}=require('./game-ready.cjs');
  const file=o.game||require('./qa-build.cjs').qaGamePath();
- if(!fs.statSync(file).isFile())throw Error('Offline diagnostic HTML required');
- if(o.captures)fs.mkdirSync(o.captures,{recursive:true});
- if(o.witness)fs.mkdirSync(o.witness.directory,{mode:0o700});
- const startWall=performance.now();
- const checkpoint=openCheckpoint(o,file), runs=[];
- let browser;
- try {
-   browser=await launchBrowser(o.chrome?{channel:undefined,executablePath:path.resolve(o.chrome)}:{});
-   matrix: for(const personality of o.roles)for(const seed of o.seeds){
-     const r=await playOne(browser,file,personality,seed,o,{waitForVoyageFrame,checkpoint});
-     runs.push(r);
-     checkpoint?.write({type:'terminal',personality,seed,started:r.started,completed:r.completed,terminal:r.terminal});
-     // A missing browser or boot contract is shared by all runs, not 12 fake defeats.
-     if(!r.started)break matrix;
+ const {createHash}=require('node:crypto');
+ const build=createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+ let jobs=o.roles.flatMap(role=>o.seeds.map(seed=>({role,seed,targets:[]})));
+ if(o.review){
+   const old=JSON.parse(fs.readFileSync(o.review,'utf8'));
+   assert(old.schemaVersion===ROW_VERSION&&old.build===build&&Boolean(old.softwareGpu)===Boolean(o.softwareGpu),'Replay must use same diagnostic build and schema');
+   fs.mkdirSync(o.frames,{mode:0o700});o.minutes=old.minutes;
+   const wanted=topFive(old.runs.map(summarize));
+   jobs=[];
+   for(const t of wanted){
+     let job=jobs.find(j=>j.role===t.role&&j.seed===t.seed);
+     if(!job){job={role:t.role,seed:t.seed,targets:[]};jobs.push(job);}
+     job.targets.push(t);
    }
- }finally{
-   try{if(browser)await browser.close();}
-   finally{checkpoint?.close();}
+   o.output=path.join(o.frames,'replay.json');o.report=path.join(o.frames,'replay.md');
  }
- const timing={totalWallSeconds:(performance.now()-startWall)/1000,
-   simulatedSeconds:runs.reduce((n,r)=>n+(r.timing.simulatedSeconds??0),0),
-   startedRuns:runs.filter(r=>r.started).length,completedRuns:runs.filter(r=>r.completed).length};
- const output=JSON.stringify({schemaVersion:ROW_VERSION,timing,runs},null,2)+'\n';
- if(o.output)fs.writeFileSync(o.output,output,{flag:'wx'});
- else process.stdout.write(output);
- if(o.report){
-   const {analyzeRound,renderReport}=require('./playtest-sailor-report.cjs');
-   const reviews=o.reviews?JSON.parse(fs.readFileSync(o.reviews,'utf8')):[];
-   fs.writeFileSync(o.report,renderReport(analyzeRound(runs,reviews),runs),{flag:'wx'});
- }
- // A missing probe is not evidence of no encounters. This file is outside the score/report.
- if(o.lookEvidence){
-   const run=runs[0], rows=o.lookProbes;
-   fs.writeFileSync(o.lookEvidence,JSON.stringify({scope:'camera-probes-only',role:o.roles[0],seed:o.seeds[0],
-     completedRun:run.completed,observations:rows.length?rows:null},null,2)+'\n',{flag:'wx',mode:0o600});
- }
- if(o.fishLossEvidence){
-   const run=runs[0], rows=o.fishLossRows;
-   fs.writeFileSync(o.fishLossEvidence,JSON.stringify({scope:'fishing-loss-notices-only',role:'fisher',seed:o.seeds[0],
-     completedRun:run.completed,observations:rows.length?rows:null},null,2)+'\n',{flag:'wx',mode:0o600});
- }
- if(o.witness){
-   const {directory,startSeconds,endSeconds,frames,captureError}=o.witness;
-   fs.writeFileSync(path.join(directory,'witness.json'),JSON.stringify({
-     scope:'drawn-frames-only',role:o.roles[0],seed:o.seeds[0],startSeconds,endSeconds,frames,captureError
-   },null,2)+'\n',{flag:'wx',mode:0o600});
- }
- if(runs.some(r=>!r.completed))process.exitCode=EXIT.operation;
+ assert(!fs.existsSync(o.output)&&!fs.existsSync(o.report)&&path.resolve(o.output)!==path.resolve(o.report),'Output paths must be new and distinct');
+ const runs=[],browser=await launchBrowser({...o.chrome?{channel:undefined,executablePath:path.resolve(o.chrome)}:{},args:[...defaultBrowserArgs(),'--mute-audio',...(o.softwareGpu?['--enable-unsafe-webgpu','--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader']:[])]});
+ try{
+   for(const {role,seed,targets} of jobs){
+     const run=await playOne(browser,file,role,seed,o,waitForVoyageFrame,targets);
+     runs.push(run);
+     if(run.terminal==='setup-failed')break;
+   }
+ }finally{await browser.close();}
+ fs.writeFileSync(o.output,JSON.stringify({schemaVersion:ROW_VERSION,build,softwareGpu:Boolean(o.softwareGpu),minutes:o.minutes,runs},null,2)+'\n',{flag:'wx',mode:0o600});
+ fs.writeFileSync(o.report,report(runs.map(summarize)),{flag:'wx'});
+ if(runs.some(r=>!['completed','shipwreck'].includes(r.terminal)))process.exitCode=1;
 }
-
-module.exports={browserSnapshot,options,gameURL,recorder,minuteSample,stepBudget,strategy,reachedHorizon,simulateWindow,readSwimHud,readReboard,swimTowardHull,createRescueInput,readEmptyFishingRig,chooseVisibleBait,swapStockFishingBait,readBaitCounter,confirmBaitRestock,restockBait,readFreightDesk,confirmFreight,readBoatOffers,playOne,selfCheck};
+module.exports={options,advanceWindow,addSpans,heapAfterGC,recorder,framePlan,reviewBudget,captureFrames};
 if(require.main===module)main(process.argv.slice(2)).catch(e=>{console.error(e.message);process.exitCode=EXIT.configuration;});
