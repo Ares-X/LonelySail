@@ -621,6 +621,8 @@ test('anchorage, berth, hull and temple readouts change language without changin
   const {transformSync}=require('esbuild');
   const {campText,applyCampText}=await import('../src/camping/text.js');
   const {t,setLanguage}=await import('../src/i18n/language.js');
+  const {portVesselName,wreckCauseText}=await import('../src/i18n/boatyard-card.js');
+  const {default:originalRescue}=await import('../src/i18n/swim-rescue.zh.js');
   const element=()=>({style:{},dataset:{},handlers:{},attributes:new Map(),
     textContent:'',classList:{toggle(){}},querySelector:()=>element(),querySelectorAll:()=>[],
     setAttribute(key,value){this.attributes.set(key,value);},getAttribute(key){return this.attributes.get(key);},
@@ -634,7 +636,10 @@ test('anchorage, berth, hull and temple readouts change language without changin
   let writes=0, threshold=85, bed={depth:32,kind:'deep'}, trialStops=0;
   const Ledger={state:{homeBay:state},loaded:true,async change(change){writes++;change(this.state);}};
   const Boat={ship,area:0,u:.86,v:0};
+  const locale=()=>document.documentElement.dataset.gameLanguage;
   const host={byId,t,campText,applyCampText,Ledger,Boat,Keys:{},
+    portVesselName:(ship,alias)=>portVesselName(ship,alias,locale()),
+    wreckCauseText:reason=>wreckCauseText(reason,locale()),
     setReadout:(node,value)=>{node.textContent=value;},
     setReadoutAttribute:(node,key,value)=>node.setAttribute(key,value),
     Activity:{survival:'aboard',fishing:'off'},homeBayOrnaments:['none','shell'],
@@ -650,7 +655,7 @@ test('anchorage, berth, hull and temple readouts change language without changin
     const {code}=transformSync(readFileSync(name,'utf8'),{format:'cjs'});
     const module={exports:{}};
     compileFunction(code,['module','require','document','addEventListener'],{filename:name})(
-      module,()=>host,document,()=>{});
+      module,file=>file==='../i18n/swim-rescue.zh.js'?{__esModule:true,default:originalRescue}:host,document,()=>{});
     Object.assign(host,module.exports);
   }
   const {HomeBay,Anchorage,VoyageSurvival,TempleView}=host;
@@ -714,18 +719,27 @@ test('anchorage, berth, hull and temple readouts change language without changin
   VoyageSurvival.refresh();
   assert.equal(byId('wave-orders').textContent,'Water in the hold: 30% · Still rising. Head to port for repairs.');
   assert.equal(VoyageSurvival.flood,.3);
-  const casualty=Object.freeze({ship:cutter.id,shipName:cutter.name,death:'港外失事',reason:'船舱进水，船只沉没',insured:true,
-    totalValue:150,salvageFee:45});
+  const casualty=Object.freeze({id:'prior-wreck',epoch:5,ship:cutter.id,shipName:'港外的灯',
+    death:'沉船 · 船长遇难',reason:'横浪拍上船舷 · 船舱进水，船只沉没',insured:true,totalValue:150,salvageFee:45});
+  const priorReceipt=JSON.stringify(casualty);
   VoyageSurvival.paintWreck(casualty);
-  assert.equal(byId('wreck-title').textContent,casualty.death);
-  assert.equal(byId('wreck-reason').textContent,casualty.reason);
+  assert.equal(byId('wreck-title').textContent,'Shipwreck · Captain lost');
+  assert.equal(byId('wreck-reason').textContent,'A wave struck the boat broadside · The hull flooded and sank');
   assert.equal(byId('wreck-badge').textContent,'Insured · Awaiting salvage');
-  assert.match(byId('wreck-loss').textContent,/丹霞 was valued at 150 silver.*30% \(45 silver\)/);
+  assert.match(byId('wreck-loss').textContent,/港外的灯 was valued at 150 silver.*30% \(45 silver\)/u);
   assert.equal(byId('wreck-return').textContent,'Return to port');
+  assert.equal(JSON.stringify(casualty),priorReceipt,'display does not rewrite the accident or the custom name');
+  VoyageSurvival.paintWreck({...casualty,death:'wreckDrowned',reason:'salvageDidNotClimb',shipName:'丹霞',defaultShipName:true});
+  assert.equal(byId('wreck-title').textContent,'Drowned');
+  assert.equal(byId('wreck-reason').textContent,'You couldn’t get back aboard');
+  assert.match(byId('wreck-loss').textContent,/^Danxia was valued/u);
+  VoyageSurvival.paintWreck({...casualty,death:'港外失事',reason:'遇险位置尚未确认'});
+  assert.equal(byId('wreck-title').textContent,'港外失事');
+  assert.equal(byId('wreck-reason').textContent,'遇险位置尚未确认');
   await choose('zh');
   VoyageSurvival.paintWreck(casualty);
   assert.equal(byId('wreck-badge').textContent,'已投保 · 登记待打捞');
-  assert.match(byId('wreck-loss').textContent,/丹霞总费用 150 银币.*30%（45 银币）/);
+  assert.match(byId('wreck-loss').textContent,/港外的灯总费用 150 银币.*30%（45 银币）/u);
   const epitaph='这份硬核存档已经清空。';
   VoyageSurvival.paintWreck({...casualty,epitaph});
   assert.equal(byId('wreck-loss').textContent,epitaph);
@@ -852,7 +866,7 @@ test('the voyage log translates automatic events without rewriting the saved not
   assert.equal(root.children[0].children[0].textContent,'Voyage log');
   assert.deepEqual(rows().slice(0,5),[
     'Under way · Clear skies · Open sea','Weather changed · Light snow · Open sea',
-    'Weather changed · Light rain · Open sea','Entered Setsail Harbor waters · 云镜海','Entered 旧港 waters · Open sea'
+    'Weather changed · Light rain · Open sea','Entered Setsail Harbor waters · Cloudmirror Sea','Entered 旧港 waters · Open sea'
   ]);
   assert.deepEqual(rows().slice(5),['Recorded 港里一盏灯 · Open sea','Sailed 780 m · Open sea','钓得玉筋鱼 · Open sea']);
   assert.equal(find('setsail harbor')[0].tag,'details');

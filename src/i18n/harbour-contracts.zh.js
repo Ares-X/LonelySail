@@ -290,6 +290,7 @@ export default {
   "lampPay": "交货收入 {gross} 银币（含首次亮灯礼金 {bonus}）",
   "freightPay": "交货收入 {gross} 银币",
   "damagePaid": "原运费 {quoted} 银币 · {cause}，货损少付 {damage} 银币 · {amount}",
+  "reason.deck-wave": "破浪冲过甲板，货物受损",
   "waveDamage": "遭遇破浪，货物受损",
   "goodsDelivered": "收货人核对卸货清单，将{cargo}搬上岸。",
   "shipLoan": " · 扣还商贷 {withheld}，实收 {net}",

@@ -4,7 +4,7 @@ import { fishingSpecies } from '../fishing/species.js';
 import { UI, ShoreSalvage } from '../voyage/aboard.js';
 import { distanceText } from '../navigation/chart.js';
 import { Naturalist } from './naturalist.js';
-import { journalText, voyageEventText, voyageWaterText } from './text.js';
+import { journalText, sightingTitle, voyageEventText, voyageWaterText } from './text.js';
 import { VoyageLog } from './voyage-log.js';
 import { Ledger } from '../storage/ledger.js';
 import { PortOffice } from '../harbour/port-office.js';
@@ -212,7 +212,7 @@ const VoyageJournal = {
     c.fillStyle='#f4ead3'; c.fillRect(0,0,w,preview.height);
     c.strokeStyle='#9a8155'; c.strokeRect(19.5,19.5,w-39,preview.height-39);
     c.fillStyle='#263b35'; c.font='600 23px Georgia, serif';
-    c.fillText(journalText('cardTitle',{title:photo.title}),38,51,724);
+    c.fillText(journalText('cardTitle',{title:sightingTitle(photo.title)}),38,51,724);
     const scale=Math.min(724/image.naturalWidth,388/image.naturalHeight);
     const width=image.naturalWidth*scale, height=image.naturalHeight*scale;
     c.fillStyle='#d9c9a9'; c.fillRect(38,65,724,388);

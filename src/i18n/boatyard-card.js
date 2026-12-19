@@ -59,13 +59,13 @@ function salvageVesselName(ship,record,language=document.documentElement.dataset
   return portVesselName(ship,record.fit?.name || (name===ship.name ? undefined : name),language);
 }
 
-const salvageReasonKeys=['salvageStormOverboard','salvageBeamSea','salvageFollowingSea','salvageBowWave',
-  'salvageCapsized','salvageFlooded','salvageDidNotClimb','salvageWreck'];
-const salvageReasons=new Map(salvageReasonKeys.map(key=>[zh[key],key]));
-function salvageReasonText(reason,language=document.documentElement.dataset.gameLanguage) {
+const salvageReasonKeys=new Set(['salvageStormOverboard','salvageBeamSea','salvageFollowingSea','salvageBowWave',
+  'salvageCapsized','salvageFlooded','salvageDidNotClimb','salvageWreck']);
+const salvageReasons=new Map([...salvageReasonKeys].map(key=>[zh[key],key]));
+export function wreckCauseText(reason,language=document.documentElement.dataset.gameLanguage) {
   if (!reason) return boatyardText('salvageWreck',undefined,language);
   return reason.split(' · ').map(part=>{
-    const key=salvageReasons.get(part);
+    const key=salvageReasonKeys.has(part)?part:salvageReasons.get(part);
     return key ? boatyardText(key,undefined,language) : part;
   }).join(' · ');
 }
@@ -75,7 +75,7 @@ const salvageErrors=new Map(['salvageRecordChanged','salvageQuoteChanged','salva
 const salvageCopy={
   word:boatyardText,
   name:salvageVesselName,
-  reason:salvageReasonText,
+  reason:wreckCauseText,
   async complete(action,kind) {
     try {
       const {ship,record,fee,loan,scrap}=await action();

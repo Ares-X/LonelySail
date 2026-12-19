@@ -17,7 +17,7 @@ export function contractWord(key,values,locale=language()) {
 
 // Existing mailbag receipts store the original letter and reply rather than an ID.
 // Translate known records for display. Unrecognized text from a save stays intact.
-const recordKeys=new Map(Object.keys(zh).filter(key=>/^(run|stop|who|letter|reply|story|station|cargo|reason|tag|entry)\./.test(key)).map(key=>[zh[key],key]));
+const recordKeys=new Map(Object.keys(zh).filter(key=>key==='waveDamage' || /^(run|stop|who|letter|reply|story|station|cargo|reason|tag|entry)\./.test(key)).map(key=>[zh[key],key]));
 export function originalContractWord(key) {return zh[key];}
 export function contractRecord(value,locale=language()) {
   const key=recordKeys.get(value);

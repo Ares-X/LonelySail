@@ -9,6 +9,10 @@ import { HARBOURS } from '../world/geography.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId, closeDeckTools, setReadout, setReadoutAttribute, toast } from '../ui/dom.js';
 import { t } from '../i18n/language.js';
+import { portVesselName, wreckCauseText } from '../i18n/boatyard-card.js';
+import originalRescue from '../i18n/swim-rescue.zh.js';
+import { originalContractWord } from '../i18n/harbour-contracts.js';
+import { startupText } from '../startup/player-text.js';
 import { fromRlyeh, isVoyagePreview, voyage } from './catalog.js';
 import { runtimeHalted } from '../startup/runtime-status.js';
 import { bootRoot, isDepartureQueued } from '../startup/cover-state.js';
@@ -40,6 +44,7 @@ import { HelmAssist, PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import { Keys, resetInput } from '../input/helm.js';
 import { Naturalist } from '../journal/naturalist.js';
 import { VoyageLog } from '../journal/voyage-log.js';
+import { savedJournalLabel, savedWaterName, voyageWaterText } from '../journal/text.js';
 import { Fishing } from '../fishing/angling.js';
 import { toggleFishing } from '../fishing/station-and-sound.js';
 import { FishingHUD } from '../fishing/catch-journal.js';
@@ -58,11 +63,25 @@ import { CampShore } from '../camping/shore.js';
 // Only a locally requested, committed repositioning may stow a live rig here.
 const fishingRelocations=new WeakSet();
 
-// The one page of a hardcore voyage that outlives it.
+const rescueText=(key,values)=>t('swim-rescue',key,values);
+const wreckTitles=new Map(['wreckDrowned','wreckCaptainLost'].flatMap(key=>[[key,key],[originalRescue[key],key]]));
+function wreckTitle(value) {
+  const key=wreckTitles.get(value);
+  return key ? rescueText(key) : value;
+}
+
+// The one page of a hardcore voyage that outlives it. It is rendered from
+// the same record even if the player changes language before leaving.
 function epitaph(casualty) {
   const waters=new Set([...Ledger.state?.logbook.voyages.flatMap(voyage=>voyage.events) ?? [],...casualty.journal.events]
-    .map(event=>event.water).filter(water=>water && water!=='公海'));
-  return `航行 ${Math.floor(casualty.weatherTime/1440)+1} 天 · ${waters.size ? '到过'+[...waters].join('、') : '未驶出公海'}。这份硬核存档已经清空。`;
+    .map(event=>event.water).filter(water=>water && water!==savedWaterName));
+  return {days:Math.floor(casualty.weatherTime/1440)+1,waters:[...waters]};
+}
+function epitaphText(value) {
+  if (typeof value==='string') return value;
+  const waters=value.waters.length ? rescueText('wreckWaters',{waters:new Intl.ListFormat(t('journal','locale')).format(value.waters.map(voyageWaterText))})
+    : rescueText('wreckStayedAtSea');
+  return rescueText('wreckEpitaph',{days:value.days,waters});
 }
 function leaveHardcore() {
   const url=new URL(location.href);
@@ -191,7 +210,7 @@ const VoyageSurvival = {
   // The one way to put a voyage somewhere else, or on another hull: record it in the
   // ledger and let restore() place the boat, so a reload and other tabs agree.
   async relocate({ship=Boat.ship.id,x=Weather.absX(),z=Weather.absZ(),heading=Boat.heading}) {
-    if (!this.canAct) throw Error('请先回到船上。');
+    if (!this.canAct) throw Error(rescueText('returnAboardFirst'));
     this.clearDeck(true,{keepFishing:true});
     const position={...this.position(),ship,x,z,heading,v:0,swimmer:null,circuit:null};
     await Ledger.change(draft=>{
@@ -218,7 +237,7 @@ const VoyageSurvival = {
     this.swimmer=position.swimmer && {...position.swimmer};
     this.rescueId=this.swimmer?.id;
     if (this.swimmer) {
-      this.reason='巨浪把你扫下船';
+      this.reason='salvageStormOverboard';
       this.swimmer.x+=Boat.x;
       this.swimmer.z+=Boat.z;
     }
@@ -277,7 +296,7 @@ const VoyageSurvival = {
       if (!crest.impact || !this.lookout || this.lookout.id===crest.id) this.lookout={...crest,fromFast};
       if (!this.danger) {
         const pilot=PassagePilot.target;
-        PassagePilot.stop('来浪逼近 · 已交还船舵');
+        PassagePilot.stop(rescueText('waveHelmReturned'));
         PassagePilot.departureHeading=null;
         if (pilot && byId('chart').open) byId('chart').close();
       }
@@ -313,7 +332,7 @@ const VoyageSurvival = {
     const canCapsize=dangerousSea || this.flood>=.45;
     this.tiltTime=canCapsize && listing>1.25?this.tiltTime+dt:Math.max(0,this.tiltTime-2*dt);
     if (this.tiltTime>.65 || this.flood>=1 || condition<=0) {
-      this.lose(this.tiltTime>.65?'船身倾覆':'船舱进水，船只沉没');
+      this.lose(this.tiltTime>.65?'salvageCapsized':'salvageFlooded');
       return;
     }
     if (this.phase==='overboard') this.updateSwimmer(dt);
@@ -339,16 +358,16 @@ const VoyageSurvival = {
     // before a wave can sweep the deck or turn the ship over outright.
     const severity=lerp(Math.min(contact,1.25),contact,smooth(.9,3.2,notice));
     const loss=Math.max(0,Math.round(8*(severity-.52)));
-    this.reason=angle>Math.PI/3 && angle<2*Math.PI/3?'横浪拍上船舷':angle>=2*Math.PI/3?'尾浪冲偏船尾':'船首拍进浪里';
+    this.reason=angle>Math.PI/3 && angle<2*Math.PI/3?'salvageBeamSea':angle>=2*Math.PI/3?'salvageFollowingSea':'salvageBowWave';
     Boat.rv+=Math.sign(yaw || Boat.roll || 1)*Math.min(2.4,.57*severity*beam);
     this.flood=clamp(this.flood+Math.max(0,severity-.85)*.22,0,1);
     if (loss) this.damageHold(loss,severity,crest.id);
     if (severity>=2.7 && beam>.69) {
-      this.lose('船身倾覆');
+      this.lose('salvageCapsized');
     } else if (this.phase==='aboard' && severity>=1.55 && (beam>.62 || fast>.63)) {
       this.fall(yaw);
     } else if (loss) {
-      toast(this.reason+' · 船况 −'+loss+'%'+(this.flood>.15?' · 船舱进水':''));
+      toast([wreckCauseText(this.reason),rescueText('waveConditionLoss',{loss}),this.flood>.15&&rescueText('waveHoldFlooding')].filter(Boolean).join(' · '));
     }
   },
   damageHold(loss,severity,crestId) {
@@ -359,9 +378,9 @@ const VoyageSurvival = {
     if (cargoLost) Freight.lostCargoId=cargo.id;
     else if (cargo && cargo.kind!=='mail') {
       const next=Math.max(0,cargo.condition-loss*.011);
-      if (specialtyCargo[cargo.kind]) damageSpecialty(cargo,next,'遭遇破浪，货物受损');
+      if (specialtyCargo[cargo.kind]) damageSpecialty(cargo,next,originalContractWord('waveDamage'));
       else {
-        if (next<cargo.condition) cargo.damageCause='破浪冲过甲板，货物受损';
+        if (next<cargo.condition) cargo.damageCause=originalContractWord('reason.deck-wave');
         cargo.condition=next;
       }
     }
@@ -382,7 +401,7 @@ const VoyageSurvival = {
           if (damageCause) saved.damageCause=damageCause;
         }
       }
-    }).then(()=>{if (cargoLost && !this.pending) toast('破浪冲过甲板 · 货物已经落海');})
+    }).then(()=>{if (cargoLost && !this.pending) toast(rescueText('waveCargoLost'));})
       .catch(error=>{if (Freight.lostCargoId===cargo?.id) Freight.lostCargoId=null; toast(error.message);});
   },
   clearDeck(closePanels=false,{keepFishing=false}={}) {
@@ -415,7 +434,7 @@ const VoyageSurvival = {
   updateSwimmer(dt) {
     const crew=this.swimmer;
     crew.seconds=Math.max(0,crew.seconds-dt);
-    if (!crew.seconds) { this.lose('落水后没能攀回船'); return; }
+    if (!crew.seconds) { this.lose('salvageDidNotClimb'); return; }
     this.swim([...this.swimKeys.values()],dt);
   },
   swim(commands,dt) {
@@ -486,7 +505,7 @@ const VoyageSurvival = {
   },
   lose(reason) {
     if (this.phase==='wrecked') return;
-    const death=this.phase==='overboard'?'溺亡':'沉船 · 船长遇难';
+    const death=this.phase==='overboard'?'wreckDrowned':'wreckCaptainLost';
     this.clearDeck(true);
     const casualty={id:crypto.randomUUID(),epoch:this.epoch,archive:Ledger.state?.archiveId ?? null,
       ship:Boat.ship.id, berth:this.berth, x:Weather.absX(), z:Weather.absZ(),
@@ -495,7 +514,7 @@ const VoyageSurvival = {
       VoyageLog.begin();
       const events=VoyageLog.pending.slice();
       if (events.length===VoyageLog.eventLimit) events.splice(1,1);
-      events.push({id:'wreck:'+casualty.id,label:'海难 · '+reason,...VoyageLog.position()});
+      events.push({id:'wreck:'+casualty.id,label:savedJournalLabel('oldWreck',{reason}),...VoyageLog.position()});
       casualty.journal=VoyageLog.snapshot(events);
     }
     this.pending=casualty;
@@ -529,6 +548,7 @@ const VoyageSurvival = {
         const fit=structuredClone(Shipyard.fit(lostShip.id,draft.shipyard));
         const val=Shipyard.valuation(lostShip,draft.shipyard);
         const shipName=Shipyard.displayName(lostShip,draft);
+        outcome.defaultShipName=!fit.name;
         const wx=Number.isFinite(casualty.x)?casualty.x:Weather.absX();
         const wz=Number.isFinite(casualty.z)?casualty.z:Weather.absZ();
         if (fit.policy && fit.policy.remaining>0) {
@@ -597,28 +617,27 @@ const VoyageSurvival = {
     FishingHUD.update(0); Islands.update(0); Cam.update(0);
     const launch=byId('launch');
     byId('departure-actions').prepend(launch);
-    byId('hud').classList.remove('underway'); launch.hidden=false; launch.textContent='启航 →';
+    byId('hud').classList.remove('underway'); launch.hidden=false; launch.textContent=startupText('castOff')+' →';
     bootRoot.toggleAttribute('data-underway',false);
     bootRoot.removeAttribute('data-departing');
     bootRoot.removeAttribute('data-direct-voyage');
     PortOffice.refresh(); manualPace.sync();
   },
   paintWreck(casualty) {
-    const rescueText=(key,values)=>t('swim-rescue',key,values);
     // Translate the panel without altering a recorded loss or its reason.
     setReadout(byId('wreck-return'),rescueText(casualty.epitaph?'wreckBackToStart':'wreckBackToPort'));
     if (casualty.epitaph) {
       byId('wreck-badge').hidden=false; byId('wreck-badge').dataset.status='lost'; byId('wreck-badge').textContent=rescueText('wreckHardcore');
-      byId('wreck-title').textContent=casualty.death;
-      byId('wreck-reason').textContent=casualty.reason;
-      byId('wreck-loss').textContent=casualty.epitaph;
+      byId('wreck-title').textContent=wreckTitle(casualty.death);
+      byId('wreck-reason').textContent=wreckCauseText(casualty.reason);
+      byId('wreck-loss').textContent=epitaphText(casualty.epitaph);
       return;
     }
     const ship=FLEET.find(hull=>hull.id===casualty.ship);
     const badge=byId('wreck-badge');
-    const name=casualty.shipName || ship.name;
-    byId('wreck-title').textContent=casualty.death;
-    byId('wreck-reason').textContent=casualty.reason;
+    const name=portVesselName(ship,casualty.defaultShipName?undefined:casualty.shipName);
+    byId('wreck-title').textContent=wreckTitle(casualty.death);
+    byId('wreck-reason').textContent=wreckCauseText(casualty.reason);
     if (isVoyagePreview()) {
       if (badge) badge.hidden=true;
       byId('wreck-loss').textContent=rescueText('wreckTrial');

@@ -18,6 +18,7 @@ import { Anchorage, HomeBay } from '../voyage/aboard.js';
 import { storyPlaces } from '../story/places.js';
 import { StoryEvents } from '../story/events.js';
 import { crossedMidnight, recordDay } from './daily-log.js';
+import { savedJournalLabel, savedWaterName } from './text.js';
 
 /* One local history entry per continuous sail. IndexedDB writes are batched. */
 const VoyageLog = {
@@ -27,7 +28,7 @@ const VoyageLog = {
   position() {
     const x=Weather.absX(), z=Weather.absZ();
     return {x:Math.round(Globe.xNear(x,DEPARTURE.x)),z:Math.round(clamp(z,Globe.zMin,Globe.zMax)),
-      water:SeaRegions.at(x,z)?.name || '公海',clock:shipClock()};
+      water:SeaRegions.at(x,z)?.name || savedWaterName,clock:shipClock()};
   },
   coordinates(x,z) {
     const lat=Globe.latitude(z)*90, lon=-Globe.dx(x-DEPARTURE.x)*360/Globe.width;
@@ -45,7 +46,7 @@ const VoyageLog = {
     this.weather=skyReading(Weather.cur)[1];
     this.leg=Math.floor(S.dist/600);
     if (restored) this.savedDistance=Math.floor(S.dist);
-    else this.add('departure','启航 · '+this.weather);
+    else this.add('departure',savedJournalLabel('oldDeparture',{weather:this.weather}));
   },
   finish() {
     // The final entry is already part of the committed wreck receipt.
@@ -81,12 +82,12 @@ const VoyageLog = {
       this.portSince=S.simT;
     } else if (port!==this.port && S.simT-this.portSince>=5) {
       this.port=port;
-      if (port) this.add('port:'+port.id+':'+Date.now(),'驶入'+port.name+'水域');
+      if (port) this.add('port:'+port.id+':'+Date.now(),savedJournalLabel('oldArrival',{port:port.name}));
     }
     const leg=Math.floor(S.dist/600);
     if (leg>this.leg) {
       this.leg=leg;
-      this.add('leg:'+leg,'航过 '+distanceText(S.dist,2));
+      this.add('leg:'+leg,savedJournalLabel('oldDistance',{distance:distanceText(S.dist,2)}));
     }
     const weather=skyReading(Weather.cur)[1];
     if (weather!==this.weatherCandidate) {
@@ -94,7 +95,7 @@ const VoyageLog = {
       this.weatherSince=S.simT;
     } else if (weather!==this.weather && S.simT-this.weatherSince>=12) {
       this.weather=weather;
-      this.add('weather:'+Date.now(),'海况转为'+weather);
+      this.add('weather:'+Date.now(),savedJournalLabel('oldWeather',{weather}));
     }
     this.sample(port,event);
     this.flush(force || midnight || learned);
@@ -132,14 +133,14 @@ const VoyageLog = {
     }).catch(error=>{
       this.samples=samples.concat(this.samples);
       this.pending=batch.concat(this.pending).slice(-this.eventLimit);
-      console.warn('航海日志',error);
+      console.warn('Voyage log',error);
       return false;
     }).finally(()=>{this.writing=null;});
     return this.writing;
   },
   photoEvent(photo) {
     this.begin();
-    return this.snapshot([...this.pending,{id:'photo:'+photo.id,label:'记下'+photo.title,
+    return this.snapshot([...this.pending,{id:'photo:'+photo.id,label:savedJournalLabel('oldPhoto',{title:photo.title}),
       x:photo.x,z:photo.z,water:photo.water,clock:photo.clock}]);
   },
   fishEvent(key,label) {
