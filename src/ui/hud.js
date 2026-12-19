@@ -15,7 +15,7 @@ import { QS, fromRlyeh, isVoyagePreview, rainLighthouseTrial, voyage, voyages } 
 import { rainCue, rainWords } from '../voyage/rain-lighthouse.js';
 import { graphicsRecoveryKey, graphicsRecoveryMode } from '../startup/cover-state.js';
 import { Globe, HARBOURS, SeaRegions } from '../world/geography.js';
-import { TAU, clamp, bearingDeg, compassPoint } from '../core/math.js';
+import { TAU, clamp, bearingDeg } from '../core/math.js';
 import { Waves } from '../world/waves.js';
 import { skyReading } from '../world/sky.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
@@ -404,19 +404,19 @@ const UI = {
   toggleTrim() {
     const auto = !Boat.autoTrim;
     if (auto) { cancelButtonOrder('KeyQ'); cancelButtonOrder('KeyE'); }
-    PassagePilot.stop('已接管调帆'); Boat.autoTrim = auto;
+    PassagePilot.stop(navigationText('trimTaken')); Boat.autoTrim = auto;
     localizedToast(navigationText(auto?'rigAutoOn':'rigManualOn'),byId('sail-trim').lang);
     this.gauge();
   },
   startTrial() {
-    if (Activity.fishing !== 'off' || Activity.temple) { this.toast('先回水面再试航','warn'); return; }
+    if (Activity.fishing !== 'off' || Activity.temple) { this.toast(navigationText('trialSurfaceFirst'),'warn'); return; }
     Cabin.close();
     const reason = SailTrial.start();
     if (reason) { this.toast(reason,'warn'); return; }
-    PassagePilot.stop('已接管船舵'); setSail();
+    PassagePilot.stop(navigationText('helmTaken')); setSail();
     this.trialIndex = SailTrial.index;
     this.trialReadout();
-    this.toast('从红旗和白旗之间驶过');
+    this.toast(navigationText('trialGateFlags'));
   },
   trialReadout() {
     const trial = SailTrial, idle = trial.phase === 'idle', done = trial.phase === 'finished';
@@ -424,37 +424,37 @@ const UI = {
     byId('trial-start').toggleAttribute('hidden', !idle || Activity.temple);
     byId('trial-card').toggleAttribute('hidden', idle);
     if (idle) return;
-    const labels = ['横风起速', '抢上风标', '放帆冲线'];
+    const legs=['trialBeamLeg','trialUpwindLeg','trialRunLeg'];
     const clock = t => Math.floor(t/60) + '′' + String(Math.floor(t%60)).padStart(2,'0') + '″';
     const leg = byId('trial-leg'), fix = byId('trial-fix'), tip = byId('trial-tip');
-    const flag = done ? '三门完航' : (trial.index+1) + '/3　' + labels[trial.index];
+    const flag = done ? navigationText('trialFinished') : (trial.index+1) + '/3　' + navigationText(legs[trial.index]);
     setReadout(leg, flag);
     setReadout(byId('trial-time'), clock(trial.elapsed));
     byId('trial-again').toggleAttribute('hidden', !done);
     this.trialPlot(trial);
     if (done) {
-      setReadout(fix, trial.splits.map((t,i) => ['横风','上风','冲线'][i]+' '+clock(t)).join('　'));
-      setReadout(tip, trial.previous ? '上一趟参考 '+clock(trial.previous.elapsed) : '');
+      setReadout(fix, trial.splits.map((t,i) => navigationText(['trialBeamSplit','trialUpwindSplit','trialFinishSplit'][i])+' '+clock(t)).join('　'));
+      setReadout(tip, trial.previous ? navigationText('trialPrevious',{elapsed:clock(trial.previous.elapsed)}) : '');
       return;
     }
     if (trial.index !== this.trialIndex) {
-      this.toast('已过第'+trial.index+'门 · 用时 '+clock(trial.splits[trial.index-1]));
+      this.toast(navigationText('trialGateClear',{gate:trial.index,elapsed:clock(trial.splits[trial.index-1])}));
       this.trialIndex = trial.index;
     }
     const vmg = trial.vmg * 1.944, gate = trial.currentGate;
-    setReadout(fix, bearingText(trial.bearing) + ' · ' + distanceText(trial.range) + '　向标 ' + vmg.toFixed(1) + ' 节');
-    const approach = compassPoint(bearingDeg(Math.atan2(gate.dx,-gate.dz)));
-    if (trial.missed) setReadout(tip, '错过旗门，绕回'+approach+'侧再进门');
-    else if (Boat.area < .06) setReadout(tip, '帆已收尽，升帆恢复航速');
-    else if (Boat.backing) setReadout(tip, '船在倒航，反舵让船头偏离来风');
+    setReadout(fix, bearingText(trial.bearing) + ' · ' + distanceText(trial.range) + '　' + navigationText('trialSpeedToMark',{speed:vmg.toFixed(1)}));
+    const direction = CompassTape.direction(bearingDeg(Math.atan2(gate.dx,-gate.dz)));
+    if (trial.missed) setReadout(tip, navigationText('trialMissed',{direction}));
+    else if (Boat.area < .06) setReadout(tip, navigationText('trialRaiseSail'));
+    else if (Boat.backing) setReadout(tip, navigationText('trialSternway'));
     else if (trial.range < Math.max(gate.half*2, Boat.ship.length*1.8)) {
       const next = trial.gates[trial.index+1];
-      const turn = next && (gate.dx*next.dz - gate.dz*next.dx > 0 ? '右转' : '左转');
-      setReadout(tip, next ? '穿过双旗后'+turn+'，'+(trial.index === 0 ? '抢上风标' : '顺风返航') : '从'+approach+'侧穿过双旗就到终点');
+      const turn = next && navigationText(gate.dx*next.dz - gate.dz*next.dx > 0 ? 'trialTurnRight' : 'trialTurnLeft');
+      setReadout(tip, next ? navigationText(trial.index===0?'trialNextUpwind':'trialNextDownwind',{turn}) : navigationText('trialFinishDirection',{direction}));
     }
-    else if (trial.index === 1) setReadout(tip, '斜迎风走，留足船速再换舷');
-    else if (trial.index === 2) setReadout(tip, '转向最后一道门，斜顺风可松索');
-    else setReadout(tip, '沿罗盘金标寻找双旗，留意下一门的转向');
+    else if (trial.index === 1) setReadout(tip, navigationText('trialKeepSpeed'));
+    else if (trial.index === 2) setReadout(tip, navigationText('trialEaseSheet'));
+    else setReadout(tip, navigationText('trialFindFlags'));
   },
   trialPlot(trial) {
     const plot = byId('trial-plot'), ctx = plot.getContext('2d'), w = plot.width, h = plot.height;
@@ -504,7 +504,7 @@ const UI = {
     }
     activateVoyageAudio();
     Weather.setOverride(i); byId('weather-mode').value = String(i);
-    this.toast(i < 0 ? '逐渐恢复自然天气' : '天气渐转' + OVR[i].name);
+    this.toast(i < 0 ? t('settings','weatherReturning') : t('settings','weatherChanging',{weather:t('settings',OVR[i].labelKey)}));
   },
   markShip(resetIdentity=false) {
     const list=byId('fleet-list'), seaStrip=byId('fleet-seamanship');
@@ -724,7 +724,7 @@ const UI = {
     Snd.musicOn=!Snd.musicOn;
     writeLocal('lone-sail.music-muted',Snd.musicOn?'0':'1');
     applyVolume();
-    UI.toast(Snd.musicOn?'音乐开启':'音乐静音');
+    localizedToast(t('settings',Snd.musicOn?'musicUnmuted':'musicMuted'),byId('music-toggle').lang);
   },
   toast,
   cameraViewToast(mode) {
