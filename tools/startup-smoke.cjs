@@ -392,19 +392,17 @@ async function checkTempleEntry(browser) {
       await page.mouse.up();
       remaining-=movement;
     }
-    // Require the same berth bounds and distance that admit its cargo to the main colour pass.
-    // The cargo must still cast before leaving the berth within one frame frees its buffers.
+    // Leave from the confirmed caster frame, before the regular frame loop can cull the berth.
     await page.waitForFunction(([x,z,dx,dz,radius])=>{
-      const {Cam,Globe,Waves,harbourRenderer,inView}=sailQA;
+      const {Boat,Cam,Globe,TempleView,Waves,harbourRenderer,inView,render,templeSite}=sailQA;
       const bx=Globe.dx(x-Waves.originX)+dx,bz=z-Waves.originZ+dz;
-      return Math.hypot(bx-Cam.pos[0],bz-Cam.pos[2])<115 &&
-        inView(Cam.vp,bx,bz,radius,13) && harbourRenderer.cargoCasters>0;
+      if (!(Math.hypot(bx-Cam.pos[0],bz-Cam.pos[2])<115 &&
+            inView(Cam.vp,bx,bz,radius,13) && harbourRenderer.cargoCasters>0)) return false;
+      Waves.originX=templeSite.x+18; Waves.originZ=templeSite.z;
+      Boat.x=Boat.z=0; TempleView.update(); render();
+      return true;
     },berth,{timeout:cargoTimeLeft()});
-    await page.evaluate(async()=>{
-      sailQA.Waves.originX=sailQA.templeSite.x+18; sailQA.Waves.originZ=sailQA.templeSite.z;
-      sailQA.Boat.x=sailQA.Boat.z=0; sailQA.TempleView.update(); sailQA.render();
-      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-    });
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     assert.equal(await page.evaluate(()=>document.getElementById('err').textContent),'');
     await page.keyboard.press('c');  // Return from deck to the original follow view.
     await page.locator('#launch').click();
