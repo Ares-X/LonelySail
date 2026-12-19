@@ -451,3 +451,21 @@ test('the sail panel distinguishes sail area, sail or yard angle, and heel in bo
     assert.deepEqual(rigReadoutText(square),{gauge:'Yard angle 52°',mode:'Manual · Sail 0%',angles:'Yard angle 52° · Heel 7°'});
   } finally {setLanguage('en');}
 });
+
+test('each fish and bait has a readable English journal entry without changing its saved identity', async () => {
+  const {fishingSpecies,fishingBaits}=await import('../src/fishing/species.js');
+  const {fishName,habitatNote,baitName,baitNote}=await import('../src/i18n/fishing-journal.js');
+  for (const [entries,name,note,original] of [
+    [fishingSpecies,fishName,habitatNote,entry=>entry.habitat+'。'],
+    [fishingBaits,baitName,baitNote,entry=>entry.note]
+  ]) {
+    const names=new Set();
+    for (const entry of entries) {
+      assert.equal(name(entry,'zh'),entry.name);
+      assert.equal(note(entry,'zh'),original(entry));
+      const english=name(entry,'en'), reading=note(entry,'en');
+      assert.ok(english && reading && !/\p{Script=Han}/u.test(english+reading),entry.id);
+      assert.ok(!names.has(english),'ambiguous journal entry: '+english); names.add(english);
+    }
+  }
+});
