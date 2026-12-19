@@ -442,6 +442,22 @@ async function main() {
     assert.ok(await page.locator('#market-order-grill').isDisabled(),'海上只能查看饭馆委托');
     await market(page,'tackle');
     assert.ok(await page.locator('#market-buy-selectedBait').isDisabled(),'海上不能购买饵料');
+    await page.evaluate(()=>sailQA.Ledger.change(d=>{
+      d.fishMarket.hold={sardine:{count:2,kg:.3125,value:11},scad:{count:1,kg:.25,value:5}};
+      d.fishMarket.bait.sardine=0;
+    }));
+    await market(page,'fishhold');
+    const cut='market-cut-sardine';
+    assert.equal(await page.locator('#market-cut-scad').count(),0);
+    await page.locator('#'+cut).click();
+    await page.waitForFunction(()=>sailQA.Ledger.state.fishMarket.bait.sardine===3);
+    assert.match(await page.locator('#office-status').innerText(),/3 份沙丁鱼片/);
+    await page.reload(); await market(page,'fishhold');
+    assert.deepEqual(await page.evaluate(()=>sailQA.Ledger.state.fishMarket.hold.sardine),{count:1,kg:.15625,value:5});
+    assert.equal(await page.evaluate(()=>sailQA.Ledger.state.fishMarket.bait.sardine),3,'切片结果和减重都写在同一份存档');
+    await page.locator('#'+cut).click();
+    await page.waitForFunction(()=>sailQA.Ledger.state.fishMarket.bait.sardine===6);
+    assert.equal(await page.locator('#'+cut).count(),0,'用完最后一尾后不再提供切饵');
     const phone=await browser.newPage({viewport:{width:320,height:568},hasTouch:true});
     await phone.goto(game.href+'?test&seed=154');
     await market(phone,'tackle');
