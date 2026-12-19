@@ -251,7 +251,7 @@ const PassagePilot = {
     const mail=OffshoreMail.live, relay=MailRelay.live;
     const returningCrew=mail && mail.stage!=='search' && Chart.target===OffshoreMail.mark;
     const returningBag=relay?.phase==='back' && Chart.target.id===MailRelay.letter(relay)[0];
-    this.headway=Boat.u; this.slip=Boat.v;
+    this.helmBias=0;this.headway=Boat.u; this.slip=Boat.v;
     this.stall=this.approachWatch=this.towWatch=this.tackWatch=null;
     this.departureTack=p.tack;
     this.nextFix=this.nextTack=0; this.effectiveRate=this.rate; this.entered=p.nav.inside; this.waiting=p.mode==='calm';
@@ -307,7 +307,7 @@ const PassagePilot = {
     this.cruiseSpeed+=(Math.hypot(Boat.u,Boat.v)-this.cruiseSpeed)*-Math.expm1(-dt/30);
     const towing=OffshoreMail.towing;
     const stallWatch=12;
-    const catamaranPassage=Boat.ship.id==='catamaran' && this.target.kind==='sea' && !towing;
+    const catamaranPassage=Boat.ship.id==='catamaran' && !towing;
     this.nextFix-=dt;
     if(this.nextFix<=0) {
       this.nextFix=.65;
@@ -372,7 +372,7 @@ const PassagePilot = {
       const vmg=side=>Math.cos((p[side]-p.nav.bearing)*radiansPerDegree);
       // A planned opening leg may already take us away from the mark.
       // Only a new disadvantage is a header worth reversing that plan for.
-      const losing=p.mode==='tack' && vmg(alternate)-vmg(p.tack)>=.6;
+      const losing=p.mode==='tack' && !p.options.crossing && vmg(alternate)-vmg(p.tack)>=.6;
       if (!losing || this.departureTack!==p.tack) this.departureTack=null;
       // A loaded tow can creep away for many minutes on its opening leg.
       // When a safe tack makes headway, compare the cost with actual tow speed.
@@ -389,11 +389,22 @@ const PassagePilot = {
       // circle. A short final beat needs enough way to cross the wind.
       const docking=this.target===Chart.woodlandAnchorage;
       const turnLead=docking ? Math.max(9,Boat.ship.length,speed*5) : Math.max(22,Boat.ship.length*2,speed*12);
-      if(canTack && (p.turn.range<turnLead ||
+      // Once abeam of the turning station, cross-track leeway should not
+      // send the helm back in pursuit of a patch of water now astern.
+      const course=canTack && p.options[p.tack].course;
+      const rounded=canTack && p.turn.range*Math.cos(p.turn.bearing*radiansPerDegree-course)<turnLead;
+      if(canTack && (rounded ||
           (this.tackWatch && S.simT-this.tackWatch.since>=12))) {
+        // A short beat clears a bank in two legs. Keep its surveyed endpoint
+        // after rounding the turn instead of laying a new beat to the distant quay.
+        if (p.options.crossing) {
+          p.options.rounded=true;
+          p.options.inbound=p.options[p.tack].approach;
+        }
+        if (rounded && p.options[p.tack].short) Chart.passage.points.unshift(p.end);
         Chart.firstTack=alternate; this.nextTack=S.simT+25; p=Chart.pilotage();
       }
-      this.heading=-p.aim*radiansPerDegree; this.helmReach=p.helmReach;
+      this.crossing=p.crossing;this.heading=-p.aim*radiansPerDegree; this.helmReach=p.helmReach;
       if(clearOfBank) this.turningOut=true;
       // Check the actual drift direction as well as the drawn route: a hull takes
       // time to answer the helm, and can make sternway during a change of tack.
@@ -404,7 +415,7 @@ const PassagePilot = {
       // A shoal beyond the layline is not on this leg. Looking through a
       // scheduled turn makes the pilot reverse every time the watch expires.
       const lookAhead=Math.max(200,speed*65);
-      if(p.mode==='tack' && S.simT>=this.nextTack && !clear(docking ? Math.min(p.turn.range,lookAhead) : lookAhead)){
+      if(p.mode==='tack' && !p.options.crossing && S.simT>=this.nextTack && !clear(docking ? Math.min(p.turn.range,lookAhead) : lookAhead)){
         // During the cast-off turn the instantaneous drift can still point
         // through the pier. Never trade a clear reach for a shorter dead end.
         const course=a=>Globe.clearLeg(x,z,x-lookAhead*Math.sin(a*radiansPerDegree),z+lookAhead*Math.cos(a*radiansPerDegree));
@@ -451,18 +462,21 @@ const PassagePilot = {
     // the wrapped error changes sign and would reverse the rudder mid-wear.
     if(Boat.ship.squareRig && !towing && current*target<0) error=target-current+Math.sign(current)*TAU-drift;
     // A crab-claw sail that draws too early heads the catamaran up again. Wait
-    // through an ordinary tack; if the rudder still has sternway on the
-    // intended side, drop sail and bear away before hoisting it again.
-    if(!catamaranPassage || current*target<=0 || this.headway>=1) this.stall=null;
+    // through an ordinary tack. If sternway persists, lower the sail and
+    // keep it down until the bow falls off on the intended side.
+    if(!catamaranPassage || this.headway>=1) this.stall=null;
     else if(Boat.backing && this.headway<-.1 && Math.abs(current)<noGoAngle(Boat.ship)+.2) {
       this.stall??={since:S.simT};
       if(S.simT-this.stall.since>=stallWatch) this.stall.furl=true;
     }
     if(this.stall?.furl) {
-      if(Math.abs(current)>=Math.PI/3) this.stall.furl=false;
+      if(Math.sign(target)*current>=Math.PI/3) this.stall.furl=false;
       error=Math.sign(target)*Math.PI/2-current;
     }
-    input.steer=clamp(error*3.3-Boat.yawRate*3.6,-1,1)*(sternFlow<-.06?-1:1);
+    // Integrate the standing weather helm only on a settled course.
+    if(!this.crossing || Math.abs(error)>.28 || sternFlow<.35) this.helmBias=0;
+    else this.helmBias=clamp(this.helmBias+error*dt*.15,-.4,.4);
+    input.steer=clamp(error*3.3+this.helmBias-Boat.yawRate*3.6,-1,1)*(sternFlow<-.06?-1:1);
     // Ease the weather helm as wind pressure grows. Reef through the halyard input.
     const keep=this.stall?.furl ? 0 : Math.min(this.sail,reefedArea(Boat.aws));
     if(Math.abs(Boat.area-keep)>.015) input.sail=Math.sign(keep-Boat.area);
