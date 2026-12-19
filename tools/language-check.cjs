@@ -2,11 +2,10 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const {execFileSync} = require('node:child_process');
 const {pathToFileURL} = require('node:url');
 const {Linter} = require('eslint');
 
-const root = path.join(__dirname,'..'), manifest = 'tools/chinese-source.json';
+const root = path.join(__dirname,'..');
 const han = /\p{Script=Han}/u;
 const dictionary = /^(src\/i18n\/[a-z][a-z-]*)\.(en|zh|ja)\.js$/;
 const lint = new Linter();
@@ -24,7 +23,7 @@ function strings(file,source) {
   if (file.endsWith('.js')) {
     if (!han.test(source) && !source.includes('\\u')) return entries;
     const literals={create:()=>({
-      Literal:node=>add(node.value,node.loc.start.line),
+      Literal:node=>add(node.regex?.pattern??node.value,node.loc.start.line),
       TemplateElement:node=>add(node.value.cooked??node.value.raw,node.loc.start.line)
     })};
     const reports=lint.verify(source,[{files:['**/*.js'],
@@ -75,35 +74,9 @@ function counts(entries) {
   return values;
 }
 
-function additions(current,allowed) {
-  const reports=[];
-  for (const [file,entries] of current) {
-    const seen=new Map();
-    for (const {value,line} of entries) {
-      const count=(seen.get(value)??0)+1;
-      seen.set(value,count);
-      if (count>(Object.hasOwn(allowed,file) && Object.hasOwn(allowed[file],value) ? allowed[file][value] : 0))
-        reports.push(file+':'+line+' Unregistered Han text: '+JSON.stringify(value));
-    }
-  }
-  return reports;
-}
-
-function staleEntries(result,allowed) {
-  const observed=Object.fromEntries([...result].map(([file,entries])=>[file,Object.fromEntries(counts(entries))]));
-  const reports=[];
-  for (const [file,values] of Object.entries(allowed)) for (const [value,count] of Object.entries(values))
-    if ((Object.hasOwn(observed,file) && Object.hasOwn(observed[file],value) ? observed[file][value] : 0)<count)
-      reports.push(manifest+' '+file+': remove unused allowance for '+JSON.stringify(value));
-  return reports;
-}
-
-function growManifest(previous,current) {
-  const reports=[];
-  for (const [file,entries] of Object.entries(current)) for (const [text,count] of Object.entries(entries))
-    if (!Number.isSafeInteger(count) || count<1 || count>(Object.hasOwn(previous,file) && Object.hasOwn(previous[file],text) ? previous[file][text] : 0))
-      reports.push(manifest+' '+file+': the legacy list may only shrink: '+JSON.stringify(text));
-  return reports;
+function unlocalizedText(result) {
+  return [...result].flatMap(([file,entries])=>entries.map(({value,line})=>
+    file+':'+line+' Han text outside a language dictionary: '+JSON.stringify(value)));
 }
 
 async function checkDictionaries(files) {
@@ -131,13 +104,6 @@ async function checkDictionaries(files) {
   return reports;
 }
 
-function git(...args) {return execFileSync('git',args,{cwd:root,encoding:'utf8'});}
-function historicalManifests() {
-  const base=process.env.CHECK_BASE;
-  const refs=base ? [base] : ['HEAD',...(process.env.CI && git('rev-list','--parents','-1','HEAD').trim().includes(' ') ? ['HEAD^1'] : [])];
-  return refs.filter(ref=>git('ls-tree',ref,'--',manifest).trim()).map(ref=>JSON.parse(git('show',ref+':'+manifest)));
-}
-
 async function main() {
   const {result,dictionaries}=scan();
   if (process.argv.includes('--print-baseline')) {
@@ -145,12 +111,10 @@ async function main() {
       .map(([file,entries])=>[file,Object.fromEntries([...counts(entries)].sort(lexicalOrder))])),null,2));
     return;
   }
-  const allowed=JSON.parse(fs.readFileSync(path.join(root,manifest),'utf8'));
-  const reports=[...additions(result,allowed),...staleEntries(result,allowed),...historicalManifests().flatMap(base=>growManifest(base,allowed)),
-    ...await checkDictionaries(dictionaries)];
+  const reports=[...unlocalizedText(result),...await checkDictionaries(dictionaries)];
   if (reports.length) throw Error(reports.join('\n'));
-  console.log('Language dictionaries and legacy-source ratchet passed.');
+  console.log('Language dictionaries and zero-Han source check passed.');
 }
 
-module.exports={strings,additions,staleEntries,growManifest};
+module.exports={strings, unlocalizedText};
 if(require.main===module) main().catch(error=>{console.error(error.message);process.exitCode=1;});

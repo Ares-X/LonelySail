@@ -1,3 +1,4 @@
+import sceneLabels from '../core/scene-identifiers.js';
 import { bindTexture, makeTexture, setU, writeTexture } from '../render/gpu.js';
 import { Globe } from './geography.js';
 import { clamp, lerp, smooth } from '../core/math.js';
@@ -16,7 +17,7 @@ const ShorePropagation={
   queue(I,layer,bed,bedSize,bedSpan){
     if(!this.texture){
       this.data=new Float32Array(4*SHORE_RAY_SIZE**2*SHORE_RAY_LAYERS);
-      this.texture=makeTexture({label:'岸波传播',size:[SHORE_RAY_SIZE,SHORE_RAY_SIZE,SHORE_RAY_LAYERS],format:'rgba16float',view:'2d-array'});
+      this.texture=makeTexture({label:sceneLabels['shore-wave-spread'],size:[SHORE_RAY_SIZE,SHORE_RAY_SIZE,SHORE_RAY_LAYERS],format:'rgba16float',view:'2d-array'});
     }
     const site={x:I.x,z:I.z,span:2.4*I.R,ready:false,start:0};
     this.sites[layer]=site;this.originX=NaN;

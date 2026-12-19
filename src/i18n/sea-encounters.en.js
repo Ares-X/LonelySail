@@ -73,5 +73,6 @@ export default {
   "oldWhale": "A low whale call. Watch the water to {direction}.",
   "oldLanternNear": "Drifting lantern, {direction}. Get closer to record it.",
   "oldWhaleNear": "Watch {direction} for the spout. Wait for the whale’s back to break the surface.",
-  "oldWhaleCall": "A low whale call from {direction}."
+  "oldWhaleCall": "A low whale call from {direction}.",
+  "passingShowerCleared": "The rain has passed. Watch for a change of wind.",
 };

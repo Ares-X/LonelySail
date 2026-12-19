@@ -66,5 +66,8 @@ export default {
   "firstFrame": " First frame presented",
   "start": "Diagnostics enabled, boot={boot}{frame}",
   "deviceLost": "GPU device lost. Reloading once in safe mode.",
-  "quality": "Quality {fromTier} L{fromLevel}→{toTier} L{toLevel}, internal size {from}→{to}"
+  "quality": "Quality {fromTier} L{fromLevel}→{toTier} L{toLevel}, internal size {from}→{to}",
+  "reflectionToken": "reflection",
+  "sunShadowToken": "sun shadow",
+  "treeShadowToken": "tree shadow",
 };

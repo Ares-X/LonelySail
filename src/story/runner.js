@@ -1,3 +1,4 @@
+import { savedJournalLabel } from '../journal/text.js';
 /* global STORY_CONTENT */
 import { Story } from 'inkjs';
 import { Ledger } from '../storage/ledger.js';
@@ -116,7 +117,7 @@ export const StoryRunner={
     const source='ink:'+run.knot;
     return Ledger.change(draft=>{
       for (const {args:[,amount,fact]} of rewards) {
-        if (storyRecord.learn(draft.story,fact,source)) Treasury.post(draft,Number(amount),'剧情 · '+facts[fact]);
+        if (storyRecord.learn(draft.story,fact,source)) Treasury.post(draft,Number(amount),savedJournalLabel('storyLedgerReceipt',{fact:facts[fact]}));
       }
       for (const id of run.learned) storyRecord.learn(draft.story,id,source);
       for (const id of run.heard) storyRecord.hear(draft.story,id,source);

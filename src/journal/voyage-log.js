@@ -34,6 +34,7 @@ const VoyageLog = {
     const lat=Globe.latitude(z)*90, lon=-Globe.dx(x-DEPARTURE.x)*360/Globe.width;
     return Math.abs(lat).toFixed(2)+'°'+(lat<0?'S':'N')+' '+Math.abs(lon).toFixed(2)+'°'+(lon<0?'W':'E');
   },
+  circuit(kind) { this.add('world-circuit:'+kind,savedJournalLabel(kind==='poles'?'circuitPoles':'circuitLongitude')); },
   begin() {
     if (this.id) return;
     const resumed=this.mayResume!==false && (resumeVoyage?.logbook || VoyageSurvival.resumedLog);

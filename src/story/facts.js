@@ -13,12 +13,12 @@ export const storyRecord={
     for (const [id,fact] of Object.entries(facts)) {
       if (!name.test(id) || !record(fact) || !time(fact.at) || !Array.isArray(fact.from) ||
           !fact.from.length || fact.from.length>sourceLimit || fact.from.some(from=>typeof from!=='string' || !source.test(from)))
-        throw Error('剧情事实记录无效：'+id);
+        throw Error('Invalid story fact record: '+id);
     }
     for (const [id,said] of Object.entries(claims)) {
       if (!name.test(id) || !record(said) || !Object.keys(said).length || Object.keys(said).length>sourceLimit ||
           Object.entries(said).some(([from,at])=>!source.test(from) || !time(at)))
-        throw Error('剧情说法记录无效：'+id);
+        throw Error('Invalid story statement record: '+id);
     }
   },
   // Returns whether the captain did not know it before.

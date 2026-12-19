@@ -1,3 +1,4 @@
+import { worldWords } from '../i18n/world-places.js';
 import { harbourAt } from '../harbour/port.js';
 import { UI } from '../voyage/aboard.js';
 import { Activity } from '../voyage/activity.js';
@@ -30,9 +31,9 @@ import { t } from '../i18n/language.js';
 const notes=(key,values)=>t('journal','harborKiln'+key,values);
 
 /* ---------- From the broken light to the sunken kiln ---------- */
-const archaeologyMark=(id,name,anchor,dx,dz,radius,description)=>({
-  id:'archaeology-'+id, name, x:anchor.x+dx, z:anchor.z+dz,
-  kind:'sounding', R:8, radius, description, journalMark:true
+const archaeologyMark=(id,anchor,dx,dz,radius)=>({
+  id:'archaeology-'+id, name:worldWords('archaeology-'+id,undefined,'zh'), x:anchor.x+dx, z:anchor.z+dz,
+  kind:'sounding', R:8, radius, description:worldWords('note.archaeology-'+id,undefined,'zh'), journalMark:true
 });
 const capeBerth=HARBOURS.find(port=>port.id==='cape');
 const southLightSkerry=placePoint('south-light-skerry');
@@ -40,24 +41,18 @@ const needles=placePoint('charted-needles');
 const Archaeology = {
   // Observe from surveyed water, while the masonry and the wreck sit on rock.
   sites:[
-    archaeologyMark('bottle','起航港东口漂瓶',DEPARTURE,-74,17,17,'放慢船，找青瓶上系着的麻绳。'),
-    archaeologyMark('light','南角旧灯',southLightSkerry,62,74,29,'绕过暗礁，从北面看旧塔上那块未拆的引航牌。'),
-    archaeologyMark('wreck','云镜海南口 · 断桅',needles,56,154,27,'断桅露出水面，船骨搁在礁边。留在三针礁北侧的深水辨认它。'),
+    archaeologyMark('bottle',DEPARTURE,-74,17,17),
+    archaeologyMark('light',southLightSkerry,62,74,29),
+    archaeologyMark('wreck',needles,56,154,27),
   ],
   approaches:{
-    2:archaeologyMark('north-offing','三针礁北外水',DEPARTURE,-850,270,36,'先从礁西驶过这片外水，再向东转回断桅。'),
-    3:archaeologyMark('cape-offing','灯岬北外水',capeBerth,100,330,36,'从灯岬和月门岩之间的外水过，再往北，神殿标记在灯照的尽头。')
+    2:archaeologyMark('north-offing',DEPARTURE,-850,270,36),
+    3:archaeologyMark('cape-offing',capeBerth,100,330,36)
   },
   props:{
     light:{x:southLightSkerry.x-2,z:southLightSkerry.z-5,yaw:.62},
     wreck:{x:needles.x+28,z:needles.z+76,yaw:2.02}
   },
-  chapters:[
-    {title:'瓶中的值夜簿', action:'捞起青瓶'},
-    {title:'南角残灯', action:'辨认旧引航牌'},
-    {title:'礁畔的窑船', action:'比对船骨与袖图'},
-    {title:'沉没神殿下的回潮窑', action:'测记沉没神殿'},
-  ],
   routes:archaeologyRoutes,
   progress(){return Ledger.state?.archaeology?.finds.length??0;},
   mark(stage=this.progress()){return stage===3?templeSite:this.sites[stage];},
@@ -88,13 +83,13 @@ const Archaeology = {
     const range=this.range(stage===0?this.bottle():mark);
     const arrive=stage===3?TempleView.near:range<=mark.radius;
     if(!arrive && (stage!==0 || range>122)) return null;
-    if(!arrive) return {hint:'有只系麻绳的青瓶在浪里。靠近些，放慢船。'};
+    if(!arrive) return {hint:notes('SeeBottle')};
     const action=['bottle','tower','wreck',Activity.temple?'below':'surface'][stage];
     if(stage===0 && Math.hypot(Boat.u,Boat.v)>2.15)
-      return {hint:'瓶已靠近船侧。收一点帆，船速降至 4 节再捞。'};
+      return {hint:notes('BottleFast')};
     if(stage===3 && !Activity.temple && !(Sky.sunDir[1]>.02 && Weather.cur.rain<.57 && Waves.Hs<3.25))
-      return {hint:'浪面遮住了石梁。等天亮风浪转缓，或用潜望镜观察。'};
-    return {action,hint:['麻绳就在近处。','旧灯石座还留着一面引航牌。','断骨间露出一片釉白。','石梁的半圆与瓷印在同一处。'][stage]};
+      return {hint:notes('Waves')};
+    return {action,hint:notes('Near'+stage)};
   },
   hud() {
     if(!this.watch) return;
@@ -114,12 +109,12 @@ const Archaeology = {
     }
     this.watch.hidden=!next;
     if(!next)return;
-    setReadout(this.label,this.chapters[stage].title);
+    setReadout(this.label,notes('Title'+stage));
     setReadout(this.prompt,next.hint);
     this.mode=next.action;
     this.action.hidden=!next.action;
     this.action.disabled=!!this.busy;
-    if(next.action)setReadout(this.action,next.action==='below'?'临摹水下窑印':this.chapters[stage].action);
+    if(next.action)setReadout(this.action,next.action==='below'?notes('CopyBelow'):notes('Action'+stage));
     byId('archaeology-notes').hidden=stage===0;
   },
   async find(id) {
@@ -205,7 +200,7 @@ const Archaeology = {
       // The distant mast remains legible before we need the hull's detail.
       asset.wreckRequested=true;
       loadKilnWreck().then(hull=>{asset.wreckHull=hull;}).catch(error=>{
-        console.warn('断桅船壳暂不可用，使用船骨轮廓',error);
+        console.warn('Kiln wreck hull unavailable; showing its ribs instead',error);
       });
     }
     if (asset.wreckHull) {

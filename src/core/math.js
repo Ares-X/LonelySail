@@ -1,5 +1,6 @@
+import { authoredNavigation } from './scene-identifiers.js';
 /* ============================================================
-   孤帆 LonelySail — pure-code WebGL2 ocean voyage
+   LonelySail — a procedural ocean voyage
    core: math + GL helpers
    ============================================================ */
 const TAU = Math.PI * 2;
@@ -91,6 +92,8 @@ const M4 = {
   xdir(m, v) { return [m[0] * v[0] + m[4] * v[1] + m[8] * v[2], m[1] * v[0] + m[5] * v[1] + m[9] * v[2], m[2] * v[0] + m[6] * v[1] + m[10] * v[2]]; },
 };
 
-const bearingDeg = angle => ((angle / radiansPerDegree % 360) + 360) % 360;const compassPoint = deg => ['北','东北','东','东南','南','西南','西','西北'][Math.round(deg / 45) % 8];
+const bearingDeg = angle => ((angle / radiansPerDegree % 360) + 360) % 360;
+const compassKey = deg => ['N','NE','E','SE','S','SW','W','NW'][Math.round(deg / 45) % 8];
+const compassPoint = deg => authoredNavigation('compass'+compassKey(deg));
 
-export { TAU, radiansPerDegree, clamp, lerp, smooth, mix3, scale3, add3, norm3, cross3, dot3, angWrap, mulberry32, inView, M4, bearingDeg, compassPoint };
+export { TAU, radiansPerDegree, clamp, lerp, smooth, mix3, scale3, add3, norm3, cross3, dot3, angWrap, mulberry32, inView, M4, bearingDeg, compassKey, compassPoint };

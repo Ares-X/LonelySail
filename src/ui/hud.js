@@ -2,7 +2,7 @@ import { hailPacket } from '../voyage/passing-packet.js';
 import { applyFleetCardLanguage, applyTrialSceneLanguage, applyTrialSurgeLanguage, automaticQualityReadout } from '../i18n/player-settings.js';
 import { t } from '../i18n/language.js';
 import {
-  applyFleetShortcutLanguage, applySailclothLanguage, boatyardBlockText, boatyardIdentityErrorText, boatyardInsurance,
+  applyFleetShortcutLanguage, applySailclothLanguage, boatyardBlockText, boatyardErrorText, boatyardIdentityErrorText, boatyardInsurance,
   boatyardText as fleetWord, portVesselName
 } from '../i18n/boatyard-card.js';
 import { VoyageEncounters } from '../world/voyage-encounters.js';
@@ -376,7 +376,7 @@ const UI = {
           byId('fleet').close();
           this.toast(portVesselName(ship,Shipyard.fit(ship.id).name)+' · '+fleetWord(preview?'trial':purchase && !free?'bought':'boarded'));
         } catch(error) {
-          byId('fleet-status').textContent=boatyardBlockText(error.message);
+          byId('fleet-status').textContent=boatyardErrorText(error);
         } finally {
           this.fleetBusy=false;
           this.markShip();
@@ -744,6 +744,14 @@ const UI = {
     localizedToast(t('settings',Snd.musicOn?'musicUnmuted':'musicMuted'),byId('music-toggle').lang);
   },
   toast, seaBearingCue, seaEncounterNames,
+  shipyardWarning(key,ship,values) {
+    const name=ship && portVesselName(ship,Shipyard.fit(ship.id).name);
+    const error=values.error && boatyardErrorText(values.error);
+    toast(fleetWord(key,{...values,name,error}));
+  },
+  turtleLookout(point,breathing) {
+    return t('journal',breathing?'turtleBreathing':'turtleReef',{bearing:t('navigation','compass'+point)});
+  },
   landmarkArrival(place) { toast(worldWords('landfall',{place:chartedPlaceName(place)}),'landmark'); },
   cameraViewToast(mode) {
     const lang=document.documentElement.dataset.gameLanguage==='zh' ? 'zh-Hans' : 'en';

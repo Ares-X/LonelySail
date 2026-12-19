@@ -1,3 +1,4 @@
+import { t } from '../i18n/language.js';
 // Starting, resuming and syncing the voyage audio context. A click on any control may be the
 // gesture that unlocks it, so gameplay modules call activateVoyageAudio before cueing a sound.
 import { runtimeHalted } from '../startup/runtime-status.js';
@@ -24,7 +25,7 @@ function syncVoyageAudio() {
     }
     const launch=byId('launch');
     launch.hidden = Snd.ctx?.state === 'running';
-    if (!launch.hidden) { launch.textContent='开启声音'; launch.title='开启航行声音'; }
+    if (!launch.hidden) { launch.textContent=t('page','turnOnSound'); launch.title=t('page','turnOnVoyageSound'); }
   }
   Storm.resumeThunder();
 }

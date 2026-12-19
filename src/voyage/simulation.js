@@ -132,7 +132,7 @@ function simulateVoyage(dt, helmDt, viewDt, travelDt=dt) {
     S.worldCircuit=trip;
     for(const note of notes){
       VoyageLog.begin();
-      VoyageLog.add('world-circuit:'+note,note==='poles'?'环球老帆 · 越过两极回到起航港':'环球老帆 · 绕过经线回到起航港');
+      VoyageLog.circuit(note);
     }
     if(notes.length) VoyageLog.flush(true);
   } else if(!underway && harbourNear(Weather.absX(),Weather.absZ())?.id==='home') {

@@ -2,7 +2,7 @@
 
 const assert = require('node:assert/strict');
 const {test} = require('node:test');
-const {strings,additions,staleEntries,growManifest} = require('./language-check.cjs');
+const {strings,unlocalizedText} = require('./language-check.cjs');
 
 test('a saved locale wins, otherwise only a Chinese browser defaults to Chinese', async () => {
   const {preferredLanguage,setLanguage,t}=await import('../src/i18n/language.js');
@@ -230,18 +230,16 @@ test('Han literals and player text are found with line numbers, not comments', (
   assert.deepEqual(strings('src/a.css','/* 注释 */\n.a {content:"\\6e2f";}'),[{line:2,value:'港'}]);
 });
 
-test('moving or duplicating an allowed literal and enlarging the allowance are rejected', () => {
-  const allowed={'src/a.js':{'港':1,'旧':1}};
+test('the final source gate rejects all Han, including reused strings and legacy regex', () => {
   const live=new Map([
     ['src/a.js',[{value:'港',line:11},{value:'港',line:12}]],
-    ['src/b.js',[{value:'港',line:3}]]
+    ['src/b.js',strings('src/b.js','const match = /船|harbor/g;')]
   ]);
-  assert.deepEqual(additions(live,allowed),[
-    'src/a.js:12 Unregistered Han text: "港"','src/b.js:3 Unregistered Han text: "港"'
+  assert.deepEqual(unlocalizedText(live),[
+    'src/a.js:11 Han text outside a language dictionary: "港"',
+    'src/a.js:12 Han text outside a language dictionary: "港"',
+    'src/b.js:1 Han text outside a language dictionary: "船|harbor"'
   ]);
-  assert.match(staleEntries(live,allowed)[0],/remove unused allowance.*旧/);
-  assert.deepEqual(growManifest(allowed,{'src/a.js':{'港':1}}),[]);
-  assert.equal(growManifest(allowed,{'src/a.js':{'港':2},'src/b.js':{'港':1}}).length,2);
 });
 
 test('the same lighthouse mark can change language without changing its location or signal',async()=>{

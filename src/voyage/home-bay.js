@@ -1,3 +1,4 @@
+import { authoredPlace } from '../core/scene-identifiers.js';
 import { applyCampText, campText } from '../camping/text.js';
 import { UI } from './aboard.js';
 import { Activity } from './activity.js';
@@ -187,7 +188,7 @@ const HomeBay={
     const pierX=x-24+homeBayPier.x, pierZ=z-6+homeBayPier.z;
     let light=unlitWorldProp;
     const add=(key,mesh,px,py,pz)=>{
-      objects.push({key:'home-bay:'+key,name:'归帆湾 '+key,mesh,model:M4.trs([px,py,pz],0,0,0),
+      objects.push({key:'home-bay:'+key,name:authoredPlace('home-bay')+' '+key,mesh,model:M4.trs([px,py,pz],0,0,0),
         light,wet:Weather.cur.rain*.35});
     };
     if (range<430) {

@@ -1,6 +1,9 @@
 import { t } from './language.js';
 
 export function applyPageText(root,tag) {
+  const style=(root.ownerDocument ?? root).documentElement?.style;
+  for (const kind of ['Success','Notice','Danger'])
+    style?.setProperty('--toast-'+kind.toLowerCase(),JSON.stringify(t('page','toast'+kind)));
   for (const node of root.querySelectorAll('[data-page-copy],[data-page-aria],[data-page-title],[data-page-placeholder]')) {
     const {pageCopy,pageAria,pageTitle,pagePlaceholder}=node.dataset;
     node.lang=tag;

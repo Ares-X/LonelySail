@@ -1,3 +1,4 @@
+import { boatyardErrorText } from '../i18n/boatyard-card.js';
 import { ShoreVisit } from './shore-visit.js';
 import { harbourAt } from './port.js';
 import { harbourTrip, tripsPerSeason } from './voyage-trips.js';
@@ -196,7 +197,7 @@ const PortOffice = {
     } catch (err) {
       this.status.dataset.error='true';
       this.status.textContent=err.code==='wrong-harbor' ? actionError(err) :
-        describeError?describeError(err.message):err.message;
+        describeError?describeError(err.message):boatyardErrorText(err);
     }
     finally {this.busy=false; this.refresh();}
   },

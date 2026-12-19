@@ -22,7 +22,8 @@ const SWITCH_CAPACITY = 16;
 // A render configuration is a quality tier, multisampled or not, and an internal size. Its timings are kept apart from every other's,
 // so a pass that exists only in one is never shown beside the numbers of another. The newest CONFIG_CAPACITY are kept.
 const CONFIG_CAPACITY = 6, CONFIG_FRAMES = 1024, CONFIG_GPU = 256, PASS_SAMPLES = 64;
-const roleOf = label => /reflection|倒影|sky probe/i.test(label) ? 'reflection' : /shadow|日影|树影/i.test(label) ? 'shadow' : 'main';
+const roleOf = label => /reflection|sky probe/i.test(label) || String(label).includes(diagnosticWord('reflectionToken')) ? 'reflection' :
+  /shadow/i.test(label) || [diagnosticWord('sunShadowToken'),diagnosticWord('treeShadowToken')].some(token=>String(label).includes(token)) ? 'shadow' : 'main';
 
 // What gpu.js tells us it submitted. Counts are submissions from our own draw paths, not rasterised work.
 function createSink(state) {

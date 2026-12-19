@@ -15,7 +15,7 @@ import { coastMaterials } from './static-targets.js';
 import { presentFirstFrame, scenePresented, recoveredVoyage } from '../voyage/state.js';
 import { UI, clearGraphicsVoyage, frame, resetVoyageClock, stopAnimationLoop, refreshDepartureWeather, setSail, Snd } from '../voyage/aboard.js';
 
-// 营地的道具仍是 three 的场景图（载入与矩阵），由 render/props.js 绘制。
+// The camp props keep their Three.js scene graph; render/props.js draws them.
 const harbourRenderer=createHarbourProps();
 let rendererReady=false;
 const rendererInfo=Object.freeze({actual:graphics.api, capabilities:Object.freeze({sceneColor:COLOR_FORMAT_NAME})});

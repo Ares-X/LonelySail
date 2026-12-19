@@ -15,7 +15,7 @@ import { Islands } from '../world/coastlines.js';
 import { DriftLantern } from '../world/drift-lantern.js';
 import { DEPARTURE, Globe, SeaRegions } from '../world/geography.js';
 import { makeSeaEncounterDirector } from '../world/sea-encounter-director.js';
-import { seaEncounterClue } from '../world/sea-encounter-text.js';
+import { seaEncounterClue, seaEncounterLine } from '../world/sea-encounter-text.js';
 import { Sky } from '../world/sky.js';
 import { Waves } from '../world/waves.js';
 import { Weather } from '../world/weather.js';
@@ -305,7 +305,7 @@ export const FreeSeaEncounters={
   },
   clue(event) {
     if(!event)return '';
-    if(event.shower?.crossed)return event.shower.turn>.1?'雨脚过去了。留意风向。':'';
+    if(event.shower?.crossed)return event.shower.turn>.1?seaEncounterLine('passingShowerCleared'):'';
     return range(event)<180 ? seaEncounterClue(event) : '';
   },
   encounterFor(event,subject) {

@@ -39,7 +39,7 @@ export const fishingSpecies = [
   {id:'giant-trevally',shape:'tuna',color:'#526c73',belly:'#ced3bd',grounds:{'verdant-atoll':2,'south-coral':2},food:['live-scad','sardine','minnow','jig','popper'],length:[1.04,1.70],mass:16,fight:'dash',rarity:'rare',periods:['dawn','dusk'],weather:['wind','rain'],trophy:true},
   {id:'capelin',layer:'surface',shape:'silver',color:'#708c75',belly:'#d1d9c0',grounds:{'polar-drift':6},food:['shrimp','worm','spoon','feather'],length:[.13,.24],mass:8,fight:'school',rarity:'common',periods:['dawn','day'],weather:['cloud','fog']},
   {id:'pacific-halibut',substrate:'sand',layer:'bottom',shape:'flatfish',color:'#696c56',belly:'#dddcd0',grounds:{'polar-drift':2},food:['live-scad','sardine','jig','squid'],length:[1.20,2.68],mass:15,fight:'dive',rarity:'rare',periods:['dawn','day'],weather:['fog','cloud'],trophy:true},
-// 近岸礁缘
+// Nearshore reef
   {id:'sand-whiting',substrate:'sand',layer:'bottom',shape:'silver',color:'#aa9c78',belly:'#eee5c7',grounds:{coast:5,'cloud-mirror':2},food:['worm','shrimp'],length:[0.14,0.32],mass:8.8,hookGape:.05,fight:'dash',rarity:'common',periods:['dawn','day'],weather:['clear','cloud']},
   {id:'fat-greenling',substrate:'rock',behaviour:'reef',layer:'bottom',shape:'bass',color:'#756a45',belly:'#cabd88',grounds:{coast:4},food:['shrimp','worm','jig'],length:[0.2,0.52],mass:13,fight:'dive',rarity:'common',periods:['dawn','dusk'],weather:['cloud','wind']},
   {id:'yellowfin-seabream',substrate:'sand',layer:'bottom',shape:'bream',color:'#a49563',belly:'#eee0aa',grounds:{coast:4,'verdant-atoll':2},food:['clam','shrimp','worm'],length:[0.21,0.48],mass:23,hookGape:.08,fight:'dive',rarity:'common',periods:['day','dusk'],weather:['clear','rain']},
@@ -49,7 +49,7 @@ export const fishingSpecies = [
   {id:'crescent-sweetlips',substrate:'sand',layer:'bottom',shape:'bream',color:'#858477',belly:'#e2d6ae',grounds:{coast:2,'verdant-atoll':1},food:['shrimp','clam','squid'],length:[0.28,0.65],mass:17,fight:'dive',rarity:'uncommon',periods:['dusk','night'],weather:['cloud','clear']},
   {id:'striped-knifejaw',substrate:'rock',behaviour:'reef',layer:'bottom',shape:'bream',color:'#7d8791',belly:'#d8dce0',grounds:{coast:2},food:['clam'],length:[0.34,0.7],mass:24,fight:'dive',rarity:'rare',periods:['dawn','day'],weather:['clear']},
   {id:'asian-sheepshead-wrasse',substrate:'rock',behaviour:'reef',layer:'bottom',shape:'bass',color:'#794c4b',belly:'#d99a81',grounds:{coast:1},food:['clam','shrimp'],length:[0.62,1.24],mass:17,fight:'dive',rarity:'rare',periods:['day','dusk'],weather:['cloud','wind']},
-  // 近海潮线
+  // Offshore tide line
   {id:'pacific-saury',behaviour:'glide',layer:'surface',shape:'needle',color:'#526f84',belly:'#d6dfdf',grounds:{offshore:5,'rose-swell':2},food:['feather','shrimp'],length:[0.22,0.36],mass:4.8,fight:'school',rarity:'common',periods:['dawn','night'],weather:['clear','cloud']},
   {id:'round-scad',behaviour:'run',shape:'mackerel',color:'#587e8a',belly:'#dddcc9',grounds:{offshore:5,'flying-fish':1},food:['feather','shrimp','spoon'],length:[0.19,0.38],mass:12,fight:'school',rarity:'common',periods:['day','dusk'],weather:['cloud','wind']},
   {id:'japanese-anchovy',layer:'surface',shape:'silver',color:'#637e84',belly:'#d9e1d0',grounds:{offshore:4,'cloud-mirror':2},food:['shrimp','feather'],length:[0.09,0.16],mass:6,fight:'school',rarity:'common',periods:['dawn','dusk'],weather:['clear','cloud']},
@@ -59,7 +59,7 @@ export const fishingSpecies = [
   {id:'pacific-pomfret',layer:'deep',shape:'bream',color:'#535e6c',belly:'#aeb7bb',grounds:{offshore:2,'star-tide':1},food:['squid','jig'],length:[0.29,0.61],mass:23,fight:'dash',rarity:'uncommon',periods:['dusk','night'],weather:['cloud','fog']},
   {id:'longtail-tuna',shape:'tuna',color:'#365467',belly:'#ccd2ce',grounds:{offshore:2},food:['live-scad','feather'],length:[0.65,1.36],mass:15,fight:'dash',rarity:'rare',periods:['dawn','day'],weather:['clear','cloud']},
   {id:'striped-marlin',layer:'surface',shape:'marlin',color:'#415f86',belly:'#cad4d9',grounds:{offshore:1},food:['live-scad','popper'],length:[1.72,3.28],mass:6.2,fight:'jump',rarity:'rare',periods:['day','dusk'],weather:['wind'],trophy:true},
-  // 云镜海
+  // Cloudmirror Sea
   {id:'flathead-mullet',substrate:'silt',layer:'bottom',shape:'silver',color:'#787e71',belly:'#d6d5b4',grounds:{'cloud-mirror':5,coast:2},food:['worm','shrimp'],length:[0.26,0.65],mass:13,fight:'jump',rarity:'common',periods:['dawn','day'],weather:['clear','fog']},
   {id:'gizzard-shad',layer:'surface',shape:'silver',color:'#718b91',belly:'#d6d9c7',grounds:{'cloud-mirror':5,offshore:1},food:['shrimp','feather'],length:[0.16,0.29],mass:12,fight:'school',rarity:'common',periods:['dawn','day'],weather:['cloud','rain']},
   {id:'japanese-silver-biddy',substrate:'silt',layer:'bottom',shape:'bream',color:'#9b9c89',belly:'#ebe5c5',grounds:{'cloud-mirror':4,coast:1},food:['worm','shrimp','clam'],length:[0.13,0.27],mass:16,fight:'dive',rarity:'common',periods:['day','dusk'],weather:['clear','fog']},
@@ -69,7 +69,7 @@ export const fishingSpecies = [
   {id:'threeline-grunt',shape:'bass',color:'#898360',belly:'#e2d7ad',grounds:{'cloud-mirror':3,coast:2},food:['shrimp','squid','feather'],length:[0.21,0.44],mass:15,fight:'dash',rarity:'uncommon',periods:['dawn','dusk'],weather:['cloud','wind']},
   {id:'miiuy-croaker',layer:'deep',shape:'bass',color:'#736f65',belly:'#dcd0ac',grounds:{'cloud-mirror':2},food:['squid','sardine'],length:[0.45,1.04],mass:12,fight:'dive',rarity:'rare',periods:['dusk','night'],weather:['cloud','rain']},
   {id:'striped-bass',shape:'bass',color:'#697d73',belly:'#e3e2c7',grounds:{'cloud-mirror':1},food:['popper','live-scad'],length:[0.55,1.3],mass:14,fight:'jump',rarity:'rare',periods:['dawn','dusk'],weather:['fog','wind']},
-  // 回帆海盆
+  // Return-Sail Basin
   {id:'threadfin-bream',substrate:'sand',layer:'bottom',shape:'bream',color:'#c48179',belly:'#efd7a9',grounds:{'rose-swell':5},food:['shrimp','worm'],length:[0.15,0.31],mass:15,fight:'dive',rarity:'common',periods:['day','dusk'],weather:['clear','cloud']},
   {id:'yellowback-seabream',substrate:'sand',layer:'bottom',shape:'bream',color:'#b99475',belly:'#e7d8c8',grounds:{'rose-swell':4},food:['shrimp','sardine','squid'],length:[0.21,0.45],mass:20,fight:'dash',rarity:'common',periods:['day','dusk'],weather:['cloud','wind']},
   {id:'european-plaice',substrate:'sand',layer:'bottom',shape:'flatfish',color:'#877253',belly:'#e4dfc9',grounds:{'polar-drift':1},food:['clam','worm'],length:[0.25,0.67],mass:10.7,fight:'dive',rarity:'common',periods:['day','dusk'],weather:['cloud','wind']},
@@ -79,7 +79,7 @@ export const fishingSpecies = [
   {id:'filefish',behaviour:'shoal',pecksOff:['shrimp','clam'],layer:'surface',shape:'bream',color:'#767f72',belly:'#c6c3a2',grounds:{'rose-swell':3,offshore:1},food:['clam','squid','shrimp'],length:[0.2,0.39],mass:16,fight:'dash',rarity:'uncommon',periods:['day','dusk'],weather:['clear','cloud']},
   {id:'common-dentex',substrate:'rock',layer:'bottom',shape:'bream',color:'#a18e90',belly:'#d7c7bd',grounds:{'rose-swell':1},food:['live-scad','jig'],length:[0.46,0.92],mass:18,fight:'dash',rarity:'rare',periods:['dawn','dusk'],weather:['wind','clear']},
   {id:'white-croaker',substrate:'silt',layer:'bottom',shape:'bass',color:'#95937d',belly:'#e9e0ba',grounds:{'rose-swell':2},food:['shrimp','squid'],length:[0.23,0.46],mass:14,fight:'dive',rarity:'rare',periods:['dusk','night'],weather:['rain','storm']},
-  // 星潮海
+  // Star-Tide Sea
   {id:'red-bigeye',layer:'deep',shape:'bream',color:'#b9625c',belly:'#edb4a0',grounds:{'star-tide':5,'lantern-gyre':1},food:['shrimp','squid'],length:[0.14,0.29],mass:20,fight:'dash',rarity:'common',periods:['dusk','night'],weather:['cloud','clear']},
   {id:'crimson-snapper',shape:'bream',color:'#b25e59',belly:'#ebbdad',grounds:{'star-tide':4,'verdant-atoll':1},food:['shrimp','sardine','jig'],length:[0.25,0.65],mass:20,fight:'dive',rarity:'common',periods:['dusk','night'],weather:['clear','wind']},
   {id:'striped-cardinalfish',substrate:'silt',layer:'bottom',shape:'silver',color:'#956f62',belly:'#dfbcab',grounds:{'star-tide':4},food:['worm','shrimp'],length:[0.065,0.1],mass:17,fight:'school',rarity:'common',periods:['dusk','night'],weather:['cloud','fog']},
@@ -89,7 +89,7 @@ export const fishingSpecies = [
   {id:'splendid-alfonsino',layer:'deep',shape:'bream',color:'#bb645f',belly:'#eeb8ac',grounds:{'star-tide':2,'lantern-gyre':1},food:['shrimp','squid','jig'],length:[0.23,0.47],mass:22,fight:'dive',rarity:'uncommon',periods:['dusk','night'],weather:['fog','cloud']},
   {id:'pineconefish',substrate:'rock',behaviour:'reef',layer:'bottom',shape:'bream',color:'#a28b48',belly:'#ddc784',grounds:{'star-tide':2},food:['shrimp'],length:[0.09,0.16],mass:25,fight:'dive',rarity:'rare',periods:['night'],weather:['clear','fog']},
   {id:'european-conger',substrate:'rock',behaviour:'reef',layer:'bottom',shape:'eel',color:'#585c66',belly:'#bdc1b8',grounds:{'star-tide':1},food:['squid','sardine'],length:[1.05,2.36],mass:3.2,fight:'dive',rarity:'rare',periods:['night'],weather:['rain','cloud']},
-// 南回海盆：暖涡汇拢饵群，入夜后上层出现追小鱼和鱿鱼的猎手。
+// Lantern Gyre: warm eddies gather baitfish, and after dark hunters chase small fish and squid near the surface.
   {id:'bigeye-scad',layer:'surface',shape:'silver',color:'#537f82',belly:'#e2e1bc',grounds:{'lantern-gyre':5,'flying-fish':2},food:['shrimp','feather'],length:[.16,.32],mass:14,fight:'school',rarity:'common',periods:['dusk','night'],weather:['clear','cloud']},
   {id:'mackerel-scad',layer:'surface',shape:'mackerel',color:'#3c778a',belly:'#dce5d9',grounds:{'lantern-gyre':4,offshore:2},food:['shrimp','feather','spoon'],length:[.22,.39],mass:11,fight:'school',rarity:'common',periods:['dawn','day'],weather:['wind','cloud']},
   {id:'oceanic-triggerfish',behaviour:'shoal',layer:'surface',shape:'bream',color:'#596d78',belly:'#b5c4bf',grounds:{'lantern-gyre':4,'verdant-atoll':1},food:['shrimp','clam','squid'],length:[.21,.48],mass:25,fight:'dive',rarity:'common',periods:['day'],weather:['clear','cloud']},
@@ -100,7 +100,7 @@ export const fishingSpecies = [
   {id:'escolar',layer:'deep',shape:'pike',color:'#423d4b',belly:'#827f86',grounds:{'lantern-gyre':2},food:['squid','live-scad'],length:[.73,1.70],mass:14,fight:'dive',rarity:'rare',periods:['night'],weather:['cloud','fog']},
   {id:'longnose-lancetfish',layer:'deep',shape:'pike',color:'#577b98',belly:'#c7dce4',grounds:{'lantern-gyre':1,'star-tide':1},food:['squid','sardine'],length:[.76,1.63],mass:4.6,fight:'dash',rarity:'rare',periods:['night'],weather:['rain','wind']},
 
-  // 风暴海峡：过峡的鱼群与背风沙槽里的底栖鱼分食不同钓饵。
+  // Storm Strait: fish passing through and bottom fish in sheltered sandy channels prefer different bait.
   {id:'atlantic-mackerel',behaviour:'run',layer:'surface',shape:'mackerel',color:'#377b80',belly:'#ccdce0',grounds:{'squall-passage':5,offshore:2},food:['feather','spoon','sardine'],length:[.23,.46],mass:12,fight:'school',rarity:'common',periods:['dawn','day'],weather:['wind','cloud']},
   {id:'haddock',substrate:'sand',layer:'bottom',shape:'cod',color:'#79758a',belly:'#cdd2ce',grounds:{'squall-passage':4,'polar-drift':1},food:['clam','worm','shrimp'],length:[.29,.69],mass:12,fight:'dive',rarity:'common',periods:['day','dusk'],weather:['cloud','fog']},
   {id:'grey-gurnard',substrate:'sand',layer:'bottom',shape:'gurnard',color:'#8a7968',belly:'#d5c6ae',grounds:{'squall-passage':4,coast:1},food:['shrimp','worm','jig'],length:[.19,.44],mass:11,fight:'dive',rarity:'common',periods:['day','dusk'],weather:['cloud','wind']},
@@ -111,7 +111,7 @@ export const fishingSpecies = [
   {id:'wreckfish',substrate:'rock',behaviour:'reef',layer:'deep',shape:'grouper',color:'#5f5d57',belly:'#a49682',grounds:{'squall-passage':2},food:['squid','live-scad','jig'],length:[.79,1.68],mass:21,fight:'dive',rarity:'rare',periods:['dawn','dusk'],weather:['fog','cloud'],trophy:true},
   {id:'meagre',shape:'bass',color:'#6b7377',belly:'#cebd9a',grounds:{'squall-passage':2},food:['live-scad','squid','minnow'],length:[.81,1.78],mass:13,fight:'dash',rarity:'rare',periods:['dusk','night'],weather:['rain','storm'],trophy:true},
 
-  // 浮翠环礁：潮沟、藻毯和环礁外坡各有不同的摄食鱼。
+  // Verdant Atoll: different fish feed in the channels, over the weed beds, and on the outer reef slope.
   {id:'bluestripe-snapper',shape:'bream',color:'#c4a444',belly:'#ead9a2',grounds:{'verdant-atoll':5,'south-coral':5},food:['shrimp','squid','feather'],length:[.17,.32],mass:17,fight:'school',rarity:'common',periods:['dusk','night'],weather:['clear','cloud']},
   {id:'striped-goatfish',substrate:'sand',layer:'bottom',shape:'gurnard',color:'#888251',belly:'#e1caba',grounds:{'verdant-atoll':4,'cloud-mirror':1},food:['shrimp','worm','clam'],length:[.16,.31],mass:13,fight:'dive',rarity:'common',periods:['dawn','day'],weather:['clear','cloud']},
   {id:'thumbprint-emperor',substrate:'sand',layer:'bottom',shape:'bream',color:'#988959',belly:'#dfd2ad',grounds:{'verdant-atoll':5},food:['clam','shrimp','worm'],length:[.20,.45],mass:19,fight:'dive',rarity:'common',periods:['day','dusk'],weather:['clear','rain']},
@@ -122,7 +122,7 @@ export const fishingSpecies = [
   {id:'leopard-coralgrouper',substrate:'rock',behaviour:'reef',layer:'bottom',shape:'grouper',color:'#b85946',belly:'#e3ab82',grounds:{'verdant-atoll':2},food:['live-scad','jig'],length:[.56,1.08],mass:19,fight:'dive',rarity:'rare',periods:['dawn'],weather:['clear','cloud']},
   {id:'red-bass',substrate:'rock',behaviour:'reef',layer:'deep',shape:'bass',color:'#9b514a',belly:'#dfae91',grounds:{'verdant-atoll':2},food:['squid','live-scad'],length:[.49,.89],mass:22,fight:'dive',rarity:'rare',periods:['dusk','night'],weather:['rain','wind']},
 
-  // 北冕外海：冰缘饵鱼、冷水洄游鱼和深沟底鱼。
+  // Northcrown Offshore: baitfish along the ice, migratory cold-water fish, and bottom fish in the deep channels.
   {id:'polar-cod',layer:'surface',shape:'cod',color:'#7d8275',belly:'#d1cab8',grounds:{'polar-drift':5},food:['shrimp','feather'],length:[.14,.30],mass:10,fight:'school',rarity:'common',periods:['day','dusk'],weather:['fog','cloud']},
   {id:'shorthorn-sculpin',substrate:'rock',layer:'bottom',shape:'gurnard',color:'#6f6556',belly:'#bda986',grounds:{'polar-drift':4},food:['shrimp','sardine','jig'],length:[.19,.45],mass:17,fight:'dive',rarity:'common',periods:['day','night'],weather:['cloud','fog']},
   {id:'arctic-flounder',substrate:'silt',layer:'bottom',shape:'flatfish',color:'#7b785f',belly:'#d6d5c5',grounds:{'polar-drift':5},food:['worm','clam','shrimp'],length:[.18,.39],mass:13,fight:'dive',rarity:'common',periods:['dawn','day'],weather:['cloud','rain']},
@@ -133,7 +133,7 @@ export const fishingSpecies = [
   {id:'greenland-halibut',substrate:'silt',layer:'deep',shape:'flatfish',color:'#585e59',belly:'#969f98',grounds:{'polar-drift':2},food:['squid','jig'],length:[.58,1.21],mass:14,fight:'dive',rarity:'rare',periods:['night'],weather:['fog','cloud']},
   {id:'sablefish',layer:'deep',shape:'bass',color:'#494d50',belly:'#a6a9a6',grounds:{'polar-drift':2},food:['sardine','squid','jig'],length:[.48,.96],mass:13,fight:'dive',rarity:'rare',periods:['dawn','dusk'],weather:['wind','rain']},
 
-  // 长屿水道：漂木阴影栖有小群鱼，暖流明线巡行着大型猎手。
+  // Longisle Passage: small fish shelter by driftwood while larger hunters patrol the edges of the warm current.
   {id:'frigate-tuna',layer:'surface',shape:'tuna',color:'#385f78',belly:'#c3d0cb',grounds:{'flying-fish':5,offshore:2},food:['feather','jig','sardine'],length:[.29,.58],mass:15,fight:'dash',rarity:'common',periods:['dawn','day'],weather:['wind','clear']},
   {id:'redtail-scad',layer:'surface',shape:'mackerel',color:'#597982',belly:'#decebd',grounds:{'flying-fish':5,'lantern-gyre':1},food:['shrimp','feather','spoon'],length:[.18,.36],mass:12,fight:'school',rarity:'common',periods:['dawn','dusk'],weather:['cloud','clear']},
   {id:'banded-needlefish',layer:'surface',shape:'needle',color:'#448075',belly:'#cfdfc9',grounds:{'flying-fish':4,'cloud-mirror':1},food:['sardine','minnow','spoon'],length:[.42,1.05],mass:2.8,fight:'jump',rarity:'common',periods:['day','dusk'],weather:['clear','cloud']},

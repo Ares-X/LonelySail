@@ -333,7 +333,7 @@ const Snd = {
     if (file) bytes=await (await file).arrayBuffer();
     else {
       const response=await fetch(url);
-      if (!response.ok) throw Error('航行录音读取失败 ('+response.status+')');
+      if (!response.ok) throw Error('Voyage recording unavailable ('+response.status+')');
       bytes=await response.arrayBuffer();
     }
     const bank=await ctx.decodeAudioData(bytes);

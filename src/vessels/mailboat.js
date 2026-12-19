@@ -1,3 +1,4 @@
+import { authoredPlace } from '../core/scene-identifiers.js';
 import { Globe } from '../world/geography.js';
 import { placePoint } from '../world/layout.js';
 import { TAU, angWrap, clamp, lerp, mulberry32, smooth } from '../core/math.js';
@@ -5,10 +6,10 @@ import { TAU, angWrap, clamp, lerp, mulberry32, smooth } from '../core/math.js';
 // The lost mailboat is saved in chart coordinates, including its paid-out towline.
 const MailboatWater = (() => {
   const sites={};
-  for (const [route,name] of [['mirror','云镜海东口'],['squall','风暴海峡南口']]) {
+  for (const route of ['mirror','squall']) {
     const id='mail-search-'+route;
-    sites[route]={...placePoint(id),name,kind:'sounding',id,R:8,radius:22,
-      description:'邮班最后传信的水面。到这里需要再辨认失帆邮艇的位置。'};
+    sites[route]={...placePoint(id),name:authoredPlace(id),kind:'sounding',id,R:8,radius:22,
+      description:authoredPlace('note.'+id)};
   }
   const ship={length:6.8,beam:2.06,depth:.91,sternTaper:.62};
   const bowAttachmentZ=3.18;

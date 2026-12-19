@@ -29,8 +29,13 @@ export function applyFleetShortcutLanguage(button,language=document.documentElem
 const blockKeys=['recoverBeforeBoarding','weighAnchor','atHarbor','contractActive','awaitingSalvage','overweight','overSlotCap'];
 const blockWords=new Map(blockKeys.map(key=>[zh[key],key]));
 export function boatyardBlockText(reason,language=document.documentElement.dataset.gameLanguage) {
-  const key=blockWords.get(reason);
-  return key ? boatyardText(key,undefined,language) : reason;
+  const key=blockWords.get(reason) ?? (typeof reason==='string' ? blockWords.get(reason.replace(/。$/u,'')) : undefined);
+  return key && language!=='zh' ? boatyardText(key,undefined,language) : reason;
+}
+export function boatyardErrorText(error,language=document.documentElement.dataset.gameLanguage) {
+  const key=error.yardKey;
+  if (language!=='zh' && Object.hasOwn(en,key)) return boatyardText(key,error.yardValues,language);
+  return boatyardBlockText(error.message,language);
 }
 
 // Locale switches relabel the existing options without resetting an edit.
@@ -60,7 +65,7 @@ function salvageVesselName(ship,record,language=document.documentElement.dataset
 }
 
 const salvageReasonKeys=new Set(['salvageStormOverboard','salvageBeamSea','salvageFollowingSea','salvageBowWave',
-  'salvageCapsized','salvageFlooded','salvageDidNotClimb','salvageWreck']);
+  'salvageCapsized','salvageFlooded','salvageDidNotClimb','salvageForfeitedCause','salvageWreck']);
 const salvageReasons=new Map([...salvageReasonKeys].map(key=>[zh[key],key]));
 export function wreckCauseText(reason,language=document.documentElement.dataset.gameLanguage) {
   if (!reason) return boatyardText('salvageWreck',undefined,language);
@@ -117,8 +122,8 @@ export const boatyardInsurance={
       return language==='zh' ? message : boatyardText('insurancePaid',{term,premium},language);
     } catch (error) {
       const key=insuranceErrors.get(error.message);
-      if (!key || language==='zh') throw error;
-      throw Error(boatyardText(key,undefined,language),{cause:error});
+      if (language==='zh' || (!key && !error.yardKey)) throw error;
+      throw Error(key ? boatyardText(key,undefined,language) : boatyardErrorText(error,language),{cause:error});
     }
   }
 };

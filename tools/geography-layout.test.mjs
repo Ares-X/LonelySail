@@ -12,7 +12,8 @@ import {
   DEPARTURE,Globe,HARBOURS,SeaRegions,chartLeg,chartedLandmarks,chartedWorldLand,homeBayBerth,homeBayShore,
   nearSeaBounds,distantSeaBounds,nearSeaWeights,distantSeaWeights,pineLandingWater,sleeperBank,templeSite
 } from '../src/world/geography.js';
-import {chartedPlaceName,chartedPlaceNote} from '../src/i18n/world-places.js';
+import { t, setLanguage } from '../src/i18n/language.js';
+import {worldWords,chartedPlaceName,chartedPlaceNote} from '../src/i18n/world-places.js';
 import {journalChoice} from '../src/i18n/fishing-journal.js';
 
 test('built-in chart land and open water have English labels without replacing aliases or moving points',()=>{
@@ -233,6 +234,7 @@ test('the kiln wreck clue and model follow the Needles without moving other arch
   const modules={
     '../world/geography.js':{DEPARTURE,Globe,HARBOURS,templeSite},
     '../world/layout.js':{placePoint},
+    '../i18n/world-places.js':{worldWords},'../i18n/language.js':{t},
     '../world/weather.js':{Weather:{absX:()=>ship.x,absZ:()=>ship.z}},
     '../voyage/activity.js':{Activity:{fishing:'off'}},
     '../voyage/state.js':{underway:true}
@@ -245,6 +247,10 @@ test('the kiln wreck clue and model follow the Needles without moving other arch
   assert.equal(book.mark(2).radius,27);
   assert.equal(book.props.wreck.yaw,2.02);
   assert.equal(investigate(book,mark),'wreck');
+  setLanguage('en');
+  assert.equal(book.condition(2).hint,'A patch of white glaze shows through the broken ribs.');
+  setLanguage('zh');
+  assert.equal(book.condition(2).hint,'断骨间露出一片釉白。');
 
   const reef=places.find(place=>place.id==='charted-needles'),offset=reef.offsetM;
   const moved=({x,z})=>({x:x+96,z:z-64});
@@ -271,6 +277,7 @@ test('the offshore freight stop follows Cloud Mirror without moving the ports',a
   const modules={
     '../world/geography.js':{DEPARTURE,HARBOURS,sleeperBank},
     '../world/layout.js':{placePoint},
+    '../i18n/world-places.js':{worldWords},'../i18n/language.js':{t},
     '../world/weather.js':{Weather:{absX:()=>ship.x,absZ:()=>ship.z}},
     '../navigation/chart.js':{courseTo:mark=>chartLeg(ship.x,ship.z,mark.x,mark.z)},
     '../core/voyage-random.js':{randomId:()=> 'freight-test'},

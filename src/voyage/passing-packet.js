@@ -1,5 +1,6 @@
+import { t } from '../i18n/language.js';
 import { Boat } from '../vessels/boat-state.js';
-import { bearingDeg, compassPoint } from '../core/math.js';
+import { bearingDeg, compassKey } from '../core/math.js';
 import { byId, toast } from '../ui/dom.js';
 import { Islands } from '../world/coastlines.js';
 import { Globe } from '../world/geography.js';
@@ -44,13 +45,13 @@ function answer() {
   const [fx,fz]=Boat.fwd();
   for(let d=10;d<=150;d+=5){
     if(Islands.heightAt(Boat.x+d*fx,Boat.z+d*fz)>-3)
-      return '「当心！你船头往前约'+d+'米就是浅滩！」';
+      return t('page','packetShoal',{range:d});
   }
   const W=Weather.cur;
-  if(W.rain>.25)return '「雨里看不远，点上船灯吧！」';
-  if(W.wind<1)return '「这会儿风小，别急着抢风头！」';
-  const from=compassPoint(bearingDeg(Math.PI-Waves.windAng));
-  return '「这边刮'+from+'风，约'+Math.round(W.wind*1.94384)+'节。一路顺风！」';
+  if(W.rain>.25)return t('page','packetRain');
+  if(W.wind<1)return t('page','packetCalm');
+  const from=t('navigation','compass'+compassKey(bearingDeg(Math.PI-Waves.windAng)));
+  return t('page','packetWind',{from,knots:Math.round(W.wind*1.94384)});
 }
 
 export function hailPacket(event,available) {

@@ -66,5 +66,8 @@ export default {
   "firstFrame": " 首帧已呈现",
   "start": "诊断开启，boot={boot}{frame}",
   "deviceLost": "显卡设备丢失，页面将以低显存模式重载一次",
-  "quality": "画质 {fromTier} L{fromLevel}→{toTier} L{toLevel}，内部尺寸 {from}→{to}"
+  "quality": "画质 {fromTier} L{fromLevel}→{toTier} L{toLevel}，内部尺寸 {from}→{to}",
+  "reflectionToken": "倒影",
+  "sunShadowToken": "日影",
+  "treeShadowToken": "树影",
 };
