@@ -66,6 +66,16 @@ function renderEdition(online, code, glsl, {page, startup, readAsset}, previewSi
   }
 
   const {runtime, modelFiles} = runtimeAssets(code, assetURL);
+  // Keep the first chart complete even if the on-demand queue stalls. Only
+  // web needs the small impressions. Offline already carries both originals.
+  if (online) {
+    const {Transformer}=require('@napi-rs/image');
+    const proofs=[['paper',800,38],['landmarks',480,68]].map(([name,width,quality])=>{
+      const image=new Transformer(readAsset('assets/ui/chart-'+name+'.webp')).resize(width).webpSync(quality);
+      return '<img id="chart-'+name+'-proof" hidden alt="" src="data:image/webp;base64,'+image.toString('base64')+'">';
+    });
+    page=page.replace('<!-- chart proofs -->',()=>proofs.join(''));
+  }
   const backgrounds = [];
   let html = page.replace(/url\((["']?)(assets\/[\w/-]+\.(?:webp|png|jpg))\1\)/g, (_, quote, file) => {
     const url = assetURL(file);
