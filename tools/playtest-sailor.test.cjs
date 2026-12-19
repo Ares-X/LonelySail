@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 const test=require('node:test');
-const {advanceWindow,addSpans,heapAfterGC,options,framePlan,reviewBudget,captureFrames,recorder,matchedFrameEvent,noteRender,voyageStop,chooseBaitPacks,restockBait,strategy,playOne,checkClockBoundary}=require('./playtest-sailor.cjs');
+const {advanceWindow,addSpans,heapAfterGC,options,framePlan,reviewBudget,captureFrames,recorder,matchedFrameEvent,noteRender,voyageStop,chooseBaitPacks,restockBait,chartMoves,strategy,playOne,checkClockBoundary}=require('./playtest-sailor.cjs');
 const {summarize,topFive,report}=require('./playtest-sailor-report.cjs');
 const clock=()=>({player:0,sea:0,rates:[]});
 const base=(changes={})=>({schemaVersion:2,personality:'trader',seed:1763,minutes:90,terminal:'completed',
@@ -160,7 +160,7 @@ test('the fisher stocks at an actual berth on departure and does not stall or cl
  const saved=globals.map(k=>Object.getOwnPropertyDescriptor(globalThis,k));
  const state=()=>Ledger.state, aboard=()=>state().fishMarket.bait.shrimp;
  const {packPrice:price}=Fishing.baits.find(b=>b.id==='shrimp');
- const q={FishMarket,Fishing,Ledger,harbourAt,PortOffice:{busy:false},Chart:{places:e.HARBOURS}};
+ const q={FishMarket,Fishing,Ledger,harbourAt,PortOffice:{busy:false},Chart:{places:e.HARBOURS,rows:new Map()}};
  Object.assign(Boat,{ship:e.FLEET_SPECS[0]});
  global.sailQA=q;global.window={sailQA:q};
  try{
@@ -214,7 +214,7 @@ test('the fisher stocks at an actual berth on departure and does not stall or cl
      };
      const skipper=strategy('fisher',24),record={time:()=>0,add(_s,kind,entry){events.push({kind,...entry});}};
      const first=await skipper.act(page,snap(),record);
-     assert.equal(first,packets?'resupplying':'sailing-manual',name);
+     assert.equal(first,packets?'resupplying':'drifting',name);
      assert.equal(open,false);
      assert.equal(aboard(),start+FishMarket.packSize*packets,name);
      assert.equal(state().coins,coins-price*packets,name);
@@ -311,4 +311,26 @@ test('an applied delayed rescue save restores wave phase without altering elapse
    q.advanceFrame=()=>{q.S.simT+=.02;};
    assert.throws(()=>advanceWindow({playerBudget:.04,seaBudget:.04,watch:false}),/Wave clock moved inside/);
  }finally{delete global.window;}
+});
+
+test('only a dry skipper with an explicit chart refusal tries the other berth once',async()=>{
+ const grounded={sailedState:'aboard',underway:true,fish:'off',grounding:true};
+ assert.equal(await strategy('fisher',24).act(null,grounded,{time:()=>31}),'grounded');
+ const zh='眼下没法直穿过去，先开向开阔水面，或换个航标。',en='You can’t go straight through. Make for open water first, or pick another waypoint.';
+ for(const [restock,note,canStart,expected] of [[true,zh,true,['cape','home']],[true,en,true,['cape','home']],
+   [true,zh,false,['cape','home']],[true,'先开向开阔水面',true,['cape']],[true,'等风',true,['cape']],[false,zh,true,['cape']]]){
+   const ports=['cape','home'].map((id,i)=>({id,name:['灯岬港','起航港'][i],kind:'harbour'}));
+   const names=note===en?['Beacon Cape','Setsail Harbor']:ports.map(p=>p.name),moves=[],marked=[];let selected,active;
+   const q={Chart:{places:ports,rows:new Map(ports.map((p,i)=>[p.id,{getClientRects:()=>[{}],querySelector:sel=>({textContent:sel==='.place-name'?names[i]:'55m'})}])),
+     get target(){return {id:selected};}},courseTo:({id})=>({range:id==='cape'?55:95}),PassagePilot:{get target(){return active?{id:active}:null;}}};
+   global.window={sailQA:q};global.sailQA=q;
+   try{
+     const page={keyboard:{press:async k=>assert.equal(k,'g')},getByText:(name,{exact})=>(assert.equal(exact,true),name),evaluate:async(fn,arg)=>fn(arg),locator(sel){let name;
+       return {first(){return this;},filter({has}){name=has;return this;},count:async()=>Number(names.includes(name)),isVisible:async()=>true,
+         isEnabled:async()=>sel!=='#passage-start'||selected==='home'&&canStart,innerText:async()=>note,selectOption:async()=>{},
+         async click(){if(name)marked.push(selected=ports[names.indexOf(name)].id);else if(sel==='#passage-start')active=selected;}};}};
+     for await(const move of chartMoves(page,'cape',24,restock))moves.push(move);
+     assert.deepEqual(marked,expected);assert.deepEqual(moves.filter(move=>move.active).map(move=>move.targetId),canStart&&expected.includes('home')?['home']:[]);
+   }finally{delete global.window;delete global.sailQA;}
+ }
 });

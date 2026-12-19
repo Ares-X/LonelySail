@@ -319,6 +319,22 @@ async function sailTo(page,{id,name,kind},rate,{restock}={}){
  }finally{if(await visible(page,BUTTON.chart))await activate(page,BUTTON.closeChart);}
 }
 
+const suggestsAnotherMark=move=>/(换个航标|pick another waypoint)/.test(move.chartNotice?.text);
+async function* chartMoves(page,id,rate,restock){
+ const find=mark=>page.evaluate(key=>{
+   const {Chart}=sailQA, p=Chart.places.find(x=>x.id===key);
+   return p&&{id:p.id,name:Chart.rows.get(key)?.querySelector('.place-name').textContent.trim()||p.name,kind:p.kind};
+ },mark);
+ for(let target=await find(id);target;){
+   const move=await sailTo(page,target,rate,{restock});
+   yield move;
+   // Only a published refusal lets a supply run try the other listed harbour once.
+   if(!restock||move.active||!suggestsAnotherMark(move))return;
+   restock=false;
+   target=await find(move.targetId==='cape'?'home':'cape');
+ }
+}
+
 function readFreightDesk(){
  const q=window.sailQA, panel=document.querySelector('#port-office[open]');
  if(!panel?.querySelector('[data-office="freight"][aria-pressed="true"]')||!q.Ledger.loaded)return null;
@@ -677,27 +693,15 @@ function strategy(personality,rate){
    nextNavigation=r.time(s)+100;
    let id=routeIds[leg%routeIds.length];
    if(id===s.harbour)id=routeIds[++leg%routeIds.length];
-   // Resolve existing chart entries by id; the action itself is only the
-   // visible directory button and never Chart.select or setPosition.
-   const target=await page.evaluate(mark=>{
-     const a=sailQA.Chart.places.find(p=>p.id===mark);
-     return a && {id:a.id,name:a.name,kind:a.kind};
-   },id);
-   if(!target)return;
-   // Running out of bait is a supply trip, not the next leg of the scenic circuit.
    const restock=Boolean(baitNeed&&!baitNeed.tried&&!s.harbour);
-   const move=await sailTo(page,target,rate,{restock});
-   const targetId=move.targetId??id;
-   if(move.attempted)await sayAttempt(r,s,'navigate',keyId(),move.active,move.reason,{
-     targetId
-   });
-   // Only an observed UI blocker, not a dispatched or failed voyage.
-   else if(!move.active)r.add(s,'navigation-ui-unverified',{targetId,harbour:s.harbour,reason:move.reason,
-      ...(move.chartNotice?{chartNotice:move.chartNotice}:{})});
-   // An explorer can follow the chart's visible advice and try the next listed sea.
-   // A disabled button on its own could just be light wind; keep that destination.
-   const otherMark=personality==='explorer'&&move.chartNotice?.text.includes('换个航标');
-   if(targetId===id&&(move.active||otherMark))leg++;
+   for await(const move of chartMoves(page,id,rate,restock)){
+     const targetId=move.targetId??id;
+     const detail={targetId,...(move.chartNotice?{chartNotice:move.chartNotice}:{})};
+     if(move.attempted)await sayAttempt(r,s,'navigate',keyId(),move.active,move.reason,detail);
+     else if(!move.active)r.add(s,'navigation-ui-unverified',{...detail,harbour:s.harbour,reason:move.reason});
+     if(targetId===id&&(move.active||personality==='explorer'&&suggestsAnotherMark(move)))leg++;
+     if(move.active)return true;
+   }
  }
  async function trade(page,s,r){
    const recheck=returnDeskBerth!==null&&returnDeskBerth===s.harbour;
@@ -895,10 +899,8 @@ function strategy(personality,rate){
        nextLook=atSeconds+130;
        if(await observePhoto(page,r))return 'observing';
      }
-     await navigate(page,s,r);
-     if(s.pilot)return 'sailing';
-     if(s.anchor)return 'anchored';
-     return 'sailing-manual';
+     if(s.pilot||await navigate(page,s,r))return 'sailing';
+     return s.anchor?'anchored':s.grounding?'grounded':'drifting';
    },
    wishes(s){
      if(!quote||quote.ship!==s.ship)return null;
@@ -1156,5 +1158,5 @@ async function main(argv){
  fs.writeFileSync(o.report,report(runs.map(summarize),cleanupErrors),{flag:'wx'});
  if(cleanupErrors.length||runs.some(r=>r.cleanupErrors.length||!['completed','shipwreck'].includes(r.terminal)))process.exitCode=1;
 }
-module.exports={options,advanceWindow,addSpans,heapAfterGC,recorder,framePlan,reviewBudget,captureFrames,matchedFrameEvent,noteRender,voyageStop,chooseBaitPacks,confirmBaitRestock,restockBait,strategy,playOne,checkClockBoundary,makeLandingInput,browserSnapshot};
+module.exports={options,advanceWindow,addSpans,heapAfterGC,recorder,framePlan,reviewBudget,captureFrames,matchedFrameEvent,noteRender,voyageStop,chooseBaitPacks,confirmBaitRestock,restockBait,chartMoves,strategy,playOne,checkClockBoundary,makeLandingInput,browserSnapshot};
 if(require.main===module)main(process.argv.slice(2)).catch(e=>{console.error(e.message);process.exitCode=EXIT.configuration;});
