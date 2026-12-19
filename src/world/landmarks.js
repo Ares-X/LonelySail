@@ -7,6 +7,7 @@ import { pearlDeckMaterial, vesselMaterial } from '../vessels/materials.js';
 import { PINE_HEIGHT_WIDTH } from '../shaders/composite.js';
 import { Waves } from './waves.js';
 import { addCapeStageDeck, addCapeGangwayDeck } from '../vessels/parts/cape-deck.js';
+import { addCapeCrossBrace, addCapePileCollar, addCapePileKnee } from '../vessels/parts/cape-pile-braces.js';
 import { addWhale } from '../wildlife/whale-geometry.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { fbmJ, vnJ } from './weather.js';
@@ -330,25 +331,22 @@ function buildHarbourWorks(id) {
       const rim=rings.at(-1);
       for(let i=0;i<12;i++)B.tri(rim[i+1],rim[i],[x,cap,z],capTone,timber);
     }
-    const ties=[-8.4,-3,3,8.4],px=w-.39;
+    const ties=[-8.4,-3,3,8.4],px=w-.39,capUnderside=top-.35;
     addCapeStageDeck(B,{halfLength:l,halfWidth:w,top,pileX:px,random:r,oak:greyOak,joist,timber});
     for(const z of ties){
       B.box(-w+.05,top-.53,z-.19,w-.05,top-.26,z+.19,scale3(joist,1.18),timber);
       for(const side of [-1,1]){
         const x=side*px;
         pile(x,z,.25,deck+.22);
-        B.cyl([x,deck+.096,z],[x,deck+.16,z],.258,.258,12,iron,vesselMaterial.forgedIron);
-        // These knees carry the transverse cap back to its two bearing piles.
-        B.cyl([x,.41,z],[x-side*.92,top-.35,z],.124,.122,4,joist,timber);
+        addCapePileCollar(B,{x,z,deck,iron});
+        addCapePileKnee(B,{x,z,side,capUnderside,joist,timber});
       }
     }
     for(const side of [-1,1]){
       const x=side*(px+.13);
       for(let i=1;i<ties.length;i++){
-        const z0=ties[i-1],z1=ties[i],up=i%2===1;
-        B.cyl([x,up?.32:top-.38,z0],[x,up?top-.38:.32,z1],.106,.106,4,joist,timber);
-        for(const [z,y] of [[z0,up?.32:top-.38],[z1,up?top-.38:.32]])
-          B.cyl([x,y,z],[x+side*.118,y,z],.052,.052,6,iron,vesselMaterial.forgedIron,true);
+        addCapeCrossBrace(B,{x,side,fromZ:ties[i-1],toZ:ties[i],rises:i%2===1,
+          capUnderside,joist,timber,iron});
       }
     }
     // The bed rises across the gangway at a skew. End the timber at the dry
