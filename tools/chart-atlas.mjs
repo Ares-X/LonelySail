@@ -40,15 +40,21 @@ function plate(I){
   // across the interior of an entire continent.
   const hills=I.R<170?'':trace(I.H*.36).map(ring=>path(ring,step*5)).join('');
   const marks=[];
+  let summit,highest=.42;
   if(I.R>220){
     for(let j=2;j<8;j++)for(let i=2;i<8;i++){
       const col=Math.round((i+.23*Math.sin(j*71+i*35))*n/10);
       const row=Math.round((j+.27*Math.sin(i*27-j*49))*n/10);
       const h=values[row*n+col]/I.H;
-      if(h>.16)marks.push([Math.round((col-n/2)*step),Math.round((row-n/2)*step),h>.42||I.iceCap?1:0]);
+      if(h<=.16)continue;
+      const x=Math.round((col-n/2)*step),y=Math.round((row-n/2)*step);
+      marks.push([x,y,h>.42||I.iceCap?1:0]);
+      // Adjacent terrain patches make up one mainland. At world scale only
+      // its principal massif should carry a full mountain engraving.
+      if(h>highest && (I.labelLand || I.iceCap || !I.landGroup)){summit=[x,y];highest=h;}
     }
   }
-  return {x:I.x,z:I.z,r:I.R,ice:!!I.iceCap,marks,hills,overview:outline(I.R*.115),coast:outline(Math.max(1,step*1.2))};
+  return {x:I.x,z:I.z,r:I.R,ice:!!I.iceCap,marks,summit,hills,overview:outline(I.R*.115),coast:outline(Math.max(1,step*1.2))};
 }
 
 export function surveyChart(){
