@@ -1,3 +1,4 @@
+import { anglingReadout, anglingText } from '../i18n/angling.js';
 import { UI } from '../voyage/aboard.js';
 import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
@@ -168,15 +169,6 @@ function drawFishPlate(canvas, fish, unlocked, visualSeed, pixels) {
 }
 
 // Only the journal formats these labels; saved records and bite tables keep their IDs.
-// The tackle module chooses the retrieve. Translate its result, not its decision.
-function journalRetrieve(fish,lure) {
-  const original=fishRetrieveHint(fish,lure.id);
-  for (const motion of ['swim','twitch','pause','fall']) {
-    const key='retrieve.'+motion;
-    if (original===j(key,{bait:lure.name},'zh')) return j(key,{bait:baitName(lure)});
-  }
-  return original;
-}
 const rodName=rod=>journalChoice('rod',rod.id,rod.name);
 const bedName=id=>journalChoice('bed',id,fishingBedNames[id]);
 const groundName=id=>journalChoice('ground',id,fishingGrounds[id]?.name);
@@ -559,7 +551,7 @@ const FishGuide = {
       add(j('weather'),j(f.rarity==='rare'?'only':'prefers',{list:f.weather.map(weatherName).join(j('listSep'))}));
       add(j('bait'),baits.map(bait=>baitName(bait)).join(j('listSep')));
       const lure=baits.find(b=>b.id===Fishing.baitId && b.method==='lure') || baits.find(b=>b.method==='lure');
-      if (lure) add(j('retrieve'),journalRetrieve(f,lure));
+      if (lure) add(j('retrieve'),fishRetrieveHint(f,lure.id));
       add(j('record'),j('personalRecord',{count:r.count,length:Math.round(r.bestLength*100),weight:FishingHUD.weight(r.bestWeight)}));
       if (filter && r.localBest[filter]) add(j('localBest'),FishingHUD.weight(r.localBest[filter]));
       if (r.heaviest && (!r.first || r.heaviest.at!==r.first.at || r.heaviest.weight!==r.first.weight)) add(j('heaviest'),this.specimenNote(r.heaviest));
@@ -613,7 +605,7 @@ const FishGuide = {
     const {aiming,point,shore,bed:liveBed,exposed}=spot || this.spot();
     if (shore) return j('aimOffshore');
     if (exposed) return j('dryWater');
-    if (Fishing.phase==='wait' && Fishing.method==='float' && Fishing.waterGearHint) return Fishing.waterGearHint;
+    if (Fishing.phase==='wait' && Fishing.method==='float' && Fishing.waterGearHint) return anglingReadout(Fishing.waterGearHint);
     if (fish.rarity!=='common' && !fish.periods.includes(c.period)) {
       const hour=Math.floor(Weather.hour);
       for (let delta=1;delta<=24;delta++) {
@@ -827,9 +819,9 @@ function fishingWaterMessage() {
     if (Fishing.bottomState==='short') return j('lineOut');
     if (Fishing.bottomState==='sinking') return j('sinkerStill');
   }
-  if (Fishing.waterGearHint) return Fishing.waterGearHint;
+  if (Fishing.waterGearHint) return anglingReadout(Fishing.waterGearHint);
   if (Fishing.currentFeed?.pool.length===0) return j('noFish');
-  if (Fishing.take?.elapsed<0) return Fishing.take.retryMessage;
+  if (Fishing.take?.elapsed<0) return anglingReadout(Fishing.take.retryMessage);
   if (FirstBiteLesson.needsReminder) return Fishing.method==='float' ?
     j('floatLesson') : j('tipLesson');
   return Fishing.method==='float' ? j('watchFloat') : Fishing.method==='bottom' ? j('watchTip') : j('watchLine');
@@ -1213,10 +1205,11 @@ const FishingHUD = {
     const empty=ready && Fishing.outOfBait;
     // A rejected sounding is about the planned point, not a persistent cast failure.
     if (ready && Fishing.castError===soundingOnShore && Fishing.overWater(Fishing.castPoint())) Fishing.castError='';
-    const castError=Fishing.castError===soundingOnShore?j('drySound'):Fishing.castError;
+    const castError=Fishing.castError===soundingOnShore?j('drySound'):
+      shortage && Fishing.castError===shortage.message?anglingText('outOfBait',{bait:baitName(shortage.bait)}):anglingReadout(Fishing.castError);
     const message = taught ? '' : ready ? castError || (Fishing.pendingCast ?
       j('castLocked',{range:Number(Fishing.pendingCast.range.toFixed(1))}) : Fishing.measuringCast ?
-      j('castEstimate',{range:Fishing.plannedRange.toFixed(1)}) : empty?j('outOfBait'):FishingStation.aimHint()) : (display==='wait' || display==='retrieve') ? fishingWaterMessage() : Fishing.fightTensionHint || Fishing.message;
+      j('castEstimate',{range:Fishing.plannedRange.toFixed(1)}) : empty?j('outOfBait'):FishingStation.aimHint()) : (display==='wait' || display==='retrieve') ? fishingWaterMessage() : anglingReadout(Fishing.fightTensionHint || Fishing.message);
     byId('fish-message').textContent = S.clockSlowed ? message+j('lowFrame') : message;
     byId('fish-sound-row').hidden=!ready;
     byId('fish-sound').disabled=!!Fishing.pendingCast || Fishing.held;
