@@ -49,13 +49,6 @@ const fishBehaviourNotes={
   run:{takeName:'追饵拉线',takeTime:1.10,strikeWindow:2.08,tip:'吃饵会把钓线迅速拉直。第一阵冲势强时让线，缓下来再收。'},
   bottom:{takeName:'衔饵上托',takeTime:1.80,strikeWindow:2.65,tip:'衔饵上抬时漂尖会升起来。鱼往深处扎时稳住竿，趁它歇劲再牵。',rodTip:'鱼托起钩饵时，压弯的竿尖会回直。等竿梢重新持续吃重再扬竿。'}
 };
-// Feeding layers describe where the fish intercepts a bait, independent of how it fights.
-const fishingLayers={
-  surface:'贴浪觅食，先试水面至水下半米。',
-  midwater:'在水层中巡游，先从漂下 1.5 至 3 米试起。',
-  deep:'守在饵鱼群下方，先探水下 3 至 6 米。',
-  bottom:'多在近底觅食，先把饵送近海底。'
-};
 function fishingLayerWeight(species,depth,column) {
   const upper=1-smooth(.5,1.5,depth), lower=smooth(1.5,5,depth);
   switch (species.layer) {
@@ -245,7 +238,7 @@ function feedingTurn(school,index,time,r=school.radius) {
 export {
   FLOAT_HOOK_DROP, FLOAT_TRIM, feedingCell, feedingTurn, feedingWeight, fishBehaviour,
   fishBehaviourNotes, fishRetrieveHint, fishingBedAt, fishingBedNames, fishingBottomWeight,
-  fishingConditions, fishingGroundAt, fishingGrounds, fishingHours, tideLine, fishingLayerWeight, fishingLayers,
+  fishingConditions, fishingGroundAt, fishingGrounds, fishingHours, tideLine, fishingLayerWeight,
   fishingPeriods, fishingRarities, fishingWeathers, lurePresentations, permitsShoalFeedingSign, pickFeedingFish,
   schoolProfile
 };
