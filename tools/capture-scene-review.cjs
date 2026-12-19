@@ -108,8 +108,11 @@ async function checkChartPaper(page) {
         const cv=document.createElement('canvas');cv.width=frame.width;cv.height=frame.height;
         const ctx=cv.getContext('2d');ctx.drawImage(frame,0,0);
         const bounds=sailQA.Chart.plot.getBoundingClientRect();
-        return [[.63,.94],[.60,.90]].map(([u,v])=>{
-          return ctx.getImageData(Math.round(bounds.left+u*bounds.width),Math.round(bounds.top+v*bounds.height),1,1).data[1];
+        // Stay left of the four map controls on narrow screens.
+        return [[.37,.94],[.40,.90]].map(([u,v])=>{
+          const x=Math.round(bounds.left+u*bounds.width),y=Math.round(bounds.top+v*bounds.height);
+          if (document.elementFromPoint(x,y)!==sailQA.Chart.plot) throw Error('Chart paper sample is obscured');
+          return ctx.getImageData(x,y,1,1).data[1];
         });
       },shot.toString('base64')));
     } finally {await style.evaluate(el=>el.remove());}
@@ -141,6 +144,7 @@ async function checkPocketChart(browser,base) {
     await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:x-30,y,id:1},{x:x+30,y,id:2}]});
     await session.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x-61,y,id:1},{x:x+61,y,id:2}]});
     await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await page.evaluate(()=>new Promise(requestAnimationFrame));
     assert.equal(await page.evaluate(()=>sailQA.Chart.world),false,'双指展开应离开世界全览');
     await page.locator('#chart-center').tap();
     assert.equal(await page.locator('#chart-local').getAttribute('aria-pressed'),'true');
@@ -222,11 +226,11 @@ async function checkControls(context, base, record) {
   await free.locator('#chart-coasts').click();
   await checkChartPaper(free);
   const islands=await free.evaluate(async()=>{
-    await Promise.all([sailQA.Chart.worldPlate.decode(),sailQA.Chart.paintings.decode(),sailQA.Chart.paper.decode()]);
+    await Promise.all([sailQA.Chart.paintings.decode(),sailQA.Chart.paper.decode()]);
     sailQA.Chart.draw();
     return sailQA.Chart.hits.filter(hit=>hit.rise>0).map(hit=>hit.I.kind).sort();
   });
-  assert.deepEqual(islands,['arch','lighthouse','needles','pines']);
+  assert.deepEqual(islands,['arch','harbour','lighthouse','needles','pines']);
   const plot=await free.locator('#chart-plot').boundingBox();
   const x=plot.x+plot.width/2, y=plot.y+plot.height/2;
   await free.mouse.move(x,y); await free.mouse.down();
@@ -234,7 +238,7 @@ async function checkControls(context, base, record) {
   assert.ok(await free.evaluate(()=>sailQA.Chart.pan && sailQA.Chart.target?.kind==='sea'));
   await free.locator('#chart-center').click();
   assert.ok(await free.evaluate(()=>!sailQA.Chart.pan && sailQA.Chart.focus===sailQA.Boat));
-  record.push('近海可见四座岛的地标，拖图保留航标，定位键返回本船。');
+  record.push('近海可见起航港和四座岛的地标，拖图保留航标，定位键返回本船。');
   await free.getByRole('button',{name:/达贡碑礁/}).click();
   const beforeTack = await free.evaluate(() => {
     const bearing = sailQA.courseTo(sailQA.Chart.target).bearing * Math.PI / 180;
