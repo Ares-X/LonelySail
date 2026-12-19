@@ -18,11 +18,11 @@ function toast(s,kind='') {
   const c=byId('toast'); c.dataset.kind=kind; c.textContent=s;
   showToast(c,kind);
 }
-export function localizedToast(s,lang) {
+export function localizedToast(s,lang,kind='') {
   const c=byId('toast'), text=document.createElement('span');
   text.lang=lang; text.textContent=s;
-  c.dataset.kind=''; c.replaceChildren(text);
-  showToast(c,'');
+  c.dataset.kind=kind; c.replaceChildren(text);
+  showToast(c,kind);
 }
 function deckToolsOpen() {
   const menu=byId('deck-tools');
