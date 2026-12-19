@@ -44,6 +44,15 @@ test('crests past the hull or beyond thirteen seconds are not called',async()=>{
   assert.equal(await lookout([{id:'past',crest:-2.5,height:6},{id:'far',crest:6+10*13.5,height:6}]),null);
 });
 
+test('the fast lookout checks the next crest before a turn can bring it within 15 seconds',async()=>{
+  const {readStormCrest}=await import('../src/world/crest-lookout.js');
+  const watch={fast:true,closing:15}, result={};
+  assert.ok(readStormCrest(result,false,'next',0,1,232,6,11.6,3,boat,1.65,null,watch));
+  assert.equal(result.required,15);
+  assert.equal(result.distance,232);
+  assert.ok((result.distance-6)/watch.closing>=15);
+});
+
 test('warning includes the helmsman reaction and a turn at the current speed on this hull',async()=>{
   const {crestNotice,readStormCrest}=await import('../src/world/crest-lookout.js');
   const beam=97*Math.PI/180, course={...boat,heading:0};
@@ -95,7 +104,7 @@ async function warningFrame({pilot=true,warning=true}={}) {
     Activity:{survival:'aboard'}, Boat:{...boat,ship:{...sloop,id:'sloop'},roll:0,v:0},
     CampShore:{active:false}, HomeBay:{held:false}, underway:true, voyageProgressPrefix:()=> 'test.',
     Shipyard:{fit:()=>({condition:100}),floodThreshold:()=>70},
-    SeaRisk:{}, Waves:{Hs:3}, t:(_part,key)=>key, Fishing:{phase:'off'}, CompassTape:{mark(){}},
+    Cam:{}, SeaRisk:{}, Waves:{Hs:3}, t:(_part,key)=>key, Fishing:{phase:'off'}, CompassTape:{mark(){}},
     radiansPerDegree, bearingText:String, harbourAt:()=>null,
     byId(id){
       if(!nodes.has(id))nodes.set(id,{attrs:new Set(),classList:{toggle(){}},

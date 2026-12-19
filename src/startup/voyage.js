@@ -108,6 +108,13 @@ function setSail(manual=false) {
     Boat.u=manual ? 2.4 : 2;
     if (manual) Boat.area=.8;
   }
+  if (voyageSlot==='free' && !resumeVoyage && !voyage && !fromRlyeh) {
+    Weather.firstWatch=0;
+    Weather.limitDeparture(Weather.cur);
+    // The last frame of the title voyage may still carry its storm gust.
+    const speed=Math.hypot(...Boat.tw);
+    if (Weather.openingLee && speed>Weather.cur.wind) Boat.tw=Boat.tw.map(v=>v*Weather.cur.wind/speed);
+  }
   setUnderway(true);
   byId('keeper-call').hidden=true; manualPace.sync();
   steadyDeparture(departureHeading);
