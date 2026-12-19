@@ -229,6 +229,8 @@ export function initializeLanguageSettings() {
     }
     for (const [id,word,attribute] of [
       ['instruments','hudSpeedAndSea','aria-label'], ['speed-astern','hudSpeedAstern'], ['speed-unit','hudSpeedUnit'],
+      ['chart-open-label','chartOpen'], ['chart-open','chartOpenTitle','title'], ['chart-open','chartOpenTitle','aria-label'],
+      ['sea-depart','chartCastOff'], ['sea-depart','chartCastOffTitle','title'],
       ['chart-world','worldChartView'], ['chart-local','coastalChartView'],
       ['chart-scale-group','chartViewGroup','aria-label'],
       ['chart-plot','chartPlotLabel','aria-label'],
