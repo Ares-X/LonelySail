@@ -190,6 +190,29 @@ function keelContact(x, z, sinH, cosH, ship, sections, extraDraft=0) {
   const slope = Math.max(Math.hypot(gx, gz), .001);
   return {nx: gx / slope, nz: gz / slope, lever: (rz * gx - rx * gz) / slope, depth: (floor + draft) / slope, burial: floor + draft};
 }
+// The strike timer is for damage and sound. Even a slow drift can leave the
+// keel resting on sand without a strike. Follow the downslope normal until
+// there is room under the whole hull, including the stern after a swing.
+function pushOff(boat,hit,dt,pushing) {
+  if (hit && !boat.shoal) boat.shoal={time:0,clear:0};
+  const pole=boat.shoal;
+  if (!pole) return;
+  if (hit) {
+    pole.clear=0;
+    pole.nx=hit.nx; pole.nz=hit.nz;
+  } else if (pole.clear>=Math.max(6,boat.ship.length*.8)) {
+    boat.shoal=null;
+    return;
+  }
+  pole.working=pushing;
+  if (!pushing) return;
+  if (Snd.ready && pole.time%1.6<dt) {
+    const pan=Snd.directionPan(pole.nx,pole.nz);
+    Snd.thud(.26,hit ? 2.3 : .5,pan);
+  }
+  pole.time+=dt;
+}
+
 function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, observer=false) {
   const f = boat.fwd(), sx = [Math.cos(boat.heading), -Math.sin(boat.heading)]; // sx = port (+x local)
   // wind (air velocity)
@@ -349,6 +372,23 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
   boat.heading += boat.yawRate * dt;
   const sinH = Math.sin(boat.heading), cosH = Math.cos(boat.heading);
   let vx = f[0] * boat.u + sx[0] * boat.v, vz = f[1] * boat.u + sx[1] * boat.v;
+  boat.poleOut=input.offing!=null ? S.simT : 0;
+  const pole=boat.shoal;
+  if (((pole && input.pole) || input.offing!=null) && !moored && !anchored) {
+    // Haul on the planted pole, then recover it. Keep wind and surf acting
+    // between strokes, and resolve both the shoal and pier on every substep.
+    const stroke=.5-.5*Math.cos(TAU*(pole?.time ?? S.simT)/1.6);
+    const dx=pole ? -pole.nx : Math.sin(input.offing);
+    const dz=pole ? -pole.nz : Math.cos(input.offing);
+    const pace=(.51+.72*stroke)/(1+.3*Math.min(3,Waves.Hs));
+    const pull=-Math.expm1(-dt*(3+4*stroke));
+    vx=lerp(vx,dx*pace,pull);
+    vz=lerp(vz,dz*pace,pull);
+    // Bring the bow around while pushing the stern clear of the bank.
+    const angle=Math.atan2(dx,dz)-boat.heading;
+    const swing=input.offing!=null ? clamp(Math.atan2(Math.sin(angle),Math.cos(angle)),-.10,.10) : 0;
+    boat.yawRate=lerp(boat.yawRate,swing,pull);
+  }
   let nx = boat.x + vx * dt, nz = boat.z + vz * dt;
   boat.ground = Math.max(0, boat.ground - dt);
   // Test rigid structures after grounding correction at the corrected position.
@@ -357,12 +397,17 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
       keelContact(nx,nz,sinH,cosH,ship,sections,cargoKg/(seaDensity*sections.hydro.waterplaneM2)) :
       harbourContact(nx+Waves.originX,nz+Waves.originZ,sinH,cosH,ship.length*.48,sections[1].edge) ??
       dagonFootContact(nx+Waves.originX,nz+Waves.originZ,sinH,cosH,ship);
+    if (surface===0 && boat===Boat && !observer && underway) pushOff(boat,hit,dt,input.pole);
     if(!hit)continue;
     const stepReach = (Math.hypot(vx, vz) + Math.abs(boat.yawRate) * ship.length + .7) * dt;
     const closing = vx * hit.nx + vz * hit.nz + boat.yawRate * hit.lever;
-    if (boat.ground <= 0 && closing > .4) {
-      if (closing>1 && fit.condition>0 && !observer) strikeGrounding(ship.id,closing);
-      if (Snd.ready) Snd.thud(Math.min(closing / 3, 1), Math.abs(vx*hit.nz-vz*hit.nx),
+    // A heavy sea can pound a resting keel even on a slow approach.
+    const pounding=surface===0 && !observer && boat.shoal && !boat.shoal.struck && Waves.Hs>2.3;
+    if (boat.ground <= 0 && (closing > .4 || pounding)) {
+      const impact=pounding ? Math.max(closing,.45*Waves.Hs) : closing;
+      if (impact>1 && fit.condition>0 && !observer) strikeGrounding(ship.id,impact);
+      if (surface===0 && boat.shoal) boat.shoal.struck=true;
+      if (Snd.ready) Snd.thud(Math.min(impact / 3, 1), Math.abs(vx*hit.nz-vz*hit.nx),
         Snd.directionPan(hit.nx, hit.nz));
       boat.ground = 1.2;
     } else if (boat.ground > 0) boat.ground = Math.max(boat.ground, 2 * dt); // still ploughing: one strike
@@ -393,6 +438,10 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
     const dx=nx-boat.x, dz=nz-boat.z;
     const side=dx*sx[0]+dz*sx[1], forward=dx*f[0]+dz*f[1];
     Fishing.towedMetres+=Math.max(0,(side*lineSide+forward*lineFore)/Math.hypot(lineSide,lineFore));
+  }
+  if (boat.shoal) {
+    const {nx:mx,nz:mz}=boat.shoal;
+    boat.shoal.clear-=mx*(nx-boat.x)+mz*(nz-boat.z);
   }
   boat.x = nx; boat.z = nz;
   boat.u = vx * sinH + vz * cosH; boat.v = vx * cosH - vz * sinH;
