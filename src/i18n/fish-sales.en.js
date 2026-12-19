@@ -1,4 +1,6 @@
 export default {
+  "rodLiftFailed": "The fish slipped back out of reach. Cast again.",
+  "rodLiftLanded": "The fish is on deck. Stowing your catch now.",
   "baitStolen": "The fish took your bait. Cast again.",
   "reservedError": "This lot is reserved for a restaurant order. Cancel the order before selling the lot.",
   "changedPrice": "The catch or its price has changed. Check the new offer.",
