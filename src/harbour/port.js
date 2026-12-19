@@ -7,7 +7,7 @@ function harbourAt() {
 }
 function requireHarbour(id) {
   const port=harbourAt();
-  if (!port || port.id!==id) throw Error('回原来那座港再办。');
+  if (!port || port.id!==id) throw Object.assign(Error('Return to the original port.'),{code:'wrong-harbor'});
   return port;
 }
 

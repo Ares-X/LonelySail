@@ -6,7 +6,7 @@ function index(registrations) {
   const stations=new Map(), sections=new Set();
   for (const contract of contracts) {
     const tab=contract.station?.tab, section=contract.section;
-    if (stations.has(tab) || sections.has(section)) throw Error('重复的港务页签或存档分节：'+tab+'/'+section);
+    if (stations.has(tab) || sections.has(section)) throw Error('Duplicate harbor station or account section: '+tab+'/'+section);
     if (tab) stations.set(tab,contract);
     sections.add(section);
   }

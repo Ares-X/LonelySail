@@ -110,22 +110,22 @@
         <div class="trial-body"><canvas id="trial-plot" width="168" height="118" aria-label="North is up. The arrow is your boat, the bright bar is the current gate, and the teal line is your track."></canvas><div><div id="trial-fix"></div><p id="trial-tip"></p></div></div><button id="trial-again" type="button" hidden>Try again</button>
       </div>
     </section>
-    <section id="fog-watch" class="hud-card" aria-label="雾里的赭帆" hidden><div class="fog-watch-head"><strong id="fog-watch-title" tabindex="-1"></strong><button type="button" id="fog-glance" aria-label="望向同行渔船" aria-pressed="false" title="望向同行渔船，片刻后回到原视角" hidden><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg>望船</button></div><p id="fog-watch-words"></p><div id="fog-watch-actions"></div></section>
-    <section id="mail-watch" class="hud-card" hidden aria-label="海上邮班">
-      <header><svg class="icon" aria-hidden="true"><use href="#pi-compass"/></svg><strong id="mail-heading"></strong><button type="button" id="mail-fold" aria-expanded="true" aria-controls="mail-controls" aria-label="收起邮艇提示">收起</button></header>
+    <section id="fog-watch" class="hud-card" hidden><div class="fog-watch-head"><strong id="fog-watch-title" tabindex="-1"></strong><button type="button" id="fog-glance" aria-pressed="false" hidden><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg><span></span></button></div><p id="fog-watch-words"></p><div id="fog-watch-actions"></div></section>
+    <section id="mail-watch" class="hud-card" hidden>
+      <header><svg class="icon" aria-hidden="true"><use href="#pi-compass"/></svg><strong id="mail-heading"></strong><button type="button" id="mail-fold" aria-expanded="true" aria-controls="mail-controls"></button></header>
       <div id="mail-controls">
         <p id="mail-cue"></p><p id="mail-reply" role="status" hidden></p>
         <div id="mail-actions">
-          <button type="button" data-mail-action="sound" hidden>鸣号听铃</button><button type="button" data-mail-action="paper" hidden>展开听音图</button>
-          <button type="button" data-mail-action="board" hidden>接人上船</button><button type="button" data-mail-action="tow" hidden>系上拖索</button><button type="button" data-mail-action="ride" hidden>载人先走</button>
-          <button type="button" data-mail-action="line" hidden></button><button type="button" data-mail-action="glance" hidden aria-pressed="false">望邮艇</button><button type="button" data-mail-action="recover" hidden>看留艇处</button><button type="button" data-mail-action="release" hidden>解开拖索</button><button type="button" data-mail-action="land" hidden>送他们上岸</button><button type="button" data-mail-action="map" hidden></button>
+          <button type="button" data-mail-action="sound" hidden></button><button type="button" data-mail-action="paper" hidden></button>
+          <button type="button" data-mail-action="board" hidden></button><button type="button" data-mail-action="tow" hidden></button><button type="button" data-mail-action="ride" hidden></button>
+          <button type="button" data-mail-action="line" hidden></button><button type="button" data-mail-action="glance" hidden aria-pressed="false"></button><button type="button" data-mail-action="recover" hidden></button><button type="button" data-mail-action="release" hidden></button><button type="button" data-mail-action="land" hidden></button><button type="button" data-mail-action="map" hidden></button>
         </div>
       </div>
     </section>
-    <section id="relay-watch" class="hud-card" aria-label="外海交邮" hidden><strong>外海交邮</strong><p id="relay-note"></p><button type="button" id="relay-mark" data-relay="mark">标折返点</button><button type="button" id="relay-hand" data-relay="exchange" hidden>两舷换袋</button><button type="button" id="relay-glance" hidden aria-pressed="false">望邮船</button></section>
-    <button id="wreck-timber" type="button" class="hud-card" hidden>拆取干木板</button>
+    <section id="relay-watch" class="hud-card" hidden><strong></strong><p id="relay-note"></p><button type="button" id="relay-mark" data-relay="mark"></button><button type="button" id="relay-hand" data-relay="exchange" hidden></button><button type="button" id="relay-glance" hidden aria-pressed="false"></button></section>
+    <button id="wreck-timber" type="button" class="hud-card" hidden></button>
     <button id="hail-packet" type="button" class="hud-card" hidden>向邮船打招呼</button>
-    <section id="shore-watch" class="hud-card" aria-label="沿岸拾物" hidden><strong id="shore-title"></strong><p id="shore-words"></p><div id="shore-hooks" hidden><button type="button" data-hook="port">左舷伸钩</button><button type="button" data-hook="starboard">右舷伸钩</button></div></section>
+    <section id="shore-watch" class="hud-card" hidden><strong id="shore-title"></strong><p id="shore-words"></p><div id="shore-hooks" hidden><button type="button" data-hook="port"></button><button type="button" data-hook="starboard"></button></div></section>
     <section id="archaeology-watch" class="hud-card" aria-label="海上线索" hidden>
       <strong id="archaeology-title"></strong><p id="archaeology-prompt"></p>
       <div><button type="button" id="archaeology-act" hidden></button><button type="button" id="archaeology-notes" hidden>翻手记</button></div>
@@ -211,35 +211,35 @@
 <template id="keeper-letter">
   <article class="keeper-letter">
     <div><h3 id="keeper-subject"></h3>
-      <blockquote lang="zh-Hans">昨夜有条船摸黑进港，我提着风灯在栈桥等了半宿。<br><br>驳船上有一箱引航灯。若你往灯岬来，烦你带上。夜里回来的船用得着。</blockquote>
-      <cite lang="zh-Hans">灯岬栈桥　阿岚</cite>
+      <blockquote></blockquote>
+      <cite></cite>
     </div>
     <span class="cargo-art" data-goods="lens" aria-hidden="true"><svg class="office-icon" viewBox="0 0 24 24"><use href="#pi-crate"/></svg></span>
     <footer><small></small></footer>
   </article>
 </template>
 <!-- include views/galley.html -->
-<template id="mail-identity"><figure class="mail-identity"><img src="assets/ui/mail-boat.webp" alt="木舷蓝篷邮艇，断桅上挂着信号灯"><figcaption>认艇 · 蓝篷、断桅，灯连闪两下</figcaption></figure></template>
+<template id="mail-identity"><figure class="mail-identity"><img src="assets/ui/mail-boat.webp" alt=""><figcaption></figcaption></figure></template>
 <!-- include views/port-office.html -->
 <!-- include views/home-bay.html -->
 <template id="treasury-page">
-  <section class="treasury-sheet" aria-label="钱庄账户">
-    <header><h3>船主账面</h3><small>单位 · 银币</small></header>
+  <section class="treasury-sheet" aria-labelledby="treasury-books-title">
+    <header><h3 id="treasury-books-title" data-bank-word="accountTitle"></h3><small data-bank-word="unit"></small></header>
     <dl class="treasury-cash">
-      <div><dt>手头银币</dt><dd data-figure="cash"></dd></div>
-      <div><dt>未还欠款</dt><dd data-figure="debt"></dd></div>
-      <div><dt>实余银币</dt><dd data-figure="net"></dd></div>
+      <div><dt data-bank-word="cash"></dt><dd data-figure="cash"></dd></div>
+      <div><dt data-bank-word="debt"></dt><dd data-figure="debt"></dd></div>
+      <div><dt data-bank-word="net"></dt><dd data-figure="net"></dd></div>
     </dl>
-    <small>可用银币：钱袋余额减去欠款，合伙本钱另计。</small>
+    <small data-bank-word="netNote"></small>
   </section>
   <section class="treasury-loan" aria-labelledby="treasury-loan-title">
-    <header><h3 id="treasury-loan-title">港口船贷</h3><strong class="treasury-rank"></strong></header>
+    <header><h3 id="treasury-loan-title" data-bank-word="loanTitle"></h3><strong class="treasury-rank"></strong></header>
     <p class="treasury-standing"></p>
     <p class="treasury-next" hidden></p>
     <p class="treasury-original" hidden></p>
     <p class="treasury-terms"></p>
     <div class="treasury-options"></div>
-    <p class="treasury-offshore" hidden>海上能看账，回港才能借还。</p>
+    <p class="treasury-offshore" data-bank-word="offshore" hidden></p>
   </section>
   <section class="treasury-insurance" aria-labelledby="treasury-ins-title">
     <header><h3 id="treasury-ins-title"></h3><small class="treasury-ncd"></small></header>
@@ -248,18 +248,18 @@
     <div class="treasury-policies"></div>
   </section>
   <details class="treasury-share">
-    <summary data-office-key="share-summary"><strong>航运合伙</strong><span></span></summary>
-    <p class="treasury-share-intro">出钱入伙后，每次交货或给饭馆送鱼算一期。满期领回本钱，并按这几期的回款分红，零头抹去。半途退伙会扣掉部分本钱，也不再分红。</p>
+    <summary data-office-key="share-summary"><strong data-bank-word="shareTitle"></strong><span></span></summary>
+    <p class="treasury-share-intro" data-bank-word="shareIntro"></p>
     <div class="treasury-offers"></div>
   </details>
   <section class="treasury-log" aria-labelledby="treasury-log-title">
-    <header><h3 id="treasury-log-title">银币流水</h3></header>
+    <header><h3 id="treasury-log-title" data-bank-word="ledgerTitle"></h3></header>
     <p class="treasury-totals"></p>
-    <table aria-label="最近银币流水">
-      <thead><tr><th scope="col">期次</th><th scope="col">摘要</th><th scope="col">收支</th><th scope="col">余额</th></tr></thead>
+    <table aria-labelledby="treasury-log-title">
+      <thead><tr><th scope="col" data-bank-word="turn"></th><th scope="col" data-bank-word="entry"></th><th scope="col" data-bank-word="amount"></th><th scope="col" data-bank-word="balance"></th></tr></thead>
       <tbody></tbody>
     </table>
-    <p class="treasury-empty" hidden>买卖、借还之后，账目会记在这里。</p>
+    <p class="treasury-empty" data-bank-word="ledgerEmpty" hidden></p>
   </section>
 </template>
 <!-- include views/icons.html -->

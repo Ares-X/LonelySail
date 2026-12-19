@@ -39,5 +39,22 @@ export default {
   tackleChooseQuantity: 'Choose a bait quantity.',
   tackleBoughtBait: 'Bought {count}. You now have {aboard} aboard.',
   tackleBaitPack: '{pack} per pack · {aboard} aboard',
-  purchaseShortfall: '{silver} silver short'
+  purchaseShortfall: '{silver} silver short',
+  "tackleDuplicateRod": "You already have this rod.",
+  "tackleBoughtRod": "{item} added to your tackle box.",
+  "missingSupply": "That supply item isn’t stocked.",
+  "noSlot": "The supply locker is full. {ship} has {cap} slots.",
+  "noLoad": "This boat can carry up to {kg} kg.",
+  "entrySupply": "Bought supplies · {item}",
+  "missingMeal": "There’s no packed grilled fish aboard.",
+  "lastMeal": "There’s no packed grilled fish left aboard.",
+  "mealFish": "fish",
+  "mealUnknown": "Grilled fish",
+  "ateMeal": "You unwrap the grilled {fish} and eat. It warms you up.",
+  "mealHud": "Eat grilled fish · {count} aboard",
+  "mealTitle": "Packed grilled fish · {count} / {limit}",
+  "mealList": "Packed: {meals}. Eat from Deck Tools whenever you need a meal.",
+  "mealHint": "Grill a fish at the campfire on Windswept Pine Island to wrap it in oil paper and take it aboard. Carry up to {limit}; each meal counts toward cargo weight.",
+  "eat": "Eat one meal",
+  "mealListSeparator": ", "
 };

@@ -19,6 +19,10 @@
 #galley-prep,#galley-tools,#galley-end{display:flex;flex-wrap:wrap;align-items:center;gap:7px}#galley-body [hidden]{display:none}
 #galley select,#galley-body button{min-height:44px;border-radius:4px;padding:5px 10px;border:1px solid #9d9a84;color:#253e46;background:#fff8e9;font:600 14px var(--sans)}
 #galley select{min-width:0;max-width:100%;flex:1}#galley-prep label{font:13px var(--sans)}
+@media(max-width:420px){
+  #galley-prep{display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch}
+  #galley-prep :is(select,button){width:100%;box-sizing:border-box}
+}
 #galley-tools button{flex:1}#galley-body :is(#galley-serve,#galley-start,#galley-done){background:#224753;color:#fff2db;border-color:#224753}
 #galley button:disabled{opacity:.5}#galley-end{justify-content:flex-end}
 #hearth[data-dish]{border:0;border-radius:5px}

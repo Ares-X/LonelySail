@@ -2,6 +2,7 @@ import { contractWord as w, contractRecord as record, contractEntry, originalCon
 import navOriginal from '../i18n/navigation.zh.js';
 import { t } from '../i18n/language.js';
 import { pilotLampWord as lamps } from '../i18n/pilot-lamps.js';
+import { boatyardText, portVesselName } from '../i18n/boatyard-card.js';
 import { harbourAt } from './port.js';
 import { harbourTrip, tripsPerSeason } from './voyage-trips.js';
 import { Activity } from '../voyage/activity.js';
@@ -159,7 +160,7 @@ const Freight = {
         owner:this.owner, kind, origin:from.id, destination:to.id,
         x:Weather.absX(), z:Weather.absZ(), elapsed:0, condition:1};
       const route=this.routes[kind];
-      if (route && Boat.ship.grade<route.grade) throw Error(w('gradeJob',{grade:t('port-office','tag')==='zh-Hans'?Shipyard.grades[route.grade]:Shipyard.grades[route.grade].split(' · ')[0]}));
+      if (route && Boat.ship.grade<route.grade) throw Error(w('gradeJob',{grade:boatyardText('grade-'+route.grade)}));
       if (kind==='survey' && draft.freight.voyages.survey) throw Error(w('surveyDone'));
       if (kind==='offshore') this.takeQuota(kind,draft);
       if (kind==='trade') {
@@ -457,7 +458,7 @@ function renderFleetInsurance(root, account, port, insurance) {
   }
   for (const ship of owned) {
     const quote=Shipyard.insuranceQuote(ship,account), policy=Shipyard.policyOf(ship.id,account.shipyard);
-    const name=Shipyard.displayName(ship,account), aboard=account.fleet.active===ship.id;
+    const name=portVesselName(ship,account.shipyard[ship.id]?.name), aboard=account.fleet.active===ship.id;
     const row=document.createElement('div'); row.className='treasury-option treasury-policy-row';
     const copy=document.createElement('div'); copy.className='treasury-policy-copy';
     const head=document.createElement('strong');
@@ -480,40 +481,41 @@ function renderFleetInsurance(root, account, port, insurance) {
   }
 }
 
+const bank=(key,values)=>w('bank.'+key,values);
+
 function renderPartnership(details,account,port,wasOpen) {
   const holding=Treasury.position(account);
   details.open=wasOpen ?? !!holding?.mature;
   const summary=details.querySelector('summary span');
   summary.textContent=holding
-    ? holding.elapsed+'/'+holding.periods+' 期 · '+(holding.mature?'可领 ':'可退 ')+holding.payout+' 银币'
-    : Treasury.shares.length+' 种份额可选';
-  if (holding?.mature) details.querySelector('.treasury-share-intro').textContent='本期分红已结算。靠港领回本金和分红后，可以再次入伙。';
+    ? bank(holding.mature?'shareMature':'shareOpen',holding)
+    : bank('shares',{count:Treasury.shares.length});
+  if (holding?.mature) details.querySelector('.treasury-share-intro').textContent=bank('shareSettled');
   const container=details.querySelector('.treasury-offers');
   for (const share of holding?[holding]:Treasury.shares) {
     const card=document.createElement('article'), header=document.createElement('header'), title=document.createElement('h4');
-    card.className='treasury-offer'; title.textContent=share.name;
+    card.className='treasury-offer'; title.textContent=bank('share'+share.id);
     const duration=document.createElement('span');
-    duration.textContent=holding ? (share.mature?'已到期':'已过 '+share.elapsed+' / '+share.periods+' 期') : share.periods+' 期合伙';
+    duration.textContent=bank(holding?(share.mature?'shareReady':'shareProgress'):'shareLength',share);
     header.append(title,duration);
     const terms=document.createElement('p'), foot=document.createElement('footer'), note=document.createElement('small'), button=document.createElement('button');
     terms.id='share-terms-'+share.id; button.type='button'; button.setAttribute('aria-describedby',terms.id);
-    terms.textContent='本金 '+share.capital+' 银币 · 回款分红 '+share.percent+'%，最多 '+share.cap+' 银币。';
+    terms.textContent=bank('shareTerms',share);
     if (holding) {
       const loss=share.capital-share.early;
-      note.textContent=share.mature ? '本金 '+share.capital+' + 分红 '+share.dividend :
-        '已累计分红 '+share.dividend+'。早退损失 '+loss+' 本金。';
-      button.textContent=(share.mature?'到期领取 ':'提前退伙 ')+share.payout;
+      note.textContent=bank(share.mature?'sharePaid':'shareLoss',{...share,loss});
+      button.textContent=bank(share.mature?'shareCollectAction':'shareWithdrawAction',share);
       button.dataset.officeKey=share.mature?'share-collect':'share-exit';
       button.disabled=!port;
       if (!share.mature) button.className='office-cancel';
       button.onclick=async()=>{
-        if (!share.mature && !await confirmAction('提前退伙','收回 '+share.early+' 银币，损失 '+loss+' 银币本金，并放弃 '+share.dividend+' 银币分红。','退伙')) return;
+        if (!share.mature && !await confirmAction(bank('shareExitTitle'),bank('shareExitConfirm',{...share,loss}),bank('shareExitButton'))) return;
         PortOffice.run(()=>Treasury.redeem(port.id,share.ticket,share.payout,share.dividend));
       };
     } else {
       const shortfall=Math.max(0,share.capital-account.coins);
-      note.textContent='提前退伙返 '+share.early+' 银币。'+(shortfall?'还差 '+shortfall+' 银币。':'');
-      button.textContent='出资 '+share.capital; button.dataset.officeKey='share-buy-'+share.id;
+      note.textContent=bank('shareEarly',share)+(shortfall?' '+bank('short',{shortfall}):'');
+      button.textContent=bank('shareBuy',share); button.dataset.officeKey='share-buy-'+share.id;
       button.disabled=!port || shortfall>0;
       button.onclick=()=>PortOffice.run(()=>Treasury.subscribe(port.id,share.id));
     }
@@ -526,28 +528,28 @@ function renderTreasury(root,shareOpen,insurance) {
   const port=harbourAt(), terms=Treasury.terms(account);
   root.append(byId('treasury-page').content.cloneNode(true));
   const field=selector=>root.querySelector(selector);
-  const number=value=>value.toLocaleString('zh-CN');
+  for (const node of root.querySelectorAll('[data-bank-word]')) node.textContent=bank(node.dataset.bankWord);
+  const number=value=>value.toLocaleString(t('port-office','tag')==='en'?'en-US':'zh-CN');
   field('[data-figure=cash]').textContent=number(coins);
   field('[data-figure=debt]').textContent=number(debt);
   field('[data-figure=debt]').toggleAttribute('data-owing',debt>0);
   field('[data-figure=net]').textContent=number(coins-debt);
 
-  field('.treasury-rank').textContent=terms.rank;
-  const next=!terms.nextTier?'已跑完 '+number(turn)+' 笔，信誉到顶了':'再跑 '+number(terms.nextTier.turn-turn)+' 笔升档（'+number(turn)+' / '+number(terms.nextTier.turn)+'）';
-  field('.treasury-standing').textContent='可借额度 '+number(terms.limit)+' 银币 · '+next;
+  field('.treasury-rank').textContent=bank('rank'+terms.turn);
+  field('.treasury-standing').textContent=bank(terms.nextTier?'standingNext':'standingTop',{
+    limit:number(terms.limit),turn:number(turn),left:terms.nextTier && number(terms.nextTier.turn-turn),threshold:terms.nextTier && number(terms.nextTier.turn)
+  });
   if (terms.nextTier) {
     const preview=field('.treasury-next'); preview.hidden=false;
-    preview.textContent='下档可借 '+number(terms.nextTier.limit)+' 银币，票费降至 '+terms.nextTier.rate+'%。';
+    preview.textContent=bank('nextCredit',{limit:number(terms.nextTier.limit),rate:terms.nextTier.rate});
   }
   if (debt && finance.loan) {
     const {principal,fee,total,kind}=finance.loan, original=field('.treasury-original');
-    original.hidden=false; original.textContent=(kind==='salvage'?'打捞急救贷 · ':'原借据 · ')+'本金 '+number(principal)+' + 票费 '+number(fee)+' · 已还 '+number(total-debt)+' 银币';
+    original.hidden=false; original.textContent=bank(kind==='salvage'?'loanSalvage':'loanOriginal',{principal:number(principal),fee:number(fee),repaid:number(total-debt)});
   }
   field('.treasury-offshore').hidden=!!port;
-  const paymentRule='交货、交邮或给饭馆交鱼时，拿这笔收入的 25% 还款。有零头按一枚银币算，直到还清。';
-  field('.treasury-terms').textContent=debt
-    ? paymentRule+' 靠港可提前归还，结清后可再借。'
-    : '借款一次收 '+terms.rate+'% 票费，有零头按一枚银币算。以后不再计息。'+paymentRule;
+  const paymentRule=bank('paymentRule');
+  field('.treasury-terms').textContent=debt ? paymentRule+' '+bank('loanEarly') : bank('loanFee',terms)+' '+paymentRule;
 
   const option=(label,key,description,allowed,callback)=>{
     const row=document.createElement('div'), note=document.createElement('small'), button=document.createElement('button');
@@ -560,21 +562,21 @@ function renderTreasury(root,shareOpen,insurance) {
   if (debt) {
     for (const amount of new Set([Math.min(20,debt),debt])) {
       const left=debt-amount, available=amount<=coins;
-      option((left?'还款 ':'结清 ')+number(amount),'repay-'+amount,
-        available ? (left?'还后欠 '+number(left)+' 银币':'还后欠款归零') : '还差 '+number(amount-coins)+' 银币',
+      option(bank(left?'repay':'repayAll',{amount:number(amount)}),'repay-'+amount,
+        available ? bank(left?'leftAfter':'clearAfter',{left:number(left)}) : bank('short',{shortfall:number(amount-coins)}),
         available,()=>Treasury.repay(port.id,amount,finance.loanId,debt));
     }
   } else {
     for (const amount of new Set([40,terms.limit])) {
       const quote=Treasury.quote(account,amount);
-      option('借入 '+number(quote.principal),'borrow-'+amount,
-        '票费 '+number(quote.fee)+' · 共还 '+number(quote.total),true,()=>Treasury.borrow(port.id,quote.principal));
+      option(bank('newLoan',{principal:number(quote.principal)}),'borrow-'+amount,
+        bank('loanCost',{fee:number(quote.fee),total:number(quote.total)}),true,()=>Treasury.borrow(port.id,quote.principal));
     }
   }
 
   renderFleetInsurance(field('.treasury-insurance'),account,port,insurance);
   renderPartnership(field('.treasury-share'),account,port,shareOpen);
-  field('.treasury-totals').textContent='一共进账 '+number(finance.income)+' · 花出 '+number(finance.expense)+' 银币';
+  field('.treasury-totals').textContent=bank('totals',{income:number(finance.income),expense:number(finance.expense)});
   const table=field('.treasury-log table'), body=table.tBodies[0];
   table.hidden=!finance.entries.length;
   field('.treasury-empty').hidden=!!finance.entries.length;

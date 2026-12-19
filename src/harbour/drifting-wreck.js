@@ -1,3 +1,6 @@
+import { serviceWord as word } from '../i18n/harbour-services.js';
+const salvage=key=>word('salvage.'+key);
+
 import { M4 } from '../core/math.js';
 import { byId, setReadout, toast } from '../ui/dom.js';
 import { FreeSeaEncounters } from '../voyage/aboard.js';
@@ -69,18 +72,18 @@ export function wreckWatch(w,available) {
   const button=byId('wreck-timber');
   button.hidden=!available || !w || w.stripped || distance(w)>26;
   if(button.hidden){button.onclick=null;return;}
-  setReadout(button,distance(w)>11?'靠近残船至 11 米内':canStrip(w)?'拆取干木板':'减速至 2.9 节以内');
+  setReadout(button,distance(w)>11?salvage('stripNear'):canStrip(w)?salvage('stripTake'):salvage('stripSlow'));
   button.disabled=w.busy || !canStrip(w);
   if(!button.onclick)button.onclick=async()=>{
     if(w.busy || !canStrip(w))return;
     w.busy=true;
     try{
       await Ledger.change(d=>{
-        if(!canStrip(w))throw Error('残船漂远了，靠近些再试。');
-        if(provisionsRecord.slotsUsed(d.provisions)>=provisionsRecord.slotCap(Boat.ship))throw Error('补给舱满了，放不下木料。');
+        if(!canStrip(w))throw Error(salvage('stripOut'));
+        if(provisionsRecord.slotsUsed(d.provisions)>=provisionsRecord.slotCap(Boat.ship))throw Error(salvage('stripFull'));
         d.provisions.firestarter++;
       },()=>{w.stripped=true;});
-      toast('拆下木板，找到一块火石。收好一份干柴与火石。');
+      toast(salvage('stripFound'));
     }catch(error){toast(error.message);}
     finally{w.busy=false;}
   };

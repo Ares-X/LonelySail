@@ -42,5 +42,12 @@ export default {
   "dyeBuy": "Dye sails · {price} silver",
   "dyeDockOnly": "Dock before changing sailcloth",
   "dyeFitted": "{ship} · {dye} fitted.",
-  "dyeBought": "{ship} · {dye} fitted for {price} silver."
+  "dyeBought": "{ship} · {dye} fitted for {price} silver.",
+  "wrongHarbor": "Bring this boat back to the port where you got the quote.",
+  "upgradeChanged": "This fitting has changed. Open the offer again.",
+  "lanternChanged": "The lantern fitting has changed. Open the offer again.",
+  "dyeChanged": "The sailcloth has changed. Open the offer again.",
+  "upgradeReceipt": "{ship} · Fitted: {part}. Paid {price} silver.",
+  "coverRemoved": "{ship} · Stern lantern hood removed.",
+  "coverFitted": "{ship} · Stern lantern hood refitted."
 };

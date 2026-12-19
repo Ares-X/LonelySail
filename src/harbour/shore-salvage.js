@@ -1,3 +1,8 @@
+import { serviceWord as word, serviceOriginal as original, serviceRecord as record } from '../i18n/harbour-services.js';
+import { chartedPlaceName } from '../i18n/world-places.js';
+const salvage=(key,values)=>word('salvage.'+key,values);
+const old=(key,values)=>original('salvage.'+key,values);
+
 import { drawWreck, wreckWatch } from './drifting-wreck.js';
 import { requireHarbour } from './port.js';
 import { FreeSeaEncounters, CampShore } from '../voyage/aboard.js';
@@ -62,28 +67,16 @@ const capeBerth=HARBOURS.find(port=>port.id==='cape');
 const fromCape=(x,z)=>[capeBerth.x-DEPARTURE.x+x,capeBerth.z-DEPARTURE.z+z];
 const ShoreSalvage = {
   finds:[
-    {kind:'keepsake',name:'刻了「禾」字的玻璃浮球',owner:'home',who:'禾婆婆',price:26,sign:'找浪里一截红布，底下系着青色玻璃。',
-      voice:'「妹妹嫁去灯岬那年，我们各刻了一颗网浮。昨晚我这一颗跑了。看见红布，替我捞一眼？」',
-      thanks:'禾婆婆擦亮那个「禾」字，挂在起航港驳船的船头。「妹妹下次过港，远远就能认出我。去灯岬吃饭，替我问问小禾，她那颗还在吗？」'},
-    {kind:'reel',name:'缠着蓝线的木绕筒',owner:'cape',who:'灯岬补网人',price:19,sign:'留意木片间一闪一闪的蓝线。',
-      voice:'「筒上的蓝线已经量好了。最近的破网有三道口子，正好够补。」',
-      thanks:'补网人抽下蓝线，把木筒穿在栈桥边的晒网架上。'},
-    {kind:'box',name:'白盖的船钉匣',owner:'home',who:'船具铺学徒',price:31,sign:'白木盖会在浪背上一闪。',
-      voice:'「师傅让我带一把旧船钉去量尺寸，盖子一扣，它倒比我先下了水。」',
-      thanks:'学徒在驳船边用绳扣住钉匣，再也不用怕它自己出海。'},
-    {kind:'float',name:'青玻璃网浮',owner:'cape',who:'灯岬补网人',price:22,sign:'青玻璃上缠着绳结，竹签上有红布。',
-      voice:'「捡回来的浮子我都会留着，等谁家新网少一颗，解绳就能带走。」',
-      thanks:'补网人给青浮球套上新绳，挂在灯岬的栈桥边。'}
-  ],
+    {kind:'keepsake',owner:'home',price:26},
+    {kind:'reel',owner:'cape',price:19},
+    {kind:'box',owner:'home',price:31},
+    {kind:'float',owner:'cape',price:22}
+  ].map(item=>({...item,name:old(item.kind+'Name'),who:old(item.kind+'Who'),thanks:old(item.kind+'Thanks')})),
   waters:[
-    [-88,-6,'从起航港往东出港约百米。'],
-    [-110,30,'从起航港往东出港，偏北一点的水面上找。'],
-    [...fromCape(45,-5),'从灯岬港向西，出泊位后放慢一点。'],
-    [...fromCape(-6,-74),'到灯岬港以南，栈桥外的水面上找。'],
-    [-62,75,'从起航港向东北，注意散在水面上的软木片。']
+    [-88,-6], [-110,30], fromCape(45,-5), fromCape(-6,-74), [-62,75]
   ],
   find(n) { return this.finds[n===0?0:1+(n-1)%(this.finds.length-1)]; },
-  clue(n) { return this.waters[n%this.waters.length][2]+this.find(n).sign; },
+  clue(n) { return salvage('water'+n%this.waters.length)+' '+salvage(this.find(n).kind+'Sign'); },
   point(n) {
     const [x,z]=this.waters[n%this.waters.length], t=S.simT*.075+n;
     return {x:DEPARTURE.x+x+2.4*Math.sin(t), z:DEPARTURE.z+z+1.7*Math.sin(t*.68)};
@@ -114,16 +107,16 @@ const ShoreSalvage = {
       const item=this.find(expected), bowBox=!crate && Boat.ship.id==='sloop' && item.kind==='box';
       const msg=await Ledger.change(draft=>{
         const s=draft.salvage, f=this.fix(expected,crate);
-        if (crate ? crate!==this.closeCrate() : s.landed!==expected || s.aboard) throw Error('这件失物已被收起。');
-        if (!this.freeDeck() || !f.alongside) throw Error('钩尖落在空水里。转个弯，让失物贴着船侧过。');
-        if (!f.slow) throw Error('绳结擦过钩尖。按住卸风减到 3.6 节以内，再兜回来。');
-        if (side!==f.side) throw Error('钩子伸错了舷，绳尾还漂在另一侧。');
+        if (crate ? crate!==this.closeCrate() : s.landed!==expected || s.aboard) throw Error(salvage('missing'));
+        if (!this.freeDeck() || !f.alongside) throw Error(salvage('emptyHook'));
+        if (!f.slow) throw Error(salvage('tooFast'));
+        if (side!==f.side) throw Error(salvage('wrongRail'));
         if(crate){
           draft.fishMarket.bait.shrimp+=3;
-          return '木箱里有三份南极虾，已收进饵盒。';
+          return salvage('crateBait');
         }
         s.aboard=true;
-        return '已捞起'+item.name+'。回港可找失主，也可出售。';
+        return salvage('recovered',{item:record(item.name)});
       },crate ? ()=>{
         const pose=floatingBoxPose(Globe.dx(crate.x-Waves.originX),crate.z-Waves.originZ,.76);
         crate.lift={at:S.simT,pose:M4.mul(Boat.inv,pose)};
@@ -160,32 +153,34 @@ const ShoreSalvage = {
       const button=document.createElement('button'); button.type='button'; button.dataset.officeKey='salvage-'+key;
       button.textContent=label; button.onclick=()=>PortOffice.run(fn); choices.append(button);
     }
-    title.textContent=s.aboard?item.name+' · 已上船':'沿岸拾物 · '+item.who;
-    words.textContent=s.aboard?(item.kind==='keepsake'?'禾婆婆还等着这颗独一份的网浮。送回起航港，她会托你去灯岬找妹妹；卖给船具铺后，得先花钱赎回来。':
-      '物件还在船上。'+owner.name+'的'+item.who+'正在等。两港的船具铺也收。'):
-      (s.tipped?this.clue(n)+' 从船侧贴近，按住卸风，再伸钩。':item.voice);
-    if (port && !s.aboard && !s.tipped) action('listen','听听落水的地方',()=>Ledger.change(d=>{
+    const who=record(item.who);
+    title.textContent=s.aboard?salvage('aboard',{item:record(item.name)}):salvage('fromWho',{who});
+    words.textContent=s.aboard?(item.kind==='keepsake'?salvage('keepsakeAboard'):
+      salvage('returnTo',{port:chartedPlaceName(owner),who})):
+      (s.tipped?this.clue(n)+' '+salvage('hookHint'):salvage(item.kind+'Voice'));
+    if (port && !s.aboard && !s.tipped) action('listen',salvage('listen'),()=>Ledger.change(d=>{
       requireHarbour(port.id);
-      if (d.salvage.landed!==n || d.salvage.aboard || d.salvage.tipped) throw Error('岸上的口信已经更新。');
-      d.salvage.tipped=true; return '已记住找寻的水面。';
+      if (d.salvage.landed!==n || d.salvage.aboard || d.salvage.tipped) throw Error(salvage('clueChanged'));
+      d.salvage.tipped=true; return salvage('clueReceipt');
     }));
     if (s.aboard && port) {
-      if (port===owner) action('return','交还'+item.who,()=>this.land(n,port.id,true));
-      action('sell','卖给船具铺 · '+item.price+' 银币',()=>this.land(n,port.id,false));
+      if (port===owner) action('return',salvage('returnButton',{who}),()=>this.land(n,port.id,true));
+      action('sell',salvage('sellButton',item),()=>this.land(n,port.id,false));
     }
     const keepsake=this.finds[0];
     if (port?.id===keepsake.owner && n>0 && !s.returned[port.id]?.includes(keepsake.kind)) {
-      action('redeem','赎回网浮，交还禾婆婆 · '+keepsake.price+' 银币',()=>Ledger.change(d=>{
+      action('redeem',salvage('redeem',keepsake),()=>Ledger.change(d=>{
         requireHarbour(keepsake.owner);
         const rack=d.salvage.returned[keepsake.owner] ??= [];
-        if (!d.salvage.landed || rack.includes(keepsake.kind)) throw Error('网浮已经交还。');
-        if (d.coins<keepsake.price) throw Error('赎回网浮还差 '+(keepsake.price-d.coins)+' 银币。');
-        Treasury.post(d,-keepsake.price,'赎回网浮'); rack.push(keepsake.kind);
-        d.salvage.last=keepsake.thanks; return keepsake.thanks;
+        if (!d.salvage.landed || rack.includes(keepsake.kind)) throw Error(salvage('keepsakeReturned'));
+        if (d.coins<keepsake.price) throw Error(salvage('redeemShort',{shortfall:keepsake.price-d.coins}));
+        Treasury.post(d,-keepsake.price,old('entryRedeem')); rack.push(keepsake.kind);
+        d.salvage.last=keepsake.thanks; return record(keepsake.thanks);
       }));
     }
     if (s.last && !s.aboard) {
-      const last=document.createElement('small'); last.textContent='上趟拾物 · '+s.last; section.append(last);
+      const last=document.createElement('small'); const sold=this.finds.find(item=>old('saleNote',{item:item.name,price:item.price})===s.last);
+      last.textContent=salvage('last',{note:sold?salvage('saleNote',{item:record(sold.name),price:sold.price}):record(s.last)}); section.append(last);
     }
     if (s.aboard || s.tipped) root.prepend(section); else root.append(section);
   },
@@ -193,18 +188,18 @@ const ShoreSalvage = {
     return Ledger.change(draft=>{
       requireHarbour(portId);
       const s=draft.salvage, item=this.find(n);
-      if (!s.aboard || s.landed!==n) throw Error('这件失物已经交割。');
-      if (giveBack && portId!==item.owner) throw Error('失主还在另一座港口等。');
+      if (!s.aboard || s.landed!==n) throw Error(salvage('alreadySettled'));
+      if (giveBack && portId!==item.owner) throw Error(salvage('otherPort'));
       if (giveBack) {
         const rack=s.returned[portId] ??= [];
         if (!rack.includes(item.kind)) rack.push(item.kind);
         s.last=item.thanks;
       } else {
-        Treasury.post(draft,item.price,'出售打捞物 · '+item.name);
-        s.last='船具铺收下'+item.name+'，付了 '+item.price+' 银币。';
+        Treasury.post(draft,item.price,old('entrySell',{item:item.name}));
+        s.last=old('saleNote',{item:item.name,price:item.price});
       }
       s.aboard=false; s.tipped=false; s.landed++;
-      return giveBack?'已交还'+item.who+'。':'已入账 '+item.price+' 银币。';
+      return giveBack?salvage('handReceipt',{who:record(item.who)}):salvage('payReceipt',item);
     });
   },
   init() {
@@ -223,15 +218,22 @@ const ShoreSalvage = {
       const f=this.fix(s.landed,crate), adjacent=f.range<=19+Boat.ship.length*.45;
       if (adjacent || (s.tipped && !Freight.current() && f.range<125)) {
         const item=this.find(s.landed);
-        title=crate?'漂来的木箱':adjacent?'漂来的'+({keepsake:'玻璃浮球',float:'玻璃浮球',box:'船钉匣',reel:'绕线木筒'}[item.kind]):'寻物口信';
-        const rail=f.side==='port'?'左舷':'右舷';
-        words=crate && Math.abs(f.fore)<=4 && f.range>Boat.ship.beam*.5+5 && !f.alongside ? '木箱还在钩尖以外，往'+rail+'靠一点。' : adjacent?(f.alongside?(f.slow?'绳圈贴着'+rail+'，伸钩就能够到。':'失物在'+rail+'。按住卸风，减到 3.6 节以内。'):
-          (f.fore < -4?'失物已落在船尾。转回来，让它从舷边过。':'从'+rail+'一侧靠上，让绳圈和船身并排。')):this.clue(s.landed);
+        title=salvage(crate?'driftCrate':adjacent?({keepsake:'driftFloat',float:'driftFloat',box:'driftBox',reel:'driftReel'}[item.kind]):'search');
+        const rail=salvage(f.side+'Rail');
+        words=crate && Math.abs(f.fore)<=4 && f.range>Boat.ship.beam*.5+5 && !f.alongside ? salvage('outOfReach',{rail}) :
+          adjacent ? salvage(f.alongside?(f.slow?'atRail':'slowRail'):f.fore < -4?'pastRail':'drawAlongside',{rail}) : this.clue(s.landed);
         reach=adjacent;
       }
     }
     this.card.hidden=!title;
     if (!title) return;
+    const lang=document.documentElement.dataset.gameLanguage==='zh'?'zh-Hans':'en';
+    if (this.card.lang!==lang) {
+      this.card.lang=lang;
+      this.card.setAttribute('aria-label',salvage('lookout'));
+      this.card.querySelector('[data-hook=port]').textContent=salvage('hookPort');
+      this.card.querySelector('[data-hook=starboard]').textContent=salvage('hookStarboard');
+    }
     if (byId('shore-title').textContent!==title) byId('shore-title').textContent=title;
     if (byId('shore-words').textContent!==words) byId('shore-words').textContent=words;
     byId('shore-hooks').hidden=!reach;

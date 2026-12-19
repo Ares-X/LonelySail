@@ -35,7 +35,7 @@ async function cookTender(page) {
 async function main() {
   const browser=await launchBrowser();
   try {
-    const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true});
+    const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,locale:'zh-CN'});
     const errors=[]; page.on('pageerror',err=>errors.push(err.message));
     await page.goto(game.href);
     await restaurant(page); await page.locator('#galley-open').click();

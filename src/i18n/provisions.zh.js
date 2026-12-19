@@ -39,5 +39,22 @@ export default {
   tackleChooseQuantity: '请选择要买的饵料份数。',
   tackleBoughtBait: '已补充 {count} 份，随船现有 {aboard} 份。',
   tackleBaitPack: '每包 {pack} 份 · 随船 {aboard} 份',
-  purchaseShortfall: '还差 {silver} 银币'
+  purchaseShortfall: '还差 {silver} 银币',
+  "tackleDuplicateRod": "此竿已在钓具箱中。",
+  "tackleBoughtRod": "{item}已收入钓具箱。",
+  "missingSupply": "没有这件补给。",
+  "noSlot": "随船补给格已满（{ship}上限 {cap} 格）。",
+  "noLoad": "超出本船的装载上限（{kg} kg）。",
+  "entrySupply": "购买补给 · {item}",
+  "missingMeal": "船上没有打包好的油纸烤鱼。",
+  "lastMeal": "船上已没有油纸烤鱼。",
+  "mealFish": "海鱼",
+  "mealUnknown": "烤鱼",
+  "ateMeal": "吃下一份油纸烤{fish}，身上暖和了许多。",
+  "mealHud": "吃烤鱼 ×{count}",
+  "mealTitle": "油纸烤鱼便当 · {count} / {limit} 份",
+  "mealList": "已打包：{meals}。可在航具菜单随时取用。",
+  "mealHint": "在风剪松岛营火烤熟鲜鱼后，可「油纸打包带船」（最多 {limit} 份，随船计重）。",
+  "eat": "吃一份",
+  "mealListSeparator": "、"
 };
