@@ -90,7 +90,7 @@ function baseline() {
 }
 
 // What the quality controller and the panel are showing, plus the bounded data. now: performance.now().
-function collect(now) {
+function collect(now, diagnosisLanguage) {
   const s = Telemetry.state, sums = Telemetry.summaries(now), info = Telemetry.adapterInfo();
   // Only the passes sampled in the configuration that is drawing now: a pass of another one is not shown beside them.
   const passes = [];
@@ -119,7 +119,7 @@ function collect(now) {
     previousSession:previous()
   };
   // The conclusion reads every figure above and leads the report.
-  report.diagnosis = diagnose(report);
+  report.diagnosis = diagnose(report, diagnosisLanguage);
   return report;
 }
 
