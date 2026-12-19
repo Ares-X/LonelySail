@@ -24,7 +24,8 @@ import { FogVoyage } from './fog-voyage.js';
 import { activateVoyageAudio, unfoldPaper } from '../audio/voyage-audio.js';
 import { setSail, UI } from '../voyage/aboard.js';
 import { HarbourContracts } from './contracts.js';
-import { compassPoint } from '../core/math.js';
+import { CompassTape } from '../ui/compass-tape.js';
+import { serviceWord as w, serviceRecord as record } from '../i18n/harbour-services.js';
 import { underway } from '../voyage/state.js';
 import { StoryEvents } from '../story/events.js';
 import { t } from '../i18n/language.js';
@@ -199,7 +200,7 @@ const PortOffice = {
     } else {
       PassagePilot.sync(pilot);
       this.status.textContent=pilotLamps ? lamps(depart?'pilotUnavailable':'waypointSet',{port:t('port-office',port.id)}) :
-        depart?'眼下风向或水深不便引航，先自己掌舵。':'已在罗盘标出'+port.name;
+        depart?w('port.helm'):w('port.marked',{place:t('port-office',port.id) || record(port.name)});
     }
   },
   freight(port) {
@@ -393,14 +394,14 @@ const PortOffice = {
       const here=p===port, nav=courseTo(p), action=button('mark-'+p.id,t('port-office',here?'berthHere':'berthWaypoint'),()=>this.mark(p),here);
       action.className='office-secondary'; action.lang=berthLang;
       const occupied=here && !!cargo;
-      const detail=here ? (occupied ? t('port-office','occupiedBerth') : '船在本港水域，能接货、卖鱼、修船。') :
-        compassPoint(nav.bearing)+' '+bearingText(nav.bearing)+' · '+distanceText(nav.range)+' · '+p.description;
-      const note=entry(here?'anchor':'pin',p.name,detail,action,berths);
-      if (occupied) note.lang=t('port-office','tag');
+      const detail=here ? (occupied ? t('port-office','occupiedBerth') : w('port.berthFree')) :
+        CompassTape.direction(nav.bearing)+' '+bearingText(nav.bearing)+' · '+distanceText(nav.range)+' · '+record(p.description);
+      const note=entry(here?'anchor':'pin',portName(p),detail,action,berths);
+      note.lang=berthLang;
     }
     if (!ledger.completed) return;
     const total=document.createElement('p'); total.className='freight-summary';
-    total.textContent='跑完 '+ledger.completed+' 趟货'+(ledger.lensInstalled?' · 灯岬栈桥的绿灯已亮':'');
+    total.textContent=w(ledger.completed===1?'port.completedOne':'port.completed',{count:ledger.completed})+(ledger.lensInstalled?w('port.lights'):'');
     root.append(total);
   },
   tradeOffer(root,port,dest,button) {
