@@ -81,6 +81,28 @@ const helmRoom = speed => Math.max(16, Boat.ship.length*1.3, speed*7);
 const roomToTurn = (p, room) => Array.from({length:8}, (_,i) => i*TAU/8)
   .every(a => Globe.clearLeg(p.x, p.z, p.x+room*Math.sin(a), p.z+room*Math.cos(a)));
 
+// A stopped boat can be afloat but inside the 16 m turning margin. Sound
+// straight strokes towards open water before asking for a full turning circle.
+// The hull keeps its current attitude during this short push, not the bearing
+// of a turn it has no room to perform.
+function offing(x,z) {
+  const {I,d}=Islands.nearestShore(Boat.x,Boat.z);
+  if (!I || d>90 || Boat.shoal || OffshoreMail.towing || roomToTurn({x,z},helmRoom(0))) return null;
+  const out=Math.atan2(Globe.dx(x-I.x),z-I.z);
+  for(const offset of [0,.38,-.38,.76,-.76,1.14,-1.14]) {
+    const dx=Math.sin(out+offset), dz=Math.cos(out+offset);
+    let bed=Islands.chartDepth(x,z);
+    for(let r=2;r<=150;r+=2) {
+      const px=x+r*dx, pz=z+r*dz, depth=Islands.chartDepth(px,pz);
+      if(depth>Math.max(-4,bed+.05) || harbourContact(px,pz,Math.sin(Boat.heading),Math.cos(Boat.heading),
+        Boat.ship.length*.48,Boat.ship.beam*.5+Boat.ship.hullOffset)) break;
+      bed=depth;
+      if(r>=30 && r%10===0 && roomToTurn({x:px,z:pz},helmRoom(0)*2.5))return {x:px,z:pz};
+    }
+  }
+  return null;
+}
+
 // Allow for the drift of a turning boat before taking a shortcut. Keep the
 // ordinary width at the ends: these can be berths alongside a pier.
 function turnClear(x,z,gx,gz) {
@@ -812,6 +834,7 @@ const Chart = {
       keepView=true;
     }
     if (this.target !== I) {
+      this.offing=null;
       this.approachFromSea=I?.kind==='harbour' && courseTo(I).range>=harbourApproachRange;
       if (!keepView) this.zoom=0;
       Snd.markChart(!I);
@@ -878,6 +901,20 @@ const Chart = {
     if (p.anchored || nav.core || closeEnough) {
       this.firstTack=null; this.passage=null; this.tacking=null; p.mode='arrived'; return p;
     }
+    const leave=()=>{
+      const point=this.offing ??= offing(x,z);
+      if(!point) {p.mode='blocked';return p;}
+      const leg=chartLeg(x,z,point.x,point.z);
+      p.mode='direct'; p.offing=true; p.aim=leg.bearing; p.points=[point,nav];
+      p.nav={...nav,range:leg.range+courseTo(I,point.x,point.z).range};
+      return p;
+    };
+    if (this.offing && (Boat.shoal || chartLeg(x,z,this.offing.x,this.offing.z).range<5 ||
+        Math.hypot(Globe.dx(x-this.offing.x),z-this.offing.z)>160)) {
+      this.offing=this.passage=this.tacking=null;
+    }
+    if(this.offing) return leave();
+    if(Boat.shoal){p.mode='blocked'; return p;}
     const checkFairway=this.approachFromSea && I.kind==='harbour' && windFrom!==null && nav.range<=harbourApproachRange*2;
     const closing=checkFairway && nav.range<2*fairwayOffing();
     // A loaded hull needs a wider true-wind angle than its luffing limit.
@@ -934,7 +971,7 @@ const Chart = {
       plan=this.passage={x,z,points,approaching,checkedFairway:checkFairway,wind};this.tacking=null;
     }
     const points=plan.points;
-    if (!points.length) { p.mode='blocked'; return p; }
+    if (!points.length) return leave();
     if (points.length>1) {
       // Outside the fairway, only abandon a beat for a beam or following reach.
       // Inside, a gate we can reach without a tack may be leading us away
@@ -987,7 +1024,7 @@ const Chart = {
     const preferred=this.firstTack || (angWrap(heading*radiansPerDegree-wind)>=0?'port':'starboard');
     const back=preferred==='port'?'starboard':'port';
     const key=tacks[preferred]?preferred:back, choice=tacks[key];
-    if (!choice) { p.mode='blocked';return p; }
+    if (!choice) return leave();
     this.firstTack=key;p.mode='tack';p.tack=key;
     p.port=bearingDeg(wind+angle);p.starboard=bearingDeg(wind-angle);
     p.options=tacks;p.turn=chartLeg(x,z,choice.turn.x,choice.turn.z);p.end=choice.end;p.aim=p.turn.bearing;
@@ -1035,8 +1072,11 @@ const Chart = {
         else if (I.kind==='harbour') note=navigationText('chartHarborArrived');
         else if (I===templeSite) note=navigationText('chartTempleArrived');
         else note=navigationText('chartLandmarkSighted',{place:chartedPlaceName(I)});
+      } else if (p.offing) {
+        route=remaining+' · '+navigationText('poleOut');
+        note=navigationText('poleResume');
       } else if (p.mode === 'blocked') {
-        route=navigationText('chartBlockedRoute'); note=navigationText('chartBlockedAdvice');
+        route=navigationText(Boat.shoal?'aground':'chartBlockedRoute'); note=navigationText(Boat.shoal?'poleHold':'chartBlockedAdvice');
       } else if (p.mode === 'tack') {
         const bearing=bearingText(p.aim);
         route=remaining+'　'+navigationText(p.tack==='port'?'chartPortTackRoute':'chartStarboardTackRoute',{bearing})+' · '+
