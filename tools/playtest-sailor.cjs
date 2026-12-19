@@ -75,7 +75,8 @@ function browserSnapshot(){
    ? dangerText : null;
  // The orange mark is the visible offset from the center of the heading strip.
  // Do not steer from the private crest model or from an obscured/hidden mark.
- const waveCue=hudRiskNotice?.startsWith('巨浪 ') && !document.querySelector('dialog[open], :popover-open');
+ const crestNotice=Boolean(dangerText&&danger.hasAttribute('data-crest'));
+ const waveCue=Boolean(hudRiskNotice&&crestNotice&&!document.querySelector('dialog[open], :popover-open'));
  let waveTurn=null;
  if(waveCue){
    const mark=document.getElementById('wave-mark'), tape=document.getElementById('compass-tape');
@@ -116,7 +117,7 @@ function browserSnapshot(){
    casualtyId:VoyageSurvival.pending?.id || account?.navigation?.casualty?.id || null,
    casualtyReason:VoyageSurvival.pending?.reason || account?.navigation?.casualty?.reason || VoyageSurvival.reason || null,
    crestId:VoyageSurvival.lookout?.id??null,lastHit:[...VoyageSurvival.seen].at(-1)??null,
-   grounding:Boolean(Boat.ground),dangerText,hudRiskNotice,waveCue,waveTurn,halted:q.runtimeHalted,frameNotice:pageError||null,
+   grounding:Boolean(Boat.ground),hudRiskNotice,crestNotice,waveCue,waveTurn,halted:q.runtimeHalted,frameNotice:pageError||null,
    clockSlowed:Boolean(S.clockSlowed),scenePresented:root.hasAttribute('data-scene-presented'),
    discoveries,journal:[...logs,...pending].filter(e=>e?.id).map(({id,label})=>({id,label})),
    choices:[...document.querySelectorAll('button[data-office-key]:enabled, #shore-hooks button:enabled, #relay-watch button:enabled, #mail-watch button:enabled')]
@@ -568,8 +569,8 @@ function createRescueInput(){
  return {act,release,settling:(seconds)=>seconds<settledUntil};
 }
 
-function watchWave(personality,s){
- return personality==='explorer'&&s.sailedState==='aboard'&&s.underway&&!s.halted&&!s.paused&&
+function watchWave(s){
+ return s.sailedState==='aboard'&&s.underway&&!s.halted&&!s.paused&&
    !s.harbour&&!s.anchor&&!s.grounding&&s.fish==='off';
 }
 
@@ -798,8 +799,9 @@ function strategy(personality,rate){
    async act(page,s,r){
      // A briefly obscured marker is not a new wave. Wait for an actual gap
      // in the published HUD warning before permitting another turn.
-     if(steeredForWave&&!s.paused&&!s.dangerText?.startsWith('巨浪 '))steeredForWave=false;
-     if(watchWave(personality,s)&&s.waveCue&&!s.pilot&&!rescue.settling(r.time(s))){
+     if(steeredForWave&&!s.paused&&!s.crestNotice)steeredForWave=false;
+     // The game's own lookout has handed back the helm. Ordinary roles still keep their routes, but none ignores this order.
+     if(watchWave(s)&&s.waveCue&&!s.pilot&&!rescue.settling(r.time(s))){
        await faceWave(page,s,r);
        return 'sailing-manual';
      }
@@ -887,7 +889,7 @@ function advanceWindow({playerBudget, seaBudget, watch}){
    sea+=dt;player+=dt/rate;
    if(q.VoyageSurvival.phase==='wrecked'||q.VoyageSurvival.phase!==initialPhase)break;
    if(watch){const hud=document.getElementById('voyage-danger');
-     if(hud&&!hud.hidden&&hud.textContent.startsWith('巨浪 '))break;}
+     if(!hud.hidden&&hud.hasAttribute('data-crest'))break;}
  }
  // A ledger callback cannot interleave with this synchronous simulation window.
  if(Math.abs(q.S.simT-start.waveTime-sea)>1e-4)throw Error('Wave clock moved inside a measured substep');
@@ -1024,10 +1026,10 @@ async function playOne(browser,file,personality,seed,o,waitForVoyageFrame,target
      const input=await page.evaluate(browserSnapshot);
      boundary(state,input,0);
      markRoute(rec,input,state,clock,route);rec.observe(input);
-     const look=watchWave(personality,input), review=reviewBudget(sessionFrames,clock.player);
+     const look=watchWave(input), review=reviewBudget(sessionFrames,clock.player);
      const seaBudget=activity==='fishing'||input.fish!=='off'||input.sailedState==='overboard'?.20:look&&input.waveCue?.45:5;
      const left=Math.min(next*60-clock.player,review.limit);
-     const result=await page.evaluate(advanceWindow,{playerBudget:left,seaBudget,watch:look&&!input.waveCue});
+     const result=await page.evaluate(advanceWindow,{playerBudget:left,seaBudget,watch:look&&!input.crestNotice});
      boundary(input,result.start,0);
      const elapsed=result.spans.reduce((sum,span)=>sum+span.sea,0);
      addSpans(clock,result.spans);
