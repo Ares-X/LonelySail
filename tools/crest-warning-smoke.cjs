@@ -7,21 +7,20 @@ const {qaGamePath}=require('./qa-build.cjs');
 const {launchBrowser}=require('./browser.cjs');
 const {ensureUnderway}=require('./fleet-fixture.cjs');
 const {installCrestHelm}=require('./crest-helm.cjs');
-const load=async(page,scene)=> {
-  const file=pathToFileURL(qaGamePath()).href;
+const load=async(page,file,scene)=> {
   await page.goto(file+'?test'+scene);
   await page.waitForFunction(()=>window.sailQA);
   await page.evaluate(()=>sailQA.Ledger.ready.then(()=>true));
 };
-async function crossSea(browser) {
+async function crossSea(browser,file=pathToFileURL(qaGamePath()).href) {
   const page=await browser.newPage({viewport:{width:1280,height:800},offline:true});
-  await load(page,'&voyage=free&seed=2');
+  await load(page,file,'&voyage=free&seed=2');
   await ensureUnderway(page);
   await installCrestHelm(page);
   const trip=await page.evaluate(async()=>{
     const {Boat,S,VoyageSurvival,Weather,Waves,sleeperBank,chartLeg,angWrap}=sailQA;
     await VoyageSurvival.relocate({x:sleeperBank.x-32.79764,z:sleeperBank.z+872.96627,heading:-4.502902});
-    S.simT=6605; S.wt=6604.5; Weather.hour=8.163929;
+    Weather.firstWatch=6605; S.simT=6605; S.wt=6604.5; Weather.hour=8.163929;
     Weather.setOverride(-1); Weather.advancePreview(300); Weather.init();
     Waves.aim(Weather.windBearing(Weather.cur.storm));
     Waves.setSea(Weather.cur.wind,Weather.cur.swell,Weather.cur.chop,Weather.cur.ripple);
@@ -56,9 +55,58 @@ async function crossSea(browser) {
   assert.ok(reaction>=2,'接舵前至少等两秒');
   assert.ok(contact && contact.phase==='aboard' && contact.angle<30,'迎浪通过并留在船上');
 }
-(async()=>{
+// An ordinary free-sailing front just starting to build. Start the
+// passage pilot, wait two player seconds after the call, reef and answer
+// the helm. Measure the interval to the actual impact of that same crest.
+async function fastWatch(browser,sea,time,offset) {
+  const page=await browser.newPage({viewport:{width:1280,height:800}});
+  await load(page,pathToFileURL(qaGamePath()).href,'&voyage=free&seed=1649');
+  await ensureUnderway(page);
+  await installCrestHelm(page);
+  const trip=await page.evaluate(async({sea,time,offset})=>{
+    const {SeaRegions,Boat,Weather,Waves,Chart,PassagePilot:pilot,VoyageSurvival:watch,S}=sailQA;
+    const {x,z}=SeaRegions.places.find(area=>area.id===sea);
+    await watch.relocate({x,z,heading:0});
+    S.simT=time+offset;S.wt=time;
+    Weather.firstWatch=800;Weather.hour=12;Weather.setOverride(-1);Weather.advancePreview(300);Weather.init();
+    Waves.aim(Weather.windBearing(Weather.cur.storm));
+    Waves.setSea(Weather.cur.wind,Weather.cur.swell,Weather.cur.chop,Weather.cur.ripple);
+    Waves.update(S.simT);
+    Boat.u=2.7;Boat.area=.91;
+    Boat.heading=sea==='squall-passage'?0:1.9;
+    Chart.select({id:'windward',name:'外水',kind:'waypoint',x:x+500,z:z+500,radius:12});
+    pilot.rate=24;pilot.start();
+    const pace=sailQA.voyageRate();
+    let first,lower=false;
+    for (let i=0;i<1200;i++) {
+      sailQA.advanceFrame(1/30);
+      const a=watch.lookout;
+      if (!first && a?.seconds>0) {
+        first={id:a.id,frame:i,rate:sailQA.voyageRate(),manual:!pilot.target};
+      }
+      if (!first) continue;
+      if (watch.seen.has(first.id)) return {pace,first,lead:(i-first.frame)/30,phase:watch.phase,area:Boat.area};
+      if (i-first.frame>=60 && lower!==(Boat.area>.20)) {
+        lower=!lower;
+        dispatchEvent(new KeyboardEvent(lower?'keydown':'keyup',{key:'s',code:'KeyS',bubbles:true}));
+      }
+      crestHelm();
+    }
+    return {pace,first,phase:watch.phase};
+  },{sea,time,offset});
+  console.log(sea,trip);
+  assert.ok(trip.pace===24 && trip.first?.rate===1 && trip.first.manual && trip.area<.3 &&
+    trip.lead>=15 && trip.phase==='aboard',JSON.stringify(trip));
+  await page.close();
+}
+module.exports={crossSea};
+if (require.main===module) (async()=>{
   if (!(process.send && process.env.SMOKE_BROWSER_IPC)) require('./gpu-lock.cjs').acquireGpuLock('crest-warning-smoke');
   const browser=await launchBrowser();
-  try {await crossSea(browser);}
+  try {
+    await crossSea(browser);
+    await fastWatch(browser,'flying-fish',4320,9);
+    await fastWatch(browser,'squall-passage',1080,14);
+  }
   finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

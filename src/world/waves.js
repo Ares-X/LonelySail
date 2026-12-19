@@ -8,7 +8,7 @@ import {
   STORM_WAVE_WIDTH
 } from '../shaders/ocean.js';
 import { SeaRisk, Weather, elderWeather, ihash } from './weather.js';
-import { readStormCrest } from './crest-lookout.js';
+import { crestNotice, readStormCrest } from './crest-lookout.js';
 import { Islands, SleeperPassage } from './coastlines.js';
 import { ShorePropagation } from './shore-propagation.js';
 import { S } from '../voyage/state.js';
@@ -19,6 +19,13 @@ function rollSlot(id) {
 
 function swellAmplitude(height,severity,level,train) {
   return height*smooth(.24,.78,severity)*(train===0 ? 1 : smooth(2,4,level)*.68);
+}
+
+// A new wind sea builds over two periods. Both the visible surface and
+// the lookout sample this envelope, including when entering a moving front.
+function swellGrowth(age) {
+  const period=STORM_WAVE_SPACING/STORM_WAVE_SPEED;
+  return smooth(0,2*period,age)**2;
 }
 
 function rollAmplitude(amplitude,age) {
@@ -229,6 +236,7 @@ const Waves = {
     const severity=Weather.sheltered() ? 0 : Math.max(practice,SeaRisk.severity*(1-Weather.preview.amount));
     const swell=this.stormSwell;
     if (!area || severity<=.24) {
+      this.swellStart=null;
       swell[3]=swell[7]=0;
       return;
     }
@@ -239,7 +247,10 @@ const Waves = {
     const passage=area.id==='squall-passage';
     const travel=practice>0 ? 2.72 : passage ? Math.atan2(-area.cos,-area.sin) :
       .45+.90*(ihash(seed,slot,2107)-.5);
-    this.stormSwellKey=practice>0 ? 'practice' : seed+':'+slot;
+    const key=practice>0 ? 'practice' : seed+':'+slot;
+    if (this.swellStart==null || this.stormSwellKey!==key || t<this.swellStart) this.swellStart=t;
+    this.swellAge=practice>0 ? Infinity : t-this.swellStart;
+    this.stormSwellKey=key;
     for (let i=0;i<STORM_WAVE_TRAINS;i++) {
       const k=i*4, angle=travel+i*1.32, dx=Math.sin(angle), dz=Math.cos(angle);
       const position=dx*x+dz*z-STORM_WAVE_SPEED*t+STORM_WAVE_SPACING*(.34+i*.42);
@@ -248,7 +259,7 @@ const Waves = {
       swell[k]=dx;
       swell[k+1]=dz;
       swell[k+2]=position-cycle*STORM_WAVE_SPACING;
-      swell[k+3]=swellAmplitude(waveHeight,severity,area.level,i);
+      swell[k+3]=swellAmplitude(waveHeight,severity,area.level,i)*swellGrowth(this.swellAge);
     }
   },
   stormPhase(k,x,z) {
@@ -365,10 +376,12 @@ const Waves = {
 
 // A played voyage installs the forecast and warnings; the Wiki only draws their waves.
 function installStormLookout() {
-  Waves.stormEncounter=function stormEncounter(result) {
+  Waves.stormEncounter=function stormEncounter(result,watch) {
     const x=Boat.x,z=Boat.z, fwdX=Math.sin(Boat.heading), fwdZ=Math.cos(Boat.heading);
     const vx=fwdX*Boat.u+fwdZ*Boat.v,vz=fwdZ*Boat.u-fwdX*Boat.v;
     let found=false;
+    const headway=Math.max(Boat.ship.hullSpeed,Math.hypot(vx,vz));
+    if (watch) watch.closing=STORM_WAVE_SPEED+headway;
     for (let i=0;i<STORM_WAVE_TRAINS;i++) {
       const k=i*4,wave=this.stormSwell,height=1.48*wave[k+3];
       if (!height) continue;
@@ -376,17 +389,32 @@ function installStormLookout() {
       const phase=this.stormPhase(k,x,z),cycle=Math.floor((phase+2)/STORM_WAVE_SPACING);
       const crest=phase-cycle*STORM_WAVE_SPACING;
       const reach=.39*Boat.ship.length*Math.abs(dx*fwdX+dz*fwdZ)+2;
-      const id='swell:'+this.stormSwellKey+':'+i+':'+(this.stormSwellCycles[i]+cycle);
-      found=readStormCrest(result,found,id,dx,dz,crest,reach,speed,height,Boat,1.65,eta=>{
+      const train='swell:'+this.stormSwellKey+':'+i+':', index=this.stormSwellCycles[i]+cycle;
+      // Two trains cross the strait. Judge every impact, but do not
+      // order a turn broadside to the high set for a smaller crossing
+      // crest when the helm cannot complete both turns in the gap.
+      if (i && crest>reach && wave[3]>wave[k+3]) {
+        const interval=STORM_WAVE_SPACING/Math.max(.8,STORM_WAVE_SPEED-wave[0]*vx-wave[1]*vz);
+        const arc=Math.acos(clamp(dx*wave[0]+dz*wave[1],-1,1));
+        if (2*crestNotice(Boat,Boat.heading+arc)>interval) continue;
+      }
+      const forecast=eta=>{
         const sx=this.originX+x+vx*eta,sz=this.originZ+z+vz*eta;
         const t=S.wt+(Weather.paused ? 0 : eta*Weather.timeFlow*60);
         const area=SeaRisk.current;
         if (SeaRisk.at(sx,sz)!==area || Math.floor(t/SeaRisk.window)!==Math.floor(S.wt/SeaRisk.window)) return 0;
         const severity=SeaRisk.forecast(sx,sz,t,area)*(1-Weather.preview.amount);
-        return 1.48*swellAmplitude(area.crest,severity,area.level,i);
-      });
+        return 1.48*swellAmplitude(area.crest,severity,area.level,i)*swellGrowth(this.swellAge+eta);
+      };
+      found=readStormCrest(result,found,train+index,dx,dz,crest,reach,speed,height,Boat,1.65,forecast,watch);
+      // At speed the next crest can be less than 15 seconds behind a
+      // shoulder which will still be too low to break at contact.
+      if (!found && watch?.fast) {
+        found=readStormCrest(result,false,train+(index-1),dx,dz,crest+STORM_WAVE_SPACING,reach,speed,height,Boat,1.65,forecast,watch);
+      }
     }
     if (SeaRisk.current?.level!==4) return found ? result : null;
+    if (watch) watch.closing=PASSAGE_WAVE_SPEED+headway;
     for (let i=0;i<PASSAGE_FRONTS;i++) {
       const k=i*4, packet=this.passageFront;
       const xFrom=x-packet[k],zFrom=z-packet[k+1],distance=Math.sqrt(xFrom*xFrom+zFrom*zFrom+16);
@@ -406,7 +434,7 @@ function installStormLookout() {
         const origin=this.passageHistory[rollSlot(front)];
         const ahead=.5+.5*(px*origin.axisX+pz*origin.axisZ)/Math.hypot(px,pz,4);
         return 1.48*rollAmplitude(origin.amplitude*strength,packet[k+2]/PASSAGE_WAVE_SPEED+eta)*(.20+.80*ahead*ahead);
-      });
+      },watch);
     }
     return found ? result : null;
   };
