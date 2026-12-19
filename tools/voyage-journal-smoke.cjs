@@ -116,12 +116,14 @@ async function dailyLog(browser,anchored) {
     // Normal photo path records a real whale above water and commits the JPEG
     // and observation together.
     await album(page);
+    assert.equal(await page.getByText('图册里没有照片。',{exact:true}).count(),1);
     await page.locator('#nature-open').click();
     await page.locator('#nature-shutter').click();
     await page.waitForFunction(()=>sailQA.Ledger.state.journal.photos.length===1);
     assert.deepEqual(await page.evaluate(()=>[sailQA.Ledger.state.logbook.voyages[0].ship,sailQA.Ledger.state.journal.photos[0].ship]),['听潮号','听潮号']);
     await page.locator('#nature-stow').click();
     await album(page);
+    assert.equal(await page.getByText('图册里没有照片。',{exact:true}).count(),0);
     await page.getByRole('button',{name:/制作明信片/}).click();
     await page.waitForFunction(()=>!document.getElementById('postcard-download')?.disabled);
     await refreshWhileEditing(page,'#postcard-message','天亮时看见鲸息。\n风停时还想回来。');
