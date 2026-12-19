@@ -98,7 +98,9 @@ function browserSnapshot(){
  const own=account?.fleet?.owned||{};
  const journal=account?.journal;
  const discoveries=Array.isArray(journal?.discoveries)?journal.discoveries.map(d=>d?.id).filter(x=>typeof x==='string'&&x):null;
- return {simSeconds:S.simT,sailedM:S.dist,x,z,place:atHarbour?.id || SeaRegions.at(x,z)?.id || 'open-sea',
+ const nav=account.navigation;
+ return {simSeconds:S.t,waveTime:S.simT,savedWaveTime:nav.position?.waveTime,
+   epoch:nav.epoch,appliedEpoch:VoyageSurvival.epoch,sailedM:S.dist,x,z,place:atHarbour?.id || SeaRegions.at(x,z)?.id || 'open-sea',
    harbour:atHarbour?.id || null,ship:Boat.ship.id,owned:Object.keys(own).filter(key=>own[key]),
    money:Number.isFinite(account?.coins)?account.coins:null,
    baitId:Fishing.baitId,baitStock:account?.fishMarket?.bait[Fishing.baitId]??null,
@@ -857,16 +859,20 @@ function strategy(personality,rate){
 // Count actual dt, never requested update time: modal pauses and CPU short-steps do not inflate play time.
 function advanceWindow({playerBudget, seaBudget, watch}){
  const q=window.sailQA, initialPhase=q.VoyageSurvival.phase, spans=[];
+ const nav=q.Ledger.state.navigation;
+ const start={simSeconds:q.S.t,waveTime:q.S.simT,savedWaveTime:nav.position?.waveTime,
+   epoch:nav.epoch,appliedEpoch:q.VoyageSurvival.epoch};
  let sea=0,player=0;
  for(let n=0;n<256 && playerBudget-player>1e-6 && seaBudget-sea>1e-6 && !q.runtimeHalted;n++){
    const rate=q.voyageRate();
    if(!(Number.isFinite(rate)&&rate>0))throw Error('Invalid game rate '+rate);
    const maxDt=q.PassagePilot.target&&rate>1?.12:.04;
    const allowed=Math.min(maxDt,seaBudget-sea,(playerBudget-player)*rate);
-   const before=q.S.simT;
+   const before=q.S.t;
    q.advanceFrame(allowed/rate,20);
-   const dt=q.S.simT-before;
-   if(dt<=0)break;
+   const dt=q.S.t-before;
+   if(dt<0)throw Error('Simulation time regressed within a measured substep');
+   if(!dt)break;
    if(dt>allowed+1e-6)throw Error('Game advanced beyond the sampled rate segment');
    const prev=spans.at(-1);
    if(prev&&prev.rate===rate)prev.sea+=dt;else spans.push({rate,sea:dt});
@@ -875,8 +881,25 @@ function advanceWindow({playerBudget, seaBudget, watch}){
    if(watch){const hud=document.getElementById('voyage-danger');
      if(hud&&!hud.hidden&&hud.textContent.startsWith('巨浪 '))break;}
  }
- return {spans,rendered:q.render()===true};
+ // A ledger callback cannot interleave with this synchronous simulation window.
+ if(Math.abs(q.S.simT-start.waveTime-sea)>1e-4)throw Error('Wave clock moved inside a measured substep');
+ return {spans,start,rendered:q.render()===true};
 }
+
+function checkClockBoundary(before,after,elapsed,recordRestore){
+ const travel=after.simSeconds-before.simSeconds;
+ if(!Number.isFinite(travel)||Math.abs(travel-elapsed)>1e-4)
+   throw Error('Simulation moved outside measured substeps: observed '+travel+', measured '+elapsed);
+ const shift=after.waveTime-before.waveTime-elapsed;
+ if(!Number.isFinite(shift))throw Error('Invalid wave clock');
+ if(Math.abs(shift)<=1e-4)return;
+ // The world phase can roll back as a saved position is applied; no physics elapsed from the jump.
+ if(after.epoch!==before.epoch+1||after.appliedEpoch!==after.epoch||after.waveTime!==after.savedWaveTime)
+   throw Error('Wave clock moved without an applied ledger position: '+shift);
+ recordRestore({fromEpoch:before.epoch,toEpoch:after.epoch,fromWaveTime:before.waveTime+elapsed,
+   savedWaveTime:after.savedWaveTime,adjustment:shift});
+}
+
 function addSpans(clock,spans){
  for(const {sea,rate} of spans){
    if(!(sea>0&&Number.isFinite(sea)&&rate>0&&Number.isFinite(rate)))throw Error('Invalid clock segment');
@@ -984,19 +1007,25 @@ async function playOne(browser,file,personality,seed,o,waitForVoyageFrame,target
        heap:heap?await heapAfterGC(cdp):null});
    };
    await sample(state);
+   const boundary=(before,after,elapsed)=>checkClockBoundary(before,after,elapsed,
+     detail=>rec.add(after,'wave-clock-restored',detail));
    run.terminal='active';
    while(clock.player+1e-6<o.minutes*60){
      activity=await skipper.act(page,state,rec);
      // The input may start the pilot, change targets, finish an order or enter combat without advancing either clock.
      const input=await page.evaluate(browserSnapshot);
+     boundary(state,input,0);
      markRoute(rec,input,state,clock,route);rec.observe(input);
      const look=watchWave(personality,input), review=reviewBudget(sessionFrames,clock.player);
      const seaBudget=activity==='fishing'||input.fish!=='off'||input.sailedState==='overboard'?.20:look&&input.waveCue?.45:5;
      const left=Math.min(next*60-clock.player,review.limit);
      const result=await page.evaluate(advanceWindow,{playerBudget:left,seaBudget,watch:look&&!input.waveCue});
+     boundary(input,result.start,0);
+     const elapsed=result.spans.reduce((sum,span)=>sum+span.sea,0);
      addSpans(clock,result.spans);
      const s=await page.evaluate(browserSnapshot);
-     if(Math.abs(s.simSeconds-origin-clock.sea)>1e-4)throw Error('Simulation moved outside measured substeps');
+     boundary(result.start,s,elapsed);
+     if(Math.abs(s.simSeconds-origin-clock.sea)>1e-4)throw Error('Cumulative simulation moved outside measured substeps');
      rec.observe(s);markRoute(rec,s,input,clock,route);
      sequence++;
      skips=noteRender(skips,result.rendered);
@@ -1074,5 +1103,5 @@ async function main(argv){
  fs.writeFileSync(o.report,report(runs.map(summarize),cleanupErrors),{flag:'wx'});
  if(cleanupErrors.length||runs.some(r=>r.cleanupErrors.length||!['completed','shipwreck'].includes(r.terminal)))process.exitCode=1;
 }
-module.exports={options,advanceWindow,addSpans,heapAfterGC,recorder,framePlan,reviewBudget,captureFrames,matchedFrameEvent,noteRender,voyageStop,chooseBaitPacks,confirmBaitRestock,restockBait,playOne};
+module.exports={options,advanceWindow,addSpans,heapAfterGC,recorder,framePlan,reviewBudget,captureFrames,matchedFrameEvent,noteRender,voyageStop,chooseBaitPacks,confirmBaitRestock,restockBait,playOne,checkClockBoundary};
 if(require.main===module)main(process.argv.slice(2)).catch(e=>{console.error(e.message);process.exitCode=EXIT.configuration;});
