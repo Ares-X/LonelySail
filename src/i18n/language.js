@@ -10,6 +10,8 @@ import enCamping from './camping.en.js';
 import zhCamping from './camping.zh.js';
 import enJournal from './journal.en.js';
 import zhJournal from './journal.zh.js';
+import enPage from './page.en.js';
+import zhPage from './page.zh.js';
 import enNavigation from './navigation.en.js';
 import zhNavigation from './navigation.zh.js';
 import enFishSales from './fish-sales.en.js';
@@ -34,8 +36,8 @@ import enVoyageWarning from './voyage-warning.en.js';
 import zhVoyageWarning from './voyage-warning.zh.js';
 
 const messages = {
-  en:{settings:enSettings, lighthouses:enLighthouses, storage:enStorage, community:enCommunity, camping:enCamping, journal:enJournal, navigation:enNavigation, 'fish-sales':enFishSales, 'weather-survey':enWeatherSurvey, provisions:enProvisions, 'port-office':enPortOffice, 'cabin-notebook':enCabinNotebook, 'swim-rescue':enSwimRescue, 'deck-stations':enDeckStations},
-  zh:{settings:zhSettings, lighthouses:zhLighthouses, storage:zhStorage, community:zhCommunity, camping:zhCamping, journal:zhJournal, navigation:zhNavigation, 'fish-sales':zhFishSales, 'weather-survey':zhWeatherSurvey, provisions:zhProvisions, 'port-office':zhPortOffice, 'cabin-notebook':zhCabinNotebook, 'swim-rescue':zhSwimRescue, 'deck-stations':zhDeckStations}
+  en:{settings:enSettings, lighthouses:enLighthouses, storage:enStorage, community:enCommunity, camping:enCamping, journal:enJournal, page:enPage, navigation:enNavigation, 'fish-sales':enFishSales, 'weather-survey':enWeatherSurvey, provisions:enProvisions, 'port-office':enPortOffice, 'cabin-notebook':enCabinNotebook, 'swim-rescue':enSwimRescue, 'deck-stations':enDeckStations},
+  zh:{settings:zhSettings, lighthouses:zhLighthouses, storage:zhStorage, community:zhCommunity, camping:zhCamping, journal:zhJournal, page:zhPage, navigation:zhNavigation, 'fish-sales':zhFishSales, 'weather-survey':zhWeatherSurvey, provisions:zhProvisions, 'port-office':zhPortOffice, 'cabin-notebook':zhCabinNotebook, 'swim-rescue':zhSwimRescue, 'deck-stations':zhDeckStations}
 };
 messages.en.fleet = enFleet;
 messages.zh.fleet = zhFleet;
@@ -49,7 +51,7 @@ let locale = 'en';
 export {preferredLanguage} from './locale-choice.js';
 
 export function languageName(language) {
-  return names[language];
+  return language==='zh' && locale==='en' ? t('page','simplifiedChinese') : names[language];
 }
 
 export function setLanguage(language) {

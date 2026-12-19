@@ -1196,7 +1196,7 @@ test('the masthead translates known ports and default hulls without changing a s
   const shown=()=>[location.textContent,vessel.textContent];
   try {
     // A real settings change with no animation or simulation callback. The test only supplies browser I/O.
-    globalThis.document={documentElement:{dataset:{}},getElementById:id=>(nodes[id]??=element())};
+    globalThis.document={documentElement:{dataset:{}},querySelectorAll:()=>[],getElementById:id=>(nodes[id]??=element())};
     globalThis.window={LoneSailCover:{bootQuery:new URLSearchParams('voyage=free'),
       applyStartupLanguage:locale=>{document.documentElement.dataset.gameLanguage=locale;}}};
     Object.defineProperty(globalThis,'navigator',{value:{language:'en-US'},configurable:true});
@@ -1443,6 +1443,24 @@ test('the narrow chart hit audit rejects another row and a clipped label, but ac
   const clipped=observe(document,390,844,target);
   assert.equal(clipped.inside,false);
   assert.equal(clipped.clear,false);
+});
+
+test('static page translations retain child controls and keep the English language picker free of Han',async()=>{
+  const {applyPageText}=await import('../src/i18n/player-settings.js');
+  const {languageName,setLanguage}=await import('../src/i18n/language.js');
+  const text={nodeType:3,nodeValue:' Fish guide '}, shortcut={nodeType:1,value:'P'};
+  const label={dataset:{pageCopy:'fishGuideShort',pageAria:'openFishGuide'},childNodes:[shortcut,text],
+    setAttribute(key,value){this[key]=value;}};
+  const root={querySelectorAll:()=>[label]};
+  try {
+    setLanguage('en');
+    applyPageText(root,'en');
+    assert.deepEqual([label.lang,text.nodeValue,label['aria-label'],languageName('zh')],['en',' Fish guide ','Open fish guide','Simplified Chinese']);
+    setLanguage('zh');
+    applyPageText(root,'zh-Hans');
+    assert.deepEqual([label.lang,text.nodeValue,label['aria-label'],languageName('zh')],['zh-Hans',' 图鉴 ','翻开鱼类图鉴','简体中文']);
+    assert.deepEqual(label.childNodes,[shortcut,text]);
+  } finally {setLanguage('en');}
 });
 
 test('the coastal audit waits for a larger paper after closing the index with the selected home berth',async()=>{

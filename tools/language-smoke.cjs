@@ -454,7 +454,7 @@ else (async () => {
         const marked=await chooseLighthouse(page,expected);
         const select=await chooseSettings(page,expected);
         assert.equal(await select.inputValue(),expected);
-        assert.deepEqual(await select.locator('option').allTextContents(),['English','简体中文']);
+        assert.deepEqual(await select.locator('option').allTextContents(),['English',expected==='zh'?'简体中文':'Simplified Chinese']);
         assert.equal(await select.locator('option[value=zh]').getAttribute('lang'),'zh-Hans');
         const next=expected==='zh'?'en':'zh';
         const clock=await page.evaluate(()=>performance.timeOrigin);

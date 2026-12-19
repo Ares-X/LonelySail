@@ -40,18 +40,34 @@ export function helmAxisValueText(percent) {
   return t('settings',percent<0 ? 'touchHelmLeft' : 'touchHelmRight',{percent:Math.abs(percent)});
 }
 
+export function applyPageText(root,tag) {
+  for (const node of root.querySelectorAll('[data-page-copy],[data-page-aria],[data-page-title],[data-page-placeholder]')) {
+    const {pageCopy,pageAria,pageTitle,pagePlaceholder}=node.dataset;
+    node.lang=tag;
+    if (pageCopy) {
+      // Controls may also contain an icon, an input, a shortcut or live text.
+      // Replace just the annotated element's own static text node.
+      const text=Array.from(node.childNodes).find(child=>child.nodeType===3 && child.nodeValue.trim());
+      text.nodeValue=text.nodeValue.replace(/^(\s*)[\s\S]*?(\s*)$/u,(_,before,after)=>before+t('page',pageCopy)+after);
+    }
+    if (pageAria) node.setAttribute('aria-label',t('page',pageAria));
+    if (pageTitle) node.title=t('page',pageTitle);
+    if (pagePlaceholder) node.placeholder=t('page',pagePlaceholder);
+  }
+}
+
 export function initializeLanguageSettings() {
   const selector = byId('game-language');
-  for (const option of selector.options) option.textContent = languageName(option.value);
   const apply = language => {
     setLanguage(language);
+    for (const option of selector.options) option.textContent=languageName(option.value);
     selector.value = language;
     window.LoneSailCover.applyStartupLanguage(language);
     CompassTape.localize();
     localizeHelmReadout();
     localizeMasthead();
-    // The rest of the document is still mostly Chinese during the migration.
     const tag = language==='zh' ? 'zh-Hans' : 'en';
+    applyPageText(document,tag);
     for (const [id,word,attr] of [
       ['deck-tools-toggle','deckToolsTitle','title'], ['deck-tools-label','deckTools'],
       ['cabin-controls','deckToolsRest','aria-label'],
