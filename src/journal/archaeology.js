@@ -26,6 +26,8 @@ import { S, underway } from '../voyage/state.js';
 import { unlitSecondLamp } from '../render/harbour-pass.js';
 import { Ledger } from '../storage/ledger.js';
 import { PortOffice } from '../harbour/port-office.js';
+import { t } from '../i18n/language.js';
+const notes=(key,values)=>t('journal','harborKiln'+key,values);
 
 /* ---------- From the broken light to the sunken kiln ---------- */
 const archaeologyMark=(id,name,anchor,dx,dz,radius,description)=>({
@@ -51,18 +53,10 @@ const Archaeology = {
     wreck:{x:needles.x+28,z:needles.z+76,yaw:2.02}
   },
   chapters:[
-    {title:'瓶中的值夜簿', action:'捞起青瓶', clue:'起航港东口漂着一只系麻绳的青瓶，船慢一点就够得到。'},
-    {title:'南角残灯', action:'辨认旧引航牌', clue:'「南角的灯早不亮了。找最靠西的矮礁，从北面望，还能看见石塔墙上的牌。」灯岬港也留着一册那年的引航簿。'},
-    {title:'礁畔的窑船', action:'比对船骨与袖图', clue:'旧牌上三根直线是一排黑石柱，凹口开向云镜海。先从礁西绕到北外水，再向东看那副横着搁在浅岸上的船骨。'},
-    {title:'沉没神殿下的回潮窑', action:'测记沉没神殿', clue:'断桅旁的船腹还扣着一枚白瓷印。半圈釉纹对着月门岩，另一半刻进了北边的石梁。从灯岬北外水绕过浅岸，等风浪稍缓时在神殿上方比对水下刻纹，也可开潜望镜看清。'},
-  ],
-  findings:[
-    ['bottle','青瓶里是半张旧灯值夜簿。「替最后一趟窑船看着南角灯。牌上的缺口是北边，不是灯芯。」'],
-    ['tower','废灯台的引航牌写着「三针之北、云镜南口」。一段炭线画出避开黑礁的外水，末端画着断桅。'],
-    ['archive','灯岬港抄本保留了南角引航牌上的句子。「三针之北、云镜南口。」抄写人还在页边画了一截断桅。'],
-    ['wreck','船骨间压着瓷印和半幅海图。「回潮窑」三字仍辨得清，墨线绕过月门岩，落在南面的沉没神殿。'],
-    ['surface','风浪间看见石梁上的半圆。和断桅旁的瓷印对上，原来沉没神殿的廊道是回潮窑的旧卸货道。完整的印记留在手记，瓷片仍在原处。'],
-    ['below','潜望镜沿断层照见半圆窑印。它与窑船的瓷印接成整圆，所谓神殿的廊道正是回潮窑的旧卸货道。描下印记，瓷片仍在原处。']
+    {title:'瓶中的值夜簿', action:'捞起青瓶'},
+    {title:'南角残灯', action:'辨认旧引航牌'},
+    {title:'礁畔的窑船', action:'比对船骨与袖图'},
+    {title:'沉没神殿下的回潮窑', action:'测记沉没神殿'},
   ],
   routes:archaeologyRoutes,
   progress(){return Ledger.state?.archaeology?.finds.length??0;},
@@ -129,18 +123,18 @@ const Archaeology = {
     byId('archaeology-notes').hidden=stage===0;
   },
   async find(id) {
-    if(this.busy) throw Error('正在写入这页手记。');
+    if(this.busy) throw Error(notes('Busy'));
     const stage=this.progress();
     const eligible=()=>{
       if(id==='archive') return stage===1 && harbourAt()?.id==='cape';
       return !document.querySelector('dialog[open]') && this.condition(stage)?.action===id;
     };
-    if(!id || !this.routes[stage]?.includes(id) || !eligible()) throw Error('线索够不着了。回到标记的水面再看看。');
+    if(!id || !this.routes[stage]?.includes(id) || !eligible()) throw Error(notes('TooFar'));
     this.busy=true;
     this.hud();
     try{
       await Ledger.change(draft=>{
-        if(draft.archaeology.finds.length!==stage || !eligible()) throw Error('这页线索已更新，打开手记查看。');
+        if(draft.archaeology.finds.length!==stage || !eligible()) throw Error(notes('Updated'));
         draft.archaeology.finds.push({id,clock:shipClock()});
       });
       if(this.sites.includes(Chart.target)) {
@@ -154,7 +148,7 @@ const Archaeology = {
         const cue=Snd.playFoley('bottleLift',Snd.ctx.currentTime,1,.61/(1+(distance/18)**1.35),out);
         cue.onended=()=>out.disconnect();
       } else unfoldPaper(false,'letter');
-      return (stage===3?'发现回潮窑':'已记下'+this.chapters[stage].title)+' · 可在港务手记重读';
+      return notes(stage===3?'Complete':'Saved',{title:notes('Title'+stage)});
     }finally{this.busy=false;this.hud();}
   },
   render(root,port) {
@@ -163,19 +157,19 @@ const Archaeology = {
     const section=document.createElement('section');
     section.className='archaeology-book';
     const title=document.createElement('h3');
-    title.textContent='寻访回潮窑';
+    title.textContent=t('journal','harborKiln');
     section.append(title);
     for(const [i,entry] of Ledger.state.archaeology.finds.entries()){
       const page=document.createElement('details'), heading=document.createElement('summary');
       const text=document.createElement('p');
-      heading.textContent=this.chapters[i].title+' · '+entry.clock;
+      heading.textContent=notes('Title'+i)+' · '+entry.clock;
       heading.dataset.officeKey='archaeology-page-'+i;
-      text.textContent=this.findings.find(([id])=>id===entry.id)[1];
+      text.textContent=notes('Found-'+entry.id);
       page.append(heading,text); section.append(page);
     }
     if(mark){
       const clue=document.createElement('p');
-      clue.textContent=this.chapters[stage].clue;
+      clue.textContent=notes('Clue'+stage);
       section.append(clue);
       const add=(key,name,click)=>{
         const button=document.createElement('button');
@@ -183,9 +177,9 @@ const Archaeology = {
         button.textContent=name; button.onclick=click; section.append(button);
       };
       const approach=this.approaches[stage];
-      if(approach) add('offing','先标外水 · '+approach.name,()=>UI.locateOnChart(approach));
-      add('mark','在海图标出水面',()=>UI.locateOnChart(mark));
-      if(stage===1 && port?.id==='cape') add('lookup','查灯岬引航簿',()=>PortOffice.run(()=>this.find('archive')));
+      if(approach) add('offing',notes('Offing',{place:notes(stage===2?'NorthOffing':'CapeOffing')}),()=>UI.locateOnChart(approach));
+      add('mark',notes('Mark'),()=>UI.locateOnChart(mark));
+      if(stage===1 && port?.id==='cape') add('lookup',notes('Lookup'),()=>PortOffice.run(()=>this.find('archive')));
     }
     root.prepend(section);
   },

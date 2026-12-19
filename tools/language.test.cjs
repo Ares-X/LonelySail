@@ -1118,3 +1118,204 @@ test('the masthead translates known ports and default hulls without changing a s
     }
   }
 });
+
+test('harbor receipts localize known old labels only; player names and text are not rewritten',async()=>{
+  const [{contractEntry},{restaurantDishName},{portVesselName},{pilotLampWord}]=await Promise.all([
+    import('../src/i18n/harbour-contracts.js'),import('../src/i18n/fish-sales.js'),
+    import('../src/i18n/boatyard-card.js'),import('../src/i18n/pilot-lamps.js')
+  ]);
+  for (const [original,expected] of [
+    ['借入船贷 · 票费 4 计入欠款','Loan received · Fee 4 added to debt'],
+    ['主动归还船贷','Loan repayment'],
+    ['合伙到期 · 含分红 42','Partnership settled · Dividends 42'],
+    ['认购沿岸小份','Investment: Coastal share'],
+    ['打捞急救贷 · 白鹭$&（票费 4）','Emergency salvage loan · 白鹭$& (fee 4)'],
+    ['饭馆 · 沙丁鱼鲜汤','Restaurant · Sardine soup'],
+    ['鱼市卖鱼','Fish market sale'],
+    ['购买补给 · 堵漏修补包','Bought supplies · Leak repair kit'],
+    ['购入海燕远投竿','Bought Petrel surf rod'],
+    ['外海测候 · 风口测候区','Offshore survey · Strait Gap survey area'],
+    ['出售打捞物 · 缠着蓝线的木绕筒','Sold recovered item · Wooden spool with blue twine'],
+    ['港务 · 船东自己的备注','港务 · 船东自己的备注']
+  ]) {
+    assert.equal(contractEntry(original,'en'),expected);
+    assert.equal(contractEntry(original,'zh'),original);
+  }
+  assert.equal(restaurantDishName('从海上带来的晚饭','en'),'从海上带来的晚饭');
+  assert.equal(portVesselName({id:'sloop',name:'白鹭'},'白鹭','en'),'白鹭');
+  assert.equal(portVesselName({id:'sloop',name:'白鹭'},null,'en'),'Egret');
+  assert.equal(portVesselName({id:'sloop',name:'白鹭'},null,'zh'),'白鹭');
+  assert.equal(pilotLampWord('letterSignature',undefined,'en'),'Ruth, Beacon Cape pier');
+  assert.equal(pilotLampWord('letterSignature',undefined,'zh'),'灯岬栈桥　阿岚');
+});
+
+test('original Treasury and restaurant transactions give bilingual receipts without rewriting their accounts',async()=>{
+  const {sourceHost,memoryAccount}=require('./first-hour-economy.cjs');
+  const previous=Object.fromEntries(['document','dispatchEvent','localStorage'].map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));
+  try {
+    globalThis.document={documentElement:{dataset:{gameLanguage:'en'}}};
+    const e=await sourceHost();
+    const {Ledger,AccountSchema,Treasury,FishMarket,Boat,FLEET_SPECS,HARBOURS}=e;
+    const {x,z}=HARBOURS.find(port=>port.id==='home');
+    Object.assign(Boat,{ship:FLEET_SPECS[0],x,z,u:0,v:0});
+    for (const lang of ['en','zh']) {
+      document.documentElement.dataset.gameLanguage=lang; e.setLanguage(lang);
+      const initial=AccountSchema.fresh();
+      initial.fishMarket.hold={sardine:{count:2,value:12,kg:.4}};
+      const flush=memoryAccount(e,initial);
+      assert.equal(await Treasury.borrow('home',40),lang==='en'?'Received 40 silver. Total due with the fee: 44 silver.':'已收到 40 银币，含票费共需归还 44 银币。');
+      assert.deepEqual([Ledger.state.coins,Ledger.state.finance.debt],[160,44]);
+      const borrowed=structuredClone(Ledger.state.finance);
+      await assert.rejects(Treasury.borrow('home',40),{message:lang==='en'?
+        'Pay off this loan before taking another.':'先还清这笔船贷，再开新借据。'});
+      assert.deepEqual(Ledger.state.finance,borrowed);
+      assert.equal(Ledger.state.coins,160);
+      assert.equal(await Treasury.repay('home',44),lang==='en'?'Loan paid off.':'船贷已结清。');
+      assert.deepEqual([Ledger.state.coins,Ledger.state.finance.debt],[116,0]);
+      const soup=FishMarket.menu[0], quote=FishMarket.terms(Ledger.state,'home',soup);
+      await FishMarket.accept(soup,'home',quote);
+      const order=Ledger.state.fishMarket.order;
+      const fish=FishMarket.ingredients(soup,Ledger.state.fishMarket.hold);
+      assert.equal(order.place,'起航港');
+      const paid=await FishMarket.finish(order.ticket,true,fish);
+      assert.match(paid,lang==='en'?/^The cook serves Sardine soup.+19 silver\.$/u:/^沙丁鱼鲜汤端上桌了。掌勺付了 19 银币。$/u);
+      assert.deepEqual([Ledger.state.coins,Ledger.state.finance.turn,Ledger.state.fishMarket.hold.sardine.count],[135,0,1]);
+      assert.deepEqual(Ledger.state.finance.entries.map(({amount,label})=>[amount,label]),[
+        [19,'饭馆 · 沙丁鱼鲜汤'],[-44,'主动归还船贷'],[40,'借入船贷 · 票费 4 计入欠款']
+      ]);
+      assert.equal(Ledger.state.fishMarket.lastDish.home,'沙丁鱼鲜汤');
+      await assert.rejects(FishMarket.finish(order.ticket,true,fish));
+      await flush();
+    }
+  } finally {
+    for (const [key,descriptor] of Object.entries(previous)) {
+      if (descriptor) Object.defineProperty(globalThis,key,descriptor); else delete globalThis[key];
+    }
+  }
+});
+
+test('harbor language audit sees Canvas text, accessibility fields and exposed temporary names',()=>{
+  const {installCanvasAudit,languageFindings}=require('./harbour-language.cjs');
+  const vm=require('node:vm');
+  const context={
+    window:{}, CanvasRenderingContext2D:class{
+      constructor(inScope){
+        this.canvas={id:'mail-plot',closest:()=>inScope,getClientRects:()=>[1]};
+      }
+      fillText(text){return text.length;}
+      strokeText(text){return text.length;}
+    }
+  };
+  vm.runInNewContext('('+installCanvasAudit.toString()+')()',context);
+  const {window:{harborReadout},CanvasRenderingContext2D:Canvas}=context;
+  harborReadout.watch('#port-office');
+  const inside=new Canvas(true), outside=new Canvas(false);
+  assert.equal(inside.fillText('风口'),2);
+  inside.strokeText('North'); inside.strokeText('North'); outside.fillText('岸上');
+  const record={dom:[{text:'Fish Market'}],attr:[{text:'缆绳'},{text:'A buoy (working name)'}],canvas:harborReadout.read()};
+  assert.deepEqual(languageFindings(record,'en').map(row=>row.kind+':'+row.text).sort(),['attribute:A buoy (working name)','attribute:缆绳','canvas:风口']);
+  assert.deepEqual(languageFindings(record,'zh').map(row=>row.text),['A buoy (working name)']);
+  harborReadout.watch('#galley');
+  assert.equal(harborReadout.read().length,0);
+});
+
+test('the harbor audit rejects a nav-only desk and the wrong localized body',async()=>{
+  const {checkContent}=require('./harbour-language.cjs');
+  const witnesses=[['.offshore-post h3','Sea post · The overdue mailboat','外海邮报 · 迟迟未归的邮艇']];
+  const getContent=(innerText,body)=>({
+    waitFor:async()=>{},
+    innerText:async()=>innerText,
+    locator:selector=>({
+      waitFor:async({state})=>{
+        if (!body[selector] || state!=='visible') throw Error('missing visible '+selector);
+      },
+      innerText:async()=>body[selector]
+    })
+  });
+  const check=(language,content)=>checkContent(content,witnesses,language,'mail');
+  await assert.rejects(check('en',getContent('',{})),/empty content/u);
+  await assert.rejects(check('en',getContent('Sea Post · tabs only',{})),/missing visible/u);
+  await assert.rejects(check('en',getContent('外海邮报', {'.offshore-post h3':witnesses[0][2]})),/mail \.offshore-post/u);
+  for (const [i,language] of ['en','zh'].entries()) {
+    const text=witnesses[0][i+1];
+    assert.deepEqual(await check(language,getContent(text,{'.offshore-post h3':text})),
+      [{selector:'.offshore-post h3',text}]);
+  }
+});
+
+test('the harbor audit finds cropped native select text and nested pane overflow independently',async()=>{
+  const {captureHarbour}=require('./harbour-language.cjs');
+  const vm=require('node:vm');
+  const select={tagName:'SELECT',id:'trade-size',dataset:{},clientWidth:96,scrollWidth:96,
+    options:[{textContent:'A small lot'}],selectedOptions:[{text:'A small lot'}],
+    getClientRects:()=>[1],getAttribute:()=>null,matches:selector=>selector.includes('select'),closest:()=>null};
+  const root={...select,tagName:'DIALOG',id:'port-office',clientWidth:200,scrollWidth:200,
+    querySelectorAll:()=>[select],matches:()=>false};
+  const measure={measureText:text=>({width:text.length*6})};
+  const record=await vm.runInNewContext('('+captureHarbour.toString()+')("#port-office")',{
+    window:{},innerWidth:390,NodeFilter:{SHOW_TEXT:4},
+    getComputedStyle:()=>({visibility:'visible',fontWeight:'600',fontSize:'13px',fontFamily:'sans',
+      paddingLeft:'8px',paddingRight:'8px',appearance:'auto'}),
+    document:{fonts:{ready:Promise.resolve()},querySelector:()=>root,getElementById:()=>({clientWidth:120,scrollWidth:130}),
+      createTreeWalker:()=>({nextNode:()=>null}),documentElement:{scrollWidth:390},createElement:()=>({getContext:()=>measure})}
+  });
+  assert.equal(record.overflow.panel,0);
+  assert.equal(record.overflow.office,10);
+  assert.equal(record.clipped.join(','),'select#trade-size');
+  assert.equal(record.selects[0].room,54);
+  assert.equal(record.selects[0].size,66);
+  assert.equal(record.canvas.length,0);
+});
+
+test('the real galley paint keeps drawing and updates both heat readouts in either language',async()=>{
+  const {readFileSync}=require('node:fs'), path=require('node:path');
+  const src=readFileSync(path.join(__dirname,'../src/harbour/galley.js'),'utf8');
+  const methods=src.slice(src.indexOf('  skin(value) {'),src.indexOf('  outcome(r) {'));
+  const [{serviceWord},{clamp}]=await Promise.all([import('../src/i18n/harbour-services.js'),import('../src/core/math.js')]);
+  const sizes=[];
+  const noop=()=>{};
+  const ctx=new Proxy({clearRect:(_,__,width,height)=>sizes.push([width,height]),createLinearGradient:()=>({addColorStop:noop})},{
+    get:(target,key)=>target[key]??noop
+  });
+  for (const [language,hot,embers,skin] of [
+    ['en','Move to embers','Move over hot coals',/^Underside: golden\. Top: dark brown\./u],
+    ['zh','移到余烬','移回炭心',/^贴网一面金黄，朝上一面深褐。/u]
+  ]) {
+    const stove={dataset:{}}, zone={}, readout={};
+    const canvas={width:320,height:120,getContext:()=>ctx};
+    const nodes={'grilling-fish':canvas,hearth:stove,'galley-zone':zone,'galley-sign':readout};
+    // Execute both actual production methods and keep the drawing-size and
+    // language paths active, with a canvas stand-in rather than a GPU.
+    const galley=Function('byId','w','clamp','return ({'+methods+'});')(
+      id=>nodes[id],(key,values)=>serviceWord(key,values,language),clamp);
+    galley.round={phase:'cooking',faces:[1,1.2],side:0,core:1,hot:true};
+    galley.paint();
+    assert.equal(stove.dataset.zone,'hot');
+    assert.equal(zone.textContent,hot);
+    assert.match(readout.textContent,skin);
+    galley.round.hot=false;
+    galley.paint();
+    assert.equal(stove.dataset.zone,'embers');
+    assert.equal(zone.textContent,embers);
+  }
+  assert.deepEqual(sizes,Array.from({length:4},()=>[320,120]));
+});
+
+test('a changed berth keeps one technical rejection and gives the player the current language',async()=>{
+  const {readFileSync}=require('node:fs'), path=require('node:path');
+  const {t,setLanguage}=await import('../src/i18n/language.js');
+  const source=readFileSync(path.join(__dirname,'../src/harbour/port-office.js'),'utf8');
+  // Exercise the real display bridge without booting the voyage (the
+  // transaction that produces its code is tested by playtest-sailor).
+  const display=source.match(/^const actionError=(.+);$/m)[1];
+  const actionError=Function('officeWord','return '+display)((key,values)=>t('port-office',key,values));
+  const rejected=Object.assign(Error('Return to the original port.'),{code:'wrong-harbor'});
+  try {
+    for (const [locale,text] of [['en','Return to the port where you started this.'],['zh','回原来那座港再办。']]) {
+      setLanguage(locale);
+      assert.equal(actionError(rejected),text);
+      assert.equal(actionError(Error('A different refusal')),'A different refusal');
+      assert.equal(rejected.message,'Return to the original port.');
+    }
+  } finally {setLanguage('en');}
+});

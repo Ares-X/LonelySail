@@ -419,7 +419,8 @@ async function chooseLighthouse(page,language) {
   return state;
 }
 
-(async () => {
+if (process.argv[2]==='--harbor') require('./harbour-language.cjs').main(process.argv[3]).catch(error=>{console.error(error);process.exitCode=1;});
+else (async () => {
   // Foundation only: the full screen/message coverage grows with the module translations.
   const url = pathToFileURL(qaGamePath()).href+'?test';
   const browser = await launchBrowser();
