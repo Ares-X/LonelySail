@@ -1,4 +1,5 @@
-import { drawAtlas, drawFogBank, drawHarbour, drawTemple, drawVessel } from './chart-ink.js';
+import { etching } from './chart-seas.js';
+import { drawAtlas, drawFogBank, drawVessel } from './chart-ink.js';
 import { OffshoreMail } from '../harbour/offshore-mail.js';
 import { harbourAt } from '../harbour/port.js';
 import { Activity } from '../voyage/activity.js';
@@ -1132,7 +1133,7 @@ const Chart = {
         const west=Math.max(...xs),east=Math.min(...xs),north=Math.max(...zs),south=Math.min(...zs);
         cx=(east+west)/2;cz=(north+south)/2;
         // Leave room for the bow, harbour skyline, name and zoom bar at either end.
-        const roomX=Math.min(w*.26,compact?68:126),roomY=Math.min(h*.27,compact?74:110);
+        const roomX=Math.min(w*.26,compact?68:126),roomY=Math.min(h*.25,compact?89:150);
         baseScale=Math.min(localScale,(w-2*roomX)/Math.max(1,west-east),(h-2*roomY)/Math.max(1,north-south));
       }
     }
@@ -1160,11 +1161,11 @@ const Chart = {
     c.clearRect(0,0,w,h);
     const minUnit=49/scale,decade=10**Math.floor(Math.log10(minUnit));
     const unit=[1,2,5,10].find(n=>n*decade>=minUnit)*decade,grid=unit*scale;
-    const roseSize=compact?20:39,roseX=inset+roseSize+16,roseY=inset+roseSize+22;
+    const roseSize=compact?21:46,roseX=inset+roseSize+16,roseY=inset+roseSize+22;
     const controls=byId('plot-wrap').querySelector('.chart-tools');
     const controlsX=controls.offsetLeft,controlsY=controls.offsetTop;
     const survey=exploring ? ChartSurvey.paperGrid(gx-period/2,Y(Globe.zMax),period,Globe.zSpan*scale,cv.width/w,cv.height/h) : null;
-    drawAtlas(this.atlas,c,this.view,survey);
+    drawAtlas(this.atlas,c,this.view,survey,this.paintings);
     c.save();c.beginPath();c.rect(l,t,r-l,b-t);c.clip();
     const islands=this.places;
     this.hits=[];this.labels=[];
@@ -1187,27 +1188,34 @@ const Chart = {
     for (const I of islands) {
       if (fogChartless(I.z)) continue;
       const x=X(I.x),y=Y(I.z),rad=I.R*scale;
-      if (x+rad*2<l||x-rad*2>r||y+rad*2<t||y-rad*2>b)continue;
+      const reach=Math.max(rad*2,overview?0:225);
+      if (x+reach<l||x-reach>r||y+reach<t||y-reach>b)continue;
       c.save();c.translate(x,y);
       const sea=I.kind==='sea', known=ChartSurvey.knows(I), art=known && this.landmarkArt[I.kind];
       let rise=0,depth=0,box;
-      if(!overview && known && I.kind==='harbour' && scale>.09){
-        const homePort=I.id==='home';
-        const dx=homePort?X(this.homeShore.x)-x:0,dy=homePort?Y(this.homeShore.z)-y:0;
-        c.save();c.translate(dx,dy);
-        const size=drawHarbour(c,scale,homePort);c.restore();
-        rise=size*.32;depth=dy+size*.25;
-        box={left:x+dx-size/2,right:x+dx+size/2,top:y+dy-rise,bottom:y+depth};
-      } else if(!overview && known && I===templeSite && rad>6){
-        rise=drawTemple(c,rad);
-        box={left:x-rise,right:x+rise,top:y-rise,bottom:y+5};
-      } else if(!overview && art && rad>=6 && this.paintings.naturalWidth){
-        const size=this.paintings.naturalWidth/2;
-        const width=Math.min(art.maxWidth,Math.max(32,rad*art.span*1.75));
-        const ox=I.light?-I.light.lx*scale:0,oy=(I.light?-I.light.lz*scale:0)-Math.min(rad*.56,55);
-        rise=width*.83-oy;
-        box={left:x+ox-width*.43,right:x+ox+width*.43,top:y-rise+width*(art.top||0),bottom:y+oy+width*.12};
-        c.drawImage(this.paintings,art.col*size,art.row*size,size,size,ox-width/2,oy-width*.83,width,width);
+      if(!overview && known){
+        // Keep the ink foot on the actual ledge. A cape and its harbour share
+        // a cliff, so the wharf sits on the shoreward side of the beacon.
+        const stamp=(index,dx,dy,width,height)=>{
+          etching(c,this.paintings,index,dx,dy,width,height);
+          rise=height/2-dy;depth=height/2+dy;
+          box={left:x+dx-width*.47,right:x+dx+width*.47,top:y-rise,bottom:y+depth};
+        };
+        if(I.kind==='harbour' && scale>.09){
+          const home=I.id==='home';
+          const size=home ? clamp(scale*465,60,222) : clamp(scale*224,34,122);
+          const dx=home?X(this.homeShore.x)-x:-size*.21;
+          const dy=home?Y(this.homeShore.z)-y:0;
+          stamp(4,dx,dy-size*.06,size,size*(home?.84:.68));
+        }else if(I===templeSite && rad>6){
+          const width=clamp(rad*3.3,70,184);
+          stamp(5,0,-width*.27,width,width*.84);
+        }else if(art && rad>=6){
+          const width=Math.min(art.maxWidth,Math.max(35,rad*art.span));
+          const height=width*art.aspect;
+          const ox=I.light?-I.light.lx*scale:0,oy=I.light?-I.light.lz*scale:0;
+          stamp(art.index,ox,oy-height*.30,width,height);
+        }
       }
       if(known && this.rows.has(I.id) && (!overview||sea||I.voyageId) && x>l && x<r && y>t && y<b){
         if ((!sea && !rise) || sea && I===this.target) {
@@ -1258,7 +1266,7 @@ const Chart = {
     const annotations=[];
     if (fixKnown && pilot.points.length) {
       c.save();c.beginPath();c.rect(l,t,r-l,b-t);c.clip();
-      c.strokeStyle='#62371f';c.fillStyle=c.strokeStyle;c.lineWidth=2.6;c.lineCap='round';c.setLineDash([8,6,4,6]);
+      c.strokeStyle='#62371f';c.fillStyle=c.strokeStyle;c.lineWidth=compact?2.3:3.4;c.lineCap='round';c.setLineDash([11,7,4,7,9,8]);
       const points=[{x:ax,z:az},...(pilot.turn?[pilot.turn]:[]),...pilot.points];
       // Unwrap each leg relative to its predecessor, then clip repeated ink at
       // the date line. A safe crossing at the edge never cuts across the map.
@@ -1272,9 +1280,10 @@ const Chart = {
       for(const p of pilot.points){c.beginPath();c.arc(X(p.x),Y(p.z),2.6,0,TAU);c.fill();}
       const destination=points.at(-1);
       c.save();c.translate(X(destination.x),Y(destination.z));
-      c.scale(compact?.72:1,compact?.72:1);
-      c.fillStyle='#962918';
-      c.fill(new Path2D('M-14 -8L-11 -8L-12 -10L-1 -3L8 -13L7 -10L11 -12L3 0L14 9L10 8L11 10L0 3L-12 13L-10 9L-14 11L-3 0Z'));
+      c.scale(compact?.83:1.28,compact?.83:1.28);
+      const cross=new Path2D('M-14 -8L-11 -8L-12 -10L-1 -3L8 -13L7 -10L11 -12L3 0L14 9L10 8L11 10L0 3L-12 13L-10 9L-14 11L-3 0Z');
+      c.strokeStyle='#ffe3aaad';c.lineWidth=1.9;c.lineJoin='round';c.stroke(cross);
+      c.fillStyle='#992316';c.fill(cross);
       c.restore();
       if(pilot.turn){
         const x=X(pilot.turn.x),y=Y(pilot.turn.z);c.beginPath();c.arc(x,y,4,0,TAU);c.fillStyle='#f4dfb3';c.fill();c.stroke();
@@ -1441,8 +1450,8 @@ const Chart = {
           else c.moveTo(px,py);
         });
         c.closePath();
-        c.fillStyle=area.ink+'1d';c.fill();
-        c.strokeStyle=area.ink+'a5';c.lineWidth=.9;
+        c.fillStyle=area.ink+'0e';c.fill();
+        c.strokeStyle=area.ink+'8a';c.lineWidth=.9;
         c.setLineDash([4,4]);c.stroke();c.setLineDash([]);
       }
     }
@@ -1533,8 +1542,10 @@ const Chart = {
     c.restore();
   },
   landmarkArt: {
-    lighthouse:{col:0,row:0,span:1.9,maxWidth:148}, arch:{col:1,row:0,top:.42,span:2.26,maxWidth:190},
-    needles:{col:0,row:1,span:2.10,maxWidth:196}, pines:{col:1,row:1,top:.29,span:2.14,maxWidth:202},
+    lighthouse:{index:0,span:4.85,maxWidth:214,aspect:1.03},
+    arch:{index:1,span:5.9,maxWidth:232,aspect:.8},
+    needles:{index:2,span:5.3,maxWidth:251,aspect:.98},
+    pines:{index:3,span:4.98,maxWidth:234,aspect:.88},
   },
   drawFrame(c,X,l,r,t,b,overview,compact) {
     c.save();c.strokeStyle='#5a4026b0';c.lineWidth=.9;
@@ -1564,9 +1575,9 @@ const Chart = {
   },
   drawRose(c,x,y,r,windFrom) {
     c.save(); c.translate(x,y);
-    const ink='#5b381d', red='#913e28', paper='#efd5a4';
+    const ink='#442719', red='#913e28', paper='#efd5a4';
     c.lineWidth=.85; c.strokeStyle=ink; c.fillStyle=paper;
-    for (const radius of [1.04,.94,.80]) {
+    for (const radius of [1.04,.94,.80,.75]) {
       c.beginPath(); c.arc(0,0,r*radius,0,TAU);
       if (radius===1.04){c.save();c.globalAlpha=.44;c.fill();c.restore();}
       c.stroke();
@@ -1579,10 +1590,10 @@ const Chart = {
     }
     c.stroke();
     // Print short diagonal points first; the cardinal points cross them.
-    for (const count of [8,4]) for (let i=0;i<count;i++) {
-      if (count===8 && i%2===0) continue;
+    for (const count of [16,8,4]) for (let i=0;i<count;i++) {
+      if (count>4 && i%2===0) continue;
       c.save(); c.rotate(i*TAU/count);
-      const tip=r*(count===8 ? .72 : 1.15), base=r*(count===8 ? .12 : .19);
+      const tip=r*(count===16 ? .63 : count===8 ? .91 : 1.15), base=r*(count===16 ? .055 : count===8 ? .12 : .19);
       c.beginPath(); c.moveTo(0,-tip); c.lineTo(base,0); c.lineTo(0,base); c.closePath();
       c.fillStyle=count===4 && i===0 ? red : ink; c.fill(); c.stroke();
       c.beginPath(); c.moveTo(0,-tip); c.lineTo(-base,0); c.lineTo(0,base); c.closePath();
