@@ -41,7 +41,9 @@ async function checkControls(page,language) {
     if (language==='en') assert.doesNotMatch(row,/\p{Script=Han}/u);
   }
   await page.locator('#chart-coasts').click();
-  await page.getByRole('button',{name:/灯岬港/}).click();
+  // The harbour and its light both read “Beacon Cape” in English.
+  const port=await page.evaluateHandle(()=>sailQA.Chart.rows.get('cape'));
+  await port.click();
   assert.match(await page.locator('#chart-weather-note').innerText(),words.routed);
   assert.match(await ahead.innerText(),words.breeze);
   assert.deepEqual(await page.evaluate(()=>sailQA.Chart.weatherMarks.map(mark=>mark.hours)),[1,3]);
