@@ -22,6 +22,8 @@ import {
 } from './grounds-and-gear.js';
 import { FishingEcology } from './school-ecology.js';
 import { FishMarket } from '../harbour/fish-market.js';
+import { calmForRodLift, lowerSloopLift, startSloopLift, stepSloopLift } from './sloop-rod-lift.js';
+import { vessel } from '../render/scene-resources.js';
 import { FishingRodMotion, FishingVisual } from './tackle-renderer.js';
 import { FishingSound, FishingStation, fishingSplash } from './station-and-sound.js';
 import { FishGuide, FishingHUD, FishingLead } from './catch-journal.js';
@@ -166,6 +168,7 @@ const Fishing = {
     return this.ground || fishingGroundAt({x:Weather.absX(),z:Weather.absZ()});
   },
   transition(phase,message) {
+    if(phase!=='fight' && phase!=='landed')this.rodLanding=null;
     if (phase==='off' || (this.troll && !['cast','retrieve','bite'].includes(phase))) {
       this.troll=null; this.trollSelected=false;
     }
@@ -1169,6 +1172,16 @@ const Fishing = {
     this.warningAge=changed || !kind ? 0 : this.warningAge+dt;
     if (kind && (changed || this.warningBeat<dt)) FishingSound.play(kind);
   },
+  wetFightLine(grip,water) {
+    const x=grip[0]+Waves.originX,z=grip[2]+Waves.originZ;
+    const dx=this.target.x-x,dz=this.target.z-z,range=Math.max(.01,Math.hypot(dx,dz));
+    // The wet game measures the swing relative to the low working angle.
+    const low=.52,high=low+this.rodLiftAngle;
+    const sweep=this.rod.length*(Math.cos(low)-Math.cos(high));
+    const rise=this.rod.length*(Math.sin(high)-Math.sin(low));
+    const drop=grip[1]-water+this.fishDepth-this.leap+rise;
+    return {x,z,dx,dz,range,rise,drop,span:Math.hypot(range+sweep,drop)};
+  },
   fight(dt) {
     const fish=this.catchFish, type=fish.species.fight, bulk=1-Math.exp(-fish.weight/66);
     const towing=this.fightClass!=='small';
@@ -1176,6 +1189,7 @@ const Fishing = {
     this.rodLift=lerp(oldLift,this.liftTarget,-Math.expm1(-dt*(this.liftTarget>oldLift?2.4:3.6)));
     this.sidePressure=lerp(this.sidePressure,this.sideTarget,-Math.expm1(-dt*3.7));
     const liftStep=this.rodLift-oldLift;
+    if(this.updateRodLanding(dt))return;
     const reach=this.landingReach;
     const r=this.updateRail(dt,reach);
     if (r?.stage==='scoop') {
@@ -1230,14 +1244,8 @@ const Fishing = {
 
     // Move the animal in ocean coordinates. Only a stretched line transfers
     // the fish's outward momentum back to the moving rail.
-    const grip=FishingStation.grip, x=grip[0]+Waves.originX, z=grip[2]+Waves.originZ;
-    const dx=this.target.x-x, dz=this.target.z-z, range=Math.max(.01,Math.hypot(dx,dz));
-    // From the low working angle to a high rod, the tip moves up and back.
-    // Only its displacement from neutral is needed by the existing line spring.
-    const low=.52, high=low+this.rodLiftAngle;
-    const sweep=this.rod.length*(Math.cos(low)-Math.cos(high));
-    const rise=this.rod.length*(Math.sin(high)-Math.sin(low));
-    const drop=grip[1]-water+this.fishDepth-this.leap+rise, span=Math.hypot(range+sweep,drop);
+    const grip=FishingStation.grip;
+    const {x,z,dx,dz,range,rise,drop,span}=this.wetFightLine(grip,water);
     // The working hand leaves the crank for the net or leader. The clutch
     // still pays out if the fish loads the held rod, including on a missed scoop.
     const holdingReel=this.held && !Number.isFinite(r?.netAge);
@@ -1481,7 +1489,79 @@ const Fishing = {
     }
     return r;
   },
+  updateRodLanding(dt) {
+    let lift=this.rodLanding;
+    const fish=this.catchFish, ship=Boat.ship;
+    const calm=calmForRodLift(Boat,Waves.Hs,Weather.cur.wind);
+    if(!lift) {
+      if(!this.held || this.liftTarget<.9 || this.rodLift<.8 || this.rodLiftRetry ||
+          ship.id!=='sloop' || !calm || this.rodId!=='boat' || this.method!=='float' ||
+          fish.species.id!=='sand-whiting' || fish.length<.25 || fish.length>.31 ||
+          Math.abs(this.floatDepth-1.5)>.05 || this.rail?.stage!=='settle' || Number.isFinite(this.rail.netAge) ||
+          this.tension>.74 || this.distance>this.landingReach || Boat.area>.05 || Math.abs(Boat.rudder)>.05 ||
+          vessel.staticParts.some(part=>part.range?.replaced)) {
+        if(this.liftTarget<.5)this.rodLiftRetry=false;
+        return false;
+      }
+      const pose=FishingVisual.fightPose(true), rod=FishingRodMotion.pose();
+      const matrix=M4.mul(Boat.inv,M4.trs(rod.grip,rod.yaw,rod.pitch,rod.roll));
+      const water=p=>{
+        const world=M4.xform(Boat.model,p);
+        world[1]=Waves.height(world[0],world[2]);
+        return M4.xform(Boat.inv,world)[1];
+      };
+      const worldEye=FishingVisual.fightFloat(rod.tip,pose.mouth).eye;
+      lift=startSloopLift({ship,bearing:vessel.attach['fishing.hand'].yaw,position:M4.xform(Boat.inv,pose.mouth),
+        eye:M4.xform(Boat.inv,worldEye),water,size:fish.length,weight:fish.weight,rodLength:this.rod.length,boom:Boat.boom,rudder:Boat.rudder,
+        leader:this.floatDepth,crank:FishingRodMotion.crank,rod:{grip:M4.xform(Boat.inv,rod.grip),
+          tip:M4.xform(Boat.inv,rod.tip),yaw:Math.atan2(matrix[8],matrix[10]),pitch:-Math.asin(matrix[9]),
+          roll:Math.atan2(matrix[1],matrix[5]),bend:FishingRodMotion.bend.x}});
+      if(!lift)return false;
+      this.rodLanding=lift; this.rodLiftRetry=true;
+    }
+    const goingBack=lift.netRequested || this.liftTarget<.5 || !calm || Boat.area>.05 ||
+      Math.abs(Boat.boom-lift.boom)>.08 || Math.abs(Boat.rudder-lift.rudder)>.05;
+    lift.returning ||= !lift.rest && goingBack;
+    const result=lift.returning?lowerSloopLift(lift,dt):stepSloopLift(lift,dt,this.held);
+    if(result==='deck') {
+      this.finishLanding();
+      return true;
+    }
+    if(result==='blocked' && !lift.returning && lift.air) {
+      lift.returning=true;
+      return true;
+    }
+    if(result==='moving') {
+      const world=M4.xform(Boat.model,lift.rig.mouth);
+      this.target={x:Waves.originX+world[0],z:Waves.originZ+world[2]};
+      this.tension=clamp(lift.rig.load/13,0,1); this.warnLine(null,dt);
+      return true;
+    }
+    this.rodLanding=null;
+    if(result==='blocked' && lift.air) {
+      this.lose(t('fish-sales','rodLiftFailed'));
+      return true;
+    }
+    const world=M4.xform(Boat.model,lift.rig.mouth);
+    this.target={x:Waves.originX+world[0],z:Waves.originZ+world[2]};
+    const water=Waves.height(world[0],world[2]);
+    this.fishDepth=Math.max(.08,water-world[1]);
+    if(lift.command){
+      const {tip}=lift.command,{eye,mouth}=lift.rig;
+      const working=Math.hypot(...tip.map((v,i)=>v-eye[i]))+Math.hypot(...eye.map((v,i)=>v-mouth[i]));
+      // Transfer slack/tension, not absolute metres: the regular wet fight
+      // measures span relative to the low rod, not between these two eyes.
+      this.lineOut=Math.max(.2,this.wetFightLine(FishingStation.grip,water).span+lift.paid-working);
+    }
+    if(lift.netRequested)this.tryLand();
+    return false;
+  },
   tryLand() {
+    if(this.rodLanding) {
+      if(this.rodLanding.rest)return false;
+      this.rodLanding.netRequested=true;
+      return true;
+    }
     const r=this.rail;
     if (this.phase!=='fight' || !r || Number.isFinite(r.netAge)) return false;
     r.netAge=0; r.missed=false;
@@ -1513,9 +1593,9 @@ const Fishing = {
   finishLanding() {
     const fish=this.catchFish;
     FishingEcology.disturb(fish.school,.16);
-    FishingVisual.secureAtRail(SCOOP_TAIL_RATE);
+    if(!this.rodLanding?.settled)FishingVisual.secureAtRail(SCOOP_TAIL_RATE);
     this.held=false; this.leap=0; this.burst=0;
-    this.transition('landed',this.alongside(fish)?'鱼已稳在船边，量毕可放流。':'抄网接住了鱼，正在保存鱼获。');
+    this.transition('landed',this.rodLanding?.settled?t('fish-sales','rodLiftLanded'):this.alongside(fish)?'鱼已稳在船边，量毕可放流。':'抄网接住了鱼，正在保存鱼获。');
     StoryEvents.emit('catch',fish.species.id);
     const {key,note}=this.logCatch(fish), kept=!this.alongside(fish);
     fish.voyageReceipt=key;
