@@ -1,4 +1,9 @@
 export default {
+  "rodLiftOffer": "Hold reel and raise the rod to swing the fish aboard, or use the net.",
+  "rodLiftHaul": "Keep reeling. Lower the rod to return the fish to the water.",
+  "rodLiftLower": "Lowering the fish. Net it when it turns sideways.",
+  "rodLiftFailed": "The fish slipped back out of reach. Cast again.",
+  "rodLiftLanded": "The fish is on deck. Stowing your catch now.",
   "baitStolen": "The fish took your bait. Cast again.",
   "cutBait": "Cut one fish into {portions} bait strips",
   "cutBaitDone": "Added {portions} sardine strips to your bait box.",
