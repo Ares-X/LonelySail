@@ -259,6 +259,38 @@ async function readChartReadings(page,language) {
   if (!zh) assert.doesNotMatch(readings.risk,/\p{Script=Han}/u);
 }
 
+const chartEntryWords = {
+  en:{button:'Chart', open:'Open chart (G)', castOff:'Cast off here ↗', newTab:'Start a voyage in a new tab'},
+  zh:{button:'海图', open:'海图（G）', castOff:'从这里启航 ↗', newTab:'在新标签页开始航行'}
+};
+
+async function readChartEntry(page, language) {
+  const expected=chartEntryWords[language];
+  const opener=page.getByRole('button',{name:expected.open,exact:true});
+  assert.equal(await opener.getAttribute('id'),'chart-open');
+  assert.equal(await opener.locator('.tool-label').textContent(),expected.button);
+  assert.equal(await opener.getAttribute('title'),expected.open);
+  assert.equal(await opener.getAttribute('lang'),words[language].tag);
+  return opener;
+}
+
+async function exerciseChartDeparture(page, language) {
+  const chart=page.locator('#chart'), expected=chartEntryWords[language];
+  await page.keyboard.press('g');
+  await chart.waitFor({state:'visible'});
+  await chart.locator('#chart-waters').click();
+  await chartRow(page,'星潮海').click();
+  await chart.locator('#chart-sea-notes').click();
+  const launch=chart.getByRole('link',{name:expected.castOff,exact:true});
+  assert.equal(await launch.isVisible(),true);
+  assert.equal(await launch.getAttribute('lang'),words[language].tag);
+  assert.equal(await launch.getAttribute('title'),expected.newTab);
+  assert.equal(await launch.getAttribute('href'),'?scene=star-tide');
+  assert.equal(await launch.getAttribute('target'),'_blank');
+  assert.equal(await launch.getAttribute('rel'),'noopener');
+  await chart.locator('#chart-close').click();
+}
+
 const routeChartWords = {
   en:{close:'Close chart', section:'Pilot notes', choose:'Choose a destination', take:'Take the helm',
     clear:'Clear waypoint', notes:'Sea notes', tack:'Upwind tack', approach:'Mark the southern approach',
@@ -286,7 +318,7 @@ async function readChartActions(page,language,selected) {
 async function exerciseChartActions(page,language) {
   const chart=page.locator('#chart'), expected=routeChartWords[language];
   await page.keyboard.press('Escape');
-  await page.locator('#chart-open').click();
+  await (await readChartEntry(page,language)).click();
   const {coastButton}=await readDirectory(page,language,true);
   await coastButton.click();
   const harbor=chartRow(page,'起航港');
@@ -372,6 +404,7 @@ async function chooseLighthouse(page,language) {
         await readSailingSpeed(page,expected);
         await readHelmReadout(page,expected);
         await readTrimHint(page,expected);
+        await readChartEntry(page,expected);
         await readBoatyard(page,expected);
         const saved=await buyAndReadSave(page,expected);
         const marked=await chooseLighthouse(page,expected);
@@ -388,6 +421,7 @@ async function chooseLighthouse(page,language) {
         await readSailingSpeed(page,next);
         await readHelmReadout(page,next);
         await readTrimHint(page,next);
+        await readChartEntry(page,next);
         const {rate}=await readPassageControls(page,next);
         assert.equal(await rate.inputValue(),'24');
         assert.deepEqual(await page.evaluate(()=>[performance.timeOrigin,localStorage.getItem('lone-sail.language')]),[clock,next]);
@@ -410,6 +444,7 @@ async function chooseLighthouse(page,language) {
         await page.keyboard.press('h');
         await page.getByRole('dialog',{name:words[next].manual,exact:true}).waitFor({state:'visible'});
         await exerciseChartActions(page,next);
+        await exerciseChartDeparture(page,next);
       } finally {await page.close();}
     }
     console.log('Browser defaults, visible settings path, live switching, offline language/save persistence, helm compass, sailing speed, rudder, sail and trim readouts, chart readings, chart categories, waypoint actions and the same lighthouse chart target: 2/2.');
