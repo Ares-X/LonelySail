@@ -113,7 +113,7 @@ async function warningFrame({pilot=true,warning=true}={}) {
     },
     setReadout(el,text){el.textContent=text;},setReadoutAttribute(){},
     Sky:{updateLighting(){}},S:{},Anchorage:{point:null},modalPaused:()=>false,
-    manualPace:{fast:!pilot,available:()=>true},
+    SeaWatch:{remaining:0}, manualPace:{fast:!pilot,available:()=>true},
     PassagePilot:{target:pilot?{id:'cape'}:null,effectiveRate:24,rate:24,
       stop(reason){if(this.target)orders.push(reason);this.target=null;}}
   };
