@@ -120,7 +120,13 @@ function sailForces(boat,sails,windX,windZ,dt,mastPlan) {
     const angle=Math.asin(Math.abs(inc));
     let normal,tangent;
     if(s.rig==='square') {
-      normal=1.6*inc*Math.abs(inc); tangent=.035*chord;
+      // A braced yard presents an inclined foil to the apparent wind.
+      // Project lift and drag along the yard as well as normal to the cloth.
+      // Running square or taken aback the canvas acts as a drag plate.
+      const braced=inc>0 ? smooth(.35,.85,Math.abs(yardAngle(boat,s)))*(1-smooth(.50,.90,angle)) : 0;
+      const [lift,drag]=sailCoef(angle);
+      normal=lerp(1.6*inc*Math.abs(inc),lift*Math.abs(chord)+drag*inc,braced);
+      tangent=lerp(.035*chord,drag*chord-lift*inc*Math.sign(chord),braced);
     } else {
       const [cl,cd]=sailCoef(Math.acos(chord));
       normal=cl*chord*Math.sign(inc)+cd*inc;
