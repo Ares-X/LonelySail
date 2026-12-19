@@ -15,10 +15,12 @@ import { localKeys, parseJSON, readLocal, removeLocal, voyageProgressPrefix, wri
 import { PortOffice } from './port-office.js';
 import { t } from '../i18n/language.js';
 
+const baitPackCounts=[1,2,4];
+
 /* The hold tracks retained fish separately from the lifetime angling journal. */
 const FishMarket = {
   ...fishRecord,
-  selectedBait:'shrimp', selectedRod:'surf',
+  selectedBait:'shrimp', selectedBaitPacks:1, selectedRod:'surf',
   menu:[
     {id:'soup',name:'今日鲜鱼汤',quantity:1,bonus:12,request:'给刚靠岸的船工煮锅热汤，捎一尾小鱼就成。'},
     {id:'grill',name:'盐烤竹荚鱼',species:'scad',quantity:2,bonus:32,request:'客人要一人一尾的盐烤，正差两尾竹荚鱼。'},
@@ -144,16 +146,22 @@ const FishMarket = {
   },
   contract(order,recipe) { return order.terms || {rate:100,bonus:recipe.bonus}; },
   mealValue(item,terms) { return Math.round(item.value*terms.rate/100)+terms.bonus; },
-  buy(id,portId) {
+  buy(id,portId,packs=1) {
     const bait=Fishing.baits.find(b=>b.id===id && b.method==='float');
     const rod=Fishing.rods.find(r=>r.id===id && r.price);
     return Ledger.change(draft=>{
       requireHarbour(portId);
-      const price=bait?.packPrice ?? rod.price, market=draft.fishMarket;
+      const market=draft.fishMarket;
+      if (bait && !baitPackCounts.includes(packs)) throw Error(t('provisions','tackleChooseQuantity'));
+      const price=bait ? bait.packPrice*packs : rod.price;
       if (rod && market.rods.includes(id)) throw new Error('此竿已在钓具箱中。');
       Treasury.post(draft,-price,'购入'+(bait || rod).name);
-      if (bait) market.bait[id]+=this.packSize;
-      else market.rods.push(id);
+      if (bait) {
+        const count=packs*this.packSize;
+        market.bait[id]+=count;
+        return t('provisions','tackleBoughtBait',{count,aboard:market.bait[id]});
+      }
+      market.rods.push(id);
     });
   },
   reservation(market) {
@@ -438,9 +446,19 @@ const FishMarket = {
       line.querySelector('strong').replaceChildren(field,select);
       select.onchange=()=>{this[key]=select.value; PortOffice.refresh();};
       const owned=item.price && market.rods.includes(item.id);
-      const price=item.price ?? item.packPrice;
-      const purchase=button(line,owned?t('provisions','tackleOwned'):t('provisions','shopBuy',{silver:price}),()=>this.buy(item.id,portId),
-        !port || coins<price || !!owned,'market-buy-'+key,item.name+(item.price?'已收入钓具箱。':'已补充。'));
+      const packs=item.packPrice===undefined ? 1 : this.selectedBaitPacks;
+      if (item.packPrice!==undefined) {
+        const qty=el('select'), qtyLabel=el('label',t('provisions','tackleQuantity'),'market-field');
+        qty.id=qtyLabel.htmlFor='market-bait-quantity';
+        qty.lang=qtyLabel.lang=lang;
+        for (const n of baitPackCounts) qty.add(new Option(String(n*this.packSize),String(n)));
+        qty.value=String(packs);
+        qty.onchange=()=>{this.selectedBaitPacks=Number(qty.value); PortOffice.refresh();};
+        note.before(qtyLabel,qty);
+      }
+      const price=item.price ?? item.packPrice*packs;
+      const purchase=button(line,owned?t('provisions','tackleOwned'):t('provisions','shopBuy',{silver:price}),()=>this.buy(item.id,portId,packs),
+        !port || coins<price || !!owned,'market-buy-'+key,item.price ? item.name+'已收入钓具箱。' : undefined);
       purchase.lang=lang;
       if (port && item.packPrice!==undefined && coins<price) {
         const shortfall=el('span',t('provisions','purchaseShortfall',{silver:price-coins}));

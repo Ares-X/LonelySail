@@ -128,8 +128,23 @@ async function checkCurrentAccount(browser) {
   assert.deepEqual(await page.evaluate(()=>[sailQA.Ledger.state.coins,sailQA.Ledger.state.fishMarket.bait.clam,
     sailQA.Ledger.state.fishMarket.bait.shrimp,sailQA.Shipyard.fit('sloop').condition,sailQA.Shipyard.fit('sloop').rig]),[75,6,0,100,1]);
   await page.locator('#market-selectedBait').selectOption('clam');
-  await page.locator('#market-buy-selectedBait').click();
+  const quantity=page.locator('#market-bait-quantity'), buy=page.locator('#market-buy-selectedBait');
+  assert.deepEqual(await quantity.locator('option').allTextContents(),['6','12','24']);
+  assert.equal(await quantity.inputValue(),'1','默认一包仍为六份');
+  await buy.click();
   await page.waitForFunction(()=>sailQA.Ledger.state.fishMarket.bait.clam===12);
+  for (const [packs,cost,aboard,balance] of [[2,18,24,48],[4,36,48,12]]) {
+    await quantity.selectOption(String(packs));
+    assert.match(await buy.textContent(),new RegExp(cost+' 银币'));
+    await buy.click();
+    await page.waitForFunction(n=>sailQA.Ledger.state.fishMarket.bait.clam===n,aboard);
+    assert.deepEqual(await page.evaluate(()=>[sailQA.Ledger.state.coins,sailQA.Ledger.state.finance.entries[0].amount]),
+      [balance,-cost],'多包同价，一次入账');
+  }
+  assert.ok(await buy.isDisabled());
+  assert.match(await page.locator('#market-bait-purchase-shortfall').textContent(),/24 银币/);
+  await page.reload(); await market(page,'tackle');
+  assert.deepEqual(await page.evaluate(()=>[sailQA.Ledger.state.coins,sailQA.Ledger.state.fishMarket.bait.clam]),[12,48]);
 
   await page.evaluate(async()=>{
     localStorage.setItem(sailQA.FishMarket.receiptPrefix+'old-species',JSON.stringify({species:'former-species',value:10}));
