@@ -11,7 +11,8 @@ import { Storm } from '../world/trail-and-storm.js';
 import { S } from '../voyage/state.js';
 import { harbourRenderer } from '../render/coordinator.js';
 
-const breatheEvery=42, watchRange=55, verdantLongBreathAfter=7200;
+const breatheEvery=42, riseStart=.45, riseEnd=1.85, visibleDepth=-.35;
+const watchRange=55, verdantLongBreathAfter=7200;
 
 // A resident turtle forages in the sheltered, charted reef channel.
 const SeaTurtle={
@@ -26,10 +27,13 @@ const SeaTurtle={
     const sea=Waves.height(x,z), boatRange=Math.hypot(x-Boat.x,z-Boat.z);
     const phase=time%breatheEvery, breathCycle=Math.floor(time/breatheEvery);
     // Start a longer breath on a normal rise, not partway through a dive when the sailing clock passes the threshold.
-    const longBreath=late && (this.animal?.breathCycle===breathCycle ? this.animal.longBreath : phase<=.45);
-    const surface=smooth(.45,1.85,phase)*(1-smooth(longBreath?13:4.9,longBreath?15.4:7.3,phase))
-      *(1-smooth(.45,.82,W.storm))*(1-.85*(1-smooth(4,8,boatRange)));
-    const height=lerp(-.78-.18*Math.sin(angle*3),.065+.012*Math.sin(time*1.8),surface);
+    const longBreath=late && (this.animal?.breathCycle===breathCycle ? this.animal.longBreath : phase<=riseStart);
+    const swell=1-smooth(.45,.82,W.storm), space=1-.85*(1-smooth(4,8,boatRange));
+    const surface=smooth(riseStart,riseEnd,phase)*(1-smooth(longBreath?13:4.9,longBreath?15.4:7.3,phase))
+      *swell*space;
+    const diveHeight=-.78-.18*Math.sin(angle*3), breathHeight=.065+.012*Math.sin(time*1.8);
+    const height=lerp(diveHeight,breathHeight,surface);
+    const peakHeight=lerp(diveHeight,breathHeight,swell*space);
     const yaw=Math.atan2(-14*Math.sin(angle),9*Math.cos(angle));
     const slopeX=(Waves.height(x+.40,z)-Waves.height(x-.40,z))/.80;
     const slopeZ=(Waves.height(x,z+.40)-Waves.height(x,z-.40))/.80;
@@ -41,13 +45,13 @@ const SeaTurtle={
     if (this.animal && boatRange<64 && surface>.68 && this.animal.surface<=.68) {
       Fish.surfaceRing(x,z,Math.sin(yaw),Math.cos(yaw),false,2.4,1.02);
     }
-    this.animal={p,sea,slopeX,slopeZ,surface,height,yaw,pitch,roll,time,boatRange,late,breathCycle,longBreath};
+    this.animal={p,sea,slopeX,slopeZ,surface,height,peakHeight,yaw,pitch,roll,time,boatRange,late,breathCycle,longBreath};
   },
   frame({vp,omit}) {
     const a=this.animal;
     if (!a) return null;
     const [x,y,z]=a.p;
-    const visible=omit!==SeaTurtle && a.height>-.35 && inView(vp,x,z,.8,.34,y);
+    const visible=omit!==SeaTurtle && a.height>visibleDepth && inView(vp,x,z,.8,.34,y);
     return {...a,visible,sky:Sky,weather:Weather.cur,flash:Storm.flash,storageScale:storageScale[0]};
   },
   sighting() {
@@ -57,7 +61,13 @@ const SeaTurtle={
   },
   passingObservation() {
     const a=this.animal;
-    if (!a?.late || a.boatRange>watchRange || a.boatRange<8 || Weather.cur.storm>=.82 || Boat.u<=0) return false;
+    if (!a?.late || a.boatRange>watchRange || a.boatRange<8 || Boat.u<=0 ||
+        a.peakHeight<=visibleDepth || harbourRenderer?.turtle?.assetState!=='ready') return false;
+    const phase=a.time%breatheEvery;
+    // Give the helm time to ease just before the rise, not throughout the dive.
+    const aboutToRise=phase>=breatheEvery-riseStart;
+    const showing=a.longBreath && (phase<=riseEnd || a.height>visibleDepth);
+    if (!aboutToRise && !showing) return false;
     return (a.p[0]-Boat.x)*Math.sin(Boat.heading)+(a.p[2]-Boat.z)*Math.cos(Boat.heading)>=0;
   },
   cameraClue() {
