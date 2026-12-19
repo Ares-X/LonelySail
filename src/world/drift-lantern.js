@@ -5,6 +5,8 @@ import { DEPARTURE, Globe } from './geography.js';
 import { inView, M4, TAU, clamp, lerp, mulberry32, smooth } from '../core/math.js';
 import { Waves } from './waves.js';
 import { MeshBuilder } from '../vessels/geometry.js';
+import { addDriftLanternCage } from '../vessels/parts/drift-lantern-cage.js';
+import { addDriftLanternFooting, addDriftLanternPontoons } from '../vessels/parts/drift-lantern-timbers.js';
 import { ihash } from './weather.js';
 import { Islands } from './coastlines.js';
 import { VoyageEncounters } from './voyage-encounters.js';
@@ -85,24 +87,18 @@ const DriftLantern = {
   build() {
     const b=new MeshBuilder(), dark=[.085,.063,.043], wood=[.23,.16,.097], iron=[.13,.153,.127];
     // Broken mooring rope, slatted float and a single caged navigation lamp.
-    for (const side of [-1,1]) {
-      const x=side*.59;
-      b.box(x-.24,-.22,-1.23,x+.24,.16,1.26,dark,0);
-      b.box(x-.29,.09,-1.15,x+.29,.22,1.12,wood,0);
-    }
+    addDriftLanternPontoons(b,dark,wood);
     for (const z of [-.96,-.54,-.13,.31,.76,1.03]) {
       b.box(-.86,.18,z-.13,.86,.27,z+.13,wood,0);
     }
     b.cyl([-.81,.29,.81],[-.54,.27,.53],.036,.032,6,[.27,.22,.151],2);
     b.cyl([-.54,.27,.53],[-.23,.27,.59],.032,.024,6,[.27,.22,.151],2);
-    b.box(-.15,.23,-.35,.36,.35,.11,dark,0);
+    addDriftLanternFooting(b,dark);
     b.cyl([.12,.33,-.12],[.12,.94,-.12],.079,.079,8,iron,0);
     b.cyl([.12,.91,-.12],[.12,.98,-.12],.24,.21,10,iron,0,true);
     b.cyl([.12,.98,-.12],[.12,1.23,-.12],.165,.131,10,[.45,.52,.32],3,true);
     b.cyl([.12,1.22,-.12],[.12,1.36,-.12],.21,.086,10,iron,0,true);
-    for (const [x,z] of [[-.19,0],[.19,0],[0,-.19],[0,.19]]) {
-      b.cyl([.12+x,.95,-.12+z],[.12+.76*x,1.26,-.12+.76*z],.024,.022,6,iron,0);
-    }
+    addDriftLanternCage(b,iron);
     return b.build();
   },
   collect({vp,mirrored,omit},objects,lights) {
