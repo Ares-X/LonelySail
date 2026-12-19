@@ -406,8 +406,8 @@ const PassagePilot = {
           this.nextTack=S.simT+65;
         }
       }
-      // Leave time to take the helm or use the hook as a drifting crate passes.
-      this.effectiveRate=ShoreSalvage.passingCrate() || p.nav.range<clearance*4 || !clear(clearance*4) ? 1 : this.rate;
+      // Give the skipper time to take the helm when a salvage item comes alongside.
+      this.effectiveRate=ShoreSalvage.passingSalvage() || p.nav.range<clearance*4 || !clear(clearance*4) ? 1 : this.rate;
     }
     if(this.waiting) return;
     if (towing) {
