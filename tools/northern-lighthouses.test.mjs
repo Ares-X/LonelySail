@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { registerHooks } from 'node:module';
 import test from 'node:test';
 import { compileFunction } from 'node:vm';
 import { transformSync } from 'esbuild';
@@ -13,24 +12,7 @@ import { surveyBytes, surveyColumns, surveyRecord, surveyRows } from '../src/sto
 import { fogChartless, northernFog } from '../src/world/layout.js';
 import { chartSymbol } from '../src/navigation/chart-paper.js';
 
-const seaRoot=new URL('../src/',import.meta.url).href;
-const hostSource={
-  'voyage/catalog.js':'export const isVoyagePreview=()=>false;',
-  'world/sky.js':'export const Sky={sunDir:[0,1,0]};',
-  'ui/dom.js':'toast',
-  'render/gpu.js':'bindTexture linear makeIndex makeMesh makeTexture setU writeTexture',
-  'world/landmarks.js':'addShoreBoulder buildDagonTablet placeShoreRocks',
-  'world/shore-propagation.js':'export const ShorePropagation={correction:()=>0};',
-  'vessels/geometry.js':'MeshBuilder',
-};
-const loader=registerHooks({load(url,context,next){
-  const stub=hostSource[url.slice(seaRoot.length)];
-  if(stub===undefined)return next(url,context);
-  const source=stub.startsWith('export ')?stub:stub.split(' ').map(key=>`export function ${key}(){throw Error('unexpected render dependency: ${key}');}`).join('\n');
-  return {format:'module',source,shortCircuit:true};
-}});
-const {Islands,islHeightJ,islandSightRange}=await import('../src/world/coastlines.js');
-loader.deregister();
+import {Islands,islHeightJ,islandSightRange} from './chart-survey-host.mjs';
 
 const exact=[
   ['charted-red-coast-0',-268598,47565,'S',6],

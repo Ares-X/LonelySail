@@ -17,7 +17,6 @@ const equator=worldDatum.z+worldDatum.equatorOffset;
 const Globe = {
   zMin,zMax,zSpan:zMax-zMin,zCenter:(zMin+zMax)/2,
   width:worldDatum.width,
-  matchesWorldPlate(width,height){return width>0 && Math.round(width*this.zSpan/this.width)===height;},
   dx(delta){return delta-this.width*Math.floor(delta/this.width+.5);},
   xNear(x,reference){return reference+this.dx(x-reference);},
   latitude(z){return clamp((z-equator)/(z>=equator?zMax-equator:equator-zMin),-1,1);},

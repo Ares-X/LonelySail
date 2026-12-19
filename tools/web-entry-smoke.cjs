@@ -166,11 +166,12 @@ async function queuedVoyage(page, site) {
   const packaged=await page.locator('script[data-game]').evaluate(script=>({assets:JSON.parse(script.dataset.assets),
     onDemand:JSON.parse(script.dataset.onDemand)}));
   const path=name=>new URL(name,site.url).pathname.slice(1);
-  assert.ok(packaged.assets.some(name=>name.endsWith('.glb')) && packaged.assets.some(name=>name.includes('chart-world')));
+  assert.ok(packaged.assets.some(name=>name.endsWith('.glb')) && packaged.assets.some(name=>name.includes('chart-paper')));
+  assert.equal(packaged.assets.some(name=>name.includes('chart-world')),false,'World outlines ship with the simulation');
   const startup=packaged.assets.filter(name=>!packaged.onDemand.includes(name));
   assert.ok(startup.every(name=>requests.includes(path(name))),'Every startup game asset arrived before the helm');
   assert.ok(startup.some(name=>name.startsWith('assets/coast/')) && startup.some(name=>name.startsWith('assets/audio/')) &&
-    startup.some(name=>name.startsWith('assets/harbour/')) && packaged.onDemand.some(name=>name.includes('chart-world')),
+    startup.some(name=>name.startsWith('assets/harbour/')) && packaged.onDemand.some(name=>name.includes('chart-paper')),
     'The coast, the recordings and the berth cargo gate the helm; the chart art does not');
   // On-demand files start once every startup file is in the document, and every file is then retained.
   const retained=()=>page.evaluate(names=>names.every(name=>performance.getEntriesByType('resource').some(entry=>entry.name.endsWith(name))),packaged.assets);
@@ -253,9 +254,6 @@ async function delayedResource(page, site) {
   await checkChartImages(page,['chart-paper','chart-landmarks']);
   await page.locator('#chart-world').click();
   assert.equal(await page.locator('#chart-world').getAttribute('aria-pressed'),'true');
-  // The world and local paintings can finish independently.
-  await waitForChartImage(page,'chart-world-paint');
-  await checkChartImages(page,['chart-world-paint']);
   await page.keyboard.press('Escape');
   await waitForOneDeparture(page);
   await firstUseOffline(page);
@@ -382,7 +380,7 @@ async function firstUseOffline(page) {
     if (await page.locator('#launch').isVisible()) await page.locator('#launch').tap();
     await page.keyboard.press('g');
     await page.locator('#chart[open]').waitFor();
-    await checkChartImages(page,['chart-paper','chart-world-paint']);
+    await checkChartImages(page,['chart-paper','chart-landmarks']);
     await page.locator('#chart-local').click();
     await checkChartImages(page,['chart-landmarks']);
     await page.keyboard.press('Escape');
@@ -875,7 +873,7 @@ async function offlineVoyage(page, site) {
     await checkBrand(page, false);
     await checkIcons(page, false);
     await page.keyboard.press('g');
-    await checkChartImages(page,['chart-paper','chart-world-paint']);
+    await checkChartImages(page,['chart-paper','chart-landmarks']);
     await waitForChartFont(page,'loaded');
     await checkScene(page);
     assert.deepEqual(external, [], 'The standalone download must work with no companion files');
