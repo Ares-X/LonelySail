@@ -1,3 +1,4 @@
+import { chartWreckName } from '../i18n/boatyard-card.js';
 import { etching } from './chart-seas.js';
 import { drawAtlas, drawFogBank, drawVessel } from './chart-ink.js';
 import { OffshoreMail } from '../harbour/offshore-mail.js';
@@ -1358,7 +1359,7 @@ const Chart = {
           c.moveTo(wx+4,wy-4); c.lineTo(wx-4,wy+4);
           c.stroke();
           c.lineWidth=2; c.strokeStyle='#f4dba9cc';
-          const label=navigationText('canvasWreck',{name:wreck.name});
+          const label=navigationText('canvasWreck',{name:chartWreckName(wreck)});
           c.strokeText(label,wx+6,wy);
           c.strokeStyle='#6c382bb8';
           c.fillText(label,wx+6,wy);

@@ -15,6 +15,11 @@ export function portVesselName(ship,customName,language=document.documentElement
   return customName || (language!=='zh' && namesZh[key]===ship.name ? namesEn[key] : ship.name);
 }
 
+export function chartWreckName(wreck,language=document.documentElement.dataset.gameLanguage) {
+  const builtIn=namesZh['repairShip-'+wreck.ship];
+  return wreck.defaultShipName===true && builtIn===wreck.name ? portVesselName({id:wreck.ship,name:builtIn},undefined,language) : wreck.name;
+}
+
 export function applyFleetShortcutLanguage(button,language=document.documentElement.dataset.gameLanguage) {
   const {shipName,shipType,shipPolicy,shipId,shipAlias}=button.dataset;
   const words=[boatyardText('shortcutTitle',undefined,language)];

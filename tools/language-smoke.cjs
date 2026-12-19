@@ -421,7 +421,8 @@ async function chooseLighthouse(page,language) {
   return state;
 }
 
-if (process.argv[2]==='--harbor') require('./harbour-language.cjs').main(process.argv[3]).catch(error=>{console.error(error);process.exitCode=1;});
+if (process.argv[2]==='--final') require('./final-language.cjs').main(process.argv.slice(3)).catch(error=>{console.error(error);process.exitCode=1;});
+else if (process.argv[2]==='--harbor') require('./harbour-language.cjs').main(process.argv[3]).catch(error=>{console.error(error);process.exitCode=1;});
 else if (process.argv[2]==='--world') {
   const args=process.argv.slice(3), modes=['--remaining','--zh-boatyard'];
   require('./world-chart-language.cjs').main(args.find(arg=>!modes.includes(arg)),

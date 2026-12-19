@@ -18,7 +18,7 @@ import { Anchorage, HomeBay } from '../voyage/aboard.js';
 import { storyPlaces } from '../story/places.js';
 import { StoryEvents } from '../story/events.js';
 import { crossedMidnight, recordDay } from './daily-log.js';
-import { savedJournalLabel, savedWaterName } from './text.js';
+import { recordedShip, savedJournalLabel, savedWaterName } from './text.js';
 
 /* One local history entry per continuous sail. IndexedDB writes are batched. */
 const VoyageLog = {
@@ -102,12 +102,13 @@ const VoyageLog = {
     this.flush(force || midnight || learned);
   },
   snapshot(events=[]) {
-    return {id:this.id,started:this.started,ship:Shipyard.displayName(Boat.ship),distance:Math.floor(S.dist),events};
+    return {id:this.id,started:this.started,...recordedShip(Boat.ship,Shipyard.fit(Boat.ship.id).name),distance:Math.floor(S.dist),events};
   },
   merge(book,data) {
     let entry=book.voyages.find(v=>v.id===data.id);
     if (!entry) {
       entry={id:data.id,started:data.started,ship:data.ship,distance:0,note:'',events:[]};
+      if (data.defaultShipId) entry.defaultShipId=data.defaultShipId;
       book.voyages.unshift(entry);
       book.voyages.sort((a,b)=>b.started-a.started);
       book.voyages.length=Math.min(book.voyages.length,this.voyageLimit);

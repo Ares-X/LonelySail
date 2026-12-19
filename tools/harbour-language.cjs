@@ -47,7 +47,7 @@ function installCanvasAudit() {
       const target=this.canvas, text=String(args[0]);
       if (scope && target.closest(scope) && target.getClientRects().length) {
         const canvas=target.id || target.className;
-        if (!draws.some(row=>row.canvas===canvas && row.method===method && row.text===text)) draws.push({canvas,method,text});
+        if (!draws.some(row=>row.canvas===canvas && row.method===method && row.text===text)) draws.push({canvas,method,text,x:args[1],y:args[2]});
       }
       if (detached && !target.isConnected) {
         const rows=detached.get(target) ?? [];
@@ -313,4 +313,4 @@ async function main(folder) {
   }
 }
 
-module.exports={installCanvasAudit,captureHarbour,languageFindings,checkContent,expectOrdinaryFree,openOrdinaryFree,main};
+module.exports={installCanvasAudit,captureHarbour,languageFindings,checkContent,expectOrdinaryFree,openOrdinaryFree,visitHarbour,main};

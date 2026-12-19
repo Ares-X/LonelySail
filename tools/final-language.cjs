@@ -1,9 +1,12 @@
 'use strict';
 const assert=require('node:assert/strict');
 const {buffer}=require('node:stream/consumers');
+const fs=require('node:fs/promises');
+const path=require('node:path');
 const {startSite}=require('./web-entry-smoke.cjs');
 const {defaultBrowserArgs,launchBrowser}=require('./browser.cjs');
-const {captureHarbour,installCanvasAudit,languageFindings}=require('./harbour-language.cjs');
+const {captureHarbour,checkContent,installCanvasAudit,languageFindings,openOrdinaryFree,visitHarbour}=require('./harbour-language.cjs');
+const {visit:visitWorld}=require('./world-chart-language.cjs');
 
 async function openOrdinaryStory(page,site) {
   await page.goto(site.url,{waitUntil:'domcontentloaded'});
@@ -68,17 +71,374 @@ async function chartPostcard(browser,site) {
   } finally {await context.close();}
 }
 
-async function main() {
+const handbook = [
+  ['trial','#trial-scene-label','Sailing scene','场景航线'],
+  ['helm','#helm-intro-heading','Steering and looking around','掌舵与看海'],
+  ['living','#living-work-heading','Harbor work','靠港与生计'],
+  ['settings','#game-language-label','Language','语言'],
+  ['save','#save-backup-title','Save backups','存档备份']
+];
+const desks=['freight','mail','market','fishhold','tackle','shipyard','finance','journal','survey'];
+const screens=['start','underway',...desks.map(id=>'harbor-'+id),'world-chart','coastal-chart',
+  ...handbook.map(([key])=>'handbook-'+key),'boatyard','tackle-aboard','fish-guide','camp','wreck'];
+const widths=[{width:1280,height:800},{width:800,height:850},{width:390,height:844}];
+const selectLocale=language=>language==='en'?'en-US':'zh-CN';
+const plainHan=/\p{Script=Han}/u;
+
+async function ordinaryReady(page,language,{scene,underway=false}={}) {
+  await page.locator('html[data-boot=ready][data-scene-presented]').waitFor({state:'attached',timeout:90000});
+  if (underway && !await page.locator('html[data-underway]').count()) {
+    await page.locator('#launch').click();
+    await page.locator('html[data-underway][data-scene-presented]').waitFor({state:'attached',timeout:30000});
+  }
+  const observed=await page.evaluate(()=>({
+    language:document.documentElement.dataset.gameLanguage,qa:typeof window.sailQA,manual:document.documentElement.hasAttribute('data-manual-frames'),
+    scene:new URL(location.href).searchParams.get('scene')
+  }));
+  assert.deepEqual(observed,{language,qa:'undefined',manual:false,scene:scene ?? null});
+}
+
+async function audit(page,language,view,witnesses,screenshotFolder) {
+  const [place,scope]=view;
+  await page.locator(scope).evaluate(node=>Promise.allSettled(node.getAnimations()
+    .filter(animation=>animation.playState==='running' && animation.effect?.getTiming().iterations!==Infinity)
+    .map(animation=>animation.finished)));
+  const observed=await checkContent(page.locator(scope),witnesses,language,place);
+  const record=await page.evaluate(captureHarbour,scope);
+  assert.ok(record.dom.length>0 && observed.length>0,place+' did not give a real DOM sample');
+  const row={place,language,witnesses:observed,dom:record.dom.length,attributes:record.attr.length,
+    findings:languageFindings(record,language),clipped:record.clipped,overflow:record.overflow};
+  assert.deepEqual(row.findings,[],JSON.stringify(row));
+  assert.deepEqual(row.clipped,[],JSON.stringify(row));
+  assert.ok(Object.values(row.overflow).every(width=>width<=1),JSON.stringify(row));
+  if (screenshotFolder && language==='en' && page.viewportSize().width===1280)
+    await page.screenshot({path:path.join(screenshotFolder,'final-'+place+'.jpg'),type:'jpeg',quality:90});
+  return row;
+}
+
+async function isolated(browser,site,language,viewport,run) {
+  const context=await browser.newContext({locale:selectLocale(language),viewport,acceptDownloads:true});
+  try {
+    const page=await context.newPage(), errors=[];
+    page.on('pageerror',err=>errors.push(err.message));
+    await page.addInitScript(installCanvasAudit);
+    await run(page,site);
+    assert.deepEqual(errors,[]);
+  } finally { await context.close(); }
+}
+
+async function commonScreens(page,site,language,measure) {
+  await page.goto(site.url,{waitUntil:'domcontentloaded'});
+  await ordinaryReady(page,language);
+  await measure(['start','#departure'],[
+    ['#departure-title','LonelySail','孤帆'],
+    ['#launch',/^Cast off/u,/^启航/u]
+  ]);
+  await page.locator('#free-mode').click();
+  await page.waitForURL(url=>url.searchParams.get('voyage')==='free');
+  await ordinaryReady(page,language,{underway:true});
+  await measure(['underway','#hud'],[
+    ['#deck-vessel','Egret','白鹭'],['#course-read',/\d{3}°|\d°/u,/\d{3}°|\d°/u],['#weather-read',/\S/u,/\S/u]
+  ]);
+
+  await page.keyboard.press('h');
+  const help=page.locator('#help');
+  for(const [key,selector,en,zh] of handbook) {
+    const button=help.locator('#help-tabs button[data-manual='+key+']');
+    await button.click();
+    assert.equal(await button.getAttribute('aria-pressed'),'true');
+    const panel='#help-body .manual-page[data-manual='+key+']:not([hidden])';
+    if(key==='trial') await help.locator(panel+' details > summary').click();
+    if(key==='settings') {
+      const picker=help.locator('#game-language');
+      assert.deepEqual(await picker.locator('option').allTextContents(),language==='en'?['English','Simplified Chinese']:['English','简体中文']);
+    }
+    await measure(['handbook-'+key,panel],[[selector,en,zh]]);
+  }
+  await help.locator('#help-close').click();
+
+  await page.locator('#fish-open').click();
+  const fish=page.locator('#fish-book');
+  if(!await fish.isVisible()) await page.locator('#fish-kit').click();
+  await fish.locator('#fish-method-float').click();
+  assert.equal(await fish.locator('#fish-method-float').getAttribute('aria-pressed'),'true');
+  await measure(['tackle-aboard','#fish-book'],[
+    ['#fish-method-float','Float fishing','浮漂垂钓'],['#fish-float-depth-label',/depth below float/iu,/深/u]
+  ]);
+  await fish.locator('#fish-method-bottom').click();
+  assert.equal(await fish.locator('#fish-method-bottom').getAttribute('aria-pressed'),'true');
+  await measure(['tackle-bottom','#fish-book'],[['label[for=fish-sinker]','Sinker','铅坠']]);
+  await fish.locator('#fish-book-close').click();
+  await page.locator('#fish-journal').click();
+  await fish.locator('#fish-search').fill(language==='en'?'Sardine':'沙丁鱼');
+  await fish.locator('#fish-records [data-species=sardine] button').click();
+  await measure(['fish-guide','#fish-book'],[['#fish-name','Sardine','沙丁鱼'],['#fish-facts',/\S/u,/\S/u]]);
+  await fish.locator('#fish-book-close').click();
+}
+
+async function campScreen(page,site,language,measure) {
+  await page.goto(new URL('?scene=pine-camp',site.url).href,{waitUntil:'domcontentloaded'});
+  await ordinaryReady(page,language,{scene:'pine-camp',underway:true});
+  await page.locator('#deck-tools-toggle').click();
+  await page.locator('#anchor-drop').click();
+  await page.locator('#anchor-watch').waitFor({state:'visible',timeout:20000});
+  await page.locator('#shore-land').click({timeout:20000});
+  await page.locator('html[data-ashore] #shore-controls').waitFor({state:'visible'});
+  const wood=page.locator('#camp-add-wood');
+  // Landing faces the actual hearth; stop at the first visible fire controls.
+  // Walk using the same held physical key as the player, not a scene teleport.
+  await page.keyboard.down('w');
+  try {await wood.waitFor({state:'visible',timeout:7000});}
+  finally {await page.keyboard.up('w');}
+  await measure(['camp','#shore-controls'],[
+    ['header strong','Windswept Pine Island · Woodland camp','风剪松岛 · 林边营地'],
+    ['#camp-add-wood','Add wood','添柴'],['#camp-ignite','Light fire','点火'],['#camp-fire-status',/\S/u,/\S/u]
+  ]);
+}
+
+async function wreckFromBackup(page,site,language,measure,filename) {
+  const raw=JSON.parse(await fs.readFile(filename,'utf8'));
+  const {casualty,epoch}=raw.account?.navigation ?? {};
+  // The filename is an explicitly supplied project test archive, never a
+  // player profile. Only the original import form owns state changes.
+  assert.equal(raw.format,'lone-sail-save');
+  assert.equal(raw.version,3);
+  assert.ok(casualty?.id && Number.isSafeInteger(epoch) && plainHan.test(casualty.reason),'Expected an original archived Chinese wreck receipt.');
+  assert.ok(!raw.storage?.['lone-sail.language'],'The anonymous test archive must not override browser language.');
+  await importProjectArchive(page,filename,site,language);
+  await measure(['wreck','#wreck-report'],[
+    ['#wreck-title',/\S/u,/\S/u],['#wreck-reason',/capsiz|flood|wave|couldn.t get back/iu,/\p{Script=Han}/u],
+    ['#wreck-loss',/\S/u,/\S/u],['#wreck-return',/Return to port/u,/返回港口/u]
+  ]);
+}
+
+async function album(page) {
+  if(!await page.locator('#port-office').isVisible()) await page.locator('#port-open').click();
+  await page.locator('#port-office [data-office=journal]').click();
+  await page.locator('#nature-open').waitFor({state:'visible'});
+}
+
+async function photoPostcard(browser,site) {
+  await isolated(browser,site,'en',widths[0],async page=>{
+    await page.goto(new URL('?scene=15',site.url).href,{waitUntil:'domcontentloaded'});
+    await ordinaryReady(page,'en',{scene:'15',underway:true});
+    await album(page);
+    assert.equal(await page.getByText('This album is empty.',{exact:true}).count(),1);
+    await page.locator('#nature-open').click();
+    await page.locator('#nature-shutter').click();
+    // Verify the browser decodes a genuine recorded photo; do not supply one.
+    await page.waitForFunction(()=>document.getElementById('nature-shutter')?.disabled===false);
+    await page.locator('#nature-stow').click();
+    await album(page);
+    const image=page.locator('.nature-album figure img').first();
+    await image.waitFor({state:'visible',timeout:5000});
+    assert.ok(await image.evaluate(async img=>{await img.decode();return img.naturalWidth>0 && img.naturalHeight>0;}));
+    await page.getByRole('button',{name:/Make a postcard/u}).click();
+    const card=page.locator('#postcard-preview');
+    await card.waitFor({state:'visible'});
+    await page.evaluate(()=>window.harborReadout.watch('#postcard-preview'));
+    // Editing this application control redraws the same real image; leave
+    // the text empty again before the positive sample and actual download.
+    const message=page.locator('#postcard-message');
+    await message.fill('From the deck');
+    await message.fill('');
+    await page.waitForFunction(()=>window.harborReadout.read().some(row=>row.method==='fillText' && row.y===478));
+    const record=await page.evaluate(captureHarbour,'#office-content');
+    const draws=record.canvas.filter(row=>row.canvas==='postcard-preview' && row.method==='fillText' && [51,478].includes(row.y));
+    assert.deepEqual(draws.map(row=>row.y),[51,478]);
+    assert.match(draws[0].text,/^LonelySail · /u);
+    assert.match(draws[1].text,/\s·\s+Egret\s+·\s/u);
+    assert.deepEqual(languageFindings(record,'en'),[]);
+    const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#postcard-download').click()]);
+    const png=await buffer(await download.createReadStream());
+    assert.equal(png.toString('ascii',1,4),'PNG');
+    assert.equal(png.readUInt32BE(16),800);
+    console.log(JSON.stringify({surface:'journal photo postcard',draws,bytes:png.length}));
+  });
+}
+
+async function importProjectArchive(page,file,site,language) {
+  await page.goto(site.url,{waitUntil:'domcontentloaded'});
+  await ordinaryReady(page,language);
+  await page.keyboard.press('h');
+  await page.locator('#help-tabs [data-manual=save]').click();
+  await page.locator('#save-import-file').setInputFiles(file);
+  const reload=page.waitForEvent('framenavigated',frame=>frame===page.mainFrame());
+  await page.locator('#decision-accept').click();
+  await reload;
+  await ordinaryReady(page,language);
+}
+
+async function mailPlot(browser,site,archive) {
+  assert.ok(archive,'A project test archive with real recorded bearings is required. Not exercised without it.');
+  const raw=JSON.parse(await fs.readFile(archive,'utf8'));
+  const voyage=raw.account?.offshoreMail?.active;
+  assert.equal(raw.format,'lone-sail-save');
+  assert.equal(raw.version,3);
+  assert.equal(voyage?.stage,'search');
+  assert.ok(voyage.bearings.length>0,'No genuine bearings to plot');
+  for (const language of ['en','zh']) await isolated(browser,site,language,widths[0],async page=>{
+    await importProjectArchive(page,archive,site,language);
+    await page.locator('#port-open').click();
+    await page.locator('[data-office=mail]').click();
+    await page.locator('[data-mail-office=resume]').click();
+    if(await page.locator('#port-office .panel-close').isVisible()) await page.locator('#port-office .panel-close').click();
+    await page.evaluate(()=>window.harborReadout.watch('#mail-plot'));
+    await page.locator('[data-mail-action=paper]').click();
+    await page.locator('#mail-paper[open] #mail-plot').waitFor({state:'visible'});
+    await page.waitForFunction(()=>window.harborReadout.read().some(row=>row.canvas==='mail-plot' && row.method==='fillText'));
+    const record=await page.evaluate(captureHarbour,'#mail-paper');
+    const words=record.canvas.filter(row=>row.canvas==='mail-plot' && row.method==='fillText').map(row=>row.text);
+    assert.ok(words.includes(language==='en'?'N':'北'));
+    assert.ok(words.includes(language==='en'?'A':'甲'));
+    assert.deepEqual(languageFindings(record,language),[]);
+    assert.match(await page.locator('#mail-paper-hint').innerText(),/\S/u);
+    console.log(JSON.stringify({surface:'Sea Post listening chart',language,words:[...new Set(words)],bearings:voyage.bearings.length}));
+  });
+}
+
+
+async function historicDailyLog(browser,site,archive) {
+  assert.ok(archive,'A project test archive with a completed log day is required. Not exercised without it.');
+  const raw=JSON.parse(await fs.readFile(archive,'utf8'));
+  assert.equal(raw.format,'lone-sail-save');
+  assert.equal(raw.version,3);
+  const number=raw.account?.logbook?.days?.findLastIndex(day=>day.sailed)+1;
+  assert.ok(number>0,'The test archive needs an actual previous sailing day.');
+  for(const language of ['en','zh']) await isolated(browser,site,language,widths[0],async page=>{
+    await importProjectArchive(page,archive,site,language);
+    await album(page);
+    const panel=page.locator('#port-office');
+    await panel.getByRole('button',{name:language==='en'?'Voyage log':'航海日志',exact:true}).click();
+    await panel.getByRole('button',{name:language==='en'?'Old logbook · Second half':'旧日志 · 后半本',exact:true}).click();
+    const day=panel.locator('.voyage-log-history details').filter({
+      has:page.locator('summary').filter({hasText:new RegExp('^'+(language==='en'?'Day '+number:'第'+number+'日')+' ·','u')})
+    });
+    await day.waitFor({state:'visible'});
+    if (await day.getAttribute('open')===null) await day.locator('summary').click();
+    const reading=await page.evaluate(captureHarbour,'#office-content');
+    assert.ok(reading.dom.length>0);
+    assert.deepEqual(languageFindings(reading,language),[]);
+    console.log(JSON.stringify({surface:'Daily voyage log',language,date:await day.locator('summary').innerText(),copy:await day.locator('p').first().innerText()}));
+  });
+}
+
+// A fresh directory and an all-green matrix are mandatory before composing a
+// sheet. Keep all 23 originals; the three not in the sheet remain linked in its index.
+async function contactSheet(directory) {
+  const separate=new Set(['harbor-fishhold','handbook-settings','handbook-save']);
+  const selected=screens.filter(place=>!separate.has(place));
+  assert.equal(selected.length,20);
+  const fileFor=place=>place.startsWith('harbor-')?place+'.jpg':
+    ['world-chart','coastal-chart','boatyard'].includes(place)?'world-language-'+place+'.jpg':'final-'+place+'.jpg';
+  const files=await Promise.all(screens.map(async place=>{
+    const file=fileFor(place), bytes=await fs.readFile(path.join(directory,file));
+    assert.ok(bytes.length>2048 && bytes[0]===255 && bytes[1]===216,place+' did not produce a real JPEG');
+    return [place,{file,bytes}];
+  }));
+  const lookup=new Map(files);
+  const xStride=326, yStride=231;
+  const small=selected.map((place,i)=>{
+    const x=10+(i%4)*xStride, y=37+Math.floor(i/4)*yStride;
+    return '<image x="'+x+'" y="'+y+'" width="320" height="200" href="data:image/jpeg;base64,'+
+      lookup.get(place).bytes.toString('base64')+'"/><text x="'+(x+4)+'" y="'+(y+218)+'">'+(i+1)+'. '+place+'</text>';
+  });
+  const svg='<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="1200" viewBox="0 0 1320 1200">'+
+    '<rect width="1320" height="1200" fill="#152a30"/><g fill="#eff0e8" font-family="sans-serif" font-size="14">'+
+    '<text x="13" y="22">LonelySail · 20 views from the 23 measured English screens (1280 px)</text>'+small.join('')+'</g></svg>';
+  await fs.writeFile(path.join(directory,'english-contact-sheet.svg'),svg,{flag:'wx'});
+  const index=files.map(([place,{file}])=>'- ['+place+']('+file+')'+(separate.has(place)?' (separate evidence)':''));
+  await fs.writeFile(path.join(directory,'english-screen-index.md'), '# English screens\n\n'+index.join('\n')+'\n',{flag:'wx'});
+}
+function parseArgs(args) {
+  const result={};
+  for (const arg of args) {
+    const i=arg.indexOf('=');
+    if (i===-1) {
+      assert.ok(['--postcard','--matrix','--photo','--mail','--daily'].includes(arg),arg);
+      result.mode=arg.slice(2);
+    } else {
+      const key=arg.slice(2,i);
+      assert.ok(['screenshots','wreck-backup','mail-backup','daily-backup'].includes(key) && arg.startsWith('--') && arg.slice(i+1),arg);
+      result[key]=arg.slice(i+1);
+    }
+  }
+  return result;
+}
+
+function reviewMatrix(rows) {
+  const visited=new Set(rows.map(row=>row.place));
+  return screens.filter(place=>!visited.has(place));
+}
+
+async function matrix(browser,site,{screenshots,wreck}) {
+  const results=[];
+  for(const language of ['en','zh']) for(const viewport of widths) {
+    const rows=[],errors=[];
+    const measure=async(page,view,witnesses)=>rows.push(await audit(page,language,view,witnesses,screenshots));
+    const phase=async(name,run)=>{
+      try { await run(); }
+      catch(error) { errors.push({phase:name,reason:error.message}); }
+    };
+    await phase('start, underway, handbook and fishing',()=>isolated(browser,site,language,viewport,
+      page=>commonScreens(page,site,language,(...args)=>measure(page,...args))));
+    await phase('nine ordinary harbor desks',async()=>{
+      const run=await visitHarbour(browser,site,language,viewport,screenshots);
+      for (const row of run.report) {
+        assert.deepEqual(row.findings,[],JSON.stringify(row));
+        assert.deepEqual(row.clipped,[],JSON.stringify(row));
+        assert.ok(Object.values(row.overflow).every(value=>value<=1),JSON.stringify(row));
+        if (row.desk) rows.push({...row,place:'harbor-'+row.desk});
+      }
+    });
+    await phase('world sheet, local sheet and ordinary boatyard',async()=>{
+      const run=await visitWorld(browser,site,language,viewport,screenshots,{zhBoatyard:false});
+      if(run.failure) errors.push({phase:'chart and boatyard',...run.failure});
+      for (const row of run.report) {
+        if (!['world-chart','coastal-chart','boatyard'].includes(row.place)) continue;
+        assert.deepEqual(row.findings,[],JSON.stringify(row));
+        assert.deepEqual(row.clipped,[],JSON.stringify(row));
+        assert.ok(Object.values(row.overflow).every(value=>value<=1),JSON.stringify(row));
+        if(row.place!=='boatyard') assert.ok(row.named.length>0,JSON.stringify(row));
+        rows.push(row);
+      }
+    });
+    await phase('camp via an ordinary landing',()=>isolated(browser,site,language,viewport,
+      page=>campScreen(page,site,language,(...args)=>measure(page,...args))));
+    if(wreck) await phase('legacy Story wreck via its archive dialog',()=>isolated(browser,site,language,viewport,
+      page=>wreckFromBackup(page,site,language,(...args)=>measure(page,...args),wreck)));
+    const missing=reviewMatrix(rows);
+    results.push({language,viewport,rows,missing,errors});
+    console.log(JSON.stringify(results.at(-1)));
+  }
+  assert.deepEqual(results.flatMap(({language,viewport,missing,errors})=>missing.length||errors.length?
+    [{language,viewport,missing,errors}]:[]),[],'A screen that was not reached and measured is not a pass.');
+  return results;
+}
+
+async function main(args=[]) {
+  const options=parseArgs(args);
+  if(options.screenshots) {
+    await fs.mkdir(options.screenshots,{recursive:true});
+    assert.deepEqual(await fs.readdir(options.screenshots),[],'Use an empty private folder; old screenshots are not evidence for this build.');
+  }
   const site=await startSite();
   let browser;
   try {
     browser=await launchBrowser({args:[...defaultBrowserArgs(),'--mute-audio']});
-    console.log(JSON.stringify(await chartPostcard(browser,site)));
+    if (options.mode==='postcard') console.log(JSON.stringify(await chartPostcard(browser,site)));
+    else if(options.mode==='photo') await photoPostcard(browser,site);
+    else if(options.mode==='mail') await mailPlot(browser,site,options['mail-backup']);
+    else if(options.mode==='daily') await historicDailyLog(browser,site,options['daily-backup']);
+    else {
+      await matrix(browser,site,{screenshots:options.screenshots,wreck:options['wreck-backup']});
+      if(options.screenshots) await contactSheet(options.screenshots);
+    }
   } finally {
     if(browser) await browser.close();
     await new Promise(resolve=>site.server.close(resolve));
   }
 }
 
-module.exports={chartPostcard,readChartCard,openOrdinaryStory};
-if(require.main===module) main().catch(error=>{console.error(error);process.exitCode=1;});
+module.exports={chartPostcard,readChartCard,openOrdinaryStory,main,reviewMatrix,screens};
+if(require.main===module) main(process.argv.slice(2)).catch(error=>{console.error(error);process.exitCode=1;});

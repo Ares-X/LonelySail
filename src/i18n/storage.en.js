@@ -37,6 +37,8 @@ export default {
   ledgerOpenFailed: "Could not open the harbor ledger: {detail}",
   ledgerReloadFailed: "Could not reload the harbor ledger: {detail}",
   ledgerRevisionInvalid: "The ledger revision is invalid.",
+  storyFactInvalid: "Invalid story fact record: {id}",
+  storyClaimInvalid: "Invalid story statement record: {id}",
   ledgerSectionInvalid: "A ledger section is invalid: {section}",
   logStillSaving: "The voyage log is still saving. Try backing up again in a moment.",
   mealItemInvalid: "An onboard meal entry is invalid.",

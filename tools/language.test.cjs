@@ -850,17 +850,28 @@ test('the voyage log translates automatic events without rewriting the saved not
   const rows=()=>timeline().children.map(item=>item.children[1].textContent);
   const find=text=>{const input=root.children[1]; input.value=text; input.oninput(); return root.children[2].children;};
   const photo={id:'kept-photo',title:'港里一盏灯',water:'公海',x:30,z:-47,ship:'White Heron',clock:'06:17'};
-  const postcard=()=>{
+  const postcard=(record=photo,caption='A lamp at the harbor.')=>{
     const lines=[],noop=()=>{};
     const context={fillRect:noop,strokeRect:noop,drawImage:noop,beginPath:noop,moveTo:noop,lineTo:noop,
       stroke:noop,fillText:text=>lines.push(text),measureText:text=>({width:text.length*19})};
     shell.book.drawCard({width:800,height:610,getContext:()=>context},{naturalWidth:640,naturalHeight:360},
-      Object.freeze(photo),'A lamp at the harbor.');
+      Object.freeze(record),caption);
     return lines;
   };
   shell.language('en'); shell.book.render(root);
   assert.equal(shell.albumEmpty(),'This album is empty.');
   assert.deepEqual(postcard(),['LonelySail · 港里一盏灯','Open sea  ·  30,-47  ·  White Heron  ·  06:17','A lamp at the harbor.']);
+  const {recordedShip}=await import('../src/journal/text.js');
+  const egret={id:'sloop',name:'白鹭'};
+  const fieldPhoto={...photo,title:'鲸息'};
+  const defaultImage=JSON.parse(JSON.stringify({...fieldPhoto,...recordedShip(egret)}));
+  const renamedImage=JSON.parse(JSON.stringify({...fieldPhoto,...recordedShip(egret,'白鹭')}));
+  const nativeWords=postcard(defaultImage,'').filter(Boolean);
+  assert.deepEqual(nativeWords,['LonelySail · Whale spout','Open sea  ·  30,-47  ·  Egret  ·  06:17']);
+  assert.ok(nativeWords.every(line=>!/\p{Script=Han}/u.test(line)));
+  assert.deepEqual(postcard(renamedImage,'').filter(Boolean).slice(-1),['Open sea  ·  30,-47  ·  白鹭  ·  06:17']);
+  assert.equal(defaultImage.ship,'白鹭');
+  assert.equal(renamedImage.defaultShipId,undefined);
   assert.equal(root.children[0].children[0].textContent,'Voyage log');
   assert.deepEqual(rows().slice(0,5),[
     'Under way · Clear skies · Open sea','Weather changed · Light snow · Open sea',
@@ -1609,4 +1620,45 @@ test('a changed berth keeps one technical rejection and gives the player the cur
       assert.equal(rejected.message,'Return to the original port.');
     }
   } finally {setLanguage('en');}
+});
+
+test('wreck marks translate only confirmed default hulls; old and matching custom hull names stay',async()=>{
+  const {chartWreckName,boatyardErrorText}=await import('../src/i18n/boatyard-card.js');
+  const old={id:'first',ship:'junk',name:'丹霞',x:4,z:17};
+  assert.equal(chartWreckName(old,'en'),'丹霞');
+  assert.equal(chartWreckName({...old,defaultShipName:false},'en'),'丹霞');
+  assert.equal(chartWreckName({...old,defaultShipName:true},'en'),'Danxia');
+  assert.equal(chartWreckName({...old,defaultShipName:true},'zh'),'丹霞');
+  assert.equal(boatyardErrorText({message:'unknown'},'en'),'unknown');
+  assert.equal(boatyardErrorText({yardKey:'insuranceTooEarly',yardValues:{left:4},message:'这份保单还有 4 期保障，余 1 期时可续保。'},'en'),
+    'This policy still covers 4 deliveries. You can renew after all but one are used.');
+});
+
+test('an actual recorded sailing day keeps ports, weather, fish, salvage and learned facts in the English edition',async()=>{
+  const {recordDay}=await import('../src/journal/daily-log.js');
+  const {setLanguage}=await import('../src/i18n/language.js');
+  const {dailySailingText,dailyStayedText,dailyEncounterText,journalText}=await import('../src/journal/text.js');
+  const book={watch:null,days:[]};
+  const s={voyage:'abcd',held:false,known:[],course:'东北',weather:'微风'};
+  recordDay(book,{...s,time:44,hour:23.4,meter:1,place:'起航港',port:true});
+  recordDay(book,{...s,time:56,hour:23.6,meter:97,place:'云镜海',event:{field:'fish',id:'sardine'}});
+  recordDay(book,{...s,time:63,hour:23.9,meter:222,place:'灯岬港',weather:'有雾',port:true,
+    known:['fishing_first_swallow'],event:{field:'salvage',id:'float'}});
+  recordDay(book,{...s,time:92,hour:.4,meter:222,place:'灯岬港',weather:'有雾',port:true,known:['fishing_first_swallow']});
+  const day=book.days[0], before=JSON.stringify(book);
+  setLanguage('en');
+  assert.equal(dailySailingText(day,'221 m'),
+    'Sailed from Setsail Harbor to Beacon Cape, calling at Cloudmirror Sea. Steered NE and covered 221 m. Weather: Light breeze and Fog.');
+  assert.equal(dailyStayedText('起航港'), 'Didn’t go to sea. Stayed at Setsail Harbor.');
+  assert.equal(dailyStayedText('公海'), 'Didn’t go to sea.');
+  assert.equal(dailyEncounterText(day,{fish:()=> 'sardine',salvage:()=> 'a net float',people:()=>null,facts:id=>journalText('dailyFact.'+id)}),
+    'Caught sardine. Recovered a net float. Noted what it feels like when a fish swallows the bait.');
+  assert.equal(JSON.stringify(book),before);
+});
+
+test('the ordinary review requires every one of the 23 actual views before reporting a pass',()=>{
+  const {reviewMatrix,screens}=require('./final-language.cjs');
+  assert.equal(new Set(screens).size,23);
+  assert.deepEqual(reviewMatrix(screens.filter(name=>name!=='wreck').map(place=>({place}))),['wreck']);
+  assert.deepEqual(reviewMatrix(screens.map(place=>({place}))),[]);
 });

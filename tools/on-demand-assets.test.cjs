@@ -84,6 +84,7 @@ test('camp keeps the fallback and releases decoded ownership after prepareProps 
     });
     if (cleanupReject) second.material.addEventListener('dispose',()=>{throw Error('fixture dispose rejection');});
     const dependencies = {
+      '../../core/scene-identifiers.js':require('../src/core/scene-identifiers.js'),
       three,
       '../props.js':{prepareProps},
       './pine-edge.js':{pineEdge:()=>pines},

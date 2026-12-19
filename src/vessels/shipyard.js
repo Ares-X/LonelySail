@@ -329,6 +329,7 @@ const Shipyard = {
       if (record.scrap>0) Treasury.post(draft,record.scrap,originalYardText('shipLedgerScrap',{name}));
       draft.navigation.wrecks.push({
         id:record.id, ship:shipId, name, reason:record.reason || originalYardText('salvageForfeitedCause'),
+        ...(record.fit && !Object.hasOwn(record.fit,'name') && name===ship?.name ? {defaultShipName:true} : {}),
         x:record.x, z:record.z, turn:record.turn ?? draft.finance.turn, totalValue:record.valuation?.total || 0
       });
       if (draft.navigation.wrecks.length>24) draft.navigation.wrecks.shift();

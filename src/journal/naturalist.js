@@ -23,7 +23,7 @@ import { Cabin } from '../voyage/cabin.js';
 import { TempleView } from '../voyage/temple-view.js';
 import { cancelSailingButtons, shipClock } from '../input/helm.js';
 import { VoyageLog } from './voyage-log.js';
-import { journalText, savedSightingTitle, savedWaterName, sightingTitle, voyageWaterText } from './text.js';
+import { journalText, recordedShip, savedSightingTitle, savedWaterName, sightingTitle, voyageWaterText } from './text.js';
 import { VoyageJournal } from './voyage-journal.js';
 import { Fishing } from '../fishing/angling.js';
 import { FishingHUD } from '../fishing/catch-journal.js';
@@ -218,7 +218,7 @@ const Naturalist = {
       });
       if (!visible) { this.report(journalText('viewBlocked')); return; }
       const photo={id:randomId(4),title:subject.title,
-        ...VoyageLog.position(),ship:Shipyard.displayName(Boat.ship),image:picture.toDataURL('image/jpeg',.82)};
+        ...VoyageLog.position(),...recordedShip(Boat.ship,Shipyard.fit(Boat.ship.id).name),image:picture.toDataURL('image/jpeg',.82)};
       const observation=VoyageLog.photoEvent(photo);
       const discovered=await Ledger.change(draft=>{
         if (draft.journal.photos.length>=this.capacity) throw new Error(journalText('albumFull'));

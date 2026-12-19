@@ -564,6 +564,7 @@ const VoyageSurvival = {
         } else {
           nav.wrecks.push({
             id:casualty.id, ship:lostShip.id, name:shipName, reason:casualty.reason,
+            ...(!fit.name ? {defaultShipName:true} : {}),
             x:wx, z:wz, turn:draft.finance.turn, totalValue:val.total
           });
           if (nav.wrecks.length>24) nav.wrecks.shift();
@@ -635,7 +636,11 @@ const VoyageSurvival = {
     }
     const ship=FLEET.find(hull=>hull.id===casualty.ship);
     const badge=byId('wreck-badge');
-    const name=portVesselName(ship,casualty.defaultShipName?undefined:casualty.shipName);
+    const salvage=Ledger.state?.fleet?.salvage?.[ship.id];
+    const oldDefault=casualty.defaultShipName===undefined && casualty.insured && salvage?.id===casualty.id &&
+      salvage.ship===ship.id && salvage.name===ship.name && casualty.shipName===ship.name && salvage.fit &&
+      !Object.hasOwn(salvage.fit,'name');
+    const name=portVesselName(ship,casualty.defaultShipName===true || oldDefault ? undefined : casualty.shipName);
     byId('wreck-title').textContent=wreckTitle(casualty.death);
     byId('wreck-reason').textContent=wreckCauseText(casualty.reason);
     if (isVoyagePreview()) {

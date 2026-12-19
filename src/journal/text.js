@@ -1,6 +1,7 @@
+import { worldWords } from '../i18n/world-places.js';
 import { t } from '../i18n/language.js';
 import zhJournal from '../i18n/journal.zh.js';
-import { wreckCauseText } from '../i18n/boatyard-card.js';
+import { portVesselName, wreckCauseText } from '../i18n/boatyard-card.js';
 import waterEn from '../i18n/fishing-journal.en.js';
 import waterZh from '../i18n/fishing-journal.zh.js';
 import { seaEncounterNames, seaEncounterText } from '../world/sea-encounter-text.js';
@@ -34,7 +35,16 @@ export function voyageWaterText(saved) {
 }
 
 export const savedSightingTitle=key=>zhJournal[key];
-export const savedJournalLabel=(key,values)=>zhJournal[key].replace(/\{(\w+)\}/g,(_,field)=>values[field]);
+export const savedJournalLabel=(key,values)=>values ? zhJournal[key].replace(/\{(\w+)\}/g,(_,field)=>values[field]) : zhJournal[key];
+
+// Keep the old caption intact. Only a newly recorded built-in hull carries
+// provenance; an alias can be identical to a default name, in either language.
+export function recordedShip(ship,alias) {
+  return alias ? {ship:alias} : {ship:ship.name,defaultShipId:ship.id};
+}
+export function recordedShipName({ship,defaultShipId},language=t('journal','locale')==='zh-CN'?'zh':'en') {
+  return defaultShipId ? portVesselName({id:defaultShipId,name:ship},undefined,language) : ship;
+}
 const sightingKeys=new Map(Object.entries(zhJournal).filter(([key])=>key.startsWith('sighting') && key!=='sightingSaveFailed')
   .map(([key,title])=>[title,key]));
 const namedEncounters=new Map(Object.entries(seaEncounterText).map(([id,entry])=>[entry.name,id]));
@@ -89,4 +99,39 @@ export function voyageEventText({id,label}) {
     if (circuit && label===zhJournal[circuit]) return journalText(circuit);
   }
   return label;
+}
+
+const originalPortKeys=new Map(['home','cape'].map(key=>[zhPorts[key],key]));
+const compassKeys=new Map(['N','NE','E','SE','S','SW','W','NW'].map(key=>[zhNavigation['compass'+key],key]));
+const englishList=new Intl.ListFormat('en',{style:'long',type:'conjunction'});
+const list=values=>englishList.format(values.filter(Boolean));
+
+export function dailyPlaceText(original) {
+  const key=originalPortKeys.get(original);
+  if (key) return t('port-office',key);
+  if (original===worldWords('home-bay',undefined,'zh')) return worldWords('home-bay');
+  if (original===worldWords('open-water',undefined,'zh')) return worldWords('open-water');
+  return voyageWaterText(original);
+}
+export function dailyStayedText(place) {
+  const note=journalText('dailyStayed');
+  return !place || place===worldWords('open-water',undefined,'zh') ? note : note+' '+journalText('dailyStayedAt',{place:dailyPlaceText(place)});
+}
+export function dailySailingText(day,miles) {
+  const [origin,...more]=day.route.map(dailyPlaceText), destination=more.at(-1) ?? origin, calls=list(more.slice(0,-1));
+  const course=list(day.courses.map(value=>compassKeys.get(value) ?? value));
+  const sky=list(day.weather.map(weatherText));
+  return [
+    origin===destination && !calls ? journalText('dailySailedAround',{place:origin}) :
+      journalText(calls?'dailySailedVia':'dailySailedFrom',{origin,calls,destination}),
+    journalText(course?'dailyCourseDistance':'dailyDistance',{courses:course,miles}),
+    sky && journalText('dailyWeather',{sky})
+  ].filter(Boolean).join(' ');
+}
+export function dailyEncounterText(day,readers) {
+  return [['fish','dailyCaught'],['salvage','dailyRecovered'],['people','dailySaw'],['facts','dailyLearned']]
+    .map(([field,key])=>{
+      const names=list(day[field].map(readers[field]));
+      return names && journalText(key,{names});
+    }).filter(Boolean).join(' ');
 }
