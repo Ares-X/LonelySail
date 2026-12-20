@@ -31,7 +31,7 @@ function runScript(name, group, log) {
 }
 
 async function main() {
-  const gpu = require('./gpu-lock.cjs').acquireGpuLock('release:verify');
+  const gpu = require('./gpu-lock.cjs').acquireGpuSlot('release:verify', workers);
   const heartbeat = setInterval(gpu.touch, 60000);
   const logs = fs.mkdtempSync(path.join(os.tmpdir(), 'lonelysail-release-'));
   const failed = [];

@@ -6,7 +6,7 @@ const {launchBrowser}=require('./browser.cjs');
 const {ensureUnderway,grantFixtureHull,waitForFixtureHull}=require('./fleet-fixture.cjs');
 const {qaGamePath}=require('./qa-build.cjs');
 const {pathToFileURL}=require('node:url');
-const {acquireGpuLock}=require('./gpu-lock.cjs');
+const {acquireGpuSlot}=require('./gpu-lock.cjs');
 
 function cross({reverse,speed,direction}) {
   const {Boat,Waves,Weather,Chart,PassagePilot:pilot,Islands,HARBOURS,S,input,
@@ -51,7 +51,7 @@ function cross({reverse,speed,direction}) {
 }
 
 async function main() {
-  const lock=acquireGpuLock('check-quay-crossings');
+  const lock=acquireGpuSlot('check-quay-crossings');
   const browser=await launchBrowser();
   try {
     const url=pathToFileURL(qaGamePath()).href+'?test&voyage=free&seed=1';
