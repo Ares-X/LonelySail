@@ -229,7 +229,8 @@ const ShoreSalvage = {
         words=approach && f.fore>4 && !f.slow ? salvage('crateAhead',{rail}) :
           crate && Math.abs(f.fore)<=4 && f.range>Boat.ship.beam*.5+5 && !f.alongside ? salvage('outOfReach',{rail}) :
           adjacent || approach ? salvage(f.alongside?(f.slow?'atRail':'slowRail'):f.fore < -4?'pastRail':'drawAlongside',{rail}) : this.clue(s.landed);
-        reach=adjacent;
+        // The hook cannot reach a crate still ahead of the bow.
+        reach=crate ? f.alongside : adjacent;
       }
     }
     this.card.hidden=!title;

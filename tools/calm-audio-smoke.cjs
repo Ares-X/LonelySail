@@ -144,6 +144,16 @@ async function main() {
       }, [seconds, glide]);
     }
     await open('13');
+    // The scene starts within earshot of land. Put the boat down on the nearest open water instead.
+    assert.ok(await page.evaluate(() => {
+      const {Waves, Islands, Boat} = sailQA;
+      for (let reach = 1000; reach < 20000; reach += 500) for (let turn = 0; turn < 2*Math.PI; turn += Math.PI/12) {
+        const dx = reach*Math.sin(turn), dz = reach*Math.cos(turn);
+        if (Islands.nearestShore(Boat.x + dx, Boat.z + dz).d < 1500) continue;
+        Waves.originX += dx; Waves.originZ += dz;
+        return true;
+      }
+    }), 'open water within reach of the scene');
     await weather('无风');
     const calm = await read(240), glide = await read(0, true);
     await weather('微风');
