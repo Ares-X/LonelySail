@@ -110,8 +110,8 @@ function trial(page, byHand = false) {
 
 // A mark three kilometres dead to windward: the first leg is longer than the run,
 // so the pilot holds one close-hauled course throughout.
-function pilotBeat(page) {
-  return page.evaluate(() => {
+function pilotBeat(page, backing = false) {
+  return page.evaluate(backing => {
     const {Boat, Waves, Weather, S, PassagePilot, Chart, angWrap} = sailQA;
     Waves.A.fill(0); Waves.Q.fill(0); Waves.shape.fill(0);
     Waves.surge = null; Waves.Hs = Waves.windSeaHeight = Waves.setBound = 0;
@@ -119,10 +119,16 @@ function pilotBeat(page) {
     Waves.setSea();
     // The first chart fix reads the hull wind before the first step.
     const eye = Math.PI;
-    Object.assign(Boat, {heading: eye + 1.3, u: 1.5, v: 0, tw: [0, 7], yawRate: 0, area: 1, autoTrim: true});
+    // Seed 31547, homebound in the square-rigger. The wind backed onto
+    // the bow and the ship was already making two knots astern.
+    Object.assign(Boat, {heading: eye + (backing ? .18 : 1.3), u: backing ? -1.1 : 1.5,
+      v: 0, tw: [0, 7], yawRate: 0, area: 1, autoTrim: true});
     PassagePilot.departureHeading = null;
     const start = [Weather.absX(), Weather.absZ()];
-    if (!Chart.markSharedWaypoint(Math.round(start[0]), Math.round(start[1] - 3000))) return {error: 'mark'};
+    // The nearer tack takes a backing square-rigger away from this mark.
+    const east = backing ? 2000 : 0;
+    if (!Chart.markSharedWaypoint(Math.round(start[0]+east), Math.round(start[1] - 3000))) return {error: 'mark'};
+    const range=Chart.pilotage().directRange;
     PassagePilot.start();
     if (!PassagePilot.target) return {error: 'pilot'};
     let from;
@@ -134,8 +140,8 @@ function pilotBeat(page) {
     // The chart draws the port layline at this bearing; the wind blows toward atan2(wx, -wz).
     const plan = Chart.pilotage(), wind = Math.atan2(Boat.tw[0], -Boat.tw[1]);
     return {ship: Boat.ship.id, steering: !!PassagePilot.target, mode: plan.mode,
-      laylineAngle: Math.abs(angWrap(plan.port * Math.PI / 180 - wind)), track: Math.atan2(Math.abs(dx), dz), vmg: dz / 300};
-  });
+      laylineAngle: Math.abs(angWrap(plan.port * Math.PI / 180 - wind)), track: Math.atan2(Math.abs(dx), dz), vmg: dz / 300, gain: range - plan.directRange};
+  }, backing);
 }
 
 // A mark 400 m dead to windward, the bow laid on port: the pilot must change tack to
@@ -649,6 +655,13 @@ async function main() {
         ship + ' under the passage pilot holds its plotted close-hauled track: ' + JSON.stringify(pilot));
       assert.ok(pilot.vmg > .3, ship + ' gains ground to windward under the pilot: ' + JSON.stringify(pilot));
       await openWater();
+      if (r.squareRig) {
+        const recovery = await pilotBeat(page, true);
+        console.log(JSON.stringify({recovery}));
+        assert.ok(recovery.steering && recovery.gain > 0 && recovery.vmg > .3,
+          ship + ' regains lost ground after making sternway under full sail: ' + JSON.stringify(recovery));
+        await openWater();
+      }
       const turn = await pilotTack(page);
       console.log(JSON.stringify(turn));
       assert.ok(turn.steering && turn.changed !== null, ship + ' changes tack under the pilot: ' + JSON.stringify(turn));

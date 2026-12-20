@@ -95,7 +95,7 @@ function frame({view,steps,speed,weather}) {
 }
 
 (async()=>{
-  const lock=require('./gpu-lock.cjs').acquireGpuLock(calm?'hull-waterline --calm':'hull-waterline storm');
+  const lock=require('./gpu-lock.cjs').acquireGpuSlot(calm?'hull-waterline --calm':'hull-waterline storm');
   let browser;
   try{
     browser=await launchBrowser({args:webgpuArgs()});

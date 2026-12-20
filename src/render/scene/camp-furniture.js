@@ -147,8 +147,9 @@ export function makeCampFurniture(ground,roof) {
   const sheltered=new Mesh(mergeGeometries(dryParts),new MeshStandardMaterial({vertexColors:true,roughness:.91,side:DoubleSide}));
   sheltered.name=sceneLabels["sheltered-seat-and-woodpile"];
   for(const part of dryParts) part.dispose();
-  // Fractured charcoal in the same opaque batch as the billets. Negative
-  // UVs encode heat on the broken faces and ash on the exposed top.
+  // Fractured charcoal in the same opaque batch as the billets. UVs below
+  // COAL_UV (three-4.frag.wgsl), far off the clearing's plan metres carried by
+  // the canvas, encode heat on the broken faces and ash on the exposed top.
   for (let i=0;i<76;i++) {
     const a=i*2.4+random()*.34, r=.43*Math.sqrt(random());
     const x=r*Math.cos(a), z=r*Math.sin(a), size=.018+.053*random()**2;
@@ -160,7 +161,7 @@ export function makeCampFurniture(ground,roof) {
       const h=position.getY(j)/size, u=position.getX(j)/size;
       const ash=Math.max(0,h*.72+skew+.27*u);
       position.setX(j,size*(u*(1.25+skew)+h*skew));
-      uv.setXY(j,-1-hot,ash);
+      uv.setXY(j,-40-hot,ash);
       const c=.014+.16*ash*ash;
       colors.push(c,c*.94,c*.85);
     }
