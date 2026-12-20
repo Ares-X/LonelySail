@@ -23,7 +23,6 @@ struct gl_DefaultUniformBlock {
     uGlowCol: vec3<f32>,
     uFogCol: vec3<f32>,
     uAmbTop: vec3<f32>,
-    uAmbBot: vec3<f32>,
     uCirrus: f32,
     uStars: f32,
     uFogDen: f32,
