@@ -247,9 +247,10 @@ fn displaceOceanVertex() {
             P.y -= railRunup(point,7f*unnamed.uHullSize.z,1.12f*unnamed.uHullSize.x);
         }
     } else {
-        // Beneath the fine grid the open mesh sinks out of sight; its rim overlaps that grid's.
+        // Beneath the fine grid the open mesh sinks out of sight, below what the rail of a hull
+        // under a storm crest holds that grid down to; its rim overlaps that grid's.
         let inside = unnamed.uFineGrid.z - max(abs(xz.x - unnamed.uFineGrid.x), abs(xz.y - unnamed.uFineGrid.y));
-        P.y -= smoothstep(1.2f*sp + .3f, 2.4f*sp + 1.2f, inside)*(1.4f + .3f*sp);
+        P.y -= smoothstep(1.2f*sp + .3f, 2.4f*sp + 1.2f, inside)*9f;
     }
     vWorld = P;
     vWindPuff = windPuffAt(P.xz) * unnamed.uGustWater.w * (1f - smoothstep(6f, 24f, sp));
