@@ -41,15 +41,21 @@ function ginger(p,s,t) {
   p.restore();
   oval(p,0,0,54,12,'#bf8555');oval(p,0,-2,54,12,'#ebc895');
   oval(p,0,-2,52,11,ramp(p,-50,0,50,0,['#332634','#995031','#351d22']));
-  if(s.filled) {
-  oval(p,0,1,48,8,'#b56426');
-  for(let i=0;i<26;i++)oval(p,Math.sin(i*11)*34,r()*9-4,r()*6+1,1.2,i%4?'#ffbb56':'#8b8c4d');
-  stroke(p,[[-50,-6],[-30,-12],[-10,-13]],'#c6dbed',2);
-  stroke(p,[[17,9],[31,7],[46,4]],'#fff1b0',2);
-  steam(p,t,0,0,s.stream?.48:1);
+  const fill=s.bowlFill??1,depth=4.5*(1-fill);
+  if(s.filled&&fill>0) {
+    const radius=Math.sqrt(fill);
+    p.save();p.translate(0,depth);p.scale(radius,radius);
+    oval(p,0,1,48,8,'#b56426');
+    for(let i=0;i<26;i++)oval(p,Math.sin(i*11)*34,r()*9-4,r()*6+1,1.2,i%4?'#ffbb56':'#8b8c4d');
+    p.restore();
+    p.save();p.globalAlpha=fill;
+    stroke(p,[[-50,-6],[-30,-12],[-10,-13]],'#c6dbed',2);
+    stroke(p,[[17,9],[31,7],[46,4]],'#fff1b0',2);
+    p.restore();
+    steam(p,t,0,depth,(s.stream?.48:1)*fill);
   }
   p.restore();
-  if(s.stream)stroke(p,[[s.tx,s.ty],[x+2,y-12],[x,y]],'#f0a14b',3);
+  if(s.stream)stroke(p,[[s.tx,s.ty],[x+2,y-12],[x,y+depth]],'#f0a14b',3);
 }
 
 // Memoise expensive static brushwork on entry only. The scene has no image inputs.
