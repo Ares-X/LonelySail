@@ -453,11 +453,13 @@ const PassagePilot = {
       }
       // A shoal beyond the layline is not on this leg. Looking through a
       // scheduled turn makes the pilot reverse every time the watch expires.
-      const lookAhead=Math.max(200,speed*65);
-      if(p.mode==='tack' && !p.options.crossing && S.simT>=this.nextTack && !clear(docking ? Math.min(p.turn.range,lookAhead) : lookAhead)){
+      const horizon=Math.max(200,speed*65);
+      const lookAhead=p.turn && (docking || (squarePassage && Chart.approachFromSea))
+        ? Math.min(p.turn.range,horizon) : horizon;
+      if(p.mode==='tack' && !p.options.crossing && S.simT>=this.nextTack && !clear(lookAhead)){
         // During the cast-off turn the instantaneous drift can still point
         // through the pier. Never trade a clear reach for a shorter dead end.
-        const course=a=>Globe.clearLeg(x,z,x-lookAhead*Math.sin(a*radiansPerDegree),z+lookAhead*Math.cos(a*radiansPerDegree));
+        const course=a=>Globe.clearLeg(x,z,x-horizon*Math.sin(a*radiansPerDegree),z+horizon*Math.cos(a*radiansPerDegree));
         // Sternway can point at the bank the plotted tack leads away from.
         // Only try to recover with room for the turn and a helm margin at
         // each end. Keep checking the drift through the recovery watch.
@@ -513,10 +515,12 @@ const PassagePilot = {
       // plotted layline. Pick a side once, box off as at anchor and fill
       // on a reach before trying to point up again. A gust crossing the
       // bow must not reverse the helm halfway through this turn.
-      if (this.headway>.6 || Math.abs(current)>1.45) this.stall=null;
+      // Once the braced yards fill, ease the hard-over rudder. Waiting
+      // for a beam reach can brake a heavy hull through an entire lull.
+      if (this.headway>.6 || Math.abs(current)>noGoAngle(Boat.ship)+.2) this.stall=null;
       else if (Boat.backing && this.headway<-.1) {
         this.stall??={since:S.simT};
-        if (S.simT-this.stall.since>=60) {
+        if (Math.abs(current)<.2 || S.simT-this.stall.since>=60) {
           this.stall.side??=Math.sign(Math.abs(current)>.2 ? current : target);
         }
       }

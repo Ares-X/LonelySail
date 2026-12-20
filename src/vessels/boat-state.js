@@ -1,7 +1,11 @@
 import { M4, radiansPerDegree } from '../core/math.js';
 
-// Closest apparent wind angle the rig still draws in; square sails cannot point as high.
+// Leave room to pick up speed from rest before closing the wind.
 export const noGoAngle = ship => ship.squareRig ? .95 : .6;
+
+// Braced hard over, the yard still draws with about ten degrees of incidence.
+export const maxBrace = 1.04;
+export const drawingAngle = ship => ship.squareRig ? Math.PI/2-maxBrace+.17 : noGoAngle(ship);
 
 // The tiller side that swings the bow off the wind. With sternway it is the other one.
 export const bearAwaySide = boat => boat.lee * (boat.u < boat.waterFlow[5] ? -1 : 1) > 0 ? 'port' : 'starboard';
