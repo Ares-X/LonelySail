@@ -178,12 +178,8 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withClouds: ptr<function, bool>) -> ve
     var weight_2: f32;
     var fairCover_1: f32;
     var rainWater_1: f32;
-    var twilightRolls: f32;
     var fair: vec4<f32>;
-    var rolls_2: vec4<f32>;
     var cloudLayerD: vec3<f32>;
-    var rollCloudsD: vec3<f32>;
-    var rollCloudsOvercast: f32;
     var value: f32;
     var lit_4: f32;
     var underside_2: vec3<f32>;
@@ -193,11 +189,8 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withClouds: ptr<function, bool>) -> ve
     var offshoreViewFairCover: f32;
     var offshoreViewCol: vec3<f32>;
     var offshoreViewWater: f32;
-    var broken: f32;
     var c_1: vec4<f32>;
     var stratusDeckD: vec3<f32>;
-    var rollCloudsD2: vec3<f32>;
-    var rollCloudsOvercast2: f32;
     var cover_1: f32;
     var c_2: vec4<f32>;
     var rainDeckD: vec3<f32>;
@@ -512,9 +505,6 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withClouds: ptr<function, bool>) -> ve
     }
     fairCover_1 = 0f;
     rainWater_1 = 0f;
-    twilightRolls = smoothstep(-0.11f, -0.035f, unnamed.uSunDir.y) * (1f - smoothstep(0.12f, 0.31f, unnamed.uSunDir.y)) * (1f
-        - smoothstep(0.32f, 0.65f, unnamed.uSkyFog)) * (1f - smoothstep(0.04f, 0.28f, unnamed.uCoastalBank.z)) * (1f
-        - unnamed.uStratus) * (1f - unnamed.uSquall.x);
     let withCloudsValue6 = *withClouds;
     conditionGSquallLeavesFairSky = withCloudsValue6;
     if withCloudsValue6 {
@@ -529,20 +519,9 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withClouds: ptr<function, bool>) -> ve
     let y5Value7 = y_5;
     if richSky {
         if (phaseETestStratusLeavesFairSky && (y5Value7 > 0f)) {
-            twilightRolls = twilightRolls * (1f - region.y * sunset);
-            fair = vec4<f32>(0f, 0f, 0f, 0f);
-            rolls_2 = vec4<f32>(0f, 0f, 0f, 0f);
-            if (twilightRolls < 0.999f) {
-                cloudLayerD = *d_11;
-                let cloudLayerSample = cloudLayer(&cloudLayerD);
-                fair = cloudLayerSample;
-            }
-            if (twilightRolls > 0.001f) {
-                rollCloudsD = *d_11;
-                rollCloudsOvercast = 0f;
-                let rollCloudsSample = rollClouds(&rollCloudsD, &rollCloudsOvercast);
-                rolls_2 = rollCloudsSample;
-            }
+            cloudLayerD = *d_11;
+            let cloudLayerSample = cloudLayer(&cloudLayerD);
+            fair = cloudLayerSample;
             fair.w = fair.w * (1f - region.x * regionalDay * (0.7f - 0.28f * smoothstep(0.34f, 0.74f, y_5)));
             fair.w = fair.w * (1f - region.z * unnamed.uNight * (0.81f - 0.61f * smoothstep(0.49f, 0.95f, fair.w)));
             if ((region.y * sunset) > 0.001f) {
@@ -555,8 +534,8 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withClouds: ptr<function, bool>) -> ve
                 fair.y = fairComponents.y;
                 fair.z = fairComponents.z;
             }
-            fairCover_1 = mix(fair.w, rolls_2.w, twilightRolls);
-            col_3 = col_3 * (1f - fairCover_1) + mix(fair.xyz * fair.w, rolls_2.xyz * rolls_2.w, vec3(twilightRolls));
+            fairCover_1 = fair.w;
+            col_3 = mix(col_3, fair.xyz, vec3(fair.w));
             skyT = skyT * (1f - fairCover_1);
             clearSun = clearSun * (1f - fairCover_1);
         }
@@ -582,20 +561,8 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withClouds: ptr<function, bool>) -> ve
     let y5Value8 = y_5;
     if richSky {
         if (phaseFTestStratusEnabled && (y5Value8 > -0.015f)) {
-            broken = smoothstep(-0.11f, -0.03f, unnamed.uSunDir.y) * (1f - smoothstep(0.36f, 0.64f, unnamed.uSunDir.y));
-            c_1 = vec4<f32>(0f, 0f, 0f, 0f);
-            if (broken < 0.999f) {
-                stratusDeckD = *d_11;
-                let stratusDeckSample = stratusDeck(&stratusDeckD);
-                c_1 = stratusDeckSample;
-            }
-            if (broken > 0.001f) {
-                let c1Value = c_1;
-                rollCloudsD2 = *d_11;
-                rollCloudsOvercast2 = 1f;
-                let rollCloudsSample2 = rollClouds(&rollCloudsD2, &rollCloudsOvercast2);
-                c_1 = mix(c1Value, rollCloudsSample2, vec4(broken));
-            }
+            stratusDeckD = *d_11;
+            c_1 = stratusDeck(&stratusDeckD);
             cover_1 = c_1.w * unnamed.uStratus;
             col_3 = mix(col_3, c_1.xyz, vec3(cover_1));
             skyT = skyT * (1f - cover_1);
