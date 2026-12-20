@@ -7,7 +7,8 @@ const test = require('node:test');
 const {bundleObserver,observerPage} = require('./game-runtime.cjs');
 const {passages} = require('./website-passages.cjs');
 
-const maxBytes = 1800000;
+// The observer's ship sails through the hull-driven water and spray of #1296.
+const maxBytes = 1840000;
 const scenery = new Set(['core', 'render', 'shaders', 'vessels', 'wildlife', 'world']);
 // The few files outside those directories that the scene is made of.
 const stage = new Set(['harbour/port', 'startup/cover-state', 'startup/runtime-status', 'startup/spectator', 'storage/keys', 'ui/dom',
