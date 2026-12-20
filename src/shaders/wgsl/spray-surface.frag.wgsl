@@ -1,4 +1,5 @@
-// The body of water the blobs add up to: whole where they crowd, torn where they part, lit as round wet water.
+// The film the fresh clumps add up to: whole where they crowd, torn where they part, lit as round wet water. Over it
+// the clumps that have come apart, and the single drops.
 struct gl_DefaultUniformBlock {
     uAmbient: vec3<f32>,
     uDirect: vec3<f32>,
@@ -14,16 +15,16 @@ fn main(@builtin(position) pixel: vec4<f32>) -> @location(0) vec4<f32> {
     let at = vec2<i32>(pixel.xy);
     let body = textureLoad(uBody_image, at, 0i);
     let fine = textureLoad(uFine_image, at, 0i);
-    let loose = 1f - exp(-1.5f*fine.x);
-    let mist = 1f - exp(-1.6f*fine.y);
+    let loose = 1f - exp(-fine.x);
+    let mist = 1f - exp(-fine.y);
     if (body.w + loose + mist < .004f) { discard; }
-    let whole = smoothstep(.2f, .46f, body.w);
+    let whole = smoothstep(.7f, 2f, body.w);
     var n = vec3(body.xy/max(.05f, body.w), 0f);
     let crowd = smoothstep(.7f, 2.2f, body.w);
     n = vec3(n.xy*(1f - .8f*crowd), 0f);
     n = normalize(vec3(n.xy, sqrt(max(.08f, 1f - dot(n.xy, n.xy)))));
     // Thick water full of air is white; a lone drop or a thin film is clear, dark in the middle and bright at its rim.
-    let thick = smoothstep(.6f, 2.6f, body.w);
+    let thick = smoothstep(1.2f, 4f, body.w);
     let rim = 1f - n.z;
     let white = mix(.34f + .5f*rim, .95f, thick);
     let key = field.uKeyView;
@@ -32,11 +33,13 @@ fn main(@builtin(position) pixel: vec4<f32>) -> @location(0) vec4<f32> {
     var col = mix(field.uWater, sky + field.uDirect*(.08f + .42f*max(0f, .35f + .65f*face)), white);
     let gleam = max(0f, dot(n, normalize(key + vec3(0f, 0f, 1f))));
     col += field.uDirect*(1.1f*pow(gleam, 60f)) + sky*.25f*pow(rim, 2f);
-    let solid = whole*mix(.62f, .96f, max(thick, rim));
+    let solid = whole*mix(.25f, .8f, max(thick, .6f*rim));
     var out = vec4(col*solid, solid);
     // A small drop shows the sky bent through it, and flares when the light stands behind it.
     let bright = field.uAmbient*.62f + field.uDirect*(.1f + .6f*max(0f, -key.z));
     out += vec4(bright, 1f)*(loose*(1f - out.w));
-    out += vec4(bright, 1f)*(mist*(1f - out.w));
+    // A clump is white water: brightest toward the sky, darker beneath.
+    let puff = (field.uAmbient*.8f + field.uDirect*(.2f + .45f*max(0f, -key.z)))*(.86f + .3f*clamp(fine.z/max(.02f, fine.y), -1f, 1f));
+    out += vec4(puff, 1f)*(mist*(1f - out.w));
     return out;
 }

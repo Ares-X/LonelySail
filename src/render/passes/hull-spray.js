@@ -25,13 +25,14 @@ export const sprayPipelines = sceneFormat => [[evolve, targetFormat(['rgba32floa
   [land, targetFormat(['rgba16float']), stripQuad, State.additive], [blobs, targetFormat(bodyFormats), stripQuad, State.additive],
   [surface, sceneFormat, fullscreen, State.over]];
 
-const state = {front:0, frame:0, before:null, originX:0, originZ:0, screen:null};
+const state = {drift:[0, 0, 0], front:0, frame:0, before:null, originX:0, originZ:0, screen:null};
 // water: the textures and the tile the hull's water was just solved in (passes/hull-water.js). elapsed: its seconds.
 export function advanceSpray(water, pose, elapsed, start) {
   const ship = HullWater.ship, shiftX = state.originX - Waves.originX, shiftZ = state.originZ - Waves.originZ;
   // Where the hull was at the end of the last frame, seen from today's floating origin.
   const boat = M4.inv(pose.inv), before = start || !state.before ? boat : state.before.slice();
   if (before !== boat) { before[12] += shiftX; before[14] += shiftZ; }
+  state.drift = [0, 1, 2].map(i => (boat[12 + i] - before[12 + i])/elapsed);
   setU(evolve, 'uBoat', boat); setU(evolve, 'uBoatBefore', before); setU(evolve, 'uBoatInv', pose.inv);
   setU(evolve, 'uHullSize', [ship.beam/2.24, ship.depth, ship.length/7, ship.hullOffset]);
   setU(evolve, 'uAftTaper', ship.sternTaper); setU(evolve, 'uWaistRise', ship.waistRise || 0);
@@ -63,7 +64,8 @@ export function gatherSpray() {
   if (!state.before) return;
   const screen = screenTargets();
   setU(blobs, 'uVP', Cam.vp); setU(blobs, 'uEye', Cam.pos);
-  setU(blobs, 'uPixel', [RT.w, RT.h, 2*Math.tan(Cam.fov/2)/RT.h]);
+  setU(blobs, 'uPixel', 2*Math.tan(Cam.fov/2)/RT.h);
+  setU(blobs, 'uDrift', state.drift); setU(blobs, 'uRange', [.5*(1 - Cam.proj[10]), .5*Cam.proj[14]]);
   bindTexture(blobs, 'uPlace', drops[state.front].place); bindTexture(blobs, 'uMotion', drops[state.front].motion);
   bindTexture(blobs, 'uDepth', RT.sceneDepth);
   beginPass(screen.target, {clear:[0, 0, 0, 0], label:'spray blobs'}); draw(blobs, stripQuad, State.additive, 0, 4, count); endPass();
