@@ -195,15 +195,15 @@ async function approach(page, session) {
       Waves.Hs=1.6;Anchorage.sync();
       return saved;
     });
-    const advice=await page.locator('#shore-approach').innerText();
-    assert.match(advice,/背风锚位/);
+    assert.match(await page.locator('#shore-approach').innerText(),/浪高 1\.6 米，低于 1\.45 米才能登岸/);
     await pressControl(page,'#deck-tools-toggle');
     await pressControl(page,'#anchor-drop');
     assert.equal(await page.evaluate(()=>sailQA.Anchorage.point),null);
-    assert.ok(advice.includes(await page.locator('#toast').textContent()));
+    assert.match(await page.locator('#toast').textContent(),/浪高 1\.6 米，低于 1\.45 米才能在这里抛锚/);
     // A separate watch aboard keeps the landing and rest restrictions.
     await pressControl(page,'#shore-drop');
     assert.ok(await page.evaluate(()=>!!sailQA.Anchorage.point && !sailQA.CampShore.canLand()));
+    assert.match(await page.locator('#shore-approach').innerText(),/浪高 1\.6 米，低于 1\.45 米才能登岸/);
     await pressControl(page,'#anchor-rest');
     assert.match(await page.locator('#toast').textContent(),/风浪太大/);
     await pressControl(page,'#anchor-raise');

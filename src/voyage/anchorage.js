@@ -243,22 +243,28 @@ const Anchorage = {
     this.skyline={point,angle,transmission};
     return transmission;
   },
-  exposureWarning(point,waiting=false) {
-    const W=Weather.cur;
-    if (W.storm>.50 || W.wind>15) return campText('anchorStrongWind');
-    const transmission=this.transmission(point);
+  // An open berth takes the whole sea, so it needs calmer weather than one behind a ridge.
+  // At the surveyed landing a crew can stay aboard on anchor watch in a moderate swell.
+  roughness(point,waiting=false) {
+    const W=Weather.cur, transmission=this.transmission(point), open=transmission===1;
+    if (W.storm>.50) return {kind:'Storm'};
     // The renderer and hull already see the attenuation at the current berth.
     const height=Waves.Hs*transmission/Waves.transmission;
-    const swell=Waves.surge ? Math.max(height,Waves.Hs) : height;
-    // Rounded up, so the reading never shows the limit itself as still too high.
-    if (swell>2.3) return campText('anchorHeavySwell',{height:(Math.ceil(swell*10)/10).toFixed(1)});
-    // At the surveyed landing a crew can stay aboard on anchor watch in
-    // a moderate swell. Keep the stricter landing and overnight limits.
-    if (transmission===1 && (W.wind>=10 || (!waiting && height>=1.45))) return campText('anchorExposed');
-    return '';
+    const swell=Waves.surge ? Math.max(height,Waves.Hs) : height, calm=open && !waiting ? 1.45 : 2.3;
+    if (swell>=calm) return {kind:'Swell',height:swell.toFixed(1),limit:calm};
+    const breeze=open ? 10 : 15;
+    return W.wind>=breeze ? {kind:'Wind',wind:W.wind.toFixed(1),limit:breeze} : null;
+  },
+  exposureWarning(point,waiting=false) {
+    const rough=this.roughness(point,waiting);
+    return rough ? campText('anchor'+rough.kind,rough) : '';
+  },
+  landingWarning(point) {
+    const rough=this.roughness(point);
+    return rough ? campText('shore'+rough.kind,rough) : '';
   },
   exposed(point) {
-    return !!this.exposureWarning(point);
+    return !!this.roughness(point);
   },
   // Shared by the approach card and the click. Re-sound at the bow on
   // every attempt: the hull can drift between HUD updates.
