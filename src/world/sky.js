@@ -18,7 +18,7 @@ const SKYKEYS = [
 ];
 const Sky = {
   fogReach: 0, sunDir: [0, 1, 0], moonDir: [0, -1, 0], zen: [0, 0, 0], hor: [0, 0, 0], glow: [0, 0, 0], sunCol: [0, 0, 0], sunDisk: [0, 0, 0],
-  moonCol: [0, 0, 0], moonDisk: [0, 0, 0], fogCol: [0, 0, 0], ambTop: [0, 0, 0], ambBot: [0, 0, 0], night: 0, expo: 1, stars: 0, cloudBase: 1250,
+  moonCol: [0, 0, 0], moonDisk: [0, 0, 0], fogCol: [0, 0, 0], ambTop: [0, 0, 0], solidSky: [0, 0, 0], ambBot: [0, 0, 0], night: 0, expo: 1, stars: 0, cloudBase: 1250,
   // Preserve the position at which weather was sampled, before the hull advances.
   lightSample: {},
   update(W, hour) {
@@ -232,6 +232,9 @@ const Sky = {
     // distinction between the wave face, the rail and the line of the sky.
     this.ambTop=add3(this.ambTop,scale3([.014,.023,.038],airglow));
     this.ambBot=add3(this.ambBot,scale3([.002,.004,.007],airglow));
+    // A high sun fills the shade with light off the sea. A low sun gives less, and what there is comes warm off canvas and timber.
+    const lowFill=twilight*smooth(-.03,.06,s);
+    this.solidSky=this.ambTop.map((c,i)=>c*(1-[.22,.42,.54][i]*lowFill));
     const sideLight=smooth(-.18,-.045,s)*(1-smooth(.14,.58,s))*(1-.85*ov)*(1-marineLayer);
     this.horizonBias=hor.map((c,i)=>sideLight*(.36*(c-this.horAnti[i])+.12*glow[i]));
     this.expo = W.expo * (1-.15*this.bankCloud) * lerp(1.0, 2.15, this.night) * lerp(1, 1.1, smooth(0.15, -0.05, s) * (1 - this.night));
