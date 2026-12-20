@@ -54,6 +54,7 @@ async function measure(browser, file, name, scene, preset) {
     }
     if (preset) {
       await page.keyboard.press('h');
+      await page.locator('#help-tabs [data-manual=trial]').click();
       await page.locator('#weather-mode').selectOption({label: preset});
       await page.evaluate(() => {
         sailQA.Weather.update(100);

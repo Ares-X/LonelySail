@@ -36,6 +36,7 @@ async function progress(page, seconds) {
 async function selectCourse(page, id) {
   await page.locator('#deck-tools-toggle').click();
   await page.locator('#help-open').click();
+  await page.locator('#help-tabs [data-manual=trial]').click();
   await page.locator('#scene-course').selectOption(id);
   assert.equal(await page.locator('#scene-course').inputValue(), id);
 }
