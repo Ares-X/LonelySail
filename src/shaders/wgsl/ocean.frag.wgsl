@@ -2922,7 +2922,17 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     // The pressure drop at a submerged rail breaks into the same moving
     // streaks as the incident crest. The unmodified sea height is vH.
     let railHead = smoothstep(.12f,.68f,vH_1-vWorld_1.y);
-    let froth = railHead * smoothstep(.31f,.68f,ft+.24f*(wavelet.w-.5f));
+    var froth = 0f;
+    if (railHead > 0f) {
+        // Seen from the helm this froth fills the near view. Clumps alone read as
+        // a blank smear there, so bubbles and the dark gaps between them go in too.
+        let turned = mat2x2<f32>(.72f,.54f,-.54f,.72f);
+        let raft = textureSampleGrad(uSeaFilm_image,uSeaFilm_sampler,turned*vXZ_1+.06f*(wavelet.zw-vec2(.5f)),turned*parcelDx,turned*parcelDy);
+        let fizz = textureSampleGrad(uSeaFilm_image,uSeaFilm_sampler,vXZ_1*3.7f+.21f*raft.xy,parcelDx*3.7f,parcelDy*3.7f);
+        let grain = .38f*raft.w+.30f*raft.z+.32f*fizz.z;
+        froth = railHead * smoothstep(.31f,.68f,.62f*ft+.38f*grain+.24f*(wavelet.w-.5f)) * mix(.26f,1f,smoothstep(.30f,.62f,grain));
+        wakeGrain = mix(grain,wakeGrain,wakeFoam);
+    }
     foam = max(foam,.76f*froth);
     foam = clamp(foam + wakeFoam + max(shore, rockFoam), 0f, 1f);
     foam = foam * exp(-dist * 0.0006f);
@@ -3905,6 +3915,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     // Separate thick sun-catching foam crests from thin translucent draining lace.
     foamBody = smoothstep(0.08f, 0.78f, foam);
     foamMicro = 0.86f + 0.26f * ft + 0.1f * clamp(dot(N, L), 0f, 1f);
+    foamCol *= mix(1f,.46f+.98f*wakeGrain,froth*(1f-wakeFoam));
     foamCol *= 1f - wakeFoam*(.95f-.29f*max(0f,dot(N,L))-.58f*wakeGrain);
     foamCol = foamCol * (1f - .32f*dusk) + litFoam + beaconLight*.55f;
     lacyFoam = mix(mix(body + sss, foamCol * 0.74f, vec3(0.58f)), foamCol * foamMicro, vec3(foamBody));
