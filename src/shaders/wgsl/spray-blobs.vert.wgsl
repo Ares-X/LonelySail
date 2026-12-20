@@ -48,6 +48,7 @@ fn main(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u
     // Kind: 1 = joins the body of water, 0 = too small to resolve or mist.
     // One fresh blob is only a share of a sheet: alone it does not show as a body of water.
     let body = select(smoothstep(1.1f, 2.2f, radius/pixel)*(1f - .72f*fresh), 0f, mist);
-    let fade = select(1f, .05f*(1f - smoothstep(.5f, 2.2f, place.w))*smoothstep(0f, .12f, place.w), mist);
+    // A puff of mist thins as it spreads.
+    let fade = select(1f, .05f*(.035f/radius)*(1f - smoothstep(.5f, 2.2f, place.w))*smoothstep(0f, .12f, place.w), mist);
     return Blob(p, corner, vec4(streak/drawn, body, cover*fade, f32(mist)), vec2(dot(along, vec3(0f, 1f, 0f)), dot(side, vec3(0f, 1f, 0f))));
 }

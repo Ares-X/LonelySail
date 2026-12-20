@@ -2,6 +2,7 @@ import sceneLabels from '../../core/scene-identifiers.js';
 import { clamp, lerp } from '../../core/math.js';
 import { State, beginPass, bindTexture, drawFS, endPass, fullscreen, makeTarget, makeTexture, program, repeat, linear, setU, targetFormat, textureView } from '../gpu.js';
 import { WGSL } from '../../shaders/wgsl/index.js';
+import { graphics } from '../context.js';
 import { HullWater } from '../../world/hull-water.js';
 import { Waves } from '../../world/waves.js';
 import { Weather } from '../../world/weather.js';
@@ -99,10 +100,12 @@ function age(pose, dt, lag, start, first) {
   draw(whiten, froths[state.froth], 'hull froth');
 }
 
+// A WebGL2 device that cannot draw into 32-bit floats keeps the open sea as it is.
+const solvable = graphics.api !== 'webgl2' || !!graphics.gl.getExtension('EXT_color_buffer_float');
 // Call outside a pass, before the sea is drawn.
 export function advanceHullWater(timer) {
   const poses = HullWater.poses, newest = poses.at(-1);
-  if (!newest) return;
+  if (!newest || !solvable) return;
   timer?.begin('hullWater');
   const {last} = state;
   const elapsed = poses.reduce((sum, pose) => sum + pose.dt, 0);

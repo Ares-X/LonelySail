@@ -60,6 +60,7 @@ function screenTargets() {
 }
 // Between the scene's depth and the pass that draws over its colour.
 export function gatherSpray() {
+  if (!state.before) return;
   const screen = screenTargets();
   setU(blobs, 'uVP', Cam.vp); setU(blobs, 'uEye', Cam.pos);
   setU(blobs, 'uPixel', [RT.w, RT.h, 2*Math.tan(Cam.fov/2)/RT.h]);
@@ -68,6 +69,7 @@ export function gatherSpray() {
   beginPass(screen.target, {clear:[0, 0, 0, 0], label:'spray blobs'}); draw(blobs, stripQuad, State.additive, 0, 4, count); endPass();
 }
 export function drawSpray(ambient, direct, key, water) {
+  if (!state.before) return;
   const v = Cam.view, across = row => v[row]*key[0] + v[4 + row]*key[1] + v[8 + row]*key[2];
   setU(surface, 'uAmbient', ambient); setU(surface, 'uDirect', direct);
   setU(surface, 'uKeyView', [across(0), across(1), across(2)]);
