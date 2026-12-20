@@ -259,6 +259,7 @@ export default {
   copiedBoatWaypoint:"Boat waypoint link copied",
   manualCopy:"Select and copy the link above",
   remaining:"Route remaining {distance}",
+  lightAirEta:"Light wind · ETA when speed picks up",
   waitingForSpeed:"Waiting for the boat to gain speed",
   etaSeconds:"About {value} s",
   etaMinutes:"About {value} min",
