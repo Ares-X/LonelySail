@@ -122,14 +122,15 @@ const CampShore = {
         offer=!guiding;
       } else if (point) {
         advice=!this.nearLanding(point) ? campText('shoreTooFar') :
-          campText(Anchorage.exposed(point)?'shoreWait':'shoreSettle');
+          Anchorage.landingWarning(point) || campText('shoreSettle');
       } else {
         const result=Anchorage.dropSurvey(false,true);
         if (typeof result==='string') advice=result;
         else if (result) {
           drop=this.nearLanding(result);
-          watch=drop && Anchorage.exposed(result);
-          advice=!drop ? campText('shoreApproach') : campText(watch?'anchorExposed':'shoreDrop');
+          const rough=drop && Anchorage.landingWarning(result);
+          watch=!!rough;
+          advice=!drop ? campText('shoreApproach') : rough || campText('shoreDrop');
         }
       }
     }
