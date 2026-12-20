@@ -259,6 +259,7 @@ export default {
   copiedBoatWaypoint:"已复制本船航点链接",
   manualCopy:"请选择并复制上方链接",
   remaining:"航线余程 {distance}",
+  lightAirEta:"风弱，提速后再估时",
   waitingForSpeed:"等船提速",
   etaSeconds:"约 {value} 秒",
   etaMinutes:"约 {value} 分钟",
