@@ -19,15 +19,19 @@ fn main(@location(0) uv: vec2<f32>, @location(1) state: vec3<f32>) -> @location(
         let h = -state.x-1f;
         let head = state.y;
         let wet = state.z;
+        // Bubbles gather into torn webs along the flow. Rotating and folding each
+        // octave hides the lattice, which read as chips of green glass.
         let fold = brokenFilm(uv*vec2(5.7f,3.1f));
-        let froth = brokenFilm(uv*vec2(42f,26f)+vec2(2.7f*fold));
-        let spray = brokenFilm(uv*111f+vec2(froth));
+        let q = vec2(.8f*uv.x-.6f*uv.y,.6f*uv.x+.8f*uv.y);
+        let froth = brokenFilm(q*vec2(13f,17f)+vec2(2.7f*fold,1.9f*fold));
+        let spray = brokenFilm(vec2(.6f*q.x-.8f*q.y,.8f*q.x+.6f*q.y)*37f+vec2(2.3f*froth));
         let front = h-.37f*fold-.16f*froth;
-        let lace = smoothstep(.47f,.73f,.51f*froth+.49f*spray);
+        let web = 1f-abs(2f*froth-1f);
+        let lace = smoothstep(.40f,.92f,.58f*web+.42f*spray);
         let lip = smoothstep(.07f,.39f,front)*head;
-        let foam = lace*(.18f+.62f*lip+.19f*wet);
+        let foam = clamp(lace*(.30f+.62f*lip+.15f*wet)+.34f*lip*spray,0f,1f);
         let depth = mix(head,wet,smoothstep(.14f,.58f,h));
-        let transmission = scene.uWater*vec3(.56f,1.23f,1.06f)+scene.uCol*vec3(.015f,.084f,.062f);
+        let transmission = scene.uWater*vec3(.82f,1.08f,1.02f)+scene.uCol*vec3(.022f,.046f,.042f);
         let light = mix(transmission,scene.uCol,foam);
         let edge = 1f-smoothstep(.38f,.62f,front);
         let alpha = depth*edge*smoothstep(0f,.15f,h)*(.15f+.19f*fold+.24f*foam);
