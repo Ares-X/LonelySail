@@ -85,8 +85,8 @@ const Sky = {
     // Only the outer approach catches low sun through the advecting marine layer.
     this.fogReach=marineLayer*smooth(690,956,bankRange)*(1-smooth(1410,1940,bankRange));
     this.bankCloud=elderWeather(W)*(1-smooth(920,2800,bankRange))*(1-marineLayer*smooth(800,1300,bankRange))*(1-.40*this.fogReach);
-    // Long optical paths separate the cool upper sky from the warm marine
-    // horizon. Evening aerosol carries more red light into the antisolar sky.
+    // A low sun's long path through the air warms the horizon under it and leaves the sky above and behind blue.
+    // The violet comes after it has set. Evening air carries more dust, so mornings are paler.
     const pineDistance=Math.hypot(Globe.dx(vesselX-pineIsland.x),vesselZ-pineIsland.z);
     // At high latitudes the sun can graze the horizon through midnight or
     // noon. Its rising/setting phase changes gradually at either culmination.
@@ -98,14 +98,14 @@ const Sky = {
       (1-ov)*(1-wet)*(1-marineLayer)*(1-this.bankCloud);
     if (twilight>0) {
       const height=smooth(-.09,.18,s);
-      const upper=mix3(mix3([.052,.068,.141],[.327,.236,.288],height),
-                       mix3([.049,.080,.162],[.193,.290,.459],height),morning);
-      const lower=mix3(mix3([.460,.204,.152],[.798,.348,.241],height),
-                       mix3([.276,.169,.192],[.466,.326,.309],height),morning);
+      const upper=mix3(mix3([.036,.072,.160],[.040,.180,.275],height),
+                       mix3([.049,.080,.172],[.070,.215,.340],height),morning);
+      const lower=mix3(mix3([.440,.185,.125],[.840,.490,.200],height),
+                       mix3([.290,.170,.170],[.620,.420,.290],height),morning);
       zen=mix3(zen,upper,twilight*.96); hor=mix3(hor,lower,twilight*.94);
-      glow=mix3(glow,mix3([.96,.265,.104],[.74,.23,.113],morning),twilight*.91);
+      glow=mix3(glow,mix3([1.55,.52,.15],[1.15,.45,.18],morning),twilight*.91);
       sun=mix3(sun,mix3([1.,.45,.28],[1.,.52,.36],morning),twilight*.68);
-      sunI*=1-twilight*lerp(.55,.62,morning);
+      sunI*=1-twilight*lerp(.12,.25,morning);
     }
     if(this.pineDawn>0){
       // Cool diffuse skylight remains visible outside the short forward lobe
@@ -196,7 +196,8 @@ const Sky = {
     const twilightHaze = [lum * .78 + zen[0] * .6, lum * .62 + zen[1] * .6, lum * .82 + zen[2] * .8];
     this.horAnti = mix3(hor, mix3(nightHaze, twilightHaze, smooth(-.095, -.025, s)), low);
     if (twilight>0) {
-      const anti=mix3(zen,hor,lerp(.28,.18,morning));
+      const set=smooth(.03,-.06,s);
+      const anti=mix3(mix3(zen,hor,.16),[.185,.130,.235],set*.8);
       this.horAnti=mix3(this.horAnti,anti,twilight*.87);
     }
     this.horAnti=mix3(this.horAnti,[.265,.315,.39],.62*this.pineDawn);
@@ -233,7 +234,7 @@ const Sky = {
     this.ambBot=add3(this.ambBot,scale3([.002,.004,.007],airglow));
     const sideLight=smooth(-.18,-.045,s)*(1-smooth(.14,.58,s))*(1-.85*ov)*(1-marineLayer);
     this.horizonBias=hor.map((c,i)=>sideLight*(.36*(c-this.horAnti[i])+.12*glow[i]));
-    this.expo = W.expo * (1-.15*this.bankCloud) * lerp(1.0, 2.15, this.night) * lerp(1, 1.25, smooth(0.15, -0.05, s) * (1 - this.night));
+    this.expo = W.expo * (1-.15*this.bankCloud) * lerp(1.0, 2.15, this.night) * lerp(1, 1.1, smooth(0.15, -0.05, s) * (1 - this.night));
   }
 };
 
