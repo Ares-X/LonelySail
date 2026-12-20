@@ -84,7 +84,8 @@ function interrupt(signal) {
   for (const child of active) child.kill('SIGKILL');
 }
 if (changedOnly && runs.some(({name}) => name !== 'wiki-smoke.cjs')) {
-  gpu = require('./gpu-lock.cjs').acquireGpuLock('smoke:changed ' + path.basename(root), 'mac', interrupt);
+  gpu = require('./gpu-lock.cjs').acquireGpuSlot('smoke:changed ' + path.basename(root),
+    runs.filter(({name}) => name !== 'wiki-smoke.cjs').length, 'mac', interrupt);
   // Ten minutes of holding the lock, build included. Waiting for another session's turn is not ours to count.
   deadline = Date.now() + 10 * 60 * 1000;
   execFileSync(process.execPath, [path.join(__dirname, 'build-game.cjs')], {cwd:root, stdio:'inherit'});

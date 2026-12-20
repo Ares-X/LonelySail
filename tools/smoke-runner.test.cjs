@@ -72,7 +72,7 @@ test('a passing group does not overwrite or remove the same script’s failing g
     fs.copyFileSync(path.join(__dirname,'smoke-browser.cjs'),path.join(tools,'smoke-browser.cjs'));
     fs.writeFileSync(path.join(tools,'smoke-selection.cjs'),
       "exports.pickSmokes=()=>({run:[{name:'web-entry',group:'departure'},{name:'web-entry',group:'website'}],skipped:[]});");
-    fs.writeFileSync(path.join(tools,'gpu-lock.cjs'),"exports.acquireGpuLock=()=>({touch(){},release(){}});");
+    fs.writeFileSync(path.join(tools,'gpu-lock.cjs'),"exports.acquireGpuSlot=()=>({touch(){},release(){}});");
     fs.writeFileSync(path.join(tools,'build-game.cjs'),'');
     fs.writeFileSync(path.join(tools,'web-entry-smoke.cjs'),
       "console.log(process.env.SMOKE_GROUP);process.exit(process.env.SMOKE_GROUP==='departure'?1:0);");
@@ -245,7 +245,7 @@ test('explicit smoke keywords select before the local cap without silently accep
       exit(code){finish(code);throw stop;},set exitCode(code){finish(code);}};
     const host={
       './smoke-selection.cjs':selection,
-      './gpu-lock.cjs':{acquireGpuLock(){automatic.push('lock');now+=15*60000;return{touch(){},release(){}};}},
+      './gpu-lock.cjs':{acquireGpuSlot(){automatic.push('lock');now+=15*60000;return{touch(){},release(){}};}},
       'node:child_process':{
         execFileSync(command,[verb]){
           if(command==='git'){
