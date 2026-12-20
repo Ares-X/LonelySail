@@ -3041,9 +3041,12 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         valid = smoothstep(0f, 0.045f, min(edge.x, edge.y)) * step(0.001f, clip.w);
         // Ripples too fine to see spread her image by their slopes, more the farther the ray still has to go.
         let reachShare = hit_3/(hit_3 + dist);
-        let shipSpread = sqrt(1.7f*opticalVariance)*mirrorSize.y/max(.27f, rc.w);
-        let mirrorLod = log2(max(1f, reachShare*length(vec2(shipSpread, projected_1))));
-        ownShip = valid*textureSampleLevel(uVesselReflection_image,uVesselReflection_sampler,uv_16,mirrorLod);
+        // So do the turns of her own ray from one pixel to the next, which on a near wave are the larger part.
+        let shipSpread = sqrt(1.7f*opticalVariance + max(dot(rayDx, rayDx), dot(rayDy, rayDy)));
+        let mirrorLod = log2(max(1f, reachShare*shipSpread*mirrorSize.y/max(.27f, rc.w)));
+        // In wind the waves in between hide her from a facet that looks out too low, unless it lies right beside her.
+        let overCrests = mix(1f, visibleHorizon, windCover*smoothstep(.5f*unnamed.uHullSize.z, 2f*unnamed.uHullSize.z, hit_3));
+        ownShip = valid*overCrests*textureSampleLevel(uVesselReflection_image,uVesselReflection_sampler,uv_16,mirrorLod);
     }
     // In calm water the coast stays crisp on the upward-facing part of
     // a swell; its leeward shoulder reflects the sky above the shoreline.
