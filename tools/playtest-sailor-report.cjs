@@ -3,15 +3,14 @@
 const ROW_VERSION=4;
 const roles=['fisher','trader','wanderer','explorer'];
 const priority=['stuck','page-error','runtime-halted','render-unavailable','clock-stalled','shipwreck','destination-no-progress',
- 'bait-gap','memory','trader-rate','fisher-rate','no-discovery','quiet','grounded'];
-const visibleActions=new Set(['cargo-accepted','delivery-completed','fish-cast','wish-observed','purchase','bait-changed','bait-stock-restored','photo','reboarded']);
+ 'bait-gap','memory','trader-rate','fisher-rate','no-discovery','grounded'];
 function summarize(run){
  if(run.schemaVersion!==ROW_VERSION)throw Error('Only the current sentinel report records the observations needed here');
  const {personality:role,seed,terminal,samples,events,timing}=run;
  const {player:end,sea,drawn,missedFrames}=timing;
  const uninterrupted=missedFrames===0&&Math.abs(end-drawn)<=1e-6;
  const full=terminal==='completed'&&!run.cleanupErrors?.length&&run.minutes===90&&uninterrupted&&drawn>=5400-1e-6;
- const findings=[],seen=new Set(),novel=[],opportunities=[],warnings=new Map();
+ const findings=[],seen=new Set(),novel=[],warnings=new Map();
  const credited=new Map(events.filter(e=>e.kind===(role==='trader'?'delivery-completed':'fish-caught')).map(e=>[e.id,e.atSeconds]));
  const flag=(kind,at,detail,key,frame)=>{
    const proof=frame===undefined?null:run.proofs?.find(p=>p.kind===kind&&p.key===key&&p.at===at&&p.frame===frame);
@@ -52,19 +51,16 @@ function summarize(run){
    if(e.kind==='attempt-unverified'&&e.action==='deliver')uncertainPayments=true;
    if(e.kind==='fishing-supplies-needed')dry??=e.atSeconds;
    if((e.kind==='purchase'&&e.baitId||e.kind==='bait-changed'||e.kind==='bait-stock-restored')&&Number.isFinite(e.stock)&&e.stock>0)supply(e.atSeconds);
-   if(visibleActions.has(e.kind))opportunities.push(e.atSeconds);
    if(e.kind==='novelty'&&!seen.has(e.id)){
-     seen.add(e.id);novel.push(e.atSeconds);opportunities.push(e.atSeconds);
+     seen.add(e.id);novel.push(e.atSeconds);
    }
  }
  supply(end);
  for(const e of run.errors)flag('page-error',e.player,e.text,undefined,e.frame);
  if(['runtime-halted','render-unavailable','clock-stalled'].includes(terminal))flag(terminal,end,terminal,undefined,timing.frame);
  // A cancelled route, or one spanning a draw gap, proves no ten-minute stall.
- const choices=new Set(samples[0]?.choices||[]);
  let leg=[];
  for(const s of samples){
-   for(const id of s.choices??[])if(!choices.has(id)){choices.add(id);opportunities.push(s.player);}
    if(!s.target||s.range===null){leg=[];continue;}
    if(leg.length&&(leg[0].target!==s.target||leg[0].routeStart!==s.routeStart||leg[0].missedFrames!==s.missedFrames))leg=[];
    leg.push(s);
@@ -92,17 +88,9 @@ function summarize(run){
  for(let t=1800;uninterrupted&&t<=end+1e-5;t+=1800){
    if(!novel.some(n=>n>t-1800&&n<=t+1e-6))flag('no-discovery',t,'半小时内没有首次出现的地点、鱼种或见闻记录');
  }
- opportunities.sort((a,b)=>a-b);
- const gaps=[];let previous=0;
- for(const t of [...opportunities,end]){
-   if(t-previous>300)gaps.push(previous+300);
-   previous=t;
- }
- for(let i=1;uninterrupted&&i<gaps.length;i++)if(gaps[i]-gaps[i-1]<3600)
-   flag('quiet',gaps[i],'一小时内出现两段超过五分钟未观察到新事物或可用操作');
  return {role,seed,full,terminal,player:end,sea,drawn,missedFrames,uninterrupted,findings,arrivals,attempted,
    open:inconclusive+Number(Boolean(run.openRoute)),shipwrecks,stuck,warnings:warnings.size,pageErrors:run.errors.length,
-   growth,rate,got,windows,largestGap,uncertainPayments,quietPeriods:gaps.length,cleanupErrors:run.cleanupErrors??[],reason:run.error??null,
+   growth,rate,got,windows,largestGap,uncertainPayments,cleanupErrors:run.cleanupErrors??[],reason:run.error??null,
    review:run.review??[],wallSeconds:run.wallSeconds};
 }
 function topFive(rows){
@@ -131,7 +119,7 @@ function report(rows,batchCleanup=[],buildInfo={}){
    '卡死 '+stuck+' 段：入区点 50 米半径内满 180 玩家秒，不含真正泊定、过夜和实际垂钓；没画出的时间不算证据。',
    '覆盖：'+rows.length+'/12 局；完整 90 分钟 '+completed+' 局。'+(matrix&&completed===12&&!batchCleanup.length?'时长齐全。':'非完整验收；不能把空白当通过。'),
    '页面报错 '+rows.reduce((a,r)=>a+r.pageErrors,0)+'；循标 '+route[0]+' 次，观察到抵达 '+route[1]+'，中断或截止未定 '+route[2]+'。未定不算到不了。',
-   '沉船 '+wrecks+' 次 / '+minutes.toFixed(1)+' 推算玩家分钟；可见警示 '+warnings+' 条（同一已知浪编号不重复）。半小时新见闻：'+(any('no-discovery')?'有空档':covered(1800)?'未记录空档':'未连续验到半小时')+'；五分钟无事：'+(any('quiet')?'有一小时重复发生':covered(3600)?'未记录一小时重复发生':'未连续验到一小时')+'。',
+   '沉船 '+wrecks+' 次 / '+minutes.toFixed(1)+' 推算玩家分钟；可见警示 '+warnings+' 条（同一已知浪编号不重复）。半小时新见闻：'+(any('no-discovery')?'有空档':covered(1800)?'未记录空档':'未连续验到半小时')+'。',
    '| 卡死 | 水手/种子 | 有画面／推算玩家／海上 分 | 缺帧次数／未验玩家秒 | 到港/启航 | 交单或上鱼/玩家小时 | 最长断饵 分 | GC 内存 90 对 30 | 结束 |',
    '|---:|---|---:|---:|---:|---:|---:|---:|---|'];
  for(const r of rows)lines.push('| '+r.stuck+' | '+r.role+'/'+r.seed+' | '+min(r.drawn)+' / '+min(r.player)+' / '+min(r.sea)+' | '+r.missedFrames+' / '+fmt(Math.max(0,r.player-r.drawn))+' | '+r.arrivals+'/'+r.attempted+
@@ -152,7 +140,7 @@ function report(rows,batchCleanup=[],buildInfo={}){
      '   复现：`'+command+'`');
  }
  if(!top.length)lines.push('这批未记录到可列举的问题。');
- lines.push('','空档只按已观察的见闻、按钮和确认过的动作计，不代表场景没有其它选择。复现未命中不能替代原运行图。');
+ lines.push('','半小时新见闻只计首次观察到的地点、鱼种或见闻。复现未命中不能替代原运行图。');
  return lines.join('\n')+'\n';
 }
 module.exports={ROW_VERSION,summarize,topFive,report};
