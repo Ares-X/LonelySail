@@ -188,7 +188,7 @@ async function capture(browser, run, frames, file) {
   const merged = new Map(), file = baselineGameUnminified(), glslDir = path.join(root, 'output/webgpu/glsl');
   let renderer;
   const failed = [];
-  const lock = require('../gpu-lock.cjs').acquireGpuLock('webgpu inventory');
+  const lock = require('../gpu-lock.cjs').acquireGpuSlot('webgpu inventory');
   const browser = await launchBrowser({args:defaultBrowserArgs()});
   try {
     for (const run of selected) {
