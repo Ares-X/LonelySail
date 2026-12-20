@@ -28,7 +28,7 @@ struct gl_DefaultUniformBlock {
     uSecondLamp: vec4<f32>,
     uShelterLight: vec4<f32>,
     uWaterCol: vec3<f32>,
-    uReflectionPass: f32,
+    uMirrorPlane: vec4<f32>,
     uFogDen: f32,
     uLanternOn: f32,
     uWet: f32,
@@ -1524,7 +1524,7 @@ fn shadeVessel() {
     var conditionValue24: bool;
     var conditionValue26: bool;
     var conditionValue92: bool;
-    if (unnamed.uReflectionPass > 0.5f) && (vW_1.y < 0f) {
+    if (dot(unnamed.uMirrorPlane.xyz, vW_1) + unnamed.uMirrorPlane.w < 0f) {
         discard;
     }
     N_2 = normalize(vN_1);
