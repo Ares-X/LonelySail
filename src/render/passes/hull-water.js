@@ -155,7 +155,7 @@ export function advanceHullWater(timer) {
     dt:state.dt, tile:nearTile()}, newest, elapsed, start);
   setU(surface, 'uStep', [0, HullWater.span/N, 0, 0]);
   setHull(raise, newest);
-  setU(raise, 'uTile', [inTile(newest.x), inTile(newest.z), HullWater.span/N]); setU(raise, 'uStand', [newest.t % 512, .45*HullWater.ship.depth]);
+  setU(raise, 'uTile', [inTile(newest.x), inTile(newest.z), HullWater.span/N]); setU(raise, 'uStand', [newest.t % 512, .65*HullWater.ship.depth]);
   bindTexture(raise, 'uNow', imprints[state.current].texture);
   bindTexture(raise, 'uWave', work[state.waves].texture); bindTexture(raise, 'uClimb', climbs[state.climb].texture);
   draw(raise, raised, 'hull raise');

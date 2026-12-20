@@ -88,9 +88,9 @@ fn main(@builtin(position) pixel: vec4<f32>) -> @location(0) vec4<f32> {
                 // Where a flaring section comes down on the water, the waterline runs up it ahead of the plate: by up
                 // to half pi less one of the speed of the fall for a flat wedge (Wagner, 1932), by less for one as sharp as a bow.
                 let plunge = max(0f, -pace.y)*smoothstep(0f, .3f, -n.y);
-                let jet = tongue*(1.4f*closing*sqrt(2.8f/(1f + length(pace.xz)/sqrt(9.81f*draught))) + .36f*plunge);
+                let jet = tongue*(1.75f*closing*sqrt(2.8f/(1f + length(pace.xz)/sqrt(9.81f*draught))) + .36f*plunge);
                 let face = normalize(vec3(0f, 1f, 0f) - n*n.y + vec3(0f, .0001f, 0f));
-                let hold = .42f*unnamed.uHullSize.y;
+                let hold = .6f*unnamed.uHullSize.y;
                 let top = hold*(1f - exp(-jet*jet*face.y*face.y/(19.62f*hold)));
                 let thrown = face*jet*sqrt(max(0f, 1f - height/max(.001f, top))) + vec3(n.x, 0f, n.z)*closing;
                 let take = touch*(1f - exp(-dt/.04f));
