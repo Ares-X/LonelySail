@@ -52,10 +52,10 @@ function advanceVoyageHull(dt,helmDt,W,controls,observer=false,fast=false) {
   for (let i = 0; i < n; i++) {
     Waves.update(S.simT - dt + (i + 1) * dt / n);
     if (Activity.survival==='wrecked') { VoyageSurvival.sink(dt/n); continue; }
-    if (Activity.survival==='overboard') Object.assign(controls,{steer:0,sail:0,sheet:0,spill:true,ahead:false});
+    if (Activity.survival==='overboard') Object.assign(controls,{steer:0,waveTurn:0,sail:0,sheet:0,spill:true,ahead:false});
     slam = Math.max(slam, updateBoat(Boat, dt / n, controls, W, S.gust, helmDt / n, harbourCircuit, observer));
     if (underway) {
-      crestWatch.fast=fast || VoyageSurvival.lookout?.fromFast;
+      crestWatch.fast=fast || VoyageSurvival.lookout?.fromFast || VoyageSurvival.stormWatch>0;
       VoyageSurvival.observe(SeaRisk.encounter(crestWatch),dt/n);
     }
     if (Boat.entryImpact > (landing?.strength || 0)) landing = { ...Boat.entryPoint, strength: Boat.entryImpact, landing: true };
@@ -110,6 +110,7 @@ function simulateVoyage(dt, helmDt, viewDt, travelDt=dt, watchDt=travelDt) {
   if (input.pole) { input.spill=true; input.sail=-1; }
   Freight.haulBack(input,dt,PassagePilot.target || Anchorage.point || HarbourContracts.towing);
   HelmAssist.apply(helmDt);
+  input.waveTurn=VoyageSurvival.waveHelm(input.steer);
   PassagePilot.steer(dt);
   if (input.sheet) Boat.autoTrim = false;
   const x0=Weather.absX(),z0=Weather.absZ();
