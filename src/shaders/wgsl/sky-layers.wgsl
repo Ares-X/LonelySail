@@ -1,6 +1,17 @@
 // The sky's clouds, rain, stars and aurora, shared by the view sky (sky.frag) and its probe in the water
 // (sky-reflection.frag), so that the same clouds stand in both. Uniforms, textures and skyT come from the includer.
 
+// The sun's disk and the light that air scatters close around it. The glow starts at the brightness of the disk's edge and
+// falls off without a step, so no rim shows; near the horizon it also runs along the sea.
+fn sunAndAureole(d: vec3<f32>) -> vec3<f32> {
+    let off = max(0f, 1f - dot(d, unnamed.uSunDir));
+    let disk = 1f - smoothstep(0.00007f, 0.00015f, off);
+    let aureole = mix(0.34f, 0.15f, smoothstep(0.15f, 0.45f, unnamed.uSunDir.y)) * pow(1f + off / 0.00011f, -1.1f);
+    let abeam = 1f - dot(normalize(d.xz + vec2(0.00001f)), normalize(unnamed.uSunDir.xz + vec2(0.00001f)));
+    let band = 0.045f * (1f - smoothstep(0.03f, 0.2f, unnamed.uSunDir.y)) * exp(-abeam * 70f - max(d.y, 0f) * 22f);
+    return unnamed.uSunDisk * (disk + aureole + band);
+}
+
 fn mythCloudMass(p: ptr<function, vec3<f32>>) -> f32 {
     var lump: vec4<f32>;
     var roll: vec4<f32>;

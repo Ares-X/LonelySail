@@ -124,7 +124,6 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withSun: ptr<function, bool>, withClou
     var rocks: f32;
     var fbm3P2: vec2<f32>;
     var surface_2: f32;
-    var disk: f32;
     var celestial: vec3<f32>;
     var celestialRayD: vec3<f32>;
     var pole: vec3<f32>;
@@ -408,8 +407,7 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withSun: ptr<function, bool>, withClou
         col_3 = col_3 + unnamed.uMoonCol * (0.65f * pow(max(md, 0f), 1650f) + 0.16f * pow(max(md, 0f), 126f));
     }
     if *withSun {
-        disk = smoothstep(0.99985f, 0.99993f, sd_1);
-        col_3 = col_3 + unnamed.uSunDisk * disk;
+        col_3 = col_3 + sunAndAureole(*d_11);
     }
     let withCloudsValue = *withClouds;
     conditionAStarsEnabled = withCloudsValue;
