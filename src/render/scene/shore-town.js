@@ -86,7 +86,7 @@ export function* buildTown(plan,look,detail) {
   // XYZ in berth space, W in relative lamp power. Static pools cost no
   // extra render pass. They share the voyage's dusk and rainfall.
   look.lights=cape ? [
-    -28,4.33,15.403,2, -48,3.75,22,3, -87.4,20.9,64,4, -84,21.6,64,2,
+    -28,4.33,15.403,2, -48,3.75,22,3, -87.4,20.9,64,4, -85.32,21.32,64.08,3.1,
     -76.773,21.303,62.081,3.2, -97,21,66,1, -56,3,17,1, -50,4,20,1
   ] : [
     23.03,4.12,-51.16,4.25, 25.18,2.39,-53.98,2.31, 17.2,3.5,-65,8, 20.9,4,-65.6,6,

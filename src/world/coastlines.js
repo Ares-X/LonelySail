@@ -179,6 +179,7 @@ function releaseDistantSurveys(x,z,reach){
   for(const [key,s] of coastalSurveys){
     if(Math.hypot(Globe.dx(s.I.x-x),s.I.z-z)<reach+s.I.R*1.65)continue;
     // Their textures go with the last reference: the GPU may still be reading one in this frame's commands.
+    if(landingTile?.s===s)landingTile=null;
     for(const tile of s.tiles)if(tile)pendingCoastalTiles.delete(tile);
     coastalSurveys.delete(key);
   }
@@ -375,20 +376,37 @@ function surveyRow(tile){
 // island takes priority over refining land already visible on the horizon.
 const pendingCoastalTiles=new Set(), pendingGroves=new Set();
 let coastWorkScheduled=false, sceneryTurn=false;
+// While stepping ashore, finish the ground under the player before
+// spending idle slices on distant silhouettes. Reuse the same survey rows.
+let landingTile;
+export function prepareLandingSurvey(I){
+  const s=coastalSurvey(I), tile=surveyTile(s,0);
+  if(tile.row<tile.n){
+    landingTile=tile;
+    pendingCoastalTiles.add(tile);
+    scheduleCoastWork();
+    return null;
+  }
+  return s;
+}
 function scheduleCoastWork(){
   if(coastWorkScheduled)return;
   coastWorkScheduled=true;
   function slice(deadline){
-    const end=performance.now()+(deadline && !deadline.didTimeout?Math.min(2,deadline.timeRemaining()):1);
+    const idle=deadline && !deadline.didTimeout?Math.min(2,deadline.timeRemaining()):1;
+    const end=performance.now()+(landingTile?6:idle);
     do {
-      if(pendingScenery.size && (sceneryTurn || !pendingCoastalTiles.size)){
+      if(!landingTile && pendingScenery.size && (sceneryTurn || !pendingCoastalTiles.size)){
         stepSceneryWork();
         sceneryTurn=false;
       }else if(pendingCoastalTiles.size){
-        let job=pendingCoastalTiles.values().next().value;
-        for(const candidate of pendingCoastalTiles)if(candidate.step>job.step)job=candidate;
+        let job=landingTile || pendingCoastalTiles.values().next().value;
+        if(!landingTile)for(const candidate of pendingCoastalTiles)if(candidate.step>job.step)job=candidate;
         surveyRow(job);
-        if(job.row===job.n)pendingCoastalTiles.delete(job);
+        if(job.row===job.n){
+          pendingCoastalTiles.delete(job);
+          if(job===landingTile)landingTile=null;
+        }
         sceneryTurn=true;
       }else if(ShorePropagation.jobs.length) ShorePropagation.step();
       else if(pendingGroves.size) stepSceneryWork(pendingGroves);
@@ -397,7 +415,8 @@ function scheduleCoastWork(){
     coastWorkScheduled=false;
     if(pendingCoastalTiles.size || pendingScenery.size || pendingGroves.size || ShorePropagation.jobs.length)scheduleCoastWork();
   }
-  if(window.requestIdleCallback)window.requestIdleCallback(slice,{timeout:48});
+  if(landingTile)setTimeout(slice,0);
+  else if(window.requestIdleCallback)window.requestIdleCallback(slice,{timeout:48});
   else setTimeout(slice,16);
 }
 function bindCoastalSurvey(P,I,lod,frameTime=performance.now()){
@@ -427,7 +446,9 @@ function bindCoastalSurvey(P,I,lod,frameTime=performance.now()){
   setU(P,'uReliefSurvey',[tile.uv,spacing,s.floor,s.range]);
   setU(P,'uReliefBlend',[s.previous.uv,blend]);
   s.firstTileAt??=frameTime;
-  setU(P,'uSurveyArrival',smooth(0,380,frameTime-s.firstTileAt));
+  const arrival=smooth(0,380,frameTime-s.firstTileAt);
+  s.settled=tile===want && blend===1 && arrival===1;
+  setU(P,'uSurveyArrival',arrival);
   return true;
 }
 function legacyIslandHeight(I, lx, lz) {

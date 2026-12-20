@@ -68,6 +68,18 @@ async function main() {
     assert.ok(soundings.lip<=-3,`return approach ${soundings.lip}`);
     assert.ok(soundings.west<=-3,`western bank ${soundings.west}`);
     assert.ok(soundings.bridge && !soundings.channel);
+    const waitForLanding=async()=>{
+      assert.equal(await page.locator('#shore-visit').getAttribute('aria-busy'),'true');
+      await page.waitForFunction(()=>{
+        sailQA.frame(performance.now());
+        return !document.querySelector('#shore-visit').hasAttribute('aria-busy');
+      });
+      assert.ok(await page.evaluate(()=>{
+        const {harbourRenderer,coastalSurvey}=sailQA;
+        const shore=harbourRenderer.shore, survey=coastalSurvey(shore.island);
+        return shore.caster.index.count>0 && survey.active.step===1 && survey.settled;
+      }));
+    };
     const state=()=>page.evaluate(()=>[sailQA.Weather.absX(),sailQA.Weather.absZ(),sailQA.S.simT,sailQA.Cam.pos,sailQA.Cam.shoreTime]);
     for(const [id,route] of [['home',['pier','office','inn','yard','lane','cemetery','lane','office','pier']],
       ['cape',['pier','cottage','tower','cottage','pier']]]) {
@@ -84,6 +96,8 @@ async function main() {
       await page.locator('#port-open').click();
       const before=await state();
       await page.locator('#shore-open').click();
+      await waitForLanding();
+      assert.deepEqual(await state(),before,'preparing the shore must not advance the voyage');
       const plan=shores[id];
       const firstStop=id==='home'?'inn':'cottage';
       if(id==='home')await page.keyboard.press('w');
@@ -163,6 +177,7 @@ async function main() {
     await configureScene(page,{file},scenario);
     const arrival=await state();
     await land.click();
+    await waitForLanding();
     assert.equal(await page.locator('#shore-location').textContent(),'灯岬港 · 栈桥');
     for(const [i,key] of ['cottage','tower','lanternRoom'].entries()) {
       await page.evaluate(i=>sailQA.frame(performance.now()+i*100),i+1);

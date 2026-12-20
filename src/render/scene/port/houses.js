@@ -90,10 +90,24 @@ function roof(K, g, w, d, h, rise, detail, style) {
   const pitch = Math.atan2(rise, w * 0.5),
     span = (w * 0.5 + 0.37) / Math.cos(pitch);
   const ridge = h + rise;
+  // Settlement follows the span between the two gables. Keep all roof
+  // pieces in the same vertical field, including slates on the tilted faces.
+  const sag = Math.min(.19, .019*d) * (.86 + .25*Math.sin(w*7));
+  const halfSpan = d*.5+.44;
+  const settle = z => sag * Math.max(0, 1 - (z/halfSpan)**2);
+  const bend = (member, angle = 0) => {
+    const geo = member.geometry, p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const drop = settle(p.getZ(i));
+      p.setX(i, p.getX(i) - Math.sin(angle)*drop);
+      p.setY(i, p.getY(i) - Math.cos(angle)*drop);
+    }
+    geo.computeVertexNormals();
+  };
   for (const side of [-1, 1]) {
     const face = group(g, sceneLabels["tiled-roof-slope"], 0, ridge, -d / 2);
     face.rotation.z = -side * pitch;
-    box(face, 'oak', tar, side * span * 0.5, 0, 0, span, 0.153, d + 0.83);
+    bend(box(face, 'oak', tar, side * span * .5, 0, 0, span, .153, d + .83, null, 1, true), face.rotation.z);
     const rows = Math.ceil(span / (detail ? 0.265 : 0.46)),
       step = span / rows;
     for (let i = 0; i < rows; i++) {
@@ -130,6 +144,12 @@ function roof(K, g, w, d, h, rise, detail, style) {
       }
     }
     if (detail) roofGrowth(K, face, side, span, d);
+    for (const tile of face.children.slice(1)) {
+      const z = tile.position.z, drop = settle(z);
+      tile.position.x -= Math.sin(face.rotation.z)*drop;
+      tile.position.y -= Math.cos(face.rotation.z)*drop;
+      tile.rotation.x -= 2*sag*z/(halfSpan**2)*Math.cos(pitch);
+    }
     for (const z of [0.44, -d - 0.44]) {
       beam(
         g,
@@ -149,7 +169,7 @@ function roof(K, g, w, d, h, rise, detail, style) {
       );
     }
     for (let i = 0; i <= d; i += 0.65)
-      box(g, 'oak', dark, side * (w * 0.5 + 0.128), h - 0.23 - i * 0.001, -i, 0.61, 0.115, 0.103, [
+      box(g, 'oak', dark, side * (w * 0.5 + 0.128), h - 0.23 - settle(i-d/2), -i, 0.61, 0.115, 0.103, [
         0,
         0,
         -side * pitch,
@@ -164,7 +184,7 @@ function roof(K, g, w, d, h, rise, detail, style) {
         'oak',
         style,
         0,
-        ridge + 0.25 + 0.018 * Math.sin(19 * u),
+        ridge + 0.25 + 0.018 * Math.sin(19 * u) - settle((.5-u)*(d+1.06)),
         0.53 - u * (d + 1.06),
         0.27,
         0.062,
@@ -173,7 +193,7 @@ function roof(K, g, w, d, h, rise, detail, style) {
       );
     }
   }
-  box(g, 'oak', dark, 0, ridge + 0.146, -d / 2, 0.236, 0.196, d + 1.12);
+  bend(box(g, 'oak', dark, 0, ridge + .146, -d / 2, .236, .196, d + 1.12, null, 1, true));
 }
 function chimney(K, g, x, h, z) {
   const { box, anchor } = K;
@@ -276,8 +296,9 @@ export function house(
   for (let s of [-1, 1]) {
     wall(half * s, h / 2, -d / 2, 0.18, h, d);
     const side = group(g, sceneLabels["side-wall"], half * s, 0, 0, (s * pi) / 2);
-    if (detail) {
-      const n = shop ? Math.ceil(h / 0.193) : Math.ceil(d / 0.201);
+    if (detail || !stone) {
+      const horizontal = !shed;
+      const n = horizontal ? Math.ceil(h / (detail ? .193 : .257)) : Math.ceil(d / .201);
       for (let j = 0; j < n; j++) {
         const u = (j + 0.5) / n;
         const tone = 0.92 + 0.2 * Math.sin(j * 17.67 + s);
@@ -285,15 +306,15 @@ export function house(
           side,
           'oak',
           paint,
-          s * d * (shop ? 0.5 : u),
-          h * (shop ? u : 0.5),
+          s * d * (horizontal ? 0.5 : u),
+          h * (horizontal ? u : 0.5),
           0.103,
-          shop ? d : d / n - 0.007,
-          shop ? h / n - 0.005 : h,
+          horizontal ? d : d / n - 0.007,
+          horizontal ? h / n - 0.005 : h,
           0.042,
-          shop ? [-0.061, 0, 0] : null,
+          horizontal ? [-0.061, 0, 0] : null,
           tone,
-          true,
+          detail,
         );
       }
     }
@@ -381,6 +402,14 @@ export function house(
         box(g, 'oak', paint, x, h * 0.5, 0.008, bw - 0.008, h, 0.093, null, rand(0.7, 1.36), true);
       }
   } else {
+    if (!stone) {
+      const rows = Math.ceil(h/.245);
+      for (let i = 0; i < rows; i++) {
+        box(g, 'oak', paint, 0, (i+.5)*h/rows, -.032, w, h/rows-.006, .087,
+          [-.085,0,0], rand(.81,1.13));
+      }
+      if (h > 4.6) box(g, 'oak', dark, 0, 2.63, .022, w, .167, .157);
+    }
     door(K, g, -0.21 * w, 1.06, 2.1);
     if (canopy) {
       const porch = group(g, sceneLabels["porch"], -0.21*w, 0, 0);
@@ -388,7 +417,7 @@ export function house(
       lantern(K, porch, 1.08, 2.02, 1.56, .81, 0);
       cargo(K, porch, -1.17, .09, .62, .08, 'code');
     }
-    windowBay(K, g, 0.204 * w, 1.56, 1.18, 1.07, lit, 3);
+    windowBay(K, g, 0.204 * w, 1.56, 1.18, 1.07, lit, 3, stone);
     if (h > 4.6)
       for (let s of [-1, 1])
         windowBay(K, g, 0.218 * w * s, h - 1.08, 1.07, 1, lit && (s > 0 || Math.abs(streetX) < 6), 3);
