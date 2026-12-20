@@ -111,7 +111,9 @@ fn main(@builtin(position) pixel: vec4<f32>) -> Drop {
         // A station on the shell, port or starboard, of either hull.
         let side = select(-1f, 1f, a.x < .5f);
         let lane = select(-1f, 1f, fract(a.x*2f) < .5f)*unnamed.uHullSize.w;
-        let z = (a.y - .5f)*L*.998f;
+        // One station in twenty lies on the stem itself, where the blow is hardest.
+        let stem = a.y > .95f;
+        let z = select((a.y/.95f - .5f)*L*.998f, (.48f + .018f*fract(a.y*20f))*L, stem);
         let t = 2f*z/L;
         let deck = deckHeight(t, z);
         let keel = (-.62f*(1f - pow(abs(t)*3.5f/3.62f, 3f)) - .02f)*unnamed.uHullSize.y;
@@ -126,8 +128,9 @@ fn main(@builtin(position) pixel: vec4<f32>) -> Drop {
         }
         if (y <= keel + .01f) { return free; }
         let e = .03f;
-        let outward = normalize(vec3(side, -(wettedBeam(z, y + e, L, half).x - wettedBeam(z, y - e, L, half).x)/(2f*e),
-            -(wettedBeam(z + e, y, L, half).x - wettedBeam(z - e, y, L, half).x)/(2f*e)));
+        let flare = (wettedBeam(z, y + e, L, half).x - wettedBeam(z, y - e, L, half).x)/(2f*e);
+        let taper = (wettedBeam(z + e, y, L, half).x - wettedBeam(z - e, y, L, half).x)/(2f*e);
+        let outward = normalize(vec3(side, -flare, select(-taper, 1.1f, stem)));
         let local = vec4(lane + side*beam, y, z, 1f);
         let p = (unnamed.uBoat*local).xyz;
         let plate = (p - (unnamed.uBoatBefore*local).xyz)/dt;
@@ -151,14 +154,16 @@ fn main(@builtin(position) pixel: vec4<f32>) -> Drop {
         let fine = wavering(vec2(z*11f + 7f*side + 13f*lane, time*15f));
         // Over a flaring plate the waterline runs outward faster than the plate closes, and the water runs with it.
         let run = min(closing*max(0f, -n.y)/max(.3f, sqrt(1f - n.y*n.y)), length(plate - water.open));
-        let force = closing*closing + .6f*run*run - .45f - .5f*(1f - gust);
+        // A section that flares sends the water up it as it falls (see hull-climb.frag.wgsl).
+        let plunge = max(0f, water.open.y - plate.y)*smoothstep(0f, .3f, -n.y);
+        let force = closing*closing + .6f*run*run + .5f*plunge*plunge - .45f - .5f*(1f - gust);
         if (closing <= 0f || force <= 0f) { return free; }
-        let chance = dt*unnamed.uShift.z*select(2600f, 380f, clump)*force*smoothstep(.3f, .72f, .65f*gust + .35f*fine)/.5f;
+        let chance = dt*unnamed.uShift.z*select(3200f, 230f, clump)*force*smoothstep(.3f, .72f, .65f*gust + .35f*fine)/.5f;
         if (a.z > chance) { return free; }
         var up = vec3(0f, 1f, 0f) - n*n.y;
         up = up/max(.2f, length(up));
         // Water cannot leave faster than it was struck; flare turns more of it aside and down.
-        let jet = .65f*closing*(.25f + .6f*gust*gust + .4f*b.x*b.x) + run*(.15f + .5f*gust*gust + .3f*b.x*b.x);
+        let jet = .65f*closing*(.25f + .6f*gust*gust + .4f*b.x*b.x) + (run + plunge)*(.15f + .5f*gust*gust + .3f*b.x*b.x);
         let velocity = water.flow + n*closing*(1.15f + .75f*b.y) + up*jet + (c.xyz - vec3(.5f))*(.1f + .16f*closing);
         // The harder the blow, the finer the drops it leaves, but for a few large ones.
         let radius = select(.0005f + .0024f*pow(b.z, 9f), (.0016f + .0024f*b.z)/(1f + .25f*closing), clump);
