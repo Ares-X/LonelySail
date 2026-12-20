@@ -9,8 +9,8 @@ import {
 import { VoyageEncounters } from '../world/voyage-encounters.js';
 import { harbourAt } from '../harbour/port.js';
 import { Activity } from '../voyage/activity.js';
-import { Boat, noGoAngle } from '../vessels/boat-state.js';
 import { showFirstSteps } from './first-steps.js';
+import { Boat, bearAwaySide, noGoAngle } from '../vessels/boat-state.js';
 import { CompassTape } from './compass-tape.js';
 import { showMastheadLocation, showMastheadVessel } from './masthead.js';
 import { showHelmReadout, showRigReadout, showTrimReadout } from './helm-readout.js';
@@ -880,10 +880,13 @@ const UI = {
     const area=Math.round(100*Boat.area);
     showHelmReadout(Boat.rudder,area,input.sail);
     setReadoutAttribute(byId('spill-wind'), 'aria-pressed', String(input.spill));
+    // Hold the advice until the bow is well off the wind. Let go at the edge and she luffs straight back.
+    const stalled = this.stalled = Boat.u < 1 && Boat.awa < noGo + (this.stalled ? .35 : 0);
     const trimWarning = Boat.shoal ? (Boat.shoal.clear>0?'poleOut':'aground') : Boat.area < .02 ? 'trimSailDown' : Boat.aws < .8 ? 'trimLightWind'
       : Boat.spill > .03 ? (input.spill ? (ship.squareRig ? 'trimSquareSpill' : 'trimMainSpill') : (ship.squareRig ? 'trimSquareDraw' : 'trimMainDraw'))
       : S.gust.k > 1.08 && Boat.heel > .30 && Math.abs(Boat.roll) > .24 ? 'trimGust'
-      : Boat.awa < noGo ? 'trimNoGo' : Boat.trimErr === 1 ? 'trimSheetIn'
+      : Boat.area < .35 && Boat.u < .5 && !Anchorage.point ? 'trimMoreSail'
+      : stalled ? (bearAwaySide(Boat) === 'port' ? 'trimNoGoPort' : 'trimNoGoStarboard') : Boat.awa < noGo ? 'trimNoGo' : Boat.trimErr === 1 ? 'trimSheetIn'
       : Boat.trimErr === -1 ? 'trimEaseSheet' : null;
     const reach = Boat.awa > 2.66 ? 'trimRun' : Boat.awa < 1.21 ? 'trimUpwind' : Boat.awa < 1.94 ? 'trimBeamReach' : 'trimBroadReach';
     const side = Boat.apparent[0] > 0 ? 'trimStarboard' : 'trimPort';

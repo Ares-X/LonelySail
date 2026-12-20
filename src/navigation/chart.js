@@ -949,7 +949,7 @@ const Chart = {
     CompassTape.mark('wind-mark', p.windFrom === null ? null : p.windFrom - p.heading);
     const compassAim = SailTrial.currentGate ? SailTrial.bearing : p.aim;
     CompassTape.mark('course-mark', compassAim === null ? null : compassAim - p.heading);
-    const steer=p.aim===null?'':chartSteeringText(p.aim,p.heading,Boat.backing);
+    const steer=p.aim===null?'':chartSteeringText(p.aim,p.heading,Boat.backing,p.windFrom,Boat.awa<noGoAngle(Boat.ship) && Boat.u<1);
     let note=navigationText('chartPickDestination');
     const fixKnown=!fogChartless(Weather.absZ());
     if (p.nav && fixKnown) {

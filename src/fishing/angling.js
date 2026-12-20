@@ -5,7 +5,7 @@ import { toast } from '../ui/dom.js';
 import { t } from '../i18n/language.js';
 import { Activity } from '../voyage/activity.js';
 import { randomId } from '../core/voyage-random.js';
-import { Boat, noGoAngle } from '../vessels/boat-state.js';
+import { Boat, bearAwaySide, noGoAngle } from '../vessels/boat-state.js';
 import { Globe } from '../world/geography.js';
 import { M4, TAU, angWrap, clamp, lerp, mulberry32, smooth } from '../core/math.js';
 import { Waves } from '../world/waves.js';
@@ -25,7 +25,7 @@ import {
 } from './grounds-and-gear.js';
 import { FishingEcology } from './school-ecology.js';
 import { FishMarket } from '../harbour/fish-market.js';
-import { calmForRodLift, lowerSloopLift, startSloopLift, stepSloopLift } from './sloop-rod-lift.js';
+import { calmForRodLift, lowerRodLift, startRodLift, stepRodLift } from './rod-lift.js';
 import { vessel } from '../render/scene-resources.js';
 import { FishingRodMotion, FishingVisual } from './tackle-renderer.js';
 import { FishingSound, FishingStation, fishingSplash } from './station-and-sound.js';
@@ -585,9 +585,9 @@ const Fishing = {
     } else if (this.phase==='wait') {
       if (this.take?.elapsed<0) { this.held=false; return; }
       if (this.take && this.retryBait(true)) return;
-      if (this.method!=='bottom' || this.bottomState!=='short') FirstBiteLesson.emptyCast();
       if (!this.take) {
-        this.reset(); FishingSound.play('lift');
+        const early=!FirstBiteLesson.needsReminder ? '' : this.method==='float' ? cues.liftedFloat : cues.liftedLead;
+        this.reset(); this.castError=early; FishingSound.play('lift');
         return;
       }
       this.spookTake();
@@ -951,7 +951,6 @@ const Fishing = {
       return;
     }
     if (takesBait) {
-      FirstBiteLesson.emptyCast();
       this.loseBait();
       return;
     }
@@ -1498,17 +1497,17 @@ const Fishing = {
   canLiftAboard() {
     const fish=this.catchFish;
     return this.rail?.stage==='settle' && !Number.isFinite(this.rail.netAge) &&
-      Boat.ship.id==='sloop' && this.rodId==='boat' && this.method==='float' &&
-      fish.species.id==='sand-whiting' && fish.length>=.20 && fish.length<=.31 &&
-      Math.abs(this.floatDepth-1.5)<=.05 && this.tension<=.74 && this.distance<=this.landingReach &&
+      (this.method==='float' || this.method==='bottom') && !fish.bite?.trolling &&
+      fish.length<=.38 && fish.weight<=.55 && this.distance<=this.landingReach &&
+      this.fishDepth<.38 && this.tension<=.74 &&
       Boat.area<=.05 && Math.abs(Boat.rudder)<=.05 && calmForRodLift(Boat,Waves.Hs,Weather.cur.wind) &&
-      !vessel.staticParts.some(part=>part.range?.replaced);
+      !vessel.staticParts?.some(part=>part.range?.replaced);
   },
   updateRodLanding(dt) {
     let lift=this.rodLanding;
     if(!lift) {
       if(this.liftTarget<.5)this.rodLiftRetry=false;
-      if(!this.held || this.liftTarget<.9 || this.rodLift<.8 || this.rodLiftRetry || !this.canLiftAboard())return false;
+      if(!this.held || this.liftTarget<.9 || this.rodLift<.45 || this.rodLiftRetry || !this.canLiftAboard())return false;
       const fish=this.catchFish, ship=Boat.ship;
       const pose=FishingVisual.fightPose(true), rod=FishingRodMotion.pose();
       const matrix=M4.mul(Boat.inv,M4.trs(rod.grip,rod.yaw,rod.pitch,rod.roll));
@@ -1517,20 +1516,31 @@ const Fishing = {
         world[1]=Waves.height(world[0],world[2]);
         return M4.xform(Boat.inv,world)[1];
       };
-      const worldEye=FishingVisual.fightFloat(rod.tip,pose.mouth).eye;
-      lift=startSloopLift({ship,bearing:vessel.attach['fishing.hand'].yaw,position:M4.xform(Boat.inv,pose.mouth),
+      const bottom=this.method==='bottom', hand=vessel.attach['fishing.hand'];
+      const span=Math.hypot(...rod.tip.map((v,i)=>v-pose.mouth[i]));
+      const leader=Math.min(bottom?.34:this.floatDepth,span-.24);
+      const worldEye=bottom ? pose.mouth.map((v,i)=>lerp(v,rod.tip[i],leader/span))
+        : FishingVisual.fightFloat(rod.tip,pose.mouth).eye;
+      lift=startRodLift({ship,bearing:hand.yaw,hand:hand.at,platform:vessel.sprayPlatform,
+        species:fish.species.id,bottom,reel:this.rod.reel,position:M4.xform(Boat.inv,pose.mouth),
         eye:M4.xform(Boat.inv,worldEye),water,size:fish.length,weight:fish.weight,rodLength:this.rod.length,boom:Boat.boom,rudder:Boat.rudder,
-        leader:this.floatDepth,crank:FishingRodMotion.crank,rod:{grip:M4.xform(Boat.inv,rod.grip),
+        leader,crank:FishingRodMotion.crank,rod:{grip:M4.xform(Boat.inv,rod.grip),
           tip:M4.xform(Boat.inv,rod.tip),yaw:Math.atan2(matrix[8],matrix[10]),pitch:-Math.asin(matrix[9]),
           roll:Math.atan2(matrix[1],matrix[5]),bend:FishingRodMotion.bend.x}});
       if(!lift)return false;
       this.rodLanding=lift; this.rodLiftRetry=true;
     }
+    // Sheet movement alone cannot cancel a lift on a furled rig. Check
+    // the actual swept tackle against the new position of the spars.
+    if(lift.model && !lift.rest && Math.abs(Boat.boom-lift.boom)>.08){
+      lift.contacts=null;
+      lift.boom=Boat.boom;
+    }
     const goingBack=lift.netRequested || this.liftTarget<.5 || !calmForRodLift(Boat,Waves.Hs,Weather.cur.wind) || Boat.area>.05 ||
-      Math.abs(Boat.boom-lift.boom)>.08 || Math.abs(Boat.rudder-lift.rudder)>.05;
+      Math.abs(Boat.rudder-lift.rudder)>.05;
     lift.returning ||= !lift.rest && goingBack;
     this.message=t('fish-sales',lift.returning?'rodLiftLower':'rodLiftHaul');
-    const result=lift.returning?lowerSloopLift(lift,dt):stepSloopLift(lift,dt,this.held);
+    const result=lift.returning?lowerRodLift(lift,dt):stepRodLift(lift,dt,this.held);
     if(result==='deck') {
       this.finishLanding();
       return true;
@@ -1720,9 +1730,7 @@ const Fishing = {
     if (motion.reason==='fast') return cues.trollTooFast;
     if (Boat.area<.12) return cues.trollNeedWay;
     if (Boat.awa<noGoAngle(Boat.ship)+.22) {
-      // With sternway the tiller turns the bow the other way.
-      const port=Boat.lee*(Boat.u<Boat.waterFlow[5]?-1:1)>0;
-      return port?cues.bearAwayA:cues.bearAwayD;
+      return bearAwaySide(Boat)==='port'?cues.bearAwayA:cues.bearAwayD;
     }
     if (Boat.u-Boat.waterFlow[3]<=.18) return Boat.area<.8?cues.trollTooSlow:cues.tooLittleWind;
     return cues.trollSlack;
@@ -1834,7 +1842,6 @@ const Fishing = {
         if (!tooDeep && (tow || this.held || flick>0)) {
           const retreat=!tow && this.pursuit && !this.pursuit.away ? this.pursuit : null;
           if (retreat) this.dismissPursuit();
-          if (!tow) FirstBiteLesson.emptyCast();
           this.lose(cues.lureReturned,'lift',this.bait.method==='lure');
           if (retreat) this.pursuit=retreat;
           return;
@@ -1879,7 +1886,6 @@ const Fishing = {
         this.nextFeedCheck=0; this.spookedUntil=1.3;
       } else {
         if (!this.retryBait(false)) {
-          FirstBiteLesson.emptyCast();
           // The fish had the bait in its mouth, but the strike window closed without a hook.
           if (this.rigBait==='baited' && this.take && this.catchFish && !FirstBiteLesson.session) {
             this.loseBait();

@@ -33,9 +33,10 @@ function stepMast(mast,{mastZ,mastFoot,mastH},{oak,wornOak,hemp}) {
 
 function shrouds(hull,lines,{mastH,mastZ},{oak,iron,tar,hemp}) {
   hull.stay([0,mastH-.13,mastZ],[0,1.237,3.50],.012,.017,5,tar,2);
-  // The forward shroud clears the eased sail. The lanyards run through
-  // two deadeyes on each side of the rail, down to the iron strap.
-  for(const side of [-1,1])for(const z of [-.84,mastZ+.12]){
+  // Both shrouds land abreast of the mast or ahead of it: the boom swings out
+  // to 83 degrees, and any further aft they would stand through the sail. The
+  // lanyards run through two deadeyes on each side, down to the iron strap.
+  for(const side of [-1,1])for(const z of [mastZ-.06,mastZ+.38]){
     const x=side*(lines.halfBeam(z)+.021),y=lines.deck(z);
     const eye=(dy,fore,across=0)=>[x+side*(across-.061*dy),y+dy,z+fore];
     addGeometry(hull,roundStock({from:eye(-.11,0),to:eye(.223,0),radius:.029,tip:.023,sides:6}),iron,2);
