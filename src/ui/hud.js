@@ -882,7 +882,8 @@ const UI = {
     setReadoutAttribute(byId('spill-wind'), 'aria-pressed', String(input.spill));
     // Hold the advice until the bow is well off the wind. Let go at the edge and she luffs straight back.
     const stalled = this.stalled = Boat.u < 1 && Boat.drive <= 0 && Boat.awa < noGo + (this.stalled ? .35 : 0);
-    const trimWarning = Boat.shoal ? (Boat.shoal.clear>0?'poleOut':'aground') : Boat.area < .02 ? 'trimSailDown' : Boat.aws < .8 ? 'trimLightWind'
+    const trimWarning = Boat.poleOut ? 'poleOut' : Boat.shoal ? (Boat.shoal.clear>0?'poleClear':'aground')
+      : Boat.area < .02 ? 'trimSailDown' : Boat.aws < .8 ? 'trimLightWind'
       : Boat.spill > .03 ? (input.spill ? (ship.squareRig ? 'trimSquareSpill' : 'trimMainSpill') : (ship.squareRig ? 'trimSquareDraw' : 'trimMainDraw'))
       : S.gust.k > 1.08 && Boat.heel > .30 && Math.abs(Boat.roll) > .24 ? 'trimGust'
       : Boat.area < .35 && Boat.u < .5 && !Anchorage.point ? 'trimMoreSail'

@@ -234,7 +234,7 @@ export default {
   poleStow:"按 F 收竿，再撑篙",
   driftStow:"船正漂向浅滩 · 按 F 收竿，收帆后试着抛锚",
   poleResume:"先撑离浅滩，到深水再循原航线。",
-  poleOut:"正在离开浅滩",
+  poleOut:"正在撑篙离滩",
   trimNoGoPort:"太顶风 · 按住 A 转开",
   trimNoGoStarboard:"太顶风 · 按住 D 转开",
   trimMoreSail:"帆太小 · 按住 W 升帆",

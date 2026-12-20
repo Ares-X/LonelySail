@@ -757,7 +757,11 @@ const Chart = {
       p.nav={...nav,range:leg.range+courseTo(I,point.x,point.z).range};
       return p;
     };
-    if (this.offing && (Boat.shoal || chartLeg(x,z,this.offing.x,this.offing.z).range<5 ||
+    // The offshore fix gives the pole a safe direction. Resume sailing
+    // once the boat can turn. Keep half a beam for drift while the sails
+    // fill so a single wave doesn't send the crew back to the pole.
+    if (this.offing && (Boat.shoal || roomToTurn({x,z},helmRoom(Math.hypot(Boat.u,Boat.v))+Boat.ship.beam*.5+Boat.ship.hullOffset) ||
+        chartLeg(x,z,this.offing.x,this.offing.z).range<5 ||
         Math.hypot(Globe.dx(x-this.offing.x),z-this.offing.z)>160)) {
       this.offing=this.passage=this.tacking=null;
     }
