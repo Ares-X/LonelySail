@@ -16,6 +16,7 @@ runBrowserSmoke(async browser=>{
     await page.goto(url + '?test');
     await page.locator('#deck-tools-toggle').click();
     await page.locator('#help-open').click();
+    await page.locator('#help-tabs [data-manual=trial]').click();
     await page.locator('#weather-mode').selectOption({label:'雷暴'});
     await page.waitForFunction(() => sailQA.Snd.ctx?.state === 'running');
     assert.equal(await page.evaluate(() => sailQA.underway), false);

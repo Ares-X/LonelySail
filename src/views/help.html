@@ -1,13 +1,13 @@
 <dialog id="help" aria-labelledby="help-title"><header class="panel-head"><h2 id="help-title" lang="en">Handbook</h2><button id="help-close" class="panel-close" aria-label="Close handbook" lang="en">×</button></header>
 <nav id="help-tabs" aria-label="Handbook sections" lang="en">
-  <button type="button" data-manual="trial" aria-controls="help-body" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#pi-map"/></svg><span id="manual-trial-label" lang="en">Trials</span></button>
-  <button type="button" data-manual="helm" aria-controls="help-body" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#pi-helm"/></svg><span id="manual-helm-label" lang="en">Sailing</span></button>
+  <button type="button" data-manual="helm" aria-controls="help-body" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#pi-helm"/></svg><span id="manual-helm-label" lang="en">Sailing</span></button>
   <button type="button" data-manual="living" aria-controls="help-body" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#pi-anchor"/></svg><span id="manual-living-label" lang="en">Livelihood</span></button>
+  <button type="button" data-manual="trial" aria-controls="help-body" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#pi-map"/></svg><span id="manual-trial-label" lang="en">Trials</span></button>
   <button type="button" data-manual="settings" aria-controls="help-body" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg><span id="settings-tab-label" lang="en">Settings</span></button>
   <button type="button" data-manual="save" aria-controls="help-body" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#pi-book"/></svg><span id="save-tab-label" lang="en">Saves</span></button>
 </nav>
 <div id="help-body">
-  <section class="manual-page" data-manual="trial">
+  <section class="manual-page" data-manual="trial" hidden>
   <div id="trial-scene-station" class="manual-station" role="group" aria-label="Scene shortcuts">
   <div class="manual-course"><label><span id="trial-scene-label" lang="en">Sailing scene</span> <select id="scene-course"></select></label>
   <a id="scene-sail" class="hud-button" target="_blank" rel="noopener" lang="en">Open scene ↗</a></div>
@@ -21,7 +21,7 @@
   <button type="button" class="hud-button" id="sea-surge" lang="en">Practice with a tsunami wave</button>
   <details><summary><span id="trial-shortcuts-title" lang="en">Weather and time shortcuts</span></summary><label><input id="preview-hotkeys" type="checkbox" checked> <span id="trial-shortcuts-enable" lang="en">Enable weather presets, time-of-day jumps, and wildlife shortcuts in practice voyages.</span></label><p><span id="trial-shortcuts-weather" lang="en">1 Clear skies · Y Overcast · 3 Heavy rain · 2 No wind · 4 Thick fog · 0 Return to natural weather</span><br><span id="trial-shortcuts-time" lang="en">5 Dusk · 6 Late night · 7 Dawn · 8 Whale · 9 Seabirds</span></p></details>
   </section>
-  <section class="manual-page" data-manual="helm" hidden>
+  <section class="manual-page" data-manual="helm">
     <h3><svg class="icon" aria-hidden="true"><use href="#pi-helm"/></svg><span id="helm-intro-heading" lang="en">Steering and looking around</span></h3>
     <p><span id="helm-manual-pace" lang="en">Your first departure starts at 1×. Use the button beside the speed readout to switch between 1× and 3×. The game remembers that setting for manual sailing.</span></p>
   <p><span id="helm-steer-hold" lang="en">Hold </span><kbd>W</kbd><span id="helm-steer-first-haul" lang="en"> to raise sail and get moving. You can’t sail straight into the wind. Turn away from the wind a little, then zigzag upwind (tack). Hold </span><kbd>A</kbd><span id="helm-steer-port" lang="en"> to steer left or </span><kbd>D</kbd><span id="helm-steer-starboard" lang="en"> to steer right. You can steer while holding </span><kbd>W</kbd><span id="helm-steer-same-time" lang="en">. Tap </span><kbd>S</kbd><span id="helm-steer-lower" lang="en"> to lower sail and slow down. On a touchscreen, drag the tiller at the lower left. Open the sail controls at the lower right and hold the raise-sail button.</span></p>
@@ -60,7 +60,7 @@
     <div class="setting-row"><label for="assist-trim"><span id="assist-trim-label" lang="en">Auto-trim by default</span><small id="assist-trim-note" lang="en">R toggles auto-trim without changing this setting. Q sheets in; E sheets out. These keys take over from the passage pilot.</small></label><input id="assist-trim" type="checkbox"></div>
     <div class="setting-row"><label for="assist-reef"><span id="assist-reef-label" lang="en">Auto-reef</span><small id="assist-reef-note" lang="en">Reefs in sustained strong wind and lets sail back out as the wind eases, up to what you set. Use W or S to raise or lower sail yourself.</small></label><input id="assist-reef" type="checkbox"></div>
     <div class="setting-row"><label for="assist-hold"><span id="assist-hold-label" lang="en">Hold heading</span><small id="assist-hold-note" lang="en">Holds your heading when you stop steering. It won’t tack or steer around reefs. Steer again to take over.</small></label><input id="assist-hold" type="checkbox"></div>
-    <div class="setting-row"><label for="fish-bite-reminder" data-page-copy="biteReminder">Bite reminder<small data-page-copy="biteReminderHelp">After two casts come back empty, you’ll get one reminder the next time a fish takes the bait. Hooking a fish resets the count.</small></label><input id="fish-bite-reminder" type="checkbox" checked></div>
+    <div class="setting-row"><label for="fish-bite-reminder" data-page-copy="biteReminder">Bite reminder<small data-page-copy="biteReminderHelp">Until you land your first fish, you’ll get a reminder whenever one takes the bait.</small></label><input id="fish-bite-reminder" type="checkbox" checked></div>
     <h3><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg><span id="sound-graphics-title" lang="en">Sound and graphics</span></h3>
     <div class="setting-row"><label for="volM"><span id="music-volume-label" lang="en">Music</span><output for="volM" class="setting-value"></output></label><input id="volM" type="range" min="0" max="1" step=".01" value=".5"><button type="button" id="music-toggle" aria-pressed="true" lang="en">Play music</button></div>
     <div class="setting-row"><label for="volA"><span id="environment-effects-label" lang="en">Environment and effects</span><output for="volA" class="setting-value"></output></label><input id="volA" type="range" min="0" max="1" step=".01" value=".85"></div>

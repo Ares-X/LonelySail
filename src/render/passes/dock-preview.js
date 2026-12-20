@@ -50,9 +50,9 @@ function drawDockedShip(ship, color, shadowLayers, shadowTex, width, height) {
   setU(P, 'uAmbTop', [.57, .60, .62]); setU(P, 'uAmbBot', [.24, .26, .28]);
   setU(P, 'uLightVP', lightVP); setU(P, 'uLanternPos', parts.attach['lamp.stern'].at);
   setU(P, 'uHorizonBias', [0,0,0]); setU(P,'uSecondLamp',[0,0,0,0]);
-  setU(P,'uStrike',inactiveStrike);
+  setU(P,'uStrike',inactiveStrike); setU(P,'uMirrorPlane',[0,0,0,0]);
   setU(P, 'uCloudBase', 950); setU(P, 'uT', 1.7);
-  for (const u of ['uReflectionPass', 'uFogDen', 'uFlash', 'uLanternOn', 'uWet', 'uBend', 'uFluke']) setU(P, u, 0);
+  for (const u of ['uFogDen', 'uFlash', 'uLanternOn', 'uWet', 'uBend', 'uFluke']) setU(P, u, 0);
   bindTexture(P, 'uSkyReflection', reflectionTex);
   bindTexture(P, 'uBoatShadow', shadowTex);
   setU(P,'uWorksReady',0);

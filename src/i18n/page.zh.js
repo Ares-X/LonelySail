@@ -107,7 +107,7 @@ export default {
   kilnGuide:"起航港东口的青瓶会引出一条寻访旧窑的航线。捞到后可在「港务 → 手记」重读线索、标记外水和遗迹。",
   biteTutorial:"开始咬口教学",
   biteReminder:"咬口提醒",
-  biteReminderHelp:"连续两竿空收后，下次吞饵时提醒一次。中鱼后重新计数。",
+  biteReminderHelp:"钓到第一条鱼之前，每次吞饵都会提醒。",
   graphicsRecovery:"显卡中断过画面，本页已启用低显存模式。",
   restoreQuality:"按原画质重新启航",
   storyAnswers:"回答",

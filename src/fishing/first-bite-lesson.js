@@ -25,13 +25,10 @@ const available=!isVoyagePreview() && !QS.has('test') && !QS.has('story');
 
 export const FirstBiteLesson={
   session:null,
-  // Count completed empty casts, never individual taps or contacts on the same lure.
-  emptyCasts:0, reminded:false,
-  resetStreak() { this.emptyCasts=0; this.reminded=false; },
-  emptyCast() {
-    if (this.enabled && !this.session && !this.reminded) this.emptyCasts=Math.min(2,this.emptyCasts+1);
+  // Every bite is called out until the first fish is in the log.
+  get needsReminder() {
+    return this.enabled && !this.session && !Object.keys(Ledger.state?.fishMarket.log ?? {}).length;
   },
-  get needsReminder() { return this.emptyCasts===2 && !this.reminded && !this.session; },
   init(enterFishing,refreshTackle) {
     this.refreshTackle=refreshTackle;
     const toggle=byId('fish-bite-reminder'), key=voyageProgressPrefix()+'fishing-bite-reminder';
@@ -39,7 +36,6 @@ export const FirstBiteLesson={
     this.enabled=toggle.checked=available && readLocal(key)!=='off';
     toggle.onchange=()=>{
       this.enabled=toggle.checked;
-      this.resetStreak();
       if (!writeLocal(key,this.enabled?'on':'off')) toast(anglingText('reminderSession'));
     };
     const entry=byId('fish-lesson-start');
@@ -70,7 +66,6 @@ export const FirstBiteLesson={
   phaseChanged(phase) {
     const hint=byId('fish-first-bite');
     if (phase!=='bite' && !hint.hidden) hint.hidden=true;
-    if (phase==='fight') this.resetStreak();
     if (phase==='off') this.session=null;
     else if (phase==='ready' && this.session?.shown) this.session.readyAfterHint=true;
     this.syncEntry();
@@ -86,7 +81,7 @@ export const FirstBiteLesson={
   },
   committed(method,stillBiting,held) {
     if (this.needsReminder && document.visibilityState==='visible') {
-      this.reminded=this.showHint(method==='lure' && held ? 'lessonRelease' : 'lessonStrike');
+      this.showHint(method==='lure' && held ? 'lessonRelease' : 'lessonStrike');
       return;
     }
     const session=this.session;
@@ -98,7 +93,6 @@ export const FirstBiteLesson={
       if (this.session!==session || Activity.fishing!=='bite' || !stillBiting() ||
           document.visibilityState!=='visible' || draft.story.facts[fact]) return;
       if (!this.showHint(advice[method])) return;
-      this.resetStreak();
       session.shown=true;
       storyRecord.learn(draft.story,fact,'tutorial:fishing');
     }).catch(error=>{

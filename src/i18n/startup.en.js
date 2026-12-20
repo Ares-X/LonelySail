@@ -16,6 +16,8 @@ export default {
   backupFirst:"Backs up your story save",
   freeMode:"Free mode",
   freeOptions:"Choose a boat, weather and time",
+  continueFree:"Continue Free mode",
+  freeResume:"Pick up where you left off",
   hardcore:"Hardcore",
   hardcoreRisk:"One life. Sinking deletes the save.",
   keeperLetter:"Letter from Beacon Cape",

@@ -58,7 +58,7 @@ function bindHarbourPass(P,pass) {
   const W=Weather.cur;
   boatCommon(P,W,pass.lanternPos);
   setU(P,'uVP',pass.vp); setU(P,'uCamPos',pass.eye);
-  setU(P,'uLightVP',pass.lightVP); setU(P,'uReflectionPass',+pass.mirrored);
+  setU(P,'uLightVP',pass.lightVP); setU(P,'uMirrorPlane',pass.mirrored?[0,1,0,0]:[0,0,0,0]);
   setU(P,'uApparent',Boat.apparent); setU(P,'uRigKind',-1);
   setU(P,'uWashStation',1/waterplanes.get(Boat.ship)[0].z);
   setU(P,'uHullWash',Boat.hullWash || dryWash);
