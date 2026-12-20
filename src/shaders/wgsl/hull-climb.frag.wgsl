@@ -104,8 +104,13 @@ fn main(@builtin(position) pixel: vec4<f32>) -> @location(0) vec4<f32> {
         if (gap < 0f) { motion = vec3(motion.x, 0f, 0f); }
     }
     // Where it heaps up it weighs on what lies beside it: the heap slumps and spreads instead of standing as a cone.
-    motion -= vec3(0f, heaped(at + vec2(2i, 0i)) - heaped(at - vec2(2i, 0i)), heaped(at + vec2(0i, 2i)) - heaped(at - vec2(0i, 2i)))
-        *(9.81f*dt/(4f*unnamed.uTile.z));
+    // That goes by its slope over a metre. A ripple no wider than the water is deep hardly presses on what lies beneath,
+    // and given its full weight it would swing up and down into a row of creases.
+    var lean = vec2(0f);
+    for (var i = 2i; i <= 6i; i += 2i) {
+        lean += f32(i)*vec2(heaped(at + vec2(i, 0i)) - heaped(at - vec2(i, 0i)), heaped(at + vec2(0i, i)) - heaped(at - vec2(0i, i)));
+    }
+    motion -= vec3(0f, lean)*(9.81f*dt/(112f*unnamed.uTile.z));
     motion.x -= 9.81f*dt;
     height += motion.x*dt;
     if (height <= 0f) { return vec4(0f); }
