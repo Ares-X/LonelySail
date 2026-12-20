@@ -57,3 +57,28 @@ test('with way on, or without helm, the sail stays on its leeward side',async()=
   // A close-hauled boat under way keeps its ordinary trim.
   assert.equal(crewSheets(boat('sloop',1.9),.68,1).letRun,0);
 });
+
+test('a passing wave at the rudder does not back a drawing square sail',async()=>{
+  const {crewSheets,boat}=await crew();
+  for (const id of ['corsair','black-pearl']) {
+    const b=boat(id,1.5);
+    b.waterFlow[5]=1.6;
+    assert.equal(crewSheets(b,.83,1).letRun,0,id);
+    assert.equal(b.aback,0,id);
+    b.u=-.4;
+    crewSheets(b,.3,1);
+    assert.equal(crewSheets(b,.83,1).letRun,1,id);
+    assert.equal(b.aback,1,id);
+  }
+});
+
+test('the pilot accounts for apparent wind and distance gained on the mark',async()=>{
+  const {beatAngle}=await import('../src/navigation/beat.js');
+  const {boat}=await crew();
+  const night=boat('corsair').ship, pearl=boat('black-pearl').ship;
+  // The faster frigate brings her wind further forward in the same breeze.
+  assert.ok(beatAngle(pearl,4,0,0)>beatAngle(night,4,0,0));
+  assert.ok(beatAngle(pearl,4,0,0)>beatAngle(pearl,15,0,0));
+  assert.ok(beatAngle(night,4,.8,0)>beatAngle(night,4,0,0));
+  assert.equal(beatAngle(night,4,.8,0),beatAngle(night,4,-.8,0));
+});

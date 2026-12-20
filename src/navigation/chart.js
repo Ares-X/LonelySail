@@ -7,7 +7,9 @@ import { Activity } from '../voyage/activity.js';
 import { CompassTape } from '../ui/compass-tape.js';
 import { FogWater } from '../harbour/fog-water.js';
 import { TempleView } from '../voyage/temple-view.js';
-import { Boat, noGoAngle } from '../vessels/boat-state.js';
+import { Boat, drawingAngle, noGoAngle } from '../vessels/boat-state.js';
+import { beatAngle } from './beat.js';
+import { Waves } from '../world/waves.js';
 import { DEPARTURE, Globe, HARBOURS, harbourNear, chartLeg, SeaRegions, homeBayBerth, templeSite } from '../world/geography.js';
 import { byId, setReadout, setReadoutAttribute } from '../ui/dom.js';
 import { voyages } from '../voyage/catalog.js';
@@ -796,24 +798,25 @@ const Chart = {
     }
     const checkFairway=this.approachFromSea && I.kind==='harbour' && windFrom!==null && nav.range<=harbourApproachRange*2;
     const closing=checkFairway && nav.range<2*fairwayOffing();
-    // A loaded hull needs a wider true-wind angle than its luffing limit.
-    // Quantize the polar so gusts do not invalidate every safe layline sample.
-    // On a passage from open water, a light fore-and-aft rig can point higher
-    // as it closes the harbour. The plotted laylines and steering share that change.
     const landing=I===woodlandAnchorage && nav.range<450;
-    const inshore=(landing || this.approachFromSea && nav.range<harbourApproachRange) && !Boat.ship.squareRig && Ledger.loaded &&
+    const inshore=(landing || this.approachFromSea && nav.range<harbourApproachRange) && Ledger.loaded &&
       Freight.cargoKg<=Boat.massKg*.01 && !HarbourContracts.towing;
-    // The helm holds the track the laylines are drawn on. A wider hold made a
-    // square rig sail below its own plan, losing over half its ground to windward.
-    const angle=Boat.ship.squareRig && I.kind==='harbour' && !HarbourContracts.towing ?
-      1.12 : Math.max(noGoAngle(Boat.ship)+.22,inshore ? .99 : 1.13)+Math.round(4*smooth(4,15,windSpeed))*.035;
-    p.helmReach=angle;
+    // In confined water both legs must fit: optimise the whole beat to
+    // windward rather than opening up the first leg for more speed.
+    // A tow needs room for the two hulls and their connecting line.
+    const reach=bearing=>HarbourContracts.towing ?
+      Math.max(noGoAngle(Boat.ship)+.22,1.13)+Math.round(4*smooth(4,15,windSpeed))*.035 :
+      beatAngle(Boat.ship,windSpeed,inshore ? 0 : angWrap(bearing*radiansPerDegree-wind),inshore ? 0 : Waves.Hs);
+    let angle=p.helmReach=reach(nav.bearing);
     // Inside the turning gate we can often lay the berth but not its centre.
     // Use the helm's real pointing angle and leave room for drift inside the arrival circle.
     if (windFrom!==null && (landing || closing && nav.range<fairwayOffing())) {
       const offset=angWrap(nav.bearing*radiansPerDegree-wind);
       const deficit=Math.max(0,angle-Math.abs(offset));
-      if (deficit<Math.PI/2 && nav.range*Math.sin(deficit)+(landing ? Boat.ship.length*.5 : helmRoom(0))<I.radius) {
+      // A square rig must wear to take a shortcut on the opposite tack.
+      // By the time her stern comes through, that opening has gone.
+      const wear=Boat.ship.squareRig && offset*angWrap(heading*radiansPerDegree-wind)<0;
+      if (!wear && deficit<Math.PI/2 && nav.range*Math.sin(deficit)+(landing ? Boat.ship.length*.5 : helmRoom(0))<I.radius) {
         const aim=nav.bearing*radiansPerDegree+Math.sign(offset)*deficit;
         const run=nav.range*Math.cos(deficit);
         const berth=chartLeg(x,z,x-run*Math.sin(aim),z+run*Math.cos(aim));
@@ -873,15 +876,18 @@ const Chart = {
     p.points=points; p.end=next; p.nav={...nav,range:leg.range,bearing:leg.bearing};
     for (let i=1;i<points.length;i++) p.nav.range+=chartLeg(points[i-1].x,points[i-1].z,points[i].x,points[i].z).range;
     if (windFrom===null) { p.mode='calm';return p; }
+    if (points.length>1) angle=p.helmReach=reach(leg.bearing);
     const offset=angWrap(leg.bearing*radiansPerDegree-wind);
     if (Math.abs(offset)>=angle-(this.firstTack ? .015 : .085)) {
       // Laying the mark is a commitment to the tack it lies on. A header while
       // the bow comes through the wind keeps that tack close-hauled, not the old one.
       this.tacking=null;this.firstTack=offset>0?'port':'starboard';p.mode='direct';p.aim=leg.bearing;return p;
     }
-    // Each close-hauled leg must clear the same land and shoals as the voyage.
-    // In a narrow passage, take a shorter pair of tacks along its safe axis.
-    const preferred=this.firstTack || (angWrap(heading*radiansPerDegree-wind)>=0?'port':'starboard');
+    // With the bow pinned in the eye of the wind either side is available.
+    // Start on the tack toward the mark instead of wearing a full circle.
+    const off=angWrap(heading*radiansPerDegree-wind);
+    const boxed=Boat.ship.squareRig && Boat.backing && Math.abs(off)<.2 && !HarbourContracts.towing;
+    const preferred=this.firstTack || ((boxed ? offset : off)>=0?'port':'starboard');
     let tacks=this.tacking;
     // The helmsman needs a fixed patch of water to turn in. Rechecking a
     // freshly sailed stretch for shoals must not move that patch farther on.
@@ -896,6 +902,7 @@ const Chart = {
       const hold=!relaid && Globe.clearLeg(x,z,old.turn.x,old.turn.z) && roomToTurn(old.turn,room);
       if (hold) {tacks.x=x; tacks.z=z;}
       else tacks=this.tacking={x,z,wind,angle,next,port:null,starboard:null};
+      // In a narrow passage, take a shorter pair of tacks along its safe axis.
       for (const key of ['port','starboard']) {
         if (hold && key===preferred) continue;
         tacks[key]=null;
@@ -949,7 +956,7 @@ const Chart = {
     CompassTape.mark('wind-mark', p.windFrom === null ? null : p.windFrom - p.heading);
     const compassAim = SailTrial.currentGate ? SailTrial.bearing : p.aim;
     CompassTape.mark('course-mark', compassAim === null ? null : compassAim - p.heading);
-    const steer=p.aim===null?'':chartSteeringText(p.aim,p.heading,Boat.backing,p.windFrom,Boat.awa<noGoAngle(Boat.ship) && Boat.u<1);
+    const steer=p.aim===null?'':chartSteeringText(p.aim,p.heading,Boat.backing,p.windFrom,Boat.awa<drawingAngle(Boat.ship) && Boat.u<1 && Boat.drive<=0);
     let note=navigationText('chartPickDestination');
     const fixKnown=!fogChartless(Weather.absZ());
     if (p.nav && fixKnown) {
