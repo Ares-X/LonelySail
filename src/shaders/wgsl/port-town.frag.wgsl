@@ -38,6 +38,8 @@ struct gl_DefaultUniformBlock {
 @group(1) @binding(10) var uLampDepth_sampler: sampler_comparison;
 @group(1) @binding(11) var uCoastSurface_image: texture_2d_array<f32>;
 @group(1) @binding(12) var uCoastSurface_sampler: sampler;
+@group(1) @binding(13) var uHall_image: texture_2d_array<f32>;
+@group(1) @binding(14) var uHall_sampler: sampler;
 
 fn keyVisibility(p:vec3f,n:vec3f)->f32 {
     if(unnamed.uCasts.x<.5){return 1.0;}
@@ -323,6 +325,31 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
     let aa=length(fwidth(uv));
     let detail=1.0-smoothstep(0.02,0.12,aa);
     var base=colour*select(vec3f(.63+.4*patch+.18*wear),albedo,wood);
+    let hall=material>=60.0;
+    if(hall) {
+        let layer=i32(material)-60;
+        // The source roof is fourteen metres long. Preserve readable
+        // shakes after shortening the ridge to fit the waterfront lots.
+        let shingle=surface.w>.5;
+        let st=select(uv,uv*vec2f(.208,.47),shingle);
+        let rgb=textureSample(uHall_image,uHall_sampler,st,layer).rgb;
+        let map=textureSample(uHall_image,uHall_sampler,st,layer+1).rgb*2.0-1.0;
+        let orm=textureSample(uHall_image,uHall_sampler,st,layer+2).rgb;
+        n=timberNormal(n,p,st,map,.7);
+        rough=clamp(orm.g-wet*(.21+.14*patch),.26,.96);
+        base=colour*pow((rgb+.055)/1.055,vec3f(2.4))*(.45+.55*orm.r);
+        base*=mix(vec3f(1.08),vec3f(.57,.67,.73),wet*(.48+.52*patch));
+        if(shingle) {
+            let courses=st*vec2f(8,6);
+            let tile=hashCell(floor(courses+vec2f(fract(.5*floor(courses.y)),0)));
+            let edge=fract(courses.y);
+            let shade=mix(.33,1.0,smoothstep(.0,.23,edge));
+            let growth=textureSample(uCoastSurface_image,uCoastSurface_sampler,st*.84,2).rgb;
+            let moss=smoothstep(.54,.77,patch*.45+.4*stain(st*1.6)+.15*wear+.69*(growth.g-growth.r));
+            base*=mix(vec3f((.56+.78*tile)*shade),growth*vec3f(.95,1.27,.72),moss);
+            rough=clamp(rough+.18*(tile-.24)+.29*moss,.32,.98);
+        }
+    }
     // On unsawn surfaces W controls the strength of existing stain and grain.
     // The same stains that break up the quay run down a headstone in the rain.
     let gritty=(material==0.0 || material==8.0) && surface.w>0.0;
@@ -409,7 +436,7 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
     var result=base*(ambient*(.72+.28*key)+.318*(sun+moon)*key)*fill*(1.0-.29*wet);
     let gold=vec3f(1.0,.324,.076);
     let hard=material==1.0;
-    let pool=select((.04+wet)*smoothstep(.52,.94,n.y)*(.36+.67*patch),0.0,board || timber || gritty);
+    let pool=select((.04+wet)*smoothstep(.52,.94,n.y)*(.36+.67*patch),0.0,board || timber || gritty || hall);
     let fresnel=pow(1.0-clamp(dot(n,v),0.0,1.0),4.0);
     result+=pool*(.54+.46*key)*(.019+.058*fresnel)*(ambient+unnamed.uSky*0.17);
     if(hard) {
@@ -444,6 +471,16 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
     else if(material==9.0 && wood) {
         // A thin wet rim on the curved gunwale catches open sky beyond the wall.
         result+=unnamed.uSky*wet*(.018+.16*fresnel)*smoothstep(-.18,.66,n.y);
+    }
+    else if(hall) {
+        let roof=surface.w>.5;
+        let sky=smoothstep(-.12,.63,reflect(-v,n).y);
+        // Water runs off the pitch. Reserve the sky reflection for wet
+        // ridges and individual lifted lips, never a pool across the roof.
+        let lip=smoothstep(.78,.98,fract(uv.y*2.82));
+        let film=wet*pow(1.0-rough,2.0)*sky*(.22+.78*key);
+        let rim=select(.08,.08+.68*lip,roof);
+        result+=film*vec3f(.098,.166,.225)*(.14+.54*fresnel)*rim;
     }
     else if(surface.z>10.0) { result=result*.42+glazing(p,n,v,surface)*mix(vec3f(1),vec3f(1.08,.81,.58),night*wet); }
     else if(material==3.0) {

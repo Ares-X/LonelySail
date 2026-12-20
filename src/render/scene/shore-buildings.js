@@ -2,6 +2,7 @@ import sceneLabels from '../../core/scene-identifiers.js';
 import {harbourCrew} from './port/crew.js';
 import {bench,handcart,shipwright,timberStack} from './port/joinery.js';
 import {churchyard} from './port/churchyard.js';
+import {fitHall} from './shore-hall.js';
 import {house} from './port/houses.js';
 import {createParts,seeded,V} from './port/kit.js';
 import {bollard,cargo,lantern,winch} from './port/fittings.js';
@@ -83,7 +84,17 @@ export function building(kit,lot,i,detail,look) {
     K.lightPoints=[];
     const root=K.group(null,name);
     if(kind==='shop' || name===sceneLabels['shore-chandler'])collectRunoff(K,look);
-    const front=house(K,root,{...lot,rise,style,route:'code',stone:lot.stone||name===sceneLabels["lighthouse-keepers-cottage"]||name===sceneLabels["harbor-office"]});
+    if(look.hall && (name===sceneLabels['shore-tavern'] || name===sceneLabels['shore-sail-dyer'])) {
+      const hall=K.group(root,name,x,y,z,yaw);
+      fitHall(K,hall,lot,look.hall.scene,rise);
+      kit.include(root);
+      look.flues.push(...K.anchors[0].getWorldPosition(V()).toArray());
+      return;
+    }
+    const end=kind==='shop'?'west':name===sceneLabels['shore-chandler']?'east':null;
+    const shell=!!end && !!look.hall;
+    const front=house(K,root,{...lot,rise,style,shell,route:'code',stone:lot.stone||name===sceneLabels["lighthouse-keepers-cottage"]||name===sceneLabels["harbor-office"]});
+    if(shell)fitHall(K,front,lot,look.hall.scene,rise,end);
     if(kind==='shop')bench(K,front,.52,.096,2.27);
     if(name===sceneLabels["harbor-office"]) {
       bench(K,front,1.86,.06,.54);

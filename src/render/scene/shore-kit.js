@@ -87,7 +87,9 @@ export function shoreKit() {
         // 10, timber at 20, so long beams cannot alias the crew (6).
         if(cut||board)out.woodUV.push(uv.getX(i),uv.getY(i));
         else out.woodUV.push(0,0);
-        if(actor)out.surface.push(cut?1:0,0,6,node.userData.joint??0);
+        if(node.userData.hall!==undefined)
+          out.surface.push(uv.getX(i),uv.getY(i),60+node.userData.hall,+node.userData.shingle);
+        else if(actor)out.surface.push(cut?1:0,0,6,node.userData.joint??0);
         else if(node.userData.floating || node.userData.mooring)
           out.surface.push(cut?1:0,node.userData.mooring?1-uv.getX(i):1,9,0);
         else if(node.userData.plant){

@@ -288,6 +288,7 @@ function drawProp(object, camera, sky, gathered) {
     if(own.point)setU(P,'uLampVP',own.point.matrices);
     bindTexture(P,'uWood',coastMaterials.wood);
     bindTexture(P,'uCoastSurface',coastMaterials.texture);
+    bindTexture(P,'uHall',own.hall?.texture??coastMaterials.texture);
     bindTexture(P,'uBoardMirror',own.reflection||reflectionTex);
     setU(P,'uInhabitants',+!!own.crew);
     setU(P,'uContactAt',own.contactAt || [0,0,0]);
