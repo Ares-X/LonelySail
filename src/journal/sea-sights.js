@@ -2,6 +2,7 @@
 // The words live in src/i18n/sea-sights.*.js.
 export const seaSights=['mirror','after-storm','dusk-broken','dusk-gold','moon-path','dawn-mist','dawn-clear','fog','grey'];
 
+export const linesPerSight=3;
 const minutesAfterStorm=120, greyMinutes=8*60, quietDays=4;
 
 // Weather, sun and moon heights as drawn. sinceStorm and greyFor are minutes on the ship's clock.

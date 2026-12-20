@@ -163,12 +163,12 @@ test('the night watch splits one leg, keeps only new facts and never repeats a r
 
 test('a page keeps one line about the sky, prefers the rarer sight and stays quiet for the next days', async () => {
   const {recordDay}=await import('../src/journal/daily-log.js');
-  const {seaSights,sightInView}=await import('../src/journal/sea-sights.js');
+  const {linesPerSight,seaSights,sightInView}=await import('../src/journal/sea-sights.js');
   const {dailySightText}=await import('../src/journal/text.js');
   const {default:zh}=await import('../src/i18n/sea-sights.zh.js'), {default:en}=await import('../src/i18n/sea-sights.en.js');
   for (const words of [zh,en]) {
-    assert.deepEqual(Object.keys(words).sort(),[...seaSights].sort());
-    for (const lines of Object.values(words)) assert.equal(lines.length,3);
+    const keys=seaSights.flatMap(sight=>Array.from({length:linesPerSight},(_,i)=>sight+'.'+i));
+    assert.deepEqual(Object.keys(words).sort(),keys.sort());
   }
   const book={}, day=24*60;
   const mark={voyage:'1-2-3',meter:0,place:'公海',course:'东',weather:'微风',known:[]};
