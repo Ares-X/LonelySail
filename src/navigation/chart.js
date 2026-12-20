@@ -675,7 +675,14 @@ const Chart = {
     byId('chart-share-link').hidden=byId('chart-share-status').hidden=true;
   },
   select(I,keepView=false) {
-    if (I && fogChartless(I.z)) return;
+    const offChart=I && fogChartless(I.z);
+    if (offChart) {
+      // The harbour can give a bearing to its sounding buoy without
+      // putting a selectable position on the blank part of the chart.
+      const cargo=Ledger.loaded && Freight.current();
+      if (!cargo || Freight.nextMark(cargo)!==I) return;
+      keepView=true;
+    }
     if (I && byId('chart-aside').hidden) this.showIndex(true);
     // A sea marked from the journal needs the same plate as a directory selection.
     if (!keepView && I?.kind==='sea') {
@@ -702,7 +709,7 @@ const Chart = {
     showTargetWords(I);
     ChartSurvey.documentPlace(I);
     byId('chart-steer').hidden=byId('chart-marginalia').hidden=!I;
-    byId('chart-teleport').hidden=!I || voyageSlot!=='free';
+    byId('chart-teleport').hidden=!I || offChart || voyageSlot!=='free';
     byId('chart-marginalia').open=false;
     byId('chart-share').hidden=!I || !this.places.includes(I);
     this.clearShareLink();
@@ -1061,7 +1068,11 @@ const Chart = {
       }
       if (!arrived && !missed) setReadout(el.lastElementChild, chartedPlaceName(I) + '　' + route);
     }
-    if (!fixKnown && I) setReadout(el.lastElementChild,chartedPlaceName(I)+' · '+lostFix());
+    if (!fixKnown) {
+      note=p.mode==='arrived' && I?.kind==='sounding' && cargo && Freight.nextMark(cargo)===I
+        ? chartedPlaceNote(I) : lostFix();
+      if (I) setReadout(el.lastElementChild,chartedPlaceName(I)+' · '+note);
+    }
     if (arrived) setReadout(el.lastElementChild,chartedPlaceName(berth)+' · '+
       navigationText(Boat.area>.1 && Math.hypot(Boat.u,Boat.v)>.6?'quaySlow':'quayReady')+Freight.damageNote(cargo));
     if (missed) setReadout(el.lastElementChild,navigationText(cargo.warp.pulling?'quayWarpPulling':'quayWarpMissed'));
@@ -1070,8 +1081,8 @@ const Chart = {
       const from=p.windFrom===null ? navigationText('chartLightAir') : CompassTape.direction(p.windFrom)+' '+bearingText(p.windFrom);
       setReadout(byId('wind-reading'),from+' · '+speed);
       setReadout(byId('heading-reading'),CompassTape.direction(p.heading)+' '+bearingText(p.heading));
-      if(!I && this.nearest) note=navigationText('chartPickNearby');
-      setReadout(byId('pilot-note'),fixKnown ? note : lostFix());
+      if(fixKnown && !I && this.nearest) note=navigationText('chartPickNearby');
+      setReadout(byId('pilot-note'),note);
       const riskReadout=byId('chart-risk');
       if (fixKnown) {
         const points=p.turn ? [p.turn,...p.points] : p.points;
@@ -1316,7 +1327,7 @@ const Chart = {
     c.restore();
     if (!fogVisible) this.drawFrame(c,X,l,r,t,b,overview,compact);
     const annotations=[];
-    if (fixKnown && pilot.points.length) {
+    if (fixKnown && pilot.points.length && !fogChartless(mark.z)) {
       c.save();c.beginPath();c.rect(l,t,r-l,b-t);c.clip();
       c.strokeStyle='#62371f';c.fillStyle=c.strokeStyle;c.lineWidth=compact?2.3:3.4;c.lineCap='round';c.setLineDash([11,7,4,7,9,8]);
       const points=[{x:ax,z:az},...(pilot.turn?[pilot.turn]:[]),...pilot.points];
@@ -1352,6 +1363,7 @@ const Chart = {
       c.font='600 11px '+this.quill;c.textAlign='left';c.textBaseline='middle';
       let previousX=X(ax), previousY=Y(az);
       for (const mark of weather) {
+        if (fogChartless(mark.z)) continue;
         const x=X(mark.x), y=Y(mark.z);
         if (Math.hypot(x-previousX,y-previousY)<26) continue;
         previousX=x;previousY=y;

@@ -399,6 +399,8 @@ const Freight = {
       if (d.freight.cargo?.id!==id) throw Error(lamps('errorChanged'));
       if (d.freight.cargo.owner!==this.owner) throw Error(lamps('errorResumeFirst'));
       d.freight.cargo=null;
+    }).then(()=>{
+      if (Chart.target===rlyehSurveyMark) Chart.select(null);
     });
   }
 };
