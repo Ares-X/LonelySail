@@ -139,7 +139,8 @@ async function warningFrame({pilot=true,warning=true}={}) {
     setReadout(el,text){el.textContent=text;},setReadoutAttribute(el,key,value){el[key]=value;},
     Sky:{updateLighting(){}},S:{},Anchorage:{point:null},modalPaused:()=>false,
     SeaWatch:{remaining:0}, manualPace:{fast:!pilot,available:()=>true},
-    PassagePilot:{target:pilot?{id:'cape'}:null,effectiveRate:24,rate:24,
+    PassagePilot:{target:pilot?{id:'cape'}:null,rate:24,
+      get effectiveRate() { return host.VoyageSurvival.stormWatch ? 1 : this.rate; },
       stop(reason){if(this.target)orders.push(reason);this.target=null;}}
   };
   Object.assign(host,boundSource('voyage/survival.js',host));
@@ -189,6 +190,7 @@ test('a new fast-passage crest is shown before spending the rest of its first fr
   assert.ok(Math.abs(advanced-.005)<1e-9);
   assert.equal(orders.length,1);
   assert.equal(clock.voyageRate(),1);
+  assert.equal(host.VoyageSurvival.lookout.fromFast,true,'the chase view looks to the sea after a fast passage');
   assert.equal(host.PassagePilot.rate,24,'leave the selected rate intact');
   assert.equal(host.S.clockSlowed,false,'the deliberate handoff is not a performance warning');
 
