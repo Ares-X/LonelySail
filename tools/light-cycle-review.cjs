@@ -35,7 +35,7 @@ async function checkPlayback(browser,file) {
     result.presets=[];
     for(const opt of [...options.filter(o=>o.value>=0),options.find(o=>o.value===-1)]){
       await page.locator('#deck-tools-toggle').click();
-      await page.locator('#help-open').click();await page.locator('#weather-mode').selectOption(String(opt.value));
+      await page.locator('#help-open').click();await page.locator('#help-tabs [data-manual=trial]').click();await page.locator('#weather-mode').selectOption(String(opt.value));
       const evidence=await page.evaluate(()=>{
         const {Weather}=sailQA;
         const sample=()=>[Weather.cur.rain,Weather.cur.fogA,Weather.cur.cloud,Weather.cur.lightning];
@@ -112,7 +112,7 @@ async function checkPlayback(browser,file) {
     await p.goto(file);await p.locator('#launch').tap();
     await p.waitForFunction(()=>!!window.sailQA?.rendererReady);
     await p.locator('#deck-tools-toggle').tap();
-    await p.locator('#help-open').tap();await p.locator('#weather-mode').selectOption({label:'雷暴'});
+    await p.locator('#help-open').tap();await p.locator('#help-tabs [data-manual=trial]').click();await p.locator('#weather-mode').selectOption({label:'雷暴'});
     await p.waitForFunction(()=>window.sailQA?.rendererReady && document.documentElement.dataset.boot==='ready');
     const box=await p.locator('#helm-axis').boundingBox();assert.ok(box);
     const cdp=await mobile.newCDPSession(p),point={x:box.x+box.width*.85,y:box.y+box.height/2};

@@ -249,7 +249,9 @@ const Anchorage = {
     const transmission=this.transmission(point);
     // The renderer and hull already see the attenuation at the current berth.
     const height=Waves.Hs*transmission/Waves.transmission;
-    if (height>2.3 || (Waves.surge && Waves.Hs>2.3)) return campText('anchorHeavySwell');
+    const swell=Waves.surge ? Math.max(height,Waves.Hs) : height;
+    // Rounded up, so the reading never shows the limit itself as still too high.
+    if (swell>2.3) return campText('anchorHeavySwell',{height:(Math.ceil(swell*10)/10).toFixed(1)});
     // At the surveyed landing a crew can stay aboard on anchor watch in
     // a moderate swell. Keep the stricter landing and overnight limits.
     if (transmission===1 && (W.wind>=10 || (!waiting && height>=1.45))) return campText('anchorExposed');
@@ -268,13 +270,16 @@ const Anchorage = {
       return campText('anchorMission');
     }
     if (Boat.area>.08) return campText('anchorFurlSail');
-    const speed=Math.hypot(Boat.u,Boat.v);
-    if (speed>.72) return campText('anchorSlow',{speed:speed.toFixed(1)});
     const fx=Math.sin(Boat.heading), fz=Math.cos(Boat.heading);
     const point={x:Globe.xNear(Weather.absX()+fx*this.bow,DEPARTURE.x),z:Weather.absZ()+fz*this.bow};
+    // Weather first: while the sea is too rough, losing the last of the way changes nothing,
+    // and a hull surging about the speed limit would swap the two reasons back and forth.
+    const exposure=this.exposureWarning(point,waiting && CampShore.nearLanding(point));
+    if (exposure) return exposure;
+    const speed=Math.hypot(Boat.u,Boat.v);
+    if (speed>.72) return campText('anchorSlow',{speed:speed.toFixed(1)});
     const survey=this.survey(point,Boat.ship,Freight.cargoKg,voyagePosition());
-    if (typeof survey==='string') return campText(survey);
-    return this.exposureWarning(survey,waiting && CampShore.nearLanding(survey)) || survey;
+    return typeof survey==='string' ? campText(survey) : survey;
   },
   drop(waiting=false) {
     const survey=this.dropSurvey(false,waiting);

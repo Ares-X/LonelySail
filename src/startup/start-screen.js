@@ -27,6 +27,11 @@ function label(button,key) {
   button.dataset.startupLabel=key;
   button.firstChild.textContent=startupText(key)+' ';
 }
+function caption(button,key) {
+  const line=button.querySelector('small');
+  line.dataset.startupText=key;
+  line.textContent=startupText(key);
+}
 
 async function startNewGame() {
   const damaged=Ledger.damagedAccount;
@@ -69,13 +74,15 @@ export async function openStartScreen() {
     return;
   }
   // An unreadable story save is still a save: never offer to start over it silently.
-  const [story,hardcore]=await Promise.all([hasSave('story').catch(()=>true),hasSave('hardcore').catch(()=>false)]);
+  const [story,hardcore,free]=await Promise.all([hasSave('story').catch(()=>true),hasSave('hardcore').catch(()=>false),hasSave('free').catch(()=>true)]);
   // Two saves read as two parallel voyages, so neither button needs a caption to tell them apart.
   if (!underway) label(byId('launch'),!story ? 'newGame' : hardcore ? 'continueStory' : 'continueGame');
   if (hardcore) {
-    const caption=byId('hardcore-mode').querySelector('small');
-    caption.dataset.startupText='eraseCaption';
-    caption.textContent=startupText('eraseCaption');
+    caption(byId('hardcore-mode'),'eraseCaption');
+  }
+  if (free) {
+    label(byId('free-mode'),'continueFree');
+    caption(byId('free-mode'),'freeResume');
   }
   byId('new-game').hidden=!story;
   byId('continue-hardcore').hidden=!hardcore;
