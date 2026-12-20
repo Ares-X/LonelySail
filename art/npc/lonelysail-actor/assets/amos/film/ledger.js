@@ -27,20 +27,87 @@ function oak(p) {
 }
 
 // Broken rhythms only. No characters, words or invented log entries.
-function marks(p,x,y,w,id,fresh=false){
-  const rand=seed(302+id);
+function markPaths(x,y,w,id) {
+  const rand=seed(302+id),groups=[];
   let pen=x;
   while(pen<x+w-12) {
-    p.beginPath();
-    const v=y+rand()*3;
-    p.moveTo(pen,v);
+    const v=y+rand()*3,start=[pen,v],curves=[];
     for(let k=0,n=2+rand()*7;k<n&&pen<x+w;k++){
-      p.quadraticCurveTo(pen+rand()*8,v-rand()*12,pen+=2+rand()*4,v+rand()*3);
+      curves.push([pen+rand()*8,v-rand()*12,pen+=2+rand()*4,v+rand()*3]);
     }
-    p.lineWidth=.6+rand()*1.4;
-    p.strokeStyle=fresh?ink:'#402a246e'; p.stroke();
+    groups.push({start,curves,width:.6+rand()*1.4});
     pen+=4+rand()*11;
   }
+  return groups;
+}
+function marks(p,x,y,w,id) {
+  for(const {start,curves,width} of markPaths(x,y,w,id)){
+    p.beginPath();p.moveTo(...start);
+    for(const curve of curves)p.quadraticCurveTo(...curve);
+    p.lineWidth=width;p.strokeStyle='#402a246e';p.stroke();
+  }
+}
+
+const pt=(a,b,q)=>[mix(a[0],b[0],q),mix(a[1],b[1],q)];
+const dist=(a,b)=>Math.hypot(b[0]-a[0],b[1]-a[1]);
+// Fresh strokes share one physical path with the nib. Longer moves take longer.
+const traceRows=[184,153,103].map((w,i)=>{
+  const y=143+i*20,groups=markPaths(40,y,w,43+i);
+  // Keep the original pre-contact landing pose; the first curve still owns the ink.
+  if(i===0)groups[0].start[1]=y;
+  let cursor=0,previous=groups[0].start;
+  const spans=groups.map(({start,curves,width})=>{
+    const gap=dist(previous,start),begin=cursor,from=previous;
+    cursor+=gap;previous=start;
+    const edges=curves.map(([cx,cy,x,y])=>{
+      const a=previous,c=[cx,cy],b=[x,y],at=cursor;
+      const cost=(dist(a,c)+dist(c,b)+dist(a,b))*.5;
+      cursor+=cost;previous=b;return {a,b,c,at,cost};
+    });
+    return {begin,from,gap,edges,start,width};
+  });
+  return {w,y,spans,length:cursor,first:groups[0].start,last:previous};
+});
+
+// Draw each complete or partial quadratic once; a travel gap makes no new mark.
+// De Casteljau places the nib at the exact visible end of the unfinished stroke.
+function trace(p,row,fraction) {
+  const reach=cap(fraction)*row.length;
+  for(const {begin,from,gap,edges,start,width} of row.spans){
+    if(reach<begin+gap){
+      const q=cap((reach-begin)/gap),lift=4*cap(gap/9)*Math.sin(Math.PI*q);
+      const [u,v]=pt(from,start,q);
+      return {u,v:v-lift,lift,contact:false};
+    }
+    p?.beginPath();p?.moveTo(...start);
+    for(const e of edges){
+      const q=cap((reach-e.at)/e.cost);
+      const d=pt(e.a,e.c,q),tip=pt(d,pt(e.c,e.b,q),q);
+      if(q>0)p?.quadraticCurveTo(...d,...tip);
+      if(q<1){
+        if(p&&reach>edges[0].at){p.lineWidth=width;p.strokeStyle=ink;p.stroke();}
+        return {u:tip[0],v:tip[1],lift:0,contact:true};
+      }
+    }
+    if(p){p.lineWidth=width;p.strokeStyle=ink;p.stroke();}
+  }
+  return {u:row.last[0],v:row.last[1],lift:0,contact:false};
+}
+
+function freshWriting(p,write) {
+  const line=Math.min(2,Math.floor(write*3));
+  let pose;
+  for(let i=0;i<=line;i++){
+    const row=traceRows[i],phase=cap(write*3-i);
+    // Each old stroke is inside the paper, including the last 1.8px of the third row.
+    pose=trace(p,row,phase/.813);
+    if(i===line&&i<2&&phase>.813){
+      const q=cap((phase-.813)/(1-.813)),lift=9*Math.sin(Math.PI*q);
+      const [u,v]=pt(row.last,traceRows[i+1].first,q);
+      pose={u,v:v-lift,lift,contact:false};
+    }
+  }
+  return pose;
 }
 
 const leaf='M1 0Q47 -16 121 -9L276 -12L287 -7L288 381L282 386L115 388Q36 384 1 399Z';
@@ -213,19 +280,7 @@ export function ledger(p,s,t) {
   bottle(p);
   p.save();p.translate(387,72);p.rotate(-.06);
   stack(p,false);
-  const lines=[184,153,103];
-  let u=0,v=0,lift=0;
-  for(let i=0;i<3;i++){
-    const stage=cap(write*3-i),a=cap(stage*1.23),b=cap((stage-.813)*5.35);
-    const y=143+i*20,w=lines[i];
-    p.save();p.beginPath();p.rect(40,y-15,w*a,22);p.clip();
-    marks(p,40,y,w,43+i,true);p.restore();
-    if(write*3>=i){
-      u=40+w*a*(i===2?1:1-b);
-      lift=i===2?0:Math.sin(Math.PI*b)*9;
-      v=y+(i===2?0:b*20)-lift-5*Math.sin(a*56)**2;
-    }
-  }
+  const {u,v,lift}=freshWriting(p,write);
   const fold=Math.cos(Math.PI*page), arch=Math.sin(Math.PI*page);
   if(arch>.01){
     p.save();p.globalAlpha=arch*.7;
@@ -241,8 +296,13 @@ export function ledger(p,s,t) {
   p.restore();
   const dip=cap(dipPen*2.6), arrive=cap((dipPen-.54)/.46);
   const rest=hover*(12+.8*Math.sin(t*3.9));
-  const x=mix(mix(767,794,dip),387+u*.9982+v*.06,arrive)+rest*.18;
-  const y=mix(mix(217,89,dip),72+v*.9982-u*.06,arrive)-Math.sin(Math.PI*arrive)*64-rest;
+  // Preserve the old approach and resting pose; use the exact leaf transform
+  // during the contact interval. Hover carries the raised nib back to its old rest.
+  const tx=mix(u,143,hover),ty=mix(v,183-5*Math.sin(56)**2,hover);
+  const precise=cap(write*144)*(1-hover);
+  const c=mix(.9982,Math.cos(.06),precise),sn=mix(.06,Math.sin(.06),precise);
+  const x=mix(mix(767,794,dip),387+tx*c+ty*sn,arrive)+rest*.18;
+  const y=mix(mix(217,89,dip),72+ty*c-tx*sn,arrive)-Math.sin(Math.PI*arrive)*64-rest;
   writeHand(p,x,y,.03*Math.sin(write*69)+.28*dip*(1-arrive)-.13*hover,rest+lift);
   halo(p,937+lean,180,511,'#ff9e232f');
   p.globalAlpha=cap(power);
