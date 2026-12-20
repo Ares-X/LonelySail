@@ -56,7 +56,7 @@ fn main(@location(1) @interpolate(flat) vSpray: vec4<f32>, @location(0) vPointCo
     alignedPoint.x = (alignedPoint.x + ((roll - 0.5f) * 0.39f));
     // Project the cloud as narrow windblown strands. Avoid a lit circular
     // core even when distant particles overlap on the same breaking crest.
-    let width = mix(.1f,.34f,vJet.w)*(.79f-.34f*alignedPoint.y);
+    let width = mix(.3f,.62f,vJet.w)*(.82f-.2f*alignedPoint.y);
     let r_2 = length((alignedPoint / vec2<f32>(width, 1f)));
     let edge = 1f - smoothstep((0.25f + (0.2f * roll)), (0.78f + (0.21f * roll)), r_2);
     if (edge < 0.015f) {
@@ -64,13 +64,13 @@ fn main(@location(1) @interpolate(flat) vSpray: vec4<f32>, @location(0) vPointCo
     }
     let filamentTexel = textureSample(uCloudNoise_image, uCloudNoise_sampler, (((noisePosition * vec3<f32>(5.6f, 2.7f, 2.3f)) + vec3(4f)) / vec3(32f)));
     let filaments = filamentTexel.x;
-    let streaks = sin(65f*alignedPoint.x+filaments*6f+seed);
-    let strands = smoothstep(.32f,.79f,.62f*filaments+.38f*roll+.19f*streaks);
+    // A regular comb across the plume read as blades of grass on the skyline.
+    let strands = smoothstep(.26f,.86f,.58f*filaments+.42f*roll);
     let grainUV = (alignedPoint * vec2<f32>(17f, 22f)) + vec2((seed * 17f));
     let coarseDroplets = droplets(grainUV);
     let fineDroplets = droplets(((grainUV * 1.68f) + vec2(6f)));
     let grain_1 = coarseDroplets + (0.55f * fineDroplets);
-    alpha = (alpha * ((edge * (.18f*strands + .37f*grain_1)) / (1f + ((0.59f * age) * age))));
+    alpha = (alpha * ((edge * (.17f*strands + .16f*grain_1)) / (1f + ((0.59f * age) * age))));
     let mistColor = ((unnamed.uTint * ((0.9f + (0.4f * strands)) + (0.32f * min(grain_1, 1f)))) * alpha);
     return vec4<f32>(mistColor.x, mistColor.y, mistColor.z, alpha);
 }
