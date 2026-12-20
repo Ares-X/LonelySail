@@ -115,9 +115,7 @@ function browserSnapshot(){
    canPush:!!document.getElementById('push-off')?.getClientRects().length,
    canAnchor:!!document.getElementById('fish-anchor')?.getClientRects().length,hudRiskNotice,crestNotice,waveCue,waveTurn,canBail,halted:q.runtimeHalted,
    scenePresented:root.hasAttribute('data-scene-presented'),
-   discoveries,journal:[...logs,...pending].filter(e=>e?.id).map(({id,label})=>({id,label})),
-   choices:[...document.querySelectorAll('button[data-office-key]:enabled, #shore-hooks button:enabled, #relay-watch button:enabled, #mail-watch button:enabled')]
-     .filter(e=>e.getClientRects().length).map(e=>e.id||e.dataset.officeKey||e.dataset.hook).filter(Boolean)};
+   discoveries,journal:[...logs,...pending].filter(e=>e?.id).map(({id,label})=>({id,label}))};
 }
 
 function stallWatch(){
@@ -1078,7 +1076,7 @@ async function playOne(browser,file,personality,seed,o,waitForVoyageFrame,target
    let next=Math.min(1,o.minutes),activity='departure',idle=0,checkedErrors=0;
    const sample=async(s,heap=false)=>{
      run.samples.push({player:clock.player,frame:clock.frame,sea:clock.sea,place:s.place,harbour:s.harbour,activity,
-       target:s.pilot,routeStart:route.open?.start,range:s.target?.distanceM??null,choices:s.choices,money:s.money,
+       target:s.pilot,routeStart:route.open?.start,range:s.target?.distanceM??null,money:s.money,
        missedFrames:clock.missedFrames,heap:heap?await heapAfterGC(cdp):null});
    };
    await sample(state);
