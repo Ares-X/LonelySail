@@ -14,7 +14,7 @@ import { ReefSwimmers } from '../../wildlife/ice-and-reef.js';
 import { PR } from '../programs.js';
 import { RT } from '../targets.js';
 import { sleeperReady } from '../startup.js';
-import { Storm } from '../../world/trail-and-storm.js';
+import { Storm } from '../../world/storm.js';
 import { Cam } from '../../voyage/camera.js';
 import { S, underway } from '../../voyage/state.js';
 

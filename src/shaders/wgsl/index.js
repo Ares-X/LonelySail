@@ -24,7 +24,21 @@ import oceanResolveFrag from './ocean-resolve.frag.wgsl';
 import skyFrag from './sky.frag.wgsl';
 import skyReflectionFrag from './sky-reflection.frag.wgsl';
 import skyUpsampleFrag from './sky-upsample.frag.wgsl';
-import foamTransportFrag from './foam-transport.frag.wgsl';
+import waterFftFrag from './water-fft.frag.wgsl';
+import hullImprintFrag from './hull-imprint.frag.wgsl';
+import hullEvolveFrag from './hull-evolve.frag.wgsl';
+import hullSpectrumFrag from './hull-spectrum.frag.wgsl';
+import hullSurfaceFrag from './hull-surface.frag.wgsl';
+import hullClimbFrag from './hull-climb.frag.wgsl';
+import hullRaiseFrag from './hull-raise.frag.wgsl';
+import hullFrothFrag from './hull-froth.frag.wgsl';
+import sprayEvolveFrag from './spray-evolve.frag.wgsl';
+import sprayLandingVert from './spray-landing.vert.wgsl';
+import sprayLandingFrag from './spray-landing.frag.wgsl';
+import sprayBlobsVert from './spray-blobs.vert.wgsl';
+import sprayBlobsFrag from './spray-blobs.frag.wgsl';
+import spraySurfaceFrag from './spray-surface.frag.wgsl';
+import bubbleRaftFrag from './bubble-raft.frag.wgsl';
 import rippleBakeFrag from './ripple-bake.frag.wgsl';
 import brightFrag from './bright.frag.wgsl';
 import downFrag from './down.frag.wgsl';
@@ -45,10 +59,8 @@ import ptsFrag from './pts.frag.wgsl';
 import offshoreAirFrag from './offshore-air.frag.wgsl';
 import rainVert from './rain.vert.wgsl';
 import rainFrag from './rain.frag.wgsl';
-import bowSheetsVert from './bow-sheets.vert.wgsl';
-import bowSheetsFrag from './bow-sheets.frag.wgsl';
-import foredeckSprayVert from './foredeck-spray.vert.wgsl';
-import foredeckSprayFrag from './foredeck-spray.frag.wgsl';
+import railOverflowVert from './rail-overflow.vert.wgsl';
+import railOverflowFrag from './rail-overflow.frag.wgsl';
 import glowVert from './glow.vert.wgsl';
 import glowFrag from './glow.frag.wgsl';
 import lightningChannelVert from './lightning-channel.vert.wgsl';
@@ -128,7 +140,19 @@ export const WGSL = {
   "sky": {vert:seaSurfaceFilmVert, frag:skyFrag},
   "sky-reflection": {vert:seaSurfaceFilmVert, frag:skyReflectionFrag},
   "sky-upsample": {vert:seaSurfaceFilmVert, frag:skyUpsampleFrag},
-  "foam-transport": {vert:seaSurfaceFilmVert, frag:foamTransportFrag},
+  "water-fft": {vert:seaSurfaceFilmVert, frag:waterFftFrag},
+  "hull-imprint": {vert:seaSurfaceFilmVert, frag:hullImprintFrag},
+  "hull-evolve": {vert:seaSurfaceFilmVert, frag:hullEvolveFrag},
+  "hull-spectrum": {vert:seaSurfaceFilmVert, frag:hullSpectrumFrag},
+  "hull-surface": {vert:seaSurfaceFilmVert, frag:hullSurfaceFrag},
+  "hull-climb": {vert:seaSurfaceFilmVert, frag:hullClimbFrag},
+  "hull-raise": {vert:seaSurfaceFilmVert, frag:hullRaiseFrag},
+  "hull-froth": {vert:seaSurfaceFilmVert, frag:hullFrothFrag},
+  "spray-evolve": {vert:seaSurfaceFilmVert, frag:sprayEvolveFrag},
+  "spray-landing": {vert:sprayLandingVert, frag:sprayLandingFrag},
+  "spray-blobs": {vert:sprayBlobsVert, frag:sprayBlobsFrag},
+  "spray-surface": {vert:seaSurfaceFilmVert, frag:spraySurfaceFrag},
+  "bubble-raft": {vert:seaSurfaceFilmVert, frag:bubbleRaftFrag},
   "ripple-bake": {vert:seaSurfaceFilmVert, frag:rippleBakeFrag},
   "bright": {vert:seaSurfaceFilmVert, frag:brightFrag},
   "down": {vert:seaSurfaceFilmVert, frag:downFrag},
@@ -143,8 +167,7 @@ export const WGSL = {
   "pts": {vert:ptsVert, frag:ptsFrag},
   "offshore-air": {vert:seaSurfaceFilmVert, frag:offshoreAirFrag},
   "rain": {vert:rainVert, frag:rainFrag},
-  "bow-sheets": {vert:bowSheetsVert, frag:bowSheetsFrag},
-  "foredeck-spray": {vert:foredeckSprayVert, frag:foredeckSprayFrag},
+  "rail-overflow": {vert:railOverflowVert, frag:railOverflowFrag},
   "glow": {vert:glowVert, frag:glowFrag},
   "lightning-channel": {vert:lightningChannelVert, frag:lightningChannelFrag},
   "retinal-adaptation": {vert:seaSurfaceFilmVert, frag:retinalAdaptationFrag},

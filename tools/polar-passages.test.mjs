@@ -120,12 +120,11 @@ test('actual wave phase, local wind, boat speed and attached line survive one li
   const camera={pos:[28,5,11],tgt:[26,2,7],dir:[0,0,-1],up:[0,1,0]};
   const fishing={phase:'retrieve',target:{x:x+5,z:pole-7.9},troll:{scope:9.43,waterSpeed:1.8},angle:1.2,runHeading:0};
   const fishingStation={};
-  const spray={p:[],v:[],sheets:[],sheetCount:0,deckBursts:[]};
-  const trail={pts:[],head:null};
+  const spray={p:[],v:[]};
   const before={cargo:{id:'trial',elapsed:73.7,condition:.81},coins:120};
   Waves.update(t);
   const metre=[4.2,-6.0], height=Waves.height(boat.x+metre[0],boat.z+metre[1]);
-  const wind=crossPolarFrame({boat,waves:Waves,weather,state,camera,fishing,fishingStation,spray,trail,
+  const wind=crossPolarFrame({boat,waves:Waves,weather,state,camera,fishing,fishingStation,spray,
     wind:[3.3,4.4],landing:null},pole);
   const east=boat.x+Waves.originX,north=boat.z+Waves.originZ;
   near(Waves.height(boat.x-metre[0],boat.z-metre[1]),height);

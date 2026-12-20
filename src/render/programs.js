@@ -11,7 +11,7 @@ const absent = name => new Proxy({}, {get(_, key) {
 const make = (id, name, options) => WGSL[id] ? wgslProgram(WGSL[id], name, options) : absent(name);
 
 const PR = {
-  sky: make('sky', 'sky'), skyUpsample: make('sky-upsample', 'sky upsample'), ocean: make('ocean', 'ocean'), boat: make('boat', 'boat'),
+  sky: make('sky', 'sky'), skyUpsample: make('sky-upsample', 'sky upsample'), ocean: make('ocean', 'ocean', {unfilterable:['uHullWave']}), boat: make('boat', 'boat'),
   reflection: make('sky-reflection', 'sky reflection'),
   lightning: make('lightning-channel', 'lightning channel'),
   spindrift: make('windblown-sea-spray', 'windblown sea spray'),
@@ -35,10 +35,9 @@ const PR = {
   shadow: make('vessel-shadow', 'vessel shadow'),
   islDepth: make('island-depth', 'island depth'),
   islResolve: make('island-resolve', 'island resolve'),
-  oceanResolve: make('ocean-resolve', 'ocean resolve'),
+  oceanResolve: make('ocean-resolve', 'ocean resolve', {unfilterable:['uHullWave']}),
   isl: make('island', 'island'), glow: make('glow', 'glow'),
-  rain: make('rain', 'rain'), pts: make('pts', 'pts'), bowSheets: make('bow-sheets', 'bow sheets'),
-  overBow: make('foredeck-spray', 'foredeck spray'),
+  rain: make('rain', 'rain'), pts: make('pts', 'pts'), railOverflow: make('rail-overflow', 'rail overflow'),
   pineShadow: make('pine-mist-sunlight', 'pine mist sunlight'),
   shower: make('offshore-air', 'offshore air'),
   // The mist and the fire read the resolved depth as plain values.
