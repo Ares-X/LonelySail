@@ -183,9 +183,10 @@ test('a page keeps one line about the sky, prefers the rarer sight and stays qui
   const W={rain:0,snow:0,lightning:0,fogA:0,wind:6,swell:.8,cloud:.1};
   const at=(weather,rest)=>sightInView({W:{...W,...weather},sun:.5,moon:-.2,hour:12,sinceStorm:Infinity,greyFor:0,...rest});
   assert.equal(at(),null,'an ordinary noon has no line');
-  assert.equal(at({},{sun:.1,hour:17.6}),'dusk-gold');
-  assert.equal(at({cloud:.45},{sun:.1,hour:17.6}),'dusk-broken');
-  assert.equal(at({cloud:.45,rain:.3},{sun:.1,hour:17.6}),null);
+  assert.equal(at({},{sun:.03,hour:17.6}),'dusk-gold');
+  assert.equal(at({},{sun:.22,hour:15.6}),null,'the afternoon is not dusk yet');
+  assert.equal(at({cloud:.45},{sun:.03,hour:17.6}),'dusk-broken');
+  assert.equal(at({cloud:.45,rain:.3},{sun:.03,hour:17.6}),null);
   assert.equal(at({},{sinceStorm:40}),'after-storm');
   assert.equal(at({cloud:.9},{hour:16.5,greyFor:500}),'grey');
 });

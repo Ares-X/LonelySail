@@ -41,7 +41,7 @@ const sceneCatalog = [
   { id:'05', title:original('scene.05'), ...capeCourse, weather:original('scene-weather.thick-fog'), speed:1.1 },
   { id:'06', title:original('scene.06'), site:'arch', dx:99, dz:114, ship:'junk', weather:original('scene-weather.clear'), hour:17.96, course:127, orbit:32, distance:11, pitch:.05, frameX:.40, frameY:.21, minFrameAspect:16/9 },
   { id:'07', title:original('scene.07'), site:'needles', dx:220, dz:-30, ship:'corsair', weather:original('scene-weather.overcast'), hour:7.14, course:39, orbit:40, view:1, vistaRange:58, frameX:.52, frameY:.28, minFrameAspect:16/9 },
-  { id:'08', title:original('scene.08'), site:'pines', dx:171, dz:-57, weather:original('scene-weather.morning-mist'), hour:6.41, course:7, orbit:-120, distance:10.6, pitch:.04, frameY:.14, minFrameAspect:1.52, frameX:-.52 },
+  { id:'08', title:original('scene.08'), site:'pines', dx:171, dz:-57, weather:original('scene-weather.morning-mist'), hour:7.5, course:7, orbit:-120, distance:10.6, pitch:.04, frameY:.14, minFrameAspect:1.52, frameX:-.52 },
   { id:'09', title:original('scene.09'), site:'lighthouse', dx:120, dz:180, weather:original('scene-weather.clear'), hour:23, course:116, view:2, orbit:-9, minFrameAspect:1.52 },
   { id:'10', title:original('scene.10'), dx:-5730, dz:-4170, ship:'junk', hour:16.25, course:17, orbit:-27, pitch:-.008, distance:13, frameX:-.30, frameY:.03, minFrameAspect:1.15 },
   { id:'11', title:original('scene.11',{vessel:namesZh['repairShip-catamaran']}), dx:2100, dz:-380, ship:'catamaran', weather:original('scene-weather.clear'), hour:14.3, course:87, orbit:32, distance:12, speed:4.3 },
@@ -60,7 +60,7 @@ const sceneCatalog = [
   { id:'south-ice-approach', title:original('scene.south-ice-approach'), site:'south-ice-vantage', weather:original('scene-weather.clear'), hour:11.4, course:111.93, orbit:12, distance:17, pitch:-.035 },
   { id:'glacier-approach', title:original('scene.glacier-approach'), site:'twin-ridge-glacier', dx:-3177, dz:-2330, weather:original('scene-weather.clear'), hour:12.8, course:296.93, orbit:-12, distance:17, pitch:-.035 },
   { id:tabletSite.kind, mythSite:tabletSite, title:original('scene.dagon-tablet'), dx:18, dz:117, weather:original('scene-weather.overcast'), hour:6.32, course:114, orbit:27, area:.32, speed:1.3, view:1, vistaRange:22, vistaEye:1.85, frameX:.25, frameY:.055, minFrameAspect:1.45 },
-  { id:devilReef.kind, mythSite:devilReef, title:original('scene.devil-reef'), dx:16, dz:73, weather:original('scene-weather.overcast'), hour:5.54, course:85, orbit:-79, speed:.9, view:2, deckEye:[-1.06,1.45,-2.6], deckFov:48, pitch:.085, minFrameAspect:.60 },
+  { id:devilReef.kind, mythSite:devilReef, title:original('scene.devil-reef'), dx:16, dz:73, weather:original('scene-weather.overcast'), hour:5.04, course:85, orbit:-79, speed:.9, view:2, deckEye:[-1.06,1.45,-2.6], deckFov:48, pitch:.085, minFrameAspect:.60 },
 ];
 const glacierOutlet=chartedWorldLand.find(I=>I.glacier);
 const sceneSites=[...chartedLandmarks,glacierOutlet,southIceVantage];
@@ -75,7 +75,7 @@ const regionalViews={
   'verdant-atoll':{hour:15.60,course:35,orbit:18,distance:14,pitch:.14,frameX:.24,speed:2.1},
   'polar-drift':{hour:9.60,course:316,orbit:27,distance:15,pitch:.13,frameX:.20,speed:2.1},
   'south-coral':{hour:10.2,course:215,orbit:34,distance:15,pitch:.13,frameX:.20,speed:2.6},
-  'copper-current':{hour:7.6,course:340,orbit:43,distance:16,pitch:.15,frameX:.19,speed:2.6},
+  'copper-current':{hour:9.3,course:340,orbit:43,distance:16,pitch:.15,frameX:.19,speed:2.6},
   'roaring-westerlies':{hour:14.2,course:275,orbit:43,distance:16,pitch:.12,frameX:.23,speed:2.9},
   'south-polar-drift':{hour:21,course:180,orbit:33,distance:15,pitch:.16,frameX:.19,speed:2.5}
 };
