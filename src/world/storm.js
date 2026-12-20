@@ -1,12 +1,8 @@
-import { Boat } from '../vessels/boat-state.js';
 import { Globe } from './geography.js';
-import { TAU, clamp, mulberry32, smooth } from '../core/math.js';
+import { TAU, clamp, mulberry32 } from '../core/math.js';
 import { LIGHTNING_BRANCH_SEGMENTS, LIGHTNING_SEGMENTS, LIGHTNING_TRUNK_SEGMENTS } from '../shaders/sky.js';
-import { Foam } from './foam.js';
 import { Waves } from './waves.js';
 import { Sky } from './sky.js';
-import { hullData } from '../vessels/hull-data.js';
-import { hullWaterlineAt } from '../vessels/geometry.js';
 import { OVR, Weather } from './weather.js';
 import { RT } from '../render/targets.js';
 import { Cam } from '../voyage/camera.js';
@@ -20,113 +16,6 @@ function lightningStrokes(kind, random = voyageRandom) {
   return [[0, 1]];
 }
 
-/* ---------- small systems ---------- */
-// Match the f32 positions and packed stern offsets used by closestEmission.
-const f32=Math.fround;
-function trailSegmentSides(a,b,hullOffset) {
-  const ax=f32(a.x), az=f32(a.z), bx=f32(b.x), bz=f32(b.z);
-  const usable=(x0,z0,x1,z1)=>{
-    const dx=f32(x1-x0), dz=f32(z1-z0);
-    return f32(f32(dx*dx)+f32(dz*dz))>=f32(.000064);
-  };
-  if (f32(hullOffset)<=f32(.01)) return Number(usable(ax,az,bx,bz));
-  const scale=f32(f32(1.5*f32(hullOffset))/127);
-  const offset=(flow,shift)=>f32((((flow>>>shift)&255)-128)*scale);
-  const apx=offset(a.flow,0), apz=offset(a.flow,8), bpx=offset(b.flow,0), bpz=offset(b.flow,8);
-  const port=usable(f32(ax+apx),f32(az+apz),f32(bx+bpx),f32(bz+bpz));
-  const star=usable(f32(ax-apx),f32(az-apz),f32(bx-bpx),f32(bz-bpz));
-  return Number(port) | (Number(star)<<1);
-}
-
-function canFoldWakeHead(head,knot,older,t,hullOffset) {
-  const continuous=(a,b)=>f32(f32(t-b.t)-f32(t-a.t))<=f32(1.1);
-  if (!continuous(head,knot) || trailSegmentSides(head,knot,hullOffset)) return false;
-  return !older || continuous(head,older) &&
-    trailSegmentSides(head,older,hullOffset)===trailSegmentSides(knot,older,hullOffset);
-}
-
-const Trail = {
-  sternHead: new Float32Array(2),
-  pts: [], head: null, u: new Float32Array(160), flow: new Uint32Array(40), bounds: new Float32Array(4), n: 0,
-  reset() {
-    Foam.reset();
-    this.pts.length = 0; this.head = null; this.n = 0;
-    this.u.fill(0); this.flow.fill(0); this.bounds.fill(0); this.sternHead.fill(0);
-  },
-  update(dt, t) {
-    const ship=Boat.ship, m=Boat.model, z=-.489*ship.length;
-    const forward=Boat.u-Boat.waterFlow[5];
-    const across=Boat.v+Boat.yawRate*z-Boat.waterFlow[4];
-    const speed=Math.hypot(forward,across);
-    while (this.pts.length && t - this.pts[this.pts.length-1].t >= 18) this.pts.pop();
-    if (this.head && t - this.head.t >= 18) this.head = null;
-    this.sternHead.fill(0);
-    if (Boat.waterborne && Boat.u>.16 && forward>.12) {
-      const span = ship.hullOffset || .47*hullData(ship).halfBeam(z);
-      const keel = hullData(ship).keel(z);
-      // Intersect each transom's tilted section with its own patch of water.
-      // Heel and a crossing wave can leave one canoe lightly loaded or airborne.
-      const sternContact = (side, index) => {
-        const x = side*span;
-        const guess=(Boat.hullSea[4+index]-m[13]-m[1]*x-m[9]*z)/m[5];
-        const parcel=[0,0,0], contact=hullWaterlineAt(m,x,z,guess,parcel);
-        const wet=smooth(-.04*ship.depth,.19*ship.depth,contact.localY-keel);
-        const localSpeed=forward-side*Boat.yawRate*span;
-        const loading=clamp((localSpeed+.55*side*across)/Math.max(.35,speed),0,1.65);
-        parcel[2]=wet*loading*clamp(.78+.20*ship.depth,.82,1.16);
-        return parcel;
-      };
-      const port=sternContact(1,0), star=sternContact(-1,1);
-      // Bow slamming can continue at anchor. Only flow past a wetted stern
-      // displaces the new wake, with each float carrying its own load.
-      const headLimit=.13+.12*ship.beam+.095*ship.depth;
-      const head=-headLimit*Math.expm1(-forward*forward/(2*9.81*headLimit));
-      this.sternHead[0]=head*port[2]; this.sternHead[1]=head*star[2];
-      const sx=.5*(port[0]+star[0]), sz=.5*(port[1]+star[1]);
-      // Each stern has its own water parcel and local loading in a turn.
-      const axisByte = (a,b) => 128+Math.round(127*clamp((a-b)/(3*span),-1,1));
-      const loadByte = load => Math.round(127.5*clamp(load,0,2));
-      const flow=axisByte(port[0],star[0]) | axisByte(port[1],star[1])<<8 |
-        loadByte(port[2])<<16 | loadByte(star[2])<<24;
-      const h=this.head || (this.head={});
-      Object.assign(h,{x:sx,z:sz,t,s:speed,flow,load:(port[2]+star[2])*.5});
-      const last=this.pts[0];
-      if (!last || (t-last.t>=.45 && Math.hypot(sx-last.x,sz-last.z)>.06)) {
-        this.pts.unshift({...h});
-        if (this.pts.length>39) this.pts.pop();
-      }
-    }
-    // Freeze the last emission when hove to. Old waves keep travelling by age.
-    if (!this.head) { this.n=0; return; }
-    // A freshly recorded knot already is the live stern, including while stopped.
-    // Sending both copies would start the GPU track with a zero-length segment.
-    const [latest,older]=this.pts;
-    const headCount=latest?.t===this.head.t ? 0 : 1;
-    // Refs #633. An invalid first segment can suppress the wake for a frame on iOS.
-    // Keep the live stern for this upload and retain the knot for the next update.
-    const fold=headCount===1 && latest!==undefined && canFoldWakeHead(this.head,latest,older,t,ship.hullOffset);
-    const pointCount=this.pts.length+headCount;
-    this.n=pointCount-Number(fold);
-    // Include the bow crest outside the quarters and keep folded knots in the culling bounds.
-    const margin=ship.hullOffset+Math.max(ship.beam+4,.48*ship.length+.38*ship.beam+2);
-    this.bounds.set([Infinity,Infinity,-Infinity,-Infinity]);
-    for (let i=0, slot=0; i<pointCount; i++) {
-      const p=i<headCount?this.head:this.pts[i-headCount], age=t-p.t;
-      if (!fold || i!==1) {
-        const o=4*slot;
-        this.u[o]=p.x; this.u[o+1]=p.z; this.u[o+2]=age; this.u[o+3]=p.s;
-        this.flow[slot++]=p.flow;
-      }
-      const pad=margin+.45*p.s*age;
-      this.bounds[0]=Math.min(this.bounds[0],p.x-pad); this.bounds[1]=Math.min(this.bounds[1],p.z-pad);
-      this.bounds[2]=Math.max(this.bounds[2],p.x+pad); this.bounds[3]=Math.max(this.bounds[3],p.z+pad);
-    }
-  },
-  shift(dx,dz) {
-    for (const p of this.pts) { p.x-=dx; p.z-=dz; }
-    if (this.head) { this.head.x-=dx; this.head.z-=dz; }
-  }
-};
 function lightningExposure(strokes, decay, begin, end) {
   let energy=0;
   for (const [offset,strength] of strokes) {
@@ -268,4 +157,4 @@ const Storm = {
   }
 };
 
-export { Storm, Trail, lightningStrokes };
+export { Storm, lightningStrokes };

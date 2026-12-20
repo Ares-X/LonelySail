@@ -1,8 +1,8 @@
-import { Boat } from '../vessels/boat-state.js';
 import { NW } from '../shaders/sky.js';
 import { Waves } from '../world/waves.js';
-import { TAU, angWrap, clamp, lerp } from '../core/math.js';
-import { destroyAfterSubmit, draw, makeBuffer, makeMesh, updateBuffer } from './gpu.js';
+import { HullWater } from '../world/hull-water.js';
+import { TAU, angWrap, smooth } from '../core/math.js';
+import { destroyAfterSubmit, draw, makeMesh, setU } from './gpu.js';
 
 /* ---------------- Ocean mesh ---------------- */
 const OCEAN_WEDGES=16;
@@ -52,49 +52,13 @@ function buildOcean(sectors, farSpacing) {
   for(let j=0;j<sectors;j+=wedgeWidth)addRings(nearRing,radii.length-1,j,j+wedgeWidth);
   const mesh=makeMesh([{loc:0,size:3,data:vertices}],indices);
   mesh.vertexCount=vertexCount;
-  const patch=makeMesh([{loc:0,size:3,data:new Float32Array(0)}],new Uint32Array(0));
-  const scratch={cells:new Uint8Array(radii.length*sectors),ordered:[]};
-  const capacities={vertices:0,indices:0};
-  // A buffer cannot grow: replace it when the contact patch needs more room.
-  function upload(slot, data, usage) {
-    if (data.byteLength>capacities[slot]) {
-      capacities[slot]=data.buffer.byteLength;
-      const buffer=makeBuffer(data,usage,capacities[slot]);
-      if (slot==='vertices') { destroyAfterSubmit(patch.buffers[0]); patch.buffers[0]=buffer; }
-      else { destroyAfterSubmit(patch.index); patch.index=buffer; }
-    } else updateBuffer(slot==='vertices' ? patch.buffers[0] : patch.index,data);
-  }
-  // Cells under the hull stay in the index buffer as zero-area triangles, so
-  // the sea is the near disk and at most one index range per wedge.
-  const blank=new IndexArray(6*sectors);
-  function rewrite(runs, source) {
-    for (const [first,count] of runs) updateBuffer(mesh.index,source,count,source===blank?0:first,first);
-  }
   const visibleEnds=new Int32Array(OCEAN_WEDGES);
   const lengths=new Int32Array(OCEAN_WEDGES+1),starts=new Int32Array(OCEAN_WEDGES+1);
-  let x=Infinity,z=Infinity,heading=0,length=0,beam=0,hidden=[];
-  // Refit the cutout under the hull. Buffer writes reach the GPU before the draws recorded in this frame.
-  function place(cx,cz){
-    const bx=Boat.x-cx,bz=Boat.z-cz,ship=Boat.ship;
-    // Leave a guard beyond the hull and recent tail so a turn or translation
-    // can reuse the same cutout for several metres.
-    if(Math.hypot(bx-x,bz-z)>3 || length!==ship.length || beam!==ship.beam ||
-       Math.abs(angWrap(Boat.heading-heading))*ship.length>1.5){
-      x=bx; z=bz; heading=Boat.heading; length=ship.length; beam=ship.beam;
-      const cut=oceanContactCells(vertices,radii,sectors,wedgeWidth,nearRing,scratch,x,z,heading,length,beam);
-      rewrite(hidden,indices);
-      hidden=cut.runs;
-      rewrite(hidden,blank);
-      patch.count=cut.indices.length;
-      if(patch.count){
-        patch.indexFormat=cut.indices instanceof Uint16Array ? 'uint16' : 'uint32';
-        upload('vertices',cut.positions,'vertex');
-        upload('indices',cut.indices,'index');
-      }
-    }
-  }
   mesh.draw=(P,state,cx,cz,camera)=>{
-    place(cx,cz);
+    // The fine grid goes first: it hides the open mesh sunk beneath it (ocean.vert.wgsl).
+    setU(P,'uSeaCentre',[cx,cz,Math.max(.034,TAU/sectors)]);
+    drawHullGrid(P,state);
+    setU(P,'uCenter',[cx,cz]);
     let n=1;
     starts[0]=0; lengths[0]=mesh.count;
     if(camera && oceanVisibleEnds(camera,cx,cz,radii,cos,sin,nearRing,wedgeWidth,wedgeSize,visibleEnds)){
@@ -108,7 +72,6 @@ function buildOcean(sectors, farSpacing) {
       }
     }
     for(let i=0;i<n;i++)draw(P,mesh,state,starts[i],lengths[i]);
-    if(patch.count)draw(P,patch,state,0,patch.count);
   };
   return mesh;
 }
@@ -154,115 +117,43 @@ function oceanVisibleEnds(camera,cx,cz,radii,cos,sin,nearRing,width,wedgeSize,en
   return clipped;
 }
 
-function oceanScratch(scratch, key, ArrayType, length) {
-  const buffer=scratch[key];
-  if(!buffer || buffer.length<length) {
-    scratch[key]=new ArrayType(Math.max(length,Math.ceil((buffer?.length || 0)*1.5)));
+// The sea around the hull, where the water it pushes is real geometry: ten centimetres a cell beside the hull,
+// opening toward the rim of the window that water is solved in. Its vertices keep to a world grid as it follows.
+const hullGrid={mesh:null,span:0};
+function buildHullGrid(span, inner) {
+  const axis=[0], rim=.7*span;
+  let step=.1;
+  while(axis.at(-1)<rim){
+    if(axis.at(-1)>inner)step=Math.min(.4,step*1.035);
+    axis.push(axis.at(-1)+step);
   }
-  return scratch[key];
+  const scale=(rim-inner)/(axis.at(-1)-inner), half=axis.map(r=>r>inner ? inner+(r-inner)*scale : r);
+  const line=[...half.slice(1).reverse().map(r=>-r),...half], n=line.length;
+  const vertices=new Float32Array(3*n*n), indices=new Uint32Array(6*(n-1)*(n-1));
+  let v=0,k=0;
+  for(const z of line)for(const x of line){
+    vertices[v++]=x; vertices[v++]=z; vertices[v++]=-smooth(.8,1,Math.max(Math.abs(x),Math.abs(z))/rim);
+  }
+  for(let i=0;i<n-1;i++)for(let j=0;j<n-1;j++){
+    const a=i*n+j,c=a+n;
+    indices[k++]=a;indices[k++]=c;indices[k++]=a+1; indices[k++]=a+1;indices[k++]=c;indices[k++]=c+1;
+  }
+  return makeMesh([{loc:0,size:3,data:vertices}],indices);
 }
-
-// Replace just the coarse polar cells that cover the hull, bow and stern wake.
-// The outer edges keep their original endpoints and wavelength filter, so the
-// contact mesh and the camera-centred sea share one watertight surface.
-function oceanContactCells(vertices,radii,sectors,wedgeWidth,nearRing,scratch,x,z,yaw,length,beam){
-  const fore=.65*length,aft=2.8*length,side=beam*.7+7;
-  const d=Math.hypot(x,z),reach=aft+side,angle=TAU/sectors;
-  const alongX=Math.sin(yaw),alongZ=Math.cos(yaw);
-  const {cells,ordered}=scratch;
-  cells.fill(0);
-  ordered.length=0;
-  let outerRadius=0;
-  const cell=(r,j)=>r*sectors+(j+sectors)%sectors;
-  const vertex=(r,j)=>3*(1+(r-1)*sectors+(j+sectors)%sectors);
-  const bearing=Math.round(Math.atan2(z,x)/angle);
-  const half=d<=reach ? sectors/2 : Math.min(sectors/2,Math.ceil(Math.asin(reach/d)/angle)+2);
-  for(let r=1;r<radii.length-1;r++){
-    const lo=radii[r],hi=radii[r+1],step=vertices[vertex(r+1,0)+2];
-    if(lo>d+reach+step)break;
-    if(hi<d-reach-step || step<=.401)continue;
-    for(let j=bearing-half;j<Math.min(bearing+half+1,bearing-half+sectors);j++){
-      const a=vertex(r,j),b=vertex(r+1,j+1);
-      const dx=(vertices[a]+vertices[b])*.5-x,dz=(vertices[a+1]+vertices[b+1])*.5-z;
-      const t=clamp(dx*alongX+dz*alongZ,-aft,fore);
-      const ex=dx-t*alongX,ez=dz-t*alongZ,edge=side+1.5*step;
-      if(ex*ex+ez*ez>edge*edge)continue;
-      const id=cell(r,j); cells[id]=1; ordered.push(id); outerRadius=hi;
-    }
+function drawHullGrid(P,state) {
+  const {span,ship,at}=HullWater;
+  if(!ship)return;
+  if(hullGrid.span!==span){
+    if(hullGrid.mesh){destroyAfterSubmit(hullGrid.mesh.buffers[0]);destroyAfterSubmit(hullGrid.mesh.index);}
+    hullGrid.mesh=buildHullGrid(span,.78*ship.length+3);
+    hullGrid.span=span;
   }
-  // The shortest wave is already attenuated by the buoyancy filter. Half-metre
-  // triangles carry this spectrum through the contact zone without refining the horizon.
-  const pitch=.55, maxRows=48, columns=clamp(Math.ceil(angle*outerRadius/pitch),1,32);
-  const rowCount=r=>clamp(Math.ceil((radii[r+1]-radii[r])/pitch),1,maxRows);
-  const full=(r,j)=>cells[cell(r,j)] & cells[cell(r,j-1)] & cells[cell(r-1,j)] & cells[cell(r-1,j-1)];
-  // Keep quadrant joins separate: interpolation ending on a trig axis can
-  // round differently from interpolation starting on its nearly zero coordinate.
-  const sharesSide=id=>id%(sectors/4)!==0 && cells[id-1]!==0;
-  ordered.sort((a,b)=>a-b);
-  let vertexCount=0,indexCount=0;
-  for(const id of ordered){
-    const rows=rowCount(Math.floor(id/sectors));
-    vertexCount+=(rows+(cells[id-sectors]?0:1))*(columns+(sharesSide(id)?0:1));
-    indexCount+=6*rows*columns;
-  }
-  const positions=oceanScratch(scratch,'positions',Float32Array,vertexCount*3);
-  const indices=vertexCount<=65535 ? oceanScratch(scratch,'indices16',Uint16Array,indexCount)
-    : oceanScratch(scratch,'indices32',Uint32Array,indexCount);
-  const stride=columns+1, vertexIds=oceanScratch(scratch,'vertexIds',Uint32Array,(maxRows+1)*stride);
-  const ringEdge=oceanScratch(scratch,'ringEdge',Uint32Array,sectors*stride);
-  const sectorEdge=oceanScratch(scratch,'sectorEdge',Uint32Array,maxRows+1);
-  let vpos=0,ipos=0;
-  for(const id of ordered){
-    const r=Math.floor(id/sectors),j=id%sectors;
-    const a=vertex(r,j),b=vertex(r,j+1),c=vertex(r+1,j),e=vertex(r+1,j+1);
-    const rows=rowCount(r);
-    const inner=!cells[cell(r-1,j)],outer=!cells[cell(r+1,j)];
-    const left=!cells[cell(r,j-1)],right=!cells[cell(r,j+1)];
-    const f00=full(r,j),f10=full(r,j+1),f01=full(r+1,j),f11=full(r+1,j+1);
-    const shareSide=sharesSide(id);
-    // Both cells interpolate the same edge. Share already produced vertices
-    // so the wave shader runs once at an interior seam. Keep triangle order.
-    for(let k=0;k<=rows;k++)for(let h=0;h<=columns;h++){
-      const slot=k*stride+h;
-      let vertexId;
-      if(k===0 && !inner){
-        vertexId=ringEdge[j*stride+h];
-      }else if(h===0 && shareSide){
-        vertexId=sectorEdge[k];
-      }else{
-        vertexId=vpos/3;
-        let u=h/columns,v=k/rows;
-        if((inner && !k)||(outer && k===rows))u=Math.round(u);
-        if((left && !h)||(right && h===columns))v=Math.round(v);
-        const fade=lerp(lerp(f00,f10,u),lerp(f01,f11,u),v);
-        for(let n=0;n<2;n++)positions[vpos++]=lerp(lerp(vertices[a+n],vertices[b+n],u),lerp(vertices[c+n],vertices[e+n],u),v);
-        positions[vpos++]=lerp(lerp(vertices[a+2],vertices[c+2],v),.4,fade);
-      }
-      vertexIds[slot]=vertexId;
-      if(h===columns)sectorEdge[k]=vertexId;
-      if(k===rows)ringEdge[j*stride+h]=vertexId;
-      if(k>0 && h>0){
-        const p=slot-stride-1;
-        indices[ipos++]=vertexIds[p]; indices[ipos++]=vertexIds[p+1]; indices[ipos++]=vertexIds[slot-1];
-        indices[ipos++]=vertexIds[p+1]; indices[ipos++]=vertexId; indices[ipos++]=vertexIds[slot-1];
-      }
-    }
-  }
-  // Where each replaced cell lies in the sea's index buffer, as contiguous runs.
-  const nearSize=sectors*(3+6*(nearRing-1)), wedgeSize=6*wedgeWidth*(radii.length-1-nearRing);
-  for(let i=0;i<ordered.length;i++){
-    const id=ordered[i],ring=Math.floor(id/sectors),j=id%sectors;
-    ordered[i]=ring<nearRing ? 3*sectors+6*((ring-1)*sectors+j)
-      : nearSize+Math.floor(j/wedgeWidth)*wedgeSize+6*((ring-nearRing)*wedgeWidth+j%wedgeWidth);
-  }
-  ordered.sort((a,b)=>a-b);
-  const runs=[];
-  for(const at of ordered){
-    const last=runs[runs.length-1];
-    if(last && last[0]+last[1]===at && last[1]<6*sectors)last[1]+=6;
-    else runs.push([at,6]);
-  }
-  return {positions:positions.subarray(0,vpos),indices:indices.subarray(0,ipos),runs};
+  // The finest cells stay centred on the hull itself, ahead of the middle of the window.
+  const centre=[snap(at[0]-Waves.originX),snap(at[1]-Waves.originZ)];
+  setU(P,'uFineGrid',[...centre,.7*span]);
+  setU(P,'uCenter',centre);
+  draw(P,hullGrid.mesh,state);
 }
+const snap=value=>Math.round(value/.4)*.4;
 
 export { buildOcean };

@@ -1,8 +1,6 @@
 import { TAU, scale3 } from '../core/math.js';
 import { destroyVesselMesh, vesselMesh } from './vessel-mesh.js';
 import { pearlHemp, wheelWood } from '../shaders/vessels.js';
-import { Waves } from '../world/waves.js';
-import { solveHullWaterline } from './waterline.js';
 import { pearlCordMaterial } from './materials.js';
 import { MeshGeometry } from './mesh-geometry.js';
 import { batchSloopGeometry, buildSloopGeometry } from './sloop-geometry.js';
@@ -143,11 +141,6 @@ class MeshBuilder extends MeshGeometry {
   build() { return uploadVesselGeometry(this); }
 }
 
-// Intersect a vertical line in the tilted hull frame with the travelling sea.
-// The previous local height can seed a second sample near a heeled shoulder.
-function hullWaterlineAt(m,x,z,guessY=0,materialXZ) {
-  return solveHullWaterline(m,x,z,guessY,(wx,wz,parcel)=>Waves.height(wx,wz,parcel),materialXZ);
-}
 function buildShipsWheel(oak, brass) {
   const wheel = new MeshBuilder();
   // Eight felloe pieces, each with a scarf and rounded, hand-worn arrises.
@@ -233,4 +226,4 @@ function addCapstan(B, capstanZ, capstanY, oak, tar, brass) {
     [.57, capstanY + .70, capstanZ + .46 * dx], .037, .037, 8, oak,15,true);
 }
 
-export { RIG_SIDES, RIG_SPANS, runningRigLayout, sheetColor, MeshBuilder, addCapstan, addWheelBitts, buildShipsWheel, hullWaterlineAt, replaceVesselPart, rigSpans, uploadVessel, vesselPartSnapshot };
+export { RIG_SIDES, RIG_SPANS, runningRigLayout, sheetColor, MeshBuilder, addCapstan, addWheelBitts, buildShipsWheel, replaceVesselPart, rigSpans, uploadVessel, vesselPartSnapshot };

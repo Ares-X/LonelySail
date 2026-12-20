@@ -5,7 +5,7 @@ import { runtimeHalted } from '../startup/runtime-status.js';
 import { bootRoot } from '../startup/cover-state.js';
 import { byId } from '../ui/dom.js';
 import { underway } from '../voyage/state.js';
-import { Storm } from '../world/trail-and-storm.js';
+import { Storm } from '../world/storm.js';
 import { Snd } from './soundscape.js';
 
 function resumeVoyageAudio() {

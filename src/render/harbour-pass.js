@@ -14,7 +14,7 @@ import { waterplanes } from '../vessels/hull-dynamics.js';
 import { lightMesh } from './scene-resources.js';
 import { HarbourScene, visibleHarbourPort, worldPropCollectors } from './harbour-scene.js';
 import { coastMaterials, reflectionTex, shadowTex } from './static-targets.js';
-import { Storm } from '../world/trail-and-storm.js';
+import { Storm } from '../world/storm.js';
 import { Cam } from '../voyage/camera.js';
 import { S } from '../voyage/state.js';
 import { boatCommon, dryWash, vesselLightVP, worksDepth, worksLightVP, worksReady, worksTexel } from './passes/vessels.js';

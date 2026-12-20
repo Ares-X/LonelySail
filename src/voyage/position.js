@@ -20,7 +20,6 @@ import { Schools } from '../wildlife/schools.js';
 import { Birds } from '../wildlife/seabirds.js';
 import { Whales } from '../wildlife/whales.js';
 import { manualPace } from './routes.js';
-import { Trail } from '../world/trail-and-storm.js';
 import { Cam } from './camera.js';
 
 import { PassagePilot } from '../navigation/pilotage.js';
@@ -101,7 +100,7 @@ function returnToVoyage(b,moored=false) {
   resetInput(); UI.board(ship);
   Object.assign(Boat,{shoal:null,ground:0,x:Globe.dx(b.x-Waves.originX),z:b.z-Waves.originZ,heading:b.heading,
     u:b.u,v:b.v,area:b.area,autoTrim:b.autoTrim,sheet:b.sheet,yawRate:0,roll:0,pitch:0,rv:0,pv:0});
-  Spray.p.fill(0); Spray.pointSpan=0; Spray.sheetCount=0; Spray.deckBursts.length=0; S.pendingHullSound=null;
+  Spray.clear(); S.pendingHullSound=null;
   if (FreeSeaEncounters.enabled) VoyageEncounters.end();
   Fish.count=0; Fish.list.length=0; Fish.rings.length=0; Fish.passIn=.4;
   Schools.list.length=0; Birds.list.length=0; Birds.flocked.clear();
@@ -110,7 +109,7 @@ function returnToVoyage(b,moored=false) {
   Weather.hour=b.hour; Weather.hourTgt=null; Weather.lastSolarX=b.x;
   if (wasPreviewing) Weather.init();
   if (b.hourTgt!=null) Weather.jumpHour(b.hourTgt);
-  PassagePilot.departureHeading=null; Cam.first=true; Trail.reset(); Islands.update(0);
+  PassagePilot.departureHeading=null; Cam.first=true; Islands.update(0);
 }
 
 export {

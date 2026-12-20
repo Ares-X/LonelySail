@@ -6,7 +6,7 @@ import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
 import { Weather } from '../world/weather.js';
 import { CampAudio } from '../audio/camp-ambience.js';
-import { Storm } from '../world/trail-and-storm.js';
+import { Storm } from '../world/storm.js';
 import { CampCooking } from './cooking.js';
 import { applyCampText, campText } from './text.js';
 import { Ledger } from '../storage/ledger.js';

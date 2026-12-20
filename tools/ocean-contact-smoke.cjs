@@ -16,17 +16,19 @@ async function measure() {
   const probe=sailQA.program({vert:sailQA.PR.ocean.wgsl.vert,frag:`
     @fragment fn main(@location(6) vH: f32, @location(1) vWorld: vec3<f32>) -> @location(0) vec4<f32> {
       return vec4<f32>(vH, vWorld.y - vH, 0.0, 1.0);
-    }`},'contact probe');
+    }`},'contact probe',{unfilterable:['uHullWave']});
   // The wind patches are one buffer the sea programs share.
   const {resources,blocks}=sailQA.PR.ocean.groups[0];
   sailQA.bindBlock(probe,'WindPatches',resources[blocks.WindPatches].buffer);
   const texture=sailQA.makeTexture({label:'contact probe',size:[W,W],format:'rgba32float',target:true});
   const target=sailQA.makeTarget({color:[texture]});
   sailQA.device.pushErrorScope('validation');
+  // Two seconds under way: the hull has pushed up water of its own.
+  for(let f=0;f<60;f++){for(let k=0;k<2;k++){sailQA.Boat.u=3;sailQA.step(1/60);}sailQA.render();}
   const {x,z,ship}=sailQA.Boat,heading=sailQA.Boat.heading,foreX=Math.sin(heading),foreZ=Math.cos(heading);
   sailQA.setU(probe,'uBoatPos',[x,sailQA.Boat.y,z]);sailQA.setU(probe,'uBoatInv',sailQA.Boat.inv);
   sailQA.setU(probe,'uHullSize',[ship.beam/2.24,ship.depth,ship.length/7,ship.hullOffset]);
-  sailQA.setU(probe,'uSternHead',[.8,.7]);
+  sailQA.bindHullWater(probe);
   const far=122;
   const centers=[[x,z],[x+36,z],[x+far,z],[x-far*.8,z+far*.6]];
   const mesh=sailQA.currentOceanMesh();
@@ -44,7 +46,7 @@ async function measure() {
   for(const [wind,swell,chop] of [[6,1.3,.65],[17,5.5,.88]]){
     sailQA.Waves.setSea(wind,swell,chop,1);
     for(const [cx,cz] of centers){
-      let errors=0,total=0,worst=0,stern=0,topped=0,overRail=0;
+      let errors=0,total=0,worst=0,pushed=0,topped=0,overRail=0;
       for(let i=0;i<5;i++){
         // Shift the readback astern on alternate frames to sample both the hull and its wake.
         const aft=i%2 ? ship.length*.9 : 0,tx=x-aft*foreX,tz=z-aft*foreZ;
@@ -57,7 +59,7 @@ async function measure() {
           if(Math.abs(across)>ship.beam*.5+1 || Math.abs(dx*foreX+dz*foreZ)>ship.length*.5)continue;
           const error=Math.abs(pixels[n]-sailQA.Waves.height(wx,wz));
           errors+=error*error;worst=Math.max(worst,error);total++;
-          stern=Math.max(stern,Math.abs(pixels[n+1]));
+          pushed=Math.max(pushed,pixels[n+1]);
           // Inside the open hull the drawn sea stops at the rail, however far the passing wave tops it.
           const local=y=>sailQA.M4.xform(sailQA.Boat.inv,[wx,y,wz]);
           const inside=local(0), rail=sailQA.hullData(ship).deck(inside[2])+(ship.coaming||0)*ship.depth;
@@ -67,7 +69,7 @@ async function measure() {
           }
         }
       }
-      results.push({range:Math.round(Math.hypot(cx-x,cz-z)),wind,rms:Math.sqrt(errors/total),worst,stern,topped,overRail});
+      results.push({range:Math.round(Math.hypot(cx-x,cz-z)),wind,rms:Math.sqrt(errors/total),worst,pushed,topped,overRail});
     }
   }
   // Compare the manual surge with the same background sea, clock and sample position.
@@ -158,7 +160,7 @@ runBrowserSmoke(async browser=>{
         for(const q of [storm.warning,storm.impact])assert.ok(Math.abs(q.cpu-q.gpu)<.045,JSON.stringify(storm));
         for(const q of results){
           assert.ok(q.rms < (q.wind<10 ? .012 : .035),JSON.stringify(q));
-          assert.ok(q.stern>.10,JSON.stringify(q));
+          assert.ok(q.pushed>.10,'the hull pushes up water of its own '+JSON.stringify(q));
           assert.ok(q.overRail<.01,'the passing sea stands over the rail inside the hull '+JSON.stringify(q));
         }
         assert.ok(results.some(q=>q.wind>10 && q.topped>0),'a storm crest tops the rail inside the hull');

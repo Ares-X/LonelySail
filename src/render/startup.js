@@ -10,10 +10,11 @@ import { PR } from './programs.js';
 import { propPipelines } from './props.js';
 import { bindMantleSculpt, bindSleeperRelief } from '../world/sleeper-relief.js';
 import { bakeOceanTextures, oceanBakePipelines } from './static-targets.js';
-import { foamPipelines } from './passes/foam.js';
+import { hullWaterPipelines } from './passes/hull-water.js';
+import { sprayPipelines } from './passes/hull-spray.js';
 import { ripplePipelines } from './passes/ripples.js';
 import { bindWindPatches } from './voyage-uniforms.js';
-import { bowSheetMesh, rigSpanMesh, sprayPointMesh, vesselLayout } from '../vessels/vessel-mesh.js';
+import { railOverflowMesh, rigSpanMesh, sprayPointMesh, vesselLayout } from '../vessels/vessel-mesh.js';
 import { islandAttributes, reliefInstances } from '../world/coastlines.js';
 
 let pipelinesReady=false, sleeperReady=false, templeReady=false;
@@ -58,7 +59,7 @@ function startupPipelines(multisampled) {
     ...[...vessels,rig].map(mesh=>[PR.shadow,shadow,mesh,State.caster]),
     [PR.shower,targetFormat([COLOR_FORMAT,COLOR_FORMAT]),fullscreen,State.overlay], [PR.retina,targetFormat(['rgba8unorm']),fullscreen,State.overlay],
     [PR.rigging,sceneSamples,rigSpanMesh,State.blended], [PR.pts,sceneSamples,sprayPointMesh,State.blended],
-    [PR.rain,sceneSamples,stripQuad,State.blended], [PR.bowSheets,sceneSamples,bowSheetMesh,State.blended], [PR.overBow,sceneSamples,fullscreen,State.blended],
+    [PR.rain,sceneSamples,stripQuad,State.blended], [PR.railOverflow,sceneSamples,railOverflowMesh,State.blended],
     [PR.glow,sceneSamples,fullscreen,State.additiveTested], [PR.glow,sceneSamples,fullscreen,State.probe],
     [PR.lightning,sceneSamples,stripQuad,State.lightning], [PR.lightning,scene,stripQuad,State.blended],
     // The sea mist and camp fire: their own targets, and the composite onto the colour of the resolved scene.
@@ -67,7 +68,7 @@ function startupPipelines(multisampled) {
     [PR.shoreContact,image,fullscreen,State.blended], [PR.mistUp,image,fullscreen,State.blended], [PR.lanternFog,image,fullscreen,State.additive], [PR.campFlame,image,fullscreen,State.overlay], [PR.campFire,image,fullscreen,State.blended],
     // The particles drawn after a mist or fire has resolved the scene go on the single-sample target; the low tier draws them there always.
     [PR.pts,scene,sprayPointMesh,State.blended],
-    [PR.shoreRain,scene,stripQuad,State.blended], [PR.rain,scene,stripQuad,State.blended], [PR.bowSheets,scene,bowSheetMesh,State.blended], [PR.overBow,scene,fullscreen,State.blended],
+    [PR.shoreRain,scene,stripQuad,State.blended], [PR.rain,scene,stripQuad,State.blended], [PR.railOverflow,scene,railOverflowMesh,State.blended],
     [PR.glow,scene,fullscreen,State.additiveTested],
     // Wave lips and the sea spray: in the scene pass, and the spray also after a resolve.
     [PR.breakerLips,sceneSamples,lip,State.blended],
@@ -173,7 +174,7 @@ function startRenderer(onReady, templeView) {
       if (deferWater && use[0]===PR.undersea) water.push(use);
       else uses.push(use);
     }
-    uses.push(...oceanBakePipelines(),...ripplePipelines(),...foamPipelines());
+    uses.push(...oceanBakePipelines(),...ripplePipelines(),...hullWaterPipelines(),...sprayPipelines(targetFormat([COLOR_FORMAT],DEPTH_FORMAT)));
     bootWork('renderer',0,uses.length);
     return Promise.all([preparePipelines(uses,(done,total,fraction)=>bootWork('renderer',done,total,fraction)),utilitiesReady]);
   });

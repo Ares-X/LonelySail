@@ -378,7 +378,7 @@ GPU:  波纹行卷积 (行卷积) → 波纹步进 (列卷积 + 更新 + 注入)
 | 顶点 | 只算位置（17 个波循环）与少量插值量：`vXZ`、`vH`、`vWorld`、`vSetSlope`、`vPastCompression`、`vPassageFace`、`vShoreSwell`、`vWindPuff` | `src/shaders/ocean.js:233–290` |
 | 片元 | 片元 `main` 约 1390 行（`ocean.js:890–2280`）：逐像素重算 17 个几何波的法线与雅可比、16 个细浪循环、5 个级联取样、尾迹包围盒内最多 39 段扫描（双体两路）、6 个岛的浅滩与折射到海床（读 `shoreSurvey`）、海域权重（8 次 `basinWeight`，各含 `atan` 与两次 `sin`）、天空探针反射、镜像场景取样、GGX、泡沫、鱼群、鲸鱼、雾 | `ocean.js:890–1150`、`:1234–1330`、`:674–686`、`:1591–1650` |
 | 反射 | 每帧画镜像场景（岛、船、漂冰、巨影等）并生成 mip；晴天整帧约 10%，暴雨约 13%（#326 实测） | `src/render/frame.js`；#326 评论 |
-| 尾流 | `Trail` 最多 40 个航迹节点、18 s；片元逐段找最近发射点 | `src/world/trail-and-storm.js:16–84`；`ocean.js:942–996` |
+| 尾流 | `Trail` 最多 40 个航迹节点、18 s；片元逐段找最近发射点 | `src/world/storm.js:16–84`；`ocean.js:942–996` |
 | 近岸 | `ShorePropagation`：有限水深色散、快速扫描求到岸时间场、振幅上限，烘成纹理；冲岸、湿沙在 `shore.js` | `src/world/shore-propagation.js`、`shore-wave-field.js`；`src/shaders/shore.js` |
 | 泡沫 | 顶点回溯两个较早时刻的挤压量（`uFoamLag`），无状态平流 | `ocean.js:252–256`；`docs/architecture.md:98` |
 | 焦散 | 两层 `seaFilm` 图案，不与波面 Hessian 同源 | `ocean.js:707–727` |

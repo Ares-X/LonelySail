@@ -12,10 +12,11 @@ import { DriftIce } from '../wildlife/ice-and-reef.js';
 import { LanternJellies, Schools, StarTide } from '../wildlife/schools.js';
 import { Birds } from '../wildlife/seabirds.js';
 import { vessel } from './scene-resources.js';
-import { transportFoam } from './passes/foam.js';
+import { advanceHullWater } from './passes/hull-water.js';
+import { gatherSpray } from './passes/hull-spray.js';
 import { bakeRipples } from './passes/ripples.js';
 import { RT, resize } from './targets.js';
-import { Storm } from '../world/trail-and-storm.js';
+import { Storm } from '../world/storm.js';
 import { Cam } from '../voyage/camera.js';
 import { S } from '../voyage/state.js';
 import { drawFilteredRigging, drawLanternShadow, drawVesselShadow, drawWorksShadow, worksLightVP, worksReady } from './passes/vessels.js';
@@ -114,7 +115,7 @@ function drawVoyageFrame(omit, timer) {
   // pixel, with the distance to the eye in alpha.
   const shadedImage=RT.shadedImage;
   if (sceneParts.sky) drawSkyBase(timer);
-  if (sceneParts.ocean) { transportFoam(); bakeRipples(timer); }
+  if (sceneParts.ocean) { advanceHullWater(timer); bakeRipples(timer); }
   // Where the scene has more pixels than the sea is shaded at (targets.js), the sea goes into an image of its own.
   const seaImage=RT.seaFBO && sceneParts.ocean;
   if (seaImage) {
@@ -134,7 +135,7 @@ function drawVoyageFrame(omit, timer) {
   }
   // The sea mist, the camp fire and the composite's air read the scene depth, which only the pass that draws it can store.
   const onFoot=sceneParts.land && (shore || CampLife.sample());
-  const mist=seaMistWeather(W,shore?0:forest), fire=CampFirePass.plan(), resolved=!!(mist || fire || onFoot), readsDepth=resolved || sceneAir(W)>0;
+  const mist=seaMistWeather(W,shore?0:forest), fire=CampFirePass.plan(), spray=sceneParts.ocean && sceneParts.effects && !shore, resolved=!!(mist || fire || onFoot || spray), readsDepth=resolved || sceneAir(W)>0;
   scenePass('scene',readsDepth,true);
   // Copy the opaque islands before the water or the overlapping ridges behind
   // them, including multisample coverage along the shoreline.
@@ -164,6 +165,7 @@ function drawVoyageFrame(omit, timer) {
     if(mist && sceneParts.mist) drawSeaMist(W, mist, lanternPos, lanternVP, worksLightVP, worksReady, timer);
     if(shore && sceneParts.mist) drawShoreMist(shore);
     if(fire && sceneParts.mist) CampFirePass.draw(fire, timer);
+    if(spray)gatherSpray();
     beginPass(RT.sceneFBO,{label:'scene late'});
   }
   if (sceneParts.effects) {

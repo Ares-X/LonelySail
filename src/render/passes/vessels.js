@@ -20,7 +20,7 @@ import { PR } from '../programs.js';
 import { vessel } from '../scene-resources.js';
 import { lanternShadowFBO, reflectionTex, shadowFBO, shadowSize, shadowTex, worksFBO } from '../static-targets.js';
 import { RT } from '../targets.js';
-import { Storm } from '../../world/trail-and-storm.js';
+import { Storm } from '../../world/storm.js';
 import { Cam } from '../../voyage/camera.js';
 import { S } from '../../voyage/state.js';
 import { drawHarbourShadow, harbourCargoCasters } from '../harbour-pass.js';
@@ -206,11 +206,11 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
     const contacts=[0,0,0,0];
     if (state===Boat) {
       let n=0;
-      for(let i=Spray.deckBursts.length-1;i>=0 && n<4;i--){
-        const burst=Spray.deckBursts[i], age=S.simT-burst.born;
-        if (burst.ship!==state.ship || age<.2 || age>=1.95) continue;
+      for(let i=Spray.strikes.length-1;i>=0 && n<4;i--){
+        const strike=Spray.strikes[i], age=S.simT-strike.born;
+        if (age<.2 || age>=1.95) continue;
         contacts[n++]=age-.2;
-        contacts[n++]=burst.hit[1];
+        contacts[n++]=strike.strength;
       }
     }
     setU(P,'uSailSpray',contacts);
