@@ -432,6 +432,10 @@ const PassagePilot = {
         if (rounded && p.options[p.tack].short) Chart.passage.points.unshift(p.end);
         Chart.firstTack=alternate; this.nextTack=S.simT+25; p=Chart.pilotage();
       }
+      // On the last few hundred metres a square-rigger can lose more
+      // ground wearing than she gains on the entire leg. Scale the
+      // confined approach with the size of her turning circle.
+      this.harbourTack=squarePassage && this.target.kind==='harbour' && p.directRange<Boat.ship.length*30;
       this.crossing=p.crossing;this.heading=-p.aim*radiansPerDegree; this.helmReach=p.helmReach;
       if(clearOfBank) this.turningOut=true;
       // Check the actual drift direction as well as the drawn route: a hull takes
@@ -455,7 +459,7 @@ const PassagePilot = {
       // A shoal beyond the layline is not on this leg. Looking through a
       // scheduled turn makes the pilot reverse every time the watch expires.
       const horizon=Math.max(200,speed*65);
-      const lookAhead=p.turn && (docking || (squarePassage && Chart.approachFromSea))
+      const lookAhead=p.turn && (docking || this.harbourTack || (squarePassage && Chart.approachFromSea))
         ? Math.min(p.turn.range,horizon) : horizon;
       if(p.mode==='tack' && !p.options.crossing && S.simT>=this.nextTack && !clear(lookAhead)){
         // During the cast-off turn the instantaneous drift can still point
@@ -504,21 +508,25 @@ const PassagePilot = {
     }
     const drift=clamp(Math.atan2(this.slip,Math.max(.7,this.headway)),-.16,.16);
     let error=angWrap(target-current-drift);
-    // A square rig changes tack by wearing through the lee; a fore-and-aft rig tacks
+    // In open water a square rig changes tack by wearing through the lee; a fore-and-aft rig tacks
     // through the wind, as the hand helm does. Wearing carries the hull a turning circle
     // to leeward, lost ground off a lee shore or when beating up to a harbour gate (#787).
     // With a tow the long turn can stall broadside as the sail and rudder balance.
     // Pick the side of the turn before applying leeway. Around a half-turn
     // the wrapped error changes sign and would reverse the rudder mid-wear.
-    if(squarePassage && current*target<0) error=target-current+Math.sign(current)*TAU-drift;
     if(squarePassage) {
+      // When both courses are close to the wind, box the bow through
+      // it as on departure. Keep the blade answering through sternway.
+      const throughWind=this.harbourTack && Math.abs(current)<Math.PI/2 && Math.abs(target)<Math.PI/2;
+      if (throughWind && (current*target<0 || Math.abs(current)<noGoAngle(Boat.ship))) input.boxOff=true;
+      else if (current*target<0) error=target-current+Math.sign(current)*TAU-drift;
       // A backed square sail can keep the ship going astern even on the
       // plotted layline. Pick a side once, box off as at anchor and fill
       // on a reach before trying to point up again. A gust crossing the
       // bow must not reverse the helm halfway through this turn.
       // Once the braced yards fill, ease the hard-over rudder. Waiting
       // for a beam reach can brake a heavy hull through an entire lull.
-      if (this.headway>.6 || Math.abs(current)>noGoAngle(Boat.ship)+.2) this.stall=null;
+      if (input.boxOff || this.headway>.6 || Math.abs(current)>noGoAngle(Boat.ship)+.2) this.stall=null;
       else if (Boat.backing && this.headway<-.1) {
         this.stall??={since:S.simT};
         if (Math.abs(current)<.2 || S.simT-this.stall.since>=60) {
