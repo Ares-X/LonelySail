@@ -237,22 +237,22 @@ test('explicit smoke keywords select before the local cap without silently accep
     'web-entry-smoke.cjs','wiki-smoke.cjs','render-quality-check.cjs','deck-cargo-smoke.cjs','light-cycle-review.cjs'];
   const root=path.join(__dirname,'fixture'), tools=path.join(root,'tools');
   async function invoke(args,files=graphics,failed=[]) {
-    const stop={}, log=[], children=[], automatic=[];
-    let finish;
+    const stop={}, log=[], children=[], automatic=[], timers=[];
+    let finish, now=0;
     const finished=new Promise(resolve=>{finish=resolve;});
     const proc={argv:[process.execPath,path.join(tools,'run-all-smoke.cjs'),...args],
       execPath:process.execPath,env:{SMOKE_BASE:'fixture',PLAYWRIGHT_PATH:'fixture',CHROME_CHANNEL:'chrome-beta'},
       exit(code){finish(code);throw stop;},set exitCode(code){finish(code);}};
     const host={
       './smoke-selection.cjs':selection,
-      './gpu-lock.cjs':{acquireGpuLock(){automatic.push('lock');return{touch(){},release(){}};}},
+      './gpu-lock.cjs':{acquireGpuLock(){automatic.push('lock');now+=15*60000;return{touch(){},release(){}};}},
       'node:child_process':{
         execFileSync(command,[verb]){
           if(command==='git'){
             if(verb==='diff')return files.join('\0');
             assert.equal(verb,'ls-files');return '';
           }
-          assert.equal(command,process.execPath);assert.equal(path.basename(verb),'build-game.cjs');automatic.push('build');
+          assert.equal(command,process.execPath);assert.equal(path.basename(verb),'build-game.cjs');automatic.push('build');now+=60000;
           return '';
         },
         spawn(command,[script],options){
@@ -272,16 +272,19 @@ test('explicit smoke keywords select before the local cap without silently accep
     try {
       vm.runInNewContext(source,{
         require:name=>host[name]??require(name),process:proc,__dirname:tools,
-        console:{log:line=>log.push(line),error:line=>log.push(line)},setTimeout,clearTimeout,setInterval,clearInterval
+        console:{log:line=>log.push(line),error:line=>log.push(line)},Date:{now:()=>now},
+        setTimeout(work,ms){timers.push(ms);return setTimeout(work,ms);},clearTimeout,setInterval,clearInterval
       });
     } catch(error) {if(error!==stop)throw error;}
-    return {status:await finished,children,automatic,log};
+    return {status:await finished,children,automatic,log,timers};
   }
 
   const explicit=await invoke(['--changed','renderer-recovery'],graphics,['renderer-recovery-smoke.cjs']);
   assert.equal(explicit.status,1);
   assert.deepEqual(explicit.children,[['renderer-recovery-smoke.cjs',null,'chrome-beta']]);
   assert.deepEqual(explicit.automatic,['lock','build']);
+  // A 15-minute queue costs nothing; the one-minute build under the lock does.
+  assert.equal(explicit.timers[0],9*60000);
   assert.match(explicit.log.join('\n'),/退出码 13[\s\S]*通过 0 项，失败 1 项/);
 
   const normal=await invoke(['--changed']);
