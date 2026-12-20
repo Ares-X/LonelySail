@@ -1120,13 +1120,14 @@ fn nearFroth(xz: vec2<f32>, footprint: f32, dx: vec2<f32>, dy: vec2<f32>, light:
     out.bubbles = white.z*(.55f + .9f*second.w);
     out.stir = white.w;
     // Lace: only the thickest walls of the bubble cells are left of a thin film.
-    let level = min(1f, white.y);
+    // It never thins evenly: holes open in it, and its rim runs out in fingers.
+    let level = min(1f, white.y*(.4f + 1.1f*second.w));
     let web = .40f*raft.x + .34f*raft.y + .26f*second.x;
-    let edge = mix(.74f, .13f, pow(level, .8f));
+    let edge = mix(.74f, .17f, pow(level, .8f));
     let torn = web + .16f*(raft.z - .5f);
-    let lace = smoothstep(edge, edge + .2f + min(.5f, 1.5f*footprint), torn)*smoothstep(.01f, .09f, level);
+    let lace = smoothstep(edge, edge + .27f + min(.5f, 1.5f*footprint), torn)*smoothstep(.01f, .09f, level);
     // It ends in loose bubbles that the water shows through, not at a line.
-    let loose = smoothstep(edge - .3f, edge + .16f, torn)*smoothstep(.01f, .3f, level)*(.12f + .5f*raft.z*raft.z + .3f*second.y);
+    let loose = smoothstep(edge - .3f, edge + .16f, torn)*smoothstep(.01f, .3f, level)*(.16f + .6f*raft.z*raft.z + .3f*second.y);
     // Froth: lumps that stand above the water, ragged where the heap thins out.
     let e = max(.012f, footprint);
     let lumpX = textureSampleGrad(uBubbleRaft_image, uBubbleRaft_sampler, p + vec2(e*scale, 0f), gx, gy).zw;
@@ -1137,7 +1138,7 @@ fn nearFroth(xz: vec2<f32>, footprint: f32, dx: vec2<f32>, dy: vec2<f32>, light:
     let heapX = textureSampleLevel(uFroth_image, uFroth_sampler, uv + vec2(t*perMetre, 0f), 0f).x;
     let heapZ = textureSampleLevel(uFroth_image, uFroth_sampler, uv + vec2(0f, t*perMetre), 0f).x;
     let lump = .35f + 1.3f*raft.w;
-    out.heap = smoothstep(.004f, .06f, white.x*lump - .014f*(1f - raft.z));
+    out.heap = smoothstep(.004f, .06f, white.x*lump*(.3f + 1.1f*second.w) - .014f*(1f - raft.z));
     out.relief = (vec2(heapX, heapZ) - vec2(white.x))*(lump/t)
         + (white.x + .008f*lace)*1.3f*(vec2(lumpX.y, lumpZ.y) - vec2(raft.w))/e
         + .0055f*close*(vec2(lumpX.x, lumpZ.x) - vec2(raft.z))/e;
@@ -2246,7 +2247,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         let uv = (xz*unnamed.uNearTile.z + unnamed.uNearTile.xy)/512f;
         let near = smoothTexel(uv);
         let face = near.xy;
-        wall = nearFilm*smoothstep(.06f, .34f, near.w)*smoothstep(.12f, .7f, length(face));
+        wall = nearFilm*smoothstep(.06f, .34f, near.w)*smoothstep(.12f, .7f, length(face))*smoothstep(.3f, .68f, ft);
         wakeSlope -= nearFilm*face;
         // Short waves gather and shiver on a steep face.
         wake = nearFilm*smoothstep(.1f, .6f, length(face));
@@ -3923,13 +3924,14 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         // Froth is lit as the rough solid it is: by the sky above each lump and by the sun where no lump stands before it.
         let face = normalize(N + vec3(-white.relief.x, 0f, -white.relief.y));
         let hollow = .58f + .42f*smoothstep(.1f, .8f, white.grain);
-        // Light wanders through froth and comes out from the whole sky at once, nearly without colour. Under a storm's
-        // low ceiling it has the colour of that ceiling, as on the crests farther off.
-        let pale = mix(crestLight, vec3(dot(crestLight, vec3(.21f, .72f, .07f))), .65f*(1f - storm))*(1f + .7f*storm);
+        // Light wanders through froth and comes out from the whole sky at once, nearly without colour, under a storm's
+        // low ceiling too.
+        let pale = mix(crestLight, vec3(dot(crestLight, vec3(.21f, .72f, .07f))), .65f + .2f*storm)*(1f + .7f*storm);
+        let roof = mix(ceiling, vec3(.95f, 1f, 1.06f)*dot(ceiling, vec3(.21f, .72f, .07f)), .75f);
         // Some of the sun's own light wanders into the hollows too.
         var froth = (pale*(.34f + .34f*face.y) + sunlight*.05f)*hollow + sunlight*(.42f*white.shade*(.35f + .65f*hollow)*clamp(.1f + .9f*dot(face, L), 0f, 1f))
             + moonlight*(.1f + .3f*white.shade*max(0f, dot(face, L)));
-        froth = mix(froth, min(froth, ceiling*(.22f + .85f*face.y*face.y*hollow)*(.82f + .3f*white.heap)), storm);
+        froth = mix(froth, min(froth, roof*(.18f + .68f*face.y*face.y*hollow)*(.82f + .3f*white.heap)), storm);
         froth = mix(froth, vec3(dot(froth, vec3(0.21f, 0.72f, 0.07f))), dusk*.76f)*(1f - .32f*dusk)
             + lamp*(hollow*(.02f + .19f*white.shade*(.3f + .7f*hollow)*max(0f, dot(face, lv)))) + beaconLight*(.55f*hollow);
         // A thin film lets the water through it; thick froth does not.
