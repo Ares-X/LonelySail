@@ -130,7 +130,7 @@ export default {
   "harborKilnAction2": "Compare the ribs with the sketch",
   "harborKilnAction3": "Survey the Sunken Temple",
   "harborKilnCopyBelow": "Copy the submerged kiln mark",
-  "harborKilnSeeBottle": "A green bottle on a hemp cord bobs in the swell. Slow down and come closer.",
+  "harborKilnSeeBottle": "Green bottle ahead. Hold Spill wind to slow to 4 knots before picking it up.",
   "harborKilnBottleFast": "The bottle is alongside. Shorten sail and get below 4 knots before reaching for it.",
   "harborKilnWaves": "The waves hide the stone beam. Wait for daylight and calmer water, or look through the periscope.",
   "harborKilnNear0": "The hemp cord is within reach.",

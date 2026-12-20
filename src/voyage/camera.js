@@ -37,11 +37,13 @@ const Cam = {
     this.first=true;
     UI.cameraViewToast(mode);
   },
-  enterPassage() {
+  enterPassage(warp) {
     Cabin.close();
     DeckWalk.close();
     this.beforePassage = {mode:this.mode, encounter:this.encounter, yawOff:this.yawOff, pitch:this.pitch, idle:this.idle};
-    this.mode=0; this.encounter=false; this.yawOff=0; this.pitch=.1; this.first=true;
+    if (warp) warp.view=this.mode===0 ? angWrap(Math.atan2(Boat.x-this.pos[0],Boat.z-this.pos[2])-Boat.heading) : 0;
+    this.first=!warp || this.mode!==0;
+    this.mode=0; this.encounter=false; this.yawOff=warp?.view??0; this.pitch=.1;
   },
   leavePassage() {
     Cabin.close();
@@ -252,6 +254,13 @@ const Cam = {
     }
     if (!VoyageSurvival.swimmer && !fishing && !Activity.temple && this.mode < 2) { const h = Waves.height(this.pos[0], this.pos[2]) + 0.9; if (this.pos[1] < h) this.pos[1] = h; }
     if (!VoyageSurvival.swimmer && Cabin.shift) Cabin.animateCamera(this,helmDt);
+    // Keep the actual sight line as the watch camera gives up its subject.
+    // The boat can turn under the glass. Only the player's drag changes aim.
+    if (Activity.naturalist && !VoyageSurvival.swimmer) {
+      const yaw=Naturalist.bearing+this.yawOff;
+      const pitch=clamp(Naturalist.elevation+(this.mode===2?1:-1)*this.pitch,-1.52,1.52);
+      this.tgt=add3(this.pos,[Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)]);
+    }
     this.first = false;
     this.dir = norm3([this.tgt[0] - this.pos[0], this.tgt[1] - this.pos[1], this.tgt[2] - this.pos[2]]);
     if (frameAspect > aspect) this.fov = 2*Math.atan(Math.tan(this.fov/2)*frameAspect/aspect);
