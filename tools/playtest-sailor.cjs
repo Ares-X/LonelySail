@@ -72,23 +72,13 @@ function browserSnapshot(){
    danger.checkVisibility?.({opacityProperty:true,visibilityProperty:true,contentVisibilityAuto:true}) &&
    [...danger.getClientRects()].some(r=>r.width>0&&r.height>0&&r.right>0&&r.bottom>0&&r.left<window.innerWidth&&r.top<window.innerHeight)
    ? dangerText : null;
- // The orange mark is the visible offset from the center of the heading strip.
- // Do not steer from the private crest model or from an obscured/hidden mark.
+ // Use only the steering key printed in the unobscured order.
  const crestNotice=Boolean(dangerText&&danger.hasAttribute('data-crest'));
- const waveCue=Boolean(hudRiskNotice&&crestNotice&&!document.querySelector('dialog[open], :popover-open'));
- let waveTurn=null;
- if(waveCue){
-   const mark=document.getElementById('wave-mark'), tape=document.getElementById('compass-tape');
-   if(mark?.checkVisibility({opacityProperty:true,visibilityProperty:true})){
-     const m=mark.getBoundingClientRect(), t=tape.getBoundingClientRect();
-     if(m.width>0&&m.height>0&&m.left>=Math.max(0,t.left)&&m.right<=Math.min(window.innerWidth,t.right)&&
-         m.top>=Math.max(0,t.top)&&m.bottom<=Math.min(window.innerHeight,t.bottom)){
-       const x=(m.left+m.right-t.left-t.right)/2;
-       // At 3 CSS pixels per degree, leave eight degrees for the rudder to settle.
-       if(Math.abs(x)>24)waveTurn=x<0?'a':'d';
-     }
-   }
- }
+ const clearHud=hudRiskNotice&&!document.querySelector('dialog[open], :popover-open');
+ const waveCue=Boolean(clearHud&&crestNotice);
+ const key=document.getElementById('wave-orders')?.getAttribute('aria-keyshortcuts');
+ const waveTurn=waveCue&&key&&hudRiskNotice.includes(key)?key.toLowerCase():null;
+ const canBail=Boolean(clearHud && document.getElementById('bail')?.getClientRects().length);
  const fish=Fishing.phase, land=document.getElementById('fish-land'), rail=Fishing.rail;
  const landLight=land&&!land.hidden&&!land.disabled&&land.getClientRects().length ? land.dataset.open : null;
  const f=account?.freight, cargo=f?.cargo ? {id:f.cargo.id,kind:f.cargo.kind,origin:f.cargo.origin,destination:f.cargo.destination} : null;
@@ -106,7 +96,7 @@ function browserSnapshot(){
  const sleeping=Boolean(document.getElementById('camp-night')?.open);
  return {simSeconds:S.t,waveTime:S.simT,weatherTime:S.wt,savedWaveTime:nav.position?.waveTime,
    epoch:nav.epoch,appliedEpoch:VoyageSurvival.epoch,x,z,place:atHarbour?.id || SeaRegions.at(x,z)?.id || 'open-sea',
-   harbour:atHarbour?.id || null,ship:Boat.ship.id,
+   arrived:Chart.lastPilot?.mode==='arrived'?chart?.id:null,harbour:atHarbour?.id || null,ship:Boat.ship.id,
    money:Number.isFinite(account?.coins)?account.coins:null,
    baitId:Fishing.baitId,baitStock:account?.fishMarket?.bait[Fishing.baitId]??null,
    baitVisit,baitPack:q.FishMarket.packSize,
@@ -123,7 +113,7 @@ function browserSnapshot(){
    crestId:VoyageSurvival.lookout?.id??null,lastHit:[...VoyageSurvival.seen].at(-1)??null,
    grounding,moored,sleeping,inDanger:VoyageSurvival.danger>0,
    canPush:!!document.getElementById('push-off')?.getClientRects().length,
-   canAnchor:!!document.getElementById('fish-anchor')?.getClientRects().length,hudRiskNotice,crestNotice,waveCue,waveTurn,halted:q.runtimeHalted,
+   canAnchor:!!document.getElementById('fish-anchor')?.getClientRects().length,hudRiskNotice,crestNotice,waveCue,waveTurn,canBail,halted:q.runtimeHalted,
    scenePresented:root.hasAttribute('data-scene-presented'),
    discoveries,journal:[...logs,...pending].filter(e=>e?.id).map(({id,label})=>({id,label})),
    choices:[...document.querySelectorAll('button[data-office-key]:enabled, #shore-hooks button:enabled, #relay-watch button:enabled, #mail-watch button:enabled')]
@@ -626,24 +616,13 @@ function readSwimHud(){
  const hud=document.querySelector('#voyage-swim'),climb=document.querySelector('#voyage-climb');
  if(v.phase!=='overboard'||!v.swimmer?.id||v.rescueId!==v.swimmer.id||hud?.hidden||!hud?.getClientRects().length)
    return null;
- const crew=v.swimmer, b=q.Boat;
- return {id:crew.id,visible:true,climbEnabled:Boolean(climb?.getClientRects().length&&!climb.disabled),
-   dx:b.x-crew.x,dz:b.z-crew.z,heading:crew.heading,airSeconds:crew.seconds};
+ return {id:v.swimmer.id,visible:true,climbEnabled:Boolean(climb?.getClientRects().length&&!climb.disabled)};
 }
 
 function readReboard(){
  const q=window.sailQA, v=q.VoyageSurvival, hud=document.querySelector('#voyage-swim');
  return {id:v.rescueId,phase:v.phase,swimmerId:v.swimmer?.id??null,
    swimHudVisible:Boolean(hud&&!hud.hidden&&hud.getClientRects().length),sailArea:q.Boat.area};
-}
-
-function swimTowardHull({dx,dz,heading,airSeconds}){
- if(![dx,dz,heading,airSeconds].every(Number.isFinite)||airSeconds<=0||Math.hypot(dx,dz)<.20)return null;
- // The player-facing W maps to swimmer heading and D to its right in
- // VoyageSurvival.swim, even when the boat's own heading has already changed.
- const sin=Math.sin(heading),cos=Math.cos(heading);
- const forward=dx*sin+dz*cos, right=-dx*cos+dz*sin;
- return Math.abs(forward)>=Math.abs(right)?(forward>=0?'w':'s'):(right>=0?'d':'a');
 }
 
 function createRescueInput(){
@@ -675,7 +654,7 @@ function createRescueInput(){
      }
      return 'overboard';
    }
-   const key=view.climbEnabled?null:swimTowardHull(view);
+   const key=view.climbEnabled?null:'w';
    if(key!==held){
      await release(page);
      if(key){await page.keyboard.down(key);held=key;
@@ -694,7 +673,7 @@ function watchWave(s){
 
 function strategy(personality,rate){
  const rescue=createRescueInput();
- let lowering=false,waveHelm=null,steeredForWave=false;
+ let lowering=false,waveHelm=null,lastTurn=null,bailing=false;
  async function releaseWave(page){
    if(waveHelm){await page.keyboard.up(waveHelm);waveHelm=null;}
    if(lowering){await page.keyboard.up('s');lowering=false;}
@@ -703,11 +682,12 @@ function strategy(personality,rate){
    const pressed=[];
    if(!lowering){await page.keyboard.down('s');lowering=true;pressed.push('s');}
    if(waveHelm&&s.waveTurn!==waveHelm){await page.keyboard.up(waveHelm);waveHelm=null;}
-   // A crossing or missing mark ends the one turn; do not chase the
-   // compass across the bow while the same continuous warning is up.
-   if(!steeredForWave&&s.waveTurn){
-     await page.keyboard.down(s.waveTurn);waveHelm=s.waveTurn;steeredForWave=true;pressed.push(waveHelm);
+   // Correct for drift between breakers, without repeating the same
+   // order on a momentarily obscured HUD.
+   if(s.waveTurn&&lastTurn!==s.waveTurn){
+     await page.keyboard.down(s.waveTurn);waveHelm=s.waveTurn;pressed.push(waveHelm);
    }
+   lastTurn=s.waveTurn;
    // This is a dispatched player input, never a successful manoeuvre or a scored discovery.
    if(pressed.length)r.add(s,'wave-helm-input',{keys:pressed,source:'visible-voyage-danger'});
  }
@@ -717,7 +697,7 @@ function strategy(personality,rate){
  let nextNavigation=0, nextFish=20, nextOffice=0, nextMove=0, fishStart=0, fishing=false, retainingFight=false, held=false, attempt=0, net=null;
  let baitNeed=null,lastBaitVisit=null;
  const keyId=()=>personality+'-'+ ++attempt;
- const routeIds=personality==='explorer'?['flying-fish','star-tide','squall-passage','verdant-atoll']:['cape','home'];
+ const routeIds=personality==='explorer'?['flying-fish','home','star-tide','squall-passage','verdant-atoll']:['cape','home'];
  let leg=0,nextLook=100,nextYard=65,returnDeskBerth=null;
  async function viewDockWishes(page,s,r){
    const now=r.time(s);
@@ -744,14 +724,14 @@ function strategy(personality,rate){
    if(r.time(s)<nextNavigation||s.pilot||s.grounding||s.anchor)return;
    nextNavigation=r.time(s)+100;
    let id=routeIds[leg%routeIds.length];
-   if(id===s.harbour)id=routeIds[++leg%routeIds.length];
+   if(id===s.harbour||id===s.arrived)id=routeIds[++leg%routeIds.length];
    const restock=Boolean(baitNeed&&!baitNeed.tried&&!s.harbour);
    for await(const move of chartMoves(page,id,rate,restock)){
      const targetId=move.targetId??id;
      const detail={targetId,...(move.chartNotice?{chartNotice:move.chartNotice}:{})};
      if(move.attempted)sayAttempt(r,s,'navigate',keyId(),move.active,move.reason,detail);
      else if(!move.active)r.add(s,'navigation-ui-unverified',{...detail,harbour:s.harbour,reason:move.reason});
-     if(targetId===id&&(move.active||personality==='explorer'&&suggestsAnotherMark(move)))leg++;
+     if(targetId===id&&!move.active&&personality==='explorer'&&suggestsAnotherMark(move))leg++;
      if(move.active)return true;
    }
  }
@@ -911,9 +891,14 @@ function strategy(personality,rate){
        }
        return 'pushing-off';
      }
-     // A briefly obscured marker is not a new wave. Wait for an actual gap
-     // in the published HUD warning before permitting another turn.
-     if(steeredForWave&&!s.paused&&!s.crestNotice)steeredForWave=false;
+     if(!s.paused&&!s.crestNotice)lastTurn=null;
+     const bucket=Boolean(s.canBail&&!s.paused&&s.sailedState==='aboard');
+     if(bucket!==bailing){
+       bailing=bucket;
+       if(bucket)await page.keyboard.down('o');
+       else await page.keyboard.up('o');
+     }
+     if(s.crestNotice||s.inDanger||bailing)nextNavigation=0;
      // The game's own lookout has handed back the helm. Ordinary roles still keep their routes, but none ignores this order.
      if(watchWave(s)&&s.waveCue&&!s.pilot&&!rescue.settling(r.time(s))){
        await faceWave(page,s,r);
@@ -931,6 +916,7 @@ function strategy(personality,rate){
        return s.sailedState;
      }
      if(rescue.settling(r.time(s)))return 'recovering-from-overboard';
+     if((s.inDanger||s.crestNotice||bailing)&&s.fish==='off')return 'sailing-manual';
      if(personality==='fisher'){
        if(s.anchor && anchoredAt!==null && r.time(s)-anchoredAt>90 && s.fish==='off'){
          await page.locator('#anchor-raise').click();anchoredAt=null;nextNavigation=0;
@@ -1045,7 +1031,7 @@ async function heapAfterGC(session){
 function markRoute(rec,state,old,clock,route){
  const id=state.pilot, t=clock.player;
  if(route.open&&route.open.id!==id){
-   const reached=route.open.id===state.harbour||route.open.id===state.place;
+   const reached=route.open.id===state.harbour||route.open.id===state.arrived;
    rec.add(state,reached?'destination-arrived':'route-ended',{id:route.open.id,from:route.open.start,remainingM:old.target?.distanceM??null});
    route.open=null;
  }
