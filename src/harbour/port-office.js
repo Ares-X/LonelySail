@@ -203,6 +203,11 @@ const PortOffice = {
   },
   mark(port, depart=false) {
     Chart.select(port);
+    if (Chart.target!==port) {
+      this.status.dataset.error='true';
+      this.status.textContent=lamps('errorChanged');
+      return;
+    }
     const pilot=Chart.pilotage();
     Chart.updateRoute(pilot);
     delete this.status.dataset.error;
