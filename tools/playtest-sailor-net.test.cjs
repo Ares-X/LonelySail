@@ -11,9 +11,10 @@ function fixture(){
  const {smooth}=require('../src/core/math.js'), mod={exports:{}};
  // Use the actual moving flank and contact window, not a second implementation.
  const source=readFileSync(require.resolve('../src/fishing/angling.js'),'utf8');
- runInNewContext(transformSync(source,{format:'cjs'}).code,{module:mod,exports:mod.exports,require:()=>({
+ const cues=require('../src/i18n/angling.zh.js').default;
+ runInNewContext(transformSync(source,{format:'cjs'}).code,{module:mod,exports:mod.exports,require:id=>id==='../i18n/angling.zh.js'?cues:{
    Activity,Boat,smooth,Waves:{originX:0,originZ:0},randomId:()=>'',sideRandom:()=>()=>0,FishingSound:{stopSpool(){}}
- })});
+ }});
  const {Fishing:f}=mod.exports, events=[];
  Object.assign(f,{catchFish:{species:{id:'mackerel'},length:.44,weight:.8},target:{x:1,z:0},distance:1,
    fishDepth:.2,tension:.25,looseLine:.4,age:0,held:false});
@@ -97,6 +98,69 @@ test('a physical miss ends one arm; a delivered but unarmed input is not a secon
    assert.equal(s.count(),2,'a second press is disallowed while the same cue remains lit');
    assert.equal(s.events[3].kind,'attempt-unverified');assert.equal(s.events[3].reason,'landing-input-not-armed');
    assert.equal(s.events.length,4);
+ }finally{s.close();}
+});
+
+test('a missed scoop says which landing condition failed at the judge; reading it neither delays the next scoop nor hides the next cue',()=>{
+ const zh=require('../src/i18n/angling.zh.js').default, s=fixture();
+ try{
+  const f=s.f, say=()=>f.railMessage(f.rail);
+  // The real rail and contact window advance together.
+  const advance=(seconds,dt=1/60)=>{for(let n=Math.round(seconds/dt);n>0;n--){f.updateRail(dt,f.landingReach);f.checkNetContact(f.rail,dt);}};
+  const netFish={species:{id:'mackerel'},length:.44,weight:.8}, bigFish={species:{id:'bluefin'},length:1.5,weight:30};
+  const failures=[
+    ['off the working side',q=>{q.target={x:-1,z:0};},zh.railFarSide,zh.fishRolledAway],
+    ['out of reach',q=>{q.distance=q.landingReach+.05;},zh.railOutOfReach,zh.railOutOfReach],
+    ['too deep',q=>{q.fishDepth=.48;},zh.railTooDeep,zh.railTooDeep],
+    ['slack line',q=>{q.looseLine=1.05;},zh.railSlack,zh.railSlack],
+    ['taut line',q=>{q.tension=.82;},zh.railTight,zh.railTight],
+    ['not side-on',q=>{q.rail.roll=0;},zh.netMissed,zh.fishRolledAway]
+  ];
+  // The same fish starts each time: at the rail, in reach, shallow, on a good line.
+  const ready=(fish,far=false)=>{f.catchFish=fish;
+    Object.assign(f,{target:{x:1,z:0},distance:far?f.landingReach+.05:1,fishDepth:.2,tension:.25,looseLine:.4});s.at(1);};
+  // The judge, 320 ms into a scoop, on the state `fail` leaves at that frame.
+  const judge=fail=>{f.updateRail(.32,f.landingReach);fail(f);f.checkNetContact(f.rail,.32);
+    assert.equal(f.rail.missed,true);};
+
+  for(const [gear,fish,enter] of [['net',netFish,zh.netHeadFirst],['alongside',bigFish,zh.steadyFish]]){
+   const shown=[];
+   for(const [name,fail,net,hand] of failures){
+    ready(fish);assert.equal(f.canLand,true,gear+' '+name);
+    assert.equal(f.tryLand(),true);assert.equal(say(),enter);
+    judge(fail);
+    assert.equal(say(),gear==='net'?net:hand,gear+' '+name);shown.push(say());
+   }
+   // Alongside, a fish off the working side and one not side-on share the existing hand cue.
+   assert.equal(new Set(shown).size,gear==='net'?failures.length:failures.length-1,gear);
+  }
+
+  // Only the judge frame is kept: the line goes slack afterwards, and that takes over once the reason is read.
+  ready(netFish,true);assert.equal(f.tryLand(),true);judge(()=>{});
+  Object.assign(f,{distance:1,looseLine:1.05});
+  let read=0;
+  while(say()===zh.railOutOfReach){advance(1/60);read+=1/60;}
+  assert.ok(Math.abs(read-2)<.05,'the reason stays readable for about two seconds, got '+read);
+  assert.equal(say(),zh.railSlack);
+
+  // The reason does not hold the net: it frees at the same instant as before.
+  ready(netFish,true);assert.equal(f.tryLand(),true);judge(()=>{});
+  assert.equal(f.tryLand(),false,'the net is still in the water');
+  advance(.52);assert.equal(f.tryLand(),false);
+  advance(1/60);assert.ok(f.rail.missedHold>0,'the reason is still showing when the net frees');
+  assert.equal(say(),zh.railOutOfReach);
+  assert.equal(f.tryLand(),true,'a second scoop is not delayed');assert.equal(say(),zh.netHeadFirst);
+
+  // The next turn that offers the gear is never covered.
+  for(const [fish,turn] of [[netFish,zh.netTiming],[bigFish,zh.holdAlongside]]){
+   ready(fish,true);assert.equal(f.tryLand(),true);judge(()=>{});
+   f.distance=1;advance(.53);
+   assert.ok(f.rail.missedHold>0 && f.landingCue);
+   assert.equal(say(),turn);
+   // Nor does the old reason return when that turn closes inside its two seconds.
+   f.checkNetContact(f.rail,1/60);f.rail.roll=0;
+   assert.equal(f.landingCue,false);assert.notEqual(say(),zh.railOutOfReach);
+  }
  }finally{s.close();}
 });
 

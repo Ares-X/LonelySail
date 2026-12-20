@@ -46,6 +46,8 @@ const fishingSkinRandom=sideRandom(0x749e3a2b);
 const bedLimitedDepth=(depth,column)=>Math.min(Math.max(0,column-.10),depth);
 const SCOOP_TAIL_RATE=2;
 const NET_ENTRY=.20;
+// Seconds the reason for a missed scoop stays on screen, counted from the judge.
+const NET_MISS_READ=2;
 
 // The tired fish repeats the same turn; a heavier fish takes longer.
 function railRoll(r,age) {
@@ -1464,14 +1466,21 @@ const Fishing = {
     const fish=this.catchFish;
     return this.alongside(fish)?Math.max(1.30,.75+.50*fish.length):1.28;
   },
-  get canLand() {
-    const r=this.rail;
-    if (this.phase!=='fight' || r?.stage!=='settle') return false;
+  // The one landing condition to tell the angler about, most useful first:
+  // where the fish lies, then the line, then a roll they only have to wait for.
+  // Empty when every condition holds.
+  get landingBlock() {
+    const r=this.rail, inWater=this.alongside(this.catchFish), closed=inWater?cues.fishRolledAway:cues.netMissed;
+    if (this.phase!=='fight' || r?.stage!=='settle') return closed;
     const hullX=this.target.x-Waves.originX-Boat.x, hullZ=this.target.z-Waves.originZ-Boat.z;
     const onWorkingSide=hullX*Math.cos(Boat.heading)-hullZ*Math.sin(Boat.heading)>0;
-    return onWorkingSide && this.distance<=this.landingReach && this.fishDepth<.48 &&
-      flankOpen(r,r.roll) && this.tension<.82 && this.looseLine<1.05;
+    if (!onWorkingSide) return inWater?cues.fishRolledAway:cues.railFarSide;
+    if (this.distance>this.landingReach) return cues.railOutOfReach;
+    if (this.fishDepth>=.48) return cues.railTooDeep;
+    if (!flankOpen(r,r.roll)) return closed;
+    return this.looseLine>=1.05?cues.railSlack:this.tension>=.82?cues.railTight:'';
   },
+  get canLand() { return !this.landingBlock; },
   get landingCue() {
     const r=this.rail;
     // Only the roll is scripted. Reach, depth and line still have to hold at contact.
@@ -1597,19 +1606,25 @@ const Fishing = {
     return true;
   },
   checkNetContact(r,dt) {
+    // A new chance retires the old reason, so it cannot come back once that chance closes.
+    if (r.missedHold>0) r.missedHold=this.landingCue?0:r.missedHold-dt;
     // The hoop enters ahead of the fish. Judge the moving flank while the
     // rim sweeps beneath it, so an angler can lead an approaching fish.
     if (r.netAge>=NET_ENTRY && r.netAge-dt<.32 && this.canLand) {
       r.stage='scoop'; r.age=0;
       FishingSound.stopSpool();
-    } else if (r.netAge>=.32 && r.netAge-dt<.32) r.missed=true;
+    } else if (r.netAge>=.32 && r.netAge-dt<.32) {
+      // The conditions change every frame. Keep only the ones that failed now.
+      r.missed=true; r.missedWhy=this.landingBlock; r.missedHold=NET_MISS_READ;
+    }
     if (r.netAge>=.85 && r.stage!=='scoop') { r.netAge=Infinity; r.missed=false; }
   },
   railMessage(r) {
     const inWater=this.alongside(this.catchFish);
     if (r.stage==='scoop') return inWater?cues.measureAtRail:cues.netAboard;
-    if (r.missed) return inWater?cues.fishRolledAway:cues.netMissed;
-    if (Number.isFinite(r.netAge)) return inWater?cues.steadyFish:cues.netHeadFirst;
+    if (Number.isFinite(r.netAge)) return r.missed?r.missedWhy:inWater?cues.steadyFish:cues.netHeadFirst;
+    // The reason outlives the withdrawn net until the next turn offers the net again.
+    if (r.missedHold>0 && !this.landingCue) return r.missedWhy;
     if (r.stage==='turn') return cues.tailSet;
     if (r.stage==='run') return cues.tailKick;
     if (this.distance>this.landingReach || this.fishDepth>=.48) return cues.guideToRail;
