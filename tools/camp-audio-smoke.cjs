@@ -23,6 +23,7 @@ async function recordVoyage(browser,file,dir){
     await page.locator('#camp-ignite').click();
     await page.locator('#camp-add-wood').click();
     await page.locator('#shore-help').click();
+    await page.locator('#help-tabs [data-manual=trial]').click();
     await page.locator('#weather-mode').selectOption({label:'中雨'}); await tick(page,28);
     await page.evaluate(()=>{
       const ctx=sailQA.Snd.ctx,stream=ctx.createMediaStreamDestination(),chunks=[];

@@ -19,6 +19,7 @@ async function run() {
     const manual=page.locator('#help-open');
     if (!await manual.isVisible()) await page.locator('#deck-tools-toggle').tap();
     await manual.tap();
+    await page.locator('#help-tabs [data-manual=trial]').click();
     await page.locator('#sailing-view').selectOption('2');
     await page.waitForFunction(()=>sailQA.Cam.mode===2 && sailQA.Cam.atCrewEye);
     assert.equal(await page.locator('#help').isVisible(),false);

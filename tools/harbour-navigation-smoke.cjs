@@ -40,6 +40,7 @@ runBrowserSmoke(async browser=>{
       assert.deepEqual(await page.evaluate(()=>[!!sailQA.PassagePilot.target,sailQA.underway,document.querySelectorAll('dialog[open]').length]),
         [true,true,0],'departing goes straight from chart to sea');
       await page.keyboard.press('h');
+      await page.locator('#help-tabs [data-manual=trial]').click();
       await page.locator('#scene-course').focus();
       await page.keyboard.press('g');
       assert.equal(await page.locator('#chart').isVisible(),false,'typing in a selector stays in the manual');
