@@ -36,7 +36,8 @@ const offshoreFreightMark={id:'offshore-freight',kind:'sounding',get name(){retu
   x:cloudMirror.x,z:cloudMirror.z-700,R:8,radius:95,get description(){return w('offshoreBuoyNote');}};
 const rlyehSurveyMark={
   id:'rlyeh-soundings',kind:'sounding',get name(){return w('rlyehMark');},
-  x:sleeperBank.x-376,z:sleeperBank.z-976,R:8,radius:60,get description(){return w('rlyehNote');}
+  // On the island's own slope facing the outer skerries, so the lead finds bottom wherever the chart puts R'lyeh.
+  x:sleeperBank.x+225,z:sleeperBank.z+355,R:8,radius:60,get description(){return w('rlyehNote');}
 };
 
 const Freight = {
