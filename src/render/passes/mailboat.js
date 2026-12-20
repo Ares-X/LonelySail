@@ -111,7 +111,7 @@ const MailboatRenderer = (() => {
     brokenRig=damaged.build();postalRig=repaired.build();
     const satchel=new MeshBuilder();
     satchel.box(-.42,0,-.33,.42,.35,.35,[.33,.16,.061],15);
-    const grip=[.23,.72,.30], {sleeve:attachment}=addSeatedHelmsman(satchel,0,.36,0,satchel,grip,[.22,.72,.42]);
+    const grip=[.23,.72,.30], {sleeve:attachment}=addSeatedHelmsman(satchel,0,.36,0,satchel,grip,[.22,.72,.42],'boatman');
     satchel.box(.13,.41,.13,.39,.69,.35,ochre,7);
     crew=uploadTillerSleeve(attachment,satchel);
     crew.pose(0,M4.ident());
