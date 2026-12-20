@@ -7,7 +7,7 @@ import waterZh from '../i18n/fishing-journal.zh.js';
 import { seaEncounterNames, seaEncounterText } from '../world/sea-encounter-text.js';
 import zhNavigation from '../i18n/navigation.zh.js';
 import zhPorts from '../i18n/port-office.zh.js';
-import { timesSeenBefore } from './sea-sights.js';
+import { linesPerSight, timesSeenBefore } from './sea-sights.js';
 import zhSettings from '../i18n/settings.zh.js';
 
 export const journalText=(key,values)=>t('journal',key,values);
@@ -130,8 +130,7 @@ export function dailySailingText(day,miles) {
   ].filter(Boolean).join(' ');
 }
 export function dailySightText(days,index) {
-  const lines=t('sea-sights',days[index].sight);
-  return lines?.[timesSeenBefore(days,index)%lines.length];
+  return t('sea-sights',days[index].sight+'.'+timesSeenBefore(days,index)%linesPerSight);
 }
 export function dailyEncounterText(day,readers) {
   return [['fish','dailyCaught'],['salvage','dailyRecovered'],['people','dailySaw'],['facts','dailyLearned']]
