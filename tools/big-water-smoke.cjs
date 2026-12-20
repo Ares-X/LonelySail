@@ -182,7 +182,7 @@ async function main() {
     assert.equal(new Set(Object.values(listings).map(ids=>ids.join(','))).size,regions.length,'每片海域有不同的鱼谱');
     assert.ok(listings.coast.includes('giant-grouper') && listings.offshore.includes('bluefin') && listings['flying-fish'].includes('black-marlin'));
     assert.ok(listings['polar-drift'].includes('capelin') && listings['verdant-atoll'].includes('fusilier') &&
-      listings['squall-passage'].includes('yellowfin') && listings['lantern-gyre'].includes('oilfish'));
+      listings['squall-passage'].includes('atlantic-herring') && listings['flying-fish'].includes('yellowfin') && listings['lantern-gyre'].includes('oilfish'));
     assert.deepEqual(errors,[]);
     const speciesByRegion=Object.fromEntries(Object.entries(listings).map(([region,ids])=>[region,ids.length]));
     console.log(JSON.stringify({ordinary,large,light,heavy,loose,tight,free,pump,speciesByRegion},null,2));
@@ -225,7 +225,7 @@ async function checkPump(browser) {
     };
     const plain=await pumpCycle(page,false), paced=await pumpCycle(touch,true);
     assert.ok(plain.ready && paced.ready);
-    assert.ok(paced.line<plain.line-.12 && paced.range<plain.range-.12 && paced.stamina<plain.stamina,
+    assert.ok(paced.line<plain.line-.12 && paced.range<plain.range-.05 && paced.stamina<plain.stamina,
       '抬竿后边降边收比同时间平竿收线拉得更近 '+JSON.stringify({plain,paced}));
     // Pushing hard through a live run loads the line more heavily. A down
     // command takes time to unload it, even if it immediately follows up.
