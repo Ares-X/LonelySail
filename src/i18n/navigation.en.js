@@ -235,7 +235,6 @@ export default {
   driftStow:"Shoal ahead · Press F to stow the rod, lower sail and try anchoring",
   poleResume:"Push into deeper water, then resume the marked route.",
   poleOut:"Clearing the shallows",
-  trimNoGo:"Into the wind · Turn\u00a0away",
   trimNoGoPort:"Too close to the wind · Hold A",
   trimNoGoStarboard:"Too close to the wind · Hold D",
   trimMoreSail:"Too little sail · Hold W",

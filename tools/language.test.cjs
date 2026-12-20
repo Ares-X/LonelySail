@@ -553,7 +553,7 @@ test('trim advice retains its helm direction, action and sail feedback in each l
   const {trimReadoutText}=await import('../src/navigation/text.js');
   const cases=[
     [{key:'trimSailDown'},'帆已落下','Sail down'],
-    [{key:'trimNoGo'},'迎风失速 · 偏离来风','Into the wind · Turn\u00a0away'],
+    [{key:'trimNoGoPort'},'太顶风 · 按住 A 转开','Too close to the wind · Hold A'],
     [{key:'trimSheetIn'},'帆在抖 · 收紧帆索','Sail luffing · Sheet in'],
     [{key:'trimEaseSheet'},'帆太紧 · 放松帆索','Sheet too tight · Ease it'],
     [{key:'trimSquareSpill'},'正提下层横帆脚','Lifting the lower sail’s foot'],
