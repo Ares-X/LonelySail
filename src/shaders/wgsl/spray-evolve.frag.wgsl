@@ -157,8 +157,8 @@ fn main(@builtin(position) pixel: vec4<f32>) -> Drop {
         let jet = .65f*closing*(.25f + .6f*gust*gust + .4f*b.x*b.x) + (run + plunge)*(.15f + .5f*gust*gust + .3f*b.x*b.x);
         let velocity = water.flow + n*closing*(1.15f + .75f*b.y) + up*jet + (c.xyz - vec3(.5f))*(.1f + .16f*closing);
         // The harder the blow, the finer the drops it leaves, but for a few large ones.
-        // A clump is a swarm of large ones. Only where a sea breaks against the plate does some of it go to mist.
-        let radius = select(.0005f + .0024f*pow(b.z, 9f), select(.0026f + .0024f*b.z, .0003f, fract(b.w*7f) < .3f*smoothstep(14f, 36f, force)), clump);
+        // A clump is a swarm of large ones.
+        let radius = select(.0005f + .0024f*pow(b.z, 9f), .0026f + .0024f*b.z, clump);
         return Drop(vec4(p + n*.03f + vec3(0f, .01f, 0f) + velocity*(dt*b.x), dt*b.x), vec4(velocity, radius));
     }
     // Crests that spill throw a little of themselves ahead.

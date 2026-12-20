@@ -1104,7 +1104,7 @@ struct NearFroth {
     bubbles: f32,
     stir: f32,
 }
-fn nearFroth(xz: vec2<f32>, footprint: f32, dx: vec2<f32>, dy: vec2<f32>, light: vec3<f32>) -> NearFroth {
+fn nearFroth(xz: vec2<f32>, laid: vec2<f32>, footprint: f32, dx: vec2<f32>, dy: vec2<f32>, light: vec3<f32>) -> NearFroth {
     var out = NearFroth(0f, 0f, vec2(0f), 1f, .5f, 0f, 0f);
     let perMetre = unnamed.uFrothTile.z;
     let uv = xz*perMetre + unnamed.uFrothTile.xy;
@@ -1112,7 +1112,7 @@ fn nearFroth(xz: vec2<f32>, footprint: f32, dx: vec2<f32>, dy: vec2<f32>, light:
     if (white.x + white.y + white.z < .003f) { return out; }
     let drift = textureSampleLevel(uFrothDrift_image, uFrothDrift_sampler, uv, 0f).xy;
     let scale = perMetre*unnamed.uFrothTile.w;
-    let p = (uv - drift*perMetre)*unnamed.uFrothTile.w;
+    let p = ((laid - drift)*perMetre + unnamed.uFrothTile.xy)*unnamed.uFrothTile.w;
     let gx = dx*scale;
     let gy = dy*scale;
     let raft = textureSampleGrad(uBubbleRaft_image, uBubbleRaft_sampler, p, gx, gy);
@@ -1284,6 +1284,7 @@ struct OceanInput {
     @location(4) vXZ: vec2<f32>,
     @location(6) vH: f32,
     @location(7) vWindPuff: f32,
+    @location(8) vLaid: vec2<f32>,
     @location(3) vShoreSwell: vec3<f32>,
     @location(5) vSetSlope: vec2<f32>,
     @location(2) vPassageFace: vec3<f32>,
@@ -2255,7 +2256,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     let frothFilm = unnamed.uNearTile.w*(1f - smoothstep(.42f, .46f, .5f*nearRim));
     var white = NearFroth(0f, 0f, vec2(0f), 1f, .5f, 0f, 0f);
     if (frothFilm > 0f) {
-        white = nearFroth(xz, fp, dpdx(vXZ_1), dpdy(vXZ_1),
+        white = nearFroth(xz, input.vLaid, fp, dpdx(input.vLaid), dpdy(input.vLaid),
             select(unnamed.uMoonDir, unnamed.uSunDir, vec3<bool>(unnamed.uSunDir.y >= unnamed.uMoonDir.y)));
         wakeFoam = frothFilm*white.cover;
         wakeC = frothFilm*white.bubbles;
@@ -3923,13 +3924,13 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     if (nearShare > 0f) {
         // Froth is lit as the rough solid it is: by the sky above each lump and by the sun where no lump stands before it.
         let face = normalize(N + vec3(-white.relief.x, 0f, -white.relief.y));
-        let hollow = .58f + .42f*smoothstep(.1f, .8f, white.grain);
-        // Light wanders through froth and comes out from the whole sky at once, nearly without colour, under a storm's
-        // low ceiling too.
-        let pale = mix(crestLight, vec3(dot(crestLight, vec3(.21f, .72f, .07f))), .65f + .2f*storm)*(1f + .7f*storm);
-        let roof = mix(ceiling, vec3(.95f, 1f, 1.06f)*dot(ceiling, vec3(.21f, .72f, .07f)), .75f);
+        let hollow = .42f + .58f*smoothstep(.1f, .85f, white.grain);
+        // Light wanders through froth and comes out from the whole sky at once, nearly without colour. Under a storm's
+        // low ceiling it keeps about half of that ceiling's.
+        let pale = mix(crestLight, vec3(dot(crestLight, vec3(.21f, .72f, .07f))), .65f - .23f*storm)*(1f + .7f*storm);
+        let roof = mix(ceiling, vec3(.95f, 1f, 1.06f)*dot(ceiling, vec3(.21f, .72f, .07f)), .38f);
         // Some of the sun's own light wanders into the hollows too.
-        var froth = (pale*(.34f + .34f*face.y) + sunlight*.05f)*hollow + sunlight*(.42f*white.shade*(.35f + .65f*hollow)*clamp(.1f + .9f*dot(face, L), 0f, 1f))
+        var froth = (pale*(.3f + .3f*face.y) + sunlight*.04f)*hollow + sunlight*(.34f*white.shade*(.35f + .65f*hollow)*clamp(.1f + .9f*dot(face, L), 0f, 1f))
             + moonlight*(.1f + .3f*white.shade*max(0f, dot(face, L)));
         froth = mix(froth, min(froth, roof*(.18f + .68f*face.y*face.y*hollow)*(.82f + .3f*white.heap)), storm);
         froth = mix(froth, vec3(dot(froth, vec3(0.21f, 0.72f, 0.07f))), dusk*.76f)*(1f - .32f*dusk)

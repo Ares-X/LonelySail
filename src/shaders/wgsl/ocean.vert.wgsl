@@ -53,6 +53,8 @@ struct VertexOutput {
     @location(4) vXZ: vec2<f32>,
     @location(1) vWorld: vec3<f32>,
     @location(7) vWindPuff: f32,
+    // Where the foam's pattern lies: shifted with the water beside the hull, or the crests there would draw it out.
+    @location(8) vLaid: vec2<f32>,
 }
 
 @group(0) @binding(2) 
@@ -86,6 +88,7 @@ var<private> vSetSlope: vec2<f32>;
 var<private> vH: f32;
 var<private> vXZ: vec2<f32>;
 var<private> vWorld: vec3<f32>;
+var<private> vLaid: vec2<f32>;
 var<private> vWindPuff: f32;
 var<private> gl_VertexIndex_1: i32;
 var<private> gl_InstanceIndex_1: i32;
@@ -165,12 +168,12 @@ fn nearWater(xz: vec2<f32>) -> vec3<f32> {
 }
 
 // A heap of fresh froth stands above the water in lumps.
-fn frothLift(xz: vec2<f32>) -> f32 {
+fn frothLift(xz: vec2<f32>, laid: vec2<f32>) -> f32 {
     let uv = xz*unnamed.uFrothTile.z + unnamed.uFrothTile.xy;
     let heap = textureSampleLevel(uFroth_image, uFroth_sampler, uv, 0f).x;
     if (heap < .002f || unnamed.uNearTile.w == 0f) { return 0f; }
     let drift = textureSampleLevel(uFrothDrift_image, uFrothDrift_sampler, uv, 0f).xy;
-    let lumps = textureSampleLevel(uBubbleRaft_image, uBubbleRaft_sampler, (uv - drift*unnamed.uFrothTile.z)*unnamed.uFrothTile.w, 5f).w;
+    let lumps = textureSampleLevel(uBubbleRaft_image, uBubbleRaft_sampler, ((laid - drift)*unnamed.uFrothTile.z + unnamed.uFrothTile.xy)*unnamed.uFrothTile.w, 5f).w;
     return unnamed.uNearTile.w*heap*(.35f + 1.3f*lumps);
 }
 
@@ -237,9 +240,12 @@ fn displaceOceanVertex() {
     vSetSlope = gradSin * partials.x + gradCos * partials.y;
     vH = P.y;
     vXZ = xz;
+    vLaid = xz;
     if (fine) {
-        P += nearWater(xz);
-        P.y += frothLift(xz);
+        let moved = nearWater(xz);
+        P += moved;
+        vLaid += moved.xz;
+        P.y += frothLift(xz, vLaid);
         let rel = P.xz - unnamed.uBoatPos.xz;
         let reach = 8f*unnamed.uHullSize.z + unnamed.uHullSize.w;
         if (dot(rel, rel) < reach*reach) {
@@ -268,5 +274,5 @@ fn main(@location(0) aPos: vec3<f32>, @builtin(vertex_index) gl_VertexIndex: u32
     // Offscreen rows retain the GL orientation; WebGPU depth is [0,w], not [-w,w].
     unnamed_2.gl_Position.y = -unnamed_2.gl_Position.y;
     unnamed_2.gl_Position.z = (unnamed_2.gl_Position.z + unnamed_2.gl_Position.w) * 0.5;
-    return VertexOutput(unnamed_2.gl_Position, vPastCompression, vShoreSwell, vPassageFace, vSetSlope, vH, vXZ, vWorld, vWindPuff);
+    return VertexOutput(unnamed_2.gl_Position, vPastCompression, vShoreSwell, vPassageFace, vSetSlope, vH, vXZ, vWorld, vWindPuff, vLaid);
 }
