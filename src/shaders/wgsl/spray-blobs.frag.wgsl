@@ -29,8 +29,8 @@ fn main(@builtin(position) pixel: vec4<f32>, @location(0) corner: vec2<f32>, @lo
     let hold = (1f - r2)*(.25f + 1.5f*ragged);
     let dense = smoothstep(.15f, 1.4f, hold);
     // It comes apart into drops: each stands in a cell of its own, and fewer are left for each cell the wider it spreads.
-    // Too small to be seen one by one, they dim what lies behind them evenly.
-    let size = mix(.007f, .015f, min(1f, shape.w));
+    // Too small to be seen one by one, each that is drawn stands for several.
+    let size = max(mix(.007f, .015f, shape.w), 2.6f*depth.w);
     let spot = vec2(x/(1f + .8f*shape.x), corner.y)*(depth.y/size);
     let pixelSize = depth.w/size;
     let share = min(.8f, 3.4f*shape.z*dense);
@@ -46,14 +46,12 @@ fn main(@builtin(position) pixel: vec4<f32>, @location(0) corner: vec2<f32>, @lo
         swarm += step(lattice(cell + vec2(5f, 71f)), share)*(1f - smoothstep(.3f*drop, drop, length(g - cell - middle)))*own*own/(drop*drop);
     }
     // A drop is clear: part of what lies behind it shows through.
-    swarm = mix(.09f*share, 1.5f*swarm, 1f - smoothstep(.35f, .8f, pixelSize));
-    let left = select(swarm, .6f*shape.z*dense*dense, shape.w > 1.5f);
     // A clump is as thick as it is wide, and does not end in a line where it meets the hull or the sea.
     let room = field.uRange.y/(scene - field.uRange.x) - depth.x;
     let soft = clamp(room/depth.y, 0f, 1f);
     let up = dot(q, axis) + .8f*(ragged - .5f);
     let right = dot(q, vec2(axis.y, -axis.x));
     let film = soft*dense*dense*shape.y*(.45f + .9f*lattice(floor(.5f*spot) + vec2(depth.z)));
-    let hides = soft*left;
+    let hides = soft*1.5f*swarm;
     return Light(vec4(right*film, up*film, 0f, film), vec4(0f, hides, up*hides, 0f));
 }
