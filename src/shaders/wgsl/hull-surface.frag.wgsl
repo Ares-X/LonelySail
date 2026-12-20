@@ -1,4 +1,5 @@
-// What the sea reads of the water beside the hull: RG = its slope where the crests have drawn together.
+// What the sea reads of the water beside the hull: RG = its slope where the crests have drawn together,
+// A = how high it stands over the sea.
 struct gl_DefaultUniformBlock {
     uStep: vec4<f32>,
 }
@@ -19,5 +20,5 @@ fn main(@builtin(position) pixel: vec4<f32>) -> @location(0) vec4<f32> {
     let d = 1f + z.w;
     let area = max(.4f, a*d - x.w*z.z);
     let slope = vec2(d*x.x - x.w*z.x, a*z.x - z.z*x.x)/area;
-    return vec4(slope*min(1f, 1.6f/max(.01f, length(slope))), area, 0f);
+    return vec4(slope*min(1f, 1.6f/max(.01f, length(slope))), area, wave(at).x);
 }
