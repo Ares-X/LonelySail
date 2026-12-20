@@ -301,9 +301,10 @@ const VoyageSurvival = {
     // pilot back on watch, but spend the gap at sailing speed.
     if (Waves.swellStart==null) this.stormWatch=Math.max(0,this.stormWatch-dt);
     if (crest && !this.seen.has(crest.id)) {
-      this.stormWatch=15;
       const prior=this.warned.get(crest.id);
       const fromFast=prior?.fromFast ?? (!!this.lookout?.fromFast || (!this.danger && (PassagePilot.target ? PassagePilot.effectiveRate>1 : manualPace.fast)));
+      // The watch holds the pilot at 1x, so ask how fast it was going first.
+      this.stormWatch=15;
       // A cross sea can hit us during the turn. Apply its load without
       // replacing a visible order for the larger wave still approaching.
       const error=angWrap(crest.bearing-Boat.heading-.9*Boat.yawRate);
