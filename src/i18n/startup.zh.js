@@ -16,6 +16,8 @@ export default {
   backupFirst:"旧档先备份",
   freeMode:"自由模式",
   freeOptions:"任选船只、天气与时辰",
+  continueFree:"继续自由模式",
+  freeResume:"从上次停下的地方接着走",
   hardcore:"硬核模式",
   hardcoreRisk:"一条命，沉船即清档",
   keeperLetter:"灯岬来信",
