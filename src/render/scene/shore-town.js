@@ -76,6 +76,8 @@ function waterfront(kit,detail) {
 // without building the entire settlement during one sailing frame.
 export function* buildTown(plan,look,detail) {
   const kit=shoreKit();
+  look.gutters=[];
+  look.flues=[];
   look.deckY=plan.walks[0].points[1][1]+(plan.tower?.035:.025);
   for(const [i,lot] of plan.lots.entries()) {
     building(kit,lot,i,detail,look);
@@ -89,7 +91,7 @@ export function* buildTown(plan,look,detail) {
     -28,4.33,15.403,2, -48,3.75,22,3, -87.4,20.9,64,4, -85.32,21.32,64.08,3.1,
     -76.773,21.303,62.081,3.2, -97,21,66,1, -56,3,17,1, -50,4,20,1
   ] : [
-    23.03,3.845,-46.1,4.25, 25.18,2.39,-46.95,2.31, 17.2,3.5,-65,8, 21.4,4.09,-65.4,6,
+    23.09,3.705,-46.50,4.65, 25.18,2.39,-46.95,2.31, 17.2,3.5,-65,8, 21.4,4.09,-65.4,6,
     30.4,4,-66.6,7, 27.16,4.1,-65,6, -8.81,4.02,-67.44,5.2, 51,4,-67,5
   ];
   for(const [i,path] of plan.walks.entries()) {

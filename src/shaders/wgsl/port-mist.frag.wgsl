@@ -75,7 +75,7 @@ fn main(@location(0) uv:vec2f)->@location(0) vec4f {
             rayLight+=particles*slope.y*lit*(1.0-smoothstep(2.4,6.1,p.y-slope.x));
         }
     }
-    let layer=smoothstep(6.0,38.0,limit)*(.036+.103*fog)*air.y*ground + low*.018 + rayLight*.008;
+    let layer=smoothstep(16.0,49.0,limit)*(.049+.145*fog)*air.y*ground + low*.018 + rayLight*.008;
     var haze=0.0;
     for(var i=0;i<12;i++) {
         let light=unnamed.uLights[i];
@@ -85,14 +85,14 @@ fn main(@location(0) uv:vec2f)->@location(0) vec4f {
         let r2=dot(axis,axis);
         let radius=sqrt(r2+.019);
         let visibility=smoothstep(-1.0,.83,(limit-t)/radius)*smoothstep(.05,.65,t);
-        let lobe=.054/(.037+r2*5.0)+.51/(1.0+r2*2.8);
+        let lobe=.061/(.022+r2*5.0)+.31/(1.0+r2*4.8);
         haze+=light.w*visibility*lobe*(1.0-smoothstep(2.0,8.0,r2))*exp(-.041*max(t,0.0));
     }
-    let mist=vec3f(.056,.092,.137)*(1.23-.38*air.z)*layer+
+    let mist=vec3f(.047,.078,.113)*(1.23-.48*air.z)*layer+
         vec3f(.21,.128,.061)*rayLight*.054+vec3f(.107,.14,.17)*low*.014*(1.0-air.z);
-    let lamps=vec3f(1.0,.319,.073)*haze*.024*(.28+.72*air.y)*(.87+.12*fog)*unnamed.uLamp;
+    let lamps=vec3f(1.0,.264,.039)*haze*.021*(.28+.72*air.y)*(.87+.12*fog)*unnamed.uLamp;
     let cover=select(0.0,.89*air.y*air.z,depth>=1.0 && dir.y>0.0);
     var background=vec3f(0);
-    if(cover>0.0) {background=cloud(dir,air.x)*.67*cover*(1.0-layer);}
+    if(cover>0.0) {background=cloud(dir,air.x)*.49*cover*(1.0-layer);}
     return vec4f((background+mist+lamps)*air.w,layer+cover*(1.0-layer));
 }

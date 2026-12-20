@@ -88,10 +88,14 @@ export function createParts(m,rand) {
   }
   function rope(g, c, points, r = 0.024, steps = 10, kind = 'plain', sides = 5) {
     const path = new T.CatmullRomCurve3(points.map((a) => V(...a)));
-    return mesh(g, new T.TubeGeometry(path, steps, r, sides, false), kind, c);
+    const line = mesh(g, new T.TubeGeometry(path, steps, r, sides, false), kind, c);
+    if (kind === 'plain' && r >= .013) line.userData.turns = path.getLength() / (r * 4.7);
+    return line;
   }
   function hoop(g, k, c, x, y, z, r, t, rot = [pi / 2, 0, 0], segments = 16) {
-    return mesh(g, new T.TorusGeometry(r, t, 4, segments), k, c, x, y, z, rot);
+    const ring = mesh(g, new T.TorusGeometry(r, t, 4, segments), k, c, x, y, z, rot);
+    if (k === 'plain') ring.userData.turns = Math.round(2*pi*r / (t * 4.7));
+    return ring;
   }
   return {box,beam,mesh,orb,cyl,rope,hoop,group,rand,anchors,anchor};
 }

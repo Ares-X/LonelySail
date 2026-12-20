@@ -57,6 +57,7 @@ export default {
   "dusk": "暮色",
   "rainy-night": "雨夜",
   "net-marker-float": "标网浮子",
+  "shore-creel": "柳编鱼篓",
   "glass-net-float": "玻璃网浮",
   "fish-market-todays-catch": "鱼市·今日到港",
   "herring": "鲱鱼",

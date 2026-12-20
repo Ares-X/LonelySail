@@ -151,14 +151,10 @@ function roof(K, g, w, d, h, rise, detail, style) {
       tile.rotation.x -= 2*sag*z/(halfSpan**2)*Math.cos(pitch);
     }
     for (const z of [0.44, -d - 0.44]) {
-      beam(
-        g,
-        timber,
-        [side * (w / 2 + 0.42), h - 0.42 * Math.tan(pitch), z],
-        [0, ridge + 0.028, z],
-        0.175,
-        0.157,
-      );
+      const toe = [side * (w / 2 + 0.42), h - 0.42 * Math.tan(pitch), z];
+      const peak = [0, ridge + 0.028, z];
+      beam(g, timber, toe, peak, 0.175, 0.157);
+      if (z > 0) K.runoff?.(g, toe, peak);
       beam(
         g,
         dark,
@@ -205,7 +201,8 @@ function chimney(K, g, x, h, z) {
 function awning(K, g, w) {
   const { box, mesh, beam } = K,
     depth = 1.59;
-  mesh(g, linen(w, depth), 'cloth', 0xffdfae, 0, 0, 0.14);
+  const canvas = mesh(g, linen(w, depth), 'cloth', 0xffdfae, 0, 0, 0.14);
+  K.runoff?.(canvas, ...canvas.geometry.userData.hem);
   box(g, 'oak', dark, 0, 2.926, 0.1, w, 0.122, 0.16);
   beam(
     g,
@@ -496,6 +493,7 @@ export function house(
           [0.19, 0, 0],
           rand(0.66, 1.32),
         );
+    K.runoff?.(g, [-half-.265,2.53,1.7], [half+.265,2.53,1.7]);
     box(g, 'oak', tar, 0, h + 0.62, 0.058, 1.13, 1.016, 0.12);
     for (let i = 0; i < 9; i++)
       box(g, 'oak', dark, 0, h + 0.17 + i * 0.107, 0.154, 0.943, 0.085, 0.109, [-0.34, 0, 0]);

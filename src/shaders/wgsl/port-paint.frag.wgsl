@@ -62,10 +62,10 @@ fn main(@location(0) v:vec2f)->@location(0) vec4f {
     let shoulder=smoothstep(.16,.89,luma(c));
     c*=mix(vec3f(1),mix(vec3f(.89,.93,.96),vec3f(1.06,.98,.9),shoulder),night);
     // Cool the half-tones under the rain deck, leaving firelight in colour.
-    let warm=smoothstep(.04,.32,c.r-c.b);
-    let rainGrade=mix(vec3f(.69,.76,.84),vec3f(1.04,.96,.86),max(shoulder*shoulder,warm));
+    let warm=smoothstep(.11,.47,c.r-c.b);
+    let rainGrade=mix(vec3f(.64,.733,.82),vec3f(1.06,.93,.75),max(shoulder*shoulder,warm));
     c*=mix(vec3f(1),rainGrade,unnamed.uStorm);
-    c-=unnamed.uStorm*.024*(1.0-shoulder);
+    c*=1.0-unnamed.uStorm*.33*(1.0-shoulder);
     let l=luma(c);
     let q=c+dither(cell)*(.009+.013*night);
     var err=100.0;

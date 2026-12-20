@@ -95,10 +95,14 @@ export function shoreKit() {
           out.surface.push(stiffness,Math.max(0,p.y-soil),8,node.userData.grit??0);
         }
         else if(node.userData.washing)out.surface.push(p.x,1-uv.getY(i),7,0);
+        else if(kind==='fire')out.surface.push(uv.getX(i),uv.getY(i),4,0);
+        else if(kind==='cloth' || node.userData.turns)
+          out.surface.push(uv.getX(i),uv.getY(i),5,node.userData.turns??0);
+        else if(kind==='iron')out.surface.push(p.x+p.z,p.y,1,0);
         else if(board)out.surface.push(board.getX(i),board.getY(i),-board.getZ(i),board.getW(i));
         else if(cut)out.surface.push(cut.getX(i),cut.getY(i),20+cut.getZ(i),-1-cut.getW(i));
         else if(opening)out.surface.push(opening.getX(i),opening.getY(i),10+opening.getZ(i),opening.getW(i));
-        else out.surface.push(p.x+p.z,p.y,kind==='rock'?2:kind==='fire'?4:0,node.userData.slab?1:node.userData.grit??0);
+        else out.surface.push(p.x+p.z,p.y,kind==='rock'?2:0,node.userData.slab?1:node.userData.grit??0);
         out.normals.push(n.x,n.y,n.z);
         out.colours.push(colour.r*shade,colour.g*shade,colour.b*shade);
       }
