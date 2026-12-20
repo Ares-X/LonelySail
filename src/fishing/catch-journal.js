@@ -1091,7 +1091,7 @@ const FishingHUD = {
       const hud=byId('hud');
       hud.classList.toggle('fishing-active', active);
       hud.classList.toggle('fishing-tow-touch', Fishing.towingHelm);
-      if (phase === 'ready') FishingStation.fightView = null;
+      if (phase === 'ready') FishingStation.sternView = false;
       FishingStation.catchView=false;
       const inspect=phase==='landed' && !Fishing.alongside(Fishing.catchFish);
       const view=byId('fish-view');
