@@ -275,6 +275,7 @@ const Cam = {
     this.updateMatrices(aspect,sceneFrame,frameAspect);
   },
   updateMatrices(aspect,sceneFrame=false,frameAspect=aspect) {
+    this.projectionAspect=aspect;
     this.far=60000;
     this.proj = M4.persp(this.fov, aspect, this.near, this.far);
     // Horizontal lens shift composes the landmark alongside the hull. Keep
@@ -287,6 +288,16 @@ const Cam = {
       this.proj[9]-=.18*(1-landscape)*this.departureFraming;
     }
     this.view = M4.lookAt(this.pos, this.tgt, this.up);
+    this.composeProjection();
+  },
+  fitProjection(aspect) {
+    if (this.projectionAspect===aspect) return;
+    this.projectionAspect=aspect;
+    // Resize a frozen view without advancing camera animation or lens shift.
+    this.proj[0]=this.proj[5]/aspect;
+    this.composeProjection();
+  },
+  composeProjection() {
     this.vp = M4.mul(this.proj, this.view);
     const vr = this.view.slice(); vr[12] = vr[13] = vr[14] = 0;
     this.invVProt = M4.inv(M4.mul(this.proj, vr));
