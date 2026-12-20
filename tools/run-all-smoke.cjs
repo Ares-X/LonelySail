@@ -13,7 +13,6 @@ const requested = args.filter(arg => !arg.startsWith('--'));
 const filters = requested.flatMap(arg => arg.split(/[\s,]+/).filter(Boolean));
 const matches = name => !filters.length || filters.some(filter => name.includes(filter));
 const root = path.join(__dirname, '..');
-const deadline = Date.now() + 10 * 60 * 1000;
 
 // Committed, uncommitted and new files since this branch left release/next.
 function changedFiles() {
@@ -79,13 +78,15 @@ const logDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lonely-sail-smoke-'));
 // Wiki only needs its own build and a DOM/media browser, never the game or GPU lock. The few smokes picked for a
 // change run side by side under one hold of the lock, as release:verify runs its matrix; `npm test` runs one at a time.
 const active = new Set(), pending = [];
-let gpu = null, interrupted;
+let gpu = null, deadline, interrupted;
 function interrupt(signal) {
   interrupted = signal;
   for (const child of active) child.kill('SIGKILL');
 }
 if (changedOnly && runs.some(({name}) => name !== 'wiki-smoke.cjs')) {
   gpu = require('./gpu-lock.cjs').acquireGpuLock('smoke:changed ' + path.basename(root), 'mac', interrupt);
+  // Ten minutes of holding the lock, build included. Waiting for another session's turn is not ours to count.
+  deadline = Date.now() + 10 * 60 * 1000;
   execFileSync(process.execPath, [path.join(__dirname, 'build-game.cjs')], {cwd:root, stdio:'inherit'});
 }
 const heartbeat = gpu && setInterval(gpu.touch, 60000);
