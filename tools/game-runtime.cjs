@@ -44,7 +44,9 @@ function runtimeAssets(program, assetURL) {
 // --report prints what a run drew), plus the few that a shot can bring about by chance: the lightning, a rain shower, the
 // pine mist and flying fish. Anything else the frame code names is left out of the bundle and stands in as a program that
 // says so when it is drawn (src/render/programs.js).
-const observerPrograms = ['woodland', 'woodland-shadow', 'three-cargo-depth', 'port-glow', 'port-paint', 'port-rain', 'port-mist', 'port-town', 'port-shadow', 'boat', 'bow-sheets', 'breaking-wave-lips', 'bright', 'comp', 'down', 'drifting-sea-ice', 'filtered-rigging',
+// The observer sees the port from the sea. Only ShoreVisit sets Cam.shoreTime
+// to enable the on-foot paint, glow, rain and mist passes.
+const observerPrograms = ['woodland', 'woodland-shadow', 'three-cargo-depth', 'port-town', 'port-shadow', 'boat', 'bow-sheets', 'breaking-wave-lips', 'bright', 'comp', 'down', 'drifting-sea-ice', 'filtered-rigging',
   'flying-fish', 'flying-fish-surface-rings', 'foredeck-spray', 'glow', 'island', 'island-depth', 'island-resolve', 'lantern-fog', 'lightning-channel',
   'low-sea-mist', 'ocean', 'ocean-resolve', 'ocean-spectral-detail', 'offshore-air', 'pine-mist-sunlight', 'pts', 'rain',
   'released-crest-droplets', 'foam-transport', 'ripple-bake', 'shore-contact', 'sea-mist-depth-resolve', 'sea-surface-film', 'sky', 'sky-reflection', 'sky-upsample', 'up', 'vessel-shadow', 'windblown-sea-spray'];
