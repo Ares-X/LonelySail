@@ -23,4 +23,15 @@ async function launchBrowser(options = {}) {
   return browser;
 }
 
-module.exports = {chromium, defaultBrowserArgs, devices, launchBrowser};
+// Standalone smokes all report failure after the browser has closed.
+async function runBrowserSmoke(check, options) {
+  try {
+    const browser = await launchBrowser(options);
+    try {await check(browser);} finally {await browser.close();}
+  } catch (error) {
+    console.error(error);
+    process.exitCode = 1;
+  }
+}
+
+module.exports = {chromium, defaultBrowserArgs, devices, launchBrowser, runBrowserSmoke};

@@ -1,12 +1,10 @@
 // Drive the ordinary launch loop with reproducible foreground frame intervals.
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 const {holdVoyageFrames} = require('./manual-voyage-frames.cjs');
 const assert=require('node:assert/strict');
-const path=require('node:path');
-const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
-const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
+const {runBrowserSmoke} = require('./browser.cjs');
+const url=qaGameURL(process.argv[2]);
 
 async function wildlifeUploads(page) {
   await page.goto(url+'?test&scene=flying-fish');
@@ -300,9 +298,7 @@ async function modalTransitions(page) {
   assert.ok(await tick(100)>0);
 }
 
-(async()=>{
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const page=await browser.newPage({viewport:{width:800,height:520}}), errors=[];
     page.on('pageerror',err=>errors.push(err.message));
     await page.addInitScript(holdVoyageFrames,{slot:'nextSailingFrame',presentFirst:true});
@@ -387,5 +383,4 @@ async function modalTransitions(page) {
     await modalTransitions(page);
     await wildlifeUploads(page);
     assert.deepEqual(errors,[]);
-  } finally {await browser.close();}
-})().catch(error=>{console.error(error);process.exitCode=1});
+});

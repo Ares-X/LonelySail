@@ -5,11 +5,9 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const {pathToFileURL} = require('node:url');
-const {launchBrowser} = require('./browser.cjs');
+const {runBrowserSmoke} = require('./browser.cjs');
 
-async function main() {
-  const browser = await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const page=await browser.newPage({viewport:{width:960,height:680}});
     const errors=[]; page.on('pageerror',e=>errors.push(e.message));
     const file=path.resolve(process.argv[2] || qaGamePath());
@@ -292,6 +290,4 @@ async function main() {
     assert.deepEqual(sounds,[[true,false,true],[false,true,true],[true,true,false],[false,false,false]]);
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify({follow,jawSound,slow,winding,payout,finish,released,stow,impacts,hits,kg:bite}));
-  } finally {await browser.close()}
-}
-main().catch(e=>{console.error(e);process.exitCode=1});
+});

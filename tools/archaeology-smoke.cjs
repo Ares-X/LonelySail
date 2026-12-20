@@ -1,11 +1,10 @@
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 const {launchBrowser} = require('./browser.cjs');
-const {pathToFileURL}=require('node:url');
 const path=require('node:path');
 const fs=require('node:fs/promises');
 const assert=require('node:assert/strict');
-const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
+const url=qaGameURL(process.argv[2]);
 
 async function openLog(page){
   if(!await page.locator('#port-office').evaluate(el=>el.open)) await page.locator('#port-open').click();

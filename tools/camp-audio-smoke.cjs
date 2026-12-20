@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
+const {runBrowserSmoke} = require('./browser.cjs');
 
 // Capture the ambience bus in the actual world as the player walks and sits.
 // Between input changes advance gameplay against the existing audio clock.
@@ -117,9 +117,7 @@ async function checkWeather(browser,file){
   } finally {await page.close();}
 }
 
-async function main(){
-  const browser=await launchBrowser();
-  try{
+runBrowserSmoke(async browser=>{
     const context=await browser.newContext({offline:true,viewport:{width:800,height:560}});
     const page=await context.newPage(),errors=[];
     page.on('pageerror',e=>errors.push(e.message));
@@ -310,6 +308,4 @@ async function main(){
       await fs.writeFile(path.join(capture,'camp-audio.json'),JSON.stringify(r,null,2)+'\n');
     }
     console.log(JSON.stringify(r));
-  }finally{await browser.close();}
-}
-main().catch(e=>{console.error(e);process.exitCode=1;});
+});

@@ -8,7 +8,7 @@ const path = require('node:path');
 const fs = require('node:fs/promises');
 const {createHash} = require('node:crypto');
 const {pathToFileURL} = require('node:url');
-const {launchBrowser} = require('./browser.cjs');
+const {runBrowserSmoke} = require('./browser.cjs');
 
 const target = process.argv[2] || qaGamePath();
 const game = /^https?:/.test(target) ? new URL(target) : pathToFileURL(path.resolve(target));
@@ -558,9 +558,7 @@ async function checkSubmergedStrike(page) {
     Math.abs(strike.out-strike.expected)<.005 && strike.splashes===0 && strike.lifts===1,JSON.stringify(strike));
 }
 
-async function main() {
-  const browser=await launchBrowser();
-  try{
+runBrowserSmoke(async browser=>{
     const page=await browser.newPage({viewport:{width:1000,height:700},offline:game.protocol==='file:'});
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     const samples={};
@@ -632,6 +630,4 @@ async function main() {
     assert.match(await collection.locator('#fish-target-note').innerText(),/换用|回港补充/);
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify(report,null,2));
-  } finally {await browser.close()}
-}
-main().catch(error=>{console.error(error);process.exitCode=1});
+});

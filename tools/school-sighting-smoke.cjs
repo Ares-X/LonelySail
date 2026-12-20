@@ -1,15 +1,12 @@
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 
 const assert=require('node:assert/strict');
 const path=require('node:path');
-const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
-const file=pathToFileURL(qaGamePath()).href+'?test&scene=flying-fish&seed=6';
+const {runBrowserSmoke} = require('./browser.cjs');
+const file=qaGameURL()+'?test&scene=flying-fish&seed=6';
 
-async function main() {
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const context=await browser.newContext({viewport:{width:1024,height:640},offline:true,reducedMotion:'reduce'});
     const page=await context.newPage(), errors=[];
     page.on('pageerror',error=>errors.push(error.message));
@@ -143,6 +140,4 @@ async function main() {
     assert.deepEqual(retired,{school:false,rod:false,birds:false,signs:0});
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify({far,boil,visible,approach,landed,retired}));
-  } finally {await browser.close();}
-}
-main().catch(error=>{console.error(error);process.exitCode=1;});
+});

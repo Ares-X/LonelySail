@@ -5,13 +5,11 @@ const assert=require('node:assert/strict');
 const path=require('node:path');
 const fs=require('node:fs/promises');
 const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
+const {runBrowserSmoke} = require('./browser.cjs');
 const href=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+
   '?test&scene=glass-lagoon&seed=154';
 
-(async()=>{
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const page=await browser.newPage({viewport:{width:880,height:580},offline:true});
     const errors=[];page.on('pageerror',error=>{errors.push(error.message);console.error(error);});
     const open=async()=>{
@@ -137,5 +135,4 @@ const href=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+
     assert.deepEqual(await page.evaluate(()=>sailQA.HomeBay.state),data.account.homeBay);
     assert.deepEqual(errors,[]);
     console.log({surveyed,arrived,lantern,tied,departing,free});
-  } finally {await browser.close();}
-})().catch(error=>{console.error(error);process.exitCode=1;});
+});

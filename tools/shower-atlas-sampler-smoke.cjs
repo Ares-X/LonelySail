@@ -3,7 +3,7 @@
 const assert=require('node:assert/strict');
 const {readFileSync}=require('node:fs');
 const {join}=require('node:path');
-const {launchBrowser}=require('./browser.cjs');
+const {runBrowserSmoke}=require('./browser.cjs');
 const {webgpuArgs}=require('./webgpu/run.cjs');
 
 // Run the actual sampling functions from all four consumer shaders, not a JS
@@ -63,9 +63,7 @@ async function exercise(shaders){
   return result;
 }
 
-(async()=>{
-  const browser=await launchBrowser({args:webgpuArgs()});
-  try{
+runBrowserSmoke(async browser=>{
     const page=await browser.newPage();
     await page.route('https://shader.test/',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><title>Shower atlas sampler</title>'}));
     await page.goto('https://shader.test/');
@@ -81,5 +79,4 @@ async function exercise(shaders){
       assert.ok(max<=1/255,`${name} ${width}: ${max}`);
       console.log(`${name} ${width}: 48 strip/seam values, max error ${max}`);
     }
-  }finally{await browser.close();}
-})().catch(error=>{console.error(error);process.exitCode=1;});
+}, {args:webgpuArgs()});

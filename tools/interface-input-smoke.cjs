@@ -1,12 +1,10 @@
 // Exercise the sailing panels and the two-finger camera without synthesizing game actions.
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 const {waitForGameControls,waitForVoyageFrame} = require('./game-ready.cjs');
 const assert=require('node:assert/strict');
-const path=require('node:path');
-const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
-const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
+const {runBrowserSmoke} = require('./browser.cjs');
+const url=qaGameURL(process.argv[2]);
 async function openManualVoyage(page,query='') {
   await page.goto(url+'?test'+query);
   await waitForGameControls(page);
@@ -228,9 +226,7 @@ async function checkShoreLook(page,client,scene) {
   await turn();
   await send('touchEnd');
 }
-async function main() {
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const page=await browser.newPage({hasTouch:true,viewport:{width:390,height:844}});
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     await openManualVoyage(page);
@@ -367,6 +363,4 @@ async function main() {
     await page.close(); await checkLegacyDeckTools(browser);
     await checkFreePanelHelm(browser);
     console.log('Manual panels pause, pilot chart sails, shortcuts and focus hold, pinch zoom works in sailing, fishing and diving.');
-  } finally {await browser.close();}
-}
-main().catch(e=>{console.error(e);process.exitCode=1;});
+});

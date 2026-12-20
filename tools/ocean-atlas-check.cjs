@@ -1,6 +1,4 @@
-/* Run with Node, Playwright, Chrome, Python 3 and Pillow. --capture uses FFmpeg to
-   publish a 12-second sailing clip alongside the regional JPGs, contact sheet and checks.
-   PLAYWRIGHT_PATH and CHROME_CHANNEL work as in capture-scene-review.cjs. */
+// Verify the ordinary sea entrances and day crossings. Uses Node, Chrome, Python 3 and Pillow.
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
 const {waitForVoyageFrame} = require('./game-ready.cjs');
@@ -9,25 +7,18 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
 const {execFileSync} = require('node:child_process');
-const {offlineRevision} = require('./offline-revision.cjs');
 const {createHash} = require('node:crypto');
 const {parseArgs} = require('node:util');
 const {pathToFileURL} = require('node:url');
 const {launchBrowser} = require('./browser.cjs');
 
-const root = path.resolve(__dirname, '..');
-const atlas = path.join(root, 'output', '奇幻海域');
-const gameFile = qaGamePath();
-const game = pathToFileURL(gameFile).href;
-const sheetFile = '海域实机总览.jpg';
-const clipFile = '南回海盆-鲸跃实航.mp4';
-const reportFile = 'atlas-check.json';
+const gameFile=qaGamePath();
+const game=pathToFileURL(gameFile).href;
 const galleryTitle = count => '航行图册 · '+count+' 片海域';
-const sheetLayout = count => Math.ceil(count/2);
 const needsWatch = id => id==='squall-passage' || id==='south-polar-drift';
 const viewport = {width:1440, height:858};
-const {values:{capture,watch:watchSea,unattended}}=parseArgs({
-  options:{capture:{type:'boolean'},watch:{type:'string'},unattended:{type:'boolean'}}
+const {values:{watch:watchSea,unattended}}=parseArgs({
+  options:{watch:{type:'string'},unattended:{type:'boolean'}}
 });
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 
@@ -313,13 +304,11 @@ async function writeGallery(stage,places) {
     <p>${escape(description)}</p><a href="${scene}.jpg"><img width="1280" height="763" alt="${label}" src="${scene}.jpg"></a></article>`;
   });
   const title=galleryTitle(places.length);
-  const extra=capture ? `<p><a id="overview" href="${sheetFile}">海域实机总览</a> · <a id="evidence" href="${reportFile}">取样记录</a> · <a id="polar-night" href="${gameLink}?scene=polar-night">双脊冰川 · 极光夜航</a></p>
-    <video controls playsinline preload="none" src="${clipFile}"></video>` : '';
   const file=path.join(stage,'index.html');
   await fs.writeFile(file,`<!doctype html><html lang="zh-CN"><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1"><title>孤帆 · ${title}</title>
-    <style>html{color-scheme:dark}body{max-width:78rem;margin:auto;padding:1.5rem;font:1rem/1.6 system-ui;background:#101d23;color:#eee8d8}a{color:#b4d8e2}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(24rem,100%),1fr));gap:1.5rem}img,video{max-width:100%;height:auto}</style>
-    <header><h1>${title}</h1><a href="${gameLink}">从港口启航</a></header><main>${cards.join('')}</main>${extra}</html>`);
+    <style>html{color-scheme:dark}body{max-width:78rem;margin:auto;padding:1.5rem;font:1rem/1.6 system-ui;background:#101d23;color:#eee8d8}a{color:#b4d8e2}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(24rem,100%),1fr));gap:1.5rem}img{max-width:100%;height:auto}</style>
+    <header><h1>${title}</h1><a href="${gameLink}">从港口启航</a></header><main>${cards.join('')}</main></html>`);
   return pathToFileURL(file).href;
 }
 
@@ -384,128 +373,13 @@ async function realEntrances(page,gallery,ids) {
   return {port,moved,passage,realtime,world};
 }
 
-async function contactSheet(browser,stage,frames,names) {
-  const page=await browser.newPage();
-  try{
-    const photos=await Promise.all(frames.map(async f=>({
-      name:names.get(f.id),hour:f.snapshot.hour,
-      image:'data:image/jpeg;base64,'+(await fs.readFile(path.join(stage,f.id+'.jpg'))).toString('base64')
-    })));
-    const data=await page.evaluate(async ({photos,title,rows})=>{
-      const w=640,h=382,gutter=20,caption=42;
-      const canvas=document.createElement('canvas');canvas.width=2*w+3*gutter;canvas.height=87+rows*(h+caption)+gutter;
-      const ctx=canvas.getContext('2d');ctx.fillStyle='#101d23';ctx.fillRect(0,0,canvas.width,canvas.height);
-      ctx.fillStyle='#ebe8d9';ctx.font='500 33px system-ui';ctx.fillText('孤帆 · '+title,gutter,50);
-      for(const [i,photo] of photos.entries()){
-        const img=new Image();img.src=photo.image;await img.decode();
-        const x=gutter+(i%2)*(w+gutter),y=87+Math.floor(i/2)*(h+caption);
-        ctx.drawImage(img,x,y,w,h);ctx.fillStyle='#ebe8d9';ctx.font='500 20px system-ui';ctx.fillText(photo.name,x,y+h+28);
-        const m=Math.floor(photo.hour*60)%1440;
-        const clock=[Math.floor(m/60),m%60].map(v=>String(v).padStart(2,'0')).join(':');
-        ctx.textAlign='right';ctx.fillStyle='#c0c9c4';ctx.font='18px monospace';ctx.fillText(clock,x+w,y+h+27);ctx.textAlign='left';
-      }
-      return canvas.toDataURL('image/jpeg',.95).split(',')[1];
-    },{photos,title:galleryTitle(photos.length),rows:sheetLayout(photos.length)});
-    await fs.writeFile(path.join(stage,sheetFile),Buffer.from(data,'base64'));
-  }finally{await page.close();}
-}
-
-// Record an ordinary real-time voyage, with the game's own frame loop and no fixed-clock API.
-async function recordLantern(browser,stage) {
-  const context=await browser.newContext({viewport:{width:1280,height:720},deviceScaleFactor:1});
-  try{
-    const page=await context.newPage();
-    await page.goto(game+'?scene=lantern-gyre');
-    const take=await page.evaluate(async()=>{
-      const stream=document.querySelector('#c').captureStream(24),chunks=[];
-      const recorder=new MediaRecorder(stream,{mimeType:'video/webm;codecs=vp8',videoBitsPerSecond:7200000});
-      recorder.ondataavailable=e=>{if(e.data.size) chunks.push(e.data);};
-      const stopped=new Promise((resolve,reject)=>{recorder.onstop=resolve;recorder.onerror=e=>reject(e.error);});
-      const startSim=sailQA.S.simT;
-      recorder.start();
-      try{await new Promise(resolve=>setTimeout(resolve,12400));recorder.stop();await stopped;}
-      finally{stream.getTracks().forEach(track=>track.stop());}
-      const endSim=sailQA.S.simT;
-      const data=await new Promise((resolve,reject)=>{
-        const reader=new FileReader();
-        reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=()=>reject(reader.error);
-        reader.readAsDataURL(new Blob(chunks,{type:'video/webm'}));
-      });
-      return {data,startSim,endSim,ship:sailQA.Boat.ship.id,query:location.search};
-    });
-    assert.ok(take.endSim-take.startSim>10,'实时录屏期间游戏航行不足十秒');
-    const raw=path.join(stage,'recording.webm');
-    await fs.writeFile(raw,Buffer.from(take.data,'base64'));
-    const filename=clipFile;
-    execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-i',raw,'-an','-t','12','-vf','fps=24',
-      '-c:v','libx264','-crf','18','-pix_fmt','yuv420p','-movflags','+faststart',path.join(stage,filename)]);
-    return {filename,query:take.query,ship:take.ship,startSim:take.startSim,sourceEndSim:take.endSim,
-      width:1280,height:720,framesPerSecond:24,seconds:12,audio:false};
-  }finally{await context.close();}
-}
-
-async function verifyCaptureLinks(page,gallery,ids) {
-  await page.goto(gallery);
-  // Verify the files through the same links a reader uses, before publishing them.
-  await page.locator('video').evaluate(video=>{video.preload='metadata';video.load();});
-  await page.waitForFunction(()=>document.querySelector('video').readyState>=1);
-  const clip=await page.locator('video').evaluate(video=>[video.videoWidth,video.videoHeight,video.duration]);
-  assert.deepEqual(clip.slice(0,2),[1280,720]);
-  assert.ok(clip[2]>=11.9 && clip[2]<=12.1,'实航视频不是 12 秒：'+clip[2]);
-
-  await page.locator('#overview').click();
-  const dimensions=await page.locator('img').evaluate(async image=>{
-    await image.decode(); return [image.naturalWidth,image.naturalHeight];
-  });
-  assert.deepEqual(dimensions,[1340,87+sheetLayout(ids.length)*(382+42)+20]);
-  await page.goto(gallery);
-  await page.locator('#evidence').click();
-  const record=JSON.parse(await page.locator('pre').innerText());
-  assert.deepEqual(record.frames.map(frame=>frame.id),ids);
-  await page.goto(gallery);
-  await page.locator('#polar-night').click();
-  await state(page);
-  assert.equal(await page.evaluate(()=>sailQA.voyage.id),'polar-night');
-}
-
-async function publish(stage,ids) {
-  await fs.mkdir(atlas,{recursive:true});
-  const files=[...ids.map(id=>id+'.jpg'),'index.html',sheetFile,clipFile,reportFile];
-  const replaced=[];
-  try{
-    for(const name of files){
-      const destination=path.join(atlas,name), backup=path.join(stage,'previous-'+name);
-      let hadPrevious=true;
-      try{await fs.link(destination,backup);}catch(e){if(e.code!=='ENOENT') throw e;hadPrevious=false;}
-      await fs.rename(path.join(stage,name),destination);
-      replaced.push({destination,backup,hadPrevious});
-    }
-  }catch(e){
-    for(const file of replaced.reverse()){
-      if(file.hadPrevious) await fs.rename(file.backup,file.destination);
-      else await fs.unlink(file.destination);
-    }
-    throw e;
-  }
-}
-
 async function main() {
   // The chart places, not the eight renderer appearances, define the atlas.
   const {SeaRegions}=await import('../src/world/geography.js');
   const ids=SeaRegions.places.map(place=>place.id);
   assert.ok(watchSea===undefined || ids.includes(watchSea),'未知海域：'+watchSea);
-  assert.ok(!capture || watchSea===undefined,'--watch 只复跑一片海，不能用于发布图册');
   assert.ok(!unattended || watchSea==='south-polar-drift','--unattended 只用于复现南冠满帆未接舵');
-  const source=await fs.readFile(gameFile);
-  let revision;
-  if(capture){
-    const committed=offlineRevision(root,'HEAD',{diagnostics:true});
-    revision=committed.commit;
-    assert.ok(source.equals(committed.html),'正式出图需锁定游戏源码');
-    await fs.mkdir(path.dirname(atlas),{recursive:true});
-  }
-  // A captured page moves to a sibling directory, so its relative game link stays valid.
-  const stage=await fs.mkdtemp(path.join(capture?path.dirname(atlas):os.tmpdir(),'.atlas-check-'));
+  const stage=await fs.mkdtemp(path.join(os.tmpdir(),'.atlas-check-'));
   let browser;
   try{
     browser=await launchBrowser();
@@ -529,17 +403,6 @@ async function main() {
     const sailing=await browser.newContext({viewport,deviceScaleFactor:1});const normal=await sailing.newPage();watch(normal);
     const checks=await realEntrances(normal,gallery,ids);
     assert.deepEqual(errors,[]);await sailing.close();
-    const report={gameCommit:revision,gameSha256:hash(source),browser:browser.version(),viewport,
-      outputSize:[1280,763],seed:9848,frames,checks,errors};
-    if(capture){
-      report.clip=await recordLantern(browser,stage);
-      assert.ok(source.equals(await fs.readFile(gameFile)),'取图期间游戏文件发生变化');
-      await contactSheet(browser,stage,frames,new Map(checks.realtime.map(s=>[s.id,s.name])));
-      await fs.writeFile(path.join(stage,reportFile),JSON.stringify(report,null,2)+'\n');
-      const preview=await browser.newPage();
-      try {await verifyCaptureLinks(preview,gallery,ids);} finally {await preview.close();}
-      await publish(stage,ids);
-    }
     console.log(ids.length+' 片海区的直达和离港航标均通过。经度接缝开放边数',checks.world.seamCrossings,'；海域连通',checks.world.regions.filter(r=>r.connected).length);
   }finally{
     try{if(browser)await browser.close();}finally{await fs.rm(stage,{recursive:true,force:true});}

@@ -4,10 +4,8 @@ const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
-async function main() {
-  const browser=await launchBrowser();
-  try {
+const {runBrowserSmoke} = require('./browser.cjs');
+runBrowserSmoke(async browser=>{
     const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true});
     const errors=[]; page.on('pageerror',e=>errors.push(e.message));
     const url=pathToFileURL(qaGamePath()).href+'?test';
@@ -57,6 +55,4 @@ async function main() {
     await page.locator('#port-open').tap();
     assert.equal(await page.locator('.keeper-letter').count(),0);
     assert.deepEqual(errors,[]); console.log(leg);
-  } finally {await browser.close();}
-}
-main().catch(error=>{console.error(error);process.exitCode=1;});
+});

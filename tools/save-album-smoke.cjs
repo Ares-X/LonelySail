@@ -1,11 +1,9 @@
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const {buffer}=require('node:stream/consumers');
-const path=require('node:path');
-const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
-const file=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
+const {runBrowserSmoke} = require('./browser.cjs');
+const file=qaGameURL(process.argv[2]);
 
 async function voyage(context) {
   const page=await context.newPage();
@@ -30,9 +28,7 @@ async function readAlbum(page) {
   return page.evaluate(async()=>Promise.all(sailQA.Ledger.state.journal.photos.map(async entry=>[entry.id,await sailQA.Naturalist.readImage(entry)])));
 }
 
-async function main() {
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const source=await browser.newContext({viewport:{width:1024,height:640}}), page=await voyage(source);
     await openAlbum(page);
     await page.locator('#nature-open').click(); await page.locator('#nature-shutter').click();
@@ -111,6 +107,4 @@ async function main() {
     await target.evaluate(()=>sailQA.Ledger.change((d,s)=>s.delete('photo:'+d.journal.photos[0].id)));
     await assert.rejects(target.evaluate(()=>sailQA.SaveArchive.snapshot()),/图册/);
     console.log('Verified a portable two-photo album across fresh profiles, old archive rejection, damaged JPEG rejection, and removal of replaced image rows.');
-  } finally { await browser.close(); }
-}
-main().catch(error=>{console.error(error);process.exitCode=1;});
+});

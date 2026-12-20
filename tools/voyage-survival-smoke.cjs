@@ -1,15 +1,14 @@
 /* Exercise a new captain's first sale and ship purchase, sea grades, and wreck settlement. */
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const fs=require('node:fs/promises');
-const {pathToFileURL}=require('node:url');
 const {installCrestHelm}=require('./crest-helm.cjs');
 const {launchBrowser} = require('./browser.cjs');
 
-const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
+const url=qaGameURL(process.argv[2]);
 
 async function boot(page,query='?test') {
   await page.goto(url+query);

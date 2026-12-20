@@ -1,13 +1,11 @@
 // Exercise temporal presentation through the real atlas scheduler and the real sky probe pass. A known cloud front (a
 // test fragment stage in place of the offshore-air program) isolates cache jumps from stochastic cloud shading.
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
-const path=require('node:path');
-const {pathToFileURL}=require('node:url');
 const {launchBrowser} = require('./browser.cjs');
 const {webgpuArgs} = require('./webgpu/run.cjs');
-const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
+const url=qaGameURL(process.argv[2]);
 
 // What the front writes: light and distance maps that are zero before the clock passes 1000.025 and a fixed colour after.
 const FRONT = `struct gl_DefaultUniformBlock {

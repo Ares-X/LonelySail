@@ -5,7 +5,7 @@ const {grantFixtureHull,waitForFixtureHull}=require('./fleet-fixture.cjs');
 const assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
 const path=require('node:path');
-const {launchBrowser} = require('./browser.cjs');
+const {runBrowserSmoke} = require('./browser.cjs');
 const {webgpuArgs} = require('./webgpu/run.cjs');
 const {installReadback} = require('./qa-readback.cjs');
 
@@ -123,9 +123,7 @@ async function measure() {
   const error=await sailQA.device.popErrorScope();
   return {results,surge,storm,error:error?.message ?? null};
 }
-(async()=>{
-  const browser=await launchBrowser({args:webgpuArgs()});
-  try{
+runBrowserSmoke(async browser=>{
     for(const [id,width,height] of [['sloop',1024,640],['black-pearl',390,844]]){
       const page=await browser.newPage({viewport:{width,height}});
       await installReadback(page);
@@ -177,5 +175,4 @@ async function measure() {
       }
       await page.close();
     }
-  }finally{await browser.close();}
-})().catch(error=>{console.error(error);process.exitCode=1;});
+}, {args:webgpuArgs()});

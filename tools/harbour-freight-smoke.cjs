@@ -1,13 +1,12 @@
 /* Sail both piers under long frames and settle each delivery once across tabs. */
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 const {grantFixtureHull,ensureUnderway}=require('./fleet-fixture.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const path=require('node:path');
-const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
-const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?test&seed=9848';
+const {runBrowserSmoke} = require('./browser.cjs');
+const url=qaGameURL(process.argv[2])+'?test&seed=9848';
 
 // The game script starts once the GPU device is open, so sailQA appears a moment after load.
 async function ledgerReady(page) {
@@ -283,9 +282,7 @@ async function overshoot(page) {
   await page.locator('#quay-reply').waitFor();
   assert.equal(await page.evaluate(()=>sailQA.Ledger.state.freight.completed),1);
 }
-async function main() {
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     // The same letter in a free voyage must leave the choice of departure to the skipper.
     const free=await browser.newPage();
     await free.goto(url+'&voyage=free&nostart');
@@ -408,6 +405,4 @@ async function main() {
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify({lensSeconds:lens.elapsed,lensCondition:lens.condition,lensFee:lens.fee,
       mailSeconds:mail.elapsed,mailFee:mail.fee,coinsAfterTwoTrips:coins,merchant}));
-  } finally {await browser.close();}
-}
-main().catch(err=>{console.error(err);process.exitCode=1;});
+});

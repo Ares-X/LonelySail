@@ -5,7 +5,7 @@ const {ensureUnderway,grantFixtureHull,waitForFixtureHull,resetFixtureVoyage}=re
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const {launchBrowser} = require('./browser.cjs');
+const {runBrowserSmoke} = require('./browser.cjs');
 
 const file = process.argv[2] || qaGamePath();
 const url = pathToFileURL(path.resolve(file)).href + '?test&nostart';
@@ -63,9 +63,7 @@ async function measure(page, kind, degrees) {
   }, {kind, degrees});
 }
 
-async function main() {
-  const browser = await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const page = await browser.newPage({viewport: {width: 820, height: 520}});
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
@@ -153,8 +151,4 @@ async function main() {
     assert.deepEqual(drops,{count:53,pending:0});
     assert.deepEqual(errors, []);
     console.log('Directional sail loads, heel, pitch encounter frequency and quartering-wave yaw passed.');
-  } finally {
-    await browser.close();
-  }
-}
-main().catch(e => { console.error(e); process.exitCode = 1; });
+});
