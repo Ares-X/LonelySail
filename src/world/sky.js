@@ -26,7 +26,10 @@ const Sky = {
     this.updateLighting();
   },
   sampleSun(W, hour) {
-    const e = HOME_SUN_ELEVATION * Math.sin((hour - 6) / 12 * Math.PI);
+    // The sun lingers low after rising and before setting, then climbs fast to its noon height. Below the horizon it keeps
+    // the same pace at first and sinks sooner, so the night stays long.
+    const arc = Math.sin((hour - 6) / 12 * Math.PI);
+    const e = HOME_SUN_ELEVATION * arc * lerp(arc > 0 ? arc**4 : -arc, 1, .28);
     // In this world north is +Z and east is -X. The sun moves east to west.
     const az = Math.PI * (12 - hour) / 12 + 0.35 + Math.PI;
     const ce = Math.cos(e);
