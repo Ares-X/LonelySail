@@ -1,5 +1,5 @@
 // The water in the air. Most of it flies in clumps: a torn film at first (spray-surface.frag.wgsl), then a swarm of drops
-// that parts as it falls, or a puff of mist after a hard blow. Single drops are drawn at their own size, which is rarely as much as a pixel.
+// that parts as it falls. Single drops are drawn at their own size, which is rarely as much as a pixel.
 struct gl_DefaultUniformBlock {
     uVP: mat4x4<f32>,
     uEye: vec3<f32>,
@@ -14,7 +14,7 @@ struct Blob {
     @builtin(position) position: vec4<f32>,
     @location(0) corner: vec2<f32>,
     // How far it is drawn out, the share of it still in one film, how much it hides, how far it is torn (negative: a
-    // single drop, 2: mist).
+    // single drop).
     @location(1) @interpolate(flat) shape: vec4<f32>,
     @location(2) @interpolate(flat) axis: vec2<f32>,
     // Its distance, its thickness, a number of its own and the width of a pixel there.
@@ -54,7 +54,6 @@ fn main(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u
         streak += 1.3f*drawn*min(1f, .25f*speed);
         film = exp(-age*6f);
         torn = min(1f, age*1.6f);
-        if (motion.w < .001f) { film = 0f; torn = 2f; }
         let thin = first/drawn;
         cover = .42f*smoothstep(.3f, 1.8f, range)*thin*exp(-age*2f)*(1f - smoothstep(.6f, 1.1f + 1.2f*fract(f32(at.x)*.618f), age));
     } else {
