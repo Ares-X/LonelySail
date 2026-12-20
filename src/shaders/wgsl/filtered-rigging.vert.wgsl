@@ -87,10 +87,14 @@ fn main(@location(0) aStart: vec4<f32>, @location(1) aEnd: vec4<f32>, @location(
     let side = select(1f, -1f, corner == 0i || corner == 3i || corner == 5i);
     let tangent = (p1 - p0) / vec2(max(length(p1 - p0), 0.001f));
     let normal = vec2(-tangent.y, tangent.x);
-    let pad = (normal * side) * (select(radii.x, radii.y, atEnd) + 1f) + tangent * select(-0.6f, 0.6f, atEnd);
+    // Room past the end for the round cap that closes the bend to the next span.
+    let radius = select(radii.x, radii.y, atEnd);
+    let reach = radius + 0.6f;
+    let pad = (normal * side) * (radius + 1f) + tangent * select(-reach, reach, atEnd);
     let clip = select(c0, c1, vec4(atEnd));
     let position = targetClip(clip + vec4((pad * 2f / unnamed.uViewport) * clip.w, 0f, 0f));
     let t = select(tStart, tEnd, atEnd);
-    let turns = (aFiberRun.w + t * length(finish - start)) / (10f * mix(aStart.w, aEnd.w, t));
+    let past = select(-reach, reach, atEnd) * (tEnd - tStart) / max(length(p1 - p0), 0.001f);
+    let turns = (aFiberRun.w + (t + past) * length(finish - start)) / (10f * mix(aStart.w, aEnd.w, t));
     return VertexOutput(position, vec4(p0, p1), radii, normalize(finish - start), aFiberRun.xyz, mix(start, finish, vec3(t)), turns);
 }
