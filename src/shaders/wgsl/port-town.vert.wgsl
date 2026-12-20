@@ -8,6 +8,7 @@ struct gl_DefaultUniformBlock {
     uShoreAir: vec4<f32>,
     uOffset: vec2<f32>,
     uPose: array<mat4x4<f32>, 6>,
+    uDory: mat4x4<f32>,
 }
 @group(0) @binding(0) var<uniform> unnamed: gl_DefaultUniformBlock;
 
@@ -33,6 +34,10 @@ fn main(@location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>,
         let pose=unnamed.uPose[u32(surface.w)-1u];
         local=pose*local;
         n=(pose*vec4f(n,0.0)).xyz;
+    }
+    if(surface.z==9.0) {
+        local=mix(local,unnamed.uDory*local,surface.y);
+        n=mix(n,(unnamed.uDory*vec4f(n,0.0)).xyz,surface.y);
     }
     if(surface.z==8.0) {
         let base=vec3(unnamed.uOffset.x,0f,unnamed.uOffset.y);

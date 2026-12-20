@@ -168,8 +168,43 @@ test('两港近景合批保留 V6 板长、横坐标与木纹种子',()=>{
     }
     assert.ok(seeds.size>50,plan.title);
     assert.ok(sides.has(1) && sides.has(-1) && sides.has(0));
-    if(plan.tower)assert.equal(group.userData.look.crew,undefined);
+    if(plan.tower){
+      assert.equal(group.userData.look.crew,undefined);
+      assert.equal(group.userData.look.dory,undefined);
+    }
   }
+});
+
+test('小艇随浪刚体升沉，缆绳岸端固定',()=>{
+  const {dory,caster}=detailed(shores.home).userData.look;
+  const {surface,position}=caster.attributes;
+  const ties=shores.home.dory.ties.map(t=>new Vector3(...t));
+  const fixed=new Set();
+  let keel=Infinity,gunwale=-Infinity;
+  for(let i=0;i<surface.count;i++) {
+    if(surface.getZ(i)!==9)continue;
+    const weight=surface.getY(i);
+    const p=new Vector3().fromBufferAttribute(position,i);
+    if(weight===0)fixed.add(ties.findIndex(t=>t.distanceTo(p)<.03));
+    if(weight===1) {
+      keel=Math.min(keel,p.y);
+      gunwale=Math.max(gunwale,p.y);
+    }
+  }
+  assert.deepEqual(fixed,new Set([0,1]));
+  assert.ok(keel<0 && gunwale>.6);
+  dory.update(.37);
+  assert.ok(Math.abs(dory.pose.determinant()-1)<1e-6);
+  const {x,z}=shores.home.dory;
+  const centre=new Vector3(x,.54,z).applyMatrix4(dory.pose);
+  assert.ok(centre.y>.54);
+  const {eye,target,fov}=shores.home.sites.pier;
+  const camera=new PerspectiveCamera(fov,16/9,.12,1200);
+  camera.position.fromArray(eye);
+  camera.lookAt(...target);
+  camera.updateMatrixWorld();
+  const view=centre.project(camera);
+  assert.ok(view.x>0 && view.x<1 && view.y> -1 && view.y<0);
 });
 
 test('港民在同一批次保留静止的双脚和三组独立的上身、头部动作',()=>{

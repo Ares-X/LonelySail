@@ -17,8 +17,8 @@ function lot(name, x, z, y, width, depth, eaves, paint, kind = 'home', yaw = 0) 
 const waterfront = [
   lot(sceneLabels['shore-fish-market'], -36, -68, 2, 11, 6, 3.4, 0x827354, 'market'),
   lot(sceneLabels['harbor-office'], -8, -69, 2, 9, 7, 6.3, 0xd1cbb1),
-  lot(sceneLabels['shore-inn'], 17.9, -66, 2, 6.6, 6.4, 5.46, 0x59a5a2, 'shop', -.06),
-  lot(sceneLabels['shore-chandler'], 30.4, -66.8, 2, 5.7, 6.1, 3.63, 0xb1987c, 'shed', .23),
+  lot(sceneLabels['shore-inn'], 17.9, -66, 2, 7.5, 6.4, 5.83, 0x59a5a2, 'shop', -.06),
+  lot(sceneLabels['shore-chandler'], 30.4, -66.8, 2, 7.2, 6.1, 4.1, 0xb1987c, 'shed', .23),
   lot(sceneLabels['shipwrights-workshop'], 51, -68, 2, 8, 10, 4, 0x9a8266, 'shed'),
 ];
 // Front sills follow the turns of the two stairs. The five trade buildings
@@ -141,6 +141,7 @@ export const shores = {
   home: {
     origin: placePoint('home'),
     title: authoredPort('home'),
+    dory: {x:28.67,z:-53.33,yaw:.40,ties:[[25.44,2.835,-53.1],[30.38,2.83,-55.75]]},
     overview: [
       [37, 177, 125],
       [3, 4, -77],
@@ -151,7 +152,7 @@ export const shores = {
       canopy:[sceneLabels['harbor-office'],sceneLabels['shore-tavern'],sceneLabels['shore-net-shop'],sceneLabels['shore-sail-dyer']].includes(lot.name),
     })),
     walks: [
-      walk(
+      {...walk(
         sceneLabels['shore-barge-bridge'],
         [
           [24, 1.1, 10.8],
@@ -159,7 +160,7 @@ export const shores = {
           [24, 2, -59],
         ],
         3,
-      ),
+      ),posts:[-43.52,-47.65,-50.34,-53.1,-55.67,-58.16,-60.5]},
       walk(
         sceneLabels['shore-seawall-street'],
         [
@@ -191,15 +192,15 @@ export const shores = {
     sites: {
       pier: site(
         sceneLabels['shore-pier'],
-        [24, 3.51, -48.65],
-        [24, 4.09, -66],
+        [24.45, 3.21, -42.7],
+        [24.36, 3.46, -66],
         [
           [sceneLabels['shore-third-post'], 20, 3, -56],
           [sceneLabels['shore-galley'], 17.9, 6, -66],
         ],
         ['office', 'inn', 'yard'],
         {inn:[19.98,3.25,-65.78]},
-        47,
+        40,
       ),
       office: site(
         sceneLabels['harbor-office'],
@@ -218,7 +219,7 @@ export const shores = {
         [16.7, 3.64, -57.9],
         [17.9, 4.58, -66],
         [
-          [sceneLabels['shore-fish-sign'], 21.5, 5.6, -65],
+          [sceneLabels['shore-fish-sign'], 21.95, 5.6, -65],
           [sceneLabels['shore-bench'], 18.3, 2.5, -64],
         ],
         ['office', 'pier', 'yard'],

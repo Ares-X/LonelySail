@@ -150,6 +150,8 @@ export default {
   "shore-lantern-room": "灯塔灯室",
   "shore-lighthouse-base": "塔下平台",
   "shore-lighthouse-door": "塔门",
+  "shore-dory": "系泊小艇",
+  "shore-oar": "木桨",
   "shore-barge-bridge": "货驳接桥",
   "shore-seawall-street": "岸墙街",
   "shore-east-lane": "东巷",
