@@ -768,19 +768,30 @@ const Chart = {
     if(this.offing) return leave();
     if(Boat.shoal){p.mode='blocked'; return p;}
     const harbourRun=I.kind==='harbour' && windFrom!==null && !HarbourContracts.towing;
-    if (!this.passage && harbourRun && harbourAt()) {
+    // Inbound square rigs need room to wear. Survey the full arrival
+    // once in pilot water rather than tacking between nearby shoals.
+    const inbound=harbourRun && this.approachFromSea && Boat.ship.squareRig && nav.range<harbourApproachRange;
+    if ((inbound && !this.passage?.arrivalSurveyed && !this.passage?.beat) ||
+        (!this.passage && harbourRun && harbourAt())) {
       const beat=crossingTacks(x,z,I,wind,nav);
       if(beat) {
+        this.tacking=null;
         this.passage={x,z,wind,points:[I],beat,checkedFairway:true};
         this.firstTack=beat.rounded ? null : (beat.port?.score??Infinity)<(beat.starboard?.score??Infinity)?'port':'starboard';
-      }
+      } else if (this.passage) this.passage.arrivalSurveyed=true;
     }
     const beat=this.passage?.beat;
     if(beat) {
       const key=this.firstTack, choice=beat[key];
-      if (!harbourRun || beat.next!==I || (!beat.rounded && !choice) || Math.abs(angWrap(wind-beat.wind))>.14) this.passage=null;
+      // A wind shift while standing out from a bank can make the
+      // opposite tack look shorter. Keep the turn while it can be laid.
+      const reach=Boat.ship.squareRig?1.00:.96;
+      const shifted=Math.abs(angWrap(wind-beat.wind))>.14;
+      const standingOut=shifted && inbound && !beat.rounded && choice &&
+        Math.abs(angWrap(choice.course-wind))>=reach && turnClear(x,z,choice.turn.x,choice.turn.z);
+      if (!harbourRun || beat.next!==I || (!beat.rounded && !choice) || (shifted && !standingOut)) this.passage=null;
       else {
-        p.crossing=true;p.helmReach=Boat.ship.squareRig?1.00:.96;
+        p.crossing=true;p.helmReach=reach;
         p.points=[I];
         if (beat.rounded) {
           p.mode='direct';p.aim=nav.bearing;
@@ -875,7 +886,7 @@ const Chart = {
         const path=fairway || Globe.passage(x,z,goal.x,goal.z);
         if (path?.length) { points=path.slice(); break; }
       }
-      plan=this.passage={x,z,points,approaching,checkedFairway:checkFairway,wind};this.tacking=null;
+      plan=this.passage={x,z,points,approaching,checkedFairway:checkFairway,wind,arrivalSurveyed:inbound};this.tacking=null;
     }
     const points=plan.points;
     if (!points.length) return leave();
