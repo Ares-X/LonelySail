@@ -37,7 +37,7 @@ function identify(record) {
 (async () => {
   const file = baselineGameUnminified(), o = {width:1280, height:720, dpr:1, renderScale:1, quality:1, file};
   const browser = await launchBrowser({args:defaultBrowserArgs()});
-  const lock = require('../gpu-lock.cjs').acquireGpuLock('webgpu export forced');
+  const lock = require('../gpu-lock.cjs').acquireGpuSlot('webgpu export forced');
   try {
     const context = await browser.newContext({viewport:{width:1280, height:720}, deviceScaleFactor:1});
     const page = await context.newPage();
