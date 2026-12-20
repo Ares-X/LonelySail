@@ -42,10 +42,26 @@ function tryGpuLock(label, device = 'mac') {
   return {touch, release};
 }
 
+// Whoever has waited longest goes first: a job that frees the lock and wants it back queues behind the others.
+// Every waiter holds a file named after its start time and process; those of processes that are gone are cleared.
+function firstInLine(queue, ticket) {
+  for (const name of fs.readdirSync(queue).sort()) {
+    if (name === ticket) return true;
+    try { process.kill(+name.split('-')[1], 0); return false; } catch (error) {
+      if (error.code !== 'ESRCH') return false;
+      fs.rmSync(path.join(queue, name), {force:true});
+    }
+  }
+  return true;
+}
+
 // Blocks until the lock is ours. label names the session or tool in owner.json and in the wait message.
 function acquireGpuLock(label, device = 'mac', onSignal = () => process.exit(1)) {
+  const queue = lockDir(device) + '-queue', ticket = `${Date.now()}-${process.pid}`;
+  fs.mkdirSync(queue, {recursive:true});
+  fs.writeFileSync(path.join(queue, ticket), label);
   let told = false, lock;
-  while (!(lock = tryGpuLock(label, device))) {
+  while (!(lock = firstInLine(queue, ticket) && tryGpuLock(label, device))) {
     if (!told) {
       const owner = path.join(lockDir(device), 'owner.json');
       console.log(`GPU（${device}）被占用（${fs.existsSync(owner) ? fs.readFileSync(owner, 'utf8') : '手动创建'}），等待。`);
@@ -53,6 +69,7 @@ function acquireGpuLock(label, device = 'mac', onSignal = () => process.exit(1))
     told = true;
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5000);
   }
+  fs.rmSync(path.join(queue, ticket), {force:true});
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, onSignal);
   return lock;
 }
