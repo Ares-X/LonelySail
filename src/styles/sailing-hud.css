@@ -140,6 +140,8 @@ body:has(>#voyage-danger[data-lines="2"]:not([hidden])){--band-drop:60px}
 :is(#route,#quay-reply){border-left-color:var(--hud-wind)}
 :is(#anchor-watch,#shore-approach,#archaeology-watch,#encounter-watch){border-left-color:var(--hud-line)}
 #sail-orders>*{order:1}
+#first-steps{order:0}
+@media(pointer:coarse){#first-steps{display:none}}
 #route,#quay-reply{order:2}
 #shore-approach,#archaeology-watch,#encounter-watch{order:3}
 #toast{order:4;text-wrap:balance}
