@@ -473,7 +473,9 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withSun: ptr<function, bool>, withClou
             let fbmSample = fbm(&fbmP);
             cn = fbmSample;
             ci = smoothstep(0.48f, 0.85f, cn) * unnamed.uCirrus * smoothstep(0f, 0.15f, y_5);
-            cc = unnamed.uGlowCol * (0.5f + 1.2f * pow(sdp, 3f)) + unnamed.uZenith * 0.6f + unnamed.uSunCol * 0.15f;
+            // Under a low sun only the streaks around it are gilded.
+            cc = unnamed.uGlowCol * (mix(0.1f, 0.5f, smoothstep(0.05f, 0.4f, unnamed.uSunDir.y)) + 1.2f * pow(sdp, 5f)) + unnamed.uZenith
+                * 0.8f + unnamed.uAmbTop * 0.25f + unnamed.uSunCol * 0.15f;
             col_3 = mix(col_3, cc, vec3(ci * 0.7f));
             clearSun = clearSun * (1f - ci * 0.45f);
         }
