@@ -250,7 +250,10 @@ function buildCorsair(ship) {
       'crew.bow.feet':deckStation(.63,hullData(ship).walkable(.63,4.22),4.22,.18),
       'crew.mast.feet':deckStation(-.80,hullData(ship).walkable(-.80,1.57),1.57,-1.08),
       'crew.stern.feet':deckStation(-.37,cabinTop+.10,-5.35,-Math.PI+.26),
-      'fishing.hand':fishingHand(ship,-.32,1.06,1.42)
+      // Work in the clear waist between the shrouds. The aft quarter is
+      // under the edge of the raised cabin roof, clear only looking astern.
+      'fishing.hand':fishingHand(ship,-.07,1.06,1.42),
+      'fishing.troll':fishingHand(ship,-.32,1.06,1.42)
     }, helmParts: [
     {mesh: buildShipsWheel(oak, brass), pivot: wheelHub, axis: 'wheel', gain: -3.2},
     {mesh: rudder.build(), pivot: rudderPivot, axis: 'rudder', gain: -1}
