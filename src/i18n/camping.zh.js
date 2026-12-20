@@ -31,7 +31,7 @@ export default {
   anchorPier:"附近有码头或栈桥，留出回转余地再抛锚",
   anchorReef:"附近有浅礁，留出回转余地再抛锚",
   anchorStrongWind:"风浪太大，等风势减弱、浪小些再试",
-  anchorHeavySwell:"风浪太大，等浪小些再试",
+  anchorHeavySwell:"风浪太大，浪高 {height} 米。降到 2.3 米以下才能抛锚，岛的背风面浪会小些",
   anchorExposed:"这里风浪太大，等风浪减弱或换到背风锚位",
   anchorUntieHome:"先解开归帆湾的缆绳",
   anchorMission:"先结束正在进行的试航或外海任务",
