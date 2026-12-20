@@ -12,6 +12,8 @@ on:
       - 'tools/build-website.cjs'
       - 'tools/game-runtime.cjs'
       - 'tools/bundle-game.cjs'
+      - 'tools/wgsl-sources.cjs'
+      - 'tools/minify-wgsl.cjs'
       - 'tools/build-game.cjs'
       - 'tools/prepare-assets.cjs'
       - 'tools/web-analytics.cjs'
