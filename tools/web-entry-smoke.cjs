@@ -480,7 +480,7 @@ function observePassageGraphics() {
 
 async function renderFingerprint(frame) {
   const {sources}=await frame.evaluate(()=>window.passageGraphics());
-  const passes={vessel:'uCanvasColor',ocean:'uTrailFlow',sky:'uMeteorHead',lightning:'vWeight',rain:'vRainLight'};
+  const passes={vessel:'uCanvasColor',ocean:'uNearCentre',sky:'uMeteorHead',lightning:'vWeight',rain:'vRainLight'};
   return Object.fromEntries(Object.entries(passes).map(([name,identifier])=>{
     const matches=sources.filter(source=>source.includes(identifier)).sort();
     assert.ok(matches.length>0,'Missing '+name+' shader');
