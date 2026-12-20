@@ -332,7 +332,7 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
         // The source roof is fourteen metres long. Preserve readable
         // shakes after shortening the ridge to fit the waterfront lots.
         let shingle=surface.w>.5;
-        let st=select(uv,uv*vec2f(.208,.47),shingle);
+        let st=select(uv,uv*vec2f(.208,.314),shingle);
         let rgb=textureSample(uHall_image,uHall_sampler,st,layer).rgb;
         let map=textureSample(uHall_image,uHall_sampler,st,layer+1).rgb*2.0-1.0;
         let orm=textureSample(uHall_image,uHall_sampler,st,layer+2).rgb;
@@ -342,15 +342,19 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
         base*=mix(vec3f(1.08),vec3f(.57,.67,.73),wet*(.48+.52*patch));
         if(shingle) {
             let courses=st*vec2f(8,6);
-            let tile=hashCell(floor(courses+vec2f(fract(.5*floor(courses.y)),0)));
-            let edge=fract(courses.y);
-            let shade=mix(.33,1.0,smoothstep(.0,.23,edge));
+            // Let the narrow seams and lifted edges merge into the
+            // mipmapped texture as the pitch turns away from the eye.
+            let resolved=detailWeight(courses*vec2f(.46,.81));
+            let tile=mix(.5,hashCell(floor(courses+vec2f(fract(.5*floor(courses.y)),0))),resolved);
+            let edge=fract(courses.y+.16*(tile-.5)+.13*(patch-.5));
+            let shade=mix(.93,.33+.67*smoothstep(.0,.23,edge),resolved);
             let growth=textureSample(uCoastSurface_image,uCoastSurface_sampler,st*.84,2).rgb;
             let moss=smoothstep(.54,.77,patch*.45+.4*stain(st*1.6)+.15*wear+.69*(growth.g-growth.r));
             base*=mix(vec3f((.56+.78*tile)*shade),growth*vec3f(.95,1.27,.72),moss);
             rough=clamp(rough+.18*(tile-.24)+.29*moss,.32,.98);
-            let lip=smoothstep(.66,.96,edge)*shade;
-            shakeLight=(.075+.73*lip)*(.23+.77*tile)*(1.0-.9*moss);
+            let lip=mix(.12,smoothstep(.48,.94,edge)*shade,resolved);
+            let rivulet=smoothstep(.32,.72,.52*patch+.48*fibreNoise(courses*vec2f(.32,.86)));
+            shakeLight=(.04+.49*lip)*(.19+.81*tile)*(.17+1.8*rivulet)*(1.0-.94*moss);
         }
     }
     // On unsawn surfaces W controls the strength of existing stain and grain.
