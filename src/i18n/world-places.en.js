@@ -78,6 +78,7 @@ export default {
   "note.polar-mouth": "Fog lies thick at the end of the ice channel. Follow the mark to this point, then take the helm and steer through.",
   "shore.pier": "Pier",
   "shore.cottage": "Cottage door",
+  "shore.lanternRoom": "Lantern room",
   "shore.tower": "Lighthouse terrace",
   "shore.office": "Harbor Office",
   "shore.inn": "Hattie’s restaurant",

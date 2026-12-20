@@ -75,6 +75,12 @@ const Archaeology = {
     byId('archaeology-notes').onclick=()=>PortOffice.open('journal');
     addEventListener('ledgerchange',()=>this.hud());
   },
+  approachingBottle() {
+    if (!Ledger.loaded || this.progress() || Boat.u<=0) return false;
+    const p=this.bottle(), dx=Globe.dx(p.x-Weather.absX()), dz=p.z-Weather.absZ();
+    const [hx,hz]=Boat.fwd(), reach=this.sites[0].radius;
+    return Math.abs(dx*hz-dz*hx)<=reach && dx*hx+dz*hz>=-reach && Math.hypot(dx,dz)<=reach+Math.max(16,Boat.u*9);
+  },
   condition(stage) {
     if(!underway || Activity.fishing!=='off' || Activity.naturalist || Activity.trial==='sailing') return null;
     if(stage!==3 && Activity.temple) return null;
@@ -103,7 +109,7 @@ const Archaeology = {
         if (range<=this.sites[0].radius) this.bottleUntil=S.simT;
         else {
           this.bottleUntil ??= S.simT+8;
-          if (S.simT>=this.bottleUntil && range>this.sites[0].radius+5) next=null;
+          if (S.simT>=this.bottleUntil && range>this.sites[0].radius+5 && !this.approachingBottle()) next=null;
         }
       }
     }

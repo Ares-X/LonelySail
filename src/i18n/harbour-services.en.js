@@ -269,6 +269,7 @@ export default {
   "salvage.starboardRail": "starboard",
   "salvage.outOfReach": "The crate is out of reach. Ease a little to {rail}.",
   "salvage.atRail": "The loop is at the {rail} rail. Reach for it with the hook.",
+  "salvage.crateAhead": "Crate ahead. Hold Spill wind to slow to 3.6 knots, then bring it alongside to {rail}.",
   "salvage.slowRail": "The item is to {rail}. Hold Spill wind and slow to 3.6 knots or less.",
   "salvage.pastRail": "The item has drifted astern. Turn back and let it pass alongside.",
   "salvage.drawAlongside": "Bring the loop alongside to {rail}.",

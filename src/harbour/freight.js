@@ -122,6 +122,9 @@ const Freight = {
     return {size,cost:lot.cost,full:lot.full,salvage:lot.salvage,
       premium:insured?lot.premium:0,limit:insured?lot.limit:0,deductible:10};
   },
+  damageNote(cargo) {
+    return cargo.damageCause && Math.round(cargo.condition*100)<100 ? ' · '+record(cargo.damageCause) : '';
+  },
   proceeds(terms,condition) {
     const sale=terms.salvage+Math.round((terms.full-terms.salvage)*condition);
     // Base the indemnity on the rounded sale value: another broken pane can never increase the total payout.

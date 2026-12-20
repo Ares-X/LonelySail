@@ -269,6 +269,7 @@ export default {
   "salvage.starboardRail": "右舷",
   "salvage.outOfReach": "木箱还在钩尖以外，往{rail}靠一点。",
   "salvage.atRail": "绳圈贴着{rail}，伸钩就能够到。",
+  "salvage.crateAhead": "木箱在前方，按住卸风减到 3.6 节以内，从{rail}靠上。",
   "salvage.slowRail": "失物在{rail}。按住卸风，减到 3.6 节以内。",
   "salvage.pastRail": "失物已落在船尾。转回来，让它从舷边过。",
   "salvage.drawAlongside": "从{rail}一侧靠上，让绳圈和船身并排。",
