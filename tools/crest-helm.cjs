@@ -12,7 +12,7 @@ function install() {
     if (down) watch.held.add(name); else watch.held.delete(name);
   }
   window.crestHelm=()=>{
-    const {Boat,S,VoyageSurvival,PassagePilot,angWrap}=sailQA, look=VoyageSurvival.lookout;
+    const {S,VoyageSurvival,PassagePilot}=sailQA;
     if (!VoyageSurvival.forcedPace) {
       for (const name of [...watch.held]) key(name,false);
       watch.since=null;
@@ -23,10 +23,9 @@ function install() {
     if (PassagePilot.target) return false;
     watch.resume=true; watch.since??=S.simT;
     if (S.simT-watch.since<2) return true;
-    const aim=look && !look.impact ? look.bearing : Boat.heading;
-    // Going astern, the rudder turns the bow the other way.
-    const turn=(angWrap(aim-Boat.heading)-.9*Boat.yawRate)*(Boat.u-Boat.waterFlow[5]<0?-1:1);
-    key('a',turn>.055); key('d',turn<-.055);
+    VoyageSurvival.refresh();
+    const order=VoyageSurvival.lookout?.seconds>0 && sailQA.byId('wave-orders').getAttribute('aria-keyshortcuts');
+    key('a',order==='A'); key('d',order==='D');
     return true;
   };
 }
