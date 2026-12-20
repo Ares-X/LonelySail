@@ -326,6 +326,7 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
     let detail=1.0-smoothstep(0.02,0.12,aa);
     var base=colour*select(vec3f(.63+.4*patch+.18*wear),albedo,wood);
     let hall=material>=60.0;
+    var shakeLight=0.0;
     if(hall) {
         let layer=i32(material)-60;
         // The source roof is fourteen metres long. Preserve readable
@@ -348,6 +349,8 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
             let moss=smoothstep(.54,.77,patch*.45+.4*stain(st*1.6)+.15*wear+.69*(growth.g-growth.r));
             base*=mix(vec3f((.56+.78*tile)*shade),growth*vec3f(.95,1.27,.72),moss);
             rough=clamp(rough+.18*(tile-.24)+.29*moss,.32,.98);
+            let lip=smoothstep(.66,.96,edge)*shade;
+            shakeLight=(.075+.73*lip)*(.23+.77*tile)*(1.0-.9*moss);
         }
     }
     // On unsawn surfaces W controls the strength of existing stain and grain.
@@ -477,10 +480,9 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
         let sky=smoothstep(-.12,.63,reflect(-v,n).y);
         // Water runs off the pitch. Reserve the sky reflection for wet
         // ridges and individual lifted lips, never a pool across the roof.
-        let lip=smoothstep(.78,.98,fract(uv.y*2.82));
-        let film=wet*pow(1.0-rough,2.0)*sky*(.22+.78*key);
-        let rim=select(.08,.08+.68*lip,roof);
-        result+=film*vec3f(.098,.166,.225)*(.14+.54*fresnel)*rim;
+        let film=wet*(1.0-.81*rough)*sky*(.45+.55*key);
+        let rim=select(.014,shakeLight,roof);
+        result+=film*vec3f(.15,.25,.34)*(.36+.64*fresnel)*rim;
     }
     else if(surface.z>10.0) { result=result*.42+glazing(p,n,v,surface)*mix(vec3f(1),vec3f(1.08,.81,.58),night*wet); }
     else if(material==3.0) {
