@@ -585,9 +585,9 @@ const Fishing = {
     } else if (this.phase==='wait') {
       if (this.take?.elapsed<0) { this.held=false; return; }
       if (this.take && this.retryBait(true)) return;
-      if (this.method!=='bottom' || this.bottomState!=='short') FirstBiteLesson.emptyCast();
       if (!this.take) {
-        this.reset(); FishingSound.play('lift');
+        const early=!FirstBiteLesson.needsReminder ? '' : this.method==='float' ? cues.liftedFloat : cues.liftedLead;
+        this.reset(); this.castError=early; FishingSound.play('lift');
         return;
       }
       this.spookTake();
@@ -951,7 +951,6 @@ const Fishing = {
       return;
     }
     if (takesBait) {
-      FirstBiteLesson.emptyCast();
       this.loseBait();
       return;
     }
@@ -1834,7 +1833,6 @@ const Fishing = {
         if (!tooDeep && (tow || this.held || flick>0)) {
           const retreat=!tow && this.pursuit && !this.pursuit.away ? this.pursuit : null;
           if (retreat) this.dismissPursuit();
-          if (!tow) FirstBiteLesson.emptyCast();
           this.lose(cues.lureReturned,'lift',this.bait.method==='lure');
           if (retreat) this.pursuit=retreat;
           return;
@@ -1879,7 +1877,6 @@ const Fishing = {
         this.nextFeedCheck=0; this.spookedUntil=1.3;
       } else {
         if (!this.retryBait(false)) {
-          FirstBiteLesson.emptyCast();
           // The fish had the bait in its mouth, but the strike window closed without a hook.
           if (this.rigBait==='baited' && this.take && this.catchFish && !FirstBiteLesson.session) {
             this.loseBait();
