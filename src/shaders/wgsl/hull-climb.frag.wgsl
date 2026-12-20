@@ -60,7 +60,9 @@ fn main(@builtin(position) pixel: vec4<f32>) -> @location(0) vec4<f32> {
         let e = .03f;
         let flare = (wettedBeam(z, local.y + e, L, half).x - wettedBeam(z, local.y - e, L, half).x)/(2f*e);
         let taper = (wettedBeam(z + e, local.y, L, half).x - wettedBeam(z - e, local.y, L, half).x)/(2f*e);
-        let outward = normalize(vec3(side, -flare, -taper));
+        // Ahead of the stem the water meets its edge, and parts to either side of it.
+        let ahead = vec2(abs(local.x - lane)*side, local.z - z);
+        let outward = normalize(select(vec3(side, -flare, -taper), vec3(ahead.x, -flare*length(ahead), ahead.y), local.z > z));
         let gap = length(vec2((abs(local.x - lane) - shell.x)/sqrt(1f + taper*taper), local.z - z))
             *select(1f, -1f, abs(local.x - lane) < shell.x && local.z == z);
         // A hand's breadth of water beside the plate, and what the sea's mesh draws of it behind the plate. That part
@@ -83,7 +85,10 @@ fn main(@builtin(position) pixel: vec4<f32>) -> @location(0) vec4<f32> {
                 // No plate meets smooth water: the sheet goes up in tongues.
                 let tongue = .5f + .65f*wavering(vec2(z*1.7f + 41f*side + 17f*lane, unnamed.uStep.z*2.3f))
                     + .55f*wavering(vec2(z*5.3f + 23f*side + 5f*lane, unnamed.uStep.z*6.1f));
-                let jet = 1.4f*closing*tongue*sqrt(2.8f/(1f + length(pace.xz)/sqrt(9.81f*draught)));
+                // Where a flaring section comes down on the water, the waterline runs up it ahead of the plate: by up
+                // to half pi less one of the speed of the fall for a flat wedge (Wagner, 1932), by less for one as sharp as a bow.
+                let plunge = max(0f, -pace.y)*smoothstep(0f, .3f, -n.y);
+                let jet = tongue*(1.4f*closing*sqrt(2.8f/(1f + length(pace.xz)/sqrt(9.81f*draught))) + .36f*plunge);
                 let face = normalize(vec3(0f, 1f, 0f) - n*n.y + vec3(0f, .0001f, 0f));
                 let hold = .42f*unnamed.uHullSize.y;
                 let top = hold*(1f - exp(-jet*jet*face.y*face.y/(19.62f*hold)));
