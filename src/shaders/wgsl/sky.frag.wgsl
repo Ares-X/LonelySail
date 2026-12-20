@@ -939,7 +939,7 @@ fn sharpSky(d: vec3<f32>) -> vec3<f32> {
         let surface = (0.86f - 0.49f * seas + 0.17f * (rocks - 0.45f)) * (0.54f + 0.46f * face);
         col = col + unnamed.uMoonDisk * surface * disc;
     }
-    col = col + unnamed.uSunDisk * smoothstep(0.99985f, 0.99993f, dot(d, unnamed.uSunDir));
+    col = col + sunAndAureole(d);
     if (unnamed.uStars > 0.001f && y > 0f && md < 0.99984f) {
         var ray = d;
         var celestial = celestialRay(&ray);
