@@ -31,7 +31,7 @@ export default {
   anchorPier:"Too close to a pier or jetty. Leave room for the boat to swing.",
   anchorReef:"A reef lies close by. Leave room for the boat to swing.",
   anchorStrongWind:"Too rough to anchor. Wait for the wind and sea to ease.",
-  anchorHeavySwell:"Too rough to anchor. Wait for the swell to ease.",
+  anchorHeavySwell:"Too rough to anchor: waves are {height} m. You can anchor below 2.3 m. The sheltered side of an island is calmer.",
   anchorExposed:"This berth is too exposed. Wait for calmer seas or find shelter from the wind.",
   anchorUntieHome:"Cast off from the Home Anchorage buoy first.",
   anchorMission:"Finish your sea trial or offshore task before you anchor.",
