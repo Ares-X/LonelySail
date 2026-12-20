@@ -114,21 +114,7 @@ async function settings(page) {
   await page.locator('#help-tabs [data-manual=settings]').click();
   return page.locator('#fish-bite-reminder');
 }
-async function missTwice(page) {
-  for (let i=1;i<=2;i++) {
-    await page.locator('#fish-action').click();
-    await page.waitForFunction(()=>sailQA.Fishing.phase==='cast' && !sailQA.Fishing.pendingCast);
-    await page.evaluate(()=>{
-      for(let n=0;n<120 && sailQA.Fishing.phase==='cast';n++) sailQA.step(1/30);
-    });
-    assert.equal(await page.evaluate(()=>sailQA.Fishing.phase),'wait');
-    assert.equal(await page.locator(hint).isVisible(),false);
-    await page.locator('#fish-action').click();
-    assert.equal(await page.evaluate(()=>sailQA.Fishing.phase),'ready');
-  }
-}
-async function emptyPair(page,enabled) {
-  await missTwice(page);
+async function firstBite(page,enabled) {
   await contact(page,'float');
   assert.equal((await page.locator('#fish-message').textContent()).includes('漂尖轻点'),enabled);
   if (enabled) await capture(page,'waiting');
@@ -149,7 +135,7 @@ async function reminders(page) {
   await page.locator('#fish-kit').click();
   await page.locator('#fish-line-assist').selectOption('on');
   await page.locator('#fish-kit-done').click();
-  await emptyPair(page,true);
+  await firstBite(page,true);
   const expiry=await page.evaluate(()=>{
     const {Fishing:f,FishingHUD:h,S}=sailQA, dt=1/30, take=f.take;
     const state=()=>({phase:f.phase,hud:h.phase,age:f.age,window:f.biteWindow,kind:f.take?.kind??null,sim:S.simT});
@@ -182,7 +168,7 @@ async function reminders(page) {
     await contact(page,'float');
   }
   const bite=await swallow(page);
-  assert.equal(await page.locator(hint).isVisible(),false,'仍未中鱼时不反复提醒');
+  assert.equal(await page.locator(hint).isVisible(),true,'钓到第一条鱼之前每次吞饵都提醒');
   await page.keyboard.down('Space');
   await page.evaluate(()=>{
     for (let i=0;i<1800 && sailQA.Fishing.phase==='fight' && !sailQA.Fishing.canLand;i++) sailQA.step(1/60);
@@ -194,6 +180,10 @@ async function reminders(page) {
   assert.equal(await page.evaluate(()=>sailQA.Fishing.phase),'landed');
   await page.waitForFunction(()=>!sailQA.Fishing.pendingNotes.size);
   await capture(page,'landed');
+  await page.locator('#fish-action').click();
+  await contact(page,'float');
+  await swallow(page);
+  assert.equal(await page.locator(hint).isVisible(),false,'钓到过鱼就不再提醒');
   await page.keyboard.press('Escape');
   const toggle=await settings(page);
   assert.equal(await toggle.isChecked(),true);
@@ -220,7 +210,7 @@ async function restore(page) {
       if (!await page.evaluate(()=>sailQA.underway)) await page.locator('#launch').click();
       await page.evaluate(()=>{sailQA.running=false;return sailQA.Ledger.ready;});
       await rig(page,'float',false);
-      await emptyPair(page,false);
+      await firstBite(page,false);
       await capture(page,'silent');
       await page.keyboard.press('Escape');
     }
@@ -252,7 +242,7 @@ async function restore(page) {
       await rig(page,method,false);
       await contact(page,method);
       const ordinary=await swallow(page);
-      assert.equal(await page.locator(hint).isVisible(),false);
+      assert.equal(await page.locator(hint).isVisible(),true);
       assert.equal(await learned(page),false);
       if(method==='lure') await page.keyboard.up('Space');
       await open(page,method);
@@ -276,9 +266,6 @@ async function restore(page) {
         await page.evaluate(()=>sailQA.warm(4));
         await page.locator('#fish-action').click();
         await contact(page,method,true);
-        await swallow(page);
-        assert.equal(await page.locator(hint).isVisible(),false);
-        assert.equal(await page.evaluate(()=>window.lessonDisplays),1,'同次教学再次吞饵也不展示');
       }
       await page.keyboard.press('Escape');
       if(method==='lure') await page.keyboard.up('Space');
@@ -290,7 +277,6 @@ async function restore(page) {
       if (method==='lure') {
         await page.keyboard.press('Escape');
         await rig(page,'float',false);
-        await missTwice(page);
         await fit(page,'lure');
         await contact(page,'lure',true);
         await page.keyboard.down('Space');
