@@ -2240,9 +2240,13 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     // The water solved beside the hull, in the same parcels the mesh displaces.
     let nearRim = max(abs(xz.x - unnamed.uNearCentre.x), abs(xz.y - unnamed.uNearCentre.y))/unnamed.uNearCentre.z;
     let nearFilm = unnamed.uNearTile.w*(1f - smoothstep(.86f, .98f, nearRim));
+    // Where the hull has stood the water up into a wall too thin to be dark.
+    var wall = 0f;
     if (nearFilm > 0f) {
         let uv = (xz*unnamed.uNearTile.z + unnamed.uNearTile.xy)/512f;
-        let face = smoothTexel(uv).xy;
+        let near = smoothTexel(uv);
+        let face = near.xy;
+        wall = nearFilm*smoothstep(.06f, .34f, near.w)*smoothstep(.12f, .7f, length(face));
         wakeSlope -= nearFilm*face;
         // Short waves gather and shiver on a steep face.
         wake = nearFilm*smoothstep(.1f, .6f, length(face));
@@ -3263,7 +3267,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     // The diffuse blue of the water below it comes from sky and depth.
     let against = smoothstep(.25f,.93f,-dot(V,L));
     let thin = smoothstep(.58f,.94f,crestDepth)*smoothstep(.08f,.32f,1f-J);
-    sss = unnamed.uSSSCol*sunlight*(against*thin*(1f-foam));
+    sss = unnamed.uSSSCol*(sunlight*(against*thin + wall*(.1f + .5f*against)) + amb*(.5f*wall))*(1f-foam);
     // The sun penetrates a few metres below these slopes. Warm turquoise
     // survives at shoals; in deep water absorption leaves a cooler blue-green.
     // Subtle micro-slope hemisphere relief and trough-to-crest optical absorption depth.

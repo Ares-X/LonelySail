@@ -8,7 +8,6 @@ struct gl_DefaultUniformBlock {
     uIslType: f32,
     uLimestone: f32,
     uPineCoast: f32,
-    uBedrock: vec3<f32>,
     uReliefBlend: vec2<f32>,
     uReliefSurvey: vec4<f32>,
     uIceParentMix: f32,

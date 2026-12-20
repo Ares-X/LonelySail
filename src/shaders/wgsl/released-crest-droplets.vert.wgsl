@@ -16,8 +16,6 @@ struct gl_DefaultUniformBlock {
     uPassageAxis: array<Padded_vec2_f32, 6>,
     uStormSwell: array<vec4<f32>, 2>,
     uVP: mat4x4<f32>,
-    uOceanCenter: vec2<f32>,
-    uAngularPitch: f32,
     uCrestSpeed: f32,
     uCrest: array<vec4<f32>, 12>,
     uMotion: array<vec4<f32>, 12>,
