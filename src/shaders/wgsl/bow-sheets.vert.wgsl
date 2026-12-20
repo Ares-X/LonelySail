@@ -9,6 +9,7 @@ struct VertexOutput {
     @builtin(position) position: vec4<f32>,
     @location(0) uv: vec2<f32>,
     @location(1) state: vec3<f32>,
+    @location(2) film: vec2<f32>,
 }
 
 @vertex
@@ -35,7 +36,7 @@ fn main(@builtin(vertex_index) index: u32, @location(0) origin: vec4<f32>,
         let world = root + launch.xyz*(run-.042f*head) + scene.uDeckUp.xyz*lift;
         let clip = scene.uVP * vec4(world,1f);
         let flow = vec2(z,run+.23f*fall-t*.95f);
-        return VertexOutput(vec4(clip.x,-clip.y,.5f*(clip.z+clip.w),clip.w),flow,vec3(-1f-h,head,pool));
+        return VertexOutput(vec4(clip.x,-clip.y,.5f*(clip.z+clip.w),clip.w),flow,vec3(-1f-h,head,pool),vec2(0f));
     }
     let t = max(0f,timing.x-.048f*uv.x);
     let seed = timing.z;
@@ -47,5 +48,7 @@ fn main(@builtin(vertex_index) index: u32, @location(0) origin: vec4<f32>,
     let xz = origin.xz + drift.xy*along + vec2(drift.y,-drift.x)*(origin.w*across+drift.w*t);
     let y = origin.y + launch.y*flight*(fan-.17f*curl) - 4.905f*t*t;
     let clip = scene.uVP*vec4(xz.x,y,xz.y,1f);
-    return VertexOutput(vec4(clip.x,-clip.y,.5f*(clip.z+clip.w),clip.w),uv,vec3(t/timing.y,seed,timing.w));
+    // The sheet grows from nothing to metres tall. Tears keep their size in metres.
+    return VertexOutput(vec4(clip.x,-clip.y,.5f*(clip.z+clip.w),clip.w),uv,vec3(t/timing.y,seed,timing.w),
+        vec2(uv.x*launch.z,flight*length(launch.xy)));
 }
