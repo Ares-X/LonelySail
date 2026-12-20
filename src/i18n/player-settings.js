@@ -6,8 +6,9 @@ import { CompassTape } from '../ui/compass-tape.js';
 import { localizeHelmReadout } from '../ui/helm-readout.js';
 import { localizeMasthead } from '../ui/masthead.js';
 import { passageRateText } from '../navigation/text.js';
-import { readLocal, writeLocal } from '../storage/keys.js';
+import { readLocal, readSession, writeLocal } from '../storage/keys.js';
 import { languageName, preferredLanguage, setLanguage, t } from './language.js';
+import { graphicsRecoveryKey } from '../startup/cover-state.js';
 
 const key = 'lone-sail.language';
 
@@ -43,6 +44,8 @@ export function helmAxisValueText(percent) {
 
 export function initializeLanguageSettings() {
   const selector = byId('game-language');
+  // The URL can request low-memory mode without an interrupted renderer.
+  byId('graphics-recovery-note').dataset.pageCopy=readSession(graphicsRecoveryKey)==='1' ? 'graphicsRecovery' : 'lowMemoryGraphics';
   const apply = language => {
     setLanguage(language);
     for (const option of selector.options) option.textContent=languageName(option.value);

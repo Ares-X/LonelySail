@@ -109,6 +109,7 @@ export default {
   biteReminder:"咬口提醒",
   biteReminderHelp:"钓到第一条鱼之前，每次吞饵都会提醒。",
   graphicsRecovery:"显卡中断过画面，本页已启用低显存模式。",
+  lowMemoryGraphics:"已启用低显存模式。",
   restoreQuality:"按原画质重新启航",
   storyAnswers:"回答",
   skipDialogueKey:"跳到选项或结尾（Esc）",
