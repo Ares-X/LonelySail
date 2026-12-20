@@ -26,7 +26,7 @@ const BUTTON={
   accept:'[data-office-key="accept-glass"]',freightPilot:'[data-office-key="pilot"]',
   deliver:'[data-office-key="deliver"]',closeOffice:'#port-office .panel-close',
   fishOpen:'#fish-open',cast:'#fish-action',land:'#fish-land[data-open="true"]',fightLoad:'#fish-load',
-  fishKit:'#fish-kit',fishBook:'#fish-book[open]',fishBait:'#fish-book[open] #fish-bait',closeFishKit:'#fish-kit-done',
+  useLure:'#fish-use-lure',
   yard:'#office-tabs [data-office="shipyard"]',
   tackle:'#office-tabs [data-office="tackle"]',shopBait:'#port-office[open] #market-selectedBait',buyBait:'#port-office[open] #market-buy-selectedBait',
   camera:'#nature-camera',shutter:'#nature-shutter',stow:'#nature-stow',climb:'#voyage-climb'
@@ -452,36 +452,16 @@ async function readFreightResult(page,signal){
 }
 
 function readEmptyFishingRig(){
- const q=window.sailQA, f=q.Fishing, action=document.querySelector('#fish-action'), notice=document.querySelector('#fish-message');
- if(f.phase!=='ready'||!f.outOfBait||!action?.disabled||!action.getClientRects().length||!notice?.getClientRects().length)return null;
+ const q=window.sailQA, f=q.Fishing, notice=document.querySelector('#fish-message');
+ if(f.phase!=='ready'||!f.outOfBait||!notice?.getClientRects().length)return null;
  return {baitId:f.baitId,stock:q.Ledger.state.fishMarket.bait[f.baitId],message:notice.textContent.trim()};
 }
 
-function chooseVisibleBait(oldBait){
- const q=window.sailQA, f=q.Fishing;
- const select=document.querySelector('#fish-book[open] #fish-fitting:not([hidden]) #fish-bait');
- if(f.phase!=='ready'||f.baitId!==oldBait||!f.outOfBait||!select?.getClientRects().length||select.disabled)return null;
- // Maintain the player's method, rod and hook. Pick the first already-owned
- // normal consumable from the official fitting selector, not rare live bait.
- const options=Array.from(select.options).filter(option=>!option.disabled).map(option=>option.value);
- const alternate=f.baits.find(b=>b.id!==oldBait&&b.method==='float'&&!b.entryImpact&&options.includes(b.id)&&f.baitInStock(b));
- return alternate?.id||null;
-}
-
+// The panel offers owned bait on the cast button, with the lure beside it.
 async function swapStockFishingBait(page,empty){
- if(!await activate(page,BUTTON.fishKit)||!await visible(page,BUTTON.fishBook))
-   return {changed:false,reason:'tackle-panel-unavailable'};
- let bait;
- try{
-   bait=await page.evaluate(chooseVisibleBait,empty.baitId);
-   if(!bait)return {changed:false,reason:'no-owned-ordinary-bait-in-active-selector'};
-   const control=page.locator(BUTTON.fishBait);
-   if(!await control.isVisible()||!await control.isEnabled())
-     return {changed:false,reason:'bait-selector-unavailable'};
-   await control.selectOption(bait);
- }finally{
-   if(await visible(page,BUTTON.fishBook))await activate(page,BUTTON.closeFishKit);
- }
+ if(!await visible(page,BUTTON.useLure))return {changed:false,reason:'no-owned-ordinary-bait'};
+ const bait=await page.evaluate(()=>window.sailQA.Fishing.spareBait?.id);
+ if(!bait||bait===empty.baitId||!await activate(page,BUTTON.cast))return {changed:false,reason:'bait-button-unavailable'};
  const confirmed=await page.evaluate(bait=>{
    const q=window.sailQA, f=q.Fishing,action=document.querySelector('#fish-action');
    const stock=q.Ledger.state.fishMarket.bait[bait];
@@ -848,7 +828,7 @@ function strategy(personality,rate){
              return 'supplies-needed';
            }
            r.add(after,'bait-changed',{id:keyId(),from:empty.baitId,item:change.baitId,previousStock:empty.stock,stock:change.stock,notice:empty.message,
-             reason:'ordinary-owned-bait-via-tackle'});
+             reason:'ordinary-owned-bait-offered'});
          }
          const result=await castFromReady(page);
          if(result){
