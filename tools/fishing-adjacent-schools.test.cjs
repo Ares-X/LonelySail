@@ -2,11 +2,8 @@
 const assert = require('node:assert/strict');
 const { registerHooks } = require('node:module');
 const { test } = require('node:test');
-const { pathToFileURL } = require('node:url');
-const path = require('node:path');
+const {lagoonSchools,schoolFixture}=require('./fishing-lagoon-fixture.cjs');
 
-const src = pathToFileURL(path.resolve(__dirname, '../src') + path.sep).href;
-const grounds = src + 'fishing/grounds-and-gear.js';
 const key = Symbol.for('lonelysail.adjacent-school-test');
 const probe = { draws: 0, roll: null, weights: null, pick: false, waterPoint: null };
 const context = "globalThis[Symbol.for('lonelysail.adjacent-school-test')]";
@@ -46,28 +43,11 @@ const surfaces = {
     export const readLocal=key=>probe.storage?.get(key) ?? null;
     export const writeLocal=(key,value)=>{if(!probe.storage) throw Error('unexpected save'); return probe.storage.set(key,value);};`
 };
-function loadFixture(url, ctx, next) {
-  if (url === grounds) return {format:'module', shortCircuit:true, source:`
-    export * from '${grounds}?source';
-    import {pickFeedingFish as originalPick} from '${grounds}?source';
-    export function pickFeedingFish(weight, random, pool) {
-      const p=${context};
-      if (p.weights!==null) throw Error('unexpected second picker call');
-      const weights=pool.map(fish=>[fish.id,weight(fish)]);
-      p.weights=Object.fromEntries(weights);
-      return p.pick ? originalPick(weight,random,pool) : null;
-    }`};
-  const stub=surfaces[url.slice(src.length)];
-  if (stub===undefined) return next(url,ctx);
-  const source=/^(export|import) /.test(stub) ? stub : stub.split(' ').map(name =>
-    `export function ${name}(){throw Error("unexpected headless dependency: ${name}");}`).join('\n');
-  return {format:'module', shortCircuit:true, source};
-}
 const close=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-9,`${actual} != ${expected}`);
 
 test('adjacent fish schools distinguish feeding from the physical nearest school', async t=>{
   globalThis[key]=probe;
-  const loader=registerHooks({load:loadFixture});
+  const loader=registerHooks({load:schoolFixture(surfaces,context)});
   try {
     const {Fishing}=require('../src/fishing/angling.js');
     const {FishingStation}=require('../src/fishing/station-and-sound.js');
@@ -93,7 +73,7 @@ test('adjacent fish schools distinguish feeding from the physical nearest school
 
     Object.assign(Fishing,{phase:'ready',rodId:'shore',method:'float',baitId:'clam',floatDepth:.5,age:0});
     Fishing.setRange(9);
-    Fishing.residentSchools=require('./fishing-lagoon-fixture.cjs');
+    Fishing.residentSchools=lagoonSchools;
     Fishing.findSchool();
     FishingStation.adjustAim(.614);
     const hook=Fishing.castPoint(), surveyed=Fishing.shoals;

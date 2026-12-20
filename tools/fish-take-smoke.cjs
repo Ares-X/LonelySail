@@ -5,7 +5,7 @@ const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
+const {runBrowserSmoke} = require('./browser.cjs');
 const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
 
 async function contact(page,scene,id,bait,nextFish,floatWeight,free=false) {
@@ -112,9 +112,7 @@ async function heavyFloatPair(browser) {
   return checkHeavyFloat(...arms);
 }
 
-async function main() {
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const results={heavyFloat:await heavyFloatPair(browser)};
     const page=await browser.newPage({viewport:{width:800,height:600}}),errors=[];
     page.on('pageerror',e=>errors.push(e.message));
@@ -261,6 +259,4 @@ async function main() {
       '竖屏用一根手指，试口时按在水面，吃牢后上划可扬竿');
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify(results));
-  } finally { await browser.close(); }
-}
-main().catch(error=>{console.error(error);process.exitCode=1});
+});

@@ -4,11 +4,9 @@ const {qaGamePath} = require('./qa-build.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
-const {defaultBrowserArgs, launchBrowser} = require('./browser.cjs');
+const {defaultBrowserArgs, runBrowserSmoke} = require('./browser.cjs');
 
-async function main() {
-  const browser = await launchBrowser({args: ['--autoplay-policy=user-gesture-required', ...defaultBrowserArgs()]});
-  try {
+runBrowserSmoke(async browser=>{
     const file = path.resolve(process.argv[2] || qaGamePath());
     const url = pathToFileURL(file).href;
     const errors = [];
@@ -71,6 +69,4 @@ async function main() {
       console.log(unlockInTime ? 'Thunder after unlock' : 'Expired flash', sound);
     }
     assert.deepEqual(errors, []);
-  } finally { await browser.close(); }
-}
-main().catch(error => { console.error(error); process.exitCode = 1; });
+}, {args: ['--autoplay-policy=user-gesture-required', ...defaultBrowserArgs()]});

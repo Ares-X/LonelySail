@@ -21,4 +21,26 @@ function instrumentEncounterSite(site) {
     await page.route(remote,route => route.fulfill({contentType:'text/javascript; charset=utf-8',body:probes}));
   };
 }
-module.exports = {instrumentEncounterSite};
+function waitForEncounterReady(page) {
+  return page.waitForFunction(()=>{
+    if (!window.sailQA?.rendererReady || !sailQA.EncounterWatch.network) return false;
+    if (document.documentElement.dataset.boot!=='ready') sailQA.render();
+    return document.documentElement.dataset.boot==='ready';
+  },undefined,{timeout:45000});
+}
+
+async function placeEncounter(page,{x,z,heading,sail}) {
+  await page.evaluate(({x,z,heading,sail})=>{
+    sailQA.Waves.originX=x;
+    sailQA.Waves.originZ=z;
+    sailQA.Boat.x=sailQA.Boat.z=0;
+    sailQA.Boat.model[12]=sailQA.Boat.model[14]=0;
+    sailQA.Boat.heading=heading;
+    sailQA.Boat.area=sail;
+    sailQA.Cam.first=true;
+    sailQA.Islands.update(0);
+    sailQA.Waves.update(sailQA.S.simT);
+  },{x,z,heading,sail});
+}
+
+module.exports = {instrumentEncounterSite,placeEncounter,waitForEncounterReady};

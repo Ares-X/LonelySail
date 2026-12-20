@@ -6,12 +6,10 @@
 const assert = require('node:assert/strict');
 const {pathToFileURL} = require('node:url');
 const {qaGamePath} = require('./qa-build.cjs');
-const {launchBrowser} = require('./browser.cjs');
+const {runBrowserSmoke} = require('./browser.cjs');
 const {installProbe} = require('./webgpu/cold-pipeline.cjs');
 
-async function main() {
-  const browser = await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const page = await browser.newPage({viewport:{width:768, height:432}});
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
@@ -37,6 +35,4 @@ async function main() {
     assert.ok(drawn.seen && drawn.level > .8 && drawn.sync === 0, JSON.stringify(drawn));
     assert.deepEqual(errors, []);
     console.log('cold start without the sleeper: ok', JSON.stringify({first, drawn}));
-  } finally { await browser.close(); }
-}
-main().catch(error => { console.error(error); process.exitCode = 1; });
+});

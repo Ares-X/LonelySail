@@ -1,12 +1,10 @@
 // Exercise the cockpit from a normal launch, then measure the same gaze in waves.
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert=require('node:assert/strict');
-const path=require('node:path');
-const {pathToFileURL}=require('node:url');
 const {launchBrowser} = require('./browser.cjs');
-const game=pathToFileURL(path.resolve(process.argv[2]||qaGamePath())).href;
+const game=qaGameURL(process.argv[2]);
 
 async function run() {
   const browser=await launchBrowser();

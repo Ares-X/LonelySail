@@ -1,14 +1,13 @@
 // Verify the opt-in chart, the wrapped bitmap, and the normal download/import path.
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 const {ensureUnderway}=require('./fleet-fixture.cjs');
 const {waitForVoyageFrame}=require('./game-ready.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {buffer,json}=require('node:stream/consumers');
-const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
-const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?test';
+const {runBrowserSmoke} = require('./browser.cjs');
+const url=qaGameURL(process.argv[2])+'?test';
 
 const chartWords={
   zh:{lang:'zh-Hans',settings:'设置',mode:'探索海图',hint:/灰色为未探索水域/,world:'点选海域查看详情',
@@ -53,9 +52,7 @@ async function switchLanguage(page,from,to) {
   await help.waitFor({state:'hidden'});
 }
 
-(async()=>{
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const page=await browser.newPage({viewport:{width:920,height:660},offline:true});
     const errors=[];
     page.on('pageerror',error=>errors.push(error.message));
@@ -185,5 +182,4 @@ async function switchLanguage(page,from,to) {
     assert.equal(await page.evaluate(()=>sailQA.Ledger.state.exploration.cells),result.saved);
     assert.deepEqual(errors,[]);
     console.log('Chart survey passed: default, opt-in ink, bilingual legend/form, aliases, PNG postcard, wrapped cells, reload and backup restore.');
-  } finally {await browser.close();}
-})().catch(error=>{console.error(error);process.exitCode=1;});
+});

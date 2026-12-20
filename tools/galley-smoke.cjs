@@ -5,7 +5,7 @@ const assert=require('node:assert/strict');
 const path=require('node:path');
 const {mkdir}=require('node:fs/promises');
 const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
+const {runBrowserSmoke} = require('./browser.cjs');
 const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
 const photos=process.env.GALLEY_PHOTOS;
 
@@ -32,9 +32,7 @@ async function cookTender(page) {
   await page.locator('#galley-serve').click();
   await page.locator('#galley-done').waitFor();
 }
-async function main() {
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,locale:'zh-CN'});
     const errors=[]; page.on('pageerror',err=>errors.push(err.message));
     await page.goto(game.href);
@@ -142,6 +140,4 @@ async function main() {
     assert.equal(await page.evaluate(()=>sailQA.Ledger.state.fishMarket.hearth.cape.teaForSister),'沙丁鱼');
     assert.deepEqual(errors,[]);
     console.log('通过两港借灶、三道拿手菜、留鱼交单、首份回礼、姐妹回信和读档');
-  } finally {await browser.close();}
-}
-main().catch(error=>{console.error(error); process.exitCode=1;});
+});

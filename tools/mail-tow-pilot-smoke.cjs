@@ -5,7 +5,7 @@ const {qaGamePath} = require('./qa-build.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
-const {launchBrowser} = require('./browser.cjs');
+const {runBrowserSmoke} = require('./browser.cjs');
 const {grantFixtureHull,waitForFixtureHull} = require('./fleet-fixture.cjs');
 const file = path.resolve(process.argv[2] || qaGamePath());
 
@@ -107,12 +107,9 @@ async function returnTow(page, portId, weather) {
   console.log(name, weather || '自然天气', JSON.stringify(report));
 }
 
-(async () => {
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     for (const [port, weather] of [['home'], ['cape'], ['home','晴朗'], ['home','微风']]) {
       const page=await browser.newPage({viewport:{width:950,height:680}});
       try { await returnTow(page,port,weather); } finally { await page.close(); }
     }
-  } finally { await browser.close(); }
-})().catch(error=>{console.error(error);process.exitCode=1;});
+});

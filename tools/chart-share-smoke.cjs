@@ -5,11 +5,9 @@ const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
+const {runBrowserSmoke} = require('./browser.cjs');
 
-(async()=>{
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const game=pathToFileURL(qaGamePath());
     const page=await browser.newPage({viewport:{width:800,height:600}});
     async function visit(suffix) {
@@ -162,5 +160,4 @@ const {launchBrowser} = require('./browser.cjs');
       return Chart.view.cx===cx && Chart.view.cz===cz;
     }));
     assert.deepEqual(errors,[]);
-  } finally {await browser.close();}
-})().catch(error=>{console.error(error);process.exitCode=1;});
+});

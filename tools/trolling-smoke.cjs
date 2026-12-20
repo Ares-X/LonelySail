@@ -3,11 +3,10 @@
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const fs=require('node:fs');
-const {pathToFileURL}=require('node:url');
-const {qaGamePath}=require('./qa-build.cjs');
+const {qaGameURL}=require('./qa-build.cjs');
 const {ensureUnderway}=require('./fleet-fixture.cjs');
 const {launchBrowser}=require('./browser.cjs');
-const game=pathToFileURL(process.argv[2] || qaGamePath()).href+'?test&voyage=free&scene=fishing-ledge&seed=8';
+const game=qaGameURL(process.argv[2])+'?test&voyage=free&scene=fishing-ledge&seed=8';
 
 // Set TROLLING_CAPTURE to save a JPEG sequence per method at 15 fps.
 function recorder(page,method) {

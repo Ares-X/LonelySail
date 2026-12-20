@@ -1,13 +1,12 @@
 // Real vessel vertices and one dry-weather overtop in the browser; the water balance is in deck-water.test.cjs.
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
-const {pathToFileURL}=require('node:url');
 const {launchBrowser} = require('./browser.cjs');
 const {webgpuArgs} = require('./webgpu/run.cjs');
 const {installReadback} = require('./qa-readback.cjs');
-const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
+const game=qaGameURL(process.argv[2]);
 
 async function verifyGame(browser){
   const page=await browser.newPage({viewport:{width:820,height:540},reducedMotion:'reduce'});

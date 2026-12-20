@@ -1,12 +1,10 @@
 /* The opening page's four choices: separate saves, a new game that can be undone,
    and one hardcore death that leaves nothing behind. */
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
-const path=require('node:path');
-const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
-const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
+const {runBrowserSmoke} = require('./browser.cjs');
+const url=qaGameURL(process.argv[2]);
 
 async function boot(page,query) {
   await page.goto(url+query);
@@ -69,9 +67,7 @@ async function freeSailing(page) {
   }
 }
 
-async function main() {
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const context=await browser.newContext({viewport:{width:1024,height:640}});
     let page=await context.newPage(), choices;
     const visit=async()=>{({page,choices}=await opening(context,page));return choices;};
@@ -194,6 +190,4 @@ async function main() {
     }
     assert.deepEqual(errors,[]);
     console.log('Verified the four opening choices, separate slots, resume and new-game recovery, and one hardcore death removing its save.');
-  } finally { await browser.close(); }
-}
-main().catch(error=>{console.error(error);process.exitCode=1;});
+});

@@ -5,7 +5,7 @@ const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
-const {launchBrowser} = require('./browser.cjs');
+const {runBrowserSmoke} = require('./browser.cjs');
 const {land} = require('./fishing-smoke.cjs');
 
 const game = pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
@@ -102,9 +102,7 @@ async function landFromBed(page) {
   return {caught,trace};
 }
 
-async function main() {
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const light=await cast(browser,{scene:'19',grams:15,wind:true});
     const rolling=await stroke(light,15,'rolling');
     assert.deepEqual(light.errors,[]); await light.page.close();
@@ -163,6 +161,4 @@ async function main() {
     assert.equal(await deep.page.locator('#fish-sinker').isVisible(),false);
     assert.deepEqual(deep.errors,[]);
     console.log(JSON.stringify({rolling,holding,short:{depth:short.depth,seconds:short.seconds},caught:caught.name,trace,note}));
-  } finally { await browser.close(); }
-}
-main().catch(err=>{console.error(err);process.exitCode=1;});
+});

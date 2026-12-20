@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const {pathToFileURL} = require('node:url');
 const {createHash, randomUUID} = require('node:crypto');
 const {renderBuild} = require('./build-game.cjs');
 
@@ -45,4 +46,6 @@ function qaGamePath() {
   return file;
 }
 
-module.exports = {qaGamePath};
+const qaGameURL = file => pathToFileURL(path.resolve(file || qaGamePath())).href;
+
+module.exports = {qaGamePath, qaGameURL};

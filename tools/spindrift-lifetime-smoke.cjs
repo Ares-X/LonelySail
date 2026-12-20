@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
+const {runBrowserSmoke} = require('./browser.cjs');
 const {webgpuArgs} = require('./webgpu/run.cjs');
 const {installReadback} = require('./qa-readback.cjs');
 
@@ -26,9 +26,7 @@ function drivenEmitterClock(source){
   return source;
 }
 
-(async()=>{
-  const browser=await launchBrowser({args:webgpuArgs()});
-  try {
+runBrowserSmoke(async browser=>{
     const entry=process.argv[2] || qaGamePath();
     const game=/^https?:/.test(entry)?new URL(entry):pathToFileURL(path.resolve(entry));
     game.searchParams.set('test','');game.searchParams.set('seed','9848');game.searchParams.set('scene','squall-passage');
@@ -82,5 +80,4 @@ function drivenEmitterClock(source){
       assert.equal(end,0,`Spray must fade before the source is replaced at cadence ${cadence}`);
     }
     console.log(JSON.stringify(results));
-  } finally {await browser.close();}
-})().catch(error=>{console.error(error);process.exitCode=1;});
+}, {args:webgpuArgs()});

@@ -1,11 +1,9 @@
 // Operate the production HUD through keyboard, pointer and assistive button activation.
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
-const path=require('node:path');
-const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
-const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
+const {runBrowserSmoke} = require('./browser.cjs');
+const url=qaGameURL(process.argv[2]);
 
 async function exercise(page) {
   const errors=[];
@@ -101,11 +99,8 @@ async function exercise(page) {
   await page.keyboard.up('Space');
   assert.deepEqual(errors,[]);
 }
-(async()=>{
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
     await exercise(await context.newPage());
     console.log('Seven sail controls accept Enter and Space; pointer, shortcut and assistive presses release independently on the live voyage.');
-  } finally {await browser.close();}
-})().catch(error=>{console.error(error);process.exitCode=1;});
+});

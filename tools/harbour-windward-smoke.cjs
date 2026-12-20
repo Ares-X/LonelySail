@@ -5,12 +5,10 @@ const {ensureUnderway,waitForFixtureHull}=require('./fleet-fixture.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
+const {runBrowserSmoke} = require('./browser.cjs');
 const {waitForVoyageFrame} = require('./game-ready.cjs');
 
-(async()=>{
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const page=await browser.newPage({viewport:{width:850,height:650}});
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
@@ -168,5 +166,4 @@ const {waitForVoyageFrame} = require('./game-ready.cjs');
     assert.ok(departure.pilot==='star-tide' && !departure.grounded && departure.range>40,JSON.stringify(departure));
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify({departure}));
-  } finally {await browser.close();}
-})().catch(e=>{console.error(e);process.exitCode=1;});
+});

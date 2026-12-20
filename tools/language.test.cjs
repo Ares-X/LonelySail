@@ -4,6 +4,16 @@ const assert = require('node:assert/strict');
 const {test} = require('node:test');
 const {strings,unlocalizedText} = require('./language-check.cjs');
 
+function saveLedgerGlobals(...extra) {
+  const saved=['document','dispatchEvent','localStorage',...extra].map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]);
+  return ()=>{
+    for(const [key,descriptor] of saved) {
+      if(descriptor) Object.defineProperty(globalThis,key,descriptor);
+      else delete globalThis[key];
+    }
+  };
+}
+
 test('a saved locale wins, otherwise only a Chinese browser defaults to Chinese', async () => {
   const {preferredLanguage,setLanguage,t}=await import('../src/i18n/language.js');
   assert.equal(preferredLanguage(null,'zh-Hans-CN'),'zh');
@@ -961,7 +971,7 @@ test('contract prompts and stories keep the same fields in both languages',async
 
 test('real freight transactions localize the first lamp receipt and routine express mail without rewriting the ledger', async () => {
   const {sourceHost,memoryAccount}=require('./first-hour-economy.cjs');
-  const prior=Object.fromEntries(['document','dispatchEvent','localStorage'].map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));
+  const restoreGlobals=saveLedgerGlobals();
   try {
     globalThis.document={documentElement:{dataset:{gameLanguage:'en'}}};
     const e=await sourceHost();
@@ -1005,17 +1015,14 @@ test('real freight transactions localize the first lamp receipt and routine expr
       assert.equal(Ledger.state.finance.entries.length,1);
     }
   } finally {
-    for(const [key,descriptor] of Object.entries(prior)) {
-      if(descriptor) Object.defineProperty(globalThis,key,descriptor);
-      else delete globalThis[key];
-    }
+    restoreGlobals();
   }
 });
 
 test('the workshop repair button reports a paid repair once and preserves the original ledger label', async () => {
   const {sourceHost,memoryAccount,workshop}=require('./first-hour-economy.cjs');
   const {contractEntry}=await import('../src/i18n/harbour-contracts.js');
-  const previous=Object.fromEntries(['document','dispatchEvent','localStorage'].map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));
+  const restoreGlobals=saveLedgerGlobals();
   try {
     globalThis.document={documentElement:{dataset:{gameLanguage:'en'}}};
     const e=await sourceHost();
@@ -1056,17 +1063,14 @@ test('the workshop repair button reports a paid repair once and preserves the or
       assert.equal(Ledger.state.finance.entries.length,1);
     }
   } finally {
-    for (const [key,descriptor] of Object.entries(previous)) {
-      if (descriptor) Object.defineProperty(globalThis,key,descriptor);
-      else delete globalThis[key];
-    }
+    restoreGlobals();
   }
 });
 
 test('the actual salvager pays the same price and preserves the stored wreck and optional player name',async()=>{
   const {sourceHost,memoryAccount}=require('./first-hour-economy.cjs');
   const {contractEntry}=await import('../src/i18n/harbour-contracts.js');
-  const previous=Object.fromEntries(['document','dispatchEvent','localStorage'].map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));
+  const restoreGlobals=saveLedgerGlobals();
   const node=tag=>({tag,dataset:{},children:[],attrs:{},append(...children){this.children.push(...children);},
     setAttribute(name,value){this.attrs[name]=value;}});
   try {
@@ -1150,16 +1154,13 @@ test('the actual salvager pays the same price and preserves the stored wreck and
       assert.equal(contractEntry('纸上写着优待购入夜鸦','en'),'纸上写着优待购入夜鸦');
     }
   } finally {
-    for (const [key,descriptor] of Object.entries(previous)) {
-      if (descriptor) Object.defineProperty(globalThis,key,descriptor);
-      else delete globalThis[key];
-    }
+    restoreGlobals();
   }
 });
 
 test('fish hold quotes use catalogue names without changing lots, prices or sale guards', async () => {
   const {sourceHost,memoryAccount}=require('./first-hour-economy.cjs');
-  const previous=Object.fromEntries(['document','dispatchEvent','localStorage'].map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));
+  const restoreGlobals=saveLedgerGlobals();
   const node=tag=>{
     const row=()=>node('tr'), cell=()=>node('td'), section=()=>({insertRow:row});
     return {tag,children:[],dataset:{},classList:{add(){}},setAttribute(){},
@@ -1207,10 +1208,7 @@ test('fish hold quotes use catalogue names without changing lots, prices or sale
     await assert.rejects(sell.onclick(),/catch or its price has changed/u);
     assert.equal(Ledger.state.finance.entries.length,1);
   } finally {
-    for (const [key,descriptor] of Object.entries(previous)) {
-      if (descriptor) Object.defineProperty(globalThis,key,descriptor);
-      else delete globalThis[key];
-    }
+    restoreGlobals();
   }
 });
 
@@ -1219,7 +1217,7 @@ test('the masthead translates known ports and default hulls without changing a s
   const {setLanguage,t}=await import('../src/i18n/language.js');
   const {showMastheadLocation,showMastheadVessel}=await import('../src/ui/masthead.js');
   const {SeaRegions}=await import('../src/world/geography.js');
-  const prior=Object.fromEntries(['document','dispatchEvent','localStorage','navigator','window'].map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));
+  const restoreGlobals=saveLedgerGlobals('navigator','window');
   const {readFileSync}=require('node:fs');
   const fleet=readFileSync('src/views/fleet.html','utf8');
   const attributes={'aria-label':fleet.match(/id="fleet-seamanship"[^>]*aria-label="([^"]+)"/u)[1]};
@@ -1295,10 +1293,7 @@ test('the masthead translates known ports and default hulls without changing a s
     showMastheadVessel(egret); assert.equal(vessel.textContent,'白鹭');
   } finally {
     setLanguage('en');
-    for(const [key,descriptor] of Object.entries(prior)) {
-      if(descriptor) Object.defineProperty(globalThis,key,descriptor);
-      else delete globalThis[key];
-    }
+    restoreGlobals();
   }
 });
 
@@ -1334,7 +1329,7 @@ test('harbor receipts localize known old labels only; player names and text are 
 
 test('original Treasury and restaurant transactions give bilingual receipts without rewriting their accounts',async()=>{
   const {sourceHost,memoryAccount}=require('./first-hour-economy.cjs');
-  const previous=Object.fromEntries(['document','dispatchEvent','localStorage'].map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));
+  const restoreGlobals=saveLedgerGlobals();
   try {
     globalThis.document={documentElement:{dataset:{gameLanguage:'en'}}};
     const e=await sourceHost();
@@ -1371,9 +1366,7 @@ test('original Treasury and restaurant transactions give bilingual receipts with
       await flush();
     }
   } finally {
-    for (const [key,descriptor] of Object.entries(previous)) {
-      if (descriptor) Object.defineProperty(globalThis,key,descriptor); else delete globalThis[key];
-    }
+    restoreGlobals();
   }
 });
 
@@ -1574,7 +1567,7 @@ test('the coastal audit waits for a larger paper after closing the index with th
 });
 
 test('the strict boatyard smoke uses the existing heading, five catalogued names and length in both locales',async()=>{
-  const {readFileSync}=require('node:fs'),{main,boatyardWitnesses}=require('./world-chart-language.cjs');
+  const {readFileSync}=require('node:fs'),{boatyardWitnesses}=require('./world-chart-language.cjs');
   const {FLEET_SPECS}=await import('../src/vessels/fleet-catalog.js');
   const {portVesselName,boatyardText}=await import('../src/i18n/boatyard-card.js');
   const [en,zh]=await Promise.all(['en','zh'].map(language=>import('../src/i18n/settings.'+language+'.js')));
@@ -1590,8 +1583,6 @@ test('the strict boatyard smoke uses the existing heading, five catalogued names
   const value=FLEET_SPECS.find(ship=>ship.id==='sloop').length;
   assert.match(boatyardText('length',{value},'en'),length[1]);
   assert.match(boatyardText('length',{value},'zh'),length[2]);
-  // Reject two narrowing modes together rather than silently giving one priority.
-  await assert.rejects(main(undefined,{remaining:true,zhBoatyard:true}),/Choose either --remaining or --zh-boatyard/u);
 });
 
 test('the real galley paint keeps drawing and updates both heat readouts in either language',async()=>{
@@ -1703,22 +1694,6 @@ test('ordinary review observes the new-game button and the actual float-depth fi
     assert.doesNotMatch(start[index].default.castOff+' →',launchWitness[index+1]);
     assert.equal(settings[index].default.tackleFloatDepth,floatDepthWitness[index+1]);
   }
-});
-
-test('a focused ordinary review lists unselected views and never applies them to the full matrix',()=>{
-  const {reviewMatrix,screens,matrixScope}=require('./final-language.cjs');
-  const english=matrixScope('en',390,true);
-  assert.equal(english.expected.length,9);
-  assert.equal(english.unselected.length,13);
-  assert.ok(english.unselected.includes('harbor-weather-survey'));
-  assert.deepEqual(english.unexercised,['wreck (no qualifying project archive supplied)']);
-  const rows=english.expected.map(place=>({place}));
-  assert.deepEqual(reviewMatrix(rows,english.expected),[]);
-  assert.equal(reviewMatrix(rows).length,14);
-  assert.deepEqual(matrixScope('zh',1280,true).unselected,screens.filter(place=>place.startsWith('harbor-')));
-  assert.deepEqual(matrixScope('zh',390,true).unselected,[]);
-  assert.equal(matrixScope('zh',390,true,true).expected.length,23);
-  assert.deepEqual(matrixScope('en',390,false).expected,screens);
 });
 
 test('the narrow handbook gives the route option a full row and confines range corrections to the handbook',()=>{

@@ -5,7 +5,7 @@ const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
+const {runBrowserSmoke} = require('./browser.cjs');
 const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
 game.search='scene=01&test';
 
@@ -55,9 +55,7 @@ async function accounting(page) {
       coins:sailQA.Ledger.state.coins, log:sailQA.Ledger.state.fishMarket.log, order:sailQA.Ledger.state.fishMarket.order};
   });
 }
-(async()=>{
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,offline:true});
     const page=await context.newPage();
     await enterFixture(page);
@@ -184,5 +182,4 @@ async function accounting(page) {
     assert.match(await page.locator('#camp-cook-status').textContent(),/刚动过/);
     await seller.close();
     console.log('通过离线触屏营地烤鱼、火力与熟度、取消和重入、鱼获预留、鱼舱重量、跨标签竞态、备份及鱼谱；UI tick p95 '+tick.p95+'ms');
-  } finally { await browser.close(); }
-})().catch(error=>{console.error(error);process.exitCode=1;});
+});

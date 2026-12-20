@@ -5,7 +5,7 @@ const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
+const {runBrowserSmoke} = require('./browser.cjs');
 const {land}=require('./fishing-smoke.cjs');
 const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
 
@@ -51,9 +51,7 @@ async function rig(page,shallow) {
   });
 }
 
-async function main() {
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const page=await browser.newPage({viewport:{width:920,height:640}}), errors=[];
     page.on('pageerror',err=>errors.push(err.message));
     const shallow=await rig(page,true);
@@ -96,6 +94,4 @@ async function main() {
     assert.match(note,/首获笔记/); assert.doesNotMatch(note,/咬钩水深/);
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify({shallow,deep,layers,landed:fish.id,bite}));
-  } finally { await browser.close(); }
-}
-main().catch(error=>{console.error(error);process.exitCode=1});
+});

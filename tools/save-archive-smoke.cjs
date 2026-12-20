@@ -1,10 +1,8 @@
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
-const path=require('node:path');
-const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
-const game=pathToFileURL(qaGamePath()).href+'?test';
+const {runBrowserSmoke} = require('./browser.cjs');
+const game=qaGameURL()+'?test';
 
 async function voyage(context) {
   const page=await context.newPage();
@@ -294,14 +292,11 @@ async function lostConnection(browser) {
   } finally {await context.close();}
 }
 
-(async()=>{
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     await unavailableDatabase(browser);
     const context=await browser.newContext({viewport:{width:800,height:600}}), page=await voyage(context);
     await failedWrites(page); await restoredTabs(context,page);
     await context.close(); await repairDamagedAccount(browser);
     await repairDamagedAccount(browser,{previous:true}); await lostConnection(browser);
     console.log('Verified database denial, damaged account repair, rollback after storage failures, fish receipts, active voyages across restored tabs and a ledger the browser closed.');
-  } finally {await browser.close();}
-})().catch(err=>{console.error(err);process.exitCode=1;});
+});

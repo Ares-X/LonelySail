@@ -1,11 +1,9 @@
 // Exercise bounded target-allocation failure and resize churn through the real scene.
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 const assert = require('node:assert/strict');
-const path = require('node:path');
-const {pathToFileURL} = require('node:url');
-const {launchBrowser} = require('./browser.cjs');
-const url = pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
+const {runBrowserSmoke} = require('./browser.cjs');
+const url = qaGameURL(process.argv[2]);
 
 // Allocation failure and quality-tier changes are exercised by tools/webgpu/robustness.cjs (oom, oom-floor, tier-*).
 // Here: rapid resizing coalesces into few scene-target allocations.
@@ -169,12 +167,9 @@ async function webkitEngine(browser) {
   });
   console.log('WebKit draws water in one pass; Chromium keeps MSAA or its water depth prepass',JSON.stringify(seen));
 }
-(async()=>{
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     await resizeChurn(browser);
     await recoveredTab(browser);
     await webkitEngine(browser);
     await stableVoyage(browser);
-  } finally { await browser.close(); }
-})().catch(error=>{console.error(error);process.exitCode=1;});
+});

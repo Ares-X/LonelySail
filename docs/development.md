@@ -88,14 +88,17 @@ git push -u origin release/<日期>         # 再向 main 提发布 PR
 
 需要单独调用工具时，先运行 `npm run build` 并设置 Playwright 的包路径，再运行对应命令。
 
+旧的灯岬小屋联排是一次单独的离线试演，不再随日常工具保留；[原构建和说明](https://github.com/Ares-X/LonelySail/tree/ce3e711d679f4f63bc1a343156da6a466d6afbab/tools/prologue)仍可按该提交复做。正式 Ink 剧情继续用 `node tools/story-pipeline-smoke.cjs` 检查。
+
 ```sh
 export PLAYWRIGHT_PATH="$(node -p 'require.resolve("playwright-core")')"
 
 # 场景与视觉图册
-node tools/capture-scene-review.cjs
-node tools/light-cycle-review.cjs --capture
-node tools/ocean-atlas-check.cjs        # 加 --capture 重拍全部海域图册
-node tools/ocean-atlas-check.cjs --watch=south-polar-drift  # 单独复跑南冠跨日，不发布图册
+node tools/capture-scene-review.cjs            # 逐一进 20 场看实际画面，并查入口、海图与触屏
+node tools/capture-scene-review.cjs --check    # 日常只查入口、海图与触屏
+node tools/light-cycle-review.cjs              # 昼夜过渡、天气切换和触屏舵
+node tools/ocean-atlas-check.cjs               # 海区入口、跨日和海域连通
+node tools/ocean-atlas-check.cjs --watch=south-polar-drift  # 单独复跑南冠跨日
 node tools/ocean-atlas-check.cjs --watch=south-polar-drift --unattended  # 复现满帆未接舵
 node tools/ocean-circuit-check.cjs
 

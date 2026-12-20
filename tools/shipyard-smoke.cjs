@@ -1,13 +1,11 @@
 /* Buy fittings in port, compare controlled sailing runs and strike the same charted reef. */
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert = require('node:assert/strict');
-const path = require('node:path');
-const {pathToFileURL} = require('node:url');
-const {launchBrowser} = require('./browser.cjs');
+const {runBrowserSmoke} = require('./browser.cjs');
 
-const url = pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?test';
+const url = qaGameURL(process.argv[2])+'?test';
 async function enterVoyage(page,entry=url) {
   await page.goto(entry);
   await waitForVoyageFrame(page);
@@ -73,9 +71,7 @@ async function dockPixels(page) {
     return Array.from(data);
   });
 }
-async function main() {
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const page=await browser.newPage({viewport:{width:900,height:640}}), errors=[];
     page.on('pageerror',e=>errors.push(e.message));
     const baseTurn=await sail(page,true), baseSpeed=await sail(page,false);
@@ -121,6 +117,4 @@ async function main() {
     assert.equal(await other.evaluate(()=>sailQA.Shipyard.fit(sailQA.Boat.ship.id).condition),100);
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify({baseTurn,newTurn,baseSpeed,newSpeed,plainCondition,strongCondition,coloured,repair}));
-  } finally {await browser.close();}
-}
-main().catch(e=>{console.error(e);process.exitCode=1;});
+});

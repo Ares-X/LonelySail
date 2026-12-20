@@ -1,12 +1,10 @@
 /* A cargo mesh counts as loaded only when the helmsman's ordinary deck camera can see it. */
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 const {grantFixtureHull,waitForFixtureHull,openBreezeDeparture}=require('./fleet-fixture.cjs');
 const assert=require('node:assert/strict');
-const path=require('node:path');
-const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
-const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?test';
+const {runBrowserSmoke} = require('./browser.cjs');
+const game=qaGameURL(process.argv[2])+'?test';
 
 // The former 250 × 165 sample required the visible load to change over 250 pixels.
 const minimumCargoCoverage=1/165;
@@ -70,9 +68,7 @@ async function settledReference(page) {
   }, null, {polling: 100, timeout: 60000});
   await changedFraction(page,true);
 }
-(async()=>{
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     for (const ship of ['sloop','corsair','junk','catamaran','black-pearl']) {
       const page=await browser.newPage({viewport:{width:1000,height:660}}),errors=[];
       page.on('pageerror',error=>errors.push(error.message));
@@ -98,5 +94,4 @@ async function settledReference(page) {
       await page.close();
     }
     console.log('五艘船均可从舵位看到引航灯，卸货后恢复空舱。');
-  } finally {await browser.close();}
-})().catch(error=>{console.error(error);process.exitCode=1;});
+});

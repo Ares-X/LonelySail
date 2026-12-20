@@ -4,7 +4,7 @@ const {qaGamePath} = require('./qa-build.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
-const {launchBrowser} = require('./browser.cjs');
+const {runBrowserSmoke} = require('./browser.cjs');
 
 function waitForShoal() {
   sailQA.Weather.hour=10.2; sailQA.Weather.paused=true;
@@ -144,9 +144,7 @@ function measureMovement() {
   }));
 }
 
-(async()=>{
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const page=await browser.newPage({viewport:{width:720,height:640}});
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     await page.addInitScript(()=>{
@@ -186,5 +184,4 @@ function measureMovement() {
     assert.ok(pass.near.depth>quiet.near.depth+.04 && pass.range>=12 &&
       pass.clear.depth<pass.near.depth-.04 && pass.clear.speed<pass.near.speed*.8,
       '鱼群遇到驶近的船应下潜，船驶远后应减速、回到较浅水层');
-  } finally {await browser.close();}
-})().catch(e=>{console.error(e);process.exitCode=1;});
+});

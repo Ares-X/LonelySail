@@ -95,7 +95,7 @@ async function openFullCoastalSheet(page,chart,berth,watch) {
   await watch('#chart:has(#chart-aside[hidden] button[data-place=home][aria-pressed=true]) #plot-wrap[data-view=local]');
 }
 
-async function visit(browser,site,language,viewport,folder,{zhBoatyard}) {
+async function visit(browser,site,language,viewport,folder) {
   const labels=view[language], report=[], errors=[];
   const context=await browser.newContext({locale:language==='en'?'en-US':'zh-CN',viewport});
   const page=await context.newPage();
@@ -204,7 +204,7 @@ async function visit(browser,site,language,viewport,folder,{zhBoatyard}) {
   }
   try {
     await openOrdinaryFree(page,site,language);
-    if (!zhBoatyard) await visitCharts();
+    await visitCharts();
     await watch('#fleet');
     await expectDeckName(labels.names[0]);
     await openBoatyard(language);
@@ -263,18 +263,15 @@ async function visit(browser,site,language,viewport,folder,{zhBoatyard}) {
   } finally {await context.close();}
 }
 
-async function main(folder,{remaining=false,zhBoatyard=false}={}) {
-  assert.ok(!remaining || !zhBoatyard,'Choose either --remaining or --zh-boatyard');
+async function main(folder) {
   if(folder) await fs.mkdir(folder,{recursive:true});
   const site=await startSite();
   let browser;
   try {
     browser=await launchBrowser({args:[...defaultBrowserArgs(),'--mute-audio']});
     const rows=[];
-    const locales=zhBoatyard?['zh']:['en','zh'];
-    for(const language of locales) for(const viewport of [{width:1280,height:800},{width:800,height:850},{width:390,height:844}]) {
-      if (remaining && language==='en' && viewport.width!==390) continue;
-      const row=await visit(browser,site,language,viewport,folder,{zhBoatyard});
+    for(const language of ['en','zh']) for(const viewport of [{width:1280,height:800},{width:800,height:850},{width:390,height:844}]) {
+      const row=await visit(browser,site,language,viewport,folder);
       rows.push(row);
       console.log(JSON.stringify(row));
     }
@@ -284,16 +281,11 @@ async function main(folder,{remaining=false,zhBoatyard=false}={}) {
       ({language,viewport,lastStage:failure.lastStage,name:failure.name,message:failure.message}));
     assert.deepEqual({incomplete,failures},{incomplete:[],failures:[]},
       'Ordinary chart or boatyard did not complete, or has Han, provisional names or clipping');
-    if(zhBoatyard) {
-      console.log('Ordinary Chinese port-boatyard: '+rows.length+'/'+rows.length+
-        ' widths; title, five names, length and accessible region. This run did not visit any charts.');
-      return;
-    }
     const visits=rows.length*3, labels=rows.length*southernSeas.length;
     const observed=rows.flatMap(row=>row.report).filter(stage=>stage.place.startsWith('southern-region-') && stage.canvas.fill.length).length;
     console.log('Ordinary charts and boatyard: '+visits+'/'+visits+' chart and port-boatyard visits, real text on both chart canvases, '+labels+
       ' southern index and detail checks; native text observed in '+observed+'/'+labels+' reached southern views.'+
-      (remaining?' This run covered EN390 and all three Chinese widths.':' Custom name survives language change and reload in the masthead and boatyard.'));
+      ' Custom name survives language change and reload in the masthead and boatyard.');
   } finally {
     if(browser) await browser.close();
     await new Promise(resolve=>site.server.close(resolve));

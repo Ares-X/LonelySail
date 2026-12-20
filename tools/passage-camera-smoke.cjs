@@ -1,13 +1,11 @@
 // Choose a port on the chart and inspect the rendered follow camera through turns and takeover.
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 const {ensureUnderway,grantFixtureHull,waitForFixtureHull}=require('./fleet-fixture.cjs');
 const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert = require('node:assert/strict');
-const path = require('node:path');
-const {pathToFileURL} = require('node:url');
-const {launchBrowser} = require('./browser.cjs');
-const url = pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
+const {runBrowserSmoke} = require('./browser.cjs');
+const url = qaGameURL(process.argv[2]);
 
 async function check(page, ship, rate, touch, scene) {
   await page.goto(url+'?test'+(scene?'&practice&scene='+scene:''));
@@ -92,9 +90,7 @@ async function checkHarbourReentry(browser) {
   } finally {await page.close();}
 }
 
-(async()=>{
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     await checkHarbourReentry(browser);
     const desktop=await browser.newPage({viewport:{width:1000,height:680}});
     await check(desktop,'sloop',24,false);
@@ -102,5 +98,4 @@ async function checkHarbourReentry(browser) {
     await check(desktop,'corsair',24,false,'12');
     const phone=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
     await check(phone,'black-pearl',24,true);
-  } finally { await browser.close(); }
-})().catch(err=>{console.error(err);process.exitCode=1;});
+});

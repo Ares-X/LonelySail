@@ -1,12 +1,10 @@
 // Exercise the optional route forecast and compare its samples with on-water weather.
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert=require('node:assert/strict');
-const path=require('node:path');
-const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
-const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?test&nostart';
+const {runBrowserSmoke} = require('./browser.cjs');
+const url=qaGameURL(process.argv[2])+'?test&nostart';
 
 const forecastWords={
   en:{title:'Short-term forecast',label:'Weather estimates by ship time',time:'Ship time',here:'Here',route:'Along route',
@@ -183,9 +181,7 @@ async function checkWeatherMap(page) {
   assert.deepEqual(result,{stormCleared:true});
 }
 
-(async()=>{
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     for (const [width,height,language] of [[1120,760,'zh'],[390,844,'zh'],[390,844,'en']]) {
       const page=await browser.newPage({viewport:{width,height},hasTouch:width<400,locale:language==='en'?'en-US':'zh-CN'});
       const errors=[];page.on('pageerror',error=>errors.push(error.message));
@@ -196,5 +192,4 @@ async function checkWeatherMap(page) {
       } finally {await page.close();}
     }
     console.log('Optional chart forecasts, routed and stationary estimates, weather preview, ship clock, natural showers, and longitude wrap passed.');
-  } finally {await browser.close();}
-})().catch(error=>{console.error(error);process.exitCode=1;});
+});

@@ -12,12 +12,11 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const {pathToFileURL} = require('node:url');
 const {launchBrowser} = require('./browser.cjs');
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 const {waitForVoyageFrame} = require('./game-ready.cjs');
 
-const url = pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
+const url = qaGameURL(process.argv[2]);
 const shotDir = process.env.PROVISIONS_SHOT_DIR || '';
 
 async function bootAtPort(page, query = '?test') {
