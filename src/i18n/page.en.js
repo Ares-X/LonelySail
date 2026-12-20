@@ -109,6 +109,7 @@ export default {
   biteReminder:"Bite reminder",
   biteReminderHelp:"Until you land your first fish, you’ll get a reminder whenever one takes the bait.",
   graphicsRecovery:"Rendering was interrupted. This tab is using a low-memory graphics mode.",
+  lowMemoryGraphics:"Low-memory graphics mode is on.",
   restoreQuality:"Cast off again at the original quality",
   storyAnswers:"Replies",
   skipDialogueKey:"Skip to the choices or the end (Esc)",

@@ -331,8 +331,29 @@ async function blockedSessionStorage(page, {gpu}) {
   } finally { await site.close(); }
 }
 
+async function requestedSafeMode(page) {
+  const site=await serve();
+  try {
+    await page.goto(site.origin+'?test&nostart&graphics=safe');
+    await require('./game-ready.cjs').waitForVoyageFrame(page);
+    await page.keyboard.press('h');
+    await page.locator('#help-tabs [data-manual=settings]').click();
+    const note=page.locator('#graphics-recovery-note');
+    for (const [language,message] of [['zh','已启用低显存模式。'],['en','Low-memory graphics mode is on.']]) {
+      await page.locator('#game-language').selectOption(language);
+      assert.equal(await note.evaluate(el=>el.firstChild.nodeValue.trim()),message);
+      assert.ok(await note.isVisible());
+    }
+    await page.evaluate(()=>sessionStorage.setItem('lone-sail.graphics-recovery','1'));
+    await page.reload();
+    await require('./game-ready.cjs').waitForVoyageFrame(page);
+    assert.equal(await note.evaluate(el=>el.firstChild.nodeValue.trim()),
+      'Rendering was interrupted. This tab is using a low-memory graphics mode.');
+  } finally { await site.close(); }
+}
+
 (async () => {
-  for (const check of [recoverEarlyDeparture,deviceRestore,underwayRestore,intentionalLoss,blockedSessionStorage]) {
+  for (const check of [requestedSafeMode,recoverEarlyDeparture,deviceRestore,underwayRestore,intentionalLoss,blockedSessionStorage]) {
     // Chrome stops offering a WebGPU adapter once its GPU process has crashed twice, so each check gets its own browser.
     const browser = await launchBrowser({args:webgpuArgs()});
     try {
