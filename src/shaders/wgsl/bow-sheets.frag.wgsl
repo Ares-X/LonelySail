@@ -19,15 +19,15 @@ fn main(@location(0) uv: vec2<f32>, @location(1) state: vec3<f32>) -> @location(
         let h = -state.x-1f;
         let head = state.y;
         let wet = state.z;
-        // Bubbles gather into torn webs along the flow. Rotating and folding each
-        // octave hides the lattice, which read as chips of green glass.
+        // Water drains in streaks with bubbles caught between them. Folding and
+        // turning each octave hides the lattice, which read as chips of green glass.
         let fold = brokenFilm(uv*vec2(5.7f,3.1f));
         let q = vec2(.8f*uv.x-.6f*uv.y,.6f*uv.x+.8f*uv.y);
-        let froth = brokenFilm(q*vec2(13f,17f)+vec2(2.7f*fold,1.9f*fold));
-        let spray = brokenFilm(vec2(.6f*q.x-.8f*q.y,.8f*q.x+.6f*q.y)*37f+vec2(2.3f*froth));
+        let streak = brokenFilm(uv*vec2(17f,4.3f)+vec2(2.1f*fold,1.4f*fold));
+        let froth = brokenFilm(q*vec2(29f,23f)+vec2(1.8f*streak,2.2f*fold));
+        let spray = brokenFilm(vec2(.6f*q.x-.8f*q.y,.8f*q.x+.6f*q.y)*71f+vec2(1.7f*froth));
         let front = h-.37f*fold-.16f*froth;
-        let web = 1f-abs(2f*froth-1f);
-        let lace = smoothstep(.40f,.92f,.58f*web+.42f*spray);
+        let lace = smoothstep(.36f,.80f,.44f*streak+.33f*froth+.23f*spray);
         let lip = smoothstep(.07f,.39f,front)*head;
         let foam = clamp(lace*(.30f+.62f*lip+.15f*wet)+.34f*lip*spray,0f,1f);
         let depth = mix(head,wet,smoothstep(.14f,.58f,h));
