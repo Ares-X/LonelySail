@@ -1056,7 +1056,7 @@ const Chart = {
           const left=Freight.mailMinutes*60-cargo.elapsed;
           route+=' · '+(left>=0 ? navigationText('quayMailRemaining',{minutes:Math.ceil(left/60)}) : navigationText('quayMailLate'));
         }
-        else if (cargo.clinkUntil>S.simT) route+=' · '+quayClinkText(cargo.clinkHint);
+        else if (cargo.clinkUntil>S.simT) route+=' · '+quayClinkText(cargo.clinkHint,PassagePilot.target===I);
         else route+=' · '+navigationText('quayCondition',{percent:Math.round(cargo.condition*100)})+Freight.damageNote(cargo);
       }
       if (!arrived && !missed) setReadout(el.lastElementChild, chartedPlaceName(I) + '　' + route);
