@@ -33,13 +33,10 @@ export function readStormCrest(result,found,id,dx,dz,crest,reach,speed,height,bo
   const lead=watch?.fast ? 15 : 0;
   const earliest=(crest-2-boat.ship.length*.39)/Math.max(speed,watch?.closing || 0);
   if (crest<-2 || (seconds>Math.max(13,required+.5) && (!lead || earliest>lead+1))) return found;
-  // A growing wave may only reach the dangerous height after the helm
-  // must turn. At contact use only the height in the actual water.
-  if (height<minimum) {
-    if (impact) return found;
-    height=forecast(seconds);
-    if (height<minimum) return found;
-  }
+  // Call what will reach the hull, including a set that is dying
+  // away. At contact only the height in the actual water counts.
+  if (!impact && forecast) height=forecast(seconds);
+  if (height<minimum) return found;
   if (found && (result.impact!==impact ? result.impact :
     result.height>height || (result.height===height && result.seconds<=seconds))) return true;
   Object.assign(result,{id,bearing,distance:crest,seconds,height,impact,required:Math.max(required,lead)});
