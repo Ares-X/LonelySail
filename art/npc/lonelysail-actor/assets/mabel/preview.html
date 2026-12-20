@@ -1,0 +1,83 @@
+<!doctype html><meta charset="utf-8">
+<title>孤帆 · 梅布尔·格里尔试演</title>
+<style>
+:root{background:#1d2222;color:#e5dcc5;font:16px system-ui}
+body{max-width:960px;margin:16px auto;padding:0 12px}h1{font-size:19px;margin:0 0 12px}
+canvas{display:block;width:100%;aspect-ratio:960/608}section{display:flex;align-items:center;gap:12px;margin:11px 0}
+input{flex:1} button,select{background:#373c37;color:inherit;padding:4px 8px;border:1px solid #665f4d}small{color:#b9b099}
+</style>
+<h1>梅布尔·格里尔：补网一针</h1>
+<canvas id="stage" width="960" height="608" aria-label="梅布尔把梭子穿过旧网，换手接住，并拉紧一针"></canvas>
+<section>
+ <button id="toggle">播放</button><input id="seek" type="range" aria-label="定位" min="0" step=".01" value="0"><output id="time"></output>
+ <button id="rub" type="button" aria-pressed="false">绳声：关</button>
+ <select id="cue" aria-label="动作" hidden disabled><option value="mend" selected>补网一针</option><option value="float">解下浮球</option></select>
+ <select aria-label="机位" id="camera"><option value="-18">左斜侧</option><option value="0" selected>固定机位</option><option value="18">右斜侧</option></select>
+</section>
+<small>离线 2D 作者样段，绳结轻响默认关闭；无对白或任务触发。空格播放／暂停。</small>
+<script>/*MAUD_AUTHOR*/</script>
+<script>
+const c=document.querySelector('#stage'),k=document.querySelector('#toggle'),cam=document.querySelector('#camera'),s=document.querySelector('#seek'),o=document.querySelector('#time');
+const cue=document.querySelector('#cue'),heading=document.querySelector('h1');
+const twoCues=typeof MabelAuthor.drawMabelFloat==='function';
+cue.hidden=!twoCues;cue.disabled=!twoCues;
+const isFloat=()=>twoCues&&cue.value==='float';
+const duration=()=>isFloat()?MabelAuthor.floatDuration:MabelAuthor.duration;
+const drawClip=()=>isFloat()?MabelAuthor.drawMabelFloat:MabelAuthor.drawMabel;
+s.max=duration();
+const audio=MabelAuthor.createHempSound(),rub=document.querySelector('#rub');
+let t=0,yaw=0,raf=0,running=false,epoch=0,enabled=false,anchor=null,revision=0;
+function draw(seconds=t,view=yaw){
+ t=Math.min(duration(),Math.max(seconds,0));yaw=view;cam.value=yaw;s.value=t;
+ const shown=t<duration()&&Number(t.toFixed(2))===duration()?duration()-.01:t;
+ o.value=shown.toFixed(2)+' s';return drawClip()(c,t,{yaw});
+}
+const clock=()=>running?Math.min(duration(),Math.max(t,anchor?anchor():(performance.now()-epoch)/1000)):t;
+function disconnect(at){++revision;audio.stop();anchor=null;epoch=performance.now()-1000*at;}
+function pause(at=clock()){
+ cancelAnimationFrame(raf);raf=0;running=false;disconnect(at);k.textContent='播放';
+}
+function soundLabel(error=false){
+ rub.setAttribute('aria-pressed',String(enabled));rub.textContent=error?'绳声不可用':enabled?'绳声：开':'绳声：关';
+}
+async function connect(ticket){
+ try{
+  await audio.prepare();
+  if(ticket===revision&&running&&enabled&&!isFloat()){const at=clock();if(at<duration())anchor=audio.start(at);}
+ }catch{
+  if(ticket===revision){const at=clock();enabled=false;disconnect(at);soundLabel(true);}
+ }
+}
+function toggle(){
+ if(running){const at=clock();pause();draw(at);return;}
+ if(t>=duration())t=0;
+ running=true;epoch=performance.now()-1000*t;k.textContent='暂停';
+ const ticket=++revision;if(enabled&&!isFloat())void connect(ticket);
+ function frame(){
+  draw(clock());if(t>=duration())pause();else raf=requestAnimationFrame(frame);
+ }
+ raf=requestAnimationFrame(frame);
+}
+k.onclick=toggle;
+rub.onclick=()=>{if(isFloat())return;const at=clock();disconnect(at);enabled=!enabled;soundLabel();if(enabled)void connect(revision);};
+if(twoCues)cue.onchange=()=>{
+ pause();s.max=duration();rub.disabled=isFloat();
+ heading.textContent=isFloat()?'梅布尔·格里尔：解下浮球':'梅布尔·格里尔：补网一针';
+ c.setAttribute('aria-label',isFloat()?'梅布尔托住并解下网边的浮球':'梅布尔把梭子穿过旧网，换手接住，并拉紧一针');
+ draw(0);
+};
+s.oninput=()=>{pause();draw(Number(s.value));};
+cam.onchange=()=>draw(clock(),Number(cam.value));
+document.addEventListener('keydown',e=>{if(e.code==='Space'&&e.target===document.body){e.preventDefault();toggle();}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&running){const at=clock();pause();draw(at);}});
+window.addEventListener('pagehide',()=>{
+ const at=clock();pause(at);void audio.close()?.catch(()=>{});
+ if(t!==at)draw(at);
+});
+window.mabelAuthor={
+ seek:(at,view=0)=>{pause();return draw(at,view);},
+ still:(at,view,options={})=>{pause();return drawClip()(c,at,{yaw:view,...options});},
+ playhead:()=>({seconds:clock(),running,yaw,enabled,master:anchor?'audio':'wall'})
+};
+draw(0);
+</script>
