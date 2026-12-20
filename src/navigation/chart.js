@@ -949,7 +949,7 @@ const Chart = {
     CompassTape.mark('wind-mark', p.windFrom === null ? null : p.windFrom - p.heading);
     const compassAim = SailTrial.currentGate ? SailTrial.bearing : p.aim;
     CompassTape.mark('course-mark', compassAim === null ? null : compassAim - p.heading);
-    const steer=p.aim===null?'':chartSteeringText(p.aim,p.heading,Boat.backing);
+    const steer=p.aim===null?'':chartSteeringText(p.aim,p.heading,Boat.backing,p.windFrom,Boat.awa<noGoAngle(Boat.ship) && Boat.u<1);
     let note=navigationText('chartPickDestination');
     const fixKnown=!fogChartless(Weather.absZ());
     if (p.nav && fixKnown) {
@@ -1014,13 +1014,13 @@ const Chart = {
           route+=' · '+(left>=0 ? navigationText('quayMailRemaining',{minutes:Math.ceil(left/60)}) : navigationText('quayMailLate'));
         }
         else if (cargo.clinkUntil>S.simT) route+=' · '+quayClinkText(cargo.clinkHint);
-        else route+=' · '+navigationText('quayCondition',{percent:Math.round(cargo.condition*100)});
+        else route+=' · '+navigationText('quayCondition',{percent:Math.round(cargo.condition*100)})+Freight.damageNote(cargo);
       }
       if (!arrived && !missed) setReadout(el.lastElementChild, chartedPlaceName(I) + '　' + route);
     }
     if (!fixKnown && I) setReadout(el.lastElementChild,chartedPlaceName(I)+' · '+lostFix());
     if (arrived) setReadout(el.lastElementChild,chartedPlaceName(berth)+' · '+
-      navigationText(Boat.area>.1 && Math.hypot(Boat.u,Boat.v)>.6?'quaySlow':'quayReady'));
+      navigationText(Boat.area>.1 && Math.hypot(Boat.u,Boat.v)>.6?'quaySlow':'quayReady')+Freight.damageNote(cargo));
     if (missed) setReadout(el.lastElementChild,navigationText(cargo.warp.pulling?'quayWarpPulling':'quayWarpMissed'));
     if (byId('chart').open) {
       const speed=navigationText('chartKnots',{speed:(p.windSpeed*1.944).toFixed(1)});

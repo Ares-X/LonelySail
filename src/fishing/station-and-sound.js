@@ -35,12 +35,15 @@ const FishingStation = {
     else return;
     Cam.first = true; Cam.update(0); FishingHUD.update(0);
   },
+  get astern() { return Fishing.trollSelected || (Activity.fishing==='fight' && Fishing.catchFish?.bite?.trolling); },
   get bearing() {
     // The strike releases the helm, but the rod must still face the line off the stern.
-    const astern=Fishing.trollSelected || (Activity.fishing==='fight' && Fishing.catchFish?.bite?.trolling);
-    return Boat.heading + (astern ? Math.PI : vessel.attach['fishing.hand'].yaw - this.aim);
+    return Boat.heading + (this.astern ? Math.PI : vessel.attach['fishing.hand'].yaw - this.aim);
   },
-  get grip() { return M4.xform(Boat.model, vessel.attach['fishing.hand'].at); },
+  get grip() {
+    const station=(this.astern && vessel.attach['fishing.troll']) || vessel.attach['fishing.hand'];
+    return M4.xform(Boat.model,station.at);
+  },
   get origin() {
     const p = this.grip;
     return {x: p[0] + Waves.originX, z: p[2] + Waves.originZ};
@@ -150,7 +153,9 @@ const FishingStation = {
       const along=[Math.sin(Boat.heading),0,Math.cos(Boat.heading)];
       const span=Math.hypot(grip[0]-pose.p[0],grip[2]-pose.p[2]);
       const reach=Math.max(1.20,.46*fish.length+.35*span);
-      const aim=mix3(pose.p,grip,.29+.07*narrow);
+      // Keep the net and gloved hand in shot from behind the upper arm.
+      // The short net is nearest to the working shoulder after the scoop.
+      const aim=mix3(pose.p,grip,lift || alongside ? .29+.07*narrow : .11+.08*narrow);
       aim[1]=lerp(pose.p[1],grip[1],.20)-reach*(.015+.10*narrow);
       // Look over the working shoulder: the near hand stays against the rim of
       // the frame and the angler can see the head pass the lip of the hoop.
@@ -159,7 +164,11 @@ const FishingStation = {
       if(lift) {
         // Step around the working hand before the fish crosses the rail.
         const swing=smooth(-.72,.85,lift.warm+lift.time);
-        const out=M4.xform(Boat.model,[1.13,2.26,-1.67]);
+        const {camera,drop}=lift.station;
+        // As the fish clears the rail, lean inboard to keep the landing
+        // spot in view behind high rails and their uprights.
+        const lean=smooth(lift.moments[1],lift.moments[2],lift.time);
+        const out=M4.xform(Boat.model,[lerp(camera[0],drop[0]-.08,lean),camera[1],camera[2]]);
         for(let i=0;i<3;i++){
           close[i]=lerp(close[i],out[i],swing);
           aim[i]=lerp(aim[i],pose.p[i],swing);

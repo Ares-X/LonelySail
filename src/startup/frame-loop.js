@@ -62,7 +62,9 @@ function advanceFrame(elapsed, betweenFramesMs=0) {
     const dt=Math.min(remaining*rate, fastPassage?.12:.04, 1.2-simulated);
     const wall=dt/rate;
     const inputDt=wall*inputScale;
-    simulateVoyage(dt,piloting ? dt : inputDt,inputDt,wall);
+    // Count the visible interval once even if the CPU budget drops later
+    // substeps. Never repay lost seconds to physics, weather or the helm.
+    simulateVoyage(dt,piloting ? dt : inputDt,inputDt,wall,simulated===0 ? presentDt : 0);
     simulated+=dt;
     remaining-=wall;
     const crest=VoyageSurvival.lookout;

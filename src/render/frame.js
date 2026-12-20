@@ -152,7 +152,6 @@ function drawVoyageFrame(omit, timer) {
   if (sceneParts.sky) { drawVoyageSky(); drawLightning(Cam.vp,Cam.pos,RT.w,RT.h,false); }
   ElderGaze.testDepth();
   if (sceneParts.sky) drawVeils(Cam.vp,Cam.pos,false,weatherVeil);
-  if (sceneParts.rigging) drawFilteredRigging(W,lightVP,lanternPos);
   if (sceneParts.effects) breakerLips.draw(W,oceanGridCenter,timer);
   // The sea mist and the camp fire read the resolved scene depth, which a pass cannot sample while drawing it: the scene
   // pass ends here (its colour resolves as it does), the mist and fire composite onto the resolved colour, and the particles
@@ -168,6 +167,8 @@ function drawVoyageFrame(omit, timer) {
     if(spray)gatherSpray();
     beginPass(RT.sceneFBO,{label:'scene late'});
   }
+  // The rigging leaves no depth, so mist drawn over it would lay the air out to the skyline across a rope at arm's length.
+  if (sceneParts.rigging) drawFilteredRigging(W,lightVP,lanternPos);
   if (sceneParts.effects) {
     drawSpindrift(W, timer, shore);
     breakerLips.drawSpray(W,timer);

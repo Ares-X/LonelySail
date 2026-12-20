@@ -441,7 +441,7 @@ else (async () => {
         await waitForVoyageFrame(page);
         const initial=await page.evaluate(()=>[navigator.language,document.documentElement.lang,
           document.documentElement.dataset.gameLanguage,localStorage.getItem('lone-sail.language')]);
-        assert.deepEqual(initial,[locale || 'zh-CN','zh-CN',expected,null]);
+        assert.deepEqual(initial,[locale || 'zh-CN',words[expected].tag,expected,null]);
         await readMasthead(page,expected);
         await readCompass(page,expected);
         await readSailingSpeed(page,expected);
@@ -459,6 +459,7 @@ else (async () => {
         const next=expected==='zh'?'en':'zh';
         const clock=await page.evaluate(()=>performance.timeOrigin);
         await select.selectOption(next);
+        assert.equal(await page.locator('html').getAttribute('lang'),words[next].tag);
         assert.equal(await page.locator('#game-language-label').textContent(),words[next].language);
         await readDiagnostics(page,next);
         await readMasthead(page,next);

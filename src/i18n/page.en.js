@@ -104,7 +104,7 @@ export default {
   kilnGuide:"A green bottle at the east entrance to Setsail Harbor starts the search for an old kiln. Once you retrieve it, open Journal in the Harbor Office to reread the clues and mark the waters and ruins on your chart.",
   biteTutorial:"Start the bite tutorial",
   biteReminder:"Bite reminder",
-  biteReminderHelp:"After two casts come back empty, you’ll get one reminder the next time a fish takes the bait. Hooking a fish resets the count.",
+  biteReminderHelp:"Until you land your first fish, you’ll get a reminder whenever one takes the bait.",
   graphicsRecovery:"Rendering was interrupted. This tab is using a low-memory graphics mode.",
   restoreQuality:"Cast off again at the original quality",
   storyAnswers:"Replies",

@@ -3745,8 +3745,9 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     }
     col = mix(body + sss, refl, vec3(F));
     // Diffuse sky return on the slopes visible beside the hull, even in
-    // the moon's shadow. No self-light on the foam or distant horizon.
-    col += unnamed.uAmbTop * unnamed.uNight * (0.012f + 0.64f * crestDepth * crestDepth + 0.34f * max(0f, dot(N.xz, unnamed.uWindDir)))
+    // the moon's shadow. Sea water returns a few per cent of it. Most comes off
+    // the rippled faces: an even glow over a crest reads as a bank of snow.
+    col += unnamed.uAmbTop * unnamed.uNight * (0.012f + 0.05f * crestDepth * crestDepth + 0.2f * max(0f, dot(N.xz, unnamed.uWindDir)))
         * (1f - smoothstep(28f, 125f, length(bd)));
     col = col * (1f - shoalInk * 0.15f * (1f - F));
     col = col + (col * 0.085f + amb * 0.006f) * shoalWake;

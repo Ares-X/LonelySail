@@ -253,6 +253,12 @@ function roundHarbourBeat() {
   const first=Chart.pilotage();
   if (!first.turn || first.end!==home) throw Error('Expected a surveyed two-leg beat out of the cape');
   PassagePilot.start(first);
+  // Finish the swing at the pier before moving the fixture to the first tack.
+  for(let i=0;PassagePilot.warp && i<360;i++) {
+    PassagePilot.steer(1/60);
+    Boat.heading+=(input.warpRate??0)/60;
+  }
+  if(PassagePilot.warp) throw Error('Still moored at the cape');
   const at=first.aim*r;
   Boat.x+=first.turn.x+8*Math.sin(at)-Weather.absX();
   Boat.z+=first.turn.z-8*Math.cos(at)-Weather.absZ();
@@ -452,7 +458,14 @@ async function waypointCastOff(page) {
   });
   await page.locator('#passage-start').click();
   const error = await page.evaluate(aim => {
-    const {Boat, angWrap, radiansPerDegree} = sailQA;
+    const {Boat, PassagePilot, angWrap, radiansPerDegree} = sailQA;
+    let frames=0;
+    while (PassagePilot.warp && frames++<360) {
+      const before=Boat.heading;
+      sailQA.advanceFrame(1/60);
+      if (Math.abs(angWrap(Boat.heading-before))>.025)throw Error('abrupt turn at the pier');
+    }
+    if (!frames || PassagePilot.warp) throw Error('fairway swing did not complete');
     return Math.abs(angWrap(Boat.heading + aim*radiansPerDegree));
   }, bearing);
   assert.ok(error < .01, 'cast off facing the marked channel');

@@ -37,11 +37,13 @@ const Cam = {
     this.first=true;
     UI.cameraViewToast(mode);
   },
-  enterPassage() {
+  enterPassage(warp) {
     Cabin.close();
     DeckWalk.close();
     this.beforePassage = {mode:this.mode, encounter:this.encounter, yawOff:this.yawOff, pitch:this.pitch, idle:this.idle};
-    this.mode=0; this.encounter=false; this.yawOff=0; this.pitch=.1; this.first=true;
+    if (warp) warp.view=this.mode===0 ? angWrap(Math.atan2(Boat.x-this.pos[0],Boat.z-this.pos[2])-Boat.heading) : 0;
+    this.first=!warp || this.mode!==0;
+    this.mode=0; this.encounter=false; this.yawOff=warp?.view??0; this.pitch=.1;
   },
   leavePassage() {
     Cabin.close();
@@ -81,7 +83,9 @@ const Cam = {
       const want=[crew.x-3.7*sx,h+1.38,crew.z-3.7*cz];
       want[1]=Math.max(want[1],Waves.height(want[0],want[2])+.5);
       this.pos=this.first?want:mix3(this.pos,want,1-Math.exp(-dt*8));
-      this.tgt=[crew.x+2.2*sx,h+.85,crew.z+2.2*cz];
+      this.tgt=[Boat.x,Boat.y+Boat.ship.depth,Boat.z];
+      // The camera trails on the crests as well as in the troughs.
+      this.pos[1]=Math.max(this.pos[1],Waves.height(this.pos[0],this.pos[2])+.55);
       this.up=[0,1,0]; this.fov=62*radiansPerDegree;
     } else if (glancing) {
       const x=Globe.dx(companion.x-Waves.originX), z=companion.z-Waves.originZ;
@@ -250,6 +254,13 @@ const Cam = {
     }
     if (!VoyageSurvival.swimmer && !fishing && !Activity.temple && this.mode < 2) { const h = Waves.height(this.pos[0], this.pos[2]) + 0.9; if (this.pos[1] < h) this.pos[1] = h; }
     if (!VoyageSurvival.swimmer && Cabin.shift) Cabin.animateCamera(this,helmDt);
+    // Keep the actual sight line as the watch camera gives up its subject.
+    // The boat can turn under the glass. Only the player's drag changes aim.
+    if (Activity.naturalist && !VoyageSurvival.swimmer) {
+      const yaw=Naturalist.bearing+this.yawOff;
+      const pitch=clamp(Naturalist.elevation+(this.mode===2?1:-1)*this.pitch,-1.52,1.52);
+      this.tgt=add3(this.pos,[Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)]);
+    }
     this.first = false;
     this.dir = norm3([this.tgt[0] - this.pos[0], this.tgt[1] - this.pos[1], this.tgt[2] - this.pos[2]]);
     if (frameAspect > aspect) this.fov = 2*Math.atan(Math.tan(this.fov/2)*frameAspect/aspect);
