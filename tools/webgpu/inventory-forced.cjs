@@ -55,7 +55,7 @@ async function capture(browser, run, frames, file) {
   const args = Object.fromEntries(process.argv.slice(2).map(a => /^--([^=]+)=(.+)$/.exec(a).slice(1))), frames = Number(args.frames ?? 24);
   const hash = text => createHash('sha256').update(text).digest('hex').slice(0, 12);
   const file = baselineGameUnminified(), found = new Map();
-  const lock = require('../gpu-lock.cjs').acquireGpuLock('webgpu inventory forced');
+  const lock = require('../gpu-lock.cjs').acquireGpuSlot('webgpu inventory forced');
   const browser = await launchBrowser({args:defaultBrowserArgs()});
   try {
     for (const run of cases) {
