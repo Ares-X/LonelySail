@@ -20,7 +20,7 @@ import { Schools } from '../wildlife/schools.js';
 import { vessel } from '../render/scene-resources.js';
 import { RT, renderProfiles } from '../render/targets.js';
 import { buildFightingWhiting } from './sand-whiting-visual.js';
-import { liftedFishFrame } from './sloop-rod-lift.js';
+import { liftedFishFrame } from './rod-lift.js';
 import { bentRodTip } from './rod-blank.js';
 import { leaderTurns, readFishSurfacePoint, retainFishMouth } from './fish-mesh-surface.js';
 import { landedFishFor, landedFishMesh } from './landed-fish-models.js';
@@ -1667,6 +1667,14 @@ const FishingVisual = {
     }
     const lift=f.rodLanding;
     const drawLiftFish=()=>{
+      if(!lift.fishModels){
+        const fish=f.catchFish, mouth=M4.xform(Boat.model,lift.rig.mouth), up=M4.xdir(Boat.model,lift.up);
+        const p=add3(mouth,scale3(up,-this.jawLength(fish)));
+        const yaw=Math.atan2(up[0],up[2]),pitch=-Math.asin(clamp(up[1],-1,1));
+        const roll=1.48*smooth(0,.34,lift.rest?.time??0);
+        drawFish(fish,p,yaw,pitch,roll,fish.length,f.tailPhase+lift.time*7,.06,mouth);
+        return;
+      }
       const near=RT.profile===renderProfiles.high;
       const {model,frame}=liftedFishFrame(lift,near?0:1);
       let entry=this.whitingFights.get(near);
@@ -1747,10 +1755,10 @@ const FishingVisual = {
         drawModel(this.netHand,M4.mul(matrix,glove),0,[0,0,1,0]);
       }
       drawLiftFish();
-      drawModel(this.float,M4.mul(Boat.model,lift.tackle.floatFrame),0,[0,0,1,0]);
+      if(!lift.bottom)drawModel(this.float,M4.mul(Boat.model,lift.tackle.floatFrame),0,[0,0,1,0]);
       const [tip,eye,mouth]=[command.tip,lift.rig.eye,lift.rig.mouth].map(p=>M4.xform(Boat.model,p));
-      line(tip,eye,0);
-      line(eye,mouth,0);
+      if(lift.bottom)line(tip,mouth,0);
+      else { line(tip,eye,0); line(eye,mouth,0); }
       return;
     }
     if (m==='sound') {
