@@ -2174,10 +2174,20 @@ fn shadeVessel() {
                 if (deckFilm>0f) {
                     // The free water retreats to the low rail before the wood dries.
                     let across = abs(vUV_1.y);
-                    var rippleUV = vec2(vUV_1.x*7f,across*14f-unnamed.uT*3f);
-                    let eddy = stoneNoise(&rippleUV);
-                    let rim = smoothstep(.74f,1.06f,across+.42f*deckFilm+.18f*(eddy-.5f));
-                    let suds = rim*deckFilm*smoothstep(.43f,.77f,eddy+.22f*(pores_1-.5f));
+                    var driftUV = vec2(vUV_1.x*3.1f,across*2.3f-unnamed.uT*.7f);
+                    let drift = stoneNoise(&driftUV);
+                    var clotUV = vec2(vUV_1.x*27f+2.7f*drift,across*11f+1.9f*drift-unnamed.uT*2.2f);
+                    let clot = stoneNoise(&clotUV);
+                    var bubbleUV = vec2(.8f*clotUV.x-.6f*clotUV.y,.6f*clotUV.x+.8f*clotUV.y)*2.7f+vec2(1.3f*clot);
+                    let bubble = stoneNoise(&bubbleUV);
+                    var popUV = vec2(.6f*bubbleUV.x-.8f*bubbleUV.y,.8f*bubbleUV.x+.6f*bubbleUV.y)*2.3f;
+                    let pop = stoneNoise(&popUV);
+                    // Clots crowd the low rail and break up from their thin edges as the film drains.
+                    let rim = smoothstep(.70f,1.12f,across+.42f*deckFilm+.34f*(drift-.5f))*deckFilm;
+                    let mass = .46f*clot+.32f*bubble+.22f*pop;
+                    let blur = .05f+.3f*smoothstep(.2f,1.2f,max(fwidth(bubbleUV.x),fwidth(bubbleUV.y)));
+                    let wear = mix(.80f,.47f,rim);
+                    let suds = smoothstep(wear-blur,wear+blur,mass)*smoothstep(0f,.2f,rim)*(.55f+.45f*pop);
                     alb_1 = mix(alb_1,vec3(.72f,.8f,.78f),vec3(suds*.68f));
                 }
                 deckWood = local_10;
