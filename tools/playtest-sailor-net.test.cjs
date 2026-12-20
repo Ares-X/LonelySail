@@ -157,6 +157,9 @@ test('a missed scoop says which landing condition failed at the judge; reading i
    f.distance=1;advance(.53);
    assert.ok(f.rail.missedHold>0 && f.landingCue);
    assert.equal(say(),turn);
+   // Nor does the old reason return when that turn closes inside its two seconds.
+   f.checkNetContact(f.rail,1/60);f.rail.roll=0;
+   assert.equal(f.landingCue,false);assert.notEqual(say(),zh.railOutOfReach);
   }
  }finally{s.close();}
 });
