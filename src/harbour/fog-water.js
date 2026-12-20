@@ -108,7 +108,7 @@ const FogWater = (() => {
   function netMender(){
     if(fisher) return fisher;
     const b=new MeshBuilder(),grip=[.12,1.28,1.53],tip=[.13,1.32,1.67];
-    const {sleeve:attachment}=addSeatedHelmsman(b,-.18,.93,1.19,b,grip,tip);
+    const {sleeve:attachment}=addSeatedHelmsman(b,-.18,.93,1.19,b,grip,tip,'boatman');
     b.cyl([.10,1.22,1.33],tip,.017,.013,7,[.39,.25,.11],15,true);
     // Mesh net laid across the foredeck, with corks tied to its top rope.
     for(let i=0;i<=8;i++){
