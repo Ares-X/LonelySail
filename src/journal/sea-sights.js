@@ -7,7 +7,7 @@ const minutesAfterStorm=120, greyMinutes=8*60, quietDays=4;
 
 // Weather, sun and moon heights as drawn. sinceStorm and greyFor are minutes on the ship's clock.
 export function sightInView({W,sun,moon,hour,sinceStorm,greyFor}) {
-  const day=sun>.02, morning=hour<12, low=sun>-.03 && sun<.22;
+  const day=sun>.02, morning=hour<12, low=sun>-.03 && sun<.10;
   if (W.rain>.05 || W.snow>.05 || W.lightning>.05) return null;
   if (W.fogA>.6) return day ? 'fog' : null;
   if (day && W.wind<.7 && W.swell<.4 && W.fogA<.1) return 'mirror';
