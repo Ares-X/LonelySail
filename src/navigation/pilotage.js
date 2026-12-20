@@ -159,7 +159,8 @@ const SailTrial = {
 
 // The pilot commands the same rudder, sheet and halyards as the helmsman.
 const PassagePilot = {
-  target:null, rate:8, effectiveRate:1, nextFix:0, nextTack:0, heading:0, steadyCourse:null, turningOut:false,
+  target:null, rate:8, routeRate:1, nextFix:0, nextTack:0, heading:0, steadyCourse:null, turningOut:false,
+  get effectiveRate() { return VoyageSurvival.stormWatch ? 1 : this.routeRate; },
   // A scripted departure and an optional tiller hold share one steered course.
   // Both yield to hand steering, but preferences only govern the player's hold.
   get departureHeading() { return this.steadyCourse?.heading ?? null; },
@@ -257,7 +258,7 @@ const PassagePilot = {
     this.helmBias=0;this.headway=Boat.u; this.slip=Boat.v;
     this.stall=this.approachWatch=this.towWatch=this.tackWatch=null;
     this.departureTack=p.tack;
-    this.nextFix=this.nextTack=0; this.effectiveRate=this.warp?1:this.rate; this.entered=p.nav.inside; this.waiting=p.mode==='calm';
+    this.nextFix=this.nextTack=0; this.routeRate=this.warp?1:this.rate; this.entered=p.nav.inside; this.waiting=p.mode==='calm';
     Boat.autoTrim=true; Cam.enterPassage(this.warp);
     UI.leaveChart(); setSail();
     // Honour a hand reef while it gives steerage. A low hoist inherited
@@ -280,7 +281,7 @@ const PassagePilot = {
     if(!this.target) return;
     this.rateSeconds=this.rateAdvance=0; this.measuredRate=null;
     this.offing=false; this.turningOut=false; this.galeAhead=false; this.warp=null;
-    this.target=null; this.waiting=false; this.effectiveRate=1; Boat.autoTrim=this.savedTrim; Cam.leavePassage();
+    this.target=null; this.waiting=false; this.routeRate=1; Boat.autoTrim=this.savedTrim; Cam.leavePassage();
     this.sync(); if (reason) toast(reason);
   },
   steer(dt) {
@@ -336,7 +337,7 @@ const PassagePilot = {
       this.offing=p.offing;
       if (p.offing) {
         this.heading=-p.aim*radiansPerDegree;
-        this.effectiveRate=1;
+        this.routeRate=1;
         this.pushOut(); return;
       }
       if(p.mode==='arrived') {
@@ -351,7 +352,7 @@ const PassagePilot = {
       }
       if(p.mode==='calm') {
         this.stall=this.towWatch=this.tackWatch=null;
-        this.waiting=true; this.effectiveRate=this.rate;
+        this.waiting=true; this.routeRate=this.rate;
         if (!this.sync(p)) this.stop(navigationText('pilotCalmTakeHelm'));
         return;
       }
@@ -442,7 +443,7 @@ const PassagePilot = {
         if (!Boat.ground && Chart.clearBank(x,z)) {
           this.offing=true;
           this.heading=-chartLeg(x,z,Chart.offing.x,Chart.offing.z).bearing*radiansPerDegree;
-          this.effectiveRate=1;
+          this.routeRate=1;
           this.pushOut();
         } else {
           keyHalyard.target=0;
@@ -478,7 +479,7 @@ const PassagePilot = {
       // only a sighting, and a tow must keep its line under control.
       const crate=ShoreSalvage.approachingCrate(), bottle=Archaeology.approachingBottle();
       this.pickup=!towing && (!!crate || (bottle && this.target===Archaeology.sites[0]));
-      this.effectiveRate=crate || bottle || p.nav.range<clearance*4 || !clear(clearance*4) ? 1 :
+      this.routeRate=crate || bottle || p.nav.range<clearance*4 || !clear(clearance*4) ? 1 :
         this.galeAhead ? Math.min(8,this.rate) : this.rate;
     }
     if(this.offing) { this.pushOut(); return; }
@@ -487,7 +488,7 @@ const PassagePilot = {
       // Ease the working sail before a snatch parts the tow. The real sheet
       // takes time to unload; keep it eased until the strain has fallen.
       if (OffshoreMail.strain>.55 || (Boat.spill>.1 && OffshoreMail.strain>.35)) input.spill=true;
-      if (OffshoreMail.strain>.72) this.effectiveRate=1;
+      if (OffshoreMail.strain>.72) this.routeRate=1;
     }
     const sternFlow=Boat.u-Boat.waterFlow[5], settle=-Math.expm1(-dt/3);
     this.headway+=(sternFlow-this.headway)*settle;

@@ -97,7 +97,7 @@ const VoyageSurvival = {
     // Harbour contracts stop ticking as soon as the skipper leaves the deck.
     if (value!=='aboard' && Provisions?.repair) Provisions.cancelRepair();
   },
-  flood:0, danger:0, tiltTime:0, sinkTime:0, nextSave:6, epoch:0,
+  flood:0, danger:0, stormWatch:0, tiltTime:0, sinkTime:0, nextSave:6, epoch:0,
   berth:'home', lookout:null, seen:new Set(), warned:new Map(), swimKeys:new Map(),
   moored:false, wreckKey:voyageProgressPrefix()+'wreck', departureKey:'lone-sail.departing-position', ship:null, pending:null, practiceLoss:0,
   init() {
@@ -280,6 +280,16 @@ const VoyageSurvival = {
       if (cargo && onboard?.id===cargo.id && onboard.owner===Freight.owner) Object.assign(onboard,cargo);
     }).catch(error=>toast(error.message)).finally(()=>{if (tripChanged) this.tripSaving=false;});
   },
+  // A helm order names the turn of the bow. Keep the same hand on the
+  // tiller through sternway and the final countersteer, until the crest passes.
+  waveHelm(steer) {
+    const a=this.lookout;
+    if (!a?.turn || a.seconds<=0 || Math.sign(steer)!==a.turn) return null;
+    let error=angWrap(a.bearing-Boat.heading);
+    if (Math.abs(error)>Math.PI*.9 && error*a.turn<0) error+=a.turn*Math.PI*2;
+    const limit=Math.abs(steer);
+    return clamp(3.3*(error-.9*Boat.yawRate),-limit,limit);
+  },
   observe(crest,dt) {
     if (!underway || !this.loaded || this.phase==='wrecked' || CampShore.active || HomeBay.held) return;
     if (this.ship!==Boat.ship.id) {
@@ -287,12 +297,19 @@ const VoyageSurvival = {
       this.flood=this.tiltTime=this.practiceLoss=0;
     }
     this.danger=Math.max(0,this.danger-dt);
+    // The second train builds in the lull of the same front. Allow the
+    // pilot back on watch, but spend the gap at sailing speed.
+    if (Waves.swellStart==null) this.stormWatch=Math.max(0,this.stormWatch-dt);
     if (crest && !this.seen.has(crest.id)) {
+      this.stormWatch=15;
       const prior=this.warned.get(crest.id);
       const fromFast=prior?.fromFast ?? (!!this.lookout?.fromFast || (!this.danger && (PassagePilot.target ? PassagePilot.effectiveRate>1 : manualPace.fast)));
       // A cross sea can hit us during the turn. Apply its load without
       // replacing a visible order for the larger wave still approaching.
-      if (!crest.impact || !this.lookout || this.lookout.id===crest.id) this.lookout={...crest,fromFast};
+      const error=angWrap(crest.bearing-Boat.heading-.9*Boat.yawRate);
+      const sameTrain=this.lookout?.bearing===crest.bearing;
+      const turn=prior?.turn || (sameTrain && this.lookout.turn) || (Math.abs(error)<.14 ? 0 : Math.sign(error));
+      if (!crest.impact || !this.lookout || this.lookout.id===crest.id) this.lookout={...crest,fromFast,turn};
       if (!this.danger) {
         const pilot=PassagePilot.target;
         PassagePilot.stop(rescueText('waveHelmReturned'));
@@ -311,6 +328,7 @@ const VoyageSurvival = {
         // continuous order was visible even on the intervening impact.
         this.strike(crest,notice.late ? 0 : Math.max(notice.seconds,S.simT-notice.started));
       } else {
+        notice.turn=turn;
         notice.seconds+=dt;
         this.warned.set(crest.id,notice);
         if (this.warned.size>8) this.warned.delete(this.warned.keys().next().value);
@@ -467,6 +485,9 @@ const VoyageSurvival = {
     if (!this.canClimb()) return;
     const swimmer=this.swimmer;
     this.phase='aboard'; this.swimmer=null; this.swimKeys.clear();
+    // Time spent swimming was not time at the helm. Judge the next
+    // contact against the remaining turn window, without replaying any hits.
+    this.warned.clear();
     this.playWaterTransition(swimmer,true);
     Cam.first=true; toast(t('swim-rescue','aboard'));
     this.checkpoint(true,true); this.refresh();
@@ -687,7 +708,7 @@ const VoyageSurvival = {
     }
     this.phase='aboard'; this.pending=null; this.lookout=null; this.reason='';
     this.swimmer=null; this.swimKeys.clear();
-    this.sinkTime=this.flood=this.danger=this.tiltTime=0; this.rescueId=null;
+    this.sinkTime=this.flood=this.danger=this.stormWatch=this.tiltTime=0; this.rescueId=null;
     this.resumedLog=null;
     this.seen.clear(); this.warned.clear(); Freight.lostCargoId=null;
     this.placeAtPort(berth);
@@ -725,13 +746,9 @@ const VoyageSurvival = {
     if (!bucket.hidden) setReadout(bucket,t('voyage-warning',this.bailing?'bailing':'bail'));
     if (crest) {
       const degrees=Math.round((360-a.bearing/radiansPerDegree%360)%360);
-      // Aim for the heading the bow will reach as the rudder centres.
-      // Sternway reverses the helm, but never reverses the compass mark.
-      const error=angWrap(a.bearing-Boat.heading-.9*Boat.yawRate);
-      const turn=error*(Boat.u<Boat.waterFlow[5]?-1:1);
-      const key=Math.abs(error)<.14 ? '' : turn>0?'A':'D';
+      const key=a.turn>0?'A':a.turn<0?'D':'';
       const action=t('voyage-warning',Fishing.phase!=='off'?'leavingFishing':
-        Boat.area>.35?(key?'reefTurn':'headIntoWave'):key?'turnHelm':'holdBow',{key});
+        Boat.area>.18?(key?'reefTurn':'headIntoWave'):key?'turnHelm':'holdBow',{key});
       setReadoutAttribute(byId('wave-orders'),'aria-keyshortcuts',key);
       lines.push(t('voyage-warning','crest',{bearing:bearingText(degrees),seconds:Math.ceil(a.seconds),action}));
     }

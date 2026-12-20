@@ -234,9 +234,10 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
   const massRatio = sections.hydro.dryMassKg / massKg;
   // controls
   boat.sheet = clamp(boat.sheet + input.sheet * helmDt * 0.55, 0.14, 1.45);
-  // While boxing off, a held order is a request to turn the bow. Reverse
-  // the helm with the flow at the blade, keeping the backed sail on one side.
-  const helm=input.boxOff && boat.u<boat.waterFlow[5] ? -input.steer : input.steer;
+  // Both boxing off and answering a crest order request a turn of the
+  // bow. Reverse the blade with the flow, not the player's held key.
+  const order=input.waveTurn ?? (input.boxOff ? input.steer : null);
+  const helm=order==null ? input.steer : boat.u<boat.waterFlow[5] ? -order : order;
   const {turn, letRun} = crewSheets(boat, awa, helm);
   // Once the yards are braced to their stops, hauling harder only
   // flattens the jib. Give its sheet enough travel for the lift peak.
@@ -320,7 +321,11 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
   const rs = Math.sin(boat.rudder), rc = Math.cos(boat.rudder);
   const bladeWet=sameHull?boat.sectionWet[2]:1;
   const rudderLoad = -.19 * ship.helm * (1 + .22 * fit.helm) * bladeWet * Math.hypot(sternAhead, sternSide) * (sternAhead * rs + sternSide * rc);
-  const rudderSide = rudderLoad * rc;
+  // After a rescue the sail is down and an idle blade cannot turn the
+  // hull. Scull with the tiller while the skipper holds the wave order.
+  // Mean side thrust at the stern fades as the normal rudder takes over.
+  const sweep=input.waveTurn ? .27*bladeWet*input.waveTurn*(1-smooth(.5,1.8,Math.abs(sternAhead))) : 0;
+  const rudderSide = rudderLoad * rc - sweep;
   // Waterline drag rises sharply above each hull's displacement speed.
   const u = boat.u, hullSpeed=ship.hullSpeed*(1+.05*fit.rig);
   let drag=0, surge=0, sway=0, waterMoment=0, meanAhead=0, wetHull=0;
