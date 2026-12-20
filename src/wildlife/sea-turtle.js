@@ -8,7 +8,7 @@ import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
 import { Weather } from '../world/weather.js';
 import { Fish } from './flying-fish.js';
-import { Storm } from '../world/trail-and-storm.js';
+import { Storm } from '../world/storm.js';
 import { S } from '../voyage/state.js';
 import { harbourRenderer } from '../render/coordinator.js';
 

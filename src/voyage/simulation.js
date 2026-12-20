@@ -16,8 +16,8 @@ import { Birds } from '../wildlife/seabirds.js';
 import { Whales } from '../wildlife/whales.js';
 import { updateResidentTurtle } from '../wildlife/sea-turtle.js';
 import { VoyageEncounters } from '../world/voyage-encounters.js';
-import { Foam } from '../world/foam.js';
-import { Storm, Trail } from '../world/trail-and-storm.js';
+import { HullWater } from '../world/hull-water.js';
+import { Storm } from '../world/storm.js';
 import { Cam } from './camera.js';
 import { S, underway } from './state.js';
 import { advanceSeaState } from './sea-state.js';
@@ -76,22 +76,19 @@ function rebaseVoyage(landing) {
   Boat.model[12] = Boat.x; Boat.model[14] = Boat.z; Boat.inv = M4.inv(Boat.model);
   Cam.pos[0] -= dx; Cam.pos[2] -= dz; Cam.tgt[0] -= dx; Cam.tgt[2] -= dz;
   Waves.originX += dx; Waves.originZ += dz;
-  [Trail, Spray, Fish, Schools, Birds, Whales, VoyageSurvival].forEach(o => o.shift(dx, dz));
+  [Spray, Fish, Schools, Birds, Whales, VoyageSurvival].forEach(o => o.shift(dx, dz));
   Waves.update(S.simT);
 }
 function updateVoyageWaterEffects(dt,wind,slam,landing) {
   Islands.update(dt);
-  Trail.update(dt, S.simT);
   DriftIce.update();
   StarTide.sampleBoat();
-  Spray.bow(dt, slam);
-  if (slam > 0) Spray.overBow(Boat.bowHit);
+  if (slam > 0) Spray.strike(Boat.bowHit);
   if (landing) {
-    Spray.reentry(landing);
     S.lastLandingAt = S.simT;
   }
   Spray.update(dt, [wind[0] * 0.5, wind[1] * 0.5]);
-  Foam.update(dt,S.simT,Trail.sternHead);
+  HullWater.update(dt,S.simT,wind);
 }
 function updateVoyageLantern(W) {
   S.lanternOn = DeckWalk.lantern ?? clamp(Math.max(Sky.night * 1.1, W.dark * 0.6, W.fogA * 0.4, smooth(-0.02, -0.1, Sky.sunDir[1]) * 0.8), 0, 1);
@@ -122,7 +119,7 @@ function simulateVoyage(dt, helmDt, viewDt, travelDt=dt) {
   if(pole!==null){
     if(PassagePilot.steadyCourse)PassagePilot.steadyCourse.heading=angWrap(PassagePilot.steadyCourse.heading+Math.PI);
     wind=crossPolarFrame({boat:Boat,waves:Waves,weather:Weather,state:S,camera:Cam,
-      fishing:Fishing,fishingStation:FishingStation,spray:Spray,trail:Trail,wind,landing},pole);
+      fishing:Fishing,fishingStation:FishingStation,spray:Spray,wind,landing},pole);
     Islands.timer=0;
   }
   const settling = !landing && S.simT - S.lastLandingAt <= .30;

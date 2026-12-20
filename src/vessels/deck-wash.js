@@ -17,6 +17,7 @@ function edge(ship,z) {
 const DeckWash = {
   ...createDeckWater(),
   rails:null,
+  overflow:new Float32Array(16*16),
   prepare(ship) {
     this.reset();
     this.ship=ship;
@@ -26,9 +27,10 @@ const DeckWash = {
       this.rails.push([x,y,z],[-x,y,z]);
     }
   },
-  // Append only the overflowing stretches to the existing spray draw.
-  // The ribbon follows the actual rail between the six reservoir probes.
-  sheets(boat,data,count) {
+  // Fills `overflow` with the stretches that overflow and returns their count. The ribbon follows the actual rail between the six reservoir probes.
+  sheets(boat) {
+    const data=this.overflow;
+    let count=0;
     if(this.ship!==boat.ship || !this.visible)return count;
     const m=boat.model;
     for(let side=0;side<2;side++){
@@ -38,7 +40,7 @@ const DeckWash = {
         const wet=this.water[i], dw=(this.water[i+2]-wet)/4;
         if(Math.max(a,b)<.015 && Math.max(wet,this.water[i+2])<.02)continue;
         let start=M4.xform(m,this.rails[i]);
-        for(let j=0;j<4 && count*16<data.length;j++){
+        for(let j=0;j<4;j++){
           const point=edge(boat.ship,this.rails[i][2]+(j+1)*junkDeckWashSpan/4);
           point[0]*=sign;
           const end=M4.xform(m,point);

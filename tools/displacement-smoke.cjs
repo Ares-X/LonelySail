@@ -182,7 +182,6 @@ async function stormRun(page, id, seconds=100, closeHauled=false) {
       pitch2+=sailQA.Boat.pitch**2; maxHs=Math.max(maxHs,sailQA.Waves.Hs);
       if(sailQA.Boat.waterborne) {air=0; clearRun=0;}
       else {
-        if (sailQA.bowHead.some(x=>x!==0) || sailQA.Trail.head?.t===sailQA.S.simT) throw Error('dry hull emitted a new bow wave or stern wake');
         air+=dt; maxAir=Math.max(maxAir,air);
         if(lastWet) flightTimes.push({start:(i+1)*dt});
         let clearance=Infinity, nearest=null;

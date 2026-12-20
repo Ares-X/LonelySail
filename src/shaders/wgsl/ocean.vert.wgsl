@@ -5,16 +5,6 @@ struct Padded_vec2_f32 {
     value: vec4<f32>,
 }
 
-struct SternTrack {
-    offset: vec2<f32>,
-    aft: vec2<f32>,
-    d2_: f32,
-    age: f32,
-    speed: f32,
-    load: f32,
-    tip: f32,
-}
-
 struct gl_DefaultUniformBlock {
     uShoreRays: array<vec4<f32>, 2>,
     uW: array<vec4<f32>, 33>,
@@ -29,17 +19,15 @@ struct gl_DefaultUniformBlock {
     uBoatInv: mat4x4<f32>,
     uHullSize: vec4<f32>,
     uBoatPos: vec3<f32>,
-    uFroude: f32,
-    uBowHead: vec4<f32>,
     uAftTaper: f32,
     uCoaming: f32,
-    uTrail: array<vec4<f32>, 40>,
-    uTrailBounds: vec4<f32>,
-    uTrailFlow: array<vec4<u32>, 10>,
-    uTrailN: f32,
-    uSternHead: vec2<f32>,
     uVP: mat4x4<f32>,
     uCenter: vec2<f32>,
+    uSeaCentre: vec3<f32>,
+    uFineGrid: vec3<f32>,
+    uNearTile: vec4<f32>,
+    uNearCentre: vec3<f32>,
+    uFrothTile: vec4<f32>,
     uFoamLag: array<vec4<f32>, 17>,
     uGaleSea: vec2<f32>,
     uGustWater: vec4<f32>,
@@ -75,6 +63,20 @@ var uShoreTravel_sampler: sampler;
 var uShoreTravel_image: texture_2d_array<f32>;
 @group(0) @binding(3) 
 var<uniform> unnamed_1: WindPatches;
+@group(0) @binding(4)
+var uHullWave_image: texture_2d<f32>;
+@group(0) @binding(5)
+var uFroth_image: texture_2d<f32>;
+@group(0) @binding(6)
+var uFroth_sampler: sampler;
+@group(0) @binding(7)
+var uBubbleRaft_image: texture_2d<f32>;
+@group(0) @binding(8)
+var uBubbleRaft_sampler: sampler;
+@group(0) @binding(9)
+var uFrothDrift_image: texture_2d<f32>;
+@group(0) @binding(10)
+var uFrothDrift_sampler: sampler;
 var<private> aPos_1: vec3<f32>;
 var<private> unnamed_2: gl_PerVertex = gl_PerVertex(vec4<f32>(0f, 0f, 0f, 1f), 1f);
 var<private> vPastCompression: vec2<f32>;
@@ -108,255 +110,8 @@ fn windPuffAt(xz: vec2<f32>) -> f32 {
     return dot(field, vec2<f32>(1f, unnamed.uGustWater.z));
 }
 
-// The wake follows emitted knots in world space, not the current boat transform.
-fn closestEmission(best: ptr<function, SternTrack>, water: vec2<f32>, a: vec4<f32>, b: vec4<f32>,
-                   loadA: vec2<f32>, loadB: vec2<f32>, first: bool, last: bool) {
-    let segment = b.xy - a.xy;
-    let rel = water - a.xy;
-    let len2 = dot(segment, segment);
-    if (len2 < .000064f) { return; }
-    let raw = dot(rel, segment)/len2;
-    let f = clamp(raw, 0f, 1f);
-    let delta = rel - segment*f;
-    let d2 = dot(delta,delta);
-    if (d2 >= (*best).d2_) { return; }
-    let aft = segment*inverseSqrt(len2);
-    let loads = mix(loadA,loadB,vec2(f));
-    let side = dot(delta,vec2(-aft.y,aft.x));
-    let endDistance = (select(0f,max(-raw,0f),first)+select(0f,max(raw-1f,0f),last))*sqrt(len2);
-    let age = mix(a.z,b.z,f);
-    (*best).d2_ = d2;
-    (*best).offset = delta;
-    (*best).aft = aft;
-    (*best).age = age;
-    (*best).speed = mix(a.w,b.w,f);
-    (*best).load = mix(loads.y,loads.x,smoothstep(-.18f,.18f,side));
-    (*best).tip = 1f-smoothstep(.02f,.41f+.16f*unnamed.uHullSize.x+min(2f,.22f*age),endDistance);
-}
-
-fn trailFlowAt(i: i32) -> vec4<f32> {
-    let v: u32 = unnamed.uTrailFlow[i / 4i][i - i32(floor(f32(i) / f32(4i))) * 4i];
-    let halfSpan: vec2<f32> = (vec2<f32>(f32((v & 255u)), f32(((v >> bitcast<u32>(8u)) & 255u))) - vec2(128f)) * (1.5f
-        * unnamed.uHullSize.w / 127f);
-    return vec4<f32>(halfSpan.x, halfSpan.y, f32(((v >> bitcast<u32>(16u)) & 255u)) / 127.5f, f32((v >> bitcast<u32>(24u)))
-        / 127.5f);
-}
-
-// A displaced V and its normal follow the same emitted water parcels.
-// The two quarters of a catamaran have separate tracks, even in a turn.
-fn shadeTrack(h: SternTrack, spacing: f32) -> vec3<f32> {
-    if (h.tip*h.load < .0005f) { return vec3(0f); }
-    let beam = 1.12f*unnamed.uHullSize.x;
-    let L = 7f*unnamed.uHullSize.z;
-    let normal = vec2(-h.aft.y,h.aft.x);
-    let across = dot(h.offset,normal);
-    let radial = sqrt(across*across+.04f);
-    let side = normal*(across/radial);
-    let aft = max(0f,h.speed*h.age+dot(h.offset,h.aft));
-    let speed2 = h.speed*h.speed;
-    let aperture = mix(.3536f,.235f,smoothstep(.32f,.85f,h.speed/sqrt(9.81f*L)));
-    let wing = radial-.6f*beam-aperture*aft;
-    let width = .21f+.17f*beam+.04f*aft;
-    let head = .42f*(1f-exp(-speed2/(2f*9.81f*.42f)));
-    let lift = head*h.load*h.tip*smoothstep(0f,.23f*L,aft)*
-        (1f-smoothstep(10f,18f,h.age))*exp2(-.13f*h.age)/(1f+.047f*aft);
-    let q = wing/width;
-    let peak = exp(-q*q);
-    let trough = .46f*exp(-(q+1.3f)*(q+1.3f));
-    let train = .78f*lift;
-    var elevation = train*(peak-trough);
-    var slope = (side-h.aft*aperture)*(2f*train*((q+1.3f)*trough-q*peak)/width);
-
-    // The moving pressure source radiates shorter, oblique crests and
-    // longer transverse waves. Attenuate before either undersamples the mesh.
-    let wavelength = clamp(6.283185f*speed2/9.81f,.45f,10f);
-    let k = 6.283185f/wavelength;
-    let band = 1f-smoothstep(.1f,.32f,spacing/wavelength);
-    let diverge = vec2(.816f,-.577f);
-    let phase = dot(diverge,vec2(radial-.57f*beam,aft))*1.5f*k;
-    let edge = .28f*lift*band*exp(-abs(wing)/(.45f*wavelength));
-    elevation += edge*cos(phase);
-    slope -= edge*sin(phase)*1.5f*k*(side*diverge.x+h.aft*diverge.y);
-    let run = aft+.6f*L;
-    let arc = (aft+.19f*across*across/run)*k;
-    let inside = .16f*lift*band*(1f-smoothstep(-.32f*wavelength,.12f*wavelength,wing));
-    elevation += inside*cos(arc);
-    slope -= inside*k*sin(arc)*(h.aft+normal*(.38f*across/run));
-    return vec3(elevation,slope);
-}
-
-fn sternShoulder(p: vec3<f32>, headL: f32, headR: f32, L: f32, halfBeam: f32) -> f32 {
-    let head: f32 = 0.5f * (headL + headR);
-    if (((head < 0.002f) || (p.z > (-0.44f * L))) || (p.z < (-3.39f * L))) {
-        return 0f;
-    }
-    let aft: f32 = max(0f, -0.44f * L - p.z);
-    let x: f32 = abs(p.x);
-    let fade: f32 = smoothstep(0f, 0.18f * L, aft) * (1f - smoothstep(1.95f * L, 2.95f * L, aft));
-    let trough: vec2<f32> = vec2<f32>(aft / (0.32f * L), x / max(0.22f, 0.88f * halfBeam));
-    let jet: vec2<f32> = vec2<f32>((aft - 0.74f * L) / (0.48f * L), x / max(0.3f, 1.02f * halfBeam + 0.14f * aft));
-    let swell: vec2<f32> = vec2<f32>((aft - 1.48f * L) / (0.52f * L), x / max(0.36f, 1.15f * halfBeam + 0.18f * aft));
-    let axial: f32 = head * (-0.22f * exp(-dot(trough, trough)) + 0.28f * exp(-dot(jet, jet)) - 0.11f * exp(-dot(swell, swell)));
-    return axial * fade;
-}
-
-fn sternRelief(p: vec3<f32>) -> f32 {
-    let L: f32 = 7f * unnamed.uHullSize.z;
-    let halfBeam: f32 = 1.12f * unnamed.uHullSize.x;
-    let gap: f32 = unnamed.uHullSize.w;
-    if (((p.z > (-0.44f * L)) || (p.z < (-3.39f * L))) || (abs(p.x) > (gap + halfBeam + 1.45f * L + 2.4f))) {
-        return 0f;
-    }
-    if (gap < 0.01f) {
-        return sternShoulder(p, unnamed.uSternHead.x, unnamed.uSternHead.y, L, halfBeam);
-    }
-    let sternShoulderSample = sternShoulder(p - vec3<f32>(gap, 0f, 0f), unnamed.uSternHead.x, unnamed.uSternHead.x, L, halfBeam);
-    return sternShoulderSample + sternShoulder(p + vec3<f32>(gap, 0f, 0f), unnamed.uSternHead.y, unnamed.uSternHead.y, L, halfBeam);
-}
-
-fn waistRiseAt(z: f32) -> f32 {
-    return unnamed.uWaistRise * smoothstep(-6.55f, -3.8f, z) * (1f - smoothstep(7.4f, 10f, z));
-}
-
-//!include bow-wave.wgsl
-
-// The sine/cosine pair is a moving wave packet. Its bound crest vanishes as its component waves disperse.
-fn boundSet(sc: vec2<f32>) -> f32 {
-    return unnamed.uSetBound * (0.82f * (sc.x * sc.x - sc.y * sc.y) - 1.36f * sc.x * sc.y);
-}
-
-fn passageProfile(a: f32) -> vec2<f32> {
-    let b: f32 = (a + 1.35f) * 0.64f;
-    let lip: f32 = max(0f, 1f - a * a);
-    let lee: f32 = max(0f, 1f - b * b);
-    return vec2<f32>(lip * lip * lip - 0.59f * lee * lee * lee, 6f * (0.3776f * b * lee * lee - a * lip * lip));
-}
-
-fn stormSwell(p: vec2<f32>, age: f32) -> vec4<f32> {
-    var result: vec4<f32> = vec4<f32>(0f, 0f, 0f, 0f);
-    for (var i: i32 = 0i; i < 2i; i++) {
-        let train: vec4<f32> = unnamed.uStormSwell[i];
-        if (train.w <= 0f) {
-            continue;
-        }
-        let pValue = dot(p, train.xy) + train.z + 11.6f * age + 108f;
-        let phase: f32 = pValue - floor(pValue / 216f) * 216f - 108f;
-        let a_1: f32 = phase / 14f;
-        if ((a_1 > 1f) || (a_1 < -3f)) {
-            continue;
-        }
-        let profile: vec2<f32> = passageProfile(a_1) * train.w;
-        result.x = result.x + profile.x;
-        let resultComponents = result.yz + train.xy * profile.y / vec2(14f);
-        result.y = resultComponents.x;
-        result.z = resultComponents.y;
-        result.w = max(result.w, max(profile.x, 0f) / 14f);
-    }
-    return result;
-}
-
-// Accumulate the attached shoulder and detached fronts in world XZ: a following drawdown must keep its signed slope.
-fn passageSwell(p: vec2<f32>, age: f32) -> vec4<f32> {
-    var result: vec4<f32> = stormSwell(p, age);
-    if ((unnamed.uPassageWater.z <= 0f) || any((abs(p - unnamed.uPassageWater.xy) > vec2<f32>(2100f, 2100f)))) {
-        return result;
-    }
-    let fromBody: vec2<f32> = p - unnamed.uPassageWater.xy;
-    let lateral: vec2<f32> = vec2<f32>(unnamed.uPassageHull.y, -unnamed.uPassageHull.x);
-    let run: f32 = 156f - dot(fromBody, unnamed.uPassageHull.xy);
-    let across: f32 = dot(fromBody, lateral);
-    if (((run > -18f) && (run < 355f)) && (abs(across) < 245f)) {
-        // The submerged brow piles water against its flanks. The two shoulders
-        // widen along the body, lose height and peel into the detached rolls.
-        let span: f32 = 65f + run * (0.48f - 0.00033f * run);
-        let width: f32 = 15f + 0.042f * run;
-        let a_2: f32 = (abs(across) - span) / width;
-        let rise: f32 = clamp((run + 18f) / 70f, 0f, 1f);
-        let tail: f32 = clamp((run - 152f) / 203f, 0f, 1f);
-        let lead: f32 = rise * rise * (3f - 2f * rise);
-        let follow: f32 = 1f - tail * tail * (3f - 2f * tail);
-        let amplitude: f32 = unnamed.uPassageHull.z * lead * follow;
-        let profile: vec2<f32> = passageProfile(a_2);
-        let slope: f32 = amplitude * profile.y / width;
-        let edgeSlope: f32 = 0.48f - 0.00066f * run + 0.042f * a_2;
-        let along: f32 = unnamed.uPassageHull.z * (6f * rise * (1f - rise) * follow / 70f - lead * 6f * tail * (1f - tail) / 203f);
-        result.x = result.x + amplitude * profile.x;
-        let resultComponents = result.yz + (lateral * sign(across) * slope + unnamed.uPassageHull.xy * (slope * edgeSlope - profile.x
-            * along));
-        result.y = resultComponents.x;
-        result.z = resultComponents.y;
-        result.w = max(result.w, amplitude * max(profile.x, 0f) / width);
-    }
-    for (var i: i32 = 0i; i < 6i; i++) {
-        let front: vec4<f32> = unnamed.uPassageFront[i];
-        let d: vec2<f32> = p - front.xy;
-        let radius: f32 = front.z - 17.5f * age;
-        let width_2: f32 = 24f + 0.014f * radius;
-        let dist: f32 = sqrt(dot(d, d) + 16f);
-        let a_3: f32 = (dist - radius) / width_2;
-        if (((radius <= 0f) || (a_3 > 1f)) || (a_3 < -3f)) {
-            continue;
-        }
-        let profile_3: vec2<f32> = passageProfile(a_3);
-        let radial: vec2<f32> = d / vec2(dist);
-        let axis: vec2<f32> = unnamed.uPassageAxis[i].value.xy;
-        let facing: f32 = dot(radial, axis);
-        let spread: f32 = 0.5f + 0.5f * facing;
-        let amplitude_1: f32 = front.w * (0.2f + 0.8f * spread * spread);
-        let slope_1: f32 = amplitude_1 * profile_3.y / width_2;
-        result.x = result.x + amplitude_1 * profile_3.x;
-        let resultComponents2 = result.yz + (radial * slope_1 + (axis - radial * facing) * (front.w * profile_3.x * 0.8f * spread)
-            / vec2(dist));
-        result.y = resultComponents2.x;
-        result.z = resultComponents2.y;
-        result.w = max(result.w, amplitude_1 * max(profile_3.x, 0f) / width_2);
-    }
-    return result;
-}
-
-fn waveProfile(s: f32, c: f32, shape: f32) -> vec2<f32> {
-    return vec2<f32>(s + shape * (0.82f * (s * s - c * c) - 1.36f * s * c), c + shape * (3.28f * s * c - 1.36f * (c * c - s * s)));
-}
-
-fn inWindSet(i: i32) -> bool {
-    return ((i >= 3i) && (i < 12i));
-}
-
-// Blend shore travel time into the offshore swell only inside a ready tile; its rim fades before the next tile takes over.
-fn shoreSwellControl(material: vec2<f32>, axis: vec2<f32>, amplitude: f32) -> vec2<f32> {
-    for (var layer: i32 = 0i; layer < 2i; layer++) {
-        let region: vec4<f32> = unnamed.uShoreRays[layer];
-        let d: vec2<f32> = (material - region.xy) * region.z;
-        if ((region.w == 0f) || any((abs(d) > vec2<f32>(0.67f, 0.67f)))) {
-            continue;
-        }
-        let uv: vec2<f32> = vec2<f32>(dot(d, axis), dot(d, vec2<f32>(axis.y, -axis.x))) + vec2(0.5f);
-        let edge: f32 = 0.5f - max(abs(uv.x - 0.5f), abs(uv.y - 0.5f));
-        if (edge <= 0.035f) {
-            continue;
-        }
-        let field: vec3<f32> = textureSampleLevel(uShoreTravel_image, uShoreTravel_sampler, vec2<f32>(vec3<f32>(uv.x, uv.y,
-            f32(layer)).x, vec3<f32>(uv.x, uv.y, f32(layer)).y), i32(vec3<f32>(uv.x, uv.y, f32(layer)).z), 0f).xyz;
-        let weight: f32 = region.w * smoothstep(0.035f, 0.19f, edge);
-        return vec2<f32>(field.x, min(field.y, field.z / max(0.00001f, amplitude)) - 1f) * weight;
-    }
-    return vec2<f32>(0f, 0f);
-}
-
-fn shoreSwell(q: vec2<f32>, age: f32, lod: f32, harmonic: f32) -> vec3<f32> {
-    let w: vec4<f32> = unnamed.uW[0i];
-    let b: vec4<f32> = unnamed.uW2_[0i];
-    let field: vec2<f32> = shoreSwellControl(q, w.xy, w.w);
-    if all((field == vec2<f32>(0f, 0f))) {
-        return vec3<f32>(0f, 0f, 0f);
-    }
-    let phase: f32 = w.z * dot(w.xy, q) + b.z + sqrt(9.81f * w.z) * age;
-    let moved: f32 = phase + field.x;
-    let shape: f32 = b.y * harmonic;
-    let waveProfileSample = waveProfile(sin(moved), cos(moved), shape);
-    let correction: f32 = (1f + field.y) * waveProfileSample.x - waveProfile(sin(phase), cos(phase), shape).x;
-    return vec3<f32>(field.x, field.y, w.w * lod * correction);
-}
+//!include hull-form.wgsl
+//!include sea-displacement.wgsl
 
 // Use displacement relative to the floating origin so curvature does not change after a world rebase.
 fn curveDrop(rel: vec2<f32>) -> f32 {
@@ -394,12 +149,41 @@ fn railRunup(p: vec3<f32>, lengthM: f32, halfBeam: f32) -> f32 {
     return max(0f,d) + arc*arc/1.68f;
 }
 
+// The water solved beside the hull (render/passes/hull-water.js): its height, and the pull toward its crests.
+fn nearWater(xz: vec2<f32>) -> vec3<f32> {
+    let rim = max(abs(xz.x - unnamed.uNearCentre.x), abs(xz.y - unnamed.uNearCentre.y))/unnamed.uNearCentre.z;
+    if (rim >= .98f || unnamed.uNearTile.w == 0f) { return vec3(0f); }
+    let at = xz*unnamed.uNearTile.z + unnamed.uNearTile.xy - vec2(.5f);
+    let i = vec2<i32>(floor(at));
+    let f = fract(at);
+    let a = textureLoad(uHullWave_image, i & vec2(511i), 0i);
+    let b = textureLoad(uHullWave_image, (i + vec2(1i, 0i)) & vec2(511i), 0i);
+    let c = textureLoad(uHullWave_image, (i + vec2(0i, 1i)) & vec2(511i), 0i);
+    let d = textureLoad(uHullWave_image, (i + vec2(1i)) & vec2(511i), 0i);
+    let water = mix(mix(a, b, vec4(f.x)), mix(c, d, vec4(f.x)), vec4(f.y));
+    return water.zxw*(unnamed.uNearTile.w*(1f - smoothstep(.86f, .98f, rim)));
+}
+
+// A heap of fresh froth stands above the water in lumps.
+fn frothLift(xz: vec2<f32>) -> f32 {
+    let uv = xz*unnamed.uFrothTile.z + unnamed.uFrothTile.xy;
+    let heap = textureSampleLevel(uFroth_image, uFroth_sampler, uv, 0f).x;
+    if (heap < .002f || unnamed.uNearTile.w == 0f) { return 0f; }
+    let drift = textureSampleLevel(uFrothDrift_image, uFrothDrift_sampler, uv, 0f).xy;
+    let lumps = textureSampleLevel(uBubbleRaft_image, uBubbleRaft_sampler, (uv - drift*unnamed.uFrothTile.z)*unnamed.uFrothTile.w, 5f).w;
+    return unnamed.uNearTile.w*heap*(.35f + 1.3f*lumps);
+}
+
 fn displaceOceanVertex() {
     let xz: vec2<f32> = aPos_1.xy + unnamed.uCenter;
-    let sp: f32 = aPos_1.z;
+    let fromEye = xz - unnamed.uSeaCentre.xy;
+    // The fine grid beside the hull marks its vertices with 0, rising to -1 at its rim, where it takes the open
+    // mesh's spacing so that both draw the same waves.
+    let fine = aPos_1.z <= 0f;
+    let sp = select(aPos_1.z, mix(.4f, max(.4f, unnamed.uSeaCentre.z*length(fromEye)), -aPos_1.z), fine);
     // A guard band surrounds the viewing frustum by the full displacement of
     // storm waves, and by more than one diagonal of each triangle.
-    let flatClip: vec4<f32> = unnamed.uVP * vec4<f32>(xz.x, -curveDrop(aPos_1.xy), xz.y, 1f);
+    let flatClip: vec4<f32> = unnamed.uVP * vec4<f32>(xz.x, -curveDrop(fromEye), xz.y, 1f);
     let focal: vec2<f32> = vec2<f32>(length(vec3<f32>(unnamed.uVP[0][0u], unnamed.uVP[1][0u], unnamed.uVP[2][0u])),
         length(vec3<f32>(unnamed.uVP[0][1u], unnamed.uVP[1][1u], unnamed.uVP[2][1u])));
     let guard: f32 = 128f + 3f * sp;
@@ -452,54 +236,24 @@ fn displaceOceanVertex() {
     let partials: vec2<f32> = (vec2<f32>(packet.x, -packet.y) * 1.64f - packet.yx * 1.36f) * unnamed.uSetBound;
     vSetSlope = gradSin * partials.x + gradCos * partials.y;
     vH = P.y;
-    if (sp < 1.6f && unnamed.uTrailN > 1f && all(xz > unnamed.uTrailBounds.xy) && all(xz < unnamed.uTrailBounds.zw)) {
-        var leftTrack = SternTrack(vec2(0f),vec2(0f,-1f),1e9f,0f,0f,0f,0f);
-        var rightTrack = leftTrack;
-        let paired = unnamed.uHullSize.w > .01f;
-        var previous = trailFlowAt(0i);
-        for (var knot=1i; knot<i32(unnamed.uTrailN); knot++){
-            let from = unnamed.uTrail[knot-1i];
-            let to = unnamed.uTrail[knot];
-            let next = trailFlowAt(knot);
-            if (to.z-from.z <= 1.1f) {
-                let start = from.z <= unnamed.uTrail[0].z + .008f;
-                let end = knot+1i >= i32(unnamed.uTrailN);
-                if paired {
-                    let shiftA = vec4(previous.xy,0f,0f);
-                    let shiftB = vec4(next.xy,0f,0f);
-                    closestEmission(&leftTrack,xz,from+shiftA,to+shiftB,previous.zz,next.zz,start,end);
-                    closestEmission(&rightTrack,xz,from-shiftA,to-shiftB,previous.ww,next.ww,start,end);
-                } else {
-                    closestEmission(&leftTrack,xz,from,to,previous.zw,next.zw,start,end);
-                }
-            }
-            previous = next;
-        }
-        var wave = shadeTrack(leftTrack,sp);
-        if paired { wave += shadeTrack(rightTrack,sp); }
-        let fade = 1f-smoothstep(.6f,1.6f,sp);
-        P.y += wave.x*fade;
-        vSetSlope += wave.yz*fade;
-    }
     vXZ = xz;
-    let rel: vec2<f32> = P.xz - unnamed.uBoatPos.xz;
-    let bowRange: f32 = 8f * unnamed.uHullSize.z + unnamed.uHullSize.w;
-    let sternRange: f32 = 26f * unnamed.uHullSize.z + unnamed.uHullSize.w;
-    if ((dot(rel, rel) < (sternRange * sternRange)) && (sp < 1.6f)) {
-        let local: vec3<f32> = (unnamed.uBoatInv * vec4<f32>(P.x, P.y, P.z, 1f)).xyz;
-        let meshFade: f32 = 1f - smoothstep(0.6f, 1.6f, sp);
-        if (dot(rel, rel) < (bowRange * bowRange)) {
-            P.y = P.y + bowWave(local).x * meshFade;
-        }
-        P.y = P.y + sternRelief(local) * meshFade;
-        if (dot(rel,rel) < bowRange*bowRange) {
+    if (fine) {
+        P += nearWater(xz);
+        P.y += frothLift(xz);
+        let rel = P.xz - unnamed.uBoatPos.xz;
+        let reach = 8f*unnamed.uHullSize.z + unnamed.uHullSize.w;
+        if (dot(rel, rel) < reach*reach) {
             let point = (unnamed.uBoatInv * vec4(P,1f)).xyz;
             P.y -= railRunup(point,7f*unnamed.uHullSize.z,1.12f*unnamed.uHullSize.x);
         }
+    } else {
+        // Beneath the fine grid the open mesh sinks out of sight; its rim overlaps that grid's.
+        let inside = unnamed.uFineGrid.z - max(abs(xz.x - unnamed.uFineGrid.x), abs(xz.y - unnamed.uFineGrid.y));
+        P.y -= smoothstep(1.2f*sp + .3f, 2.4f*sp + 1.2f, inside)*(1.4f + .3f*sp);
     }
     vWorld = P;
     vWindPuff = windPuffAt(P.xz) * unnamed.uGustWater.w * (1f - smoothstep(6f, 24f, sp));
-    P.y = P.y - curveDrop(xz - unnamed.uCenter);
+    P.y = P.y - curveDrop(fromEye);
     unnamed_2.gl_Position = unnamed.uVP * vec4<f32>(P.x, P.y, P.z, 1f);
     return;
 }

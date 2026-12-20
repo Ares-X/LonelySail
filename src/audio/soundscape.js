@@ -22,7 +22,7 @@ import { seaDensity } from '../vessels/hull-dynamics.js';
 import { VOYAGE_FOLEY_CUES, VOYAGE_FOLEY_MP3 } from './voyage-foley.js';
 import { CAMP_AND_DECK_FOLEY_CUES, CAMP_AND_DECK_FOLEY_MP3 } from './camp-and-deck-foley.js';
 import { CampAudio } from './camp-ambience.js';
-import { Trail, lightningStrokes } from '../world/trail-and-storm.js';
+import { lightningStrokes } from '../world/storm.js';
 import { Cam } from '../voyage/camera.js';
 
 import { S, underway } from '../voyage/state.js';
@@ -684,10 +684,9 @@ const Snd = {
       this.P(this.wash.gain, waterNear * Waves.foamAmount * (.073 + .35*swell) * (.085 + .94*crest**1.6) * (1-.74*quiet), .16);
       this.P(this.wash.filter.frequency, 340 + 1180*crest + 230*swell);
       this.P(this.wash.rate, .86 + .25*crest, .24);
-      // Sound the parcel the transom just shed. Its on-screen track can linger after the ship stops.
-      const stern = Trail.head, emitting = stern && stern.t === S.simT;
-      const speed = emitting ? stern.s : 0, bubbles = smooth(.72, 3, speed);
-      const wake = emitting ? near * stern.load * smooth(.11, 1.75, speed) : 0;
+      // The water the transom sheds sounds only while the wet stern moves through it.
+      const speed = Boat.waterborne ? Math.max(0, Boat.u-Boat.waterFlow[5]) : 0, bubbles = smooth(.72, 3, speed);
+      const wake = near * Boat.sectionWet[2] * smooth(.11, 1.75, speed);
       this.P(this.wake.gain, wake * (.025 + .135*bubbles) * (.54 + .46*crest));
       this.P(this.wake.filter.frequency, 330 + (1240 + 750*crest)*bubbles);
       this.P(this.wake.rate, .74 + .31*bubbles + .10*crest);

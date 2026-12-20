@@ -33,7 +33,6 @@ import { Snd } from '../audio/soundscape.js';
 import { manualPace } from '../voyage/routes.js';
 import { selectVesselMesh, vessel } from '../render/scene-resources.js';
 import { RT, RenderResolution } from '../render/targets.js';
-import { Trail } from '../world/trail-and-storm.js';
 import { DeckWalk } from '../voyage/deck-walk.js';
 import { Cam } from '../voyage/camera.js';
 import { Cabin } from '../voyage/cabin.js';
@@ -407,7 +406,6 @@ const UI = {
     DeckWalk.close(); DeckWash.reset();
     SailTrial.stop(); selectVesselMesh(ship); Boat.ship = ship; Boat.shoal=null; Boat.airRig = null; Boat.spill = 0;
     Boat.billow=Boat.jibBillow=Boat.luff=Boat.jibLuff=0; Cam.first = true; Cam.deckEye = null;
-    Trail.reset();
     this.markShip();
   },
   toggleTrim() {

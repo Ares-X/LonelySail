@@ -5,12 +5,13 @@ import { add3, dot3, lerp, mix3, scale3, smooth } from '../../core/math.js';
 import { State, beginPass, bindTexture, draw, drawFS as drawFullscreen, drawPointInstances, drawPoints, endPass, generateMips, setU, stripQuad } from '../gpu.js';
 import { SHOWER_STRIPS } from '../../shaders/sky.js';
 import { coastalSurvey } from '../../world/coastlines.js';
+import { drawSpray } from './hull-spray.js';
 import { Waves } from '../../world/waves.js';
 import { Sky } from '../../world/sky.js';
 import { NightMeteors } from '../../world/night-meteors.js';
 import { Weather } from '../../world/weather.js';
 import { SPRAY_N, Spray } from '../../vessels/sailing.js';
-import { bowSheetMesh, sprayPointMesh } from '../../vessels/vessel-mesh.js';
+import { railOverflowMesh, sprayPointMesh } from '../../vessels/vessel-mesh.js';
 import { Fish } from '../../wildlife/flying-fish.js';
 import { Whales } from '../../wildlife/whales.js';
 import { PR } from '../programs.js';
@@ -19,7 +20,7 @@ import {
   shadowTex, showerCapture, showerFBO, showerLight
 } from '../static-targets.js';
 import { RT } from '../targets.js';
-import { Storm } from '../../world/trail-and-storm.js';
+import { Storm } from '../../world/storm.js';
 import { Cam } from '../../voyage/camera.js';
 import { BIO, common } from '../voyage-uniforms.js';
 import { S } from '../../voyage/state.js';
@@ -276,22 +277,22 @@ function drawRainAndSpray(W, omit, lanternPos, shore) {
   const sprayAmbient=add3(add3(diffuse,scale3(Sky.fogCol,.14+2.2*W.storm)),scale3([.58,.68,.85],Storm.flash));
   // The bow spray is a few metres from the lantern and takes its warm light.
   const sprayLight=add3(add3(sprayAmbient,scale3(sprayDirect,.5)),scale3([1,.6,.26],.045*S.lanternOn));
-  const sheets=DeckWash.sheets(Boat,Spray.sheets,Spray.sheetCount);
+  if (!shore) drawSpray(sprayLight,sprayDirect,Sky.moonCol[0]>Sky.sunCol[0]?Sky.moonDir:Sky.sunDir,W.water);
+  const sheets=DeckWash.sheets(Boat);
   if (sheets) {
-    const P = PR.bowSheets; setU(P, 'uVP', Cam.vp); setU(P, 'uCol', sprayLight);
+    const P = PR.railOverflow; setU(P, 'uVP', Cam.vp); setU(P, 'uCol', sprayLight);
     const m=Boat.model;
     setU(P,'uDeckUp',[m[4],m[5],m[6],S.t]);
     setU(P,'uWater',mix3(scale3(Sky.ambTop,.40),W.water,.35));
-    draw(P,bowSheetMesh,State.blended,0,20 * 7 * 6,sheets,{data:Spray.sheets,length:sheets * 16});
+    draw(P,railOverflowMesh,State.blended,0,20 * 7 * 6,sheets,{data:DeckWash.overflow,length:sheets * 16});
   }
   Fish.drawRings(sprayLight);
-  Spray.drawOverBow(sprayAmbient,sprayDirect);
   Whales.drawBreaths(omit);
   if (Spray.pointSpan) {
     const P = PR.pts; setU(P, 'uVP', Cam.vp); setU(P, 'uCamPos', Cam.pos); setU(P, 'uPixH', RT.h / (2 * Math.tan(Cam.fov / 2)));
     setU(P,'uWhaleImpact',Whales.impact);
     setU(P, 'uViewport', [RT.w, RT.h]);
-    setU(P, 'uCol', add3(diffuse,scale3(sprayDirect,.5))); setU(P, 'uBowCol', sprayLight);
+    setU(P, 'uCol', add3(diffuse,scale3(sprayDirect,.5)));
     const first=Spray.pointSpan===SPRAY_N ? 0 : Spray.firstPoint;
     const end=first+Spray.pointSpan;
     // Draw wrapped slots in ascending vertex-ID order, preserving their

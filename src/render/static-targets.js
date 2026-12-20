@@ -49,6 +49,8 @@ const seaFilmProgram = program(WGSL['sea-surface-film'], 'sea surface film');
 // RG holds 72 directional medium gravity-capillary modes (0.44m-8m) with Stokes crest advection;
 // BA holds 72 independent fine capillary micro-facet modes (0.075m-0.61m) advected onto crests.
 const waveDetailProgram = program(WGSL['ocean-spectral-detail'], 'ocean spectral detail');
+// Two metres of sea foam: rafts of bubbles around open holes, and the lumps of a fresh heap.
+const bubbleRaftProgram = program(WGSL['bubble-raft'], 'bubble raft');
 // Call between beginCommands and submitCommands.
 function bakeSurfaceTexture(material,format,label) {
   // Recovery keeps the same periodic spectra at a lower sampling density.
@@ -60,13 +62,14 @@ function bakeSurfaceTexture(material,format,label) {
   generateMips(texture,'surface mips');
   return texture;
 }
-let seaFilm, waveDetail;
-// For the startup compile: the two bakes are drawn once, before the first frame.
-const oceanBakePipelines=()=>[[seaFilmProgram,targetFormat(['rgba8unorm']),fullscreen,State.overlay],[waveDetailProgram,targetFormat(['rgba16float']),fullscreen,State.overlay]];
+let seaFilm, waveDetail, bubbleRaft;
+// For the startup compile: the bakes are drawn once, before the first frame.
+const oceanBakePipelines=()=>[...[seaFilmProgram,bubbleRaftProgram].map(P=>[P,targetFormat(['rgba8unorm']),fullscreen,State.overlay]),[waveDetailProgram,targetFormat(['rgba16float']),fullscreen,State.overlay]];
 function bakeOceanTextures(){
   beginCommands();
   seaFilm=bakeSurfaceTexture(seaFilmProgram,'rgba8unorm',sceneLabels["wave-surface-texture"]);
   waveDetail=bakeSurfaceTexture(waveDetailProgram,'rgba16float',sceneLabels["wave-spectrum"]);
+  bubbleRaft=bakeSurfaceTexture(bubbleRaftProgram,'rgba8unorm',sceneLabels["foam-alongside"]+' raft');
   submitCommands();
 }
 
@@ -217,6 +220,6 @@ function createStaticTargets(){
 
 export {
   bakeOceanTextures, cloudNoise, oceanBakePipelines, coastMaterials, initializeStaticTargets, lanternShadowFBO, pineShadowFBO,
-  pineShadowTex, reflectionFBO, reflectionTex, seaFilm, shadowFBO, shadowSize,
+  bubbleRaft, pineShadowTex, reflectionFBO, reflectionTex, seaFilm, shadowFBO, shadowSize,
   releaseShowerAtlas, sizeShowerAtlas, shadowTex, shoreSurvey, showerCapture, showerDepth, showerFBO, showerLight, waveDetail, worksFBO
 };

@@ -25,7 +25,7 @@ const ported = {
   'three-5':{rename:['average']},
   'sea-surface-film':{}, 'ocean-spectral-detail':{}, ocean:{}, 'ocean-resolve':{}, sky:{}, 'sky-reflection':{},
   bright:{}, down:{}, up:{}, comp:{present:'uScene_image'}, 'vessel-shadow':{}, boat:{}, island:{}, 'island-depth':{}, 'island-resolve':{}, 'filtered-rigging':{},
-  pts:{points:true}, 'offshore-air':{}, rain:{}, 'bow-sheets':{}, 'foredeck-spray':{}, glow:{points:true}, 'lightning-channel':{}, 'retinal-adaptation':{},
+  pts:{points:true}, 'offshore-air':{}, rain:{}, glow:{points:true}, 'lightning-channel':{}, 'retinal-adaptation':{},
   'low-sea-mist':{}, 'pine-mist-sunlight':{}, 'sea-mist-depth-resolve':{}, 'lantern-fog':{}, 'camp-fire-composite':{}, 'camp-flame-and-smoke':{},
   'breaking-wave-lips':{}, 'released-crest-droplets':{points:true}, 'windblown-sea-spray':{points:true}, 'sleeper-in-fog':{},
   'drifting-sea-ice':{}, 'fishing-tackle':{}, 'flying-fish':{}, 'flying-fish-surface-rings':{},
@@ -279,7 +279,7 @@ function main() {
   // hand-maintained: ocean-resolve must keep importing the ocean vertex module.
   // hand-maintained: a program sharing a full-screen vertex must still import the canonical module.
   // hand-maintained: the depth and coverage resolves must keep importing the island vertex module.
-  const handwritten = new Set(['ocean.vert.wgsl', 'ocean.frag.wgsl', 'bright.frag.wgsl', 'down.frag.wgsl', 'up.frag.wgsl', 'retinal-adaptation.frag.wgsl', 'comp.vert.wgsl', 'comp.frag.wgsl', 'sea-surface-film.frag.wgsl', 'ocean-spectral-detail.frag.wgsl', 'ocean-resolve.frag.wgsl', 'sky.frag.wgsl', 'sky-reflection.frag.wgsl', 'island.vert.wgsl', 'island.frag.wgsl', 'island-depth.frag.wgsl', 'island-resolve.frag.wgsl', 'boat.frag.wgsl', 'vessel-shadow.vert.wgsl', 'filtered-rigging.vert.wgsl', 'filtered-rigging.frag.wgsl', 'glow.vert.wgsl', 'rain.vert.wgsl', 'water-column.frag.wgsl', 'breaking-wave-lips.vert.wgsl', 'breaking-wave-lips.frag.wgsl', 'bow-sheets.vert.wgsl', 'bow-sheets.frag.wgsl', 'pts.vert.wgsl', 'pts.frag.wgsl', 'sea-surface-film.vert.wgsl']);
+  const handwritten = new Set(['ocean.vert.wgsl', 'ocean.frag.wgsl', 'bright.frag.wgsl', 'down.frag.wgsl', 'up.frag.wgsl', 'retinal-adaptation.frag.wgsl', 'comp.vert.wgsl', 'comp.frag.wgsl', 'sea-surface-film.frag.wgsl', 'ocean-spectral-detail.frag.wgsl', 'ocean-resolve.frag.wgsl', 'sky.frag.wgsl', 'sky-reflection.frag.wgsl', 'island.vert.wgsl', 'island.frag.wgsl', 'island-depth.frag.wgsl', 'island-resolve.frag.wgsl', 'boat.frag.wgsl', 'vessel-shadow.vert.wgsl', 'filtered-rigging.vert.wgsl', 'filtered-rigging.frag.wgsl', 'glow.vert.wgsl', 'rain.vert.wgsl', 'water-column.frag.wgsl', 'breaking-wave-lips.vert.wgsl', 'breaking-wave-lips.frag.wgsl', 'pts.vert.wgsl', 'pts.frag.wgsl', 'sea-surface-film.vert.wgsl']);
   // Fog, light, depth-only vessel shadows and windblown spray are authored together.
   for (const file of [
     'low-sea-mist.frag.wgsl', 'sea-mist-depth-resolve.frag.wgsl', 'lantern-fog.frag.wgsl',
@@ -303,8 +303,8 @@ function main() {
   for (const file of ['reef-apparition.frag', 'reef-swimmers.vert', 'reef-swimmers.frag',
     'reef-swimmer-wakes.vert', 'reef-swimmer-wakes.frag', 'drifting-sea-ice.vert', 'drifting-sea-ice.frag'])
     handwritten.add(file + '.wgsl');
-  // Fishing tackle, foredeck water, and the shared crest/spindrift fragment are hand-maintained.
-  for (const stage of ['fishing-tackle.vert', 'fishing-tackle.frag', 'foredeck-spray.vert', 'foredeck-spray.frag',
+  // Fishing tackle and the shared crest/spindrift fragment are hand-maintained.
+  for (const stage of ['fishing-tackle.vert', 'fishing-tackle.frag',
     'released-crest-droplets.vert', 'released-crest-droplets.frag', 'rain.frag']) handwritten.add(stage + '.wgsl');
   // The sleeper's fragment stage routes its distance-field queries through loops (one inlined copy per call site).
   handwritten.add('sleeper-in-fog.frag.wgsl');

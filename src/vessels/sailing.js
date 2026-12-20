@@ -1,27 +1,17 @@
 import { Activity } from '../voyage/activity.js';
-import { M4, TAU, clamp, lerp, mix3, scale3, smooth } from '../core/math.js';
-import { State, bindTexture, draw, fullscreen, setU } from '../render/gpu.js';
+import { M4, TAU, clamp, lerp, smooth } from '../core/math.js';
 import { NW, SURGE_WAVE } from '../shaders/sky.js';
-import { Foam } from '../world/foam.js';
-import { bowHead } from '../shaders/ocean.js';
 import { CLAW_OPENING } from '../shaders/vessels.js';
-import { BOW_SHEET_VERTS } from '../shaders/weather.js';
 import { Waves } from '../world/waves.js';
-import { Sky } from '../world/sky.js';
 import { hullData } from './hull-data.js';
-import { hullWaterlineAt } from './geometry.js';
 import { floatHull, gravity, keelDraft, sampleHullFlow, seaDensity, waterplanes } from './hull-dynamics.js';
 import { shipFit, sailArea } from './shipyard.js';
-import { Weather } from '../world/weather.js';
 import { Islands, islHeightJ } from '../world/coastlines.js';
 import { harbourContact } from '../world/landmarks.js';
 import { dagonFootContact } from '../world/dagon-foot.js';
 import { DeckWash } from './deck-wash.js';
 import { RigStrain } from './rig-strain.js';
-import { PR } from '../render/programs.js';
 import { vessel } from '../render/scene-resources.js';
-import { reflectionTex } from '../render/static-targets.js';
-import { Cam } from '../voyage/camera.js';
 import { Boat, stayAngle, yardAngle } from './boat-state.js';
 import { crewSheets } from './crew-sheets.js';
 import { S, underway } from '../voyage/state.js';
@@ -475,7 +465,7 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
     const immersion = boat.bowWater[i] - (bowY + (i === 0 ? bowHeel : -bowHeel));
     const wet = boat.waterborne ? smooth(-bow.draft, -.88 * bow.draft, immersion) : 0;
     boat.bowEntry[i] = Math.max(0,(immersion-boat.bowImmersion[i])*invStep)*wet;
-    boat.bowWet[i] = wet; boat.bowImmersion[i] = immersion;
+    boat.bowImmersion[i] = immersion;
   }
   const [port, starboard] = boat.bowImmersion, depth = (port + starboard) * .5;
   // A rail can dip from heel alone. A deck-breaking impact needs the bow
@@ -542,159 +532,13 @@ const Spray = {
   // inside it while an older drop is still airborne.
   pointSpan: 0,
   get firstPoint() { return (this.next - this.pointSpan + SPRAY_N) % SPRAY_N; },
-  sheets: new Float32Array(64 * 16), sheetCount: 0,
-  deckBursts: [],
-  landing: [0,0],
-  bowClock: new Float32Array(4), bowShip: null,
-  bow(dt, slam) {
-    const ship = Boat.ship, m = Boat.model;
-    if (this.bowShip !== ship) {
-      this.bowShip = ship; this.sheetCount = 0; this.deckBursts.length = 0; this.bowClock.set([.68, .17, .37, .84]);
-      bowHead.fill(0);
-      for (let i = 0; i < SPRAY_N; i++) if (this.sz[i] < 0) this.p[i * 4 + 3] = 0;
-    }
-    if (!Boat.waterborne) { bowHead.fill(0); return; }
-    const f = Boat.fwd(), fore = waterplanes.get(ship)[0].z, water=Boat.waterFlow;
-    const shoulderZ=.32*ship.length, shoulderX=ship.hullOffset || .66*hullData(ship).halfBeam(shoulderZ);
-    const shoulderKeel=hullData(ship).keel(shoulderZ);
-    const headLimit=.13+.12*ship.beam+.095*ship.depth;
-    // Approximate the entry tangent by a secant of the actual hull. The
-    // normal component of the relative water velocity supplies the bow head.
-    const entrySlope=(hullData(ship).halfBeam(fore-.025*ship.length)-hullData(ship).halfBeam(fore+.025*ship.length))/(.05*ship.length);
-    const normalScale=1/Math.hypot(1,entrySlope);
-    const contactBeam=.66*hullData(ship).halfBeam(fore);
-    const crossSpeed=Boat.v+Boat.yawRate*fore-water[0];
-    const lanes = ship.hullOffset ? 4 : 2;
-    let shoulderWet=0;
-    for (let lane = 0; lane < lanes; lane++) {
-      // Port and starboard of a monohull, or outside and inside of each float.
-      const sensor = ship.hullOffset ? lane >> 1 : lane, half = sensor ? -1 : 1;
-      const inner = ship.hullOffset && (lane % 2 === 1), side = inner ? -half : half;
-      const wet = Boat.bowWet[sensor], entry = Math.max(0, Boat.bowEntry[sensor]);
-      if(!inner){
-        const localWater=hullWaterlineAt(m,half*shoulderX,shoulderZ).localY;
-        shoulderWet=smooth(-.04*ship.depth,.19*ship.depth,localWater-shoulderKeel);
-      }
-      const across=half*ship.hullOffset+side*contactBeam;
-      const forward=Boat.u-Boat.yawRate*across-water[1];
-      const closing=Math.max(0,(entrySlope*forward+side*crossSpeed)*normalScale);
-      const pressure=(Math.max(wet,.89*shoulderWet)*closing*closing + wet*entry*entry)/(2*9.81);
-      const head=bowHead[lane]=-headLimit*Math.expm1(-pressure/headLimit);
-      const run = smooth(.23,.86,head/(.095+.12*hullData(ship).halfBeam(0))) * wet;
-      const impact = smooth(.55, 3.8, entry) * wet;
-      const strength = Math.max(run, impact);
-      if (strength < .035) continue;
-      this.bowClock[lane] += dt * (2.0 + 10 * strength) * (inner ? .72 : 1);
-      const strike = slam > 0 && impact > .12;
-      if (!strike && this.bowClock[lane] < 1) continue;
-      this.bowClock[lane] = strike ? 0 : this.bowClock[lane] % 1;
-
-      const z = fore - ship.length * (.017 + voyageRandom() * .051), center = half * ship.hullOffset;
-      const keel = hullData(ship).keel(z);
-      const deck = hullData(ship).deck(z), beam = hullData(ship).halfBeam(z);
-      // Intersect the heeled hull section with the sampled fore waterplane.
-      const nearX = center + side * beam * .8;
-      const foreY = (Boat.bowWater[sensor] - m[13] - m[1] * nearX - m[9] * z) / m[5];
-      const {waterY,localY}=hullWaterlineAt(m,nearX,z,foreY);
-      const section = Math.pow(clamp((localY - keel) / (deck - keel), 0, 1), 1 / .85);
-      if (section < .01) continue;
-      const x = center + side * (beam * Math.pow(section * (2 - section), .30) + .018 + .26 * head);
-      const root = M4.xform(m, [x, localY, z]);
-      // Resolve small crests at the actual shoulder, aft of the entry sensor.
-      root[1] = waterY + .87 * head;
-      const flare = Math.min(1.4, ship.beam / ship.length * 3.3);
-      const outward = (.72 * closing + 1.4 * impact) * (.65 + .48 * flare) * (inner ? .63 : 1);
-      const upward = (.76 * Math.sqrt(2*9.81*head) + 2.15 * impact + (strike ? .6 : 0)) * (.86 + .18 * flare);
-      const span = ship.length * (.088 + .046 * strength);
-      // The detached sheet starts in the incident water and retains part
-      // of the hull's impulse. Droplets inherit that same departure velocity.
-      const retained=water[1]+.43*forward, lateral=water[0]+.32*crossSpeed;
-      const widening = (hullData(ship).halfBeam(z-span)-beam)*.78;
-      if (this.sheetCount < this.sheets.length / 16) {
-        this.sheets.set([root[0],root[1],root[2],side, f[0],f[1],retained,lateral,
-          outward,upward,span,widening,
-          0,clamp(.21*upward+.10,.26,.48),voyageRandom()*TAU,strength], this.sheetCount++ * 16);
-      }
-      // Each peeled ligament produces a small family of drops sharing a departure point and momentum.
-      const bundles=Math.round(1+2*run+3*impact+(strike?2:0));
-      for (let j=0;j<bundles;j++) {
-        const start=voyageRandom(), lift=.61+.55*voyageRandom(), fan=outward*(.68+.73*voyageRandom());
-        const count=3+Math.floor(3*voyageRandom());
-        for (let i=0;i<count;i++) {
-          const mist=i===0 && impact>.12, along=clamp(start+(voyageRandom()-.5)*.15,0,1);
-          const h=side*(along*widening+.018+.065*voyageRandom()), runout=along*span;
-          const pos=[root[0]-f[0]*runout+f[1]*h,root[1]+.02,root[2]-f[1]*runout-f[0]*h];
-          const drift=lateral+side*fan*(.87+.26*voyageRandom()), vy=upward*lift*(.77+.42*voyageRandom());
-          const size=mist ? .175+.064*voyageRandom() : (.006+.026*voyageRandom()**2)*(1+.38*impact);
-          this.emit(pos,[f[0]*retained+f[1]*drift,vy,f[1]*retained-f[0]*drift],
-            .22,.18*vy+(mist ? .27 : .14),mist ? .43 : 1,-size);
-        }
-      }
-    }
+  // The last seas to strike the bow, for the spray that reaches the sails.
+  strikes: [],
+  strike(hit) {
+    if (this.strikes.length === 4) this.strikes.shift();
+    this.strikes.push({born: S.simT, strength: hit.strength});
   },
-  reentry(hit) {
-    const ship = Boat.ship, f = Boat.fwd();
-    const volumeScale = Math.cbrt(Boat.massKg / seaDensity);
-    const span = Math.min(.22 * ship.length, .75 * volumeScale);
-    const surge = .24 * Boat.u + .76 * Boat.waterFlow[1];
-    const sway = .24 * Boat.v + .76 * Boat.waterFlow[0];
-    const strength = smooth(0, 3, hit.strength);
-    // The contact patch grows along the landing station. The first immersed side throws the wider fan.
-    for (const side of [-1, 1]) {
-      const bias = 1 + .35 * side * hit.side;
-      const fan = Math.min(8, hit.entry * .86) * bias, lift = Math.min(7, hit.entry * .72) * Math.sqrt(bias);
-      const sx = hit.x + f[0]*span*.5, sz = hit.z + f[1]*span*.5;
-      if (this.sheetCount < this.sheets.length / 16) {
-        this.sheets.set([sx,hit.y+.03,sz,side, f[0],f[1],surge,sway, fan,lift,span,0,
-          0,clamp(2*lift/9.81,.18,.48),voyageRandom()*TAU,.24+.76*strength],this.sheetCount++*16);
-      }
-      const drops = Math.round(clamp(span * (2 + hit.entry), 4, 96) * bias);
-      for (let j = 0; j < drops; j++) {
-        const along = (voyageRandom()-.5)*span;
-        const drift = sway + side*fan*(.45+.8*voyageRandom()), vy = lift*(.5+.7*voyageRandom());
-        const fore = surge + (voyageRandom()-.5)*.65*fan;
-        this.emit([hit.x+f[0]*along,hit.y+.035,hit.z+f[1]*along],
-          [f[0]*fore+f[1]*drift,vy,f[1]*fore-f[0]*drift],.15,.10+2*vy/9.81,1,-(.022+.05*voyageRandom()));
-      }
-    }
-  },
-  overBow(hit) {
-    const m = Boat.model, ship = Boat.ship;
-    const pos = [hit.x, hit.y, hit.z], local = M4.xform(Boat.inv, pos);
-    const f = Boat.fwd(), seed = (S.simT * .737) % 32;
-    const surge=Boat.u-Boat.yawRate*local[0], sway=Boat.v+Boat.yawRate*local[2];
-    const waterSurge=Boat.waterFlow[1]-surge, waterSway=Boat.waterFlow[0]-sway;
-    if (this.deckBursts.length === 6) this.deckBursts.shift();
-    this.deckBursts.push({
-      ship, born: S.simT, origin: [...pos, seed], shape: [ship.length, ship.beam, ship.depth, ship.hullOffset],
-      side: [m[0], m[1], m[2], local[0]], fore: [m[8], m[9], m[10], local[2]],
-      velocity: [f[0]*surge+f[1]*sway, clamp(Boat.vy,-2,2)*.35, f[1]*surge-f[0]*sway],
-      slip: [f[0]*waterSurge+f[1]*waterSway, f[1]*waterSurge-f[0]*waterSway],
-      waterY: [Boat.bowWater[1], Boat.bowWater[0]], air: [Boat.tw[0], 0, Boat.tw[1]], hit: [0, hit.strength, hit.side, hit.entry],
-      drops: Math.round(115 + 320 * Math.sqrt(hit.strength))
-    });
-  },
-  drawOverBow(ambient, direct) {
-    while (this.deckBursts.length && S.simT-this.deckBursts[0].born>1.95) this.deckBursts.shift();
-    if (!this.deckBursts.length) return;
-    const P = PR.overBow, view = Cam.view;
-    setU(P, 'uVP', Cam.vp); setU(P, 'uInvBoat', Boat.inv);
-    setU(P, 'uPlatform', vessel.sprayPlatform || [0,0,0,0]); setU(P, 'uAftTaper', Boat.ship.sternTaper); setU(P,'uWaistRise',Boat.ship.waistRise || 0);
-    setU(P, 'uRight', [view[0],view[4],view[8]]); setU(P, 'uUp', [view[1],view[5],view[9]]);
-    setU(P, 'uFoam', ambient); setU(P, 'uDirect', direct); setU(P, 'uEye', Cam.pos);
-    setU(P, 'uKeyDir', Sky.moonCol[0]>Sky.sunCol[0]?Sky.moonDir:Sky.sunDir);
-    setU(P, 'uCloudBase', Sky.cloudBase); bindTexture(P, 'uSkyReflection', reflectionTex);
-    setU(P, 'uWater', mix3(scale3(Sky.ambTop,.26), Weather.cur.water, .32));
-    for (const burst of this.deckBursts) {
-      if (burst.ship !== Boat.ship) continue;
-      burst.hit[0] = S.simT - burst.born;
-      setU(P, 'uOrigin', burst.origin); setU(P, 'uShape', burst.shape); setU(P, 'uHit', burst.hit);
-      setU(P, 'uSide', burst.side); setU(P, 'uFore', burst.fore);
-      setU(P, 'uSlip', burst.slip);
-      setU(P, 'uAir', burst.air); setU(P, 'uVelocity', burst.velocity); setU(P, 'uWaterY', burst.waterY);
-      draw(P, fullscreen, State.blended, 0, BOW_SHEET_VERTS + burst.drops * 6);
-    }
-  },
+  clear() { this.p.fill(0); this.pointSpan = 0; this.strikes.length = 0; },
   emit(pos, vel, spread, life, g = 1, size = 0.15, random = voyageRandom) {
     const i = this.next; this.sz[i] = size; this.next = (this.next + 1) % SPRAY_N;
     this.pointSpan = Math.min(this.pointSpan + 1, SPRAY_N);
@@ -703,13 +547,6 @@ const Spray = {
     this.life[i] = life * (0.7 + random() * 0.6); this.g[i] = g;
   },
   update(dt, wind) {
-    for (let i = this.sheetCount - 1; i >= 0; i--) {
-      const a = i * 16; this.sheets[a + 12] += dt;
-      if (this.sheets[a + 12] >= this.sheets[a + 13]) {
-        const last = --this.sheetCount * 16;
-        this.sheets.copyWithin(a, last, last + 16);
-      }
-    }
     if (!this.pointSpan) return;
     const end = this.firstPoint + this.pointSpan;
     for (let slot = this.firstPoint; slot < end; slot++) {
@@ -721,24 +558,12 @@ const Spray = {
       this.v[i * 3] += (wind[0] - this.v[i * 3]) * dt * dr; this.v[i * 3 + 2] += (wind[1] - this.v[i * 3 + 2]) * dt * dr;
       if (g < 0.5) this.v[i * 3 + 1] *= 1 - dt * 1.2;
       this.p[i * 4] += this.v[i * 3] * dt; this.p[i * 4 + 1] += this.v[i * 3 + 1] * dt; this.p[i * 4 + 2] += this.v[i * 3 + 2] * dt;
-      // Only the descending coarse spray rejoins the water. A droplet
-      // stops drawing at the same crossing that feeds the surface film.
-      if (this.sz[i]<0 && g>=.5 && this.v[i*3+1]<0) {
-        const x=this.p[i*4], z=this.p[i*4+2];
-        if(this.p[i*4+1]<=Waves.height(x,z,this.landing)){
-          Foam.land(this.landing[0],this.landing[1],-this.sz[i]*2);
-          this.p[i*4+3]=0;
-          continue;
-        }
-      }
       this.p[i * 4 + 3] = Math.max(0, this.p[i * 4 + 3] - dt / this.life[i]);
     }
     while (this.pointSpan && this.p[this.firstPoint * 4 + 3] <= 0) this.pointSpan--;
   },
   shift(dx, dz) {
     for (let i = 0; i < SPRAY_N; i++) { this.p[i * 4] -= dx; this.p[i * 4 + 2] -= dz; }
-    for (let i = 0; i < this.sheetCount; i++) { this.sheets[i * 16] -= dx; this.sheets[i * 16 + 2] -= dz; }
-    for (const burst of this.deckBursts) { burst.origin[0] -= dx; burst.origin[2] -= dz; }
   }
 };
 function splash(x, z, n, up, spread, life, size = 0.15, school = null, random = voyageRandom) {

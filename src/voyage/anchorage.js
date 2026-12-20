@@ -24,7 +24,7 @@ import { harbourContact } from '../world/landmarks.js';
 import { seaDensity, waterplanes } from '../vessels/hull-dynamics.js';
 import { Snd } from '../audio/soundscape.js';
 import { showerCapture } from '../render/static-targets.js';
-import { Storm } from '../world/trail-and-storm.js';
+import { Storm } from '../world/storm.js';
 import { HomeBay } from './home-bay.js';
 
 import { PassagePilot } from '../navigation/pilotage.js';

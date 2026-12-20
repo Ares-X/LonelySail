@@ -6,7 +6,7 @@ import { Sky } from '../../world/sky.js';
 import { PR } from '../programs.js';
 import { cloudNoise } from '../static-targets.js';
 import { RT, renderProfiles } from '../targets.js';
-import { Storm } from '../../world/trail-and-storm.js';
+import { Storm } from '../../world/storm.js';
 import { Cam } from '../../voyage/camera.js';
 import { CampLife } from '../../voyage/aboard.js';
 

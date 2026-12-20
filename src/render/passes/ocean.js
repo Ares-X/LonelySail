@@ -3,7 +3,6 @@ import { Boat } from '../../vessels/boat-state.js';
 import { Globe, SeaRegions, distantSeaBounds, inkSeaMark, nearSeaBounds, templeSite } from '../../world/geography.js';
 import { clamp, lerp, scale3, smooth } from '../../core/math.js';
 import { State, bindTexture, setU } from '../gpu.js';
-import { bowHead } from '../../shaders/ocean.js';
 import { Waves } from '../../world/waves.js';
 import { Sky } from '../../world/sky.js';
 import { Weather } from '../../world/weather.js';
@@ -14,12 +13,11 @@ import { PR } from '../programs.js';
 import { oceanMesh, vessel } from '../scene-resources.js';
 import { seaFilm, shadowTex, shoreSurvey, waveDetail } from '../static-targets.js';
 import { RT } from '../targets.js';
-import { Trail } from '../../world/trail-and-storm.js';
 import { Cam } from '../../voyage/camera.js';
 import { BIO, common } from '../voyage-uniforms.js';
 import { S } from '../../voyage/state.js';
 import { templeDaylight } from './apparitions.js';
-import { bindFoam } from './foam.js';
+import { bindHullWater } from './hull-water.js';
 import { bindRipples } from './ripples.js';
 import { worksDepth, worksLightVP, worksReady, worksTexel } from './vessels.js';
 import { MirrorView } from '../mirror-target.js';
@@ -37,18 +35,14 @@ function mirrorBlurLevels(W) { return lerp(1+6*seaRoughness(W), .18+.6*smooth(.5
 const oceanGridCenter=[0,0], galeSea=[0,0], gustWater=[0,0,0,0];
 // Everything that moves a vertex of the sea, shared by its multisampled copy.
 function placeSea(P) {
-  setU(P, 'uVP', Cam.vp); setU(P,'uCenter',oceanGridCenter);
+  setU(P, 'uVP', Cam.vp); 
   Waves.bind(P);
   setU(P, 'uGaleSea', galeSea); setU(P,'uGustWater',gustWater);
   setU(P, 'uAftTaper', Boat.ship.sternTaper); setU(P,'uWaistRise',Boat.ship.waistRise || 0);
   setU(P, 'uCoaming', Boat.ship.coaming || 0);
   setU(P, 'uHullSize', [Boat.ship.beam/2.24, Boat.ship.depth, Boat.ship.length/7, Boat.ship.hullOffset]);
   setU(P, 'uBoatInv', Boat.inv); setU(P, 'uBoatPos', [Boat.x, Boat.y, Boat.z]);
-  setU(P,'uBowHead',bowHead);
-  setU(P,'uSternHead',Trail.sternHead);
-  setU(P, 'uTrail', Trail.u); setU(P, 'uTrailFlow', Trail.flow); setU(P, 'uTrailN', Trail.n); setU(P, 'uTrailBounds', Trail.bounds);
-  // Match Trail's longitudinal through-water speed at the transom.
-  setU(P,'uFroude',Math.max(0,Boat.u-Boat.waterFlow[5])/Math.sqrt(9.81*Boat.ship.length));
+  bindHullWater(P);
 }
 // image: shade into the image copyOceanSurface draws into the scene. Without one (an 8-bit WebGL2 scene, targets.js) the
 // sea is drawn into the scene and cuts the hull itself.
@@ -66,7 +60,7 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, ima
   setU(P,'uSeaArea',nearSeaBounds);
   setU(P,'uFarSeaArea',distantSeaBounds);
   setU(P,'uSeaShape',SeaRegions.shapes.subarray(0,P.u.uFarSeaArea?32:16));
-  bindTexture(P,'uSeaFilm',seaFilm); bindTexture(P,'uWaveDetail',waveDetail); bindRipples(P); bindFoam(P);
+  bindTexture(P,'uSeaFilm',seaFilm); bindTexture(P,'uWaveDetail',waveDetail); bindRipples(P);
   bindTexture(P,'uBoatShadow',shadowTex);
   const mast=vessel.flexMasts?.[0];
   bindTexture(P,'uVesselReflection',RT.vesselTex);
