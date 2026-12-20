@@ -1270,6 +1270,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     var wake: f32;
     var wakeC: f32;
     var wakeFoam: f32;
+    var wakeGrain: f32;
     var wakeScar: f32;
 
     // Screen-space water footprint and material-space wave normals.
@@ -2170,6 +2171,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     wakeC = 0f;
 
     wakeFoam = 0f;
+    wakeGrain = 0f;
     wakeScar = 0f;
     waterDx = dpdx(vWorld_1.xz);
     waterDy = dpdy(vWorld_1.xz);
@@ -2229,7 +2231,13 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
                 let holes = .43f*flecks.w+.19f*flecks.z+.23f*fibres.z+.15f*wisps.w;
                 bubbles = mix(bubbles,.075f+.8f*smoothstep(.45f,.71f,holes),pour);
             }
-            wakeFoam = nearFilm*smoothstep(.05f,.6f,relief+.19f*pour*wet.x)*bubbles;
+            // Thick foam is a raft of bubbles with dark water showing through the
+            // gaps. Without this scale a full patch beside the hull is a blank smear.
+            let turned = mat2x2<f32>(.72f,.54f,-.54f,.72f);
+            let raft = textureSampleGrad(uSeaFilm_image,uSeaFilm_sampler,turned*vXZ_1+.13f*(swirl.zw+fibres.wz),turned*parcelDx,turned*parcelDy);
+            wakeGrain = .55f*raft.w+.45f*raft.z;
+            bubbles *= mix(.34f,1f,smoothstep(.22f,.62f,wakeGrain+.24f*wet.x-.22f*aged));
+            wakeFoam = nearFilm*smoothstep(.05f,.82f,relief+.19f*pour*wet.x)*bubbles;
             wakeC = nearFilm * air;
             wake = nearFilm * min(1f,wet.x);
             wakeScar = wakeC * aged;
@@ -2237,7 +2245,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
             let along = textureSampleLevel(uFroth_image,uFroth_sampler,q+texel,0f).x;
             let acrossFilm = textureSampleLevel(uFroth_image,uFroth_sampler,q+texel.yx,0f).x;
             wakeSlope -= nearFilm * ((vec2(along,acrossFilm)-vec2(wet.x)) * (.0016f/texel.x)
-                        + ((swirl.xy+fibres.xy)-vec2(1f))*1.42f*wake);
+                        + ((swirl.xy+fibres.xy+.6f*raft.xy)-vec2(1.3f))*1.42f*wake);
         }
     }
     if (unnamed.uSunDir.y >= unnamed.uMoonDir.y) {
@@ -3897,7 +3905,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     // Separate thick sun-catching foam crests from thin translucent draining lace.
     foamBody = smoothstep(0.08f, 0.78f, foam);
     foamMicro = 0.86f + 0.26f * ft + 0.1f * clamp(dot(N, L), 0f, 1f);
-    foamCol *= 1f - wakeFoam*(.78f-.29f*max(0f,dot(N,L))-.24f*ft);
+    foamCol *= 1f - wakeFoam*(.95f-.29f*max(0f,dot(N,L))-.58f*wakeGrain);
     foamCol = foamCol * (1f - .32f*dusk) + litFoam + beaconLight*.55f;
     lacyFoam = mix(mix(body + sss, foamCol * 0.74f, vec3(0.58f)), foamCol * foamMicro, vec3(foamBody));
     col = mix(col, lacyFoam * 0.94f, vec3(foam));
