@@ -47,7 +47,7 @@ function runtimeAssets(program, assetURL) {
 const observerPrograms = ['woodland', 'woodland-shadow', 'three-cargo-depth', 'port-glow', 'port-paint', 'port-rain', 'port-mist', 'port-town', 'port-shadow', 'boat', 'rail-overflow', 'breaking-wave-lips', 'bright', 'comp', 'down', 'drifting-sea-ice', 'filtered-rigging',
   'flying-fish', 'flying-fish-surface-rings', 'glow', 'island', 'island-depth', 'island-resolve', 'lantern-fog', 'lightning-channel',
   'low-sea-mist', 'ocean', 'ocean-resolve', 'ocean-spectral-detail', 'offshore-air', 'pine-mist-sunlight', 'pts', 'rain',
-  'released-crest-droplets', 'water-fft', 'hull-imprint', 'hull-evolve', 'hull-spectrum', 'hull-surface', 'hull-froth', 'spray-evolve', 'spray-landing', 'spray-blobs', 'spray-surface', 'bubble-raft', 'ripple-bake', 'shore-contact', 'sea-mist-depth-resolve', 'sea-surface-film', 'sky', 'sky-reflection', 'sky-upsample', 'up', 'vessel-shadow', 'windblown-sea-spray'];
+  'released-crest-droplets', 'water-fft', 'hull-imprint', 'hull-evolve', 'hull-spectrum', 'hull-surface', 'hull-climb', 'hull-raise', 'hull-froth', 'spray-evolve', 'spray-landing', 'spray-blobs', 'spray-surface', 'bubble-raft', 'ripple-bake', 'shore-contact', 'sea-mist-depth-resolve', 'sea-surface-film', 'sky', 'sky-reflection', 'sky-upsample', 'up', 'vessel-shadow', 'windblown-sea-spray'];
 
 function bundleObserver() {
   const shots = Object.fromEntries(passages.map(({id,shot}) => [id,shot]));
