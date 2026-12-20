@@ -1,6 +1,6 @@
 # Golden Scenes：固定画面回归
 
-此处是 [#275] 的静态画面部分。它复用 `performance-scenes.cjs` 的真实入口和机位、`webgpu/compare.cjs` 的诊断启动和画布读回、`gpu-lock.cjs` 的独占 GPU 锁。正式网页或下载版不增加测试入口。只对比原生 WebGPU；不是旧 WebGL2 的迁移报告，也不能用来宣称画质好坏或性能提升。
+此处是 [#275] 的静态画面部分。它复用 `performance-scenes.cjs` 的真实入口和机位、`webgpu/compare.cjs` 的诊断启动和画布读回、`gpu-lock.cjs` 的显卡名额。正式网页或下载版不增加测试入口。只对比原生 WebGPU；不是旧 WebGL2 的迁移报告，也不能用来宣称画质好坏或性能提升。
 
 [#275]: https://github.com/Ares-X/LonelySail/issues/275
 
