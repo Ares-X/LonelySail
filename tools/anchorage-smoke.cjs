@@ -348,7 +348,7 @@ async function waterAndHeavyHull(page) {
   await page.locator('#anchor-raise').tap();
   await moveToBay();
   await drop(page,true);
-  assert.match(await page.locator('#toast').textContent(),/风浪太大/);
+  assert.match(await page.locator('#toast').textContent(),/才能在这里抛锚|风暴正在过境/);
   assert.equal(await page.evaluate(()=>sailQA.Anchorage.point),null);
   const invalid=await page.evaluate(()=>{
     history.replaceState({...history.state,loneSailAnchorage:{x:sailQA.Weather.absX(),z:sailQA.Globe.zMax+10,
@@ -459,7 +459,7 @@ async function leeTrial(browser,site) {
       const result=await page.evaluate(state);
       if (site==='windward') {
         assert.equal(result.point,null);
-        assert.match(result.toast,/风浪太大/);
+        assert.match(result.toast,/低于 1\.45 米才能在这里抛锚/);
         return before;
       }
       assert.ok(result.point,result.toast);
