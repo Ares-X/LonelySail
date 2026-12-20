@@ -28,17 +28,32 @@ fn main(@builtin(position) pixel: vec4<f32>, @location(0) corner: vec2<f32>, @lo
     let ragged = .6f*wavering(p) + .4f*wavering(p*2.7f + vec2(5.1f));
     let hold = (1f - r2)*(.25f + 1.5f*ragged);
     let dense = smoothstep(.15f, 1.4f, hold);
-    // What holds it together is a swarm of drops, long along the flight: seen one by one close by, as a haze far off.
-    let grain = vec2(x*.45f, corner.y)*(depth.y/mix(.013f, .005f, shape.w)) + vec2(31f*depth.z, depth.z);
-    let swarm = .55f*wavering(grain) + .45f*wavering(grain*2.3f + vec2(9.7f));
-    let seen = (1f - smoothstep(.0018f, .008f, depth.w))*smoothstep(.0003f, .0014f, depth.w);
-    let gap = .78f - .5f*dense;
-    let left = dense*mix(.6f*dense, 1.3f*smoothstep(gap - .2f, gap + .34f, swarm), .7f*seen);
+    // It comes apart into drops: each stands in a cell of its own, and fewer are left for each cell the wider it spreads.
+    // Too small to be seen one by one, they dim what lies behind them evenly.
+    let size = mix(.007f, .015f, min(1f, shape.w));
+    let spot = vec2(x/(1f + .8f*shape.x), corner.y)*(depth.y/size);
+    let pixelSize = depth.w/size;
+    let share = min(.8f, 3.4f*shape.z*dense);
+    // Two nets of cells turned against each other, so that no rows show. Most drops are small, a few are large.
+    var swarm = 0f;
+    for (var k = 0; k < 2; k++) {
+        let g = select(spot, vec2(.8f*spot.x - .6f*spot.y, .6f*spot.x + .8f*spot.y)*1.37f, k == 1) + vec2(31f*depth.z, 17f*depth.z);
+        let cell = floor(g);
+        let b = lattice(cell + vec2(37f, 11f));
+        let own = .06f + .26f*b*b*b*b;
+        let drop = length(vec2(own, .7f*pixelSize));
+        let middle = vec2(.3f) + .4f*vec2(lattice(cell), lattice(cell + vec2(19f, 43f)));
+        swarm += step(lattice(cell + vec2(5f, 71f)), share)*(1f - smoothstep(.3f*drop, drop, length(g - cell - middle)))*own*own/(drop*drop);
+    }
+    // A drop is clear: part of what lies behind it shows through.
+    swarm = mix(.09f*share, 1.5f*swarm, 1f - smoothstep(.35f, .8f, pixelSize));
+    let left = select(swarm, .6f*shape.z*dense*dense, shape.w > 1.5f);
     // A clump is as thick as it is wide, and does not end in a line where it meets the hull or the sea.
     let room = field.uRange.y/(scene - field.uRange.x) - depth.x;
-    let soft = left*clamp(room/depth.y, 0f, 1f);
+    let soft = clamp(room/depth.y, 0f, 1f);
     let up = dot(q, axis) + .8f*(ragged - .5f);
     let right = dot(q, vec2(axis.y, -axis.x));
-    let film = soft*shape.y;
-    return Light(vec4(right*film, up*film, 0f, film), vec4(0f, soft*shape.z, up*soft*shape.z, 0f));
+    let film = soft*dense*dense*shape.y*(.45f + .9f*lattice(floor(.5f*spot) + vec2(depth.z)));
+    let hides = soft*left;
+    return Light(vec4(right*film, up*film, 0f, film), vec4(0f, hides, up*hides, 0f));
 }

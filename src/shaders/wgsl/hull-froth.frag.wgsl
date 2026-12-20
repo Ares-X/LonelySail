@@ -107,10 +107,13 @@ fn main(@builtin(position) pixel: vec4<f32>) -> White {
     }
     let brow = climb.x - solved*around;
     let torn = 1.6f*smoothstep(.015f, .06f, climb.x)*smoothstep(.16f, .7f, 6.5f*brow + .16f*max(0f, -climb.y) + 1.8f*(e2.x - .54f) + .7f*(e1.x - .5f));
-    let heap = froth.x*exp(-dt*2.3f) - dt*.006f + dt*(.36f*spill + .12f*torn + .07f*open)*(.25f + 1.5f*e2.x);
+    // What the plate has just thrown up comes from below: its face is clear and leaves the old froth behind.
+    let fresh = smoothstep(.03f, .13f, climb.x)*smoothstep(-.9f, .2f, climb.y)*(1f - min(1f, torn));
+    spill *= 1f - fresh;
+    let heap = froth.x*exp(-dt*(2.3f + 12f*fresh)) - dt*.006f + dt*(.36f*spill + .085f*torn + .07f*open)*(.25f + 1.5f*e2.x);
     let settled = froth.x*(1f - exp(-dt*2.3f));
     // The heap collapses into lace; the lace drains and tears, fastest where the water is stirred.
-    var lace = froth.y*exp(-dt*(.2f + .3f*e1.x)) - dt*.02f + settled*3.2f + dt*(.55f*spill + .95f*torn + .34f*open);
+    var lace = froth.y*exp(-dt*(.2f + .3f*e1.x + 12f*fresh)) - dt*.02f + settled*3.2f + dt*(.5f*spill + .55f*torn + .34f*open);
     lace += froth.z*dt*.03f;
     var bubbles = froth.z*exp(-dt*.21f) - dt*.006f + dt*(2.4f*spill + 2f*torn + .2f*open);
     let turbulence = froth.w*exp(-dt*.6f) + dt*(2.6f*spill + 2.6f*torn + .4f*open);
