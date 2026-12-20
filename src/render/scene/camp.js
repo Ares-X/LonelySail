@@ -5,8 +5,10 @@ import {Group,PointLight,Vector3} from 'three';
 import {pineEdge} from './pine-edge.js';
 import {prepareProps} from '../props.js';
 import {disposeCampProps,loadCampProps} from './camp-assets.js';
+import {makeCampGrill} from './camp-grill.js';
 import {makeCampFurniture,makeHearthFallback} from './camp-furniture.js';
 import {TEXTURED_PROP_RENDER_ORDER} from './scene-material.js';
+import {CampCooking} from '../../voyage/aboard.js';
 
 function buildCamp(frame) {
   const {site,roof,sample}=frame, base=site.ground(0,0);
@@ -34,6 +36,7 @@ function buildCamp(frame) {
   camp.furniture.add(pineEdge(site,roof));
   prepare(camp.furniture);prepare(fallback);props.add(camp.furniture,fallback);
   camp.sheltered.material.userData.scene=covered;
+  const grill=makeCampGrill(ground,prepare);props.add(grill.group);
   loadCampProps(controller.signal).then(asset=>{
     if(controller.signal.aborted) {disposeCampProps(asset);return;}
     // The excavated pit follows the sandy slope. Bed the scanned stone
@@ -72,10 +75,11 @@ function buildCamp(frame) {
       look.fog=weather.fog;look.fogColor=sky.fogCol;
       Object.assign(covered,look);covered.wet=weather.wetCovered;
       camp.setLogCount(sample.fire.addedLogs);
+      grill.update(CampCooking.round,sample.elapsed);
     },
     dispose() {
       controller.abort(); group.removeFromParent();
-      disposeCampProps(pit); disposeCampProps(camp.furniture);group.clear();
+      disposeCampProps(pit); disposeCampProps(camp.furniture);grill.dispose();group.clear();
     }
   };
 }

@@ -10,7 +10,7 @@ import { VoyageEncounters } from '../world/voyage-encounters.js';
 import { harbourAt } from '../harbour/port.js';
 import { Activity } from '../voyage/activity.js';
 import { showFirstSteps } from './first-steps.js';
-import { Boat, bearAwaySide, noGoAngle } from '../vessels/boat-state.js';
+import { Boat, bearAwaySide, drawingAngle } from '../vessels/boat-state.js';
 import { CompassTape } from './compass-tape.js';
 import { showMastheadLocation, showMastheadVessel } from './masthead.js';
 import { showHelmReadout, showRigReadout, showTrimReadout } from './helm-readout.js';
@@ -826,7 +826,7 @@ const UI = {
     c.fillStyle = 'rgba(255,120,90,.10)'; c.beginPath(); c.moveTo(0, 0);
     // The same boat-local apparent wind drives the sails, pennant and vane.
     const aa = Math.atan2(Boat.apparent[1], Boat.apparent[0]);
-    const noGo = noGoAngle(Boat.ship);
+    const noGo = drawingAngle(Boat.ship);
     c.arc(0, 0, R, aa - noGo, aa + noGo); c.closePath(); c.fill();
     const arrow = (ang, col, len, w) => {
       const x0 = Math.cos(ang) * (R + 14), y0 = Math.sin(ang) * (R + 14), x1 = Math.cos(ang) * (R + 14 - len), y1 = Math.sin(ang) * (R + 14 - len);
@@ -879,12 +879,13 @@ const UI = {
     showHelmReadout(Boat.rudder,area,input.sail);
     setReadoutAttribute(byId('spill-wind'), 'aria-pressed', String(input.spill));
     // Hold the advice until the bow is well off the wind. Let go at the edge and she luffs straight back.
-    const stalled = this.stalled = Boat.u < 1 && Boat.awa < noGo + (this.stalled ? .35 : 0);
-    const trimWarning = Boat.shoal ? (Boat.shoal.clear>0?'poleOut':'aground') : Boat.area < .02 ? 'trimSailDown' : Boat.aws < .8 ? 'trimLightWind'
+    const stalled = this.stalled = Boat.u < 1 && Boat.drive <= 0 && Boat.awa < noGo + (this.stalled ? .35 : 0);
+    const trimWarning = Boat.poleOut ? 'poleOut' : Boat.shoal ? (Boat.shoal.clear>0?'poleClear':'aground')
+      : Boat.area < .02 ? 'trimSailDown' : Boat.aws < .8 ? 'trimLightWind'
       : Boat.spill > .03 ? (input.spill ? (ship.squareRig ? 'trimSquareSpill' : 'trimMainSpill') : (ship.squareRig ? 'trimSquareDraw' : 'trimMainDraw'))
       : S.gust.k > 1.08 && Boat.heel > .30 && Math.abs(Boat.roll) > .24 ? 'trimGust'
       : Boat.area < .35 && Boat.u < .5 && !Anchorage.point ? 'trimMoreSail'
-      : stalled ? (bearAwaySide(Boat) === 'port' ? 'trimNoGoPort' : 'trimNoGoStarboard') : Boat.awa < noGo ? 'trimNoGo' : Boat.trimErr === 1 ? 'trimSheetIn'
+      : stalled ? (bearAwaySide(Boat) === 'port' ? 'trimNoGoPort' : 'trimNoGoStarboard') : Boat.trimErr === 1 ? 'trimSheetIn'
       : Boat.trimErr === -1 ? 'trimEaseSheet' : null;
     const reach = Boat.awa > 2.66 ? 'trimRun' : Boat.awa < 1.21 ? 'trimUpwind' : Boat.awa < 1.94 ? 'trimBeamReach' : 'trimBroadReach';
     const side = Boat.apparent[0] > 0 ? 'trimStarboard' : 'trimPort';

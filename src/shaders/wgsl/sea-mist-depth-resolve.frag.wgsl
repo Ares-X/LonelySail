@@ -52,7 +52,24 @@ fn main(@location(0) vUv: vec2<f32>) -> @location(0) vec4<f32> {
         return weightedMist / vec4(total);
     }
 
-    // Subpixel rigging may miss all four rays. Correct the nearest ray's optical
+    // Leaves and stems against a far background miss all four rays too. One of the twelve rays around them
+    // usually meets the same plant or the ground at its foot; take that one's mist.
+    for (var i = 0i; i < 16i; i++) {
+        let corner = vec2<f32>(f32(i & 3i), f32(i >> 2u)) - vec2(1f);
+        let uv = ((base + corner) + vec2(0.5f)) / size;
+        let sampleDepth = min(1300f, forwardDepth(uv));
+        let gap = abs(sampleDepth - sceneDepth);
+        if gap < smallestGap {
+            nearest = textureSample(uMistImage_image, uMistImage_sampler, uv);
+            closestDepth = sampleDepth;
+            smallestGap = gap;
+        }
+    }
+    if smallestGap < max(0.9f, 0.11f * min(sceneDepth, closestDepth)) {
+        return nearest;
+    }
+
+    // Subpixel rigging may miss every ray. Correct the nearest ray's optical
     // thickness instead of bleeding distant fog in front of a nearby rope.
     var path = min(sceneDepth / max(closestDepth, 0.1f), 2f);
     if sceneDepth < closestDepth {

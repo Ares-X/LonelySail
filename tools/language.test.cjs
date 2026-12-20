@@ -553,7 +553,7 @@ test('trim advice retains its helm direction, action and sail feedback in each l
   const {trimReadoutText}=await import('../src/navigation/text.js');
   const cases=[
     [{key:'trimSailDown'},'帆已落下','Sail down'],
-    [{key:'trimNoGo'},'迎风失速 · 偏离来风','Into the wind · Turn\u00a0away'],
+    [{key:'trimNoGoPort'},'太顶风 · 按住 A 转开','Too close to the wind · Hold A'],
     [{key:'trimSheetIn'},'帆在抖 · 收紧帆索','Sail luffing · Sheet in'],
     [{key:'trimEaseSheet'},'帆太紧 · 放松帆索','Sheet too tight · Ease it'],
     [{key:'trimSquareSpill'},'正提下层横帆脚','Lifting the lower sail’s foot'],
@@ -733,7 +733,7 @@ test('anchorage, berth, hull and temple readouts change language without changin
   assert.equal(byId('home-bay-tie').textContent,'解开缆绳');
   assert.equal(byId('home-bay-status').textContent,'已记下这处归航泊位。');
   assert.equal(Anchorage.dropSurvey(),'先解开归帆湾的缆绳');
-  assert.equal(Anchorage.exposureWarning({x:0,z:0}),'风浪太大，等风势减弱、浪小些再试');
+  assert.equal(Anchorage.exposureWarning({x:0,z:0}),'风暴正在过境，等它过去再抛锚');
   assert.equal(writes,1);
   assert.deepEqual(state,{owned:true,lit:false,ornament:'none'});
   assert.equal(HomeBay.tiedShip,Boat.ship);
@@ -742,10 +742,16 @@ test('anchorage, berth, hull and temple readouts change language without changin
   assert.equal(Anchorage.survey({x:0,z:0},ship,0),'anchorTooDeep');
   bed={depth:2,kind:'rock'};
   assert.equal(Anchorage.survey({x:0,z:0},ship,0),'anchorRock');
-  assert.equal(Anchorage.dropSurvey(),'风浪太大，等风势减弱、浪小些再试','the weather comes before the last of the way');
+  assert.equal(Anchorage.dropSurvey(),'风暴正在过境，等它过去再抛锚','the weather comes before the last of the way');
   Object.assign(host.Weather.cur,{storm:0,wind:6});
   host.Waves.Hs=2.31;
-  assert.equal(Anchorage.dropSurvey(),'风浪太大，浪高 2.4 米。降到 2.3 米以下才能抛锚，岛的背风面浪会小些');
+  assert.equal(Anchorage.dropSurvey(),'浪高 2.3 米，低于 1.45 米才能在这里抛锚，岛的背风面浪会小些');
+  assert.equal(Anchorage.landingWarning({x:0,z:0}),'浪高 2.3 米，低于 1.45 米才能登岸');
+  host.Waves.Hs=1.44;
+  assert.equal(Anchorage.landingWarning({x:0,z:0}),'');
+  host.Weather.cur.wind=10.2;
+  assert.equal(Anchorage.landingWarning({x:0,z:0}),'风速 10.2 米/秒，低于 10 米/秒才能登岸');
+  host.Weather.cur.wind=6;
   host.Waves.Hs=.6;
   assert.equal(Anchorage.dropSurvey(),'船速还有 0.9 米/秒，等船慢下来再抛锚');
   VoyageSurvival.flood=.3;
@@ -756,7 +762,7 @@ test('anchorage, berth, hull and temple readouts change language without changin
   VoyageSurvival.refresh();
   assert.equal(Anchorage.dropSurvey(),'Still making 0.9 m/s. Let the boat slow before you drop anchor.');
   Object.assign(host.Weather.cur,{storm:.8,wind:17});
-  assert.equal(Anchorage.exposureWarning({x:0,z:0}),'Too rough to anchor. Wait for the wind and sea to ease.');
+  assert.equal(Anchorage.exposureWarning({x:0,z:0}),'A storm is passing. Wait for it to clear before you anchor.');
   assert.equal(byId('wave-orders').textContent,'Water in the hold: 30% · Draining.');
   assert.equal(byId('voyage-waterline').textContent,'Hull condition 90%');
   threshold=95;

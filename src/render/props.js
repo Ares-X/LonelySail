@@ -230,6 +230,8 @@ const overcast={
   upper:scaled(new Color(rain.hemi),rain.fill), lower:scaled(new Color(rain.ground),rain.fill),
   key:scaled(new Color(rain.key),rain.sun)
 };
+// The fish on the camp's grate: how far each flank is done, the grate's gap along the body, and 1 for a fish.
+const UNCOOKED=[0,0,0,0];
 function drawProp(object, camera, sky, gathered) {
   const {material, geometry} = object, kind = propKind(object), P = PR[KINDS[kind].program], own = material.userData.scene;
   modelView.multiplyMatrices(camera.matrixWorldInverse, object.matrixWorld);
@@ -247,6 +249,7 @@ function drawProp(object, camera, sky, gathered) {
   }else if(kind==='colourUv'){
     setU(P,'uCanvasAir',own.air);
     setU(P,'uCanopy',own.roof);
+    setU(P,'uRoast',object.userData.roast??UNCOOKED);
   }
   if (kind==='shore') {
     const storm=own.wet*own.night;

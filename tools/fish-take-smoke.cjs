@@ -159,6 +159,34 @@ runBrowserSmoke(async browser=>{
     });
     assert.deepEqual(stripped,[true,'lost','stolen',false,false,true],
       '同一尾马面鲀再次衔住松饵才空钩，不重复扣饵，也不入账');
+    // Replay the return at a dry shelf and a submerged rock. Keep the cast's
+    // centre wet: only the sideways hook has crossed the real feeding boundary.
+    for (const bed of [.04,-.15]) {
+      await contact(page,'rose-swell','filefish','shrimp',null,null,true);
+      await page.evaluate(()=>{
+        const f=sailQA.Fishing;
+        for(let i=0;i<360 && !f.takeCue()?.peckGrip;i++) sailQA.step(1/120);
+        if(!f.takeCue()?.peckGrip) throw Error('no loaded filefish peck');
+      });
+      await page.keyboard.press('Space');
+      const boundary=await page.evaluate(bed=>{
+        const {Fishing:f,FishingRodMotion:rod,Islands}=sailQA;
+        const heightAt=Islands.heightAt, point=rod.waterPoint(), stock=f.rigBait;
+        // A terrain fixture at the drawn hook, not a replacement bite result.
+        Islands.heightAt=(x,z)=>Math.hypot(x-point[0],z-point[2])<2 ? point[1]+bed : heightAt.call(Islands,x,z);
+        try {
+          for(let i=0;i<720 && f.phase==='wait' && f.take;i++) f.advanceFeed(1/120);
+          return {phase:f.phase,bait:f.rigBait,take:!!f.take,fish:!!f.catchFish,stock};
+        } finally { Islands.heightAt=heightAt; }
+      },bed);
+      assert.deepEqual(boundary,{phase:'wait',bait:'baited',take:false,fish:false,stock:'baited'});
+      const rewetted=await page.evaluate(()=>{
+        const f=sailQA.Fishing;
+        for(let i=0;i<2400 && f.phase==='wait';i++) sailQA.step(1/120);
+        return [f.phase,f.rigBait,f.catchFish?.species.id];
+      });
+      assert.ok(rewetted[0]==='bite' && rewetted[1]==='baited' && rewetted[2],JSON.stringify(rewetted));
+    }
     await contact(page,'fishing-ledge','scad','shrimp');
     await page.evaluate(()=>sailQA.warm(.15)); await page.keyboard.press('Space');
     const early=await page.evaluate(()=>[sailQA.Fishing.phase,sailQA.Fishing.takeCue(),sailQA.Fishing.catchFish,Object.keys(sailQA.Fishing.records).length]);
