@@ -19,7 +19,7 @@ function landingStation(ship,hull,hand,platform) {
   if(hull.cockpit)return {rail,inside:rail,floor:hull.cockpit.sole,clearance:1.16,
     base:[0,0,0],drop:[.36,.46,-2.318],camera:[1.13,2.26,-1.67]};
   const inside=twin ? platform[0] : rail;
-  const dropZ=z+(twin?.32:ship.id==='corsair'?.74:ship.id==='junk'?-.12:-.078);
+  const dropZ=z+(twin?.32:ship.id==='junk'?-.12:-.078);
   const dropX=inside-(twin?.33:ship.id==='junk'?.39:.59);
   const floor=twin ? ()=>platform[1] : p=>hull.walkable(dropX,p);
   const height=floor(dropZ);

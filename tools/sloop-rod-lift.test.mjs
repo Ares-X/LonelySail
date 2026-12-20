@@ -100,7 +100,7 @@ test('a fish lifted just outside the stern can roll flat without pulling the cra
 for(const ship of FLEET_SPECS)for(const bottom of [false,true]){
   test(ship.id+' lands a small scad on '+(bottom?'bottom gear':'a float'),()=>{
     const junk=ship.id==='junk', tall=ship.id==='black-pearl';
-    const {at:hand,yaw}=fishingHand(ship,junk?-.09:tall?-.186:-.32,tall?1.39:1.06,1.42);
+    const {at:hand,yaw}=fishingHand(ship,junk?-.09:ship.id==='corsair'?-.07:tall?-.186:-.32,tall?1.39:1.06,1.42);
     const platform=ship.id==='catamaran'?[1.26,hullData(ship).canoeRim(-2.90)+.31]:undefined;
     const rodLength=bottom?1.85:2.7, reel=bottom?1.32:1.65, leader=bottom?.34:1.5;
     const position=[hand[0]+.37,-.08,hand[2]];
