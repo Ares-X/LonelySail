@@ -141,12 +141,17 @@ test('chart steering keeps the wrap, hold threshold, and reversed helm under ste
     [355,1,false,'Turn 6° to port','左转 6°'],
     [1,355,true,'Backing · Helm to port','倒航 · 压左舵'],
     [355,1,true,'Backing · Helm to starboard','倒航 · 压右舵'],
-    [92,90,true,'Hold course','保持航向']
+    [92,90,true,'Hold course','保持航向'],
+    // Across the wind: a tack under way, a long turn, and a boat stopped head to wind.
+    [140,220,false,'Turn 80° to port','左转 80°',180,false],
+    [60,232,false,'Turn 188° to starboard, away from the wind','右转 188°，绕开来风',180,false],
+    [140,200,false,'Turn 300° to starboard, away from the wind','右转 300°，绕开来风',180,true],
+    [60,232,true,'Backing · Helm to port','倒航 · 压左舵',180,true]
   ];
   try {
     for (const [language,index] of [['en',3],['zh',4]]) {
       setLanguage(language);
-      for (const row of cases) assert.equal(chartSteeringText(...row.slice(0,3)),row[index]);
+      for (const row of cases) assert.equal(chartSteeringText(...row.slice(0,3),...row.slice(5)),row[index]);
     }
   } finally {setLanguage('en');}
 });

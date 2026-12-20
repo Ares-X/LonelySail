@@ -130,7 +130,7 @@ export default {
   "harborKilnAction2": "比对船骨与袖图",
   "harborKilnAction3": "测记沉没神殿",
   "harborKilnCopyBelow": "临摹水下窑印",
-  "harborKilnSeeBottle": "有只系麻绳的青瓶在浪里。靠近些，放慢船。",
+  "harborKilnSeeBottle": "浪里有只青瓶。想捞就按住卸风，减到 4 节以内。",
   "harborKilnBottleFast": "瓶已靠近船侧。收一点帆，船速降至 4 节再捞。",
   "harborKilnWaves": "浪面遮住了石梁。等天亮风浪转缓，或用潜望镜观察。",
   "harborKilnNear0": "麻绳就在近处。",

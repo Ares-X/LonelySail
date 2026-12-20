@@ -147,6 +147,7 @@ export default {
   "shore-cottage": "Cottage doorway",
   "shore-window-light": "Light in the window",
   "shore-threshold": "Threshold",
+  "shore-lantern-room": "Lantern room",
   "shore-lighthouse-base": "Lighthouse landing",
   "shore-lighthouse-door": "Lighthouse door",
   "shore-barge-bridge": "Barge bridge",

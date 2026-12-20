@@ -292,7 +292,7 @@ const PortOffice = {
         : freightWord('cargoLeg',{leg,kg,status});
       const describeError=pilotLamps?pilotLampError:undefined;
       const tag=(note)=>{if (pilotLamps) note.closest('.freight-entry').lang=officeLang;};
-      parcel(root,cargo.kind,cargo.origin,receiptText,Freight.payment(cargo),
+      parcel(root,cargo.kind,cargo.origin,receiptText+Freight.damageNote(cargo),Freight.payment(cargo),
         button('deliver',pilotLamps?lamps('handover'):cargo.kind==='survey'?officeWord('handSurvey'):freightWord('collectPay'),
           ()=>this.run(()=>Freight.deliver(cargo.id),undefined,describeError),!live || port!==dest || station));
       if (cargo.kind==='trade') {

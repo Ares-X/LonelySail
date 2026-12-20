@@ -10,6 +10,8 @@ export default {
   wreckWaters:"到过{waters}",
   wreckStayedAtSea:"未驶出公海",
   title:'落水 · 游回船边',
+  follow:'按住 W 或 ↑ 游向船灯',
+  grab:'抓住船舷，按空格攀回船',
   directions:'游泳方向',
   left:'向左游',
   ahead:'向前游',

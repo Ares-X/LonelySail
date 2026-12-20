@@ -362,6 +362,7 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
   }
   const moored=(!underway && !harbourCircuit && !observer) || HomeBay.held || (!anchored && !towing && FogVoyage.holding);
   if (anchored || (boat===Boat && Anchorage.weighing)) Anchorage.restrain(boat,dt,f[0],f[1]);
+  if (input.warpRate!=null) { boat.u=boat.v=0; boat.yawRate=input.warpRate; }
   if (moored) { boat.u = 0; boat.v = 0; boat.yawRate = 0; }
   // Preserve earth-frame momentum through the turn. The keel then arrests
   // the lateral slip and gradually bends the track into the new heading.

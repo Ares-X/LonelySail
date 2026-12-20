@@ -160,7 +160,9 @@ function bindScenery(program,vp,eye,lightVP,lanternPos,mirrored) {
   boatCommon(program,Weather.cur,lanternPos);
   bindTexture(program,'uCoastSurface',coastMaterials.texture); setU(program,'uSurfaceReady',+coastMaterials.ready);
   setU(program,'uBreakerReach',breakingReach());
-  setU(program,'uVP',vp); setU(program,'uCamPos',eye); setU(program,'uReflectionPass',+mirrored);
+  setU(program,'uVP',vp); setU(program,'uCamPos',eye);
+  // What lies under the sea leaves the mirror. The main view passes a plane that cuts nothing.
+  setU(program,'uMirrorPlane',mirrored?[0,1,0,0]:[0,0,0,0]);
   bindTexture(program,'uBoatShadow',shadowTex); bindTexture(program,'uSkyReflection',reflectionTex); setU(program,'uLightVP',lightVP);
   // Read only where a coast has a survey, which binds its own tiles.
   bindTexture(program,'uIslandReliefMap',noRelief); bindTexture(program,'uLastReliefMap',noRelief);
@@ -169,6 +171,10 @@ function bindScenery(program,vp,eye,lightVP,lanternPos,mirrored) {
 export function drawPlayerMirror(vp,eye,lightVP,lanternPos){
   const P=PR.boat;
   bindScenery(P,vp,eye,lightVP,lanternPos,true);
+  // The ship rides the swell, so she is cut a little below her own waterline. Cut at
+  // the mean sea level, her lower strakes vanished in a trough and she seemed to hover.
+  const M=Boat.model, up=[M[4],M[5],M[6]];
+  setU(P,'uMirrorPlane',[...up,.12-up[0]*M[12]-up[1]*M[13]-up[2]*M[14]]);
   drawPlayerShip(P,true);
 }
 

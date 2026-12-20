@@ -91,9 +91,9 @@ function updateVoyageWaterEffects(dt,wind,slam,landing) {
   HullWater.update(dt,S.simT,wind);
 }
 function updateVoyageLantern(W) {
-  S.lanternOn = DeckWalk.lantern ?? clamp(Math.max(Sky.night * 1.1, W.dark * 0.6, W.fogA * 0.4, smooth(-0.02, -0.1, Sky.sunDir[1]) * 0.8), 0, 1);
+  S.lanternOn = VoyageSurvival.swimmer ? 1 : DeckWalk.lantern ?? clamp(Math.max(Sky.night * 1.1, W.dark * 0.6, W.fogA * 0.4, smooth(-0.02, -0.1, Sky.sunDir[1]) * 0.8), 0, 1);
 }
-function simulateVoyage(dt, helmDt, viewDt, travelDt=dt) {
+function simulateVoyage(dt, helmDt, viewDt, travelDt=dt, watchDt=travelDt) {
   if (underway) Weather.firstWatch+=travelDt;
   let wind=advanceVoyageSea(dt); const W=Weather.cur;
   input.steer = keyHelm.sample(helmDt);
@@ -159,8 +159,8 @@ function simulateVoyage(dt, helmDt, viewDt, travelDt=dt) {
   TempleView.update();
   if (CampShore.active) CampShore.update(dt,viewDt);
   Cam.update(dt,viewDt);
-  VoyageEncounters.update(W,travelDt);
-  SeaWatch.update(travelDt,W,VoyageEncounters.active);
+  VoyageEncounters.update(W,watchDt);
+  SeaWatch.update(watchDt,W,VoyageEncounters.active);
   updateVoyageLantern(W);
 }
 function presentVoyage(presentDt, wallDt=presentDt) {

@@ -76,6 +76,7 @@ export default {
   "note.polar-mouth": "冰隙尽头雾重。循标到这里后，沿水道手动掌舵。",
   "shore.pier": "栈桥",
   "shore.cottage": "小屋门前",
+  "shore.lanternRoom": "灯塔灯室",
   "shore.tower": "塔下平台",
   "shore.office": "港务处",
   "shore.inn": "哈蒂饭馆",

@@ -88,7 +88,13 @@ export const ShoreVisit={
   depart(key) {
     if(calmInterface())return this.go(key);
     if(!Snd.ready)activateVoyageAudio();
-    this.walk=shoreWalk(this.plan,this.key,key,this.yaw,this.pitch);
+    // The closed stairwell isn't part of the outdoor walk mesh.
+    if (this.key==='lanternRoom'||key==='lanternRoom') {
+      const start={...this.site,yaw:this.yaw,pitch:this.pitch}, end=this.plan.sites[key];
+      this.walk={to:key,started:performance.now(),duration:1150,step:0,sample:t=>({
+        ...(t<.5?start:{...end,...facing(end.eye,end.target)}),step:Math.floor(t*4),fade:Math.sin(Math.PI*t)
+      })};
+    } else this.walk=shoreWalk(this.plan,this.key,key,this.yaw,this.pitch);
     this.ways.hidden=true;
     this.skip.hidden=false;
     this.skip.focus({preventScroll:true});
@@ -96,6 +102,7 @@ export const ShoreVisit={
   },
   go(key) {
     this.walk=null;
+    this.panel.style.backgroundColor="";
     this.skip.hidden=true;
     this.key=key;
     const site=this.plan.sites[key];
@@ -139,6 +146,7 @@ export const ShoreVisit={
       if(now>=walk.started+walk.duration)this.go(walk.to);
       else {
         view=walk.sample((now-walk.started)/walk.duration);
+        if(view.fade!=null)this.panel.style.backgroundColor='rgba(10,9,7,'+Math.min(1,1.18*view.fade)+')';
         if(view.step>walk.step) {
           walk.step=view.step;
           footfall(walk.step,view.planks);
