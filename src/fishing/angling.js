@@ -5,7 +5,7 @@ import { toast } from '../ui/dom.js';
 import { t } from '../i18n/language.js';
 import { Activity } from '../voyage/activity.js';
 import { randomId } from '../core/voyage-random.js';
-import { Boat, noGoAngle } from '../vessels/boat-state.js';
+import { Boat, bearAwaySide, noGoAngle } from '../vessels/boat-state.js';
 import { Globe } from '../world/geography.js';
 import { M4, TAU, angWrap, clamp, lerp, mulberry32, smooth } from '../core/math.js';
 import { Waves } from '../world/waves.js';
@@ -1720,9 +1720,7 @@ const Fishing = {
     if (motion.reason==='fast') return cues.trollTooFast;
     if (Boat.area<.12) return cues.trollNeedWay;
     if (Boat.awa<noGoAngle(Boat.ship)+.22) {
-      // With sternway the tiller turns the bow the other way.
-      const port=Boat.lee*(Boat.u<Boat.waterFlow[5]?-1:1)>0;
-      return port?cues.bearAwayA:cues.bearAwayD;
+      return bearAwaySide(Boat)==='port'?cues.bearAwayA:cues.bearAwayD;
     }
     if (Boat.u-Boat.waterFlow[3]<=.18) return Boat.area<.8?cues.trollTooSlow:cues.tooLittleWind;
     return cues.trollSlack;
