@@ -592,6 +592,52 @@ async function capeDepartures(browser, errors) {
   assert.deepEqual(errors, []);
 }
 
+// #742: after checking the seal offshore, a laden Night Crow kept
+// wearing back out of the home berth in a southwesterly.
+async function shortHarbourBeat(page) {
+  await page.goto(url + '&voyage=free&seed=15731');
+  await ensureUnderway(page);
+  await grantFixtureHull(page,'corsair');
+  await page.keyboard.press('b');
+  await page.locator('[data-ship="corsair"]').click();
+  await waitForFixtureHull(page,'corsair');
+  await page.evaluate(async()=>{
+    const {Boat,HARBOURS,Weather,Waves,S,Ledger,Freight,VoyageSurvival,radiansPerDegree:r}=sailQA;
+    const home=HARBOURS.find(p=>p.id==='home');
+    await VoyageSurvival.relocate({x:home.x-197,z:home.z+80,heading:-267*r});
+    await Ledger.change(d=>{
+      d.freight.cargo={id:'return',kind:'offshore',owner:Freight.owner,origin:'cape',destination:'home',
+        condition:1,elapsed:20,station:{x:Weather.absX(),z:Weather.absZ(),depth:null}};
+    });
+    Boat.u=2; Boat.area=1;
+    const wind=-20*r;
+    Weather.windBearing=()=>wind;
+    Weather.paused=true;
+    Object.assign(Weather.cur,{wind:4,swell:.5,chop:.35,storm:0});
+    Weather.compute=()=>Weather.cur;
+    Waves.aim(wind); Waves.setSea(4,.5,.35,Weather.cur.ripple);
+    Waves.setSea=()=>{Waves.windAng=wind; S.gust.k=1; S.gust.dir=0;};
+    Boat.tw=[4*Math.sin(wind),4*Math.cos(wind)];
+  });
+  await page.keyboard.press('g');
+  await page.locator('#chart-coasts').click();
+  await page.locator('[data-place="home"]').click();
+  await page.locator('#passage-start').click();
+  const trip=await page.evaluate(()=>{
+    const {Boat,Chart,PassagePilot,harbourAt,Freight}=sailQA;
+    let grounded=false;
+    for (let i=0;i<1200*30 && PassagePilot.target && !harbourAt();i++) {
+      sailQA.step(1/30,0);
+      grounded ||= Boat.ground>0;
+    }
+    Chart.updateRoute();
+    return {berth:harbourAt()?.id,grounded,load:Freight.cargoKg};
+  });
+  assert.deepEqual(trip,{berth:'home',grounded:false,load:220});
+  await page.keyboard.press('j');
+  await page.waitForFunction(()=>sailQA.Ledger.state.freight.completed===1);
+}
+
 async function main() {
   const browser = await launchBrowser();
   const errors = [];
@@ -615,6 +661,10 @@ async function main() {
     loaded.on('pageerror', e => errors.push(e.message));
     await headwindCastOff(loaded);
     await loaded.close();
+    const returning=await browser.newPage();
+    returning.on('pageerror',e=>errors.push(e.message));
+    await shortHarbourBeat(returning);
+    await returning.close();
     const header = await lightAirHeader(page);
     console.log(JSON.stringify(header));
     assert.ok(header.steering && header.first === 'starboard' && header.tack === 'port' &&
