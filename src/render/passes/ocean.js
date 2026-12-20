@@ -62,9 +62,7 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, ima
   setU(P,'uSeaShape',SeaRegions.shapes.subarray(0,P.u.uFarSeaArea?32:16));
   bindTexture(P,'uSeaFilm',seaFilm); bindTexture(P,'uWaveDetail',waveDetail); bindRipples(P);
   bindTexture(P,'uBoatShadow',shadowTex);
-  const mast=vessel.flexMasts?.[0];
   bindTexture(P,'uVesselReflection',RT.vesselTex);
-  setU(P,'uRigPlane',[Math.cos(Boat.boom),-Math.sin(Boat.boom),mast?.z ?? 0,mast?.top ?? Boat.ship.length]);
   bindTexture(P,'uSceneReflection',MirrorView.tex); setU(P,'uReflectionVP',mirrorVP);
   setU(P,'uTrenchDay',templeDaylight()); setU(P,'uElderWeather',weatherVeil);
   setU(P, 'uTempleVis', templeVis); setU(P, 'uTempleXZ', [templeX,templeZ]);

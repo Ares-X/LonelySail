@@ -97,7 +97,6 @@ struct gl_DefaultUniformBlock {
     uCombAxes: vec4<f32>,
     uCombSea: vec2<f32>,
     uReflectionVP: mat4x4<f32>,
-    uRigPlane: vec4<f32>,
     uMirrorBlur: vec2<f32>,
     uTempleXZ: vec2<f32>,
     uTempleVis: f32,
@@ -1712,7 +1711,6 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     var uv_16: vec2<f32>;
     var edge: vec2<f32>;
     var valid: f32;
-    var localVessel: vec4<f32>;
     var swellFace: f32;
     var shoreWindow: f32;
     var cover: f32;
@@ -3093,10 +3091,14 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     let wallGapValue = wallGap;
     let uHullSize1uValue = unnamed.uHullSize.y;
     let nearBridgeValue2 = nearBridge;
-    // The horizon lookup never contains the player. Project finite hits in
-    // hull space into a separate mirror, where the rig itself masks the sail.
-    let rigRange = 5f * unnamed.uHullSize.z;
-    if (length(hullLocal.xz) < rigRange || wallGapValue < 1.4f * uHullSize1uValue || nearBridgeValue2) {
+    // The horizon lookup never contains the player's ship: she has a mirror of her own. Over flat water it is read straight
+    // ahead, whatever the distance. A sloping face turns the ray, and how far that moves her image depends on how far the
+    // ray still has to go: to the hull beside it, or else to the middle of the ship.
+    let shipward = (unnamed.uBoatInv * vec4(R_1, 0f)).xz;
+    let toShip = -dot(hullLocal.xz, shipward)/max(.0001f, dot(shipward, shipward));
+    let missBy = length(hullLocal.xz + shipward*toShip);
+    var ownShip = vec4(0f);
+    if ((toShip > 0f && missBy < 5f*unnamed.uHullSize.z) || wallGapValue < 1.4f*uHullSize1uValue || nearBridgeValue2) {
         let uBoatInvValue2 = unnamed.uBoatInv;
         let r1Value = R_1;
         ray_7 = (uBoatInvValue2 * vec4<f32>(r1Value.x, r1Value.y, r1Value.z, 0f)).xyz;
@@ -3143,35 +3145,25 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
                 hit_3 = min(hit_3, reach_8);
             }
         }
-        let plane = unnamed.uRigPlane;
-        let cosine = dot(plane.xy,ray_7.xz);
-        let reach = 1.15f * plane.w;
-        var fade = 1f - smoothstep(1.6f,2.6f,hit_3 / unnamed.uHullSize.y);
-        if (abs(cosine) > 0.025f && fade == 0f) {
-            let dist = -dot(plane.xy,hullLocal.xz-vec2<f32>(0f,plane.z)) / cosine;
-            let rig = hullLocal + ray_7 * dist;
-            if (dist > 0f && dist < reach && rig.y > 0f && rig.y < plane.w && length(rig.xz)<rigRange) {
-                hit_3 = dist;
-                fade = (1f-smoothstep(0.64f,1f,dist/reach))*(1f-smoothstep(0.68f,1f,length(hullLocal.xz)/rigRange));
-            }
-        }
-        if (fade > 0f) {
-            clip = unnamed.uReflectionVP * vec4<f32>(vWorld_1+R_1*hit_3,1f);
-            uv_16 = vec2(0.5f) + clip.xy * 0.5f / vec2(max(0.001f, clip.w));
-            edge = min(uv_16, vec2(1f) - uv_16);
-            valid = smoothstep(0f, 0.045f, min(edge.x, edge.y)) * step(0.001f, clip.w);
-            localVessel = textureSampleLevel(uVesselReflection_image,uVesselReflection_sampler,uv_16,clamp(coastLod-1f,0f,2.2f));
-            let opacity = fade*valid;
-            reflectedScene = reflectedScene*(1f-opacity*localVessel.w)+localVessel*opacity;
-        }
+        if (hit_3 > 2.6f*unnamed.uHullSize.y) { hit_3 = max(0f, toShip); }
+        clip = unnamed.uReflectionVP * vec4<f32>(vWorld_1+R_1*hit_3,1f);
+        uv_16 = vec2(0.5f) + clip.xy * 0.5f / vec2(max(0.001f, clip.w));
+        edge = min(uv_16, vec2(1f) - uv_16);
+        valid = smoothstep(0f, 0.045f, min(edge.x, edge.y)) * step(0.001f, clip.w);
+        // Ripples too fine to see spread her image by their slopes, more the farther the ray still has to go.
+        let reachShare = hit_3/(hit_3 + dist);
+        let shipSpread = sqrt(1.7f*opticalVariance)*mirrorSize.y/max(.27f, rc.w);
+        let mirrorLod = log2(max(1f, reachShare*length(vec2(shipSpread, projected_1))));
+        ownShip = valid*textureSampleLevel(uVesselReflection_image,uVesselReflection_sampler,uv_16,mirrorLod);
     }
     // In calm water the coast stays crisp on the upward-facing part of
     // a swell; its leeward shoulder reflects the sky above the shoreline.
     swellFace = dot(swellNormal.xz, R_1.xz);
     shoreWindow = smoothstep(-0.048f, 0.039f, swellFace + 0.024f) + 0.19f;
     inView = inView * mix(1f, visibleHorizon * mix(1f, min(1f, shoreWindow), slack), unnamed.uDaySea.x * coast * 0.94f * resolvedCrests);
-    cover = reflectedScene.w * inView;
-    refl = refl * (1f - cover) + reflectedScene.xyz * inView;
+    reflectedScene = reflectedScene*inView*(1f - ownShip.w) + ownShip;
+    cover = reflectedScene.w;
+    refl = refl * (1f - cover) + reflectedScene.xyz;
     waterShare *= 1f - cover;
     NV = clamp(dot(envN, V) * 0.78f + max(V.y, 0f) * 0.22f, 0f, 1f);
     NV = mix(NV, clamp(dot(envN, V), 0f, 1f), resolvedWind * 0.92f);
