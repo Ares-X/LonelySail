@@ -3833,6 +3833,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     ld = length(lv);
     lv = lv / vec3(max(ld, 0.001f));
     var litFoam = vec3<f32>(0f);
+    var lamp = vec3<f32>(0f);
     let uLanternCol0uValue = unnamed.uLanternCol.x;
     let ldValue = ld;
     if ((uLanternCol0uValue > 0.001f) && (ldValue < 32f)) {
@@ -3848,7 +3849,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         skyFill = dot(unnamed.uAmbTop + unnamed.uFogCol * 0.45f, vec3<f32>(0.2126f, 0.7152f, 0.0722f));
         contrast = mix(1f, 1f / (1f + 58f * skyFill), daylight);
         falloff = (1f - smoothstep(21f, 32f, ld)) / (1f + ld * ld * 0.34f);
-        let lamp = unnamed.uLanternCol * (contrast * falloff);
+        lamp = unnamed.uLanternCol * (contrast * falloff);
         let facingLamp = max(dot(N, lv), 0f);
         col = col + lamp * (0.82f * glint + 0.012f * facingLamp);
         litFoam = lamp * (0.029f + 0.17f * facingLamp);
@@ -3949,7 +3950,8 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         var froth = pale*((.34f + .34f*face.y)*hollow) + sunlight*(.42f*white.shade*(.35f + .65f*hollow)*clamp(.1f + .9f*dot(face, L), 0f, 1f))
             + moonlight*(.1f + .3f*white.shade*max(0f, dot(face, L)));
         froth = mix(froth, min(froth, ceiling*(.22f + .85f*face.y*face.y*hollow)*(.82f + .3f*white.heap)), storm);
-        froth = mix(froth, vec3(dot(froth, vec3(0.21f, 0.72f, 0.07f))), dusk*.76f)*(1f - .32f*dusk) + litFoam + beaconLight*.55f;
+        froth = mix(froth, vec3(dot(froth, vec3(0.21f, 0.72f, 0.07f))), dusk*.76f)*(1f - .32f*dusk)
+            + lamp*(hollow*(.02f + .19f*white.shade*(.3f + .7f*hollow)*max(0f, dot(face, lv)))) + beaconLight*(.55f*hollow);
         // A thin film lets the water through it; thick froth does not.
         froth = mix(mix(froth, body + sss, .22f), froth, white.heap);
         lacyFoam = mix(lacyFoam, froth, nearShare);
