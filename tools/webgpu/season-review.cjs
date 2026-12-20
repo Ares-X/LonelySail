@@ -5,7 +5,7 @@ const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
 const { launchBrowser } = require('../browser.cjs');
-const { acquireGpuLock } = require('../gpu-lock.cjs');
+const { acquireGpuSlot } = require('../gpu-lock.cjs');
 const { qaGamePath } = require('../qa-build.cjs');
 const { captureSeed, seedGame } = require('../performance-scenes.cjs');
 const { finishCoastWork, installMigration } = require('./compare.cjs');
@@ -114,7 +114,7 @@ async function main() {
   const output=path.resolve(process.argv[2] || 'output/season-review');
   fs.mkdirSync(output,{recursive:true});
   const file=pathToFileURL(qaGamePath()).href;
-  const lock=acquireGpuLock('regional seasons');
+  const lock=acquireGpuSlot('regional seasons');
   let browser;
   try {
     browser=await launchBrowser({args:webgpuArgs()});
