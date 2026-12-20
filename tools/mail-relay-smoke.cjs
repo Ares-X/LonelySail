@@ -54,32 +54,40 @@ runBrowserSmoke(async browser=>{
     await p.locator('#chart .panel-close').click();
     await p.keyboard.press('Escape');await p.locator('#launch').click();
     assert.ok(await p.evaluate(async()=>{try{await sailQA.MailRelay.act('exchange');return false;}catch{return true;}}),'在远处不能换袋');
-    // The cape run turns across the bay. Pilot to its marked turn, then take the helm alongside.
+    // Let the pilot reach the marked turn. The first boat within sight can be
+    // on the opposite leg. Pursuing it immediately sends us across its bow.
     await p.keyboard.press('g');await p.locator('#passage-start').click();
-    await p.evaluate(()=>{
-      for(let i=0;i<40000 && sailQA.PassagePilot.target && sailQA.MailRelay.fix().range>120;i++) sailQA.step(.1,0);
-      sailQA.PassagePilot.stop();
+    const mode=await p.evaluate(()=>{
+      for(let i=0;i<40000 && sailQA.PassagePilot.target;i++) sailQA.step(.1,0);
+      return sailQA.Chart.pilotage().mode;
     });
+    assert.equal(mode,'arrived','先循标驶到约定的折返点');
     const approach=await p.evaluate(()=>{
-      let held='',grounded=false,best=Infinity;const l=sailQA.MailRelay.lines.sound;
-      function steer(next){if(next===held)return;if(held)window.dispatchEvent(new KeyboardEvent('keyup',{code:'Key'+held,key:held.toLowerCase()}));if(next)window.dispatchEvent(new KeyboardEvent('keydown',{code:'Key'+next,key:next.toLowerCase()}));held=next;}
-      let f,i=0;
+      const {Boat,Keys,MailRelay}=sailQA;
+      const l=MailRelay.lines.sound;
+      function hold(key,down){
+        const code='Key'+key;
+        if(Boolean(Keys[code])!==down) window.dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',{code,key:key.toLowerCase()}));
+      }
+      let grounded=false,best=Infinity,f,i=0;
       for(;i<9500;i++){
-        f=sailQA.MailRelay.fix();best=Math.min(f.range,best);if(f.ready)break;
-        const spot=sailQA.MailRelay.pose('sound',sailQA.MailRelay.track(sailQA.MailRelay.live).travel+
+        f=MailRelay.fix();best=Math.min(f.range,best);if(f.ready)break;
+        const spot=MailRelay.pose('sound',MailRelay.track(MailRelay.live).travel+
           l.speed*Math.min(38,6+f.range/3));
         const dx=sailQA.Globe.dx(spot.x+6*Math.cos(spot.heading)-sailQA.Weather.absX()),dz=spot.z-6*Math.sin(spot.heading)-sailQA.Weather.absZ();
-        const hd=Math.atan2(dx,dz),err=sailQA.angWrap(hd-sailQA.Boat.heading)-sailQA.Boat.yawRate*2;
-        steer(Math.abs(err)<.028?'':err>0?'A':'D');
+        const hd=Math.atan2(dx,dz),err=sailQA.angWrap(hd-Boat.heading)-Boat.yawRate*2;
+        hold('A',err>=.028);
+        hold('D',err<=-.028);
         const desired=f.range>32?3.6:f.range>17?2.8:1.85;
-        sailQA.Keys.KeyX=sailQA.Boat.u>desired+.55;
-        sailQA.Keys.KeyW=sailQA.Boat.area<.97 && sailQA.Boat.u<desired-.12;
-        sailQA.Keys.KeyS=sailQA.Boat.area>.2 && sailQA.Boat.u>desired+.25;
+        hold('X',Boat.u>desired+.55);
+        hold('W',Boat.area<.97 && Boat.u<desired-.12);
+        hold('S',Boat.area>.2 && Boat.u>desired+.25);
         sailQA.step(.1);
-        grounded ||=sailQA.Boat.ground>0;
+        grounded ||=Boat.ground>0;
       }
-      steer('');sailQA.Keys.KeyX=sailQA.Keys.KeyS=sailQA.Keys.KeyW=false;sailQA.MailRelay.hud();sailQA.render();
-      return {i,ready:f.ready,best,grounded,point:f.range,hd:f.same,u:sailQA.Boat.u,px:sailQA.Weather.absX()-sailQA.DEPARTURE.x,pz:sailQA.Weather.absZ()-sailQA.DEPARTURE.z};
+      for(const key of 'ADSWX')hold(key,false);
+      MailRelay.hud();sailQA.render();
+      return {i,ready:f.ready,best,grounded,point:f.range,hd:f.same,u:Boat.u,px:sailQA.Weather.absX()-sailQA.DEPARTURE.x,pz:sailQA.Weather.absZ()-sailQA.DEPARTURE.z};
     });
     assert.ok(approach.ready&&!approach.grounded,JSON.stringify(approach));
     await photo('并舷交邮');
@@ -100,7 +108,15 @@ runBrowserSmoke(async browser=>{
     }),'望邮船必须朝向在动的红角帆');
     await glance.click();
     assert.equal(await glance.getAttribute('aria-pressed'),'false');
-    await btn('exchange').click();await p.waitForFunction(()=>sailQA.MailRelay.job.phase==='back');
+    if (touch) await btn('exchange').click();
+    else {
+      await glance.focus();
+      await p.keyboard.press('Shift+Tab');
+      await p.evaluate(()=>sailQA.MailRelay.hud());
+      assert.ok(await btn('exchange').evaluate(button=>document.activeElement===button),'换袋按钮刷新后仍应能用回车确认');
+      await p.keyboard.press('Enter');
+    }
+    await p.waitForFunction(()=>sailQA.MailRelay.job.phase==='back');
     await p.evaluate(()=>{for(let n=0;n<7;n++)sailQA.step(.1);sailQA.render();});
     await photo('邮袋过舷');
     const money=await p.evaluate(()=>sailQA.Ledger.state.coins);
