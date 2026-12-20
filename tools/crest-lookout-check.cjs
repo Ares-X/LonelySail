@@ -73,6 +73,7 @@ test('forecast a growing roll inside the turn window but strike only with the ob
   const read=(crest,height,forecast)=>readStormCrest(result,false,'roll',1,0,crest,6,10,height,boat,1.9,forecast);
   assert.equal(read(126,1.4,eta=>eta===12?2.1:0),true);
   assert.equal(result.height,2.1);
+  assert.equal(read(126,2.1,eta=>eta===12?1.4:2.1),false);
   assert.equal(read(6,1.4,()=>2.1),false);
   assert.equal(read(6,2,()=>2.1),true);
   assert.ok(result.impact && result.height===2);
@@ -94,6 +95,30 @@ function boundSource(file,host,extra='') {
     module,()=>host,{hidden:false},{now:()=>0});
   return module.exports;
 }
+
+test('a storm gives the helm time between two different directions and fades before the front leaves',async()=>{
+  const {smooth,lerp}=await import('../src/core/math.js');
+  const S={wt:0}, area={level:3,crest:3,x:0,z:0};
+  const {Waves}=boundSource('world/waves.js',{
+    S,smooth,lerp,Globe:{dx:x=>x},ihash:()=>.5,
+    SeaRisk:{current:area,severity:1,window:360},
+    Weather:{stormPractice:()=>0,sheltered:()=>false,preview:{amount:0}},
+    STORM_WAVE_TRAINS:2,STORM_WAVE_SPACING:216,STORM_WAVE_SPEED:11.6
+  });
+  function sample(t) {
+    S.wt=t;
+    Waves.updateStormSwell(t);
+    const [x,z,,a,u,v,,b]=Waves.stormSwell;
+    return {x,z,u,v,a,b};
+  }
+  sample(0);
+  const first=sample(80), rest=sample(144), second=sample(216), last=sample(336);
+  assert.ok(first.a>first.b && second.b>second.a);
+  assert.ok(first.x*second.u+first.z*second.v<.5);
+  assert.equal(first.x,second.x);
+  assert.equal(first.v,second.v);
+  for(const sea of [rest,last]) assert.ok(1.48*Math.max(sea.a,sea.b)<1.65);
+});
 
 async function warningFrame({pilot=true,warning=true}={}) {
   const [{readStormCrest},{radiansPerDegree,angWrap}]=await Promise.all([
