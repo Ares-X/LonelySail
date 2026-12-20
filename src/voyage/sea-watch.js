@@ -10,7 +10,7 @@ import { Waves } from '../world/waves.js';
 import { NightMeteors } from '../world/night-meteors.js';
 import { Sky } from '../world/sky.js';
 import { localizedToast, toastClock } from '../ui/dom.js';
-import { watchCue } from '../world/sea-encounter-text.js';
+import { seaEncounterClue, watchCue } from '../world/sea-encounter-text.js';
 
 // Only slow down for a subject in the current picture. The watch does not
 // spawn a second resident, own the salvage or award a journal discovery.
@@ -50,6 +50,10 @@ export const SeaWatch={
     if(!this.remaining || Cam.idle<.12 || Activity.naturalist || Activity.fishing!=='off')this.subject=null;
     const id=this.subject;
     let point;
+    if(id && event?.id===id) {
+      const [x,z]=FreeSeaEncounters.position(event);
+      if(event.pod || inReach(x,z,180))point=[x,event.packet?2:1,z];
+    }
     if(id==='float'){
       const p=ShoreSalvage.capeFloat();
       if(p)point=[Globe.dx(p.x-Waves.originX),.55,p.z-Waves.originZ];
@@ -60,15 +64,29 @@ export const SeaWatch={
     if(id==='hunt' && event?.school)point=[event.school.x,1,event.school.z];
     if(id==='pair' && event?.companion)point=[.5*(event.whale.x+event.companion.x),1,.5*(event.whale.z+event.companion.z)];
     if(id==='backs' && this.reef)point=[Globe.dx(this.reef.x-Waves.originX),0,this.reef.z-Waves.originZ];
-    Cam.passingSight=point ? {point,close:id==='float'||id==='turtle'} : null;
+    Cam.passingSight=point ? {point,close:id==='float'||id==='turtle'||id==='bow-dolphins'} : null;
+  },
+  passing(event) {
+    // The drifting chest already has its own rail prompt and pace control.
+    if(!event || event.noticed || event.crate || event.watch || toastClock.left>0)return false;
+    const [x,z]=FreeSeaEncounters.position(event);
+    const reach=event.packet?98:event.shower?125:event.whale?105:70;
+    if(!event.pod && !inReach(x,z,reach))return false;
+    event.noticed=true;
+    const zh=document.documentElement.dataset.gameLanguage==='zh';
+    localizedToast(seaEncounterClue({...event,phase:'near'}),zh?'zh-Hans':'en');
+    this.subject=event.id;
+    this.remaining=event.packet||event.whale?14:9;
+    return true;
   },
   update(dt,W,event){
     this.remaining=Math.max(0,this.remaining-dt);
     if(this.subject)this.focus(event);
     const elapsed=FreeSeaEncounters.sailingSeconds;
-    if(!FreeSeaEncounters.enabled || elapsed<1800 || Boat.u<.55 || Activity.fishing!=='off' || Activity.naturalist ||
+    if(!FreeSeaEncounters.enabled || Boat.u<.55 || Activity.fishing!=='off' || Activity.naturalist ||
         VoyageSurvival.forcedPace || this.remaining || (this.scan-=dt)>0)return;
     this.scan=.15;
+    if(this.passing(event) || elapsed<1800)return;
     const meteor=NightMeteors.approaching(W,framed);
 
     const id=event?.watch && !event.noticed ? event.watch : meteor ? 'meteor' : localSight(W,this);
