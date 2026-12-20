@@ -71,6 +71,9 @@ const Naturalist = {
     this.opener=byId('port-office').open ? byId('port-open') : document.activeElement;
     byId('port-office')?.close();
     if (TempleView.active) TempleView.toggle();
+    const [x,y,z]=Cam.dir;
+    this.bearing=Math.atan2(x,z)-Cam.yawOff;
+    this.elevation=Math.atan2(y,Math.hypot(x,z))+(Cam.mode===2?-1:1)*Cam.pitch;
     this.active=true; this.zoom=1; this.lastSighting=null; this.lastBearing=null; this.feedback='';
     closeDeckTools(); cancelSailingButtons();
     UI.hidden=false; byId('hud').classList.remove('hud-hidden'); byId('hud').classList.add('observing');

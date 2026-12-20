@@ -1886,7 +1886,12 @@ const Fishing = {
           } else this.lose(cues.spatGone,'spit');
         }
       }
-    } else if (this.phase==='fight') this.fight(dt);
+    } else if (this.phase==='fight') {
+      // On the first run the stretching line, clutch and fish pull feed
+      // back into each other. Integrate them together even on a long frame.
+      const steps=this.fightClass==='small' ? 1 : Math.ceil(dt*120);
+      for(let i=0;i<steps && this.phase==='fight';i++)this.fight(dt/steps);
+    }
     if (!pursuitAdvanced && this.phase==='bite' && this.pursuit) this.swimPursuit(dt);
     if (this.phase==='wait' || this.phase==='retrieve' || this.phase==='bite') {
       const origin=FishingStation.origin;
