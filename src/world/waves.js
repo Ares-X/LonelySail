@@ -130,7 +130,7 @@ const Waves = {
     const sheltered=Weather.sheltered();
     const peakLength = clamp(.78 * wind * wind, 3, 85);
     const targetHeight = Math.min(.021 * wind * wind, 5.2) + .015;
-    const gale = smooth(6.8, 13, wind), breeze = smooth(.4, 4, wind);
+    const gale = smooth(6.8, 13, wind), breeze = smooth(1.5, 4.1, wind);
     const wx = Math.sin(this.windAng), wz = Math.cos(this.windAng);
     let weightPower = 0;
     for (let i = SWELL_BANDS; i < SURGE_WAVE; i++) {
@@ -158,7 +158,7 @@ const Waves = {
         const period = TAU / this.om[i];
         growTime = 2 + 1.6 * period; decayTime = 6 + 3.2 * period;
       } else {
-        // The longest ripples rise with the first air; the shorter ones wait for a steady breeze.
+        // The longest ripples rise with the first air; the shorter ones wait for a steady breeze, about 4 m/s.
         const short = (i - NW) / ND;
         target = .075 / this.k[i] * ripple * breeze ** (5 * short) * (.6 + .4 * short);
         growTime = 1.4; decayTime = 3.2;

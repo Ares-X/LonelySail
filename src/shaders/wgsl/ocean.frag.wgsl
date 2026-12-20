@@ -2423,7 +2423,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     N = mix(N, normalize(mix(swellNormal, normalize(N), vec3(shortWeight))), vec3(unnamed.uDaySea.x));
     rippleExposure = mix(0.44f, 1.18f, packetCover) * (0.7f + 0.3f * crestLoad);
     // Centimetre ripples need a breeze. Below it the water between the wavelets is smooth and holds a whole piece of sky.
-    let bristle = smoothstep(0.02f, 0.72f, seaWind);
+    let bristle = smoothstep(0.25f, 0.6f, seaWind);
     facetSlope *= bristle;
     fairSlope = mediumSlope * (0.46f + 0.52f * rippleExposure) + facetSlope * (0.46f + 0.56f * windFace) * (0.68f + 0.32f * lane);
     galeSlope = mediumSlope * 0.84f + facetSlope * 0.8f;
