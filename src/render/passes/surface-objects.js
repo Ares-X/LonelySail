@@ -329,6 +329,8 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
         bindShoreWind(program,Cam.shoreTime??0);
         setU(program,'uWet',W.rain*.65);
         setU(program,'uPineClose',+campGroundActive);
+        // The lantern in the sailor's hand reaches the trunks as it does their roots and the ground (hand-lamp.wgsl).
+        setU(program,'uSecondLamp',CampLife.sample()?.lantern??[0,0,0,0]);
         trees=true;
       }
       if(bound!==program){
