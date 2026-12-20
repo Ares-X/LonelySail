@@ -90,6 +90,8 @@ test('camp keeps the fallback and releases decoded ownership after prepareProps 
       './pine-edge.js':{pineEdge:()=>pines},
       './camp-assets.js':{loadCampProps,disposeCampProps:disposeVoyageObject},
       './camp-furniture.js':{makeCampFurniture:()=>({furniture,sheltered,setLogCount(){}}),makeHearthFallback:()=>fallback},
+      './camp-grill.js':{makeCampGrill:()=>({group:new Group(),update(){},dispose(){}})},
+      '../../voyage/aboard.js':{CampCooking:{round:null}},
       './scene-material.js':{TEXTURED_PROP_RENDER_ORDER:10000}
     };
     const module = {exports:{}};
