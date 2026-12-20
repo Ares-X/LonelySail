@@ -1,0 +1,1043 @@
+{
+  "meta": {
+    "commit": "b9612e9ab7608b78a452717487bfdad858a4fc92",
+    "previous": "95a8cd9b8e0d189df24c9afae55b164f932e7c3c",
+    "qaHtmlSha256": "7df6612518c801d68c197c3de1d806a614a22002db1c674cd6a3e75d8e393f5c",
+    "hardware": "Apple M3 Max / Metal, Chrome 159.0.8154.107, macOS",
+    "viewport": [
+      1280,
+      720
+    ],
+    "freshAnonymous": true,
+    "offline": true,
+    "mutedBeforeLaunch": true,
+    "softwareGpu": false,
+    "defaultSelectedChartRate": 24,
+    "playerMinutesOrTerminal": 90,
+    "starts": [
+      {
+        "case": "explorer-801",
+        "startUTC": "2026-12-20T13:49:46.755Z",
+        "underway": true,
+        "clock": 0.49999999999999994,
+        "presented": true,
+        "url": "?test=&voyage=free&seed=801"
+      },
+      {
+        "case": "explorer-1649",
+        "startUTC": "2026-12-20T13:50:28.494Z",
+        "underway": true,
+        "clock": 0.49999999999999994,
+        "presented": true,
+        "url": "?test=&voyage=free&seed=1649"
+      },
+      {
+        "case": "explorer-1763",
+        "startUTC": "2026-12-20T13:50:28.505Z",
+        "underway": true,
+        "clock": 0.49999999999999994,
+        "presented": true,
+        "url": "?test=&voyage=free&seed=1763"
+      },
+      {
+        "case": "trader-1763",
+        "startUTC": "2026-12-20T13:56:24.307Z",
+        "underway": true,
+        "clock": 0.49999999999999994,
+        "presented": true,
+        "url": "?test=&voyage=free&seed=1763"
+      },
+      {
+        "case": "trader-801",
+        "startUTC": "2026-12-20T13:57:02.866Z",
+        "underway": true,
+        "clock": 0.49999999999999994,
+        "presented": true,
+        "url": "?test=&voyage=free&seed=801"
+      },
+      {
+        "case": "trader-1649",
+        "startUTC": "2026-12-20T14:02:18.584Z",
+        "underway": true,
+        "clock": 0.49999999999999994,
+        "presented": true,
+        "url": "?test=&voyage=free&seed=1649"
+      },
+      {
+        "case": "wanderer-1763",
+        "startUTC": "2026-12-20T14:14:59.624Z",
+        "underway": true,
+        "clock": 0.49999999999999994,
+        "presented": true,
+        "url": "?test=&voyage=free&seed=1763"
+      },
+      {
+        "case": "wanderer-801",
+        "startUTC": "2026-12-20T14:16:16.842Z",
+        "underway": true,
+        "clock": 0.49999999999999994,
+        "presented": true,
+        "url": "?test=&voyage=free&seed=801"
+      },
+      {
+        "case": "wanderer-1649",
+        "startUTC": "2026-12-20T14:24:30.828Z",
+        "underway": true,
+        "clock": 0.49999999999999994,
+        "presented": true,
+        "url": "?test=&voyage=free&seed=1649"
+      },
+      {
+        "case": "fisher-1763",
+        "startUTC": "2026-12-20T14:35:01.304Z",
+        "underway": true,
+        "clock": 0.49999999999999994,
+        "presented": true,
+        "url": "?test=&voyage=free&seed=1763"
+      },
+      {
+        "case": "fisher-801",
+        "startUTC": "2026-12-20T14:35:26.236Z",
+        "underway": true,
+        "clock": 0.49999999999999994,
+        "presented": true,
+        "url": "?test=&voyage=free&seed=801"
+      },
+      {
+        "case": "fisher-1649",
+        "startUTC": "2026-12-20T14:47:34.671Z",
+        "underway": true,
+        "clock": 0.49999999999999994,
+        "presented": true,
+        "url": "?test=&voyage=free&seed=1649"
+      }
+    ],
+    "definitions": {
+      "stuck": "Continuous 180 credible player seconds in 50 m, excluding actual mooring, overnight and active fishing",
+      "noDiscovery": "No first-time place, species or encounter in one fixed nonoverlapping 30-minute window",
+      "quiet": "One pair of neighboring >5-minute observed gaps whose gap markers are <1 h apart; pairs can overlap; not number of distinct excursions or the total length of such gaps"
+    },
+    "firstLaunchUtc": "2026-12-20T13:49:46.755Z",
+    "lastResultUtc": "2026-12-20T15:01:29.624Z",
+    "wallElapsedSeconds": 4302.869365478516
+  },
+  "totals": {
+    "n": 12,
+    "completed": 10,
+    "frames": 175546,
+    "drawn": 57978.18,
+    "player": 57978.18,
+    "errors": 0,
+    "missed": 0,
+    "cleanupErrors": 0,
+    "wreck": 2,
+    "stuck": 0,
+    "stuckVoyages": 0,
+    "noDiscoveryFindings": 12,
+    "noDiscoveryVoyages": 7,
+    "eligibleHalfVoyages": 12,
+    "eligibleHalfWindows": 32,
+    "quietFindings": 32,
+    "quietVoyages": 6,
+    "eligibleFullHourVoyages": 10,
+    "warnings": 755,
+    "attempts": 1024,
+    "arrivals": 304,
+    "routeUndetermined": 720
+  },
+  "rows": [
+    {
+      "r": "fisher",
+      "s": 1763,
+      "t": "completed",
+      "draw": 5400,
+      "player": 5400,
+      "frames": 20481,
+      "missed": 0,
+      "err": 0,
+      "cleanup": 0,
+      "full": true,
+      "stuck": 0,
+      "wreck": 0,
+      "half": 1,
+      "quiet": 0,
+      "nativeHalfWindows": 3,
+      "fullHour": true,
+      "warnings": 0,
+      "arrivals": 13,
+      "attempts": 33,
+      "undetermined": 20,
+      "details": [],
+      "proofs": [
+        {
+          "file": "fisher-1763-grounded.png",
+          "type": "原运行帧",
+          "playerSeconds": 2988.4000000001756,
+          "kind": "grounded",
+          "sha256": "40c45a05ca8df42a71f6be8727fee746f9cee31a89432cc4ef6bec369a3fccd1"
+        }
+      ],
+      "pageErrors": [],
+      "cleanupErrors": [],
+      "runnerError": null,
+      "seconds": {
+        "player": 5400.000000000002,
+        "drawn": 5400.000000000002,
+        "sea": 29840.758333315505,
+        "wall": 1261.403769167
+      },
+      "wallet": {
+        "start": 120,
+        "end": 52
+      },
+      "heapSamples": [
+        {
+          "atPlayer": 1799.999999999999,
+          "usedBytes": 43443968
+        },
+        {
+          "atPlayer": 5400.000000000002,
+          "usedBytes": 46776824
+        }
+      ],
+      "settledFreightDeliveries": 0,
+      "casts": 66,
+      "caught": 50,
+      "groundingEvents": [
+        {
+          "player": 2988.4000000001756,
+          "frame": 11724
+        }
+      ],
+      "gapEvents": [
+        {
+          "kind": "no-discovery",
+          "player": 5400
+        }
+      ]
+    },
+    {
+      "r": "fisher",
+      "s": 801,
+      "t": "completed",
+      "draw": 5400,
+      "player": 5400,
+      "frames": 20082,
+      "missed": 0,
+      "err": 0,
+      "cleanup": 0,
+      "full": true,
+      "stuck": 0,
+      "wreck": 0,
+      "half": 0,
+      "quiet": 0,
+      "nativeHalfWindows": 3,
+      "fullHour": true,
+      "warnings": 0,
+      "arrivals": 11,
+      "attempts": 31,
+      "undetermined": 20,
+      "details": [],
+      "proofs": [
+        {
+          "file": "fisher-801-grounded.png",
+          "type": "原运行帧",
+          "playerSeconds": 1119.9999999999636,
+          "kind": "grounded",
+          "sha256": "227683330a0717c968740689d096a10d0fc48bc70b4318128e6270bac7558568"
+        }
+      ],
+      "pageErrors": [],
+      "cleanupErrors": [],
+      "runnerError": null,
+      "seconds": {
+        "player": 5400,
+        "drawn": 5400,
+        "sea": 25318.268333313063,
+        "wall": 1214.051436917
+      },
+      "wallet": {
+        "start": 120,
+        "end": 60
+      },
+      "heapSamples": [
+        {
+          "atPlayer": 1799.9999999999454,
+          "usedBytes": 46275092
+        },
+        {
+          "atPlayer": 5400,
+          "usedBytes": 47539688
+        }
+      ],
+      "settledFreightDeliveries": 0,
+      "casts": 70,
+      "caught": 55,
+      "groundingEvents": [
+        {
+          "player": 1119.9999999999636,
+          "frame": 4153
+        },
+        {
+          "player": 1538.9999999999645,
+          "frame": 5663
+        },
+        {
+          "player": 3293.600000000123,
+          "frame": 12578
+        },
+        {
+          "player": 3750.8000000001116,
+          "frame": 14425
+        }
+      ],
+      "gapEvents": []
+    },
+    {
+      "r": "fisher",
+      "s": 1649,
+      "t": "completed",
+      "draw": 5400,
+      "player": 5400,
+      "frames": 20200,
+      "missed": 0,
+      "err": 0,
+      "cleanup": 0,
+      "full": true,
+      "stuck": 0,
+      "wreck": 0,
+      "half": 0,
+      "quiet": 0,
+      "nativeHalfWindows": 3,
+      "fullHour": true,
+      "warnings": 0,
+      "arrivals": 11,
+      "attempts": 32,
+      "undetermined": 21,
+      "details": [],
+      "proofs": [
+        {
+          "file": "fisher-1649-grounded.png",
+          "type": "原运行帧",
+          "playerSeconds": 1251.7999999999527,
+          "kind": "grounded",
+          "sha256": "5682cb5eaabc6138cfe91c55c8fdf6e98cb36cb6c1c00b8380b4d746173b1d83"
+        }
+      ],
+      "pageErrors": [],
+      "cleanupErrors": [],
+      "runnerError": null,
+      "seconds": {
+        "player": 5400,
+        "drawn": 5400,
+        "sea": 25890.54666664371,
+        "wall": 839.569494709
+      },
+      "wallet": {
+        "start": 120,
+        "end": 36
+      },
+      "heapSamples": [
+        {
+          "atPlayer": 1800,
+          "usedBytes": 43655136
+        },
+        {
+          "atPlayer": 5400,
+          "usedBytes": 47221064
+        }
+      ],
+      "settledFreightDeliveries": 0,
+      "casts": 74,
+      "caught": 59,
+      "groundingEvents": [
+        {
+          "player": 1251.7999999999527,
+          "frame": 4832
+        },
+        {
+          "player": 1363.9999999999604,
+          "frame": 5111
+        },
+        {
+          "player": 3604.8000000000175,
+          "frame": 13769
+        }
+      ],
+      "gapEvents": []
+    },
+    {
+      "r": "trader",
+      "s": 1763,
+      "t": "completed",
+      "draw": 5400,
+      "player": 5400,
+      "frames": 15278,
+      "missed": 0,
+      "err": 0,
+      "cleanup": 0,
+      "full": true,
+      "stuck": 0,
+      "wreck": 0,
+      "half": 2,
+      "quiet": 0,
+      "nativeHalfWindows": 3,
+      "fullHour": true,
+      "warnings": 0,
+      "arrivals": 40,
+      "attempts": 41,
+      "undetermined": 1,
+      "details": [],
+      "proofs": [],
+      "pageErrors": [],
+      "cleanupErrors": [],
+      "runnerError": null,
+      "seconds": {
+        "player": 5399.999999991481,
+        "drawn": 5399.999999991481,
+        "sea": 76198.06333334341,
+        "wall": 1060.8237920830002
+      },
+      "wallet": {
+        "start": 120,
+        "end": 1625
+      },
+      "heapSamples": [
+        {
+          "atPlayer": 1800,
+          "usedBytes": 41955784
+        },
+        {
+          "atPlayer": 5399.999999991481,
+          "usedBytes": 44979988
+        }
+      ],
+      "settledFreightDeliveries": 40,
+      "casts": 0,
+      "caught": 0,
+      "groundingEvents": [],
+      "gapEvents": [
+        {
+          "kind": "no-discovery",
+          "player": 3600
+        },
+        {
+          "kind": "no-discovery",
+          "player": 5400
+        }
+      ]
+    },
+    {
+      "r": "trader",
+      "s": 801,
+      "t": "completed",
+      "draw": 5400,
+      "player": 5400,
+      "frames": 16367,
+      "missed": 0,
+      "err": 0,
+      "cleanup": 0,
+      "full": true,
+      "stuck": 0,
+      "wreck": 0,
+      "half": 2,
+      "quiet": 0,
+      "nativeHalfWindows": 3,
+      "fullHour": true,
+      "warnings": 0,
+      "arrivals": 44,
+      "attempts": 45,
+      "undetermined": 1,
+      "details": [],
+      "proofs": [],
+      "pageErrors": [],
+      "cleanupErrors": [],
+      "runnerError": null,
+      "seconds": {
+        "player": 5399.999999990391,
+        "drawn": 5399.999999990391,
+        "sea": 81631.12333346336,
+        "wall": 1146.980963041
+      },
+      "wallet": {
+        "start": 120,
+        "end": 1726
+      },
+      "heapSamples": [
+        {
+          "atPlayer": 1800.0000000000007,
+          "usedBytes": 41727484
+        },
+        {
+          "atPlayer": 5399.999999990391,
+          "usedBytes": 45161000
+        }
+      ],
+      "settledFreightDeliveries": 44,
+      "casts": 0,
+      "caught": 0,
+      "groundingEvents": [],
+      "gapEvents": [
+        {
+          "kind": "no-discovery",
+          "player": 3600
+        },
+        {
+          "kind": "no-discovery",
+          "player": 5400
+        }
+      ]
+    },
+    {
+      "r": "trader",
+      "s": 1649,
+      "t": "completed",
+      "draw": 5400,
+      "player": 5400,
+      "frames": 15914,
+      "missed": 0,
+      "err": 0,
+      "cleanup": 0,
+      "full": true,
+      "stuck": 0,
+      "wreck": 0,
+      "half": 2,
+      "quiet": 0,
+      "nativeHalfWindows": 3,
+      "fullHour": true,
+      "warnings": 0,
+      "arrivals": 40,
+      "attempts": 41,
+      "undetermined": 1,
+      "details": [],
+      "proofs": [],
+      "pageErrors": [],
+      "cleanupErrors": [],
+      "runnerError": null,
+      "seconds": {
+        "player": 5399.999999999995,
+        "drawn": 5399.999999999995,
+        "sea": 79401.12000072023,
+        "wall": 1284.804401375
+      },
+      "wallet": {
+        "start": 120,
+        "end": 1585
+      },
+      "heapSamples": [
+        {
+          "atPlayer": 1800,
+          "usedBytes": 41924360
+        },
+        {
+          "atPlayer": 5399.999999999995,
+          "usedBytes": 45151424
+        }
+      ],
+      "settledFreightDeliveries": 40,
+      "casts": 0,
+      "caught": 0,
+      "groundingEvents": [],
+      "gapEvents": [
+        {
+          "kind": "no-discovery",
+          "player": 3600
+        },
+        {
+          "kind": "no-discovery",
+          "player": 5400
+        }
+      ]
+    },
+    {
+      "r": "wanderer",
+      "s": 1763,
+      "t": "completed",
+      "draw": 5400,
+      "player": 5400,
+      "frames": 15009,
+      "missed": 0,
+      "err": 0,
+      "cleanup": 0,
+      "full": true,
+      "stuck": 0,
+      "wreck": 0,
+      "half": 1,
+      "quiet": 5,
+      "nativeHalfWindows": 3,
+      "fullHour": true,
+      "warnings": 0,
+      "arrivals": 45,
+      "attempts": 46,
+      "undetermined": 1,
+      "details": [],
+      "proofs": [],
+      "pageErrors": [],
+      "cleanupErrors": [],
+      "runnerError": null,
+      "seconds": {
+        "player": 5399.999999999996,
+        "drawn": 5399.999999999996,
+        "sea": 74846.27666709886,
+        "wall": 1086.086017458
+      },
+      "wallet": {
+        "start": 120,
+        "end": 120
+      },
+      "heapSamples": [
+        {
+          "atPlayer": 1800.0000000000018,
+          "usedBytes": 41787380
+        },
+        {
+          "atPlayer": 5399.999999999996,
+          "usedBytes": 44867888
+        }
+      ],
+      "settledFreightDeliveries": 0,
+      "casts": 0,
+      "caught": 0,
+      "groundingEvents": [],
+      "gapEvents": [
+        {
+          "kind": "no-discovery",
+          "player": 5400
+        },
+        {
+          "kind": "quiet",
+          "player": 1779.7116666666573
+        },
+        {
+          "kind": "quiet",
+          "player": 2105.000000000002
+        },
+        {
+          "kind": "quiet",
+          "player": 3469.9999999999977
+        },
+        {
+          "kind": "quiet",
+          "player": 4366.085000000028
+        },
+        {
+          "kind": "quiet",
+          "player": 5289.999999998406
+        }
+      ]
+    },
+    {
+      "r": "wanderer",
+      "s": 801,
+      "t": "completed",
+      "draw": 5400,
+      "player": 5400,
+      "frames": 15235,
+      "missed": 0,
+      "err": 0,
+      "cleanup": 0,
+      "full": true,
+      "stuck": 0,
+      "wreck": 0,
+      "half": 2,
+      "quiet": 10,
+      "nativeHalfWindows": 3,
+      "fullHour": true,
+      "warnings": 0,
+      "arrivals": 45,
+      "attempts": 45,
+      "undetermined": 0,
+      "details": [],
+      "proofs": [],
+      "pageErrors": [],
+      "cleanupErrors": [],
+      "runnerError": null,
+      "seconds": {
+        "player": 5400.000000000003,
+        "drawn": 5400.000000000003,
+        "sea": 75963.19500045392,
+        "wall": 1144.62134275
+      },
+      "wallet": {
+        "start": 120,
+        "end": 120
+      },
+      "heapSamples": [
+        {
+          "atPlayer": 1800,
+          "usedBytes": 41863060
+        },
+        {
+          "atPlayer": 5400.000000000003,
+          "usedBytes": 42416004
+        }
+      ],
+      "settledFreightDeliveries": 0,
+      "casts": 0,
+      "caught": 0,
+      "groundingEvents": [],
+      "gapEvents": [
+        {
+          "kind": "no-discovery",
+          "player": 3600
+        },
+        {
+          "kind": "no-discovery",
+          "player": 5400
+        },
+        {
+          "kind": "quiet",
+          "player": 1542.3550000000153
+        },
+        {
+          "kind": "quiet",
+          "player": 1919.9999999999986
+        },
+        {
+          "kind": "quiet",
+          "player": 2305.0000000000014
+        },
+        {
+          "kind": "quiet",
+          "player": 2681.191666666631
+        },
+        {
+          "kind": "quiet",
+          "player": 3290.8166666665848
+        },
+        {
+          "kind": "quiet",
+          "player": 3905.000000000001
+        },
+        {
+          "kind": "quiet",
+          "player": 4237.003333333294
+        },
+        {
+          "kind": "quiet",
+          "player": 4547.441666666594
+        },
+        {
+          "kind": "quiet",
+          "player": 4934.999999994806
+        },
+        {
+          "kind": "quiet",
+          "player": 5250.97666666277
+        }
+      ]
+    },
+    {
+      "r": "wanderer",
+      "s": 1649,
+      "t": "completed",
+      "draw": 5400,
+      "player": 5400,
+      "frames": 15451,
+      "missed": 0,
+      "err": 0,
+      "cleanup": 0,
+      "full": true,
+      "stuck": 0,
+      "wreck": 0,
+      "half": 2,
+      "quiet": 6,
+      "nativeHalfWindows": 3,
+      "fullHour": true,
+      "warnings": 0,
+      "arrivals": 44,
+      "attempts": 44,
+      "undetermined": 0,
+      "details": [],
+      "proofs": [],
+      "pageErrors": [],
+      "cleanupErrors": [],
+      "runnerError": null,
+      "seconds": {
+        "player": 5400.000000000004,
+        "drawn": 5400.000000000004,
+        "sea": 77074.01833360133,
+        "wall": 1303.685278791
+      },
+      "wallet": {
+        "start": 120,
+        "end": 120
+      },
+      "heapSamples": [
+        {
+          "atPlayer": 1800.0000000000016,
+          "usedBytes": 44016276
+        },
+        {
+          "atPlayer": 5400.000000000004,
+          "usedBytes": 44918932
+        }
+      ],
+      "settledFreightDeliveries": 0,
+      "casts": 0,
+      "caught": 0,
+      "groundingEvents": [],
+      "gapEvents": [
+        {
+          "kind": "no-discovery",
+          "player": 3600
+        },
+        {
+          "kind": "no-discovery",
+          "player": 5400
+        },
+        {
+          "kind": "quiet",
+          "player": 2524.9999999999995
+        },
+        {
+          "kind": "quiet",
+          "player": 3145.5816666666647
+        },
+        {
+          "kind": "quiet",
+          "player": 3750.0000000000005
+        },
+        {
+          "kind": "quiet",
+          "player": 4317.839999999914
+        },
+        {
+          "kind": "quiet",
+          "player": 4644.999999999999
+        },
+        {
+          "kind": "quiet",
+          "player": 5015.909999995081
+        }
+      ]
+    },
+    {
+      "r": "explorer",
+      "s": 1763,
+      "t": "shipwreck",
+      "draw": 2021.87,
+      "player": 2021.87,
+      "frames": 7085,
+      "missed": 0,
+      "err": 0,
+      "cleanup": 0,
+      "full": false,
+      "stuck": 0,
+      "wreck": 1,
+      "half": 0,
+      "quiet": 3,
+      "nativeHalfWindows": 1,
+      "fullHour": false,
+      "warnings": 32,
+      "arrivals": 4,
+      "attempts": 6,
+      "undetermined": 2,
+      "details": [
+        {
+          "kind": "shipwreck",
+          "at": 2021.8700000000879,
+          "place": "squall-passage",
+          "reason": "salvageBowWave · salvageCapsized",
+          "firstWarning": 247.0350000000908
+        }
+      ],
+      "proofs": [
+        {
+          "file": "explorer-1763-shipwreck.png",
+          "type": "进入沉船状态时",
+          "playerSeconds": 2021.8700000000879,
+          "kind": "shipwreck",
+          "sha256": "0db11b4c9f72722bc972af55d9ff10055349f191b283cede7bd2e2e401e2ebd9"
+        }
+      ],
+      "pageErrors": [],
+      "cleanupErrors": [],
+      "runnerError": null,
+      "seconds": {
+        "player": 2021.8700000000879,
+        "drawn": 2021.8700000000879,
+        "sea": 30501.286666660333,
+        "wall": 394.16060200000004
+      },
+      "wallet": {
+        "start": 120,
+        "end": 120
+      },
+      "heapSamples": [
+        {
+          "atPlayer": 1800.0000000000016,
+          "usedBytes": 41632900
+        }
+      ],
+      "settledFreightDeliveries": 0,
+      "casts": 0,
+      "caught": 0,
+      "groundingEvents": [],
+      "gapEvents": [
+        {
+          "kind": "quiet",
+          "player": 934.8949999999862
+        },
+        {
+          "kind": "quiet",
+          "player": 1659.3749999999857
+        },
+        {
+          "kind": "quiet",
+          "player": 1983.5416666666654
+        }
+      ]
+    },
+    {
+      "r": "explorer",
+      "s": 801,
+      "t": "shipwreck",
+      "draw": 1956.31,
+      "player": 1956.31,
+      "frames": 6987,
+      "missed": 0,
+      "err": 0,
+      "cleanup": 0,
+      "full": false,
+      "stuck": 0,
+      "wreck": 1,
+      "half": 0,
+      "quiet": 3,
+      "nativeHalfWindows": 1,
+      "fullHour": false,
+      "warnings": 35,
+      "arrivals": 4,
+      "attempts": 6,
+      "undetermined": 2,
+      "details": [
+        {
+          "kind": "shipwreck",
+          "at": 1956.310000000075,
+          "place": "squall-passage",
+          "reason": "salvageBowWave · salvageFlooded",
+          "firstWarning": 221.05333333341696
+        }
+      ],
+      "proofs": [
+        {
+          "file": "explorer-801-shipwreck.png",
+          "type": "进入沉船状态时",
+          "playerSeconds": 1956.310000000075,
+          "kind": "shipwreck",
+          "sha256": "6803b19e1f03f62a4b7c391acec68da638516458b3f4afdc1fba039974ddf342"
+        }
+      ],
+      "pageErrors": [],
+      "cleanupErrors": [],
+      "runnerError": null,
+      "seconds": {
+        "player": 1956.310000000075,
+        "drawn": 1956.310000000075,
+        "sea": 30478.943333325795,
+        "wall": 395.68271145799997
+      },
+      "wallet": {
+        "start": 120,
+        "end": 120
+      },
+      "heapSamples": [
+        {
+          "atPlayer": 1800.000000000001,
+          "usedBytes": 41797068
+        }
+      ],
+      "settledFreightDeliveries": 0,
+      "casts": 0,
+      "caught": 0,
+      "groundingEvents": [],
+      "gapEvents": [
+        {
+          "kind": "quiet",
+          "player": 943.708333333478
+        },
+        {
+          "kind": "quiet",
+          "player": 1628.5416666666417
+        },
+        {
+          "kind": "quiet",
+          "player": 1935.416666666661
+        }
+      ]
+    },
+    {
+      "r": "explorer",
+      "s": 1649,
+      "t": "completed",
+      "draw": 5400,
+      "player": 5400,
+      "frames": 7457,
+      "missed": 0,
+      "err": 0,
+      "cleanup": 0,
+      "full": true,
+      "stuck": 0,
+      "wreck": 0,
+      "half": 0,
+      "quiet": 5,
+      "nativeHalfWindows": 3,
+      "fullHour": true,
+      "warnings": 688,
+      "arrivals": 3,
+      "attempts": 654,
+      "undetermined": 651,
+      "details": [],
+      "proofs": [],
+      "pageErrors": [],
+      "cleanupErrors": [],
+      "runnerError": null,
+      "seconds": {
+        "player": 5399.999999999992,
+        "drawn": 5399.999999999992,
+        "sea": 32168.964999994772,
+        "wall": 558.5629347089999
+      },
+      "wallet": {
+        "start": 120,
+        "end": 120
+      },
+      "heapSamples": [
+        {
+          "atPlayer": 1800.000000000001,
+          "usedBytes": 42408380
+        },
+        {
+          "atPlayer": 5399.999999999992,
+          "usedBytes": 42781164
+        }
+      ],
+      "settledFreightDeliveries": 0,
+      "casts": 0,
+      "caught": 0,
+      "groundingEvents": [],
+      "gapEvents": [
+        {
+          "kind": "quiet",
+          "player": 992.0733333333399
+        },
+        {
+          "kind": "quiet",
+          "player": 1491.2100000000898
+        },
+        {
+          "kind": "quiet",
+          "player": 2237.4999999999977
+        },
+        {
+          "kind": "quiet",
+          "player": 3470.625000000005
+        },
+        {
+          "kind": "quiet",
+          "player": 4522.499999999997
+        }
+      ]
+    }
+  ]
+}

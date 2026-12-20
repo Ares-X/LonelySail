@@ -1,0 +1,98 @@
+{
+  "sameFloodWarnings": 648,
+  "sameBail": 648,
+  "spans": [
+    [
+      {
+        "kind": "attempt-succeeded",
+        "atSeconds": 1319.9999999999998,
+        "frame": 4496,
+        "simSeconds": 19440.728333328658,
+        "action": "navigate",
+        "attemptId": "explorer-5",
+        "reason": null,
+        "targetId": "star-tide"
+      },
+      {
+        "kind": "route-start",
+        "atSeconds": 1319.9999999999998,
+        "frame": 4496,
+        "simSeconds": 19440.728333328658,
+        "id": "star-tide"
+      },
+      {
+        "kind": "warning",
+        "atSeconds": 1320.6249999999995,
+        "frame": 4498,
+        "simSeconds": 19455.728333328658,
+        "id": "ship-warning-24",
+        "reason": "船舱进水 9% · 仍在上涨，进港修船按住 O 舀水",
+        "crestId": null,
+        "playerVisible": true
+      },
+      {
+        "kind": "risk-input",
+        "atSeconds": 1320.6249999999995,
+        "frame": 4499,
+        "simSeconds": 19455.728333328658,
+        "operation": "down",
+        "key": "o"
+      },
+      {
+        "kind": "route-ended",
+        "atSeconds": 1320.6249999999995,
+        "frame": 4499,
+        "simSeconds": 19455.728333328658,
+        "id": "star-tide",
+        "from": 1319.9999999999998,
+        "remainingM": 6680.687119657193
+      }
+    ],
+    [
+      {
+        "kind": "attempt-succeeded",
+        "atSeconds": 5394.16666666666,
+        "frame": 7453,
+        "simSeconds": 32143.964999994772,
+        "action": "navigate",
+        "attemptId": "explorer-654",
+        "reason": null,
+        "targetId": "squall-passage"
+      },
+      {
+        "kind": "route-start",
+        "atSeconds": 5394.16666666666,
+        "frame": 7453,
+        "simSeconds": 32143.964999994772,
+        "id": "squall-passage"
+      },
+      {
+        "kind": "warning",
+        "atSeconds": 5394.583333333326,
+        "frame": 7454,
+        "simSeconds": 32153.964999994772,
+        "id": "ship-warning-687",
+        "reason": "船舱进水 20% · 仍在上涨，进港修船按住 O 舀水",
+        "crestId": null,
+        "playerVisible": true
+      },
+      {
+        "kind": "risk-input",
+        "atSeconds": 5394.583333333326,
+        "frame": 7455,
+        "simSeconds": 32153.964999994772,
+        "operation": "down",
+        "key": "o"
+      },
+      {
+        "kind": "route-ended",
+        "atSeconds": 5394.583333333326,
+        "frame": 7455,
+        "simSeconds": 32153.964999994772,
+        "id": "squall-passage",
+        "from": 5394.16666666666,
+        "remainingM": 2075.215941254945
+      }
+    ]
+  ]
+}
