@@ -75,7 +75,7 @@ fn main(@location(0) uv:vec2f)->@location(0) vec4f {
             rayLight+=particles*slope.y*lit*(1.0-smoothstep(2.4,6.1,p.y-slope.x));
         }
     }
-    let layer=smoothstep(4.0,34.0,limit)*(.06+.16*fog)*air.y*ground + low*.018 + rayLight*.008;
+    let layer=smoothstep(6.0,38.0,limit)*(.05+.137*fog)*air.y*ground + low*.018 + rayLight*.008;
     var haze=0.0;
     for(var i=0;i<12;i++) {
         let light=unnamed.uLights[i];
@@ -90,7 +90,7 @@ fn main(@location(0) uv:vec2f)->@location(0) vec4f {
     }
     let mist=vec3f(.056,.092,.137)*(1.23-.38*air.z)*layer+
         vec3f(.21,.128,.061)*rayLight*.054+vec3f(.107,.14,.17)*low*.014*(1.0-air.z);
-    let lamps=vec3f(1.0,.408,.135)*haze*.021*(.28+.72*air.y)*(.87+.12*fog)*unnamed.uLamp;
+    let lamps=vec3f(1.0,.348,.095)*haze*.018*(.28+.72*air.y)*(.87+.12*fog)*unnamed.uLamp;
     let cover=select(0.0,.89*air.y*air.z,depth>=1.0 && dir.y>0.0);
     var background=vec3f(0);
     if(cover>0.0) {background=cloud(dir,air.x)*cover*(1.0-layer);}

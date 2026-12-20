@@ -57,6 +57,9 @@ fn main(@location(0) v:vec2f)->@location(0) vec4f {
     c=c*(2.51*c+.03)/(c*(2.43*c+.59)+.14);
     c=pow(clamp(c,vec3f(0),vec3f(1)),vec3f(.4545));
     c=mix(vec3f(luma(c)),c,.84)*.965+.022+vec3f(-.003,.004,.009)*night;
+    // Keep depth in the blue-grey rain while preserving the hot lamp cores.
+    let shoulder=smoothstep(.16,.89,luma(c));
+    c*=mix(vec3f(1),mix(vec3f(.89,.93,.96),vec3f(1.06,.98,.9),shoulder),night);
     let l=luma(c);
     let q=c+dither(cell)*(.009+.013*night);
     var err=100.0;

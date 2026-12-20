@@ -5,6 +5,7 @@ import {norm3,mix3,smooth} from '../../core/math.js';
 import {weather} from './port/grade.js';
 import {shores} from '../../world/port-shores.js';
 import {Globe,chartedLandmarks,chartedWorldLand} from '../../world/geography.js';
+import {prepareLandingSurvey} from '../../world/coastlines.js';
 import {Waves} from '../../world/waves.js';
 import {Weather} from '../../world/weather.js';
 import {S} from '../../voyage/state.js';
@@ -32,25 +33,34 @@ export function createHarbourProps() {
   // only the current detail level, with a dead band for a boat in swell.
   const towns=Object.values(shores).map(plan=>({plan}));
   let visited=null, camp=null;
+  function townIsland(town) {
+    return town.island??=town.plan.tower?chartedLandmarks.find(i=>i.kind==='lighthouse'):chartedWorldLand.find(i=>i.kind==='setsail');
+  }
   function refine(town) {
     const job=town.pending=buildTown(town.plan,{},true);
     function advance() {
       if(town.pending!==job)return;
-      const step=job.next();
+      // Leave time for input, but don't make a cold landing wait one idle
+      // callback per house once the player has already left the boat.
+      const landing=town.landing;
+      const until=performance.now()+(landing?6:0);
+      let step;
+      do {step=job.next();} while(!step.done && performance.now()<until);
       if(!step.done) {
-        if(window.requestIdleCallback)window.requestIdleCallback(advance,{timeout:40});
+        if(landing)setTimeout(advance,0);
+        else if(window.requestIdleCallback)window.requestIdleCallback(advance,{timeout:40});
         else setTimeout(advance,8);
         return;
       }
       town.pending=null;
+      town.landing=false;
       town.ready=step.value;
       const look=town.ready.userData.look;
-      if(look.crew) {
-        const contact=quayContact();
-        contact.bake(town.ready,24,2.10,-59);
-        look.contact=contact.texture;
-        town.ready.children[0].material.aoMap=look.contact;
-      }
+      const contact=quayContact();
+      look.contactAt=town.plan.tower?[-86,19.43,65]:[24,2.10,-59];
+      contact.bake(town.ready,...look.contactAt);
+      look.contact=contact.texture;
+      town.ready.children[0].material.aoMap=look.contact;
     }
     setTimeout(advance,0);
   }
@@ -64,6 +74,7 @@ export function createHarbourProps() {
       const near=distance<(town.detail || town.pending || town.ready ? 390:335);
       if(!near) {
         town.pending=null;
+        town.landing=false;
         if(town.ready)disposeVoyageObject(town.ready);
         town.ready=null;
       }
@@ -71,6 +82,7 @@ export function createHarbourProps() {
         town.group.removeFromParent();
         disposeVoyageObject(town.group);
         town.group=null;
+        town.detail=false;
       }
       if(distance>2600)continue;
       if(!town.group) {
@@ -84,7 +96,7 @@ export function createHarbourProps() {
       const look=town.group.userData.look;
       if(shoreTime!==null && distance<250) {
         visited=look;
-        look.island??=plan.tower?chartedLandmarks.find(i=>i.kind==='lighthouse'):chartedWorldLand.find(i=>i.kind==='setsail');
+        look.island=townIsland(town);
         look.eye=[eye[0]-x,eye[1],eye[2]-z];
       }
       if(look.streetLights) {
@@ -130,6 +142,16 @@ export function createHarbourProps() {
     get camp() {return camp ??= campScene(scene);},
     cargo, turtle,
     get shore() {return visited;},
+    // Build both parts before submitting the first frame. In particular,
+    // don't spend a slow device's frame budget rendering hidden silhouettes.
+    prepareLanding(plan) {
+      const town=towns.find(t=>t.plan===plan);
+      const survey=prepareLandingSurvey(townIsland(town));
+      if(town.detail || town.ready)return survey;
+      town.landing=true;
+      if(!town.pending)refine(town);
+      return null;
+    },
     drawDeck(source) {
       const flip=new Matrix4().makeScale(1,-1,1).setPosition(0,2*visited.deckY,0);
       camera.matrixWorldInverse.fromArray(source.view).multiply(flip);

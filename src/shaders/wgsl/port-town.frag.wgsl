@@ -17,6 +17,7 @@ struct gl_DefaultUniformBlock {
     uDeckY: f32,
     uMirror: f32,
     uInhabitants: f32,
+    uContactAt: vec3<f32>,
     uFeet: array<vec4<f32>, 4>,
     uLights: array<vec4<f32>, 12>,
     uCasts: vec2<f32>,
@@ -150,19 +151,19 @@ fn wetDeck(light:vec3f,p:vec3f,n:vec3f,eye:vec3f,cut:vec4f,screen:vec3f,albedo:f
     let wash=fibreNoise(vec2f(along*1.95,1.53*fibre+seed*29.0));
     let run=fibreNoise(vec2f(along*6.6+fibre*.73,fibre*9.1+seed*72.0));
     let height=unnamed.uDeckY+select(0.0,.075,p.z< -55.32);
-    let film=.61*blot+.22*wash+.17*grain-(p.y-height)*10.5;
+    let film=.69*blot+.22*wash+.09*grain-(p.y-height)*10.5;
     let pool=smoothstep(.29,.71,film+.105*relief+.147*(run-.5));
     let ring=rainRing(p.xz,unnamed.uTime)*smoothstep(.6,1.0,wet)*smoothstep(.25,.8,pool);
     let slope=n.xz*(.87-.43*pool);
     let uv=screen.xy/screen.z*.5+.5+slope*vec2f(.11,.33)
-           +vec2f(.009*(wash-.5),.046*(wash-.5)+.028*(blot-.5)+.016*ring+.028*(run-.5)+.012*relief);
+           +vec2f(.009*(wash-.5),.046*(wash-.5)+.028*(blot-.5)+.016*ring+.018*(run-.5)+.009*relief);
     var ref=vec3f(0);
     if(unnamed.uMirror>0.0) {
-        ref=textureSampleLevel(uBoardMirror_image,uBoardMirror_sampler,uv,2.5-1.48*pool+.8*(rough-.58)).rgb/unnamed.sceneStorage;
+        ref=textureSampleLevel(uBoardMirror_image,uBoardMirror_sampler,uv,2.68-1.52*pool+.8*(rough-.58)).rgb/unnamed.sceneStorage;
     }
     let f=pow(max(0.0,1.0-abs(eye.y)),2.0);
     let r=wet*(.075+.91*f)*(.052+pool*1.07);
-    let broken=.13+.98*smoothstep(.16,.85,.43*wash+.28*grain+.29*run+.37*relief)+.53*ring;
+    let broken=.17+.91*smoothstep(.16,.85,.57*wash+.24*grain+.19*run+.29*relief)+.53*ring;
     var amber=0.0;
     let acrossView=vec2f(eye.z,-eye.x)/max(length(eye.xz),.0001);
     for(var i=0;i<12;i++) {
@@ -258,7 +259,11 @@ fn oldTimber(colour:vec3f,pos:vec3f,n:vec3f,v:vec3f,cut:vec4f,seed:f32,rough:f32
     let crack=(1.0-smoothstep(.001,.004,split))*(1.0-smoothstep(.05,.45,end))*hardware;
     let base=smoothstep(-.1,.56,pos.y-unnamed.uDeckY+.22*drops);
     var c=colour*mix(vec3f(1.24,1.2,1.18),vec3f(.76,1.39,1.28),teal);
-    c=mix(c,vec3f(.27,.164,.092)*(.46+grain),bare*.86);
+    // Salt lifts the fibres on exposed faces. Keep cool painted boards
+    // intact between chips rather than laying orange scratches over them.
+    let silver=smoothstep(.22,.79,.59*damp+.41*salt);
+    let exposed=mix(vec3f(.19,.117,.074),vec3f(.26,.234,.19),silver);
+    c=mix(c,exposed*(.71+.51*grain),bare*mix(.69,.48,teal));
     c*=mix(.43,1.0,base)*(.87+.28*grain-.26*runoff*wet);
     c*=mix(vec3f(1),vec3f(.6,.32,.2),oxide)*(1.0-.7*max(crack,pinhole))*(1.0-.48*seam*shaped);
     let up=smoothstep(.23,.78,n.y);
@@ -285,7 +290,10 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
     let timber=surface.w<0.0;
     var albedo=vec3f(1);
     var rough=.75;
-    let wood=timber || board || (surface.z==6.0 && surface.x==1.0);
+    // Material IDs arrive through perspective interpolation. An exact
+    // float comparison drops random texels from the porter's moving crate.
+    let material=round(surface.z);
+    let wood=timber || board || (material==6.0 && surface.x>.5);
     if(wood) {
         // The browser uploads unflipped, unorm layers. Only diffuse is sRGB.
         let st=vec2f(woodUV.x,1.0-woodUV.y);
@@ -306,7 +314,6 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
     let uv=surface.xy;
     let aa=length(fwidth(uv));
     let detail=1.0-smoothstep(0.02,0.12,aa);
-    let material=round(surface.z);
     var base=colour*select(vec3f(.63+.4*patch+.18*wear),albedo,wood);
     // On unsawn surfaces W controls the strength of existing stain and grain.
     // The same stains that break up the quay run down a headstone in the rain.
@@ -328,11 +335,24 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
         sheen=aged.sheen;
     }
     if(!timber && !board && material==2.0) {
-        let courses=(plane+0.018*vec2f(wear,patch))*vec2f(1.67,3.4);
-        let block=vec2f(courses.x+0.5*floor(courses.y),courses.y);
-        let joint=abs(fract(block)-0.5);
-        let edge=smoothstep(0.437,0.49,max(joint.x,joint.y));
-        base *= 0.43+0.42*hashCell(floor(block))-0.23*edge*(0.45+0.55*detail);
+        // Treads are already individual stones. Only continuous walls and
+        // paving need mortar. Offset each course and feather it in the distance.
+        let patina=.55*stain(plane*.78)+.32*patch+.13*wear;
+        var stone=.53+.29*patina;
+        if(surface.w==0.0) {
+            let q=plane+.063*vec2f(wear-.5,patch-.5)+.028*vec2f(patch-.5,wear-.5);
+            let row=q.y*3.23;
+            let shift=hashCell(vec2f(floor(row),17));
+            let cell=vec2f(q.x*(1.28+.65*shift)+4.0*shift,row);
+            let rim=abs(fract(cell)-.5);
+            let edge=smoothstep(.425,.5,max(rim.x,rim.y)+.047*(wear-.5));
+            let flint=fibreNoise(plane*32.0);
+            let exposed=smoothstep(.38,.48,rim.y)*step(.5,fract(cell.y));
+            stone+=detail*(.35*(hashCell(floor(cell))-.5)-.25*edge+.11*exposed+.15*(flint-.5));
+        }
+        let lichen=smoothstep(.56,.82,patina+.13*(wear-.5));
+        base*=stone*mix(vec3f(1),vec3f(.58,.65,.43),lichen);
+        base*=1.0-wet*(.24+.32*patina);
     }
     let skylight=mix(unnamed.uGround,unnamed.uSky,0.48+0.49*n.y);
     let ambient=skylight*.318+vec3f(.042,.071,.114)*night*(1.0-wet)
@@ -343,13 +363,18 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
     // sky through wetDeck; direct fill there would wash out the mirror.
     let fill=select(1.0,.56-.34*wet,board);
     // Rain-darkened wood loses its warm dry cast between the lamps.
-    if(wood) {base*=mix(vec3f(1),vec3f(.61,.82,.94),wet);}
+    if(wood) {
+        let value=dot(base,vec3f(.26,.62,.12));
+        let salt=select(.33,.56,board)*(.72+.52*patch)*(1.0-.66*wet);
+        let bare=smoothstep(.0,.29,(colour.r-colour.g)/max(.001,colour.r));
+        base=mix(base,value*vec3f(1.03,1.0,.94),salt*bare);
+        base*=mix(vec3f(1),vec3f(.66,.83,.96),wet);
+    }
     // Wet canvas and rain-soaked masonry stay darker than the window light.
     if(material==7.0){base*=1.0-.57*wet;}
-    if(material==2.0){base*=1.0-.27*wet;}
     let key=keyVisibility(p,n);
     let visibility=lampVisibility(p,n);
-    var result=base*(ambient*(.61+.39*key)+.318*(sun+moon)*key)*fill*(1.0-.29*wet);
+    var result=base*(ambient*(.72+.28*key)+.318*(sun+moon)*key)*fill*(1.0-.29*wet);
     let gold=vec3f(1.0,0.374,0.109);
     let pool=select((.04+wet)*smoothstep(.52,.94,n.y)*(.36+.67*patch),0.0,board || timber || gritty);
     let fresnel=pow(1.0-clamp(dot(n,v),0.0,1.0),4.0);
@@ -376,7 +401,10 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
             result+=gold*fade*lamp.w*select(1.0,visibility,i==0)*(base*diffuse*select(.52,1.45,wood)+(pool+select(0.0,.092*(1.0-rough),timber))*glint*(0.36+wear*0.8)/(1.0+d2*0.26));
         }
     }
-    if(timber) { result+=sheen; }
+    if(timber) {
+        // Let narrow worn edges disappear into the shade under the eaves.
+        result+=sheen*mix(.26+.74*key,1.0,wet)*(.31+.69*detail);
+    }
     else if(surface.z>10.0) { result=result*.42+glazing(p,n,v,surface)*mix(vec3f(1),vec3f(1.08,.81,.58),night*wet); }
     else if(material==3.0) {
         let flame=exp(-4.5*dot(uv-0.46,uv-0.46));
@@ -395,11 +423,12 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
     }
     if(board) {
         result=wetDeck(result,p,n,v,surface,screen,albedo.r,rough,visibility);
-        if(unnamed.uInhabitants>0.0) {
-            let footprint=(p.xz-vec2f(12,-66))/24.0;
-            if(all(abs(footprint-.5)<vec2f(.499))) {
-                result*=1.0-.87*textureSampleLevel(uFootprint_image,uFootprint_sampler,footprint,0).r;
-            }
+    }
+    let contact=unnamed.uContactAt;
+    if(contact.y>0.0 && (board || material==2.0) && abs(p.y-contact.y)<.16 && n.y>.4) {
+        let footprint=(p.xz-contact.xz+vec2f(12,7))/24.0;
+        if(all(abs(footprint-.5)<vec2f(.499))) {
+            result*=1.0-.87*textureSampleLevel(uFootprint_image,uFootprint_sampler,footprint,0).r;
         }
     }
     if(unnamed.uInhabitants>0.0 && n.y>.4 && material!=6.0 && abs(p.y-unnamed.uDeckY)<.24) {

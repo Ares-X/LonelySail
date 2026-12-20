@@ -272,6 +272,7 @@ function drawProp(object, camera, sky, gathered) {
     bindTexture(P,'uWood',coastMaterials.wood);
     bindTexture(P,'uBoardMirror',own.reflection||reflectionTex);
     setU(P,'uInhabitants',+!!own.crew);
+    setU(P,'uContactAt',own.contactAt || [0,0,0]);
     bindTexture(P,'uFootprint',own.contact?propTexture(own.contact):reflectionTex);
     if(own.crew) {
       setU(P,'uFeet',own.crew.feet);

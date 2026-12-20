@@ -1,8 +1,48 @@
 import sceneLabels from '../../../core/scene-identifiers.js';
 import {door, windowBay} from './houses.js';
-import {dark, timber, iron, lantern, brass} from './fittings.js';
+import {cargo, dark, timber, iron, lantern, brass} from './fittings.js';
 import {layDeck} from './boards.js';
 import {pi} from './kit.js';
+import {grassTufts} from './patina.js';
+import {bench} from './joinery.js';
+
+// The keeper's door opens towards the landing. Leave the threshold and
+// the sight line from the tower clear, with the firewood under the eaves.
+export function keeperFront(K, g, width) {
+  const doorX = -.21*width;
+  const hood = K.group(g, sceneLabels["porch"], doorX, 0, 0);
+  for (const s of [-1, 1]) {
+    K.box(hood, 'oak', timber, s*.78, 2.13, .06, .109, .79, .149);
+    K.beam(hood, dark, [s*.78, 1.79, .1], [s*.78, 2.33, .77], .092);
+    K.beam(hood, timber, [s*.78, 2.57, 0], [s*.78, 2.28, .98], .117);
+    const step = K.box(hood, 'rock', 0x948b7c, s*.38, .095, .36, .75, .16, .79, [0,s*.009,0]);
+    step.userData.slab = true;
+    for (let i=0;i<10;i++) {
+      const angle = K.rand(-.027,.027);
+      const stone = K.box(g, 'rock', 0xa39987, s*(width/2-.14), .19+i*.312, -.016,
+        i%2 ? .42 : .32, .304, .22, [0,angle,angle], K.rand(.82,1.16));
+      stone.userData.slab = true;
+    }
+  }
+  for (let j=-5;j<=5;j++) {
+    K.box(hood, 'oak', 0x79716a, j*.198, 2.486, .46, .194, .084, K.rand(1.09,1.19),
+      [.291,0,K.rand(-.048,.048)], K.rand(.82,1.26));
+  }
+  K.box(hood, 'oak', dark, 0, 2.266, .92, 2.24, .123, .119);
+  lantern(K, hood, .79, 1.94, .92, .68);
+  K.cyl(hood, 'iron', brass, .36, 1.08, .153, .047, .034, .103, 9, [pi/2,0,0]);
+  bench(K, g, 1.26, .07, 1.05);
+  for (let j=0;j<12;j++) {
+    const row=Math.floor(j/4);
+    K.cyl(g, 'oak', j%2?timber:dark, 3.33-(j%4)*.221-row*.039, .165+row*.193, .74,
+      .107, .113, K.rand(.88,1.19), 9, [pi/2,0,K.rand(-.11,.11)]);
+  }
+  cargo(K, g, -2.94, .05, .8, -.23, 'code');
+  cargo(K, g, -2.45, .05, 1.12, -.15, 'code', 'bucket');
+  const clumps = [-3.25,-2.94,-.32,.13,2.48];
+  grassTufts(K, g, .021, g.position.y+.021, 47, i =>
+    [clumps[i%clumps.length]+K.rand(-.15,.15), K.rand(.15,.34)]);
+}
 
 function towerEntrance(K, parent, [x, y, z]) {
   const g = K.group(parent, sceneLabels["lighthouse-porch"], x, y, z - 2.28, pi);

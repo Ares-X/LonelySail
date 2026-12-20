@@ -10,7 +10,7 @@ import {hangingNet,canvasLoad,tarpaulin} from './port/nets.js';
 import {upperStreet,pine} from './port/upper-street.js';
 import {ground} from '../../world/port-shores.js';
 import {thrift} from './port/patina.js';
-import {capeLanding} from './port/cape.js';
+import {capeLanding,keeperFront} from './port/cape.js';
 import {layDeck} from './port/boards.js';
 
 const oak=0x74513a, trim=0x443935, stone=0x867e72, slate=0x414852;
@@ -62,12 +62,12 @@ function watch({box,hip,post},d,detail) {
 }
 
 export function building(kit,lot,i,detail,look) {
-  const {place,box,post}=kit;
+  const {place,box}=kit;
   const {at:[x,y,z],width:w,depth:d,eaves:h,kind,yaw,name}=lot;
   place(x,y,z,yaw);
   box(stone,0,-.42,-d/2,w+.21,1.02,d+.19);
   if(kind==='market')return market(kit,w,d,h,detail);
-  const rise=kind==='shop'?2.17:kind==='shed'?2.04:w*(.29+.04*(i%3));
+  const rise=kind==='shop'?2.17:kind==='shed'?2.04:w*(.34+.08*Math.sin(2.41*x+.39*z));
   const style=i%3===1?0x786356:0x69686a;
   if(detail) {
     const K=createParts(slots,seeded(154+i));
@@ -79,7 +79,7 @@ export function building(kit,lot,i,detail,look) {
       bench(K,front,1.86,.06,.54);
       handcart(K,front,2.58,.053,4.41);
     }
-    if(name===sceneLabels["lighthouse-keepers-cottage"])bench(K,front,1.26,.07,1.05);
+    if(name===sceneLabels["lighthouse-keepers-cottage"])keeperFront(K,front,w);
     if(name===sceneLabels["shipwrights-workshop"]) {
       K.lightPoints=[];
       shipwright(K,front);
@@ -90,9 +90,6 @@ export function building(kit,lot,i,detail,look) {
   } else silhouette(kit,lot,rise,i%3===1?0x5b4840:slate);
   if(name===sceneLabels["harbor-office"])watch(kit,d,detail);
   if(!detail)return;
-  if(name===sceneLabels["lighthouse-keepers-cottage"]) {
-    for(let j=0;j<12;j++)post(j%2?oak:trim,3-j%4*.22,.11+Math.floor(j/4)*.2,.85,.21,.98,.21,0,0,Math.PI/2);
-  }
 }
 
 // Both poses are relative to the berth, like the baked points. The head
@@ -204,8 +201,6 @@ export function quayDetails(kit,plan) {
   const g=K.group(null,sceneLabels["quay"]);
   if(plan.tower) {
     capeLanding(K,g,plan);
-    cargo(K,g,-89,19.38,64,-.23,'code');
-    cargo(K,g,-84,19.38,64,-.15,'code','bucket');
   } else {
     const bridge=plan.walks[0];
     const [x,y,start]=bridge.points[1];

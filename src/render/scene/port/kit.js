@@ -68,7 +68,20 @@ export function createParts(m,rand) {
     return obj;
   }
   function cyl(g, k, c, x, y, z, top, bot, h, n = 12, rot) {
-    return mesh(g, new T.CylinderGeometry(top, bot, h, n), k, c, x, y, z, rot);
+    const geo = new T.CylinderGeometry(top, bot, h, n);
+    if (k === 'oak') {
+      // Cut along the trunk. Three's default U wraps the circumference,
+      // which would lay the grain in rings around every pile.
+      const {position: p, normal, uv} = geo.attributes;
+      const offset = Math.abs(x*7.17 + z*3.35 + y*.39) % 1;
+      for (let i = 0; i < p.count; i++) {
+        const cap = Math.abs(normal.getY(i)) > .99;
+        const along = cap ? p.getX(i) : p.getY(i);
+        const across = cap ? p.getZ(i) : (uv.getX(i)-.5)*pi*(top+bot);
+        uv.setXY(i, offset+along/3.7, (1+Math.floor(12*offset))/13+across*.069);
+      }
+    }
+    return mesh(g, geo, k, c, x, y, z, rot);
   }
   function orb(g, k, c, x, y, z, a, b, d, n = 9) {
     return mesh(g, new T.SphereGeometry(1, n, 6).scale(a, b, d), k, c, x, y, z);

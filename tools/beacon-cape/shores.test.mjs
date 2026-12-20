@@ -1,5 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createParts, seeded } from '../../src/render/scene/port/kit.js';
+import { stairStreet } from '../../src/render/scene/port/upper-street.js';
+import { first, run, treads } from '../../src/world/port-steps.js';
 import { buildTown } from '../../src/render/scene/shore-town.js';
 import { Matrix4, PerspectiveCamera, Vector3 } from 'three';
 import { placePoint } from '../../src/world/layout.js';
@@ -70,6 +73,15 @@ for (const [id, { origin, sites, lots, walks }] of Object.entries(shores)) {
         assert.ok(sites[next].exits.includes(key), next);
         seen.add(next);
       }
+      if (key === 'lanternRoom') {
+        // The lantern gallery is inside the tower, above the island survey.
+        const [x,y,z] = shores.cape.tower;
+        assert.ok(Math.hypot(eye[0]-x,eye[2]-z) < 1.5);
+        assert.ok(eye[1] > y+18 && eye[1] < y+21);
+        assert.deepEqual(exits, ['tower']);
+        assert.deepEqual(inspect, []);
+        continue;
+      }
       if (key !== 'pier') assert.ok(Math.abs(eye[1] - 1.6 - ground(id, eye[0], eye[2])) < 0.05, key);
       const camera = new PerspectiveCamera(fov, 640 / 360, 0.12, 1200);
       camera.position.fromArray(eye);
@@ -85,9 +97,34 @@ for (const [id, { origin, sites, lots, walks }] of Object.entries(shores)) {
       }
     }
     assert.equal(seen.size, Object.keys(sites).length);
-    assert.equal(seen.size, id === 'home' ? 6 : 3);
+    assert.equal(seen.size, id === 'home' ? 6 : 4);
   });
 }
+
+test('缆桩木纹沿柱身，踏面外缘磨低后仍与路线上每级高度吻合', () => {
+  const kit = createParts({}, seeded(71)), street = kit.group(null, 'street');
+  const pile = kit.cyl(street, 'oak', 0x795638, 0, 0, 0, .13, .16, 3.7, 10);
+  const {uv} = pile.geometry.attributes;
+  assert.ok(Math.abs(uv.getX(0)-uv.getX(11)-1) < 1e-6);
+  assert.equal(uv.getY(0), uv.getY(11));
+  kit.lightPoints = [];
+  stairStreet(kit, street);
+  const seen = new Set();
+  for (const stone of street.children) {
+    if (!stone.userData.slab || stone.geometry.parameters.width !== 1) continue;
+    const i = Math.floor((-stone.position.z-first)/run);
+    const points = stone.geometry.attributes.position;
+    let top = -Infinity, lip = -Infinity;
+    for (let v = 0; v < points.count; v++) {
+      const h = points.getY(v)+stone.position.y;
+      if (points.getZ(v)>0) lip = Math.max(lip,h);
+      else top = Math.max(top,h);
+    }
+    assert.ok(Math.abs(top-treads[i]) < .015 && lip < top && lip > top-.02);
+    seen.add(i);
+  }
+  assert.equal(seen.size,treads.length);
+});
 
 function detailed(plan) {
   const build=buildTown(plan,{},true);

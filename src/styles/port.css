@@ -177,7 +177,25 @@ body:has(#shore-visit[open]) #hud{visibility:hidden;opacity:0}
   color:#f4e5be;box-shadow:none;touch-action:none;user-select:none;cursor:grab
 }
 #shore-visit[open]{display:flex;flex-direction:column;justify-content:space-between}
-#shore-visit::backdrop{background:transparent;backdrop-filter:none}
+#shore-visit::backdrop{
+  background:radial-gradient(ellipse at 50% 42%,#263c47,#0b1b26 72%);
+  backdrop-filter:none;opacity:0;transition:opacity .26s
+}
+#shore-visit[aria-busy]::backdrop{opacity:1;transition:none}
+#shore-visit[aria-busy] .shore-door{visibility:hidden}
+#shore-visit[aria-busy] #shore-location{
+  position:absolute;inset:43% 0 auto;text-align:center;font-size:clamp(21px,3vw,32px);
+  letter-spacing:.12em;animation:shore-arrival .4s .2s backwards
+}
+#shore-visit[aria-busy] #shore-location::after{
+  content:"";display:block;margin:.6em auto;width:7em;height:1px;
+  background:linear-gradient(90deg,transparent,#e6c694,transparent)
+}
+@keyframes shore-arrival{from{opacity:0}}
+@media(prefers-reduced-motion:reduce){
+  #shore-visit::backdrop{transition:none}
+  #shore-visit[aria-busy] #shore-location{animation:none}
+}
 #shore-visit header,#shore-ways:not([hidden]){display:flex;align-items:center;gap:8px;pointer-events:none}
 #shore-visit header{justify-content:space-between;text-shadow:0 1px 4px #09141c;font:18px var(--serif)}
 #shore-visit header div{margin-right:auto}
