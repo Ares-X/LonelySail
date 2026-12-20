@@ -45,7 +45,7 @@ npm test -- deck-cargo    # 按文件名筛选一项，多个关键词取并集
 | 改了什么 | 本地跑什么 | 说明 |
 | --- | --- | --- |
 | 只有 Markdown（`AGENTS.md`、`docs/`、README、PR 模板） | 不跑 | 没有构建读取 Markdown；`smoke:changed` 也不会选中冒烟 |
-| 官网 `website/`、维基工具 | `npm run smoke:changed` | 只跑 `wiki-smoke.cjs`，不构建游戏、不占 GPU 锁，几秒 |
+| 官网 `website/`、维基工具 | `npm run smoke:changed` | 只跑 `wiki-smoke.cjs`，不构建游戏、不占显卡名额，几秒 |
 | 一个玩法模块、工具或单测 | `npm run smoke:changed` | 最多三项冒烟，真 GPU，并行，单模块实测约 45 秒；需要快速反馈时再跑 `npm run check`（各步并行，实测约 20 秒，不联网、不等锁） |
 | 着色器、渲染 | `npm run smoke:changed`，并按[短需求开发流程](agent-development-workflow.md)对比金帧 | WGSL→GLSL 编译检查在 `npm run check` 里，CI 必跑 |
 | 跨模块重构、构建器、`package.json` | `npm run smoke:changed`（会带上启航和维基）加 `npm run check` | 共享路径会选中启航用例 |
@@ -57,16 +57,23 @@ npm test -- deck-cargo    # 按文件名筛选一项，多个关键词取并集
 本地冒烟按改动挑选：
 
 ```sh
-npm run smoke:changed              # 按改动构建对应入口，再在一次 GPU 锁内并行跑最多三个脚本
+npm run smoke:changed              # 按改动构建对应入口，再并行跑最多三个脚本，可与别人的冒烟同时跑
 npm run smoke:changed -- --list    # 只看会跑哪些
 npm run smoke:changed -- renderer-recovery --list   # 只看这次改动是否会跑图形恢复检查
 ```
 
 指定文件名关键词时，先从这次改动适用的检查中筛选，再按原顺序取最多三项。多个关键词用空格或逗号分开，匹配其中任一个即可。名字拼错会报错并返回 2。名字有效但不适用时显示「未运行」。要单独强制验证图形恢复，可用 `node tools/renderer-recovery-smoke.cjs`，按下文约定等 GPU 空闲。
 
-它比较当前工作树与分出 `release/next` 时的提交，用 `.github/ci/select-gameplay.cjs` 的选择规则挑脚本。纯 Wiki/OST 改动用独立的 `wiki-smoke.cjs`，不启动航行或观战、不占 GPU 锁；混合改动照跑 Wiki 和游戏，共享或未知路径保留启航用例。PR 的 Source checks 也按同样分流验证独立 Wiki。直接影响两边入口的构建器改动也保留游戏与观战的联动冒烟；正式发布矩阵仍全量检验。
+它比较当前工作树与分出 `release/next` 时的提交，用 `.github/ci/select-gameplay.cjs` 的选择规则挑脚本。纯 Wiki/OST 改动用独立的 `wiki-smoke.cjs`，不启动航行或观战、不占显卡名额；混合改动照跑 Wiki 和游戏，共享或未知路径保留启航用例。PR 的 Source checks 也按同样分流验证独立 Wiki。直接影响两边入口的构建器改动也保留游戏与观战的联动冒烟；正式发布矩阵仍全量检验。
 
-需要全量时用 `npm run release:verify`。`/tmp/lonelysail-gpu-quiet` 目录存在表示有人正在精确计时（超过 30 分钟的视为残留），`smoke:changed` 与 `release:verify` 自己取这把锁（目录内 `owner.json` 记录标签、pid、时间），持锁进程已退出或 20 分钟无更新即视为残留并自动清除，`smoke:changed` 总计最多占 10 分钟；手动启动其他浏览器脚本时，在同一条命令里先等：
+需要全量时用 `npm run release:verify`。
+
+显卡只有测性能时才独占，其余工作共用，最多同时开 6 个浏览器：
+
+- **测帧时间、GPU 或 CPU 耗时、启动时间**：脚本里用 `tools/gpu-lock.cjs` 的 `acquireGpuLock(标签)`。它等别人都跑完再独占，测完马上放。
+- **冒烟、试玩、截图、录像、内存**：用 `acquireGpuSlot(标签, 浏览器数)`，与别人同时跑。`smoke:changed` 和 `release:verify` 已经这样做，`smoke:changed` 总计最多占 10 分钟。共用时量到的时间不能当性能证据。
+
+两种都按先来后到排队，进程退出即放开。手动启动没有接入的浏览器脚本时，在同一条命令里先等计时的人结束：
 
 ```sh
 while [ -d /tmp/lonelysail-gpu-quiet ]; do sleep 30; done; npm test -- deck-cargo
@@ -84,7 +91,7 @@ npm run release:verify <候选提交>
 git push -u origin release/<日期>         # 再向 main 提发布 PR
 ```
 
-它占用 `/tmp/lonelysail-gpu-quiet`，按 `.github/ci/select-gameplay.cjs` 的完整清单 4 并行运行，并把结果写成该提交的 `Release matrix (local)` 状态；必过的 `Release from staging` 核对这个状态。先写状态再把发布 PR 转为待审；顺序反了就在状态写入后重跑该检查。不带提交号只运行、不记录。帧时间仍通过本机 GPU 性能评估。
+它占 4 个显卡名额，按 `.github/ci/select-gameplay.cjs` 的完整清单 4 并行运行，并把结果写成该提交的 `Release matrix (local)` 状态；必过的 `Release from staging` 核对这个状态。先写状态再把发布 PR 转为待审；顺序反了就在状态写入后重跑该检查。不带提交号只运行、不记录。帧时间仍通过本机 GPU 性能评估。
 
 需要单独调用工具时，先运行 `npm run build` 并设置 Playwright 的包路径，再运行对应命令。
 
