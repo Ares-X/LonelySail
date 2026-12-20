@@ -62,6 +62,9 @@ export function beatAngle(ship, wind, offset, swell) {
     const speed=lerp(row[i],row[i+1],blend)*Math.min(1,wind/windScale[0]);
     const apparent=Math.atan2(wind*Math.sin(a),wind*Math.cos(a)+speed);
     if(apparent<limit) continue;
+    // Once the mark can be laid, steer directly. A faster reach past
+    // it would cost an extra turn to get back onto the same track.
+    if(Math.abs(offset)>=a) return a;
     const madeGood=speed*Math.cos(a-Math.abs(offset));
     if(madeGood>best) { best=madeGood; course=row[0]; }
   }
