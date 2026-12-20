@@ -830,8 +830,13 @@ const Chart = {
     if (checkFairway && !plan?.checkedFairway) plan=null;
     // The fairway is laid for the breeze it was planned in. Once the wind has turned
     // the last reach into a beat, lay it again from here.
-    if (plan && checkFairway && plan.points.length===1 && Math.abs(angWrap(wind-plan.wind))>.1 &&
-        windwardQuay(x,z,I,wind)) plan=null;
+    if (plan && checkFairway && Math.abs(angWrap(wind-plan.wind))>.1) {
+      // A square rig needs room to wear. Check the inbound course before
+      // rounding the gate, while there's still open water to change tack.
+      const gate=plan.points.at(-2);
+      if (!gate ? windwardQuay(x,z,I,wind) :
+          Boat.ship.squareRig && windwardQuay(gate.x,gate.z,I,wind)) plan=null;
+    }
     const moved=plan ? Math.hypot(Globe.dx(x-plan.x),z-plan.z) : Infinity;
     if (plan && moved>65) {
       const next=plan.points[0];
