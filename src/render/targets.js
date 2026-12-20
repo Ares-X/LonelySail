@@ -272,10 +272,9 @@ function allocateSceneTargets(w,h,profile) {
     half.depth=makeTexture({label:sceneLabels["half-resolution-water-reflection-depth"],size:[halfW,halfH],format:DEPTH_FORMAT,target:true});
     half.fbo=mirrorTarget(half.tex,half.depth);
   }
-  // The short-range hull pass runs after the coast and can reuse its depth.
-  const hull=RT.mirrorHalf;
-  RT.vesselTex=mirrorColor(sceneLabels["near-vessel-reflection"],hull?.w ?? RT.mirrorW,hull?.h ?? RT.mirrorH);
-  RT.vesselFBO=mirrorTarget(RT.vesselTex,hull?.depth ?? RT.mirrorDepth);
+  // The player's ship is mirrored after the coast and can reuse its depth.
+  RT.vesselTex=mirrorColor(sceneLabels["near-vessel-reflection"],RT.mirrorW,RT.mirrorH);
+  RT.vesselFBO=mirrorTarget(RT.vesselTex,RT.mirrorDepth);
   RT.sceneTex = makeTexture({label:sceneLabels["scene-composite"],size:[w,h],format:COLOR_FORMAT,target:true});
   // The composite reads depth as plain values, which a depth texture only gives unfiltered.
   RT.sceneDepth = makeTexture({label:sceneLabels["scene-depth"],size:[w,h],format:DEPTH_FORMAT,target:true,filter:{}});
