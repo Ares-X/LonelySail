@@ -38,7 +38,8 @@ export const voyageLogRecord={
       const list=values=>Array.isArray(values) && values.every(value=>text(value,64));
       const page=day=>day && list(day.route) && day.route.length && list(day.weather) && day.weather.length &&
         typeof day.sailed==='boolean' && Number.isFinite(day.distance) && day.distance>=0 && list(day.courses) &&
-        list(day.fish) && list(day.salvage) && list(day.people) && list(day.facts) && text(day.note,this.noteLimit);
+        list(day.fish) && list(day.salvage) && list(day.people) && list(day.facts) && text(day.note,this.noteLimit) &&
+        (day.sight===undefined || text(day.sight,64));
       const w=book.watch;
       if (!w || !this.validId(w.voyage) || !Number.isFinite(w.time) || w.time<0 || !Number.isFinite(w.hour) ||
           w.hour<0 || w.hour>=24 || !Number.isFinite(w.meter) || w.meter<0 || !list(w.known) || !page(w.page) ||

@@ -161,6 +161,35 @@ test('the night watch splits one leg, keeps only new facts and never repeats a r
   assert.throws(()=>AccountSchema.readAccount(account),/每日日志/);
 });
 
+test('a page keeps one line about the sky, prefers the rarer sight and stays quiet for the next days', async () => {
+  const {recordDay}=await import('../src/journal/daily-log.js');
+  const {seaSights,sightInView}=await import('../src/journal/sea-sights.js');
+  const {dailySightText}=await import('../src/journal/text.js');
+  const {default:zh}=await import('../src/i18n/sea-sights.zh.js'), {default:en}=await import('../src/i18n/sea-sights.en.js');
+  for (const words of [zh,en]) {
+    assert.deepEqual(Object.keys(words).sort(),[...seaSights].sort());
+    for (const lines of Object.values(words)) assert.equal(lines.length,3);
+  }
+  const book={}, day=24*60;
+  const mark={voyage:'1-2-3',meter:0,place:'公海',course:'东',weather:'微风',known:[]};
+  const look=(n,hour,sight)=>recordDay(book,{...mark,time:n*day+hour*60,hour,meter:n*100+hour,sight});
+  for (let n=0;n<7;n++) { look(n,8,'dawn-clear'); look(n,18,n===0 ? 'mirror' : 'dusk-gold'); look(n,19,'grey'); }
+  assert.deepEqual(book.days.map(page=>page.sight),['mirror','dusk-gold','dawn-clear','grey',undefined,undefined]);
+  look(7,8,'dusk-gold');
+  assert.equal(book.days.at(-1).sight,'dusk-gold');
+  assert.notEqual(dailySightText(book.days,6),dailySightText(book.days,1));
+  assert.equal(dailySightText(book.days,4),undefined);
+
+  const W={rain:0,snow:0,lightning:0,fogA:0,wind:6,swell:.8,cloud:.1};
+  const at=(weather,rest)=>sightInView({W:{...W,...weather},sun:.5,moon:-.2,hour:12,sinceStorm:Infinity,greyFor:0,...rest});
+  assert.equal(at(),null,'an ordinary noon has no line');
+  assert.equal(at({},{sun:.1,hour:17.6}),'dusk-gold');
+  assert.equal(at({cloud:.45},{sun:.1,hour:17.6}),'dusk-broken');
+  assert.equal(at({cloud:.45,rain:.3},{sun:.1,hour:17.6}),null);
+  assert.equal(at({},{sinceStorm:40}),'after-storm');
+  assert.equal(at({cloud:.9},{hour:16.5,greyFor:500}),'grey');
+});
+
 test('changing only the daily Ink rewords the same log and leaves missing events blank', () => {
   const fs=require('node:fs'), path=require('node:path');
   const {Story}=require('inkjs');
