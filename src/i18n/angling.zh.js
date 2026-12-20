@@ -3,7 +3,7 @@ export default {
   "castAway": "饵线出手",
   "trollOpenWater": "先起锚驶出港湾，在船尾开阔水面放线。",
   "castCancelled": "抛竿已取消。",
-  "outOfBait": "{bait}已用尽。可换路亚，或到港口补充真饵。",
+  "outOfBait": "{bait}用完了。港口能再买。",
   "castOutOfReach": "船偏了，原落点已够不到。这次没有用饵。",
   "bottomEarly": "提竿早了，鱼松了口。",
   "floatEarly": "提竿早了，钩从鱼嘴边滑过。",
