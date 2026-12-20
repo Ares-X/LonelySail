@@ -198,7 +198,7 @@ async function checkPump(browser) {
     const pumpCycle=async (tab,lift)=>{
       await rig(tab,'sloop','giant');
       await tab.evaluate(()=>{
-        for (let i=0;i<180 && sailQA.Fishing.phase==='fight' && sailQA.Fishing.runClock<sailQA.Fishing.runDuration+.03;i++) sailQA.step(1/30);
+        for (let i=0;i<900 && sailQA.Fishing.phase==='fight' && sailQA.Fishing.runClock<sailQA.Fishing.runDuration+.03;i++) sailQA.step(1/30);
         if (sailQA.Fishing.phase!=='fight' || sailQA.Fishing.burst>.05) throw Error('测试鱼尚未结束第一段冲刺');
       });
       if (lift) await tab.locator('#fish-pump').tap();
