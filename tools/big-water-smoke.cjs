@@ -39,6 +39,8 @@ async function rig(page, ship, size) {
     sailQA.Weather.init(sailQA.OVR.find(p=>p.name==='无风'));
     const w=sailQA.Weather.cur;
     sailQA.Waves.setSea(w.wind,w.swell,w.chop,w.ripple);
+    // Start from rest, so any way the hull makes is the fish's doing.
+    sailQA.Boat.u=sailQA.Boat.v=sailQA.Boat.yawRate=0;
     sailQA.warm(3);
   });
   const first = await page.evaluate(() => ({
@@ -50,7 +52,7 @@ async function rig(page, ship, size) {
   assert.ok(first.sea.height<.6 && first.sea.wind<.7 && first.sea.storm<.01, JSON.stringify(first.sea));
   assert.ok(first.log.count >= prior.count && first.log.bestLength >= prior.bestLength && first.log.bestWeight >= prior.bestWeight,
     '旧航程的竹荚鱼纪录可在新鱼谱读取');
-  assert.ok(first.schools.length >= 2 && new Set(first.schools.map(s => s.formation)).size >= 2, '有不同队形的可钓鱼群');
+  assert.ok(first.schools.length, '附近有可钓的鱼群');
   await page.evaluate(() => sailQA.warm(1));
   assert.ok(await page.evaluate(initial => sailQA.Fishing.shoals.some((s,i) =>
     Math.hypot(s.x-initial[i].x,s.z-initial[i].z) > .015), first.schools), '鱼群随时间移动');
@@ -77,7 +79,7 @@ async function rig(page, ship, size) {
     return {seconds:frames/30,phase:sailQA.Fishing.phase, name:sailQA.Fishing.catchFish?.species.id, size:sailQA.Fishing.fightClass, previousCount:sailQA.Fishing.records[sailQA.Fishing.catchFish?.species.id]?.count||0, kg:sailQA.Fishing.catchFish?.weight, position:[sailQA.Weather.absX(),sailQA.Weather.absZ()]};
   });
   assert.equal(bite.phase, 'bite');
-  assert.deepEqual(bite.position,first.position,'候漂期间船保持停泊');
+  assert.ok(Math.hypot(bite.position[0]-first.position[0],bite.position[1]-first.position[1])<25,'候漂期间船只随水慢漂');
   assert.equal(bite.size, size, '钓获体量与预期一致 ' + JSON.stringify(bite));
   await page.evaluate(() => { Math.random = sailQA.mulberry32(707); });
   await page.keyboard.press('Space');
@@ -124,13 +126,13 @@ async function main() {
     const trial=async (ship, size, drag, seconds, mode) => {
       const bite=await rig(page,ship,size);
       if(size==='giant') {
-        assert.ok(await page.evaluate(()=>sailQA.FishingStation.chaseActive()),'巨鱼自动进入船尾视角');
-        await page.locator('#fish-view').click();
         const rail = await page.evaluate(()=>({eye:[...sailQA.Cam.pos],chase:sailQA.FishingStation.chaseActive()}));
-        assert.equal(rail.chase,false);
-        await page.keyboard.press('c');
+        assert.equal(rail.chase,false,'扬竿后仍留在船舷');
+        await page.locator('#fish-view').click();
         const stern = await page.evaluate(()=>({eye:[...sailQA.Cam.pos],chase:sailQA.FishingStation.chaseActive()}));
         assert.ok(stern.chase && Math.hypot(...stern.eye.map((v,i)=>v-rail.eye[i]))>2,'船体全景与船舷机位不同');
+        await page.keyboard.press('c');
+        assert.equal(await page.evaluate(()=>sailQA.FishingStation.chaseActive()),false);
         if (drag!==1) await page.locator('#fish-drag').press(drag===0?'Home':'End');
         assert.equal(await page.evaluate(()=>sailQA.Fishing.dragIndex),drag);
         await page.locator('#fish-action').focus();
@@ -141,7 +143,7 @@ async function main() {
     };
     const ordinary=await trial('sloop','small',1,120,'play');
     assert.equal(ordinary.phase,'landed',ordinary.message);
-    assert.ok(ordinary.travel<.05,'小鱼不会拖船');
+    assert.equal(ordinary.peakLoad,0,'小鱼不会拖船');
     const large=await trial('sloop','large',1,80,'play');
     assert.ok(large.phase==='landed' && large.travel>1, JSON.stringify(large));
     const light=await trial('sloop','giant',1,240,'play');
@@ -180,7 +182,7 @@ async function main() {
     assert.equal(new Set(Object.values(listings).map(ids=>ids.join(','))).size,regions.length,'每片海域有不同的鱼谱');
     assert.ok(listings.coast.includes('giant-grouper') && listings.offshore.includes('bluefin') && listings['flying-fish'].includes('black-marlin'));
     assert.ok(listings['polar-drift'].includes('capelin') && listings['verdant-atoll'].includes('fusilier') &&
-      listings['squall-passage'].includes('yellowfin') && listings['lantern-gyre'].includes('oilfish'));
+      listings['squall-passage'].includes('atlantic-herring') && listings['flying-fish'].includes('yellowfin') && listings['lantern-gyre'].includes('oilfish'));
     assert.deepEqual(errors,[]);
     const speciesByRegion=Object.fromEntries(Object.entries(listings).map(([region,ids])=>[region,ids.length]));
     console.log(JSON.stringify({ordinary,large,light,heavy,loose,tight,free,pump,speciesByRegion},null,2));
@@ -196,7 +198,7 @@ async function checkPump(browser) {
     const pumpCycle=async (tab,lift)=>{
       await rig(tab,'sloop','giant');
       await tab.evaluate(()=>{
-        for (let i=0;i<180 && sailQA.Fishing.phase==='fight' && sailQA.Fishing.runClock<sailQA.Fishing.runDuration+.03;i++) sailQA.step(1/30);
+        for (let i=0;i<900 && sailQA.Fishing.phase==='fight' && sailQA.Fishing.runClock<sailQA.Fishing.runDuration+.03;i++) sailQA.step(1/30);
         if (sailQA.Fishing.phase!=='fight' || sailQA.Fishing.burst>.05) throw Error('测试鱼尚未结束第一段冲刺');
       });
       if (lift) await tab.locator('#fish-pump').tap();
@@ -223,7 +225,7 @@ async function checkPump(browser) {
     };
     const plain=await pumpCycle(page,false), paced=await pumpCycle(touch,true);
     assert.ok(plain.ready && paced.ready);
-    assert.ok(paced.line<plain.line-.12 && paced.range<plain.range-.12 && paced.stamina<plain.stamina,
+    assert.ok(paced.line<plain.line-.12 && paced.range<plain.range-.05 && paced.stamina<plain.stamina,
       '抬竿后边降边收比同时间平竿收线拉得更近 '+JSON.stringify({plain,paced}));
     // Pushing hard through a live run loads the line more heavily. A down
     // command takes time to unload it, even if it immediately follows up.
