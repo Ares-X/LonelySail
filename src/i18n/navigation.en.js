@@ -101,6 +101,7 @@ export default {
   quayMailLate:"Express mail overdue",
   quayClinkLanding:"The hull hit a wave. The glass crate shook.",
   quayClinkSlam:"Glass clinks in the crate as the bow hits the waves.",
+  quayClinkPilot:"Glass knocks against the crate. Press S to take the helm and lower sail.",
   quayClinkHeel:"The glass hit the side of the crate. Try lowering sail.",
   chartFogBoundary:"Off the chart",
   worldChartView:"World",

@@ -15,8 +15,9 @@ export function quayHandoverText(label) {
   return key ? navigationText(key) : navigationText('quayHandoverOther',{label});
 }
 
-export function quayClinkText(label) {
+export function quayClinkText(label,piloting) {
   const key=quayClinkKeys.get(label);
+  if (piloting && key==='quayClinkHeel') return navigationText('quayClinkPilot');
   return key ? navigationText(key) : label;
 }
 
