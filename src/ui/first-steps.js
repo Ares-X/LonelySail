@@ -4,7 +4,7 @@ import { t } from '../i18n/language.js';
 import { harbourAt } from '../harbour/port.js';
 import { readLocal, voyageProgressPrefix, writeLocal } from '../storage/keys.js';
 import { Activity } from '../voyage/activity.js';
-import { input, PassagePilot } from '../voyage/aboard.js';
+import { keyHalyard, keyHelm, PassagePilot, PortOffice } from '../voyage/aboard.js';
 import { QS, isVoyagePreview } from '../voyage/catalog.js';
 import { underway } from '../voyage/state.js';
 import { byId, setReadout } from './dom.js';
@@ -12,10 +12,11 @@ import { byId, setReadout } from './dom.js';
 const key=voyageProgressPrefix()+'first-steps', steps=['helm','sail','port'];
 let step=isVoyagePreview() || QS.has('test') || QS.has('story') ? steps.length : Number(readLocal(key,0));
 
+// Only the captain's own keys count: the crew steadies the helm by itself on the way out.
 function learned() {
-  if (steps[step]==='helm') return !!input.steer;
-  if (steps[step]==='sail') return !!input.sail;
-  return byId('port-office').open;
+  if (steps[step]==='helm') return !!keyHelm.pressedSide();
+  if (steps[step]==='sail') return !!keyHalyard.side();
+  return !!PortOffice.greeted;
 }
 export function showFirstSteps() {
   const card=byId('first-steps');
