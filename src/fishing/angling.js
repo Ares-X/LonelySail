@@ -1606,7 +1606,8 @@ const Fishing = {
     return true;
   },
   checkNetContact(r,dt) {
-    if (r.missedHold>0) r.missedHold-=dt;
+    // A new chance retires the old reason, so it cannot come back once that chance closes.
+    if (r.missedHold>0) r.missedHold=this.landingCue?0:r.missedHold-dt;
     // The hoop enters ahead of the fish. Judge the moving flank while the
     // rim sweeps beneath it, so an angler can lead an approaching fish.
     if (r.netAge>=NET_ENTRY && r.netAge-dt<.32 && this.canLand) {
@@ -1622,7 +1623,7 @@ const Fishing = {
     const inWater=this.alongside(this.catchFish);
     if (r.stage==='scoop') return inWater?cues.measureAtRail:cues.netAboard;
     if (Number.isFinite(r.netAge)) return r.missed?r.missedWhy:inWater?cues.steadyFish:cues.netHeadFirst;
-    // The reason outlives the withdrawn net, but never the next turn that offers the net again.
+    // The reason outlives the withdrawn net until the next turn offers the net again.
     if (r.missedHold>0 && !this.landingCue) return r.missedWhy;
     if (r.stage==='turn') return cues.tailSet;
     if (r.stage==='run') return cues.tailKick;
