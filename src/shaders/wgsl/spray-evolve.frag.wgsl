@@ -139,12 +139,12 @@ fn main(@builtin(position) pixel: vec4<f32>) -> Drop {
         if (a.z > chance) { return free; }
         var up = vec3(0f, 1f, 0f) - n*n.y;
         up = up/max(.2f, length(up));
-            // Water cannot leave faster than it was struck; flare turns more of it aside and down.
+        // Water cannot leave faster than it was struck; flare turns more of it aside and down.
         let jet = closing*(.25f + .6f*gust*gust + .4f*b.x*b.x) + run*(.3f + .75f*gust);
         let velocity = water.flow + n*closing*(1.02f + .3f*b.y) + up*jet + (c.xyz - vec3(.5f))*(.1f + .16f*closing);
-        // Most of the water goes in blobs; the tail of the spread is fine spray and mist.
+        // Most of the water goes in blobs; a hard blow also shatters some of it into fine spray and mist.
         var radius = .0016f + .0062f*pow(b.z, 4f)*min(1.5f, .5f + .3f*closing);
-        if (b.w > .86f) { radius = .0004f + .0007f*c.w; }
+        if (b.w < .16f*smoothstep(1.4f, 4.5f, closing)) { radius = .0004f + .0007f*c.w; }
         return Drop(vec4(p + n*.03f + vec3(0f, .01f, 0f) + velocity*(dt*b.x), dt*b.x), vec4(velocity, radius));
     }
     // Crests that spill throw a little of themselves ahead.

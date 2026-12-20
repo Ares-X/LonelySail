@@ -1131,9 +1131,10 @@ struct NearFroth {
     shade: f32,
     grain: f32,
     bubbles: f32,
+    stir: f32,
 }
 fn nearFroth(xz: vec2<f32>, footprint: f32, dx: vec2<f32>, dy: vec2<f32>, light: vec3<f32>) -> NearFroth {
-    var out = NearFroth(0f, 0f, vec2(0f), 1f, .5f, 0f);
+    var out = NearFroth(0f, 0f, vec2(0f), 1f, .5f, 0f, 0f);
     let perMetre = unnamed.uFrothTile.z;
     let uv = xz*perMetre + unnamed.uFrothTile.xy;
     let white = textureSampleLevel(uFroth_image, uFroth_sampler, uv, 0f);
@@ -1146,6 +1147,7 @@ fn nearFroth(xz: vec2<f32>, footprint: f32, dx: vec2<f32>, dy: vec2<f32>, light:
     let raft = textureSampleGrad(uBubbleRaft_image, uBubbleRaft_sampler, p, gx, gy);
     let second = textureSampleGrad(uBubbleRaft_image, uBubbleRaft_sampler, p.yx*.5f + vec2(.37f, .11f), .5f*gx.yx, .5f*gy.yx);
     out.bubbles = white.z*(.55f + .9f*second.w);
+    out.stir = white.w;
     // Lace: only the thickest walls of the bubble cells are left of a thin film.
     let level = min(1f, white.y);
     let web = .40f*raft.x + .34f*raft.y + .26f*second.x;
@@ -2266,16 +2268,21 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     let nearFilm = unnamed.uNearTile.w*(1f - smoothstep(.86f, .98f, nearRim));
     if (nearFilm > 0f) {
         let uv = (xz*unnamed.uNearTile.z + unnamed.uNearTile.xy)/512f;
-        wakeSlope -= nearFilm*smoothTexel(uv).xy;
+        let face = smoothTexel(uv).xy;
+        wakeSlope -= nearFilm*face;
+        // Short waves gather and shiver on a steep face.
+        wake = nearFilm*smoothstep(.1f, .6f, length(face));
     }
     let frothFilm = unnamed.uNearTile.w*(1f - smoothstep(.42f, .46f, .5f*nearRim));
-    var white = NearFroth(0f, 0f, vec2(0f), 1f, .5f, 0f);
+    var white = NearFroth(0f, 0f, vec2(0f), 1f, .5f, 0f, 0f);
     if (frothFilm > 0f) {
         white = nearFroth(xz, fp, dpdx(vXZ_1), dpdy(vXZ_1),
             select(unnamed.uMoonDir, unnamed.uSunDir, vec3<bool>(unnamed.uSunDir.y >= unnamed.uMoonDir.y)));
         wakeFoam = frothFilm*white.cover;
         wakeC = frothFilm*white.bubbles;
-        wakeScar = min(1f, wakeC + wakeFoam);
+        wake = max(wake, frothFilm*white.stir);
+        // Only water that has come to rest behind the hull is smoother than the sea around it.
+        wakeScar = min(1f, wakeC + wakeFoam)*(1f - wake);
     }
     if (unnamed.uSunDir.y >= unnamed.uMoonDir.y) {
         localActiveLightDirection = unnamed.uSunDir;
@@ -2948,11 +2955,6 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         foam = max(foam, breaking_1);
         freshBubbles = max(freshBubbles, breaking_1 * 0.76f);
     }
-    // The pressure drop at a submerged rail breaks into the same moving
-    // streaks as the incident crest. The unmodified sea height is vH.
-    let railHead = smoothstep(.12f,.68f,vH_1-vWorld_1.y);
-    let froth = railHead * smoothstep(.31f,.68f,ft+.24f*(wavelet.w-.5f));
-    foam = max(foam,.76f*froth);
     foam = clamp(foam + max(shore, rockFoam), 0f, 1f);
     let nearShare = wakeFoam/max(.001f, wakeFoam + (1f - wakeFoam)*foam);
     foam = wakeFoam + (1f - wakeFoam)*foam;
