@@ -17,7 +17,6 @@ struct gl_DefaultUniformBlock {
     uMoonDir: vec3<f32>,
     uSunCol: vec3<f32>,
     uMoonCol: vec3<f32>,
-    uMoonDisk: vec3<f32>,
     uZenith: vec3<f32>,
     uHorizon: vec3<f32>,
     uHorAnti: vec3<f32>,
@@ -26,17 +25,13 @@ struct gl_DefaultUniformBlock {
     uAmbTop: vec3<f32>,
     uFogDen: f32,
     uSkyFog: f32,
-    uFlash: f32,
     uNight: f32,
-    uCloudOff: vec2<f32>,
     uSkyEye: vec3<f32>,
     uSquall: vec2<f32>,
-    uStratus: f32,
     uWeatherMix: vec4<f32>,
     uMythBearing: vec2<f32>,
     uMythBank: vec4<f32>,
     uCoastalBank: vec4<f32>,
-    uPineDawn: f32,
     uNearestShower: f32,
     uShowerBlend: array<Padded_f32, 16>,
     uShowerReady: f32,
@@ -302,49 +297,6 @@ fn offshoreView(d: vec3<f32>, range: f32, fairCover: f32, col: ptr<function, vec
     return;
 }
 
-fn hash13(p3_: ptr<function, vec3<f32>>) -> f32 {
-    (*p3_) = fract(*p3_ * 0.1031f);
-    (*p3_) = *p3_ + vec3(dot(*p3_, (*p3_).zyx + vec3(31.32f)));
-    return fract(((*p3_).x + (*p3_).y) * (*p3_).z);
-}
-
-fn bankNoise(p: vec3<f32>) -> f32 {
-    let i = floor(p);
-    var f = fract(p);
-    f = f * f * (vec3(3f) - f * 2f);
-    // The corners in one loop, x fastest: one hash call site instead of four or eight, since a GPU compiler inlines
-    // every call and this noise is inlined dozens of times (#611).
-    var lo = vec4(0f);
-    var hi = vec4(0f);
-    for (var k = 0u; k < 8u; k++) {
-        var corner = i + vec3(f32(k & 1u), f32((k >> 1u) & 1u), f32(k >> 2u));
-        let h = hash13(&corner);
-        if (k < 4u) { lo = vec4(lo.yzw, h); } else { hi = vec4(hi.yzw, h); }
-    }
-    let v = mix(lo, hi, vec4(f.z));
-    return mix(mix(v.x, v.y, f.x), mix(v.z, v.w, f.x), f.y);
-}
-
-fn bankHorizon(d: vec3<f32>) -> vec3<f32> {
-    let rel: vec2<f32> = d.xz * 1250f - unnamed.uCoastalBank.xy;
-    let h: f32 = d.y * 1250f;
-    let q: vec3<f32> = vec3<f32>(rel.x * 0.004f, h * 0.019f - rel.x * 0.00085f, rel.y * 0.005f) - vec3<f32>(unnamed.uCloudOff.x
-        * 0.36f, 0f, unnamed.uCloudOff.y * 0.36f);
-    let lee: f32 = bankNoise(q);
-    let tear: f32 = bankNoise(q * 2.62f + vec3<f32>(1f, lee * 2.4f, 4f));
-    let ripple: f32 = bankNoise(q * 6.3f + vec3<f32>(tear, 3f, 1f));
-    let lit: f32 = smoothstep(0.31f, 0.73f, 0.57f * lee + 0.3f * tear + 0.13f * ripple);
-    let across: f32 = dot(rel, vec2<f32>(0.727f, -0.687f));
-    let fracture: f32 = exp(-((h - 51f - 0.17f * across - 38f * (tear - 0.5f)) / 91f)
-        * ((h - 51f - 0.17f * across - 38f * (tear - 0.5f)) / 91f));
-    let flank: f32 = exp(-((dot(rel, vec2<f32>(0.687f, 0.727f)) + 590f) / 330f)
-        * ((dot(rel, vec2<f32>(0.687f, 0.727f)) + 590f) / 330f));
-    let scud: f32 = smoothstep(0.27f, 0.79f, 0.69f * lee + 0.31f * tear);
-    let iron: vec3<f32> = unnamed.uFogCol * vec3<f32>(0.21f, 0.24f, 0.24f);
-    let silver: vec3<f32> = unnamed.uFogCol * vec3<f32>(0.75f, 0.75f, 0.67f);
-    return mix(iron, silver, vec3(0.19f + 0.24f * lit + 0.52f * fracture * flank * scud)) + unnamed.uFogCol * 0.34f * unnamed.uFlash;
-}
-
 fn hash12(p: vec2<f32>) -> f32 {
     var p3: vec3<f32> = fract(p.xyx * 0.1031f);
     p3 = p3 + vec3(dot(p3, p3.yzx + vec3(33.33f)));
@@ -367,65 +319,6 @@ fn pnoise(p: vec2<f32>, P: vec2<f32>) -> f32 {
         h = vec4(h.yzw, hash12(corner));
     }
     return mix(mix(h.x, h.y, u.x), mix(h.z, h.w, u.x), u.y);
-}
-
-// The sky colour the distance haze fades to: the sky shader's skyCol with the sun disc, stars and cloud layers off,
-// as the haze always asked for. Keeping those layers here as dead code made ANGLE's D3D11 compiler spend minutes on
-// this shader (#611).
-fn horizonSky(d: vec3<f32>) -> vec3<f32> {
-    let y: f32 = d.y;
-    let yc: f32 = max(y, 0f);
-    let sd: f32 = dot(d, unnamed.uSunDir);
-    let sdp: f32 = max(sd, 0f);
-    let hz2_: vec2<f32> = normalize(d.xz + vec2(0.00001f));
-    let sz2_: vec2<f32> = normalize(unnamed.uSunDir.xz + vec2(0.00001f));
-    // Float rounding at the antisolar azimuth can otherwise pass a negative base to pow.
-    let side: f32 = clamp(dot(hz2_, sz2_) * 0.5f + 0.5f, 0f, 1f);
-    let hor: vec3<f32> = mix(unnamed.uHorAnti, unnamed.uHorizon, vec3(pow(side, 1.6f)));
-    var col: vec3<f32> = mix(unnamed.uZenith, hor, vec3(exp(-yc * mix(6.2f, 8f, 1f - side))));
-    col = col + hor * 0.12f * exp(-yc * 25f);
-    let hb: f32 = 0.55f + 0.45f * exp(-yc * 3f);
-    col = col + unnamed.uGlowCol * (0.024f * sdp * sdp + 0.18f * pow(sdp, 9f) + 1.1f * pow(sdp, 95f)) * hb;
-    let regionalWeather: f32 = (1f - unnamed.uSquall.x) * (1f - unnamed.uStratus) * (1f - smoothstep(0.18f, 0.69f, unnamed.uSkyFog));
-    // As the sun sets, the Earth's shadow climbs the opposite horizon. The
-    // narrow rose belt above it is still lit while the lower air is in shade.
-    let shadowPhase: f32 = smoothstep(-0.17f, -0.083f, unnamed.uSunDir.y) * (1f - smoothstep(0.005f, 0.071f, unnamed.uSunDir.y));
-    let antisolar: f32 = shadowPhase * smoothstep(0.28f, 0.94f, 1f - side) * regionalWeather * (1f - unnamed.uCoastalBank.z);
-    let shadowEdge: f32 = 0.021f + 0.98f * max(0f, -unnamed.uSunDir.y);
-    let shadow: f32 = 1f - smoothstep(shadowEdge - 0.032f, shadowEdge + 0.052f, yc);
-    let shadedAir: vec3<f32> = unnamed.uZenith * vec3<f32>(0.64f, 0.82f, 1.06f) + unnamed.uHorAnti * 0.13f;
-    col = mix(col, shadedAir, vec3(0.69f * antisolar * shadow));
-    let belt: f32 = (yc - shadowEdge - 0.067f) / 0.079f;
-    let beltLight: f32 = min(0.24f, dot(unnamed.uHorizon, vec3<f32>(0.24f, 0.62f, 0.14f)));
-    col = col + vec3<f32>(0.28f, 0.092f, 0.128f) * beltLight * antisolar * exp(-belt * belt);
-    let md: f32 = dot(d, unnamed.uMoonDir);
-    if (unnamed.uMoonDisk.x > 0f) {
-        // Separate advancing ragged clouds lie between the bright opening and
-        // the sailor. Their scales and travel differ from the deeper cloud wall.
-        let facing: f32 = clamp(dot(hz2_, normalize(unnamed.uMoonDir.xz)), 0f, 1f);
-        col = col * mix(vec3<f32>(1f, 1f, 1f), mix(vec3<f32>(0.19f, 0.29f, 0.24f), vec3<f32>(1.32f, 1.32f, 1.32f), vec3(facing
-            * facing)), vec3(unnamed.uNight * smoothstep(0f, 0.18f, unnamed.uMoonDisk.x)));
-        col = col + unnamed.uMoonCol * (0.65f * pow(max(md, 0f), 1650f) + 0.16f * pow(max(md, 0f), 126f));
-    }
-    let fh: f32 = unnamed.uSkyFog * exp(-yc * mix(10f, 2.5f, unnamed.uSkyFog)) * (1f - 0.79f * unnamed.uSquall.x);
-    // Broad forward scattering makes the seaward veil lighter toward its source
-    // while dense low fog still erases the horizon in either direction.
-    let fogPhase: f32 = mix(pow(sdp, 4f), pow(max(md, 0f), 4f), unnamed.uNight);
-    let fogLight: vec3<f32> = unnamed.uFogCol + (unnamed.uSunCol + unnamed.uMoonCol) * fogPhase * 0.29f;
-    col = mix(col, fogLight, vec3(clamp(fh, 0f, 1f)));
-    if ((unnamed.uPineDawn > 0.001f) && (sdp > 0.6f)) {
-        let phase: f32 = 0.34f * pow(sdp, 9f) + 1.12f * pow(sdp, 49f);
-        col = col + unnamed.uSunCol * unnamed.uPineDawn * vec3<f32>(1.43f, 0.47f, 0.085f) * phase * exp(-max(0f, yc - 0.055f) * 5f)
-            * mix(0.52f, 1f, clearSun);
-    }
-    if (y < 0f) {
-        col = mix(col, unnamed.uFogCol, vec3(1f - smoothstep(-0.05f, 0f, y)));
-    }
-    if ((unnamed.uCoastalBank.z > 0.002f) && (y < 0.29f)) {
-        let coast: f32 = unnamed.uCoastalBank.z * (1f - smoothstep(0.018f, 0.28f, max(y, 0f)));
-        col = mix(col, bankHorizon(d), vec3(coast * 0.91f));
-    }
-    return col;
 }
 
 fn skyProbeUV(d: vec3<f32>) -> vec2<f32> {
@@ -2138,12 +2031,8 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     var exposed: f32;
     var kick: f32;
     var lightningIrradianceDelta: vec3<f32>;
-    var hd: vec3<f32>;
 
     // Distance haze and the offshore rain column.
-    var horizon_2: vec3<f32>;
-    var hz: f32;
-    var fogF: f32;
     var rainPath: f32;
     var offshoreViewD: vec3<f32>;
     var offshoreViewRange: f32;
@@ -4026,13 +3915,12 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         let lightningIrradianceSample = lightningIrradiance(lightningIrradianceDelta);
         col = col + vec3<f32>(1.54f, 1.792f, 2.324f) * lightningIrradianceSample * kick;
     }
-    // distance haze into horizon
-    hd = normalize(vec3<f32>(-V.x, 0f, -V.z) + vec3<f32>(0f, 0.012f, 0f));
-    horizon_2 = horizonSky(hd);
-    hz = smoothstep(1500f, 14000f, dist);
-    col = mix(col, horizon_2, vec3(hz));
-    fogF = 1f - exp(-dist * unnamed.uFogDen);
-    col = mix(col, mix(unnamed.uFogCol, horizon_2, vec3(unnamed.uCoastalBank.z)), vec3(fogF));
+    // The air between the eye and the water is the air in front of a far island (island.frag's aerial perspective), and
+    // it shines with the sky that stands just above the horizon there, cloud, fog and snow included. The last stretch
+    // closes fully, where the drawn sea ends.
+    let hazeUv = vec2(atan2(-V.x, -V.z)/6.2831855f + .5f, .012f/1.5707963f);
+    let throughAir = exp(-dist*(.00012f + unnamed.uFogDen))*(1f - smoothstep(1500f, 14000f, dist));
+    col = mix(skyRadianceAt(hazeUv, 1f), col, throughAir);
     rainPath = 0f;
     offshoreViewD = -V;
     offshoreViewRange = dist;
