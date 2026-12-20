@@ -99,11 +99,41 @@ async function fastWatch(browser,sea,time,offset) {
     trip.lead>=15 && trip.phase==='aboard',JSON.stringify(trip));
   await page.close();
 }
+// Reproduce the second strike after climbing back aboard. Only the time
+// remaining at the tiller counts. The short-warning contact still floods.
+async function reboard(browser) {
+  const page=await browser.newPage();
+  await load(page,pathToFileURL(qaGamePath()).href,'&voyage=free&seed=62513');
+  await ensureUnderway(page);
+  const trip=await page.evaluate(async()=>{
+    const {Boat,Chart,HARBOURS,SeaRegions,VoyageSurvival:v,PassagePilot:p}=sailQA;
+    const {x,z}=SeaRegions.places.find(area=>area.id==='star-tide');
+    await v.relocate({x,z,heading:0});
+    Object.assign(Boat,{u:0,v:0,roll:0});
+    v.fall(Math.PI/2);
+    const crest={id:'cross-sea',height:4,bearing:Math.PI/2,required:14};
+    for(let i=0;i<400;i++) v.observe({...crest,seconds:16-i*.02},.02);
+    dispatchEvent(new KeyboardEvent('keydown',{code:'Space',key:' ',bubbles:true}));
+    for(let i=0;i<400;i++) v.observe({...crest,seconds:8-i*.02},.02);
+    v.observe({...crest,seconds:0,impact:true},.02);
+    const {phase,flood}=v;
+    for(let i=0;i<250;i++) v.observe(null,.02);
+    Chart.select(HARBOURS[0]); p.rate=24; p.start();
+    const lull=sailQA.voyageRate();
+    for(let i=0;i<800;i++) v.observe(null,.02);
+    return {phase,flood,lull,selected:p.rate,resumed:sailQA.voyageRate()};
+  });
+  console.log('落水八秒后爬回原船 · 横浪与重新循标',trip);
+  assert.ok(trip.phase==='aboard' && trip.flood>0 && trip.lull===1 &&
+    trip.selected===24 && trip.resumed===24,JSON.stringify(trip));
+  await page.close();
+}
 module.exports={crossSea};
 if (require.main===module) (async()=>{
   if (!(process.send && process.env.SMOKE_BROWSER_IPC)) require('./gpu-lock.cjs').acquireGpuSlot('crest-warning-smoke');
   const browser=await launchBrowser();
   try {
+    await reboard(browser);
     await crossSea(browser);
     await fastWatch(browser,'flying-fish',4320,9);
     await fastWatch(browser,'squall-passage',1080,14);
