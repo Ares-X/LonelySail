@@ -14,7 +14,8 @@ fn brokenFilm(p: vec2<f32>) -> f32 {
 }
 
 @fragment
-fn main(@location(0) uv: vec2<f32>, @location(1) state: vec3<f32>) -> @location(0) vec4<f32> {
+fn main(@location(0) uv: vec2<f32>, @location(1) state: vec3<f32>,
+        @location(2) film: vec2<f32>) -> @location(0) vec4<f32> {
     if (state.x < 0f) {
         let h = -state.x-1f;
         let head = state.y;
@@ -35,21 +36,25 @@ fn main(@location(0) uv: vec2<f32>, @location(1) state: vec3<f32>) -> @location(
     }
     let age = state.x;
     let seed = state.y;
-    // Pressure thins the free edge before the middle of the sheet lets go.
-    // Advect a two-dimensional tear with the sheet, leaving the existing
-    // ballistic spray and mist to carry the impact beyond half a second.
-    let p = vec2(uv.x*5f+seed,uv.y*3.7f-age*1.26f);
+    // Tears open at a hand's width and fray to drops, however far the jet has
+    // stretched the sheet. Sampling by uv drew each tear out into a column.
+    let p = film*7.3f+vec2(seed*3f,seed-age*1.4f);
     let fold = brokenFilm(p);
-    let grain = brokenFilm(p*3.48f+vec2(fold*1.56f,seed));
-    let mass = .64f*fold+.36f*grain;
-    let rim = .62f+.34f*fold-.21f*age;
-    let wear = smoothstep(.08f,.95f,age)*.62f+uv.y*.41f;
-    let film = smoothstep(.02f,.205f,mass+.18f-wear);
-    let thickness = smoothstep(-.042f,.23f,rim-uv.y);
-    let ends = smoothstep(0f,.14f,min(uv.x,1f-uv.x));
-    let veil = ends*smoothstep(0f,.10f,age)*(1f-smoothstep(.58f,1f,age))*state.z;
-    let foam = (1f-thickness*film)*smoothstep(.28f,.73f,grain)*smoothstep(.12f,.65f,state.z);
-    let light = mix(scene.uWater,scene.uCol,.07f+.16f*mass+.71f*foam);
-    let opacity = veil*film*smoothstep(-.048f,.06f,rim-uv.y)*(.2f+.26f*thickness+.22f*foam);
+    let web = brokenFilm(vec2(.8f*p.x-.6f*p.y,.6f*p.x+.8f*p.y)*2.6f+vec2(fold*1.7f));
+    let grain = brokenFilm(vec2(.6f*p.x+.8f*p.y,.6f*p.y-.8f*p.x)*7.1f+vec2(web*1.3f));
+    let mass = .44f*fold+.34f*web+.22f*grain;
+    // Fingers of unequal height replace the even upper edge.
+    let finger = brokenFilm(vec2(film.x*8.5f+seed,seed))*.62f+brokenFilm(vec2(film.x*27f-seed,age))*.38f;
+    let reach = (.34f+.62f*finger)*(1f-.26f*age)-uv.y;
+    let wear = .20f+.36f*smoothstep(.04f,.8f,age)+.30f*uv.y*uv.y;
+    let body = smoothstep(wear,wear+.15f,mass);
+    let thin = smoothstep(wear,wear+.42f,mass);
+    let ends = smoothstep(0f,.16f+.2f*fold,min(uv.x,1f-uv.x));
+    let veil = ends*smoothstep(0f,.10f,age)*(1f-smoothstep(.45f,1f,age))*state.z;
+    let rim = smoothstep(-.02f,.09f+.12f*grain,reach);
+    // Aerated rims around each tear are white; the body between passes the sea's colour.
+    let foam = (1f-thin)*smoothstep(.2f,.62f,grain)+.35f*(1f-smoothstep(0f,.2f,reach));
+    let light = mix(scene.uWater,scene.uCol,clamp(.10f+.17f*web+.62f*foam,0f,1f));
+    let opacity = veil*body*rim*(.15f+.24f*thin+.24f*foam);
     return vec4(light*opacity,opacity);
 }
