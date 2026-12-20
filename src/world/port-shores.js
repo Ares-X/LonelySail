@@ -18,7 +18,7 @@ const waterfront = [
   lot(sceneLabels['shore-fish-market'], -36, -68, 2, 11, 6, 3.4, 0x827354, 'market'),
   lot(sceneLabels['harbor-office'], -8, -69, 2, 9, 7, 6.3, 0xd1cbb1),
   lot(sceneLabels['shore-inn'], 17.9, -66, 2, 7.5, 6.4, 5.83, 0x59a5a2, 'shop', -.06),
-  lot(sceneLabels['shore-chandler'], 30.4, -66.8, 2, 7.2, 6.1, 4.1, 0xb1987c, 'shed', .23),
+  lot(sceneLabels['shore-chandler'], 30.4, -66.8, 2, 7.2, 6.1, 4.1, 0x968f83, 'shed', .36),
   lot(sceneLabels['shipwrights-workshop'], 51, -68, 2, 8, 10, 4, 0x9a8266, 'shed'),
 ];
 // Front sills follow the turns of the two stairs. The five trade buildings

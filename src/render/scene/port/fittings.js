@@ -136,36 +136,6 @@ export function winch(K, parent, x, y, z, angle = 0) {
   anchor(g, sceneLabels["lower-pulley-attachment"], -1.6, 3.17, 0);
   return g;
 }
-export function fishRack(K, parent, x, y, z) {
-  const { box, group, rope, orb, rand } = K;
-  const g = group(parent, sceneLabels["fish-drying-rack"], x, y, z);
-  for (const i of [-1, 1]) box(g, 'oak', timber, i * 0.94, 0.99, 0, 0.09, 2.05, 0.09);
-  box(g, 'oak', timber, 0, 1.83, 0, 2.15, 0.073, 0.07);
-  for (let i = -3; i <= 3; i++) {
-    const u = i * 0.24,
-      v = rand(1.14, 1.36);
-    rope(
-      g,
-      hemp,
-      [
-        [u, 1.85, -0.04],
-        [u, 1.84, 0.05],
-        [u, v + 0.14, 0.05],
-      ],
-      0.009,
-      4,
-    );
-    const f = group(g, sceneLabels["silver-fish"], u, v, 0.05);
-    f.rotation.z = rand(-0.15, 0.15);
-    orb(f, 'iron', 0x879698, 0, 0, 0, 0.068, 0.237, 0.044);
-    orb(f, 'plain', 0xd1bf99, 0.033, -0.02, 0.013, 0.036, 0.186, 0.031);
-    orb(f, 'plain', 0x131719, -0.009, -0.15, 0.034, 0.012, 0.012, 0.01, 6);
-    for (let side of [-1, 1])
-      orb(f, 'plain', 0x677171, 0.029 * side, 0.25, 0, 0.029, 0.086, 0.017, 6).rotation.z =
-        -side * 0.43;
-  }
-  return g;
-}
 export function cargo(K, parent, x, y, z, yaw, route, style = 'barrel') {
   const { group, model, cyl, box, rand } = K;
   const g = group(parent, style, x, y, z, yaw);

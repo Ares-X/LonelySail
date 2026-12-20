@@ -175,9 +175,11 @@ export function createHarbourProps() {
     // voyage's view, including the wider, reflected view and off-centre framing of the water mirror.
     // skyProbe: the prefiltered sky the voyage draws each frame, [texture, storage scale, Sky].
     draw({campFrame, cargoFrame, turtleFrame, camera:source, mirrored, projectionScale, skyProbe}) {
-      const hasCamp=(campFrame || camp) && this.camp.prepare(campFrame), hasCargo=cargo.prepare(cargoFrame), hasTurtle=turtle.prepare(turtleFrame,mirrored);
+      const hasCamp=(campFrame || camp) && this.camp.prepare(campFrame), hasTurtle=turtle.prepare(turtleFrame,mirrored);
       const probe=skyProbe();
-      if (!prepareTowns(source,probe[2],mirrored) && !hasCamp && !hasCargo && !hasTurtle) return false;
+      const hasTowns=prepareTowns(source,probe[2],mirrored);
+      const hasCargo=cargo.prepare(cargoFrame,visited?.quayLights ? visited : null);
+      if (!hasTowns && !hasCamp && !hasCargo && !hasTurtle) return false;
       updateVoyageSky(...probe);
       if (hasCamp) skyRig.update(campFrame.sky,campFrame.sample.weather.flash);
       else if (hasCargo) skyRig.update(cargoFrame.sky,cargoFrame.flash);
