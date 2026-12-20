@@ -31,7 +31,7 @@ const trades = [
   [sceneLabels['shore-timber'], -42, -90, 5.6, 8.4, 6.3, 4.3, 0x876550, .38],
 ].map(([name,x,z,y,w,d,h,paint,yaw,stone])=>({...lot(name,x,z,y,w,d,h,paint,'work',yaw),stone}));
 const homes = [
-  // x, z, sill, yaw, width, eaves, masonry
+  // x, z, sill, yaw, width, eaves, masonry, timber hall
   [16.8,-78,4.6,.39,6.8,6.25],
   [31.2,-78,4.6,-.52,7.1,5.35,true],
   [33.1,-89.4,7.9,-.71,6.2,8.1],
@@ -41,15 +41,15 @@ const homes = [
   [41.2,-127,14,-.3,6.7,5.4,true],
   [-34.7,-104,5.6,.28,6.8,7.1],
   [-19.6,-106,5.6,-.44,6.4,6.2,true],
-  [-34.2,-117,8.9,.52,6.3,5.15],
+  [-34.2,-117,8.9,.52,6.3,5.15,true,true],
   [-19.1,-118,8.9,-.42,6.8,7.4],
   [-35.4,-131,12.5,.3,6.8,6.7,true],
   [-21.4,-131,12.5,-.41,7,5.2],
   [-4,-128,14,-.32,7.3,6.7],
   [-53,-132,14,.39,7.4,6.1,true],
   [4,-164,25,-.1,6.7,5.3],
-].map(([x,z,y,yaw,w,h,stone],i)=>({
-  ...lot(sceneLabels['shore-home']+(i+1),x,z,y,w,5.1+.53*(i%3),h,colour[i%5],'home',yaw),stone
+].map(([x,z,y,yaw,w,h,stone,hall],i)=>({
+  ...lot(sceneLabels['shore-home']+(i+1),x,z,y,w,5.1+.53*(i%3),h,colour[i%5],'home',yaw),stone,hall
 }));
 const east=stairFlight(-27,5.6,-107,14,-139,1.19);
 const west=stairFlight(24,2,-67,11.4,-106,1.4);

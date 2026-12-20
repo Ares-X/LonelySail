@@ -84,11 +84,11 @@ export function building(kit,lot,i,detail,look) {
     K.lightPoints=[];
     const root=K.group(null,name);
     if(kind==='shop' || name===sceneLabels['shore-chandler'])collectRunoff(K,look);
-    if(look.hall && (name===sceneLabels['shore-tavern'] || name===sceneLabels['shore-sail-dyer'])) {
+    if(look.hall && (lot.hall || name===sceneLabels['shore-tavern'] || name===sceneLabels['shore-sail-dyer'])) {
       const hall=K.group(root,name,x,y,z,yaw);
       fitHall(K,hall,lot,look.hall.scene,rise);
       kit.include(root);
-      look.flues.push(...K.anchors[0].getWorldPosition(V()).toArray());
+      if(kind!=='home')look.flues.push(...K.anchors[0].getWorldPosition(V()).toArray());
       return;
     }
     const end=kind==='shop'?'west':name===sceneLabels['shore-chandler']?'east':null;
