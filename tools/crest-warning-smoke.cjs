@@ -101,7 +101,7 @@ async function fastWatch(browser,sea,time,offset) {
 }
 module.exports={crossSea};
 if (require.main===module) (async()=>{
-  if (!(process.send && process.env.SMOKE_BROWSER_IPC)) require('./gpu-lock.cjs').acquireGpuLock('crest-warning-smoke');
+  if (!(process.send && process.env.SMOKE_BROWSER_IPC)) require('./gpu-lock.cjs').acquireGpuSlot('crest-warning-smoke');
   const browser=await launchBrowser();
   try {
     await crossSea(browser);

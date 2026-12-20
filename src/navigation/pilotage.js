@@ -326,6 +326,7 @@ const PassagePilot = {
     this.cruiseSpeed+=(Math.hypot(Boat.u,Boat.v)-this.cruiseSpeed)*-Math.expm1(-dt/30);
     const towing=OffshoreMail.towing;
     const stallWatch=12;
+    const squarePassage=Boat.ship.squareRig && !towing;
     const catamaranPassage=Boat.ship.id==='catamaran' && !towing;
     this.nextFix-=dt;
     if(this.nextFix<=0) {
@@ -397,9 +398,14 @@ const PassagePilot = {
       if (!losing || this.departureTack!==p.tack) this.departureTack=null;
       // A loaded tow can creep away for many minutes on its opening leg.
       // When a safe tack makes headway, compare the cost with actual tow speed.
-      const towHeader=towing && losing && vmg(p.tack)<0 && vmg(alternate)>0;
+      const receding=losing && vmg(p.tack)<0 && vmg(alternate)>0;
+      const towHeader=towing && receding;
+      // Reject a losing opening tack or abandon one stalled astern.
+      // Once underway, the mark normally slips abaft the beam on a
+      // long beat. Wearing there would cut short a good layline.
+      const wear=squarePassage && receding && (this.departureTack || this.stall?.side);
       const shortLeg=towHeader ? Math.max(Boat.ship.length*2,this.cruiseSpeed*180) : Math.max(450,speed*150);
-      if (!canTack || !losing || (!towHeader && (this.departureTack || towing || Boat.ship.squareRig)) ||
+      if (!canTack || !losing || (!wear && !towHeader && (this.departureTack || towing || squarePassage)) ||
           !p.options[alternate] || p.turn.range<shortLeg) {
         this.tackWatch=null;
       } else if (this.tackWatch?.mark!==p.options.next || this.tackWatch.side!==alternate) {
@@ -501,11 +507,28 @@ const PassagePilot = {
     // With a tow the long turn can stall broadside as the sail and rudder balance.
     // Pick the side of the turn before applying leeway. Around a half-turn
     // the wrapped error changes sign and would reverse the rudder mid-wear.
-    if(Boat.ship.squareRig && !towing && current*target<0) error=target-current+Math.sign(current)*TAU-drift;
+    if(squarePassage && current*target<0) error=target-current+Math.sign(current)*TAU-drift;
+    if(squarePassage) {
+      // A backed square sail can keep the ship going astern even on the
+      // plotted layline. Pick a side once, box off as at anchor and fill
+      // on a reach before trying to point up again. A gust crossing the
+      // bow must not reverse the helm halfway through this turn.
+      if (this.headway>.6 || Math.abs(current)>1.45) this.stall=null;
+      else if (Boat.backing && this.headway<-.1) {
+        this.stall??={since:S.simT};
+        if (S.simT-this.stall.since>=60) {
+          this.stall.side??=Math.sign(Math.abs(current)>.2 ? current : target);
+        }
+      }
+      if (this.stall?.side) {
+        input.boxOff=true;
+        error=this.stall.side*Math.PI/2-current;
+      }
+    }
     // A crab-claw sail that draws too early heads the catamaran up again. Wait
     // through an ordinary tack. If sternway persists, lower the sail and
     // keep it down until the bow falls off on the intended side.
-    if(!catamaranPassage || this.headway>=1) this.stall=null;
+    else if(!catamaranPassage || this.headway>=1) this.stall=null;
     else if(Boat.backing && this.headway<-.1 && Math.abs(current)<noGoAngle(Boat.ship)+.2) {
       this.stall??={since:S.simT};
       if(S.simT-this.stall.since>=stallWatch) this.stall.furl=true;
@@ -517,7 +540,7 @@ const PassagePilot = {
     // Integrate the standing weather helm only on a settled course.
     if(!this.crossing || Math.abs(error)>.28 || sternFlow<.35) this.helmBias=0;
     else this.helmBias=clamp(this.helmBias+error*dt*.15,-.4,.4);
-    input.steer=clamp(error*3.3+this.helmBias-Boat.yawRate*3.6,-1,1)*(sternFlow<-.06?-1:1);
+    input.steer=clamp(error*3.3+this.helmBias-Boat.yawRate*3.6,-1,1)*(!input.boxOff && sternFlow<-.06?-1:1);
     // Ease the weather helm as wind pressure grows. Reef through the halyard input.
     const safeCanvas=reefedArea(Boat.aws);
     if (towing || this.stall?.furl || this.headway>.55 || safeCanvas<=this.sail+.1) this.noWaySince=null;

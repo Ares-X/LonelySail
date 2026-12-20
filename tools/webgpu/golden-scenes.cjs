@@ -305,7 +305,7 @@ async function main(args) {
   let lock,browser;
   try {
     const a=buildRevision(temp,base,checkouts), b=base===candidate?a:buildRevision(temp,candidate,checkouts);
-    lock=require('../gpu-lock.cjs').acquireGpuLock('golden-scenes');
+    lock=require('../gpu-lock.cjs').acquireGpuSlot('golden-scenes');
     browser=await require('../browser.cjs').launchBrowser({args:require('./run.cjs').webgpuArgs()});
     for (const row of status.rows) {
       lock.touch();

@@ -50,7 +50,7 @@ node tools/webgpu/inventory.cjs             # 只在 output/webgpu/glsl 不存�
 
 - `output/webgpu/glsl/`：基线实际链接的最终 GLSL，翻译脚本的输入。`output/webgpu/baseline/`：基线的工作树，对照工具用，缺了会自动重建。两者都不入库。
 - `docs/webgpu/shader-inventory.json`：每个程序的 id、名字、uniform、采样器、顶点属性及位置、uniform 块、在哪些场景画过、画到什么目标、用什么混合与深度状态、是不是点精灵。**移植一个通道前先在这里查它用到的程序。**
-- 占 GPU 的命令（`run.cjs`、`compare.cjs`、`checkpoint.cjs`）一次只跑一个，不要和别的重活并行；`compare.cjs` 自己会拿 `tools/gpu-lock.cjs` 的锁。
+- 比较耗时的命令（`compare.cjs` 等）自己会用 `tools/gpu-lock.cjs` 独占显卡；只看画面的命令可以和别的活同时跑，见[开发说明](../development.md)。
 
 ## 3. 一个通道的步骤
 
