@@ -7,7 +7,9 @@ async function check(page) {
   const result=await page.evaluate(async()=>{
     const {Boat,Weather,Globe,Ledger,UI,FLEET,Freight,HARBOURS,rlyehSurveyMark,glassLagoon,fishingBedAt}=sailQA;
     const cape=HARBOURS.find(port=>port.id==='cape'), ship=FLEET.find(hull=>hull.id==='black-pearl');
-    const unmeasured={x:-277335.00289,z:52280.93347,depth:999}, oldReading={x:-277373,z:52198,depth:53};
+    const unmeasured={x:rlyehSurveyMark.x+150,z:rlyehSurveyMark.z+150,depth:999};
+    const nearby={x:rlyehSurveyMark.x-20,z:rlyehSurveyMark.z};
+    const oldReading={...nearby,depth:Math.round(fishingBedAt(nearby,0).depth)};
     const cargo={id:'chart',owner:Freight.owner,kind:'survey',destination:'cape',condition:1,station:unmeasured,elapsed:0};
     await Ledger.change(d=>{
       d.fleet.owned[ship.id]=true; d.fleet.active=ship.id; d.freight.cargo=cargo;
