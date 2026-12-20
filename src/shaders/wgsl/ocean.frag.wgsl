@@ -1668,6 +1668,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     var horizonLight: vec3<f32>;
     var nearSun: f32;
     var reflectedTrough: vec3<f32>;
+    var seaLight: vec3<f32>;
     var crestDepth: f32;
     var litSlope: f32;
     var diffuseSea: vec3<f32>;
@@ -1681,11 +1682,6 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     var facing_7: f32;
     var warm: f32;
     var twilight: vec3<f32>;
-    var returnFraction: vec3<f32>;
-    var grazing: f32;
-    var bounce: vec3<f32>;
-    var skyRadianceAtUv3: vec2<f32>;
-    var skyRadianceAtLod3: f32;
     var refl: vec3<f32>;
     var flatRay: vec3<f32>;
     var bend_4: f32;
@@ -3022,16 +3018,21 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     horizonLight = mix(unnamed.uHorAnti, unnamed.uHorizon, vec3(pow(skyFacing, 1.6f)));
     nearSun = pow(skyFacing, 8f) * exp2(-11f * abs(R_1.y - unnamed.uSunDir.y));
     reflectedSky = mix(reflectedSky, max(reflectedSky, horizonLight * 0.85f), vec3(lowSun * nearSun * 0.4f));
-    reflectedTrough = unnamed.uWaterCol * (unnamed.uAmbTop * 0.72f + vec3(0.03f)) + unnamed.uHorizon * 0.17f;
-    reflectedTrough = mix(reflectedTrough, unnamed.uWaterCol * unnamed.uAmbTop * 0.66f + unnamed.uZenith * 0.025f,
-        vec3(unnamed.uGaleSea.y));
-    reflectedTrough = mix(reflectedTrough, unnamed.uWaterCol * (unnamed.uAmbTop * 0.6f + vec3(0.06f)) + unnamed.uHorizon
-        * vec3<f32>(0.036f, 0.054f, 0.045f), vec3(unnamed.uDaySea.x));
+    // A facet turned below the horizon looks at another wave. That wave shows what this one does: the sky it mirrors,
+    // more of it the flatter the ray comes in, and for the rest the water inside it, which is added once it is known.
+    let secondGlance = sqrt(R_1.y*R_1.y + .012f + .03f*windCover + opticalVariance);
+    let secondShare = .02f + .98f*pow(1f - min(1f, secondGlance), 5f);
+    reflectedTrough = secondShare*skyRadianceAt(vec2(skyUv.x, asin(min(1f, secondGlance))/1.5707963f), max(3.6f, lobe));
+    // Light reaches the inside of the water from the sky overhead and from the sun, as far as it stands above the horizon.
+    // The bright band round the horizon comes in too flat: it glances off. So at sunset the sky still shines on the
+    // surface and the water beneath it has gone dark. At noon this equals uAmbTop.
+    seaLight = mix((.88f*unnamed.uZenith + .12f*unnamed.uHorizon + unnamed.uSunCol*(.35f*max(0f, unnamed.uSunDir.y)))*vec3(.38f, .55f, .67f),
+        unnamed.uAmbTop, unnamed.uNight)*(1f - .88f*blockedSky);
     // A thin breaking shoulder transmits the diffuse horizon through green
     // water; deeper troughs see less of it. This remains lit under rain clouds.
     crestDepth = smoothstep(-0.48f, 0.72f, vH_1 / (unnamed.uWaveH + 0.08f) - 0.35f * dot(swellNormal.xz, unnamed.uWindDir));
     litSlope = smoothstep(-0.32f, 0.43f, dot(N.xz, sunBearing));
-    diffuseSea = unnamed.uHorizon * vec3<f32>(0.48f, 0.83f, 0.76f) * (0.14f + 0.4f * crestDepth) * (0.76f + 0.57f * litSlope);
+    diffuseSea = seaLight * vec3<f32>(0.62f, 1.0f, 0.72f) * (0.14f + 0.4f * crestDepth) * (0.76f + 0.57f * litSlope);
     // A sloping wave receives light from a different part of the cloud ceiling
     // than its neighbour. The wide probe lobe represents diffuse transmission;
     // direct specular reflection keeps its own, much narrower lobe.
@@ -3049,31 +3050,15 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         diffuseSea = mix(diffuseSea, fill * vec3<f32>(0.34f, 0.64f, 0.61f) * (0.21f + 0.58f * crestDepth), vec3(deckLight * 0.72f));
     }
     diffuseSea *= .31f+.24f*litSlope;
-    reflectedTrough += diffuseSea * unnamed.uGaleSea.x;
     if (evening > 0.001f) {
         facing_7 = clamp(0.5f + 0.5f * dot(R_1.xz, sunBearing), 0f, 1f);
         warm = pow(facing_7, 2.8f) * exp2(-3.9f * abs(R_1.y - unnamed.uSunDir.y));
         twilight = mix(vec3<f32>(0.87f, 0.78f, 1.2f), vec3<f32>(1.27f, 1.01f, 0.7f), vec3(warm));
         reflectedSky = reflectedSky * mix(vec3<f32>(1f, 1f, 1f), twilight, vec3(evening));
-        reflectedTrough = mix(reflectedTrough, (unnamed.uHorizon + unnamed.uZenith) * vec3<f32>(0.052f, 0.04f, 0.095f), vec3(evening));
     }
     openSky = openSky * (1f - 0.28f * catspaw * (1f - smoothstep(0.08f, 0.43f, V.y)) * (1f - 0.7f * unnamed.uRain));
-    // Water seen in another wave face returns less light from the column. Thin
-    // shoulders keep more of the diffuse light than a line of sight into the trough.
-    returnFraction = mix(vec3<f32>(0.048f, 0.096f, 0.32f), vec3<f32>(0.32f, 0.51f, 0.84f), vec3(crestDepth));
-    reflectedTrough = reflectedTrough * mix(vec3<f32>(1f, 1f, 1f), returnFraction, vec3(inkWater));
-    if (unnamed.uDaySea.x > 0.001f) {
-        grazing = 1f - smoothstep(0.035f, 0.34f, max(V.y, 0f));
-        let skyUv0uValue = skyUv.x;
-        let r11uValue = R_1.y;
-        let lobeValue = lobe;
-        skyRadianceAtUv3 = vec2<f32>(skyUv0uValue, 0.075f + 0.18f * abs(r11uValue));
-        skyRadianceAtLod3 = max(4.2f, lobeValue);
-        let skyRadianceAtSample3 = skyRadianceAt(skyRadianceAtUv3, skyRadianceAtLod3);
-        bounce = skyRadianceAtSample3;
-        reflectedTrough = mix(reflectedTrough, bounce, vec3(unnamed.uDaySea.x * grazing * (0.15f + 0.28f * unresolved)));
-    }
     refl = mix(reflectedTrough, reflectedSky, vec3(openSky));
+    var waterShare = (1f - secondShare)*(1f - openSky);
     // Project the outgoing ray into the mirrored scene. Near the hull its
     // finite distance limits parallax. Distant silhouettes follow the wave slope.
     flatRay = reflect(-V, vec3<f32>(0f, 1f, 0f));
@@ -3187,6 +3172,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     inView = inView * mix(1f, visibleHorizon * mix(1f, min(1f, shoreWindow), slack), unnamed.uDaySea.x * coast * 0.94f * resolvedCrests);
     cover = reflectedScene.w * inView;
     refl = refl * (1f - cover) + reflectedScene.xyz * inView;
+    waterShare *= 1f - cover;
     NV = clamp(dot(envN, V) * 0.78f + max(V.y, 0f) * 0.22f, 0f, 1f);
     NV = mix(NV, clamp(dot(envN, V), 0f, 1f), resolvedWind * 0.92f);
     F = 0.022f + 0.94f * pow(1f - NV, 5f);
@@ -3206,6 +3192,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     bounced = 0.72f * broadSky * blocked;
     visibility_3 = 1f - blocked + bounced;
     refl = mix(refl, reflectedTrough, vec3(bounced / max(visibility_3, 0.001f)));
+    waterShare = mix(waterShare, 1f - secondShare, bounced / max(visibility_3, 0.001f));
     F = F * visibility_3;
     if (slick > 0.001f) {
         skyShare = 0.1f + 0.82f * pow(1f - NV, 1.55f);
@@ -3263,37 +3250,40 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     sunlight = unnamed.uSunCol * direct.x;
     moonlight = unnamed.uMoonCol * direct.y;
     amb = unnamed.uAmbTop * (1f - 0.88f * blockedSky);
-    body = unnamed.uWaterCol * (amb * 0.74f + sunlight * max(dot(N, L), 0f) * 0.29f + moonlight * 0.15f) * (1f - 0.6f * unnamed.uMirror);
+    // What comes back out has wandered through metres of water: it knows the slope of the swell, not of a ripple.
+    let sunInside = max(0f, mix(L.y, dot(swellNormal, L), .35f));
+    body = unnamed.uWaterCol * (seaLight * 0.74f + sunlight * sunInside * 0.29f + moonlight * 0.15f) * (1f - 0.6f * unnamed.uMirror);
     crest_5 = clamp(vH_1 / (unnamed.uWaveH + 0.05f) * 0.6f + 0.35f, 0f, 1f);
-    // Only the thin, steep lip seen against the light transmits the sun.
+    // Only the thin, steep lip seen against the light transmits the sun: its face has to stand up towards the eye.
+    // A broad back, however high, has too much water under it.
     // The diffuse blue of the water below it comes from sky and depth.
     let against = smoothstep(.25f,.93f,-dot(V,L));
-    let thin = smoothstep(.58f,.94f,crestDepth)*smoothstep(.08f,.32f,1f-J);
-    sss = unnamed.uSSSCol*(sunlight*(against*thin + wall*(.1f + .5f*against)) + amb*(.5f*wall))*(1f-foam);
+    let thin = smoothstep(.58f,.94f,crestDepth)*smoothstep(.08f,.32f,1f-J)
+        *smoothstep(.16f,.5f,dot(swellNormal.xz,V.xz)/max(.05f,length(V.xz)));
+    sss = unnamed.uSSSCol*(sunlight*(against*thin + wall*(.12f*max(0f, L.y) + .22f*against)) + seaLight*(.5f*wall))*(1f-foam);
     // The sun penetrates a few metres below these slopes. Warm turquoise
     // survives at shoals; in deep water absorption leaves a cooler blue-green.
     // Subtle micro-slope hemisphere relief and trough-to-crest optical absorption depth.
     slopeRelief = 0.82f + 0.18f * N.y;
     troughDepth = mix(0.84f, 1.1f, crestDepth);
-    deepBody = unnamed.uWaterCol * (amb * 0.65f * slopeRelief * troughDepth + sunlight * (0.085f + 0.065f * movingSea) * max(dot(N, L),
-        0f));
+    deepBody = unnamed.uWaterCol * (seaLight * 0.65f * slopeRelief * troughDepth + sunlight * (0.085f + 0.065f * movingSea) * sunInside);
     deepBody = mix(deepBody, vec3(dot(deepBody, vec3<f32>(0.21f, 0.72f, 0.07f))), vec3(0.12f + 0.22f * unnamed.uDaySea.z));
     deepBody = deepBody * vec3<f32>(0.88f, 0.82f, 0.64f);
-    deepBody = deepBody + amb * mix(vec3<f32>(0.024f, 0.02f, 0.012f), vec3<f32>(0.082f, 0.148f, 0.118f), vec3(unnamed.uDaySea.z));
+    deepBody = deepBody + seaLight * mix(vec3<f32>(0.024f, 0.02f, 0.012f), vec3<f32>(0.082f, 0.148f, 0.118f), vec3(unnamed.uDaySea.z));
     if (deckLight > 0.001f) {
         depth_5 = 1f - crestDepth;
         filtered = deckRadiance * mix(vec3<f32>(0.145f, 0.255f, 0.235f), vec3<f32>(0.012f, 0.048f, 0.06f), vec3(depth_5));
         filtered = filtered + unnamed.uAmbTop * vec3<f32>(0.042f, 0.118f, 0.105f) * smoothstep(0.5f, 0.94f, crestDepth);
         broad = unnamed.uDaySea.x * unnamed.uDaySea.z * deckLight;
-        deepBody = mix(deepBody, unnamed.uWaterCol * amb * 0.42f + filtered, vec3(0.66f * broad));
+        deepBody = mix(deepBody, unnamed.uWaterCol * seaLight * 0.42f + filtered, vec3(0.66f * broad));
     }
     body = mix(body, deepBody, vec3(unnamed.uDaySea.x));
     body += diffuseSea * unnamed.uGaleSea.x;
     if (clearSea > 0.001f) {
         path_3 = mix(8.8f, 2.5f, crest_5) * mix(1.15f, 0.76f, clamp(dot(N, L), 0f, 1f));
         transmitted = exp(vec3<f32>(0.53f, 0.17f, 0.084f) * -path_3);
-        blueWater = amb * vec3<f32>(0.011f, 0.122f, 0.238f);
-        blueWater = blueWater + sunlight * transmitted * vec3<f32>(0.012f, 0.25f, 0.16f) * (0.2f + 0.41f * max(dot(N, L), 0f));
+        blueWater = seaLight * vec3<f32>(0.011f, 0.122f, 0.238f);
+        blueWater = blueWater + sunlight * transmitted * vec3<f32>(0.012f, 0.25f, 0.16f) * (0.64f * sunInside);
         body = mix(body, blueWater, vec3(0.88f * clearSea));
         sss = mix(sss, sss * vec3<f32>(0.29f, 1.16f, 1.15f), vec3(clearSea));
     }
@@ -3305,7 +3295,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         * blackSilt);
     wakeTurq = mix(unnamed.uWaterCol * 1.25f + vec3<f32>(0.014f, 0.018f, 0.022f), mix(unnamed.uWaterCol * 1.65f, vec3<f32>(0.034f,
         0.16f, 0.175f), vec3(0.38f)), vec3(seaChroma));
-    wakeLit = (amb * 0.68f + sunlight * max(0f, L.y) * 0.38f + moonlight * 0.16f) * mix(1f, 0.48f, inkWater);
+    wakeLit = (seaLight * 0.68f + sunlight * max(0f, L.y) * 0.38f + moonlight * 0.16f) * mix(1f, 0.48f, inkWater);
     let wakeTint = wakeC * (1f - .68f*wakeFoam);
     body = body + wakeLit * wakeTurq * wakeTint * (0.72f + 0.28f * ft);
     if richSea {
@@ -3383,8 +3373,6 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     }
     body = mix(body, vec3<f32>(0.017f, 0.062f, 0.065f) * (amb * 0.74f + sunlight * 0.16f + moonlight * 0.12f), vec3(blackSilt * 0.91f));
     sss = sss * ((1f + shallow * (1f - 0.85f * rockBottom) * 1.5f) * (1f - blackSilt * 0.76f));
-    body = mix(body, body * vec3<f32>(0.82f, 0.77f, 0.76f), vec3(lowSun));
-    sss = sss * (1f - 0.48f * lowSun);
     algae = 0f;
     blades = 0f;
     motes = 0f;
@@ -3726,6 +3714,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
             }
         }
     }
+    refl += waterShare*body;
     col = mix(body + sss, refl, vec3(F));
     // Diffuse sky return on the slopes visible beside the hull, even in
     // the moon's shadow. Sea water returns a few per cent of it. Most comes off
