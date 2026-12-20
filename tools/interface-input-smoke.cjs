@@ -16,6 +16,36 @@ async function elapsed(page) {
     return sailQA.S.simT-t;
   });
 }
+async function checkPausedResize(browser) {
+  const page=await browser.newPage({viewport:{width:1200,height:800}});
+  const read=()=>page.evaluate(()=>({time:sailQA.S.simT,view:Array.from(sailQA.Cam.view),
+    pos:sailQA.Cam.pos.slice(),lens:[sailQA.Cam.proj[5],sailQA.Cam.proj[8],sailQA.Cam.proj[9]],
+    ratio:sailQA.Cam.proj[0]*sailQA.RT.w/(sailQA.Cam.proj[5]*sailQA.RT.h)}));
+  try {
+    await page.goto(url+'?test&scene=fishing-ledge&seed=154');
+    await waitForVoyageFrame(page);
+    await page.evaluate(()=>{sailQA.warm(.1);sailQA.render();});
+    await page.keyboard.press('h');
+    const frozen=await read();
+    for (const size of [{width:600,height:800},{width:1400,height:650},{width:1200,height:800}]) {
+      await page.setViewportSize(size);
+      await page.waitForFunction(()=>{
+        sailQA.frame(performance.now());
+        return !sailQA.RT.confirming && Math.abs(sailQA.RT.w/sailQA.RT.h-innerWidth/innerHeight)<.005;
+      });
+      const resized=await read();
+      assert.ok(Math.abs(resized.ratio-1)<1e-6,'paused projection stretches the scene');
+      assert.deepEqual({...resized,ratio:frozen.ratio},frozen,'resize must preserve the frozen camera and clock');
+    }
+    await page.keyboard.press('Escape');
+    await page.evaluate(()=>sailQA.frame(performance.now()));
+    const resumed=await read();
+    assert.deepEqual({...resumed,ratio:frozen.ratio},frozen,'the first resumed frame must not jump');
+    assert.ok(Math.abs(resumed.ratio-1)<1e-6);
+    await page.evaluate(()=>sailQA.frame(performance.now()+16));
+    assert.ok((await read()).time>frozen.time);
+  } finally { await page.close(); }
+}
 async function checkTitlePanels(page) {
   const launchHint=page.locator('#launch-hint'), toast=page.locator('#toast');
   assert.ok(await launchHint.isVisible());
@@ -360,7 +390,7 @@ runBrowserSmoke(async browser=>{
     await page.keyboard.press('Escape');
     await page.waitForFunction(time=>sailQA.S.simT>time,paused);
     assert.deepEqual(errors,[]);
-    await page.close(); await checkLegacyDeckTools(browser);
+    await page.close(); await checkPausedResize(browser); await checkLegacyDeckTools(browser);
     await checkFreePanelHelm(browser);
     console.log('Manual panels pause, pilot chart sails, shortcuts and focus hold, pinch zoom works in sailing, fishing and diving.');
 });

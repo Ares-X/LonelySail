@@ -47,6 +47,8 @@ function markScenePresented() {
 }
 
 function render(omit, timer) {
+  resize();
+  Cam.fitProjection(RT.w/RT.h);
   const presented=drawVoyageFrame(omit,timer);
   if (presented) {
     // Keep a texture decision between frames so the reflection and main view agree.
