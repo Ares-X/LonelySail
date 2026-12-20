@@ -101,6 +101,7 @@ export default {
   quayMailLate:"急信已逾时",
   quayClinkLanding:"船底拍进浪里，玻璃箱跟着一震",
   quayClinkSlam:"箱里叮地一碰，船头正在拍浪",
+  quayClinkPilot:"玻璃碰着箱边了，按 S 接舵收帆",
   quayClinkHeel:"玻璃碰着箱边了，试着收一点帆",
   chartFogBoundary:"海图之外",
   worldChartView:"世界",
