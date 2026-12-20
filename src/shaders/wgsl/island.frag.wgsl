@@ -2999,6 +2999,19 @@ fn shadeLand() {
     // aerial perspective
     hd = normalize(vec3<f32>(-V.x, 0.015f + max(-V.y, 0f) * 0.5f, -V.z));
     hor_1 = horizonSky(hd);
+    // A distant coast takes its airlight from the sky just above it, rain curtains
+    // and cloud included. The plain horizon colour left it a white cut-out under
+    // a dark sky. The near reef retains its dark profile below the shelf.
+    farAir = smoothstep(480f, 6000f, dist);
+    if (farAir > 0f) {
+        skyProbeUVD3 = normalize(vec3<f32>(-V.x, max(-V.y, 0f) + 0.045f, -V.z));
+        let skyProbeUVSample3 = skyProbeUV(&skyProbeUVD3);
+        skyRadianceAtUv3 = skyProbeUVSample3;
+        skyRadianceAtLod3 = 2f;
+        let skyRadianceAtSample3 = skyRadianceAt(&skyRadianceAtUv3, &skyRadianceAtLod3);
+        lowBank = skyRadianceAtSample3;
+        hor_1 = mix(hor_1, lowBank, vec3(farAir));
+    }
     // Polar marine haze stays near the apron on clear days. A real fog bank
     // still obscures the source mountains and the front as it moves ashore.
     dryHeight = step(1.5f, unnamed.uWorldCoast) * smoothstep(5f, 43f, vH_1) * (1f - smoothstep(0.28f, 0.7f, unnamed.uSkyFog));
@@ -3018,17 +3031,7 @@ fn shadeLand() {
     }
     // The depth-resolved mist already supplies the near pine shore's fog path.
     localMist = unnamed.uPineCoast * unnamed.uPineDawn * (1f - smoothstep(360f, 760f, dist));
-    // A distant coast takes its airlight from the sky behind it, rain curtains
-    // and cloud included. The plain horizon colour left it a white cut-out under
-    // a dark sky. The near reef retains its dark profile below the shelf.
-    farAir = smoothstep(480f, 6000f, dist);
     if (farAir > 0f) {
-        skyProbeUVD3 = -V;
-        let skyProbeUVSample3 = skyProbeUV(&skyProbeUVD3);
-        skyRadianceAtUv3 = skyProbeUVSample3;
-        skyRadianceAtLod3 = 3f;
-        let skyRadianceAtSample3 = skyRadianceAt(&skyRadianceAtUv3, &skyRadianceAtLod3);
-        lowBank = skyRadianceAtSample3;
         // Only dense fog takes the last of the silhouette.
         horizonFog = mix(horizonFog, lowBank * mix(0.84f, 1f, smoothstep(0.14f, 0.65f, unnamed.uSkyFog)), vec3(farAir));
         col_4 = mix(col_4, lowBank * 0.78f, vec3(unnamed.uMythBank.x * farAir * (1f - exp(-dist * 0.0004f))));
