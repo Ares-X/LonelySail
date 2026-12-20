@@ -1051,7 +1051,10 @@ const Chart = {
         const distance=Math.max(0,p.nav.range+trail-(I.radius || 0));
         const final=Math.min(distance,Math.max(0,4*helmRoom(speed)+trail-(I.radius || 0)));
         const seconds=(final+(distance-final)/rate)/speed;
-        const eta=speed<.25 ? navigationText('waitingForSpeed') : seconds<60 ?
+        // Don't project a lull or a slow turn over the whole passage.
+        // Up to 1.0 kt at HUD precision, only keep a short final countdown.
+        const waiting=speed<.25 || (speed*1.944<1.05 && seconds>=60);
+        const eta=waiting ? navigationText(Weather.cur.wind<3.4 ? 'lightAirEta' : 'waitingForSpeed') : seconds<60 ?
           navigationText('etaSeconds',{value:Math.max(5,Math.round(seconds/5)*5)}) : navigationText('etaMinutes',{value:Math.round(seconds/60)});
         const turn=p.mode==='tack' ? ' · '+navigationText('upwindTack',{distance:distanceText(p.turn.range)}) :
           p.points.length>1 ? ' · '+navigationText('coastDetour') : '';

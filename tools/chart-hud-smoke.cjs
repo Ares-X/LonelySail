@@ -154,5 +154,23 @@ runBrowserSmoke(async browser=>{
     assert.ok(sailing.running && sailing.pace>0 && sailing.pace<24);
     assert.ok(sailing.label.includes(Number(sailing.pace.toFixed(1))+'×'),sailing.label);
     assert.match(sailing.target,/最高.*24/);
+    const estimates=await page.evaluate(()=>{
+      const {Chart,Weather,PassagePilot,byId}=sailQA;
+      function read(wind,knots) {
+        Weather.cur.wind=wind;
+        PassagePilot.cruiseSpeed=knots/1.944;
+        Chart.updateRoute();
+        return byId('route').lastElementChild.textContent;
+      }
+      return {lull:read(2,.7),slow:read(2,1),moving:read(2,4),turn:read(6,.7),starting:read(6,.2)};
+    });
+    for (const text of [estimates.lull,estimates.slow]) {
+      assert.match(text,/灯岬港.*风弱/);
+      assert.doesNotMatch(text,/分钟/);
+    }
+    assert.match(estimates.moving,/约 \d+ (分钟|秒)/);
+    assert.match(estimates.turn,/等船提速/);
+    assert.doesNotMatch(estimates.turn,/风弱|分钟/);
+    assert.match(estimates.starting,/等船提速/);
     assert.deepEqual(errors,[]);
 });
