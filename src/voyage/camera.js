@@ -81,7 +81,9 @@ const Cam = {
       const want=[crew.x-3.7*sx,h+1.38,crew.z-3.7*cz];
       want[1]=Math.max(want[1],Waves.height(want[0],want[2])+.5);
       this.pos=this.first?want:mix3(this.pos,want,1-Math.exp(-dt*8));
-      this.tgt=[crew.x+2.2*sx,h+.85,crew.z+2.2*cz];
+      this.tgt=[Boat.x,Boat.y+Boat.ship.depth,Boat.z];
+      // The camera trails on the crests as well as in the troughs.
+      this.pos[1]=Math.max(this.pos[1],Waves.height(this.pos[0],this.pos[2])+.55);
       this.up=[0,1,0]; this.fov=62*radiansPerDegree;
     } else if (glancing) {
       const x=Globe.dx(companion.x-Waves.originX), z=companion.z-Waves.originZ;

@@ -427,6 +427,7 @@ const VoyageSurvival = {
     this.rescueId=crypto.randomUUID();
     this.swimmer={id:this.rescueId,x:Boat.x+side*Math.cos(Boat.heading)*offset,z:Boat.z-side*Math.sin(Boat.heading)*offset,
       seconds:this.airTime,heading:Boat.heading-side*Math.PI/2};
+    Cam.first=true;
     this.playWaterTransition(this.swimmer,false);
     this.checkpoint(true);
     this.refresh();
@@ -442,7 +443,14 @@ const VoyageSurvival = {
     const moves=Array.isArray(commands)?new Set(commands):new Set([commands]);
     const x=Number(moves.has('right'))-Number(moves.has('left'));
     const z=Number(moves.has('ahead'))-Number(moves.has('back'));
-    const speed=dt*1.73/Math.max(1,Math.hypot(x,z)), crew=this.swimmer;
+    // The helm is unmanned but the hull still makes way. Sight the near
+    // gunwale afresh on every stroke, even while treading water.
+    const crew=this.swimmer, dx=Boat.x-crew.x, dz=Boat.z-crew.z;
+    const distance=Math.hypot(dx,dz);
+    if (distance>0) crew.heading=Math.atan2(dx,dz);
+    const reach=Boat.ship.beam*.5+Boat.ship.hullOffset;
+    const stroke=dt*1.73/Math.max(1,Math.hypot(x,z));
+    const speed=z>0 ? Math.min(stroke,Math.max(0,distance-reach)) : stroke;
     const hx=Math.sin(crew.heading), hz=Math.cos(crew.heading);
     crew.x+=(-hz*x+hx*z)*speed;
     crew.z+=(hx*x+hz*z)*speed;
@@ -718,9 +726,14 @@ const VoyageSurvival = {
     if (!bucket.hidden) setReadout(bucket,t('voyage-warning',this.bailing?'bailing':'bail'));
     if (crest) {
       const degrees=Math.round((360-a.bearing/radiansPerDegree%360)%360);
-      const aligned=Math.cos(a.bearing-Boat.heading)>.94;
+      // Aim for the heading the bow will reach as the rudder centres.
+      // Sternway reverses the helm, but never reverses the compass mark.
+      const error=angWrap(a.bearing-Boat.heading-.9*Boat.yawRate);
+      const turn=error*(Boat.u<Boat.waterFlow[5]?-1:1);
+      const key=Math.abs(error)<.14 ? '' : turn>0?'A':'D';
       const action=t('voyage-warning',Fishing.phase!=='off'?'leavingFishing':
-        Boat.area>.35?'headIntoWave':aligned?'holdBow':'turnBow');
+        Boat.area>.35?(key?'reefTurn':'headIntoWave'):key?'turnHelm':'holdBow',{key});
+      setReadoutAttribute(byId('wave-orders'),'aria-keyshortcuts',key);
       lines.push(t('voyage-warning','crest',{bearing:bearingText(degrees),seconds:Math.ceil(a.seconds),action}));
     }
     if (flooding) {
@@ -746,8 +759,9 @@ const VoyageSurvival = {
     notice.toggleAttribute('data-crest',!!crest);
     if (lines.length) { setReadout(byId('wave-orders'),lines.join('\n')); setReadoutAttribute(notice,'data-lines',String(lines.length)); }
     const water=byId('voyage-waterline');
-    water.hidden=!aboard || condition>=95;
-    if (!water.hidden) setReadout(water,t('voyage-warning','hullCondition',{percent:condition}));
+    const gale=PassagePilot.target && PassagePilot.galeAhead && !crest && !flooding;
+    water.hidden=!aboard || (condition>=95 && !gale);
+    if (!water.hidden) setReadout(water,t('voyage-warning',gale?'turnBack':'hullCondition',{percent:condition}));
     const swim=byId('voyage-swim'); swim.hidden=this.phase!=='overboard';
     byId('hud').classList.toggle('survival-swimming',!swim.hidden);
     if (!swim.hidden) {
@@ -755,7 +769,9 @@ const VoyageSurvival = {
       setReadout(byId('swim-seconds'),t('swim-rescue','seconds',{seconds}));
       setReadoutAttribute(swim,'style',`--air:${seconds/this.airTime}`);
       setReadoutAttribute(swim,'data-low',String(seconds<=5));
-      byId('voyage-climb').disabled=!this.canClimb();
+      const ready=this.canClimb();
+      byId('voyage-climb').disabled=!ready;
+      setReadout(byId('swim-title'),rescueText(ready?'grab':'follow'));
     }
     if (byId('wreck-report').open) {
       const latest=this.pending?.epitaph ? this.pending : Ledger.state?.navigation.casualty || this.pending;

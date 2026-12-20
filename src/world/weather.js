@@ -183,12 +183,23 @@ const SeaRisk = {
     }
     return fronts;
   },
+  stormAt(x,z,t=S.wt,area=this.at(x,z)) {
+    return this.forecast(x,z,t,area)>.32;
+  },
+  stormAhead(x,z,dx,dz,speed,range) {
+    if (Weather.paused || Weather.ovr>=0 || Weather.openingLee) return false;
+    for (const seconds of [0,60,120,180]) {
+      const d=Math.min(range,speed*seconds);
+      if (this.stormAt(x+dx*d,z+dz*d,S.wt+seconds*Weather.timeFlow*60)) return true;
+    }
+    return false;
+  },
   route(x,z,points) {
     let level=1,storm=false;
     const sample=(x,z)=>{
       const area=this.at(x,z);
       level=Math.max(level,area.level);
-      if (!storm) storm=this.forecast(x,z,S.wt,area)>.32;
+      if (!storm) storm=this.stormAt(x,z,S.wt,area);
     };
     sample(x,z);
     for (const point of points) {

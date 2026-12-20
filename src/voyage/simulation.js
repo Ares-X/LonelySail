@@ -94,7 +94,7 @@ function updateVoyageWaterEffects(dt,wind,slam,landing) {
   Foam.update(dt,S.simT,Trail.sternHead);
 }
 function updateVoyageLantern(W) {
-  S.lanternOn = DeckWalk.lantern ?? clamp(Math.max(Sky.night * 1.1, W.dark * 0.6, W.fogA * 0.4, smooth(-0.02, -0.1, Sky.sunDir[1]) * 0.8), 0, 1);
+  S.lanternOn = VoyageSurvival.swimmer ? 1 : DeckWalk.lantern ?? clamp(Math.max(Sky.night * 1.1, W.dark * 0.6, W.fogA * 0.4, smooth(-0.02, -0.1, Sky.sunDir[1]) * 0.8), 0, 1);
 }
 function simulateVoyage(dt, helmDt, viewDt, travelDt=dt) {
   if (underway) Weather.firstWatch+=travelDt;

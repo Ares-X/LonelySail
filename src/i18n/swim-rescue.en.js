@@ -10,6 +10,8 @@ export default {
   wreckWaters:"Reached {waters}",
   wreckStayedAtSea:"Never left open water",
   title:'Overboard · Swim back to the boat',
+  follow:'Hold W or ↑ to swim toward the lantern',
+  grab:'Grab the rail · Space to climb',
   directions:'Swim direction',
   left:'Swim left',
   ahead:'Swim forward',

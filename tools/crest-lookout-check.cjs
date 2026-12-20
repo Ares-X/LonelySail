@@ -96,22 +96,22 @@ function boundSource(file,host,extra='') {
 }
 
 async function warningFrame({pilot=true,warning=true}={}) {
-  const [{readStormCrest},{radiansPerDegree}]=await Promise.all([
+  const [{readStormCrest},{radiansPerDegree,angWrap}]=await Promise.all([
     import('../src/world/crest-lookout.js'),import('../src/core/math.js')
   ]);
   const nodes=new Map(), frames=[], orders=[], crest={};
   const host={
-    Activity:{survival:'aboard'}, Boat:{...boat,ship:{...sloop,id:'sloop'},roll:0,v:0},
+    Activity:{survival:'aboard'}, Boat:{...boat,yawRate:0,waterFlow:new Float32Array(6),ship:{...sloop,id:'sloop'},roll:0,v:0},
     CampShore:{active:false}, HomeBay:{held:false}, underway:true, voyageProgressPrefix:()=> 'test.',
     Shipyard:{fit:()=>({condition:100}),floodThreshold:()=>70},
     Cam:{}, SeaRisk:{}, Waves:{Hs:3}, t:(_part,key)=>key, Fishing:{phase:'off'}, CompassTape:{mark(){}},
-    radiansPerDegree, bearingText:String, harbourAt:()=>null,
+    radiansPerDegree, angWrap, bearingText:String, harbourAt:()=>null,
     byId(id){
       if(!nodes.has(id))nodes.set(id,{attrs:new Set(),classList:{toggle(){}},
         toggleAttribute(key,on){if(on)this.attrs.add(key);else this.attrs.delete(key);}});
       return nodes.get(id);
     },
-    setReadout(el,text){el.textContent=text;},setReadoutAttribute(){},
+    setReadout(el,text){el.textContent=text;},setReadoutAttribute(el,key,value){el[key]=value;},
     Sky:{updateLighting(){}},S:{},Anchorage:{point:null},modalPaused:()=>false,
     SeaWatch:{remaining:0}, manualPace:{fast:!pilot,available:()=>true},
     PassagePilot:{target:pilot?{id:'cape'}:null,effectiveRate:24,rate:24,
@@ -135,6 +135,19 @@ async function warningFrame({pilot=true,warning=true}={}) {
   const clock=boundSource('startup/frame-loop.js',host,'\nexport {advanceFrame};');
   return {clock,frames,orders,host};
 }
+
+test('crest orders reverse under sternway and release the helm as the bow swings on target',async()=>{
+  const {host}=await warningFrame();
+  host.VoyageSurvival.lookout={bearing:1,seconds:10};
+  const order=(u,yawRate=0)=>{
+    Object.assign(host.Boat,{heading:0,yawRate,u});
+    host.VoyageSurvival.refresh();
+    return host.byId('wave-orders')['aria-keyshortcuts'];
+  };
+  assert.equal(order(2),'A');
+  assert.equal(order(-1),'D');
+  assert.equal(order(2,1),'');
+});
 
 test('a new fast-passage crest is shown before spending the rest of its first frame',async()=>{
   const {clock,frames,orders,host}=await warningFrame();

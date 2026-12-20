@@ -27,6 +27,7 @@ function startupText(key,values) {
 function applyStartupLanguage(language=startupLanguage) {
   startupLanguage=language;
   bootRoot.dataset.gameLanguage=language;
+  bootRoot.lang=languageTag();
   document.title=startupText('pageTitle');
   for (const node of document.querySelectorAll('[data-startup-text],[data-startup-label],[data-startup-title],[data-startup-aria-label]')) {
     const {startupText:text,startupLabel:label,startupTitle:title,startupAriaLabel:aria}=node.dataset;

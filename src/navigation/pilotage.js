@@ -4,7 +4,7 @@ import { Boat, noGoAngle } from '../vessels/boat-state.js';
 import { Globe, chartLeg } from '../world/geography.js';
 import { byId, setReadout, setReadoutAttribute, toast } from '../ui/dom.js';
 import { TAU, angWrap, clamp, smooth, radiansPerDegree, bearingDeg } from '../core/math.js';
-import { Weather } from '../world/weather.js';
+import { SeaRisk, Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
 import { Cam } from '../voyage/camera.js';
 import { HomeBay } from '../voyage/home-bay.js';
@@ -276,7 +276,7 @@ const PassagePilot = {
   stop(reason) {
     if(!this.target) return;
     this.rateSeconds=this.rateAdvance=0; this.measuredRate=null;
-    this.offing=false; this.turningOut=false;
+    this.offing=false; this.turningOut=false; this.galeAhead=false;
     this.target=null; this.waiting=false; this.effectiveRate=1; Boat.autoTrim=this.savedTrim; Cam.leavePassage();
     this.sync(); if (reason) toast(reason);
   },
@@ -444,8 +444,12 @@ const PassagePilot = {
           this.nextTack=S.simT+65;
         }
       }
+      // Read the same moving fronts as the sea chart. At 24x a squall
+      // building two minutes down the track would be only five seconds away.
+      this.galeAhead=SeaRisk.stormAhead(x,z,dx,dz,speed,p.nav.range);
       // Leave time to take the helm or use the hook as a drifting crate passes.
-      this.effectiveRate=ShoreSalvage.passingCrate() || p.nav.range<clearance*4 || !clear(clearance*4) ? 1 : this.rate;
+      this.effectiveRate=ShoreSalvage.passingCrate() || p.nav.range<clearance*4 || !clear(clearance*4) ? 1 :
+        this.galeAhead ? Math.min(8,this.rate) : this.rate;
     }
     if(this.offing) { this.pushOut(); return; }
     if(this.waiting) return;
