@@ -8,7 +8,7 @@ import { Waves } from '../../world/waves.js';
 import { Weather } from '../../world/weather.js';
 import { NW } from '../../shaders/sky.js';
 import { bubbleRaft } from '../static-targets.js';
-import { advanceSpray, sprayLanding } from './hull-spray.js';
+import { advanceSpray, setHull, sprayLanding } from './hull-spray.js';
 
 // The water beside the hull, solved each frame on a tile of sea that repeats in the world: the hull's imprint of this
 // step less the last one is the water it pushed, and one transform there and back moves every wave by its own speed.
@@ -54,10 +54,7 @@ const inTile = (metres, span = HullWater.span) => ((metres % span) + span) % spa
 function step(pose, dt, lag, start, first) {
   const metres = HullWater.span/N, depth = HullWater.ship.depth;
   Waves.bind(imprint);
-  setU(imprint, 'uLag', lag); setU(imprint, 'uBoatInv', pose.inv);
-  setU(imprint, 'uHullSize', [HullWater.ship.beam/2.24, depth, HullWater.ship.length/7, HullWater.ship.hullOffset]);
-  setU(imprint, 'uAftTaper', HullWater.ship.sternTaper);
-  setU(imprint, 'uBoatAt', [pose.x - pose.originX, pose.z - pose.originZ, pose.afloat ? pose.reach : 0]);
+  setU(imprint, 'uLag', lag); setHull(imprint, pose);
   setU(imprint, 'uTile', [inTile(pose.x), inTile(pose.z), metres]);
   setU(imprint, 'uKeep', start ? 0 : Math.exp(-dt/.3)); bindTexture(imprint, 'uBefore', imprints[state.current].texture);
   state.current = 1 - state.current;
@@ -85,12 +82,9 @@ function step(pose, dt, lag, start, first) {
 }
 // What the plates throw up along the waterline, between where the hull was a step ago and where it is.
 function climbShell(pose, dt, start) {
-  const ship = HullWater.ship, boat = M4.inv(pose.inv), before = start ? boat : state.boat.slice();
+  const boat = M4.inv(pose.inv), before = start ? boat : state.boat.slice();
   if (!start) { before[12] += state.originX - pose.originX; before[14] += state.originZ - pose.originZ; }
-  setU(climb, 'uBoat', boat); setU(climb, 'uBoatBefore', before); setU(climb, 'uBoatInv', pose.inv);
-  setU(climb, 'uHullSize', [ship.beam/2.24, ship.depth, ship.length/7, ship.hullOffset]);
-  setU(climb, 'uAftTaper', ship.sternTaper); setU(climb, 'uWaistRise', ship.waistRise || 0);
-  setU(climb, 'uBoatAt', [pose.x - pose.originX, pose.z - pose.originZ, pose.afloat ? pose.reach : 0]);
+  setU(climb, 'uBoat', boat); setU(climb, 'uBoatBefore', before); setHull(climb, pose);
   setU(climb, 'uTile', [inTile(pose.x), inTile(pose.z), HullWater.span/N]); setU(climb, 'uStep', [dt, +start, pose.t % 512]);
   bindTexture(climb, 'uClimb', climbs[state.climb].texture); bindTexture(climb, 'uWave', work[state.waves].texture);
   bindTexture(climb, 'uNow', imprints[state.current].texture); bindTexture(climb, 'uBefore', imprints[1 - state.current].texture);
@@ -160,11 +154,8 @@ export function advanceHullWater(timer) {
   if (elapsed > 0) advanceSpray({waves:work[state.waves].texture, climb:climbs[state.climb].texture, now:imprints[state.current].texture, before:imprints[1 - state.current].texture,
     dt:state.dt, tile:nearTile()}, newest, elapsed, start);
   setU(surface, 'uStep', [0, HullWater.span/N, 0, 0]);
-  const {ship} = HullWater;
-  setU(raise, 'uBoatInv', newest.inv); setU(raise, 'uHullSize', [ship.beam/2.24, ship.depth, ship.length/7, ship.hullOffset]);
-  setU(raise, 'uAftTaper', ship.sternTaper); setU(raise, 'uWaistRise', ship.waistRise || 0);
-  setU(raise, 'uBoatAt', [newest.x - newest.originX, newest.z - newest.originZ, newest.afloat ? newest.reach : 0]);
-  setU(raise, 'uTile', [inTile(newest.x), inTile(newest.z), HullWater.span/N]); setU(raise, 'uStand', [newest.t % 512, .45*ship.depth]);
+  setHull(raise, newest);
+  setU(raise, 'uTile', [inTile(newest.x), inTile(newest.z), HullWater.span/N]); setU(raise, 'uStand', [newest.t % 512, .45*HullWater.ship.depth]);
   bindTexture(raise, 'uNow', imprints[state.current].texture);
   bindTexture(raise, 'uWave', work[state.waves].texture); bindTexture(raise, 'uClimb', climbs[state.climb].texture);
   draw(raise, raised, 'hull raise');
