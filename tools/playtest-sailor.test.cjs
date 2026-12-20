@@ -5,8 +5,8 @@ const {advanceWindow,addSpans,heapAfterGC,options,recorder,stallWatch,recordKeys
 const {ROW_VERSION,summarize,topFive,report}=require('./playtest-sailor-report.cjs');
 const clock=()=>({player:0,sea:0,drawn:0,missedFrames:0,skips:0,frame:0,rates:[]});
 const base=(changes={})=>({schemaVersion:ROW_VERSION,personality:'trader',seed:1763,minutes:90,terminal:'completed',
-   timing:{player:5400,sea:7200,drawn:5400,missedFrames:0},samples:[{player:0,sea:0,choices:[]},{player:1800,sea:2500,choices:[],heap:100},
-   {player:5400,sea:7200,choices:[],heap:120}],events:[],errors:[],...changes});
+   timing:{player:5400,sea:7200,drawn:5400,missedFrames:0},samples:[{player:0,sea:0},{player:1800,sea:2500,heap:100},
+   {player:5400,sea:7200,heap:120}],events:[],errors:[],...changes});
 
 test('defaults: same three seeds across four skippers, 90 player minutes; obsolete switches refused',()=>{
  const o=options([]);assert.equal(o.minutes,90);assert.equal(options(['--minutes','.025']).minutes,.025);assert.equal(o.roles.length*o.seeds.length,12);
@@ -95,7 +95,7 @@ test('credited receipts, real bait gaps and errors use player time, not sea time
  assert.throws(()=>summarize({...r,schemaVersion:2}),/current sentinel report/);
 });
 test('one visible warning per known crest; an observed warning over 20 seconds earlier and actually sent keys are retained',async()=>{
- const s={simSeconds:210,place:'cape',ship:'a',fish:'off',journal:[],sailedState:'aboard',choices:[]},c=clock(),r=recorder(s,c);
+ const s={simSeconds:210,place:'cape',ship:'a',fish:'off',journal:[],sailedState:'aboard'},c=clock(),r=recorder(s,c);
  const keys={down:async()=>{},up:async()=>{},press:async()=>{throw Error('send rejected');}};
  recordKeys(keys,r);
  c.player=19;r.observe({...s,simSeconds:479,hudRiskNotice:'obscured',waveCue:true,crestId:'w'},{drawn:false});
@@ -169,7 +169,7 @@ test('safe samples delimit no-warning inputs, but neither an old epoch nor missi
  }
 });
 test('incomplete destination paths are unknown, not proven stuck; distinct issue classes only',()=>{
- const x=base({minutes:1,terminal:'completed',timing:{player:60,sea:240,drawn:60,missedFrames:0},samples:[{player:0,choices:[]},{player:60,choices:[]}],
+ const x=base({minutes:1,terminal:'completed',timing:{player:60,sea:240,drawn:60,missedFrames:0},samples:[{player:0},{player:60}],
    openRoute:{id:'cape',start:0},events:[{kind:'route-start',id:'cape',atSeconds:0}]});
  const r=summarize(x);assert.equal(r.full,false);assert.equal(r.open,1);assert.equal(r.findings.length,0);
  const t=summarize(base({errors:[{player:0,text:'bad'},{player:1,text:'bad again'}]}));
@@ -194,7 +194,7 @@ test('repeating two missed frames then one draw cannot validate a whole simulate
  assert.equal(c.player,5400);assert.equal(c.drawn,1800);assert.equal(c.missedFrames,180);
  const row=summarize(base({timing:c}));assert.equal(row.full,false);
  assert.match(report([row]),/30\.0 \/ 90\.0 \/ 90\.0 \| 180 \/ 3600\.0/u);
- assert.ok(!row.findings.some(e=>e.kind==='no-discovery'||e.kind==='quiet'));
+ assert.ok(!row.findings.some(e=>e.kind==='no-discovery'));
 });
 test('evidence is one actual draw/event, not an earlier screenshot or a different route',async(t)=>{
  const directory='/sentinel-proof';t.mock.method(require('node:fs'),'mkdirSync',()=>{});
@@ -222,7 +222,7 @@ test('the same player second in two different observation windows never lends a 
 });
 test('a verified 10-player-minute route binds its own frame; a draw gap or re-engagement breaks the claim',()=>{
  const event={at:600,frame:11,kind:'destination-no-progress',key:'cape',evidence:{file:'one.png',type:'原运行帧'}};
- const samples=Array.from({length:11},(_,i)=>({player:i*60,frame:i+1,target:'cape',range:120,routeStart:0,missedFrames:0,choices:[]}));
+ const samples=Array.from({length:11},(_,i)=>({player:i*60,frame:i+1,target:'cape',range:120,routeStart:0,missedFrames:0}));
  const found=changes=>summarize(base({samples,proofs:[event],...changes})).findings.find(f=>f.kind===event.kind);
  assert.equal(found().evidence.file,'one.png');
  for(const change of [{routeStart:320},{missedFrames:1}])
@@ -234,13 +234,11 @@ test('a verified 10-player-minute route binds its own frame; a draw gap or re-en
  assert.match(report([{...summarize(base()),findings:[chosen]}],[],{build:'0123',customChrome:true}),
    /--seed 801 --chrome "\$CHROME"/);
 });
-test('confirmed dock choices between samples split otherwise quiet periods; stock without receipt ends dry spell',()=>{
- const events=[{kind:'fishing-supplies-needed',atSeconds:1},{kind:'bait-stock-restored',stock:24,atSeconds:230},
-   {kind:'wish-observed',atSeconds:480},{kind:'delivery-completed',id:'order',atSeconds:730}];
+test('verified stock without a purchase receipt ends the bait gap',()=>{
+ const events=[{kind:'fishing-supplies-needed',atSeconds:1},{kind:'bait-stock-restored',stock:24,atSeconds:230}];
  const timing={player:1000,sea:1500,drawn:1000,missedFrames:0};
  const s=summarize(base({minutes:1000/60,timing,events}));
- assert.equal(s.largestGap,229);assert.equal(s.quietPeriods,0);
- assert.ok(summarize(base({minutes:1000/60,timing})).quietPeriods>0);
+ assert.equal(s.largestGap,229);
 });
 
 test('bait counter proves the actual debit, inventory and ledger receipt, not a banner',()=>{
