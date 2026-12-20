@@ -340,7 +340,8 @@ const PassagePilot = {
       }
       if(p.mode==='arrived') {
         // Lower through the ordinary halyard so W can override.
-        if (this.target.kind==='harbour' || this.target===Chart.woodlandAnchorage) keyHalyard.target=0;
+        if (this.target.kind==='harbour' || this.target===Chart.woodlandAnchorage ||
+           this.target===Archaeology.sites[0]) keyHalyard.target=0;
         this.stop(Freight.current()?.destination===this.target.id ? '' : navigationText('pilotArrivedAt',{destination:chartedPlaceName(this.target)}));
         return;
       }
@@ -464,8 +465,12 @@ const PassagePilot = {
       // Read the same moving fronts as the sea chart. At 24x a squall
       // building two minutes down the track would be only five seconds away.
       this.galeAhead=SeaRisk.stormAhead(x,z,dx,dz,speed,p.nav.range);
-      // Leave time to take the helm or use the hook as a drifting crate passes.
-      this.effectiveRate=(ShoreSalvage.approachingCrate() || Archaeology.approachingBottle()) || p.nav.range<clearance*4 || !clear(clearance*4) ? 1 :
+      // Returning to real time alone leaves all the way on the hull. Ease
+      // before the hook is in range. A bottle off an unrelated route is
+      // only a sighting, and a tow must keep its line under control.
+      const crate=ShoreSalvage.approachingCrate(), bottle=Archaeology.approachingBottle();
+      this.pickup=!towing && (!!crate || (bottle && this.target===Archaeology.sites[0]));
+      this.effectiveRate=crate || bottle || p.nav.range<clearance*4 || !clear(clearance*4) ? 1 :
         this.galeAhead ? Math.min(8,this.rate) : this.rate;
     }
     if(this.offing) { this.pushOut(); return; }
@@ -520,7 +525,21 @@ const PassagePilot = {
       this.noWaySince??=S.simT;
       if (S.simT-this.noWaySince>=stallWatch) this.sail=1;
     }
+    // Keep steerage at a walking pace and hoist again as the crate passes.
     const keep=this.stall?.furl ? 0 : Math.min(this.sail,safeCanvas);
+    if (this.pickup) {
+      const speed=Math.hypot(Boat.u,Boat.v);
+      if (speed>1.5) {
+        input.spill=true;
+        if (Boat.area>.015) input.sail=-1;
+        return;
+      }
+      // Ease the halyard back in gradually, not a full hoist in every trough.
+      if (keep>Boat.area+.015) {
+        input.sail=.25*smooth(1,.4,speed);
+        return;
+      }
+    }
     if(Math.abs(Boat.area-keep)>.015) input.sail=Math.sign(keep-Boat.area);
   },
 };
