@@ -130,7 +130,7 @@ async function warningFrame({pilot=true,warning=true}={}) {
     CampShore:{active:false}, HomeBay:{held:false}, underway:true, voyageProgressPrefix:()=> 'test.',
     Shipyard:{fit:()=>({condition:100}),floodThreshold:()=>70},
     Cam:{}, SeaRisk:{}, Waves:{Hs:3}, t:(_part,key)=>key, Fishing:{phase:'off'}, CompassTape:{mark(){}},
-    radiansPerDegree, angWrap, bearingText:String, harbourAt:()=>null,
+    radiansPerDegree, angWrap, clamp:(x,a,b)=>Math.max(a,Math.min(x,b)), bearingText:String, harbourAt:()=>null,
     byId(id){
       if(!nodes.has(id))nodes.set(id,{attrs:new Set(),classList:{toggle(){}},
         toggleAttribute(key,on){if(on)this.attrs.add(key);else this.attrs.delete(key);}});
@@ -161,17 +161,22 @@ async function warningFrame({pilot=true,warning=true}={}) {
   return {clock,frames,orders,host};
 }
 
-test('crest orders reverse under sternway and release the helm as the bow swings on target',async()=>{
+test('hold one key through sternway, countersteer and the next wave in the same train',async()=>{
   const {host}=await warningFrame();
-  host.VoyageSurvival.lookout={bearing:1,seconds:10};
-  const order=(u,yawRate=0)=>{
+  const v=host.VoyageSurvival;
+  function order(u,yawRate=0,id=1) {
     Object.assign(host.Boat,{heading:0,yawRate,u});
-    host.VoyageSurvival.refresh();
-    return host.byId('wave-orders')['aria-keyshortcuts'];
-  };
-  assert.equal(order(2),'A');
-  assert.equal(order(-1),'D');
-  assert.equal(order(2,1),'');
+    v.observe({id,bearing:1,seconds:10,required:8},.02);
+    v.refresh();
+    assert.equal(host.byId('wave-orders')['aria-keyshortcuts'],'A');
+    assert.equal(v.waveHelm(0),null);
+    assert.equal(v.waveHelm(-1),null);
+    return v.waveHelm(1);
+  }
+  assert.equal(order(2),1);
+  assert.equal(order(-1),1);
+  assert.equal(order(2,1/.9),0);
+  assert.ok(order(2,1.3,2)<0);
 });
 
 test('a new fast-passage crest is shown before spending the rest of its first frame',async()=>{
