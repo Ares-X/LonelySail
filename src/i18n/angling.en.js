@@ -3,7 +3,7 @@ export default {
   "castAway": "Line out",
   "trollOpenWater": "Weigh anchor and sail clear of the harbour. Let the line out astern in open water.",
   "castCancelled": "Cast cancelled.",
-  "outOfBait": "No {bait} left. Try a lure or buy bait in port.",
+  "outOfBait": "No {bait} left. You can buy more in port.",
   "castOutOfReach": "The boat has drifted out of range. No bait was used.",
   "bottomEarly": "Too soon. The fish let go.",
   "floatEarly": "Too soon. The hook slipped past its mouth.",

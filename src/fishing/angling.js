@@ -147,6 +147,15 @@ const Fishing = {
   baitFits(bait,method) { return bait.method===(method==='bottom'?'float':method); },
   baitInStock(bait) { return bait.method==='lure' || Ledger.state?.fishMarket.bait[bait.id]>0; },
   get outOfBait() { return ['off','ready','lost'].includes(this.phase) && this.bait.method==='float' && Ledger.state?.fishMarket.bait[this.baitId]===0; },
+  // What the same rig can still be baited with. A live fish is never put on unasked.
+  get spareBait() { return this.baits.find(b=>this.baitFits(b,this.method) && !b.entryImpact && this.baitInStock(b)); },
+  replaceEmptyBait(lure=false) {
+    if (this.phase!=='ready' || this.pendingCast || !this.outOfBait) return;
+    const spare=!lure && this.spareBait;
+    this.castError='';
+    if (spare) this.chooseBait(spare.id);
+    else this.setMethod('lure');
+  },
   get lineCapacity() { return this.phase==='fight' && this.fightClass!=='small' ? 135 : this.rod.range+50; },
   bottomReach(point) {
     const [x,y,z]=FishingStation.grip, dx=point.x-Waves.originX, dz=point.z-Waves.originZ;
@@ -578,7 +587,8 @@ const Fishing = {
   actionDown() {
     if (this.phase==='sound') { FishingLead.retrieve(); return; }
     if (this.phase==='off' || this.phase==='cast' || this.held || this.pendingCast ||
-        (this.phase==='ready' && this.outOfBait) || (this.phase==='retrieve' && this.troll)) return;
+        (this.phase==='retrieve' && this.troll)) return;
+    if (this.phase==='ready' && this.outOfBait) { this.replaceEmptyBait(); return; }
     this.held=true;
     if (this.phase==='ready') {
       this.castPressAge=0;

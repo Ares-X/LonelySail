@@ -234,7 +234,7 @@ export default {
   "hookDepth": " · 钩深 ",
   "railDistance": "距舷 ",
   "drySound": "测点在岸上。请把落点移到水面。",
-  "outOfBait": "这种饵已用尽。到港口补给，或在钓具里换饵、改用路亚。",
+  "useLure": "换路亚",
   "lowFrame": " 帧率过低，动作暂时放慢。",
   "previous": "此前实测　",
   "nearby": "附近测点，上次实测　",

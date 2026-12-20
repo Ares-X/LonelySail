@@ -17,8 +17,21 @@ function rollSlot(id) {
   return ((id%PASSAGE_FRONTS)+PASSAGE_FRONTS)%PASSAGE_FRONTS;
 }
 
-function swellAmplitude(height,severity,level,train) {
-  return height*smooth(.24,.78,severity)*(train===0 ? 1 : smooth(2,4,level)*.68);
+// Keep both sets in phase with the world. Let the cross sea take
+// over in the lull instead of swivelling a crest under the hull.
+// The front's own clock also lets a boat join a storm halfway through.
+const practiceCrest=3.35;
+function swellAmplitude(height,severity,level,train,time,practice) {
+  const phase=time/SeaRisk.window%1;
+  const rest=smooth(.28,.37,phase)*(1-smooth(.42,.51,phase));
+  const across=smooth(.36,.48,phase);
+  const spent=smooth(.71,.94,phase);
+  // Practice repeats indefinitely. Blend into its next set at the seam.
+  const restart=practice ? smooth(.94,1,phase) : 0;
+  const early=train===0 ? 1 : smooth(2,4,level)*.68;
+  const late=train===0 ? .16 : .88;
+  const gain=lerp(early,late,across)*(1-.88*rest)*(1-.9*spent);
+  return height*smooth(.24,.78,severity)*lerp(gain,early,restart);
 }
 
 // A new wind sea builds over two periods. Both the visible surface and
@@ -241,7 +254,7 @@ const Waves = {
       return;
     }
     const slot=Math.floor(S.wt/SeaRisk.window), seed=area.seed ?? 97;
-    const waveHeight=practice>0 ? 3.35 : area.crest;
+    const waveHeight=practice>0 ? practiceCrest : area.crest;
     const anchorX=area.x ?? DEPARTURE.x, anchorZ=area.z ?? DEPARTURE.z;
     const x=Globe.dx(this.originX-anchorX), z=this.originZ-anchorZ;
     const passage=area.id==='squall-passage';
@@ -259,7 +272,7 @@ const Waves = {
       swell[k]=dx;
       swell[k+1]=dz;
       swell[k+2]=position-cycle*STORM_WAVE_SPACING;
-      swell[k+3]=swellAmplitude(waveHeight,severity,area.level,i)*swellGrowth(this.swellAge);
+      swell[k+3]=swellAmplitude(waveHeight,severity,area.level,i,practice>0 ? t-this.swellStart : S.wt,practice)*swellGrowth(this.swellAge);
     }
   },
   stormPhase(k,x,z) {
@@ -393,18 +406,21 @@ function installStormLookout() {
       // Two trains cross the strait. Judge every impact, but do not
       // order a turn broadside to the high set for a smaller crossing
       // crest when the helm cannot complete both turns in the gap.
-      if (i && crest>reach && wave[3]>wave[k+3]) {
-        const interval=STORM_WAVE_SPACING/Math.max(.8,STORM_WAVE_SPEED-wave[0]*vx-wave[1]*vz);
-        const arc=Math.acos(clamp(dx*wave[0]+dz*wave[1],-1,1));
+      const other=4-k;
+      if (crest>reach && wave[other+3]>wave[k+3]) {
+        const interval=STORM_WAVE_SPACING/Math.max(.8,STORM_WAVE_SPEED-wave[other]*vx-wave[other+1]*vz);
+        const arc=Math.acos(clamp(dx*wave[other]+dz*wave[other+1],-1,1));
         if (2*crestNotice(Boat,Boat.heading+arc)>interval) continue;
       }
       const forecast=eta=>{
+        const practice=Weather.stormPractice();
+        if (practice>0) return 1.48*swellAmplitude(practiceCrest,practice,SeaRisk.current.level,i,S.simT-this.swellStart+eta,practice);
         const sx=this.originX+x+vx*eta,sz=this.originZ+z+vz*eta;
         const t=S.wt+(Weather.paused ? 0 : eta*Weather.timeFlow*60);
         const area=SeaRisk.current;
         if (SeaRisk.at(sx,sz)!==area || Math.floor(t/SeaRisk.window)!==Math.floor(S.wt/SeaRisk.window)) return 0;
         const severity=SeaRisk.forecast(sx,sz,t,area)*(1-Weather.preview.amount);
-        return 1.48*swellAmplitude(area.crest,severity,area.level,i)*swellGrowth(this.swellAge+eta);
+        return 1.48*swellAmplitude(area.crest,severity,area.level,i,t,false)*swellGrowth(this.swellAge+eta);
       };
       found=readStormCrest(result,found,train+index,dx,dz,crest,reach,speed,height,Boat,1.65,forecast,watch);
       // At speed the next crest can be less than 15 seconds behind a
