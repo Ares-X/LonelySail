@@ -164,9 +164,14 @@ async function main() {
     const arrival=await state();
     await land.click();
     assert.equal(await page.locator('#shore-location').textContent(),'灯岬港 · 栈桥');
-    for(const [i,key] of ['cottage','tower','cottage'].entries()) {
+    for(const [i,key] of ['cottage','tower','lanternRoom'].entries()) {
       await page.evaluate(i=>sailQA.frame(performance.now()+i*100),i+1);
       await page.locator('.shore-door').click();
+      await page.locator('#shore-skip').click();
+      assert.equal(await page.locator('#shore-location').textContent(),'灯岬港 · '+shores.cape.sites[key].name);
+    }
+    for(const key of ['tower','cottage']) {
+      await page.locator('#shore-ways').getByText(shores.cape.sites[key].name,{exact:true}).click();
       await page.locator('#shore-skip').click();
       assert.equal(await page.locator('#shore-location').textContent(),'灯岬港 · '+shores.cape.sites[key].name);
     }

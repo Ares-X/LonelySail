@@ -881,7 +881,10 @@ const FishingVisual = {
     b.cyl([-.057,.001,-.020],[-.028,.027,.009],.013,.013,9,leather,4,true);
     b.cyl([-.028,.027,.009],[.006,.029,.023],.013,.011,9,leather,4,true);
     b.cyl([.006,.029,.023],[.019,.017,.035],.011,.010,9,leather,4,true);
-    if(!sleeve)return;
+    if(!sleeve){
+      b.cyl([-.132,-.076,-.123],[-.096,-.059,-.093],.054,.048,12,[.135,.149,.120],4,true);
+      return;
+    }
     b.cyl([-.72,-.62,-.71],[-.32,-.22,-.34],.088,.071,12,coat,4,true);
     b.cyl([-.32,-.22,-.34],[-.111,-.067,-.111],.071,.046,12,coat,4,true);
     b.cyl([-.127,-.075,-.123],[-.108,-.066,-.105],.050,.049,12,[.135,.149,.120],4,true);
@@ -1480,8 +1483,9 @@ const FishingVisual = {
       const t=Math.atan2(-.57*model[9],-.34*model[1]);
       low=M4.xform(model,scale3([.34*Math.cos(t),.10,.57*Math.sin(t)],scale));
     }
-    const shoulder=add3(add3(g,scale3(side,-.48)),scale3(fore,.22));
-    shoulder[1]+=.05;
+    // Brace inside the coaming. The shoulder heels with the deck while
+    // the palm slides on the shaft and the hoop follows the water.
+    const shoulder=add3(g,M4.xdir(Boat.model,[-.56,.13,.27]));
     // Slide the support hand from the crank onto the butt. Once the fish settles the
     // net can rest at the gunwale while the angler still gathers line with the free hand.
     const moving=landed?1:active?smooth(0,.16,age):0;

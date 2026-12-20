@@ -147,6 +147,7 @@ export default {
   "shore-cottage": "小屋门前",
   "shore-window-light": "窗火",
   "shore-threshold": "门槛",
+  "shore-lantern-room": "灯塔灯室",
   "shore-lighthouse-base": "塔下平台",
   "shore-lighthouse-door": "塔门",
   "shore-barge-bridge": "货驳接桥",

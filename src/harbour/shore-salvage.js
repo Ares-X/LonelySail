@@ -91,18 +91,18 @@ const ShoreSalvage = {
     const p=FreeSeaEncounters.active?.crate;
     if(p && !p.lift && Math.hypot(Globe.dx(p.x-Weather.absX()),p.z-Weather.absZ())<=19+Boat.ship.length*.45)return p;
   },
-  passingCrate() {
-    const crate=this.closeCrate();
-    if (!crate || Boat.u<=0) return false;
+  approachingCrate() {
+    const crate=FreeSeaEncounters.active?.crate;
+    if (!crate || crate.lift || Boat.u<=0) return;
     const f=this.fix(null,crate);
-    return f.fore>=0 || f.alongside;
+    if (f.alongside || (f.fore>=0 && f.range<=55 && f.across<=Boat.ship.beam*.5+14)) return crate;
   },
   fix(n,p=this.point(n)) {
     const dx=Globe.dx(p.x-Weather.absX()), dz=p.z-Weather.absZ();
     const sin=Math.sin(Boat.heading), cos=Math.cos(Boat.heading);
     const fore=dx*sin+dz*cos, across=-dx*cos+dz*sin;
     const alongside=Math.abs(fore)<=Math.max(4.2,Boat.ship.length*.4) && Math.abs(across)<=Boat.ship.beam*.5+5 && Math.abs(across)>=Boat.ship.beam*.25;
-    return {range:Math.hypot(dx,dz),side:across<0?'port':'starboard',fore,alongside,slow:Math.hypot(Boat.u,Boat.v)<=1.85};
+    return {range:Math.hypot(dx,dz),across:Math.abs(across),side:across<0?'port':'starboard',fore,alongside,slow:Math.hypot(Boat.u,Boat.v)<=1.85};
   },
   freeDeck() { return underway && Activity.fishing==='off' && !Activity.naturalist && !Activity.temple && Activity.trial!=='sailing' && (!FogVoyage.live || FogVoyage.live.rest); },
   async hook(side) {
@@ -219,15 +219,16 @@ const ShoreSalvage = {
     const s=Ledger.state?.salvage;
     let title='',words='',reach=false;
     wreckWatch(FreeSeaEncounters.active?.wreck,!CampShore.active && this.freeDeck());
-    const crate=this.closeCrate();
+    const approach=this.approachingCrate(), crate=approach||this.closeCrate();
     if (s && (crate || !s.aboard) && this.freeDeck()) {
       const f=this.fix(s.landed,crate), adjacent=f.range<=19+Boat.ship.length*.45;
-      if (adjacent || (s.tipped && !Freight.current() && f.range<125)) {
+      if (approach || adjacent || (s.tipped && !Freight.current() && f.range<125)) {
         const item=this.find(s.landed);
         title=salvage(crate?'driftCrate':adjacent?({keepsake:'driftFloat',float:'driftFloat',box:'driftBox',reel:'driftReel'}[item.kind]):'search');
         const rail=salvage(f.side+'Rail');
-        words=crate && Math.abs(f.fore)<=4 && f.range>Boat.ship.beam*.5+5 && !f.alongside ? salvage('outOfReach',{rail}) :
-          adjacent ? salvage(f.alongside?(f.slow?'atRail':'slowRail'):f.fore < -4?'pastRail':'drawAlongside',{rail}) : this.clue(s.landed);
+        words=approach && f.fore>4 && !f.slow ? salvage('crateAhead',{rail}) :
+          crate && Math.abs(f.fore)<=4 && f.range>Boat.ship.beam*.5+5 && !f.alongside ? salvage('outOfReach',{rail}) :
+          adjacent || approach ? salvage(f.alongside?(f.slow?'atRail':'slowRail'):f.fore < -4?'pastRail':'drawAlongside',{rail}) : this.clue(s.landed);
         reach=adjacent;
       }
     }

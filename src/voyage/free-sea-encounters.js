@@ -148,7 +148,7 @@ function begin(id,{W},seed) {
   }
   if(id==='drift-crate' || id==='drift-wreck'){
     const wreck=id==='drift-wreck';
-    const spot=waterAhead(random,wreck?50:32,wreck?-6:-2,(x,z,_,side)=>Math.abs(side)>3 && Math.abs(side)<10);
+    const spot=waterAhead(random,wreck?50:Math.min(52,Math.max(36,Boat.u*12)),wreck?-6:-2,(x,z,_,side)=>Math.abs(side)>3 && Math.abs(side)<10);
     if(!spot)return null;
     const point=absolute(spot);
     if(wreck)return {...point,wreck:{...point,yaw:Boat.heading+.51},at:S.simT};

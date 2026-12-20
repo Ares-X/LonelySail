@@ -150,7 +150,9 @@ const FishingStation = {
       const along=[Math.sin(Boat.heading),0,Math.cos(Boat.heading)];
       const span=Math.hypot(grip[0]-pose.p[0],grip[2]-pose.p[2]);
       const reach=Math.max(1.20,.46*fish.length+.35*span);
-      const aim=mix3(pose.p,grip,.29+.07*narrow);
+      // Keep the net and gloved hand in shot from behind the upper arm.
+      // The short net is nearest to the working shoulder after the scoop.
+      const aim=mix3(pose.p,grip,lift || alongside ? .29+.07*narrow : .11+.08*narrow);
       aim[1]=lerp(pose.p[1],grip[1],.20)-reach*(.015+.10*narrow);
       // Look over the working shoulder: the near hand stays against the rim of
       // the frame and the angler can see the head pass the lip of the hoop.
