@@ -234,7 +234,7 @@ export default {
   "hookDepth": " · Hook depth: ",
   "railDistance": "From the rail: ",
   "drySound": "That spot is ashore. Aim the lead at the water.",
-  "outOfBait": "No bait of this kind left. Restock in port, change bait in Tackle, or use a lure.",
+  "useLure": "Use a lure",
   "lowFrame": " Frame rate is low; the action has slowed.",
   "previous": "Previous sounding: ",
   "nearby": "Last sounding nearby: ",

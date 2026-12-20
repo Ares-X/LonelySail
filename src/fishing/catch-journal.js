@@ -943,6 +943,9 @@ const FishingHUD = {
       writeLocal(assistKey,e.target.value);
     };
     byId('fish-sinker').onchange = e => { Fishing.sinkerGrams=Number(e.target.value); this.update(0); };
+    byId('fish-use-lure').onclick = () => {
+      Fishing.replaceEmptyBait(true); action.focus({preventScroll:true}); this.update(0);
+    };
     byId('fish-kit').onclick = () => this.openBook(true);
     byId('fish-journal').onclick = () => this.openBook(false);
     byId('fish-book-close').onclick = byId('fish-kit-done').onclick = () => this.closeBook();
@@ -1202,18 +1205,20 @@ const FishingHUD = {
       Fishing.castError='';
       Fishing.castBaitFailure=null;
     }
-    const empty=ready && Fishing.outOfBait;
+    const empty=ready && Fishing.outOfBait, spare=empty && Fishing.spareBait;
+    byId('fish-use-lure').hidden=!spare;
+    byId('fish-use-lure').textContent=j('useLure');
     // A rejected sounding is about the planned point, not a persistent cast failure.
     if (ready && Fishing.castError===soundingOnShore && Fishing.overWater(Fishing.castPoint())) Fishing.castError='';
     const castError=Fishing.castError===soundingOnShore?j('drySound'):
       shortage && Fishing.castError===shortage.message?anglingText('outOfBait',{bait:baitName(shortage.bait)}):anglingReadout(Fishing.castError);
     const message = taught ? '' : ready ? castError || (Fishing.pendingCast ?
       j('castLocked',{range:Number(Fishing.pendingCast.range.toFixed(1))}) : Fishing.measuringCast ?
-      j('castEstimate',{range:Fishing.plannedRange.toFixed(1)}) : empty?j('outOfBait'):FishingStation.aimHint()) : (display==='wait' || display==='retrieve') ? fishingWaterMessage() : anglingReadout(Fishing.fightTensionHint || Fishing.message);
+      j('castEstimate',{range:Fishing.plannedRange.toFixed(1)}) : empty?anglingText('outOfBait',{bait:baitName(Fishing.bait)}):FishingStation.aimHint()) : (display==='wait' || display==='retrieve') ? fishingWaterMessage() : anglingReadout(Fishing.fightTensionHint || Fishing.message);
     const load=landed && catchFish?.loadWarning;
     const warning=load ? '\n'+anglingText('catchOverload',{load:Number(load.afterKg.toFixed(2)),limit:load.capacityKg}) : '';
     byId('fish-message').textContent = (S.clockSlowed ? message+j('lowFrame') : message)+warning;
-    byId('fish-sound-row').hidden=!ready;
+    byId('fish-sound-row').hidden=!ready || empty;
     byId('fish-sound').disabled=!!Fishing.pendingCast || Fishing.held;
     const sounded=ready && FishingLead.readingAt(Fishing.pendingCast?.point ?? Fishing.castPoint()), note=byId('fish-sound-note');
     note.hidden=!sounded;
@@ -1227,7 +1232,7 @@ const FishingHUD = {
       range.max = Fishing.rod.range; range.value = Fishing.castRange;
       byId('fish-range-read').value = Fishing.castRange + j('m');
     }
-    byId('fish-aim').hidden=!((ready && !Fishing.trollSelected) || phase==='fight');
+    byId('fish-aim').hidden=!((ready && !empty && !Fishing.trollSelected) || phase==='fight');
     byId('fish-kit').hidden = !ready; byId('fish-journal').hidden = !(ready || result);
     byId('fish-kit').disabled=byId('fish-journal').disabled=!!Fishing.pendingCast || (ready && Fishing.held);
     byId('fish-load').hidden = phase !== 'fight';
@@ -1244,11 +1249,12 @@ const FishingHUD = {
       gauge.setAttribute('aria-valuetext',load+'%'+(slack?j('slack'):''));
       byId('fish-force').textContent = rail ? load+'%' : load+j('stamina')+Math.round(Fishing.stamina*100)+'%';
     }
-    action.disabled = phase === 'cast' || !!Fishing.pendingCast || (empty && !Fishing.held);
+    action.disabled = phase === 'cast' || !!Fishing.pendingCast;
     action.dataset.held = String(Fishing.held);
     if (phase==='fight') this.syncReelStatus(netBusy);
     action.querySelector('kbd').hidden=netBusy;
-    if (taught) byId('fish-verb').textContent=Fishing.held?j('releaseStrike'):j('strike');
+    if (empty) byId('fish-verb').textContent=spare?j('switchBait',{bait:baitName(spare)}):j('useLure');
+    else if (taught) byId('fish-verb').textContent=Fishing.held?j('releaseStrike'):j('strike');
     else if (phase==='sound') { byId('fish-verb').textContent=FishingLead.stage==='haul'?j('hauling'):j('haulLead'); action.disabled=FishingLead.stage==='haul'; }
     else if (netBusy) byId('fish-verb').textContent=rail.stage==='scoop' ? (handling?j('measure'):j('liftNet')) : (handling?j('steadying'):j('netting'));
     else if (phase!=='fight') byId('fish-verb').textContent = landed && Fishing.alongside(catchFish) ? j('releaseFish') : verbs[display];
