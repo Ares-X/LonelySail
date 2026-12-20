@@ -682,10 +682,10 @@ test('anchorage, berth, hull and temple readouts change language without changin
     setReadoutAttribute:(node,key,value)=>node.setAttribute(key,value),
     Activity:{survival:'aboard',fishing:'off'},homeBayOrnaments:['none','shell'],
     homeBayBerth:{x:42,z:200},Weather:{absX:()=>42,absZ:()=>200,cur:{storm:.8,wind:17}},
-    worldPropCollectors:new Set(),Globe:{dx:x=>x},
+    worldPropCollectors:new Set(),Globe:{dx:x=>x,xNear:x=>x},
     CompassTape:{mark(){}},FLEET:[ship,cutter],Shipyard:{fit:()=>({condition:90}),floodThreshold:()=>threshold},
     voyageProgressPrefix:()=> 'test.',isVoyagePreview:()=>false,readLocalJSON:()=>null,vesselMaterial:{},
-    Fishing:{phase:'off'},Waves:{},fishingBedAt:()=>bed,PassagePilot:{},modalPaused:()=>false,harbourAt:()=>null,underway:true,
+    Fishing:{phase:'off'},Waves:{windAng:0,Hs:.6,transmission:1},DEPARTURE:{x:42},Islands:{chartDepth:()=>-32},fishingBedAt:()=>bed,PassagePilot:{},modalPaused:()=>false,harbourAt:()=>null,underway:true,
     Cabin:{close(){}},Cam:{},SailTrial:{stop(){trialStops++;}},
     FogVoyage:{},OffshoreMail:{},MailRelay:{}};
   for (const path of ['home-bay','anchorage','survival','temple-view']) {
@@ -742,6 +742,11 @@ test('anchorage, berth, hull and temple readouts change language without changin
   assert.equal(Anchorage.survey({x:0,z:0},ship,0),'anchorTooDeep');
   bed={depth:2,kind:'rock'};
   assert.equal(Anchorage.survey({x:0,z:0},ship,0),'anchorRock');
+  assert.equal(Anchorage.dropSurvey(),'风浪太大，等风势减弱、浪小些再试','the weather comes before the last of the way');
+  Object.assign(host.Weather.cur,{storm:0,wind:6});
+  host.Waves.Hs=2.31;
+  assert.equal(Anchorage.dropSurvey(),'风浪太大，浪高 2.4 米。降到 2.3 米以下才能抛锚，岛的背风面浪会小些');
+  host.Waves.Hs=.6;
   assert.equal(Anchorage.dropSurvey(),'船速还有 0.9 米/秒，等船慢下来再抛锚');
   VoyageSurvival.flood=.3;
   VoyageSurvival.refresh();
@@ -750,6 +755,7 @@ test('anchorage, berth, hull and temple readouts change language without changin
   await choose('en');
   VoyageSurvival.refresh();
   assert.equal(Anchorage.dropSurvey(),'Still making 0.9 m/s. Let the boat slow before you drop anchor.');
+  Object.assign(host.Weather.cur,{storm:.8,wind:17});
   assert.equal(Anchorage.exposureWarning({x:0,z:0}),'Too rough to anchor. Wait for the wind and sea to ease.');
   assert.equal(byId('wave-orders').textContent,'Water in the hold: 30% · Draining.');
   assert.equal(byId('voyage-waterline').textContent,'Hull condition 90%');
