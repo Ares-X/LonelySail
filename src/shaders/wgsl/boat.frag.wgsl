@@ -402,6 +402,19 @@ fn diffuseSky(n_1: ptr<function, vec3<f32>>, sun_5: ptr<function, vec3<f32>>, lo
     return max(base_1 * 0.53f, base_1 + unnamed.uHorizonBias * dot((*n_1).xz, (*sun_5).xz));
 }
 
+// Even rough wood reflects most of a beam that skims it toward the eye. A high
+// sun never meets the eye at that angle, so this appears only morning and evening.
+fn grazingSheen(normal: vec3<f32>, view: vec3<f32>, sun: vec3<f32>, gloss: f32) -> f32 {
+    let ndl = max(dot(normal, sun), 0f);
+    let ndv = max(dot(normal, view), 0.02f);
+    let bisector = normalize(sun + view);
+    let ndh = max(dot(normal, bisector), 0f);
+    let a2 = 2f / (gloss + 2f);
+    let spread = ndh * ndh * (a2 - 1f) + 1f;
+    let masking = 0.5f / mix(2f * ndl * ndv, ndl + ndv, sqrt(a2));
+    return pow(1f - max(dot(view, bisector), 0f), 5f) * a2 / (3.1416f * spread * spread) * masking * ndl;
+}
+
 fn skyRadianceAt(uv: ptr<function, vec2<f32>>, lod_1: ptr<function, f32>) -> vec3<f32> {
     return textureSampleLevel(uSkyReflection_image, uSkyReflection_sampler, *uv, *lod_1).xyz;
 }
@@ -3219,6 +3232,9 @@ fn shadeVessel() {
     H = normalize(L + V_2);
     ndv = clamp(dot(N_2, V_2), 0f, 1f);
     col = col + sunlight * pow(max(dot(N_2, H), 0f), gloss_1) * specK_1 * ndl_2;
+    if (!cloth) {
+        col += sunlight * grazingSheen(N_2, V_2, L, gloss_1) * smoothstep(0.02f, 0.07f, specK_1);
+    }
     let phi10069Value = (vM_1 == 5f) || (vM_1 == 15f);
     let rubbedOakValue2 = rubbedOak;
     let sampleValue2 = (phi10069Value || rubbedOakValue2);
