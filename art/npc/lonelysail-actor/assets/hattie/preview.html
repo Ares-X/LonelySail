@@ -1,0 +1,72 @@
+<!doctype html><meta charset="utf-8">
+<title>孤帆 · 哈蒂·莱尔：回看船队合照</title>
+<style>
+:root{background:#19161a;color:#eadcc5;font:16px system-ui}
+body{max-width:960px;margin:16px auto;padding:0 14px}h1{margin:0 0 12px;font-size:18px;font-weight:600}
+canvas{width:100%;aspect-ratio:960/608;display:block}section{display:flex;gap:12px;align-items:center;margin:10px 0}input{flex:1}
+button,select{color:inherit;background:#332d2e;border:1px solid #736151;border-radius:4px;font:inherit;padding:4px 10px}
+small{color:#baad9b}
+</style>
+<h1>哈蒂·莱尔：回看墙上的旧船队合照</h1>
+<canvas id="stage" width="960" height="608" aria-label="哈蒂撑住桌沿，视线先转向墙上的旧船队合照"></canvas>
+<section><button id="toggle">播放</button><input id="seek" aria-label="进度" type="range" min="0" step=".01" value="0">
+<output id="time"></output><button id="cloth" type="button" aria-pressed="false">衣声：关</button><select id="camera" aria-label="机位"><option value="-18">左斜侧</option><option value="0" selected>固定机位</option><option value="18">右斜侧</option></select></section>
+<small>2D 作者样段；短布擦默认关闭。不揭示合照人物、对白或正式游戏触发。空格播放／暂停。</small>
+<script>/*HATTIE_AUTHOR*/</script>
+<script>
+const stage=document.querySelector('#stage'),slider=document.querySelector('#seek'),camera=document.querySelector('#camera'),button=document.querySelector('#toggle'),time=document.querySelector('#time'),cloth=document.querySelector('#cloth');
+const sound=HattieAuthor.createClothSound();
+let t=0,raf=0,epoch=0,yaw=0,running=false,enabled=false,clock=null,version=0;
+slider.max=HattieAuthor.duration;
+function render(at,view=yaw){
+ t=at;yaw=view;slider.value=String(at);camera.value=String(yaw);
+ const display=at<HattieAuthor.duration&&Number(at.toFixed(2))===HattieAuthor.duration?HattieAuthor.duration-.01:at;
+ time.value=display.toFixed(2)+' s';return HattieAuthor.drawHattie(stage,at,{yaw:view});
+}
+function playTime(){
+ return running?Math.min(HattieAuthor.duration,Math.max(t,clock?clock():(performance.now()-epoch)/1000)):t;
+}
+function disconnect(at){++version;sound.stop();clock=null;epoch=performance.now()-1000*at;}
+function stop(at=playTime()){
+ cancelAnimationFrame(raf);raf=0;running=false;disconnect(at);button.textContent='播放';
+}
+function soundLabel(message=''){
+ cloth.setAttribute('aria-pressed',String(enabled));
+ cloth.textContent=message||(enabled?'衣声：开':'衣声：关');
+}
+async function connect(ticket){
+ try{
+  await sound.prepare(); // user gesture only; never on page load or scrubbing
+  if(ticket===version&&running&&enabled){const at=playTime();if(at<HattieAuthor.duration)clock=sound.start(at);}
+ }catch{
+  if(ticket===version){const at=playTime();enabled=false;disconnect(at);soundLabel('衣声不可用');}
+ }
+}
+function toggle(){
+ if(running){const at=playTime();stop(at);render(at);return;}
+ if(t>=HattieAuthor.duration)t=0;
+ running=true;epoch=performance.now()-1000*t;button.textContent='暂停';
+ const ticket=++version;
+ if(enabled)void connect(ticket);
+ function frame(){
+  const at=playTime();render(at);if(at===HattieAuthor.duration)stop(at);else raf=requestAnimationFrame(frame);
+ }
+ raf=requestAnimationFrame(frame);
+}
+slider.oninput=()=>{const at=Number(slider.value);stop(at);render(at);};
+camera.onchange=()=>render(playTime(),Number(camera.value));
+button.onclick=toggle;
+cloth.onclick=()=>{const at=playTime();disconnect(at);enabled=!enabled;soundLabel();if(enabled)void connect(version);};
+document.addEventListener('keydown',e=>{if(e.code==='Space'&&e.target===document.body){e.preventDefault();toggle();}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&running){const at=playTime();stop(at);render(at);}});
+window.addEventListener('pagehide',()=>{
+ const at=playTime();stop(at);void sound.close()?.catch(()=>{});
+ if(t!==at)render(at);
+});
+window.hattieAuthor={
+ seek:(at,v=0)=>{stop(at);return render(at,v);},
+ portrait:(at,v,warm=true)=>{stop();return HattieAuthor.drawHattie(stage,at,{yaw:v,headOnly:true,warm});},
+ playhead:()=>({seconds:playTime(),running,enabled,master:clock?'audio':'wall'})
+};
+render(0);
+</script>
