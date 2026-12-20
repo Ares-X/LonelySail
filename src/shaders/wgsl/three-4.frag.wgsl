@@ -1,6 +1,9 @@
 diagnostic(off, derivative_uniformity);
 // Camp furniture, ground cover and needles share this two-sided lighting.
 //!include pine-bark.wgsl
+// The vertex UV says what a surface is: end grain above 5, log bark above 1.5, charcoal below this. The canvas
+// and the living trees carry their plan metres in it instead, so the limit lies outside the clearing.
+const COAL_UV = -40f;
 struct DirectionalLight {
     direction: vec3<f32>,
     color: vec3<f32>,
@@ -650,7 +653,7 @@ fn main_1() {
             diffuseColor_1.x = _e263.x;
             diffuseColor_1.y = _e263.y;
             diffuseColor_1.z = _e263.z;
-        } else if (_e153 >= -.99f) {
+        } else if (_e153 > COAL_UV) {
             let _e270 = campMetres_1;
             thread = sin((_e270 * vec2<f32>(748f, 691f)));
             let _e274 = thread.x;
@@ -907,14 +910,14 @@ fn main_1() {
         let back=clamp(-dot(key.direction,normal_2),0f,1f);
         outgoingLight += diffuseColor_1.rgb*(sky*.17f+key.color*(.016f+.034f*back));
     }
-    // Only the billets inside the ring. Heat shows through splits running
-    // with the grain; the same UVs also cover the unlit pile under the tarp.
-    if (campMetres_1.x < -.99f && unnamed.uCoals.w > 0f) {
-        let coal=unnamed.uCoals.w*(-1f-campMetres_1.x);
+    if (campMetres_1.x < COAL_UV && vColor_1.a < 2.5f && unnamed.uCoals.w > 0f) {
+        let coal=unnamed.uCoals.w*(COAL_UV-campMetres_1.x);
         let fracture=barkGrain(vSceneWorld_1.xz*62f+vSceneWorld_1.y*23f);
         let glow=coal*(1f-smoothstep(.14f,.65f,campMetres_1.y+.46f*fracture));
         outgoingLight=outgoingLight*.48f+vec3(1.5f,.18f,.012f)*glow*glow;
     }
+    // Only the billets inside the ring. Heat shows through splits running
+    // with the grain; the same UVs also cover the unlit pile under the tarp.
     if (unnamed.uCoals.w > 0f && campMetres_1.x > 1.5f && vColor_1.a < 2.5f) {
         let p = vSceneWorld_1-unnamed.uCoals.xyz;
         let hot = unnamed.uCoals.w*(1f-smoothstep(.19f,.4f,length(p)));
