@@ -4,6 +4,28 @@ diagnostic(off, derivative_uniformity);
 // The vertex UV says what a surface is: end grain above 5, log bark above 1.5, charcoal below this. The canvas
 // and the living trees carry their plan metres in it instead, so the limit lies outside the clearing.
 const COAL_UV = -40f;
+// A fish over the embers, from silver skin through gold to char, at the same steps as Galley.skin. `at` runs across
+// the flanks (+1 went to the fire first) and along the body, tail to snout. Three cuts score each flank.
+fn roasted(skin: vec3<f32>, at: vec2<f32>, roast: vec4<f32>) -> vec3<f32> {
+    let flank = smoothstep(.5f,.85f,abs(at.x));
+    let blister = barkGrain(vec2(at.x*5f+9f,at.y*37f));
+    let done = mix(roast.y,roast.x,smoothstep(-.3f,.3f,at.x))*(.82f+.36f*blister);
+    let scale = .5f+.5f*sin(at.y*330f+3.1f*sin(at.x*21f));
+    let wet = skin*mix(.62f,.4f,flank)*(.8f+.28f*scale*blister);
+    var colour = mix(wet,skin*vec3(.2f,.14f,.07f)+vec3(.185f,.092f,.026f),smoothstep(.22f,.95f,done)*.94f);
+    colour = mix(colour,vec3(.06f,.024f,.009f),smoothstep(.95f,1.5f,done));
+    colour = mix(colour,vec3(.011f,.009f,.008f),smoothstep(1.42f,1.8f,done));
+    let wire = abs(fract(at.y/roast.z)-.5f);
+    colour *= 1f-.7f*(1f-smoothstep(.09f,.2f,wire))*flank*smoothstep(.3f,.8f,done);
+    // The cover of the gill, and the cuts opening on paler flesh as the skin draws back.
+    colour *= 1f-.6f*(1f-smoothstep(.002f,.009f,abs(at.y-.3f+.05f*at.x*at.x)));
+    let cut = abs(fract((at.y+.055f*abs(at.x)+.235f)/.13f)-.5f)*.13f;
+    let scored = flank*step(-.19f,at.y)*step(at.y,.2f);
+    let open = .0035f+.0085f*smoothstep(.15f,.9f,done);
+    let flesh = mix(vec3(.2f,.1f,.085f),vec3(.4f,.29f,.17f),smoothstep(.2f,.8f,done))*(1f-.85f*smoothstep(1.2f,1.7f,done));
+    colour = mix(colour,colour*.34f,scored*(1f-smoothstep(open,open+.007f,cut)));
+    return mix(colour,flesh,scored*(1f-smoothstep(open*.55f,open,cut)));
+}
 struct DirectionalLight {
     direction: vec3<f32>,
     color: vec3<f32>,
@@ -63,6 +85,7 @@ struct gl_DefaultUniformBlock {
     sceneFogColor: vec3<f32>,
     uHandLamp: vec4<f32>,
     uCoals: vec4<f32>,
+    uRoast: vec4<f32>,
     sceneSkyScale: f32,
     sceneSkyReady: f32,
     uSceneSunDir: vec3<f32>,
@@ -601,7 +624,9 @@ fn main_1() {
     let _e149 = dpdy(_e148);
     footprint = max(length(_e146), length(_e149));
     let _e153 = campMetres_1.x;
-    if (vColor_1.a > 2.5f) {
+    if (unnamed.uRoast.w > 0f) {
+        diffuseColor_1 = vec4(roasted(diffuseColor_1.rgb,campMetres_1,unnamed.uRoast),1f);
+    } else if (vColor_1.a > 2.5f) {
         diffuseColor_1 *= pineBark(vec3(campMetres_1.x,vSceneWorld_1.y,campMetres_1.y));
     } else if (_e153 > 5f) {
         let _e156 = campMetres_1.x;
