@@ -12,6 +12,9 @@ import {S} from '../../voyage/state.js';
 import {storageScale} from '../context.js';
 import {disposeVoyageObject} from './gltf-resource.js';
 import {quayContact} from './port/contact.js';
+import {haltVoyage, voyageStopSignal} from '../../startup/runtime-status.js';
+import {startupText} from '../../startup/cover-state.js';
+import {loadHall} from './hall-materials.js';
 import {buildTown} from './shore-town.js';
 import {Matrix4,PerspectiveCamera,Scene} from 'three';
 import {drawProps,drawPropShadows} from '../props.js';
@@ -32,12 +35,12 @@ export function createHarbourProps() {
   // Port positions use the same rebased coordinates in both views. Retain
   // only the current detail level, with a dead band for a boat in swell.
   const towns=Object.values(shores).map(plan=>({plan}));
-  let visited=null, camp=null;
+  let visited=null, camp=null, hall;
   function townIsland(town) {
     return town.island??=town.plan.tower?chartedLandmarks.find(i=>i.kind==='lighthouse'):chartedWorldLand.find(i=>i.kind==='setsail');
   }
   function refine(town) {
-    const job=town.pending=buildTown(town.plan,{},true);
+    const look={}, job=town.pending=buildTown(town.plan,look,true);
     function advance() {
       if(town.pending!==job)return;
       // Leave time for input, but don't make a cold landing wait one idle
@@ -62,7 +65,12 @@ export function createHarbourProps() {
       look.contact=contact.texture;
       town.ready.children[0].material.aoMap=look.contact;
     }
-    setTimeout(advance,0);
+    if(town.plan.tower)setTimeout(advance,0);
+    else (hall??=loadHall()).then(asset=>{
+      if(town.pending!==job || voyageStopSignal.aborted)return;
+      look.hall=asset;
+      setTimeout(advance,0);
+    }).catch(error=>haltVoyage(startupText('voyageResourcesFault'),error));
   }
   function prepareTowns({pos:eye,shoreTime},sky,mirrored) {
     visited=null;

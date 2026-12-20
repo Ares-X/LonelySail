@@ -239,6 +239,7 @@ export function house(
     canopy = false,
     lit = true,
     route = 'mix',
+    shell = false,
     stone = false,
   },
 ) {
@@ -289,8 +290,12 @@ export function house(
     beam(g, iron, [0.497, 2.25, -0.711], [0.497, 3.44, -0.711], 0.023, 0.023, 'iron');
     lantern(K, g, 0.497, 1.99, -0.711, 0.69, 5.33);
   } else wall(0, h / 2, -0.151, w, h, 0.18);
-  wall(0, h / 2, -d, w, h, 0.2);
+  if (!shell) wall(0, h / 2, -d, w, h, 0.2);
   for (let s of [-1, 1]) {
+    if (shell) {
+      box(g, 'oak', timber, half * s, h * .5, 0, .21, h + .1, .23);
+      continue;
+    }
     wall(half * s, h / 2, -d / 2, 0.18, h, d);
     const side = group(g, sceneLabels["side-wall"], half * s, 0, 0, (s * pi) / 2);
     if (detail || !stone) {
@@ -335,7 +340,7 @@ export function house(
   }
   const boards = Math.ceil(w / 0.194),
     bw = w / boards;
-  for (const front of [true, false]) {
+  for (const front of shell ? [true] : [true, false]) {
     const z = front ? 0 : -d;
     if (shop) {
       const rows = Math.ceil(rise / 0.193);
@@ -517,6 +522,7 @@ export function house(
     cargo(K, g, -1.577, 0.01, 1.77, 0.29, route);
   }
   if (detail) repairs(K, g, half, shop);
+  if (shell) return g;
   roof(K, g, w, d, h, rise, detail, style);
   chimney(K, g, w * (shop ? -0.24 : shed ? 0.237 : -0.19), h + rise, -d * (shop ? 0.32 : 0.58));
   return g;

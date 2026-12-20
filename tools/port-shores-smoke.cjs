@@ -119,9 +119,15 @@ async function main() {
             if(o.isMesh && o.material.map && originals.get(o.geometry)===o.material)
               shared.add(o.material);
           });
-          return [cargo.assetState,cargo.quay.visible,shared.size,shore.quayLights.length];
+          // Inspect the drawn batch, not just the downloaded GLB. Both
+          // fitted gables, the tavern and the dyer contribute real indices.
+          const {index,attributes:{surface}}=shore.caster;
+          let hallTriangles=0;
+          for(let i=0;i<index.count;i+=3)if(surface.getZ(index.getX(i))>=60)hallTriangles++;
+          return [cargo.assetState,cargo.quay.visible,shared.size,shore.quayLights.length,
+            hallTriangles,shore.gutters.length];
         });
-        assert.deepEqual(stock,['ready',true,5,48]);
+        assert.deepEqual(stock,['ready',true,5,48,81608,48]);
       }
       const firstStop=id==='home'?'inn':'cottage';
       if(id==='home')await page.keyboard.press('w');
