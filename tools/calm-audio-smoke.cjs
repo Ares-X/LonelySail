@@ -79,6 +79,7 @@ async function main() {
       // The scene takes the helm only once its resources are ready; keys sent before are queued as a departure.
       await waitForVoyageFrame(page);
       await page.keyboard.press('h');
+      await page.locator('#help-tabs [data-manual=trial]').click();
       await page.locator('#sailing-view').selectOption('2');
       await page.waitForFunction(() => window.sailQA?.rendererReady && sailQA.Snd.ready && sailQA.Snd.ctx.state === 'running');
       assert.ok(await page.evaluate(async () => await sailQA.Snd.foleyReady && !sailQA.Snd.foley.wind), 'wind has no recorded loop');
@@ -134,6 +135,7 @@ async function main() {
     }
     async function weather(label) {
       await page.keyboard.press('h');
+      await page.locator('#help-tabs [data-manual=trial]').click();
       await page.locator('#weather-mode').selectOption({label});
     }
     async function read(seconds, glide = false) {

@@ -529,6 +529,7 @@ async function ashore(page,session,anchor,mode) {
   await tick(page,.5);
   assert.equal(await page.evaluate(()=>sailQA.S.simT),paused.elapsed,'Shoreside help must pause the voyage clock');
   assert.deepEqual(await fireState(page),paused,'Shoreside help must preserve the shared fire and light sample');
+  await page.locator('#help-tabs [data-manual=trial]').click();
   await page.locator('#weather-mode').selectOption({label:'中雨'});
   await page.evaluate(()=>sailQA.Weather.jumpHour(9));
   await tick(page,30);
@@ -570,6 +571,7 @@ async function ashore(page,session,anchor,mode) {
   assert.deepEqual(await page.evaluate(()=>sailQA.Anchorage.point),anchor);
   // Return to morning sailing conditions before weighing. Time and weather run on the same voyage clock ashore.
   await pressControl(page,'#shore-help',session);
+  await page.locator('#help-tabs [data-manual=trial]').click();
   await page.locator('#weather-mode').selectOption({label:'晨间薄雾'});
   await tick(page,28);
   for(let i=0;i<22 && await page.evaluate(()=>sailQA.Anchorage.exposed(sailQA.Anchorage.point));i++) await tick(page,8);

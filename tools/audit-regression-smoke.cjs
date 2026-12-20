@@ -138,6 +138,7 @@ async function main() {
     await waitForVoyageFrame(page);
     await page.waitForFunction(() => sailQA.Ledger.loaded);
     await page.keyboard.press('h');
+    await page.locator('#help-tabs [data-manual=trial]').click();
     await page.getByText('天气与船钟', { exact: true }).click();
     await page.getByText('天气与时段快捷键', { exact: true }).click();
     await page.locator('#preview-hotkeys').uncheck();
@@ -149,6 +150,7 @@ async function main() {
     await page.waitForFunction(() => sailQA.Ledger.loaded);
     assert.equal(await page.locator('#preview-hotkeys').isChecked(), false);
     await page.keyboard.press('h');
+    await page.locator('#help-tabs [data-manual=trial]').click();
     await page.getByText('天气与船钟', { exact: true }).click();
     await page.getByText('天气与时段快捷键', { exact: true }).click();
     await page.locator('#preview-hotkeys').check();

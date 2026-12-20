@@ -126,6 +126,7 @@ async function main() {
     await checkTakeover(page,false);
     await page.locator('#deck-tools-toggle').click();
     await page.locator('#help-open').click();
+    await page.locator('#help-tabs [data-manual=trial]').click();
     await page.locator('#scene-course').selectOption('squall-passage');
     const opening=desktop.waitForEvent('page');
     await page.locator('#scene-sail').click();
