@@ -65,7 +65,6 @@ function step(pose, dt, lag, start, first) {
   setU(evolve, 'uFrothEdge', [inTile(pose.centreX, 2*HullWater.span)/metres, inTile(pose.centreZ, 2*HullWater.span)/metres,
     (pose.centreX % 4096)/metres, (pose.centreZ % 4096)/metres]);
   setU(evolve, 'uLayer', pose.t % 512); setU(evolve, 'uStand', .42*depth); bindTexture(evolve, 'uFroth', froths[state.froth].froth);
-  bindTexture(evolve, 'uClimb', climbs[state.climb].texture);
   bindTexture(evolve, 'uWave', work[state.waves].texture);
   bindTexture(evolve, 'uNow', imprints[state.current].texture); bindTexture(evolve, 'uBefore', imprints[1 - state.current].texture);
   state.waves = 1 - state.waves;
