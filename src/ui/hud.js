@@ -9,7 +9,7 @@ import {
 import { VoyageEncounters } from '../world/voyage-encounters.js';
 import { harbourAt } from '../harbour/port.js';
 import { Activity } from '../voyage/activity.js';
-import { Boat, noGoAngle } from '../vessels/boat-state.js';
+import { Boat, bearAwaySide, noGoAngle } from '../vessels/boat-state.js';
 import { CompassTape } from './compass-tape.js';
 import { showMastheadLocation, showMastheadVessel } from './masthead.js';
 import { showHelmReadout, showRigReadout, showTrimReadout } from './helm-readout.js';
@@ -881,7 +881,8 @@ const UI = {
     const trimWarning = Boat.shoal ? (Boat.shoal.clear>0?'poleOut':'aground') : Boat.area < .02 ? 'trimSailDown' : Boat.aws < .8 ? 'trimLightWind'
       : Boat.spill > .03 ? (input.spill ? (ship.squareRig ? 'trimSquareSpill' : 'trimMainSpill') : (ship.squareRig ? 'trimSquareDraw' : 'trimMainDraw'))
       : S.gust.k > 1.08 && Boat.heel > .30 && Math.abs(Boat.roll) > .24 ? 'trimGust'
-      : Boat.awa < noGo ? 'trimNoGo' : Boat.trimErr === 1 ? 'trimSheetIn'
+      : Boat.awa < noGo ? (Boat.u > 1 ? 'trimNoGo' : bearAwaySide(Boat) === 'port' ? 'trimNoGoPort' : 'trimNoGoStarboard')
+      : Boat.area < .3 && Boat.u < .5 && !Anchorage.point ? 'trimMoreSail' : Boat.trimErr === 1 ? 'trimSheetIn'
       : Boat.trimErr === -1 ? 'trimEaseSheet' : null;
     const reach = Boat.awa > 2.66 ? 'trimRun' : Boat.awa < 1.21 ? 'trimUpwind' : Boat.awa < 1.94 ? 'trimBeamReach' : 'trimBroadReach';
     const side = Boat.apparent[0] > 0 ? 'trimStarboard' : 'trimPort';
