@@ -35,7 +35,7 @@ export const Boat = {
   waterShip: null, displacedM3: 0, waterborne: false, airTime: 0, reentryAge: -1,
   entryImpact: 0, entryPoint: {x:0,y:0,z:0,side:0,entry:0},
   bowArmed: false, bowHit: {strength: 0, side: 0, entry: 0, x: 0, y: 0, z: 0},
-  bowWater: [0,0], bowWet: [1,1], bowEntry: [0,0], bowImmersion: [0,0],
+  bowWater: [0,0], bowEntry: [0,0], bowImmersion: [0,0],
   model: M4.ident(), inv: M4.ident(), hb: 0, hs: 0, tw: [0, 0], apparent: [0, 0], twFrom: 0,
   get backing() { return this.u < -.1; },
   castOff(bearing) {

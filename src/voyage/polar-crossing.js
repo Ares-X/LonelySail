@@ -5,7 +5,7 @@ import { foldPole } from '../world/polar-passages.js';
 
 // All inputs belong to the already running voyage. Move no cargo, account
 // or local helm state here; the ordinary tick below will save the new chart fix.
-function crossPolarFrame({boat,waves,weather,state,camera,fishing,fishingStation,spray,trail,wind,landing},pole) {
+function crossPolarFrame({boat,waves,weather,state,camera,fishing,fishingStation,spray,wind,landing},pole) {
   const bx=boat.x,bz=boat.z, x=waves.originX+bx,z=waves.originZ+bz;
   const folded=foldPole({x,z,heading:boat.heading,u:boat.u,v:boat.v,wind},pole);
   const local=(p)=>{p.x=bx*2-p.x;p.z=bz*2-p.z;};
@@ -33,20 +33,6 @@ function crossPolarFrame({boat,waves,weather,state,camera,fishing,fishingStation
   localXYZ(camera.pos); localXYZ(camera.tgt); turnXZ(camera.dir); turnXZ(camera.up);
   for(let i=0;i<spray.p.length/4;i++)if(spray.p[4*i+3]>0){
     localXYZ(spray.p,4*i);turnXZ(spray.v,3*i);
-  }
-  for(let i=0;i<spray.sheetCount*16;i+=16){
-    localXYZ(spray.sheets,i);spray.sheets[i+4]*=-1;spray.sheets[i+5]*=-1;
-  }
-  for(const burst of spray.deckBursts){
-    localXYZ(burst.origin);
-    for(const v of [burst.side,burst.fore,burst.velocity,burst.air])turnXZ(v);
-    burst.slip[0]*=-1;burst.slip[1]*=-1;
-  }
-  for(const knot of [...trail.pts,trail.head])if(knot){
-    local(knot);
-    // In each packed flow angle the zero component is encoded as 128.
-    const [east,north]=[knot.flow&255,(knot.flow>>>8)&255];
-    knot.flow=(knot.flow&0xffff0000)|((256-east)&255)|(((256-north)&255)<<8);
   }
   boat.heading=folded.heading;boat.tw[0]*=-1;boat.tw[1]*=-1;
   boat.model=M4.trs([bx,boat.y,bz],boat.heading,boat.pitch,boat.roll);

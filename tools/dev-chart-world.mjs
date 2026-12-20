@@ -19,7 +19,6 @@ import {Anchorage,Cabin,CampShore,DeckWalk,FogVoyage,Freight,HarbourContracts,Ma
 import {harbourAt} from './src/harbour/port.js';
 import {advanceSeaState} from './src/voyage/sea-state.js';
 import {Cam} from './src/voyage/camera.js';
-import {Trail} from './src/world/trail-and-storm.js';
 import {Spray} from './src/vessels/sailing.js';
 import {Fish} from './src/wildlife/flying-fish.js';
 import {Schools} from './src/wildlife/schools.js';
@@ -72,7 +71,7 @@ async function place(point,active){
   Boat.pitch=Math.atan2(stern-bow,2*span);Boat.roll=Math.atan2(port-starboard,2*beam);
   Object.assign(Boat,{vy:0,pv:0,rv:0,waterShip:null,entryImpact:0,reentryAge:-1,bowArmed:false});
   Boat.model=M4.trs([Boat.x,Boat.y,Boat.z],Boat.heading,Boat.pitch,Boat.roll);Boat.inv=M4.inv(Boat.model);
-  Trail.reset();Spray.p.fill(0);Spray.pointSpan=Spray.sheetCount=0;Spray.deckBursts.length=0;S.pendingHullSound=null;
+  Spray.clear();S.pendingHullSound=null;
   Fish.count=0;Fish.list.length=Fish.rings.length=0;Schools.list.length=Birds.list.length=Whales.list.length=0;
   Birds.flocked.clear();Whales.impactStrength=0;
   // Like a reload, the new harbour is a starting location, not an arrive/moor event.

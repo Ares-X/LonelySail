@@ -5,7 +5,7 @@ import { QS, fromRlyeh, isVoyagePreview } from '../voyage/catalog.js';
 
 import { NATURAL_PREVIEW, OVR, Weather } from '../world/weather.js';
 import { Cam } from '../voyage/camera.js';
-import { Storm } from '../world/trail-and-storm.js';
+import { Storm } from '../world/storm.js';
 import { lerp, smooth } from '../core/math.js';
 import { underway } from '../voyage/state.js';
 

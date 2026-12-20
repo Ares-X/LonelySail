@@ -75,10 +75,7 @@ struct gl_DefaultUniformBlock {
     uBoatInv: mat4x4<f32>,
     uHullSize: vec4<f32>,
     uBoatPos: vec3<f32>,
-    uFroude: f32,
-    uBowHead: vec4<f32>,
     uAftTaper: f32,
-    uSternHead: vec2<f32>,
     uLightVP: mat4x4<f32>,
     uWorksLightVP: mat4x4<f32>,
     uWorksReady: f32,
@@ -104,7 +101,9 @@ struct gl_DefaultUniformBlock {
     uRough: f32,
     uMirror: f32,
     uWorldT: f32,
-    uFrothArea: vec4<f32>,
+    uNearTile: vec4<f32>,
+    uNearCentre: vec3<f32>,
+    uFrothTile: vec4<f32>,
     uIslA: array<vec4<f32>, 6>,
     uIslB: array<vec4<f32>, 6>,
     uIslC: array<vec4<f32>, 6>,
@@ -162,9 +161,21 @@ var uVesselReflection_image: texture_2d<f32>;
 @group(1) @binding(31)
 var uVesselReflection_sampler: sampler;
 @group(1) @binding(28)
-var uFroth_image: texture_2d<f32>;
+var uHullSlope_image: texture_2d<f32>;
 @group(1) @binding(29)
+var uHullSlope_sampler: sampler;
+@group(1) @binding(32)
+var uFroth_image: texture_2d<f32>;
+@group(1) @binding(33)
 var uFroth_sampler: sampler;
+@group(1) @binding(34)
+var uFrothDrift_image: texture_2d<f32>;
+@group(1) @binding(35)
+var uFrothDrift_sampler: sampler;
+@group(1) @binding(36)
+var uBubbleRaft_image: texture_2d<f32>;
+@group(1) @binding(37)
+var uBubbleRaft_sampler: sampler;
 @group(1) @binding(1) 
 var uSkyReflection_sampler: sampler;
 @group(1) @binding(0) 
@@ -1094,7 +1105,85 @@ fn waveProfile(s: f32, c: f32, shape: f32) -> vec2<f32> {
     return vec2<f32>(s + shape * (0.82f * (s * s - c * c) - 1.36f * s * c), c + shape * (3.28f * s * c - 1.36f * (c * c - s * s)));
 }
 
-//!include bow-wave.wgsl
+// The B-spline through the hull water's texels, from four bilinear reads: no creases where the eye is close.
+fn smoothTexel(uv: vec2<f32>) -> vec4<f32> {
+    let at = uv*512f - vec2(.5f);
+    let i = floor(at);
+    let f = at - i;
+    let g = vec2(1f) - f;
+    let w0 = g*g*g/6f;
+    let w3 = f*f*f/6f;
+    let w1 = vec2(2f/3f) - .5f*f*f*(vec2(2f) - f);
+    let w2 = vec2(1f) - w0 - w1 - w3;
+    let low = w0 + w1;
+    let a = (i + vec2(-.5f) + w1/low)/512f;
+    let b = (i + vec2(1.5f) + w3/(w2 + w3))/512f;
+    return mix(mix(textureSampleLevel(uHullSlope_image, uHullSlope_sampler, b, 0f), textureSampleLevel(uHullSlope_image, uHullSlope_sampler, vec2(a.x, b.y), 0f), vec4(low.x)),
+        mix(textureSampleLevel(uHullSlope_image, uHullSlope_sampler, vec2(b.x, a.y), 0f), textureSampleLevel(uHullSlope_image, uHullSlope_sampler, a, 0f), vec4(low.x)), vec4(low.y));
+}
+
+// White water beside the hull. cover = how much of the pixel it hides, heap = how far that is thick froth,
+// relief = slope of its lumps, shade = light left in the hollows and behind the lumps that stand toward the sun.
+struct NearFroth {
+    cover: f32,
+    heap: f32,
+    relief: vec2<f32>,
+    shade: f32,
+    grain: f32,
+    bubbles: f32,
+    stir: f32,
+}
+fn nearFroth(xz: vec2<f32>, footprint: f32, dx: vec2<f32>, dy: vec2<f32>, light: vec3<f32>) -> NearFroth {
+    var out = NearFroth(0f, 0f, vec2(0f), 1f, .5f, 0f, 0f);
+    let perMetre = unnamed.uFrothTile.z;
+    let uv = xz*perMetre + unnamed.uFrothTile.xy;
+    let white = textureSampleLevel(uFroth_image, uFroth_sampler, uv, 0f);
+    if (white.x + white.y + white.z < .003f) { return out; }
+    let drift = textureSampleLevel(uFrothDrift_image, uFrothDrift_sampler, uv, 0f).xy;
+    let scale = perMetre*unnamed.uFrothTile.w;
+    let p = (uv - drift*perMetre)*unnamed.uFrothTile.w;
+    let gx = dx*scale;
+    let gy = dy*scale;
+    let raft = textureSampleGrad(uBubbleRaft_image, uBubbleRaft_sampler, p, gx, gy);
+    let second = textureSampleGrad(uBubbleRaft_image, uBubbleRaft_sampler, p.yx*.5f + vec2(.37f, .11f), .5f*gx.yx, .5f*gy.yx);
+    out.bubbles = white.z*(.55f + .9f*second.w);
+    out.stir = white.w;
+    // Lace: only the thickest walls of the bubble cells are left of a thin film.
+    let level = min(1f, white.y);
+    let web = .40f*raft.x + .34f*raft.y + .26f*second.x;
+    let edge = mix(.74f, .13f, pow(level, .8f));
+    let lace = smoothstep(edge, edge + .2f + min(.5f, 1.5f*footprint), web + .16f*(raft.z - .5f))*smoothstep(.01f, .09f, level);
+    // Froth: lumps that stand above the water, ragged where the heap thins out.
+    let e = max(.012f, footprint);
+    let lumpX = textureSampleGrad(uBubbleRaft_image, uBubbleRaft_sampler, p + vec2(e*scale, 0f), gx, gy).zw;
+    let lumpZ = textureSampleGrad(uBubbleRaft_image, uBubbleRaft_sampler, p + vec2(0f, e*scale), gx, gy).zw;
+    // Single bubbles are only seen close by.
+    let close = 1f - smoothstep(.003f, .014f, footprint);
+    let t = .09f;
+    let heapX = textureSampleLevel(uFroth_image, uFroth_sampler, uv + vec2(t*perMetre, 0f), 0f).x;
+    let heapZ = textureSampleLevel(uFroth_image, uFroth_sampler, uv + vec2(0f, t*perMetre), 0f).x;
+    let lump = .35f + 1.3f*raft.w;
+    out.heap = smoothstep(.006f, .042f, white.x*lump - .012f*(1f - raft.z));
+    out.relief = (vec2(heapX, heapZ) - vec2(white.x))*(lump/t)
+        + (white.x + .008f*lace)*1.3f*(vec2(lumpX.y, lumpZ.y) - vec2(raft.w))/e
+        + .0055f*close*(vec2(lumpX.x, lumpZ.x) - vec2(raft.z))/e;
+    out.relief *= min(1f, 1.3f/max(.01f, length(out.relief)));
+    let toward = light.xz/max(.12f, length(light.xz));
+    let rise = light.y/max(.12f, length(light.xz));
+    var hidden = 0f;
+    for (var i = 1i; i <= 3i; i++) {
+        let s = .07f*f32(i*i);
+        let at = p + toward*(s*scale);
+        let h = textureSampleLevel(uFroth_image, uFroth_sampler, uv + toward*(s*perMetre), 0f).x
+            *(.35f + 1.3f*textureSampleLevel(uBubbleRaft_image, uBubbleRaft_sampler, at, 4f).w);
+        hidden = max(hidden, h - white.x*lump - s*rise);
+    }
+    out.shade = 1f - .5f*smoothstep(.004f, .07f, hidden);
+    // Farther off, the light still varies with how thick the bubbles lie.
+    out.grain = mix(.1f + 1.1f*web, raft.z, close);
+    out.cover = max(lace*(.3f + .3f*level + .45f*web), .985f*out.heap);
+    return out;
+}
 
 fn foamTex(p: vec2<f32>, footprint: f32) -> f32 {
     let a_13: f32 = pnoise(p * 0.5f + vec2<f32>(unnamed.uWorldT * 0.05f, 0f), vec2<f32>(128f, 128f));
@@ -1281,11 +1370,6 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     var foamTexP: vec2<f32>;
     var foamTexFootprint: f32;
     var grains: f32;
-    var bowRange: f32;
-    var local: vec3<f32>; // hull local at wave height.
-    var ridge: vec3<f32>;
-    var port: vec2<f32>;
-    var fore: vec2<f32>;
     var bubbles: vec4<f32>;
     var key: vec3<f32>;
     var localActiveLightDirection: vec3<f32>;
@@ -2179,66 +2263,26 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     foamTexFootprint = fp;
     let foamTexSample = foamTex(foamTexP, foamTexFootprint);
     ft = foamTexSample;
-    // Evaluate against the incident surface, before the bow lifts it.
-    bowRange = 8f * unnamed.uHullSize.z + unnamed.uHullSize.w;
-    if (dot(bd, bd) < (bowRange * bowRange)) {
-        local = hullLocal - unnamed.uBoatInv[1].xyz * (vWorld_1.y - vH_1);
-        ridge = bowWave(local);
-        port = vec2<f32>(unnamed.uBoatInv[0][0u], unnamed.uBoatInv[2][0u]);
-        fore = vec2<f32>(unnamed.uBoatInv[0][2u], unnamed.uBoatInv[2][2u]);
-        wakeSlope -= port * ridge.y + fore * ridge.z;
-    }
-    // The field lives on the undisplaced waves, so advection need not
-    // integrate a second copy of the orbital motion already in the mesh.
-    let site = (vXZ_1 - unnamed.uFrothArea.xy) * unnamed.uFrothArea.z;
-    let margin = max(abs(site.x),abs(site.y));
-    let nearFilm = (1f-smoothstep(.32f,.5f,margin))*step(.0001f,unnamed.uFrothArea.w);
+    // The water solved beside the hull, in the same parcels the mesh displaces.
+    let nearRim = max(abs(xz.x - unnamed.uNearCentre.x), abs(xz.y - unnamed.uNearCentre.y))/unnamed.uNearCentre.z;
+    let nearFilm = unnamed.uNearTile.w*(1f - smoothstep(.86f, .98f, nearRim));
     if (nearFilm > 0f) {
-        let center = site + vec2(.5f);
-        let raw = textureSampleLevel(uFroth_image,uFroth_sampler,center,0f);
-        if (raw.y + raw.x > .002f) {
-            let uv = vXZ_1*.125f - (raw.zw-vec2(.5f))*.14f;
-            let swirl = textureSampleGrad(uSeaFilm_image,uSeaFilm_sampler,uv,parcelDx*.125f,parcelDy*.125f);
-            let fibres = textureSampleGrad(uSeaFilm_image,uSeaFilm_sampler,uv*3f+swirl.xy*.12f,parcelDx*.375f,parcelDy*.375f);
-            // Stretch the oldest fragments along the local shear, with
-            // continuous coordinates across the floating origin.
-            let drift = (raw.zw-vec2(.5f))*4f;
-            let pull = drift + unnamed.uWindDir*.18f;
-            let flowUV = vXZ_1*.5f;
-            let strain = (swirl.zw-vec2(.5f))*.026f;
-            let wisps = textureSampleGrad(uSeaFilm_image,uSeaFilm_sampler,flowUV+strain,parcelDx*.5f,parcelDy*.5f);
-            let swept = textureSampleGrad(uSeaFilm_image,uSeaFilm_sampler,flowUV+strain-.18f*pull,parcelDx*.5f,parcelDy*.5f);
-            let lace = .37f*swirl.z+.32f*fibres.w+.31f*ft;
-            let grain = mix(lace,.5f*(wisps.z+swept.z),.62f*smoothstep(.09f,.41f,raw.y-raw.x));
-            let q = center + (.001f+.003f*min(raw.x,1f))*(swirl.zw+fibres.wz-vec2(1f));
-            let wet = textureSampleLevel(uFroth_image,uFroth_sampler,q,0f);
-            let aged = smoothstep(.05f,.48f,wet.y-wet.x);
-            let relief = wet.x * (.06f + 1.68f*grain);
-            // The plume edge is torn by the same eddies, over about a metre, and thins out instead of stopping.
-            let plume = textureSampleLevel(uFroth_image,uFroth_sampler,center + .017f*(swirl.wz-vec2(.5f)) + .006f*(fibres.zw-vec2(.5f)),0f).y;
-            let air = .72f*(1f-exp(-1.5f*plume*plume*(.35f+1.3f*swirl.w)));
-            let torn = smoothstep(.39f,.61f,grain+.2f*wet.x-.1f*aged);
-            // Fine flecks on freshly overturned sheets, torn out of the
-            // advected water parcels. They lose contrast on the way aft.
-            let speed = unnamed.uFroude*sqrt(9.81f*7f*unnamed.uHullSize.z);
-            let pour = smoothstep(2f,3.1f,speed)*smoothstep(.26f,1f,bl.z)
-                *smoothstep(.002f,.038f,ridge.x)*(1f-smoothstep(.51f,.89f,aged));
-            var bubbles = .1f+.9f*torn;
-            if (pour > 0f) {
-                let flecks = textureSampleGrad(uSeaFilm_image,uSeaFilm_sampler,flowUV*5f+strain*1.8f,parcelDx*2.5f,parcelDy*2.5f);
-                let holes = .43f*flecks.w+.19f*flecks.z+.23f*fibres.z+.15f*wisps.w;
-                bubbles = mix(bubbles,.075f+.8f*smoothstep(.45f,.71f,holes),pour);
-            }
-            wakeFoam = nearFilm*smoothstep(.05f,.6f,relief+.19f*pour*wet.x)*bubbles;
-            wakeC = nearFilm * air;
-            wake = nearFilm * min(1f,wet.x);
-            wakeScar = wakeC * aged;
-            let texel = vec2(unnamed.uFrothArea.w,0f);
-            let along = textureSampleLevel(uFroth_image,uFroth_sampler,q+texel,0f).x;
-            let acrossFilm = textureSampleLevel(uFroth_image,uFroth_sampler,q+texel.yx,0f).x;
-            wakeSlope -= nearFilm * ((vec2(along,acrossFilm)-vec2(wet.x)) * (.0016f/texel.x)
-                        + ((swirl.xy+fibres.xy)-vec2(1f))*1.42f*wake);
-        }
+        let uv = (xz*unnamed.uNearTile.z + unnamed.uNearTile.xy)/512f;
+        let face = smoothTexel(uv).xy;
+        wakeSlope -= nearFilm*face;
+        // Short waves gather and shiver on a steep face.
+        wake = nearFilm*smoothstep(.1f, .6f, length(face));
+    }
+    let frothFilm = unnamed.uNearTile.w*(1f - smoothstep(.42f, .46f, .5f*nearRim));
+    var white = NearFroth(0f, 0f, vec2(0f), 1f, .5f, 0f, 0f);
+    if (frothFilm > 0f) {
+        white = nearFroth(xz, fp, dpdx(vXZ_1), dpdy(vXZ_1),
+            select(unnamed.uMoonDir, unnamed.uSunDir, vec3<bool>(unnamed.uSunDir.y >= unnamed.uMoonDir.y)));
+        wakeFoam = frothFilm*white.cover;
+        wakeC = frothFilm*white.bubbles;
+        wake = max(wake, frothFilm*white.stir);
+        // Only water that has come to rest behind the hull is smoother than the sea around it.
+        wakeScar = min(1f, wakeC + wakeFoam)*(1f - wake);
     }
     if (unnamed.uSunDir.y >= unnamed.uMoonDir.y) {
         localActiveLightDirection = unnamed.uSunDir;
@@ -2900,7 +2944,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         let lace = rows*(.16f+.55f*lifted)*(.24f+.76f*holes)*(.57f+.43f*grains);
         streaks = max(streaks,fetch*(lace+.32f*lifted*broken*grains));
     }
-    foam = mix(max(spiller,streaks),max(spiller*(.4f+.48f*storm),streaks*(.7f*storm+.84f*fetch)),nearFilm);
+    foam = mix(max(spiller,streaks),max(spiller*(.4f+.48f*storm),streaks*(.7f*storm+.84f*fetch)),frothFilm);
     freshBubbles = spiller*.52f;
     if (vPassageFace_1.z > 0.026f) {
         // Wind ripples tear the crest on its way out. Foam gathers in patches
@@ -2911,12 +2955,9 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         foam = max(foam, breaking_1);
         freshBubbles = max(freshBubbles, breaking_1 * 0.76f);
     }
-    // The pressure drop at a submerged rail breaks into the same moving
-    // streaks as the incident crest. The unmodified sea height is vH.
-    let railHead = smoothstep(.12f,.68f,vH_1-vWorld_1.y);
-    let froth = railHead * smoothstep(.31f,.68f,ft+.24f*(wavelet.w-.5f));
-    foam = max(foam,.76f*froth);
-    foam = clamp(foam + wakeFoam + max(shore, rockFoam), 0f, 1f);
+    foam = clamp(foam + max(shore, rockFoam), 0f, 1f);
+    let nearShare = wakeFoam/max(.001f, wakeFoam + (1f - wakeFoam)*foam);
+    foam = wakeFoam + (1f - wakeFoam)*foam;
     foam = foam * exp(-dist * 0.0006f);
     envN = normalize(mix(swellNormal, N, vec3(mix(0.82f, 0.93f, unnamed.uGaleSea.x))));
     // Glassy patches shed the short wind scales. Swell, the wake and wind
@@ -3792,6 +3833,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     ld = length(lv);
     lv = lv / vec3(max(ld, 0.001f));
     var litFoam = vec3<f32>(0f);
+    var lamp = vec3<f32>(0f);
     let uLanternCol0uValue = unnamed.uLanternCol.x;
     let ldValue = ld;
     if ((uLanternCol0uValue > 0.001f) && (ldValue < 32f)) {
@@ -3807,7 +3849,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         skyFill = dot(unnamed.uAmbTop + unnamed.uFogCol * 0.45f, vec3<f32>(0.2126f, 0.7152f, 0.0722f));
         contrast = mix(1f, 1f / (1f + 58f * skyFill), daylight);
         falloff = (1f - smoothstep(21f, 32f, ld)) / (1f + ld * ld * 0.34f);
-        let lamp = unnamed.uLanternCol * (contrast * falloff);
+        lamp = unnamed.uLanternCol * (contrast * falloff);
         let facingLamp = max(dot(N, lv), 0f);
         col = col + lamp * (0.82f * glint + 0.012f * facingLamp);
         litFoam = lamp * (0.029f + 0.17f * facingLamp);
@@ -3832,7 +3874,6 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     // the direct beam is blocked. They lose that fill as cloud light fades at dusk.
     crestLight = max(amb, unnamed.uHorizon * 0.56f + unnamed.uZenith * 0.3f);
     foamCol = foamCol + crestLight * (1.28f * sqrt(spiller) + 2.25f * freshBubbles);
-    foamCol += crestLight * ((.06f + 1.02f*smoothstep(.04f,.16f,ridge.x)) * wakeFoam);
     foamCol = foamCol + crestLight * (1.75f * sqrt(rockFoam) + 0.9f * sqrt(shore));
     // Only crests breaking on rock or beach catch this extra low-angle light.
     let surfLine = unnamed.uNight * sqrt(max(rockFoam,shore));
@@ -3898,9 +3939,23 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     // Separate thick sun-catching foam crests from thin translucent draining lace.
     foamBody = smoothstep(0.08f, 0.78f, foam);
     foamMicro = 0.86f + 0.26f * ft + 0.1f * clamp(dot(N, L), 0f, 1f);
-    foamCol *= 1f - wakeFoam*(.78f-.29f*max(0f,dot(N,L))-.24f*ft);
     foamCol = foamCol * (1f - .32f*dusk) + litFoam + beaconLight*.55f;
     lacyFoam = mix(mix(body + sss, foamCol * 0.74f, vec3(0.58f)), foamCol * foamMicro, vec3(foamBody));
+    if (nearShare > 0f) {
+        // Froth is lit as the rough solid it is: by the sky above each lump and by the sun where no lump stands before it.
+        let face = normalize(N + vec3(-white.relief.x, 0f, -white.relief.y));
+        let hollow = .58f + .42f*smoothstep(.1f, .8f, white.grain);
+        // Light wanders through froth and comes out from the whole sky at once, nearly without colour.
+        let pale = mix(crestLight, vec3(dot(crestLight, vec3(.21f, .72f, .07f))), .65f);
+        var froth = pale*((.34f + .34f*face.y)*hollow) + sunlight*(.42f*white.shade*(.35f + .65f*hollow)*clamp(.1f + .9f*dot(face, L), 0f, 1f))
+            + moonlight*(.1f + .3f*white.shade*max(0f, dot(face, L)));
+        froth = mix(froth, min(froth, ceiling*(.22f + .85f*face.y*face.y*hollow)*(.82f + .3f*white.heap)), storm);
+        froth = mix(froth, vec3(dot(froth, vec3(0.21f, 0.72f, 0.07f))), dusk*.76f)*(1f - .32f*dusk)
+            + lamp*(hollow*(.02f + .19f*white.shade*(.3f + .7f*hollow)*max(0f, dot(face, lv)))) + beaconLight*(.55f*hollow);
+        // A thin film lets the water through it; thick froth does not.
+        froth = mix(mix(froth, body + sss, .22f), froth, white.heap);
+        lacyFoam = mix(lacyFoam, froth, nearShare);
+    }
     col = mix(col, lacyFoam * 0.94f, vec3(foam));
     if (unnamed.uWhaleImpact.w > 0.001f) {
         d_16 = xz - unnamed.uWhaleImpact.xy;

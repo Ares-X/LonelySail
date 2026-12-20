@@ -29,7 +29,6 @@ import { Birds } from '../wildlife/seabirds.js';
 import { Whales } from '../wildlife/whales.js';
 import { Snd } from '../audio/soundscape.js';
 import { manualPace } from './routes.js';
-import { Trail } from '../world/trail-and-storm.js';
 import { DeckWalk } from './deck-walk.js';
 import { Cam } from './camera.js';
 import { Cabin } from './cabin.js';
@@ -616,8 +615,8 @@ const VoyageSurvival = {
       pitch:0,pv:0,vy:0,yawRate:0,rudder:0,area:0,waterShip:null,autoTrim:HelmAssist.trim});
     Waves.originX=port.x; Waves.originZ=port.z;
     Boat.model=M4.trs([0,0,0],Boat.heading,0,0); Boat.inv=M4.inv(Boat.model);
-    PassagePilot.departureHeading=null; Cam.first=true; Trail.reset();
-    Spray.p.fill(0); Spray.sheetCount=0; Spray.deckBursts.length=0; S.pendingHullSound=null;
+    PassagePilot.departureHeading=null; Cam.first=true;
+    Spray.clear(); S.pendingHullSound=null;
     Fish.count=0; Fish.list.length=0; Fish.rings.length=0;
     Schools.list.length=0; Birds.list.length=0; Birds.flocked.clear(); Whales.list.length=0;
     Weather.lastSolarX=port.x; Weather.timer=0; Weather.sampleNatural(); Weather.advancePreview(0);

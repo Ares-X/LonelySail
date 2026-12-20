@@ -137,8 +137,8 @@ test('only a committed free-sailing relocation ends the current encounter',async
     Anchorage:{raise:noop}, PassagePilot:{}, PortOffice:{panel:{}}, byId:()=>({}),
     bootRoot:{setAttribute:noop}, setUnderway:noop, isVoyagePreview:()=>false, isDeparturePreview:()=>false,
     finishDeparturePreview:noop, syncVoyageAudio:noop, manualPace:{sync:noop}, resetInput:noop,
-    Spray:{p:[],deckBursts:[]}, Fish:{list:[{}],rings:[]}, Schools:{list:[]},
-    Birds:{list:[],flocked:new Set()}, Whales:{list:[]}, Cam:{}, Trail:{reset:noop}, Islands:{update:noop},
+    Spray:{clear:noop}, Fish:{list:[{}],rings:[]}, Schools:{list:[]},
+    Birds:{list:[],flocked:new Set()}, Whales:{list:[]}, Cam:{}, Islands:{update:noop},
     Fishing:{phase:'off'}, voyageProgressPrefix:()=> 'test.', readLocalJSON:()=>null, seaEncounterText:{}
   };
   Object.assign(host,headless('world/voyage-encounters.js',host),headless('voyage/position.js',host),

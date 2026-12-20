@@ -23,7 +23,7 @@ import { manualPace, restoreVoyageEntry } from '../voyage/routes.js';
 import { initializeSceneResources } from '../render/scene-resources.js';
 import { initializeStaticTargets } from '../render/static-targets.js';
 import { resize } from '../render/targets.js';
-import { Storm } from '../world/trail-and-storm.js';
+import { Storm } from '../world/storm.js';
 import { Cam } from '../voyage/camera.js';
 import { Cabin } from '../voyage/cabin.js';
 import { HomeBay } from '../voyage/home-bay.js';
