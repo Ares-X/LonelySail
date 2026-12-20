@@ -106,7 +106,7 @@ async function state(page) {
   });
 }
 
-async function midnightAndNoon(page,id,steer) {
+async function midnightAndNoon(page,id,steer,clockSteps) {
   // The polar departure initially runs before the swell with all canvas set.
   // Shorten sail after the photograph, before leaving the helm for the long watch.
   if(id==='polar-drift'){
@@ -119,8 +119,7 @@ async function midnightAndNoon(page,id,steer) {
       assert.equal(area,0,id+' 未完成收帆');
     } finally {await page.keyboard.up('s');}
   }
-  // Use the same clock-speed control a player can use; never move the ship or assign the time.
-  for(let i=0;i<5;i++) await page.keyboard.press(']');
+  for(let i=0;i<clockSteps;i++) await page.keyboard.press(']');
   return page.evaluate(seamanship=>{
     const {Weather,Sky,S,SeaRegions,Boat,VoyageSurvival,Waves,angWrap}=sailQA;
     let midnight,noon,elapsedHours=0,peakRoll=0;
@@ -178,7 +177,9 @@ async function midnightAndNoon(page,id,steer) {
         fellOverboard:phase==='overboard' && !!swimmer};
     }
     try {
-      for(let tick=0;tick<30*90;tick++){
+      // Keep the original 90 s at 32x budget in weather time.
+      const ticks=30*90*32/(Weather.timeFlow*60);
+      for(let tick=0;tick<ticks;tick++){
         if(seamanship) keepWatch(VoyageSurvival.lookout);
         const previous=Weather.hour; sailQA.step(1/30);
         peakRoll=Math.max(peakRoll,Math.abs(Boat.roll));
@@ -220,12 +221,15 @@ with Image.open(sys.argv[1]) as source:
     photo = source.resize((1280, 763), Image.Resampling.LANCZOS)
 photo.save(sys.argv[1], quality=91, optimize=True, subsampling=0)`,target]);
   const steer=needsWatch(id) && !unattended;
-  const cycle=await midnightAndNoon(page,id,steer);
+  // A 360 s front lasts just 11.25 s at 32x. The swell needs two
+  // physical wave periods to build. Stand this watch on the sailing clock.
+  const clockSteps=id==='squall-passage'?0:5;
+  const cycle=await midnightAndNoon(page,id,steer,clockSteps);
   if(cycle.failure) {
     const {phase,reason}=cycle.failure;
     throw Error(id+' 跨日航行中断：'+phase+' · '+reason+'\n'+JSON.stringify({
       seed:9848,query:new URL(page.url()).search,entry,snapshot,
-      watchSetup:{furled:id==='polar-drift',clockSpeedKeyPresses:5,steered:steer},...cycle.failure
+      watchSetup:{furled:id==='polar-drift',clockSpeedKeyPresses:clockSteps,steered:steer},...cycle.failure
     }));
   }
   assert.equal(cycle.midnight.region,id); assert.equal(cycle.noon.region,id);
@@ -397,7 +401,10 @@ async function main() {
     assert.deepEqual(errors,[]);
     if(watchSea) {console.log(JSON.stringify(frames[0]));return;}
     assert.equal(new Set(frames.map(f=>f.sha256)).size,ids.length);
-    const regions=await still.evaluate(()=>sailQA.SeaRegions.places.map(({id,name,description})=>({id,name,description})));
+    // The southern seas retain their provisional names in old catch records.
+    const {chartedPlaceName}=await import('../src/i18n/world-places.js');
+    const regions=await still.evaluate(()=>sailQA.SeaRegions.places.map(({id,kind,name,description})=>({id,kind,name,description})));
+    for (const p of regions) p.name=chartedPlaceName(p,'zh');
     assert.deepEqual(regions.map(p=>p.id),ids);await shots.close();
     const gallery=await writeGallery(stage,regions);
     const sailing=await browser.newContext({viewport,deviceScaleFactor:1});const normal=await sailing.newPage();watch(normal);
