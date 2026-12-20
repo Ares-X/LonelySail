@@ -120,14 +120,14 @@ async function main() {
               shared.add(o.material);
           });
           // Inspect the drawn batch, not just the downloaded GLB. Both
-          // fitted gables, the tavern and the dyer contribute real indices.
+          // fitted gables, the tavern, the dyer and the lane house contribute indices.
           const {index,attributes:{surface}}=shore.caster;
           let hallTriangles=0;
           for(let i=0;i<index.count;i+=3)if(surface.getZ(index.getX(i))>=60)hallTriangles++;
           return [cargo.assetState,cargo.quay.visible,shared.size,shore.quayLights.length,
             hallTriangles,shore.gutters.length];
         });
-        assert.deepEqual(stock,['ready',true,5,48,81608,48]);
+        assert.deepEqual(stock,['ready',true,5,48,103888,48]);
       }
       const firstStop=id==='home'?'inn':'cottage';
       if(id==='home')await page.keyboard.press('w');
