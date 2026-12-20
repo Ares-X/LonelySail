@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const {runBrowserSmoke} = require('./browser.cjs');
+const {waitForVoyageFrame} = require('./game-ready.cjs');
 
 runBrowserSmoke(async browser=>{
     const page = await browser.newPage({viewport: {width: 768, height: 432}});
@@ -15,6 +16,13 @@ runBrowserSmoke(async browser=>{
     await page.waitForFunction(()=>!!window.sailQA?.rendererReady);
     // The sleeper's pipelines compile after the first frame; nothing of it is drawn before.
     await page.waitForFunction(()=>window.sailQA.sleeperReady,null,{timeout:240000});
+    await waitForVoyageFrame(page);
+    // This encounter starts under full sail in a storm. A skipper reefs before
+    // watching the apparition; otherwise a wreck resets the occlusion camera.
+    await page.keyboard.down('s');
+    await page.evaluate(()=>{sailQA.warm(3.5);sailQA.render();});
+    await page.keyboard.up('s');
+    assert.equal(await page.evaluate(()=>sailQA.Boat.area),0);
 
     async function advance(frames) {
       let peakLift=0;
@@ -93,6 +101,7 @@ runBrowserSmoke(async browser=>{
       sailQA.Cam.dbgPos=[x+676,.32,z+585]; sailQA.Cam.dbgTgt=[x,160,z]; sailQA.Cam.dbgFov=42;
     });
     const hidden = await advance(80);
+    assert.equal(await page.evaluate(()=>sailQA.VoyageSurvival.phase),'aboard','occlusion requires a living skipper');
     assert.ok(hidden.pressure>.3 && !hidden.seen && hidden.level<.015 && !hidden.quiet, JSON.stringify(hidden));
 
     await page.locator('#chart-open').click();
