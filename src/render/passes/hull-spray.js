@@ -26,6 +26,13 @@ export const sprayPipelines = sceneFormat => [[evolve, targetFormat(['rgba32floa
   [surface, sceneFormat, fullscreen, State.over]];
 
 const state = {drift:[0, 0, 0], front:0, frame:0, before:null, originX:0, originZ:0, screen:null};
+// The shape and place of the hull, for every pass that works out where its shell meets the water.
+export function setHull(P, pose) {
+  const ship = HullWater.ship;
+  setU(P, 'uBoatInv', pose.inv); setU(P, 'uHullSize', [ship.beam/2.24, ship.depth, ship.length/7, ship.hullOffset]);
+  setU(P, 'uAftTaper', ship.sternTaper); setU(P, 'uWaistRise', ship.waistRise || 0);
+  setU(P, 'uBoatAt', [pose.x - pose.originX, pose.z - pose.originZ, pose.afloat ? pose.reach : 0]);
+}
 // water: the textures and the tile the hull's water was just solved in (passes/hull-water.js). elapsed: its seconds.
 export function advanceSpray(water, pose, elapsed, start) {
   const ship = HullWater.ship, shiftX = state.originX - Waves.originX, shiftZ = state.originZ - Waves.originZ;
@@ -33,9 +40,7 @@ export function advanceSpray(water, pose, elapsed, start) {
   const boat = M4.inv(pose.inv), before = start || !state.before ? boat : state.before.slice();
   if (before !== boat) { before[12] += shiftX; before[14] += shiftZ; }
   state.drift = [0, 1, 2].map(i => (boat[12 + i] - before[12 + i])/elapsed);
-  setU(evolve, 'uBoat', boat); setU(evolve, 'uBoatBefore', before); setU(evolve, 'uBoatInv', pose.inv);
-  setU(evolve, 'uHullSize', [ship.beam/2.24, ship.depth, ship.length/7, ship.hullOffset]);
-  setU(evolve, 'uAftTaper', ship.sternTaper); setU(evolve, 'uWaistRise', ship.waistRise || 0);
+  setU(evolve, 'uBoat', boat); setU(evolve, 'uBoatBefore', before); setHull(evolve, pose);
   setU(evolve, 'uNearTile', water.tile);
   const line = (ship.hullOffset ? 4 : 2)*ship.length, area = (6.72*ship.beam/2.24 + 2*ship.hullOffset)*1.5*ship.length;
   state.frame = (state.frame + 1) % 4096;
