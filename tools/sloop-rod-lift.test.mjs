@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { sampleBracedRod } from '../src/fishing/rod-blank.js';
-import { calmForRodLift, lowerSloopLift, startSloopLift, stepSloopLift } from '../src/fishing/sloop-rod-lift.js';
+import { calmForRodLift, lowerRodLift, startRodLift, stepRodLift } from '../src/fishing/rod-lift.js';
 import { fishingSpecies } from '../src/fishing/species.js';
 import { buildSloopGeometry, sloopSpecification } from '../src/vessels/sloop-geometry.js';
+import { FLEET_SPECS } from '../src/vessels/fleet-catalog.js';
+import { fishingHand } from '../src/vessels/hull-geometry.js';
+import { hullData } from '../src/vessels/hull-data.js';
 import { mix3 } from '../src/core/math.js';
 
 // A source-level wet start using the actual sloop and short rod geometry.
@@ -23,7 +26,7 @@ function advance(lift,hz,end=Infinity){
   let result,paid=lift.paid,firstContact=null;
   const start=performance.now();
   for(let i=0;i<hz*8 && lift.time<end;i++){
-    result=stepSloopLift(lift,dt,true);
+    result=stepRodLift(lift,dt,true);
     assert.ok(lift.paid<=paid+1e-12,'there is no commanded payout');
     assert.ok(paid-lift.paid<=1.32*dt+1e-12,'cannot wind faster than the stock short rod');
     paid=lift.paid;
@@ -37,7 +40,7 @@ function advance(lift,hz,end=Infinity){
 }
 
 for(const hz of [30,60,120,240])test('short rod pulls around the real rail and waits for the fish to rest at '+hz+' Hz',t=>{
-  const lift=startSloopLift(fixture);
+  const lift=startRodLift(fixture);
   assert.ok(lift);
   const {result,firstContact,wallMs}=advance(lift,hz);
   assert.equal(result,'deck',lift.failure);
@@ -49,12 +52,12 @@ for(const hz of [30,60,120,240])test('short rod pulls around the real rail and w
 });
 
 for(const end of [.4,1.1,2.8,3.32])test('a cancelled lift at '+end+' s goes back out and under water, without settling',t=>{
-  const hz=120,dt=1/hz,lift=startSloopLift(fixture);
+  const hz=120,dt=1/hz,lift=startRodLift(fixture);
   assert.equal(advance(lift,hz,end).result,'moving',lift.failure);
   const paid=lift.paid;
   let result;
   for(let i=0;i<hz*8;i++){
-    result=lowerSloopLift(lift,dt);
+    result=lowerRodLift(lift,dt);
     assert.equal(lift.paid,paid);
     if(result!=='moving')break;
   }
@@ -65,8 +68,8 @@ for(const end of [.4,1.1,2.8,3.32])test('a cancelled lift at '+end+' s goes back
 });
 
 test('the action refuses an inboard or inland start instead of snapping the fish to the rail',()=>{
-  assert.equal(startSloopLift({...fixture,position:[.75,-.08,-2.1]}),null);
-  assert.equal(startSloopLift({...fixture,water:()=>1}),null);
+  assert.equal(startRodLift({...fixture,position:[.75,-.08,-2.1]}),null);
+  assert.equal(startRodLift({...fixture,water:()=>1}),null);
 });
 
 test('a rolling, grounded or exposed hull leaves the player on the original net path',()=>{
@@ -80,7 +83,7 @@ test('a rolling, grounded or exposed hull leaves the player on the original net 
 
 test('a fish lifted just outside the stern can roll flat without pulling the crank out of reach',()=>{
   // Rounded rail state from the fourth natural strike in free sail, seed 1649.
-  const lift=startSloopLift({...fixture,
+  const lift=startRodLift({...fixture,
     position:[1.428,.100,-2.228],eye:[2.005,1.483,-1.972],
     water:()=>.199,size:.2907,weight:.219,crank:3.943,boom:-1.45,
     rod:{grip:[1.289,1.833,-2.236],tip:[2.455,3.122,-1.786],
@@ -93,3 +96,27 @@ test('a fish lifted just outside the stern can roll flat without pulling the cra
   assert.ok(Math.abs(distance(lift.rig.eye,lift.rig.mouth)-lift.leader)<1e-6);
   assert.ok(Math.abs(distance(lift.command.tip,lift.rig.eye)+lift.leader-lift.paid)<1e-6);
 });
+
+for(const ship of FLEET_SPECS)for(const bottom of [false,true]){
+  test(ship.id+' lands a small scad on '+(bottom?'bottom gear':'a float'),()=>{
+    const junk=ship.id==='junk', tall=ship.id==='black-pearl';
+    const {at:hand,yaw}=fishingHand(ship,junk?-.09:tall?-.186:-.32,tall?1.39:1.06,1.42);
+    const platform=ship.id==='catamaran'?[1.26,hullData(ship).canoeRim(-2.90)+.31]:undefined;
+    const rodLength=bottom?1.85:2.7, reel=bottom?1.32:1.65, leader=bottom?.34:1.5;
+    const position=[hand[0]+.37,-.08,hand[2]];
+    const rod=sampleBracedRod(rodLength,[hand[0]-.12,hand[1]+.1,hand[2]],yaw,-.95,0,-.65,new Float32Array(51));
+    const eye=mix3(position,rod.tip,leader/Math.hypot(...rod.tip.map((v,i)=>v-position[i])));
+    const lift=startRodLift({...fixture,ship,hand,bearing:yaw,platform,position,rod:{...rod,bend:-.65},
+      species:'scad',bottom,rodLength,reel,leader,eye,size:.30,weight:.24});
+    assert.ok(lift);
+    let result;
+    for(let i=0;i<720;i++){
+      result=stepRodLift(lift,1/60,true);
+      if(result!=='moving')break;
+      if(lift.air)assert.ok(lift.command.arms);
+    }
+    assert.equal(result,'deck',lift.failure);
+    assert.ok(lift.air && lift.settled && lift.rig.load===0);
+    assert.ok(lift.rig.mouth[0]<lift.station.inside);
+  });
+}

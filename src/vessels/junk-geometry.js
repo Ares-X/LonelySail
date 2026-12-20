@@ -362,7 +362,9 @@ export function buildJunkGeometry(ship = junkSpecification) {
       'crew.mast.feet':deckStation(-.87,hullData(ship).walkable(-.87,-.33),-.33,-1.1),
       'crew.stern.feet':deckStation(1.30,hullData(ship).walkable(1.30,-2.95),-2.95,Math.PI-.35),
       // Aft of the broad battens, casting further round towards the beam.
-      'fishing.hand':fishingHand(ship,-.44,1.06,2.02)
+      // Swing a catch onto the open deck ahead of the woven roof.
+      'fishing.hand':fishingHand(ship,-.09,1.06,1.42),
+      'fishing.troll':fishingHand(ship,-.44,1.06,2.02)
     }, helmParts: [
     {mesh: sweep, pivot: [0, stockY, stockZ], axis: 'rudder', gain: -1}
   ] };
