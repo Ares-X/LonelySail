@@ -24,6 +24,12 @@ test('each skipper acts on the same published crest once the ordinary pilot has 
    assert.deepEqual(calls.filter(k=>!k.startsWith('press:')),['down:s','down:a','up:a','up:s','down:s'],role);
  }
 });
+test('a fresh order can reverse the tiller between breakers while the skipper bails',async()=>{
+ const {calls,page,receipt}=wheel(),captain=strategy('explorer',24);
+ for(const waveTurn of ['a',null,'a','d'])await captain.act(page,{...open,waveTurn,canBail:true},receipt);
+ await captain.act(page,{...open,crestNotice:false,waveCue:false,inDanger:true},receipt);
+ assert.deepEqual(calls,['down:o','down:s','down:a','up:a','down:a','up:a','down:d','up:o','up:d','up:s']);
+});
 test('flooding alone, an obscured mark, or helm not free never makes a crest manoeuvre',async()=>{
  for(const changes of [{crestNotice:false,waveCue:false,hudRiskNotice:'船舱进水 99% · 仍在上涨，进港修船'},
    {waveCue:false},{harbour:'cape'},{pilot:'home'},{paused:true},{grounding:true},{anchor:true},{fish:'fight'}]){
