@@ -2,10 +2,10 @@ import { TAU, clamp, cross3, mix3, norm3, scale3, smooth } from '../core/math.js
 import { vesselMaterial } from './materials.js';
 
 // The skipper is about sixty, once captain of a lost fleet: a captain's dark wool coat gone pale with salt at the
-// seams, a tarred canvas cape, a knitted cap and a grey beard. The boatmen he meets wear old brown oilskins.
+// seams, a cape of old sailcloth, a knitted cap and a grey beard. The boatmen he meets wear old brown oilskins.
 const looks={
-  skipper:{coat:[.054,.054,.056],cape:[.098,.086,.069],trousers:[.058,.051,.044],edging:[.030,.027,.024],thread:[.21,.19,.155],
-    wool:[.026,.041,.052],skin:[.42,.225,.135],beard:[.215,.204,.188],stubble:[.205,.168,.140],hair:[.130,.122,.113],cap:[.078,.060,.046]},
+  skipper:{coat:[.054,.054,.056],cape:[.225,.198,.155],trousers:[.058,.051,.044],edging:[.030,.027,.024],thread:[.21,.19,.155],
+    wool:[.026,.041,.052],skin:[.42,.225,.135],beard:[.215,.204,.188],stubble:[.205,.168,.140],hair:[.130,.122,.113],cap:[.125,.092,.066]},
   boatman:{coat:[.185,.122,.056],cape:[.150,.098,.045],trousers:[.050,.062,.090],edging:[.075,.045,.022],thread:[.27,.20,.11],
     wool:[.030,.040,.066],skin:[.508,.269,.153],beard:[.052,.032,.023],stubble:[.18,.096,.056]}
 };
@@ -97,7 +97,7 @@ export function addSeatedHelmsman(B, x, seatY, z, tiller, grip, tip, who='skippe
   // Overlap the placket and let the buttons follow the folds at the waist.
   const placket=lap.slice(4,19).map(row=>coatPoint(row,0));
   const cols=[-.031,.011,.023].map(u=>placket.map(([x,y,z])=>[x+u,y,z+.007-Math.abs(u)*.15]));
-  B.grid(cols,cols.map((c,i)=>c.map(()=>i===2?edging:shoulder)),vesselMaterial.oilskin);
+  B.grid(cols,cols.map((c,i)=>c.map(()=>i===2?edging:oilskin)),vesselMaterial.oilskin);
   for(const i of [2,6,10,14]){
     const [x,y,z]=placket[i];
     B.cyl([x,y,z-.007],[x,y,z+.013],.012,.010,9,brass,vesselMaterial.forgedIron,true);
