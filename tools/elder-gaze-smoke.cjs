@@ -105,6 +105,7 @@ runBrowserSmoke(async browser=>{
     async function sailTo(id){
       await page.locator('#deck-tools-toggle').click();
       await page.locator('#help-open').click();
+      await page.locator('#help-tabs [data-manual=trial]').click();
       await page.locator('#scene-course').selectOption(id);
       // The free-sailing manual opens this link in a new tab; reuse the test context.
       await page.goto(await page.locator('#scene-sail').evaluate(anchor=>anchor.href));
