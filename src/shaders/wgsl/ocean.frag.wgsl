@@ -2422,6 +2422,9 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     shortWeight = 0.76f + 0.22f * lane + 0.12f * min(1f, wake + wakeC);
     N = mix(N, normalize(mix(swellNormal, normalize(N), vec3(shortWeight))), vec3(unnamed.uDaySea.x));
     rippleExposure = mix(0.44f, 1.18f, packetCover) * (0.7f + 0.3f * crestLoad);
+    // Centimetre ripples need a breeze. Below it the water between the wavelets is smooth and holds a whole piece of sky.
+    let bristle = smoothstep(0.25f, 0.6f, seaWind);
+    facetSlope *= bristle;
     fairSlope = mediumSlope * (0.46f + 0.52f * rippleExposure) + facetSlope * (0.46f + 0.56f * windFace) * (0.68f + 0.32f * lane);
     galeSlope = mediumSlope * 0.84f + facetSlope * 0.8f;
     if richSea {
@@ -2878,7 +2881,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     // When fine spectral facets are resolved up close, keep the sky probe crisp so
     // water reflects sharp clouds and sky gradients like wet liquid instead of frosted plastic.
     resolvedDetail = 1f - smoothstep(0.035f, 0.48f, fp);
-    lobe = mix(mix(2.6f, 0.25f, unnamed.uMirror) + unnamed.uRough * 4.5f, 0.55f + min(fp * 0.75f, 1.25f), unnamed.uGaleSea.y);
+    lobe = mix(mix(0.25f, 2.6f, bristle * (1f - unnamed.uMirror)) + unnamed.uRough * 4.5f, 0.55f + min(fp * 0.75f, 1.25f), unnamed.uGaleSea.y);
     lobe = mix(lobe, mix(0.42f, 1.35f, 1f - resolvedDetail) + unnamed.uDaySea.y * mix(0.85f, 1.85f, 1f - resolvedDetail) + min(fp
         * 0.45f, 1.6f), unnamed.uDaySea.x);
     skyWidth = mix(0.28f, 0.85f, 1f - resolvedDetail) + 0.95f * packetCover + min(fp * 0.78f, 2.4f);
