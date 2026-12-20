@@ -842,7 +842,22 @@ const Chart = {
       const next=plan.points[0];
       const clear=closing && plan.points.length===1 ? turnClear : Globe.clearLeg;
       if (!next || !clear(x,z,next.x,next.z)) plan=null;
-      else { plan.x=x;plan.z=z; }
+      else {
+        plan.x=x;plan.z=z;
+        // A long tack can carry us past a bend in the offshore route.
+        // Don't beat back to it once the following leg can be laid in
+        // clear water. Keep the final harbour approach and narrow turns.
+        const onward=plan.points[1];
+        if (onward && !checkFairway && nav.range>harbourApproachRange && windFrom!==null) {
+          const leg=chartLeg(x,z,onward.x,onward.z);
+          if (leg.range<chartLeg(next.x,next.z,onward.x,onward.z).range &&
+              Math.abs(angWrap(leg.bearing*radiansPerDegree-wind))>=reach(leg.bearing) &&
+              turnClear(x,z,onward.x,onward.z)) {
+            plan.points.shift();
+            this.tacking=null;
+          }
+        }
+      }
     }
     if (!plan) {
       let points=[], approaching=false;
