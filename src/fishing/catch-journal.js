@@ -1212,9 +1212,9 @@ const FishingHUD = {
     if (ready && Fishing.castError===soundingOnShore && Fishing.overWater(Fishing.castPoint())) Fishing.castError='';
     const castError=Fishing.castError===soundingOnShore?j('drySound'):
       shortage && Fishing.castError===shortage.message?anglingText('outOfBait',{bait:baitName(shortage.bait)}):anglingReadout(Fishing.castError);
-    const message = taught ? '' : ready ? castError || (Fishing.pendingCast ?
+    const message = taught ? '' : empty ? anglingText('outOfBait',{bait:baitName(Fishing.bait)}) : ready ? castError || (Fishing.pendingCast ?
       j('castLocked',{range:Number(Fishing.pendingCast.range.toFixed(1))}) : Fishing.measuringCast ?
-      j('castEstimate',{range:Fishing.plannedRange.toFixed(1)}) : empty?anglingText('outOfBait',{bait:baitName(Fishing.bait)}):FishingStation.aimHint()) : (display==='wait' || display==='retrieve') ? fishingWaterMessage() : anglingReadout(Fishing.fightTensionHint || Fishing.message);
+      j('castEstimate',{range:Fishing.plannedRange.toFixed(1)}) : FishingStation.aimHint()) : (display==='wait' || display==='retrieve') ? fishingWaterMessage() : anglingReadout(Fishing.fightTensionHint || Fishing.message);
     const load=landed && catchFish?.loadWarning;
     const warning=load ? '\n'+anglingText('catchOverload',{load:Number(load.afterKg.toFixed(2)),limit:load.capacityKg}) : '';
     byId('fish-message').textContent = (S.clockSlowed ? message+j('lowFrame') : message)+warning;
