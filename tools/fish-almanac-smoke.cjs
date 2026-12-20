@@ -411,6 +411,23 @@ async function checkBottomGuide(page) {
   assert.match(await page.locator('#fish-facts').innerText(),/压弯的竿尖会回直/);
   await page.locator('#fish-book-close').click();
 
+  // An empty bait box turns the cast key into the next bait, then the lure. It used to lose focus to
+  // the tackle button when the cast was disabled, so every Space reopened the box.
+  await page.evaluate(()=>sailQA.Ledger.change(({fishMarket:{bait}})=>{for(const id in bait) bait[id]=id==='shrimp'?1:0}));
+  await page.locator('#fish-kit').click(); await page.locator('#fish-kit-done').click();
+  const refit=()=>page.evaluate(()=>[document.querySelector('#fish-book').open,sailQA.Fishing.method,sailQA.Fishing.baitId]);
+  assert.match(await page.locator('#fish-message').innerText(),/沙蚕用完了/);
+  assert.equal(await page.locator('#fish-verb').innerText(),'换用南极虾');
+  assert.equal(await page.locator('#fish-use-lure').innerText(),'换路亚');
+  await page.keyboard.press('Space');
+  assert.deepEqual(await refit(),[false,'bottom','shrimp']);
+  await page.evaluate(()=>sailQA.Ledger.change(draft=>{draft.fishMarket.bait.shrimp=0}));
+  await page.evaluate(()=>sailQA.FishingHUD.update(0));
+  assert.equal(await page.locator('#fish-verb').innerText(),'换路亚');
+  assert.equal(await page.locator('#fish-use-lure').isVisible(),false);
+  await page.keyboard.press('Space');
+  assert.deepEqual((await refit()).slice(0,2),[false,'lure']);
+
   // From the harbor approach the same coastal ground extends over a deep channel.
   await enter(page,'coast',6,presets.clear,'02');
   await page.locator('#fish-kit').click(); await page.locator('#fish-method-bottom').click();
