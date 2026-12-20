@@ -105,7 +105,7 @@ runBrowserSmoke(async browser=>{
     assert.equal(await coins(page),120,'a hardcore voyage starts from its own empty ledger');
     await page.evaluate(()=>sailQA.Ledger.change(draft=>{draft.coins=555;}));
     await assert.rejects(page.evaluate(()=>sailQA.SaveArchive.snapshot()),/剧情航程/,'hardcore is never backed up');
-    assert.deepEqual(await visit(),['继续剧情航程','继续硬核航程','开始新游戏','自由模式','硬核模式']);
+    assert.deepEqual(await visit(),['继续剧情航程','继续硬核航程','开始新游戏','继续自由模式','硬核模式']);
     await choose(page,'#continue-hardcore');
     assert.equal(await coins(page),555,'a living hardcore voyage continues');
 
