@@ -19,6 +19,7 @@ struct gl_DefaultUniformBlock {
 @group(1) @binding(3) var uWave_image: texture_2d<f32>;
 @group(1) @binding(4) var uNow_image: texture_2d<f32>;
 @group(1) @binding(5) var uBefore_image: texture_2d<f32>;
+@group(1) @binding(6) var uClimb_image: texture_2d<f32>;
 
 struct Drop {
     @location(0) place: vec4<f32>,
@@ -46,6 +47,7 @@ struct Water {
     flow: vec3<f32>,
     open: vec3<f32>,
     slope: vec2<f32>,
+    climb: vec4<f32>,
 }
 // The sea and the hull's own waves at a point of the world, with the velocity of the water there and the velocity it
 // would have without the hull.
@@ -64,7 +66,7 @@ fn waterAt(xz: vec2<f32>) -> Water {
     let u = textureLoad(uWave_image, (at + vec2(0i, 1i)) & vec2(511i), 0i).xy;
     let grad = vec4(r - l, u - d)*(.5f*unnamed.uNearTile.z);
     let sway = (now - before)*unnamed.uStep.z;
-    return Water(now.y + here.x*unnamed.uNearTile.w, vec3(sway.z + grad.y, sway.y, sway.w + grad.w), sway.zyw, grad.xz);
+    return Water(now.y + here.x*unnamed.uNearTile.w, vec3(sway.z + grad.y, sway.y, sway.w + grad.w), sway.zyw, grad.xz, textureLoad(uClimb_image, at & vec2(511i), 0i));
 }
 
 @fragment
@@ -92,7 +94,7 @@ fn main(@builtin(position) pixel: vec4<f32>) -> Drop {
         if (abs(t) < 1f && local.y < deckHeight(t, local.z) && shell.y > 0f && abs(abs(local.x) - unnamed.uHullSize.w) < shell.x - .03f) {
             return Drop(vec4(place.xyz, -1f), motion);
         }
-        if (place.w > select(6f, 1.1f + 1.6f*fract(f32(at.x)*.618f), motion.w < .0012f)) { return Drop(vec4(place.xyz, -1f), motion); }
+        if (place.w > select(6f, 1.1f + 1.6f*fract(f32(at.x)*.618f), motion.w < .0007f)) { return Drop(vec4(place.xyz, -1f), motion); }
         if (motion.y < 0f && place.y < waterAt(place.xz).height) { return Drop(vec4(place.xyz, -2f), motion); }
         return Drop(place, motion);
     }
@@ -126,6 +128,18 @@ fn main(@builtin(position) pixel: vec4<f32>) -> Drop {
         let p = (unnamed.uBoat*local).xyz;
         let plate = (p - (unnamed.uBoatBefore*local).xyz)/dt;
         let n = normalize((unnamed.uBoat*vec4(outward, 0f)).xyz);
+        let toss = (c.xyz - vec3(.5f))*2f;
+        if (a.w < .25f) {
+            // The sheet on the shell tears along its top into drops, which fly on as it was thrown.
+            let q = p.xz + normalize(n.xz + vec2(0f, .0001f))*(.04f + .4f*b.x*unnamed.uHullSize.z);
+            let sheet = waterAt(q).climb;
+            let speed = length(sheet.yzw);
+            let tear = wavering(vec2(z*7f + 7f*side + 13f*lane, time*8f))*.6f + wavering(vec2(z*19f + 3f*side, time*17f))*.4f;
+            if (sheet.x < .04f || a.z > dt*unnamed.uShift.z*64000f*sheet.x*speed*smoothstep(.42f, .66f, tear)) { return free; }
+            let away = normalize(n.xz + vec2(0f, .0001f))*speed*.55f*b.z;
+            let velocity = sheet.zyw*(.8f + .6f*b.y) + vec3(away.x, (.2f + .5f*speed)*b.z*b.z, away.y) + toss*(.15f + .22f*speed);
+            return Drop(vec4(q.x, water.height + sheet.x*(.7f + .4f*c.w), q.y, 0f), vec4(velocity, .0009f + .0048f*pow(b.w, 5f)));
+        }
         // Struck at the speed the plate meets water it has not yet moved.
         let closing = dot(plate - water.open, n);
         // The sheet holds together along the plate for a hand's breadth and lets go in gusts.
@@ -135,7 +149,7 @@ fn main(@builtin(position) pixel: vec4<f32>) -> Drop {
         let run = min(closing*max(0f, -n.y)/max(.3f, sqrt(1f - n.y*n.y)), length(plate - water.open));
         let force = closing*closing + .6f*run*run - .45f - .5f*(1f - gust);
         if (closing <= 0f || force <= 0f) { return free; }
-        let chance = dt*unnamed.uShift.z*2600f*force*smoothstep(.3f, .72f, .65f*gust + .35f*fine)/.75f;
+        let chance = dt*unnamed.uShift.z*9500f*force*smoothstep(.3f, .72f, .65f*gust + .35f*fine)/.5f;
         if (a.z > chance) { return free; }
         var up = vec3(0f, 1f, 0f) - n*n.y;
         up = up/max(.2f, length(up));
@@ -143,8 +157,8 @@ fn main(@builtin(position) pixel: vec4<f32>) -> Drop {
         let jet = closing*(.25f + .6f*gust*gust + .4f*b.x*b.x) + run*(.3f + .75f*gust);
         let velocity = water.flow + n*closing*(1.02f + .3f*b.y) + up*jet + (c.xyz - vec3(.5f))*(.1f + .16f*closing);
         // Most of the water goes in blobs; a hard blow also shatters some of it into fine spray and mist.
-        var radius = .0016f + .0062f*pow(b.z, 4f)*min(1.5f, .5f + .3f*closing);
-        if (b.w < .16f*smoothstep(1.4f, 4.5f, closing)) { radius = .0004f + .0007f*c.w; }
+        var radius = .0008f + .0045f*pow(b.z, 6f)*min(1.5f, .5f + .3f*closing);
+        if (b.w < .05f*smoothstep(1.4f, 4.5f, closing)) { radius = .0003f + .0003f*c.w; }
         return Drop(vec4(p + n*.03f + vec3(0f, .01f, 0f) + velocity*(dt*b.x), dt*b.x), vec4(velocity, radius));
     }
     // Crests that spill throw a little of themselves ahead.
@@ -152,10 +166,10 @@ fn main(@builtin(position) pixel: vec4<f32>) -> Drop {
     let p = (unnamed.uBoat*vec4(q.x, 0f, q.y, 1f)).xyz;
     let water = waterAt(p.xz);
     let steep = length(water.slope);
-    if (a.z > dt*unnamed.uShift.w*700f*smoothstep(.5f, 1.1f, steep)/.25f) { return free; }
+    if (a.z > dt*unnamed.uShift.w*1800f*smoothstep(.5f, 1.1f, steep)/.25f) { return free; }
     let down = -water.slope/max(.01f, steep);
     let speed = 1.1f*sqrt(steep);
     let velocity = water.flow + vec3(down.x*speed*(.4f + .7f*c.x), .35f + 1.25f*speed*c.y*c.y, down.y*speed*(.4f + .7f*c.x))
         + (b.wzw - vec3(.5f))*vec3(.5f, 0f, -.5f);
-    return Drop(vec4(p.x, water.height + .02f, p.z, 0f), vec4(velocity, .0022f + .008f*pow(c.z, 3f)));
+    return Drop(vec4(p.x, water.height + .02f, p.z, 0f), vec4(velocity, .0009f + .0035f*pow(c.z, 4f)));
 }

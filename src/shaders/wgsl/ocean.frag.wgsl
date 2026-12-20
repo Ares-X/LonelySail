@@ -1178,7 +1178,7 @@ fn nearFroth(xz: vec2<f32>, footprint: f32, dx: vec2<f32>, dy: vec2<f32>, light:
             *(.35f + 1.3f*textureSampleLevel(uBubbleRaft_image, uBubbleRaft_sampler, at, 4f).w);
         hidden = max(hidden, h - white.x*lump - s*rise);
     }
-    out.shade = 1f - .8f*smoothstep(.004f, .07f, hidden);
+    out.shade = 1f - .5f*smoothstep(.004f, .07f, hidden);
     // Farther off, the light still varies with how thick the bubbles lie.
     out.grain = mix(.1f + 1.1f*web, raft.z, close);
     out.cover = max(lace*(.3f + .3f*level + .45f*web), .985f*out.heap);
@@ -3944,7 +3944,9 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         // Froth is lit as the rough solid it is: by the sky above each lump and by the sun where no lump stands before it.
         let face = normalize(N + vec3(-white.relief.x, 0f, -white.relief.y));
         let hollow = .58f + .42f*smoothstep(.1f, .8f, white.grain);
-        var froth = crestLight*((.34f + .34f*face.y)*hollow) + sunlight*(.5f*white.shade*(.7f + .3f*hollow)*clamp(.1f + .9f*dot(face, L), 0f, 1f))
+        // Light wanders through froth and comes out from the whole sky at once, nearly without colour.
+        let pale = mix(crestLight, vec3(dot(crestLight, vec3(.21f, .72f, .07f))), .65f);
+        var froth = pale*((.34f + .34f*face.y)*hollow) + sunlight*(.42f*white.shade*(.35f + .65f*hollow)*clamp(.1f + .9f*dot(face, L), 0f, 1f))
             + moonlight*(.1f + .3f*white.shade*max(0f, dot(face, L)));
         froth = mix(froth, min(froth, ceiling*(.22f + .85f*face.y*face.y*hollow)*(.82f + .3f*white.heap)), storm);
         froth = mix(froth, vec3(dot(froth, vec3(0.21f, 0.72f, 0.07f))), dusk*.76f)*(1f - .32f*dusk) + litFoam + beaconLight*.55f;
