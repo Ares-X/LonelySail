@@ -25,13 +25,14 @@ import { setSail, UI } from '../voyage/aboard.js';
 
 /* ---------- fishing from the port rail ---------- */
 const FishingStation = {
-  aim: 0, fightView: null, catchView:false, lensScale:1,
+  aim: 0, sternView:false, catchView:false, lensScale:1,
   landingMotion:globalThis.matchMedia?.('(prefers-reduced-motion: reduce)') ?? {matches:true},
   get heavyFight() { return Activity.fishing === 'fight' && Fishing.fightClass !== 'small'; },
-  chaseActive() { return this.heavyFight && (this.fightView ?? Fishing.fightClass === 'giant'); },
+  // The angler stays at the rail through a strike; the view of the whole boat is the player's to ask for.
+  chaseActive() { return this.heavyFight && this.sternView; },
   toggleView() {
     if (Activity.fishing==='landed' && !Fishing.alongside(Fishing.catchFish)) this.catchView=!this.catchView;
-    else if (this.heavyFight) this.fightView = !this.chaseActive();
+    else if (this.heavyFight) this.sternView = !this.sternView;
     else return;
     Cam.first = true; Cam.update(0); FishingHUD.update(0);
   },
