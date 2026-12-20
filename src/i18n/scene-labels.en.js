@@ -150,6 +150,8 @@ export default {
   "shore-lantern-room": "Lantern room",
   "shore-lighthouse-base": "Lighthouse landing",
   "shore-lighthouse-door": "Lighthouse door",
+  "shore-dory": "Moored dory",
+  "shore-oar": "Oar",
   "shore-barge-bridge": "Barge bridge",
   "shore-seawall-street": "Seawall Street",
   "shore-east-lane": "East Lane",

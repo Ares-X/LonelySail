@@ -342,6 +342,7 @@ const identity=new Matrix4();
 function bindPortWind(P,look) {
   setU(P,'uWindTime',look.time);
   if(look.crew)setU(P,'uPose',look.crew.poses);
+  if(look.dory)setU(P,'uDory',look.dory.pose.elements);
   setU(P,'uOffset',look.offset);
   bindShoreWind(P,look.walkTime);
 }

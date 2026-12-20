@@ -61,13 +61,18 @@ async function main() {
       for(let u=125;u<=190;u++)for(let v=-225;v<=-180;v++)
         west=Math.max(west,Islands.chartDepth(x+u,z+v));
       const intrusion=Math.max(...samples.map(([u,h,v])=>Islands.chartDepth(x+u,z+v)-h));
-      return {result,lip,west,intrusion,bridge:!!harbourContact(x+24,z-24,0,1,2,1),channel:!!harbourContact(x,z-24,0,1,2,1)};
+      const {dory}=plans.home;
+      return {result,lip,west,intrusion,
+        hull:!!harbourContact(x+dory.x,z+dory.z,0,1,.08,.08),
+        water:!!harbourContact(x+dory.x,z+dory.z+2.4,0,1,.08,.08),
+        bridge:!!harbourContact(x+24,z-24,0,1,2,1),channel:!!harbourContact(x,z-24,0,1,2,1)};
     },{plans:shores,samples});
     console.log(soundings);
     assert.ok(soundings.intrusion<=0,'grass through a tread');
     assert.ok(soundings.lip<=-3,`return approach ${soundings.lip}`);
     assert.ok(soundings.west<=-3,`western bank ${soundings.west}`);
     assert.ok(soundings.bridge && !soundings.channel);
+    assert.ok(soundings.hull && !soundings.water);
     const waitForLanding=async()=>{
       assert.equal(await page.locator('#shore-visit').getAttribute('aria-busy'),'true');
       await page.waitForFunction(()=>{

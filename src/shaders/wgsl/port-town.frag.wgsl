@@ -174,7 +174,7 @@ fn wetDeck(light:vec3f,p:vec3f,n:vec3f,eye:vec3f,cut:vec4f,screen:vec3f,albedo:f
         let lobe=1.0+422.0*across*across+12.0*dot(halfV.xz,halfV.xz);
         amber+=lamp.w*select(1.0,visibility,i==0)/(lobe*lobe*(2.0+dot(delta,delta)));
     }
-    let glint=vec3f(1,.414,.143)*amber*(11.4*broken)*unnamed.uLamp+vec3f(.045,.064,.081)*(f*.42*pool+.32*ring);
+    let glint=vec3f(1,.36,.096)*amber*(13.6*broken)*unnamed.uLamp+vec3f(.045,.064,.081)*(f*.42*pool+.32*ring);
     let sky=vec3f(.011,.019,.034)*f*(pool*.41+.07+1.02*weathered);
     colour=colour*(1.0-wet*(.54-.16*pool))+top*(r*ref+wet*((.13+pool)*glint+sky));
     colour*=mix(.52,1.0,top)*(1.0-.84*crack)*(1.0-.61*seam*top)*(1.0-.84*nail);
@@ -293,7 +293,7 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
     // Material IDs arrive through perspective interpolation. An exact
     // float comparison drops random texels from the porter's moving crate.
     let material=round(surface.z);
-    let wood=timber || board || (material==6.0 && surface.x>.5);
+    let wood=timber || board || ((material==6.0 || material==9.0) && surface.x>.5);
     if(wood) {
         // The browser uploads unflipped, unorm layers. Only diffuse is sRGB.
         let st=vec2f(woodUV.x,1.0-woodUV.y);
@@ -405,6 +405,10 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
         // Let narrow worn edges disappear into the shade under the eaves.
         result+=sheen*mix(.26+.74*key,1.0,wet)*(.31+.69*detail);
     }
+    else if(material==9.0 && wood) {
+        // A thin wet rim on the curved gunwale catches open sky beyond the wall.
+        result+=unnamed.uSky*wet*(.018+.16*fresnel)*smoothstep(-.18,.66,n.y);
+    }
     else if(surface.z>10.0) { result=result*.42+glazing(p,n,v,surface)*mix(vec3f(1),vec3f(1.08,.81,.58),night*wet); }
     else if(material==3.0) {
         let flame=exp(-4.5*dot(uv-0.46,uv-0.46));
@@ -419,7 +423,7 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
         if(face>.64+.37*smoothstep(0.0,.24,lit) && highlight<.42){discard;}
         result=mix(result,unnamed.uSky,.08+.19*fresnel)+vec3f(.106,.129,.14)*(highlight+pow(1.0-face,2.0));
         result+=unnamed.uSun*.54*pow(max(0.0,dot(reflected,unnamed.uSunDir)),32.0);
-        result+=vec3f(5.18,1.91,.37)*lit*(.52+pow(face,4.0));
+        result+=vec3f(5.18,1.61,.26)*lit*(.18+1.22*pow(face,5.0));
     }
     if(board) {
         result=wetDeck(result,p,n,v,surface,screen,albedo.r,rough,visibility);
@@ -442,6 +446,7 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
     // The lantern-lit mist is local. Beyond the quay use marine visibility
     // rather than extrapolating the squared falloff to the entire headland.
     let localHaze=haze/(1.0+.7*haze);
-    let fog=1.0-exp(-unnamed.sceneFog*range-localHaze*localHaze*night*wet);
+    let shelter=1.0-.39*night*wet*(1.0-smoothstep(26.0,68.0,range));
+    let fog=1.0-exp(-shelter*(unnamed.sceneFog*range+localHaze*localHaze*night*wet));
     return vec4f(mix(result,unnamed.sceneFogColor,fog)*unnamed.sceneStorage,1.0);
 }

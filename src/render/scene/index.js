@@ -104,6 +104,7 @@ export function createHarbourProps() {
         if(visited===look) {
           if(eye[1]>24)look.lights=look.ridgeLights;
           else if(Math.hypot(look.eye[0]-look.workLamp[0],look.eye[2]-look.workLamp[2])<12)look.lights=look.workLights;
+          else if(look.eye[2]>-65)look.lights=look.quayLights;
         }
       }
       look.time=shoreTime??S.simT;
@@ -112,6 +113,7 @@ export function createHarbourProps() {
       if(mirrored)look.reflection=null;
       if(look.time!==look.lastPose) {
         look.crew?.update(look.time);
+        look.dory?.update(look.time);
         look.lastPose=look.time;
       }
       look.night=sky.night;
