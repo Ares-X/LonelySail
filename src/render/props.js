@@ -230,6 +230,23 @@ const overcast={
   upper:scaled(new Color(rain.hemi),rain.fill), lower:scaled(new Color(rain.ground),rain.fill),
   key:scaled(new Color(rain.key),rain.sun)
 };
+// The cargo programs have one point-light slot. Pick the closest real
+// lantern per load, in berth coordinates, even in the reflected camera.
+function quayLight(P, object, camera, shore, gathered) {
+  const [x,z]=shore.offset, lamps=shore.quayLights;
+  place.setFromMatrixPosition(object.matrixWorld);
+  let near=Infinity, index=0;
+  for(let i=0;i<lamps.length;i+=4) {
+    const d=(place.x-x-lamps[i])**2+(place.z-z-lamps[i+2])**2;
+    if(d<near){near=d;index=i;}
+  }
+  const power=shore.lamp*lamps[index+3]*1.26;
+  place.set(x+lamps[index],lamps[index+1],z+lamps[index+2]).applyMatrix4(camera.matrixWorldInverse);
+  setU(P,'pointLights[0].position',place.toArray());
+  setU(P,'pointLights[0].color',[power,power*.49,power*.21]);
+  const storm=shore.night*shore.wet;
+  setU(P,'hemisphereLights[0].skyColor',mix3(gathered.hemisphere[0].skyColor,overcast.upper,storm));
+}
 function drawProp(object, camera, sky, gathered) {
   const {material, geometry} = object, kind = propKind(object), P = PR[KINDS[kind].program], own = material.userData.scene;
   modelView.multiplyMatrices(camera.matrixWorldInverse, object.matrixWorld);
@@ -270,6 +287,7 @@ function drawProp(object, camera, sky, gathered) {
     if(own.key)setU(P,'uKeyVP',own.key.matrices);
     if(own.point)setU(P,'uLampVP',own.point.matrices);
     bindTexture(P,'uWood',coastMaterials.wood);
+    bindTexture(P,'uCoastSurface',coastMaterials.texture);
     bindTexture(P,'uBoardMirror',own.reflection||reflectionTex);
     setU(P,'uInhabitants',+!!own.crew);
     setU(P,'uContactAt',own.contactAt || [0,0,0]);
@@ -279,6 +297,7 @@ function drawProp(object, camera, sky, gathered) {
     }
   } else if (kind !== 'contact') {
     setLights(P, gathered);
+    if(object.userData.quay)quayLight(P,object,camera,own.shore,gathered);
     setU(P, 'diffuse', material.color.toArray()); setU(P, 'emissive', [material.emissive.r, material.emissive.g, material.emissive.b].map(c => c * material.emissiveIntensity));
     setU(P, 'roughness', material.roughness); setU(P, 'metalness', material.metalness); setU(P, 'opacity', material.opacity); setU(P, 'alphaTest', material.alphaTest);
     if (material.isMeshPhysicalMaterial) { setU(P, 'ior', material.ior); setU(P, 'specularIntensity', material.specularIntensity); setU(P, 'specularColor', material.specularColor.toArray()); }
@@ -333,7 +352,8 @@ function drawProps(scene, camera, sky, reflecting) {
   if (!items.length) return;
   const gathered = gatherLights(lights, camera.matrixWorldInverse);
   for (const {object} of items) {
-    if (!reflecting || object.material.userData.scene===reflecting) drawProp(object, camera, sky, gathered);
+    const look=object.material.userData.scene;
+    if (!reflecting || look===reflecting || (object.userData.quay && look.shore===reflecting)) drawProp(object, camera, sky, gathered);
   }
 }
 

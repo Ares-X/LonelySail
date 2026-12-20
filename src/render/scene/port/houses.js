@@ -2,10 +2,10 @@ import sceneLabels from '../../../core/scene-identifiers.js';
 import { repairs } from './repairs.js';
 import { pane } from './glazing.js';
 import { roofGrowth, leanTo } from './patina.js';
-import { markerFloats } from './harvest.js';
+import { fishRack, markerFloats } from './harvest.js';
 import { linen } from './awning.js';
 import { pi } from './kit.js';
-import { timber, dark, tar, hemp, iron, lantern, fishRack, cargo } from './fittings.js';
+import { timber, dark, tar, hemp, iron, lantern, cargo } from './fittings.js';
 
 export function windowBay(K, wall, x, y, w, h, lit = true, bars = 4, shutters = false) {
   const { group, box, rand } = K;

@@ -104,6 +104,25 @@ async function main() {
       await waitForLanding();
       assert.deepEqual(await state(),before,'preparing the shore must not advance the voyage');
       const plan=shores[id];
+      if(id==='home') {
+        // Run against the self-contained build. An asset path dropped by
+        // the packer can otherwise leave a playable but empty market.
+        await page.waitForFunction(()=>{
+          sailQA.frame(performance.now());
+          return sailQA.harbourRenderer.cargo.assetState!=='loading';
+        });
+        const stock=await page.evaluate(()=>{
+          const {cargo,shore}=sailQA.harbourRenderer;
+          const originals=new Map(), shared=new Set();
+          cargo.models.traverse(o=>{if(o.isMesh)originals.set(o.geometry,o.material);});
+          cargo.quay.traverse(o=>{
+            if(o.isMesh && o.material.map && originals.get(o.geometry)===o.material)
+              shared.add(o.material);
+          });
+          return [cargo.assetState,cargo.quay.visible,shared.size,shore.quayLights.length];
+        });
+        assert.deepEqual(stock,['ready',true,5,48]);
+      }
       const firstStop=id==='home'?'inn':'cottage';
       if(id==='home')await page.keyboard.press('w');
       else await page.mouse.click(460,225);

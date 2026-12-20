@@ -36,6 +36,8 @@ struct gl_DefaultUniformBlock {
 @group(1) @binding(8) var uKeyDepth_sampler: sampler_comparison;
 @group(1) @binding(9) var uLampDepth_image: texture_depth_2d_array;
 @group(1) @binding(10) var uLampDepth_sampler: sampler_comparison;
+@group(1) @binding(11) var uCoastSurface_image: texture_2d_array<f32>;
+@group(1) @binding(12) var uCoastSurface_sampler: sampler;
 
 fn keyVisibility(p:vec3f,n:vec3f)->f32 {
     if(unnamed.uCasts.x<.5){return 1.0;}
@@ -252,7 +254,7 @@ fn oldTimber(colour:vec3f,pos:vec3f,n:vec3f,v:vec3f,cut:vec4f,seed:f32,rough:f32
     let drops=stain(p*vec2f(23,1.4));
     let damp=smoothstep(.26,.78,.65*turbulence(p*1.97)+.35*drops);
     let scars=smoothstep(.56,.71,salt*.53+ripple*.21+grain*.26)*shaped;
-    let bare=max(.8*scars,smoothstep(.484,.678,.32*salt+.14*ripple+.13*grain+.22*lip+.19*damp+.086*teal)*shaped);
+    let bare=max(.8*scars,smoothstep(.484,.678,.32*salt+.14*ripple+.13*grain+.13*lip+.19*damp+.048*teal)*shaped);
     let runoff=smoothstep(.63,.86,drops*.62+stain(p*vec2f(5,.7))*.38);
     let pin=vec2f(end-.107-.021*sin(seed*19.0),abs(cut.y)-dims.y*.48);
     let hardware=smoothstep(.28,.52,dims.x)*smoothstep(.045,.075,dims.y)*(1.0-smoothstep(.16,.22,dims.y));
@@ -266,7 +268,7 @@ fn oldTimber(colour:vec3f,pos:vec3f,n:vec3f,v:vec3f,cut:vec4f,seed:f32,rough:f32
     // intact between chips rather than laying orange scratches over them.
     let silver=smoothstep(.22,.79,.59*damp+.41*salt);
     let exposed=mix(vec3f(.19,.117,.074),vec3f(.26,.234,.19),silver);
-    c=mix(c,exposed*(.71+.51*grain),bare*mix(.69,.48,teal));
+    c=mix(c,exposed*(.71+.51*grain),bare*mix(.59,.32,teal));
     c*=mix(.43,1.0,base)*(.87+.28*grain-.26*runoff*wet);
     c*=mix(vec3f(1),vec3f(.6,.32,.2),oxide)*(1.0-.7*max(crack,pinhole))*(1.0-.48*seam*shaped);
     let up=smoothstep(.23,.78,n.y);
@@ -275,10 +277,13 @@ fn oldTimber(colour:vec3f,pos:vec3f,n:vec3f,v:vec3f,cut:vec4f,seed:f32,rough:f32
     let rim=pow(clamp(1.0-dot(n,v),0.0,1.0),3.0);
     let sheen=.21+.79*smoothstep(.23,.81,damp*.62+grain*.38);
     let sky=smoothstep(-.12,.55,reflect(-v,n).y);
-    let rub=lip*(.16+flake)*(.35+.65*stain(fibre*vec2f(18,11)));
+    // A whole wet facade should not outline every board. Broad patches of
+    // flaking paint expose silver edges, with most glints on upward faces.
+    let chips=smoothstep(.35,.74,.41*flake+.36*damp+.23*stain(fibre*vec2f(18,11)));
+    let rub=lip*chips*(.28+.72*max(up,rim));
     c*=(1.0+rub*.52)*(1.0-wet*.57*up*rim);
-    let bevel=rub*vec3f(.024,.017,.011)+wet*vec3f(.125,.19,.215)*rub*smoothstep(.5,.82,ripple)*(.14+.86*up);
-    let streak=wet*vec3f(.048,.079,.111)*sheen*((rim+.13)*sky+.22*rub+.15*runoff+.23*lip*step(.78,ripple));
+    let bevel=rub*vec3f(.024,.017,.011)+wet*vec3f(.12,.19,.235)*rub*smoothstep(.45,.82,ripple)*(.12+.88*up);
+    let streak=wet*vec3f(.056,.093,.138)*sheen*((rim+.24*up)*sky+.16*rub+.09*runoff+.14*rub*smoothstep(.66,.88,ripple));
     return Timber(c,clamp(rough+.14-wet*(.13+.15*damp)+.11*bare,.365,.98),bevel+streak);
 }
 
@@ -353,9 +358,16 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
             let exposed=smoothstep(.38,.48,rim.y)*step(.5,fract(cell.y));
             stone+=detail*(.35*(hashCell(floor(cell))-.5)-.25*edge+.11*exposed+.15*(flint-.5));
         }
-        let lichen=smoothstep(.56,.82,patina+.13*(wear-.5));
-        base*=stone*mix(vec3f(1),vec3f(.58,.65,.43),lichen);
+        // The harbour is built of the same rock as the island. Wrap the
+        // flecks over tread noses and grow moss in persistent damp patches.
+        let rockUV=(p.xy+p.z*vec2f(.63,.8))*.39;
+        let rock=textureSample(uCoastSurface_image,uCoastSurface_sampler,rockUV,0).rgb;
+        let bump=textureSample(uCoastSurface_image,uCoastSurface_sampler,rockUV,3).rgb*2.0-1.0;
+        let moss=textureSample(uCoastSurface_image,uCoastSurface_sampler,plane*.32,2).rgb;
+        let lichen=smoothstep(.54,.78,patina+.18*(wear-.5)+.7*(moss.g-moss.r));
+        base*=stone*mix(.24+1.42*rock,moss*vec3f(1.35,1.85,1.22),lichen);
         base*=1.0-wet*(.24+.32*patina);
+        n=timberNormal(n,p,rockUV,bump,.51*detail);
     }
     let skylight=mix(unnamed.uGround,unnamed.uSky,0.48+0.49*n.y);
     let ambient=skylight*.318+vec3f(.042,.071,.114)*night*(1.0-wet)
