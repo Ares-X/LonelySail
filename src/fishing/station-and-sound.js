@@ -124,6 +124,19 @@ const FishingStation = {
       const x = target.x - Waves.originX, z = target.z - Waves.originZ;
       // Look down with the line as the fish comes alongside.
       focus = [x, Waves.height(x, z) + .22, z];
+      if (watchingFloat && Boat.ship.squareRig) {
+        // As the ship swings, follow the cast past the shrouds before the
+        // opposite rail blocks the sightline. Keep the float in the same
+        // direction and stay clear of the water on the near side of a swell.
+        const dx=x-eye[0], dz=z-eye[2], span=Math.hypot(dx,dz);
+        const outboard=dx*Math.cos(Boat.heading)-dz*Math.sin(Boat.heading);
+        const follow=1-smooth(.25,.72,outboard/Math.max(.1,span));
+        if (follow>0) {
+          const along=follow*clamp(1-4/Math.max(1,span),0,.8);
+          desiredEye=mix3(eye,focus,along);
+          desiredEye[1]=Math.max(eye[1],Waves.height(desiredEye[0],desiredEye[2])+1.2);
+        }
+      }
       if (Activity.fishing==='fight') {
         // Share the frame between the rod and a drifting fish. Keep the eye
         // at the rail: orbiting around the grip can put the boom over the tip.
