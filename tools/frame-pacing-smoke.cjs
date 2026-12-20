@@ -228,6 +228,9 @@ async function stalledPilot(page, rate) {
   await page.locator('#passage-start').click();
   const result=await page.evaluate(()=>{
     if (!sailQA.PassagePilot.target) throw new Error('pilot did not start');
+    // Sample the selected cruise speed after the 1× turn at the quay.
+    for(let i=0;sailQA.PassagePilot.warp && i<360;i++)sailQA.advanceFrame(1/60);
+    if(sailQA.PassagePilot.warp)throw new Error('still turning at the quay');
     let now=performance.now();
     window.nextSailingFrame(now);
     const before=sailQA.S.dist, frames=[];
@@ -356,11 +359,22 @@ runBrowserSmoke(async browser=>{
     await page.keyboard.down('s'); await elapsed(); await page.keyboard.up('s');
     const areaAfter=await page.evaluate(()=>sailQA.Boat.area);
     assert.ok(Math.abs(areaBefore-areaAfter-.3*.2)<1e-6,'3× cruise hauls the halyard at its real-time rate');
+    // These gates need a clear run-out on both tacks. At the home pier
+    // the trial can legitimately refuse to start and leave fast cruise on.
+    const berth=await page.evaluate(()=>{
+      const here=sailQA.voyagePosition();
+      const {x,z}=sailQA.SeaRegions.places.find(region=>region.id==='star-tide');
+      sailQA.returnToVoyage({...here,x,z});
+      sailQA.step(.01);
+      return here;
+    });
     await page.locator('#deck-tools-toggle').click();
     await page.locator('#trial-start').click();
+    assert.equal(await page.evaluate(()=>sailQA.SailTrial.phase),'sailing');
     assert.equal(await elapsed(),200,'all timed trials use real time');
     assert.equal(await pace.isVisible(),false);
     await page.locator('#trial-stop').click(); assert.equal(await elapsed(),600,'stop restores fast cruise');
+    await page.evaluate(berth=>{sailQA.returnToVoyage(berth);sailQA.step(.01);},berth);
     await page.locator('#fish-open').click(); assert.equal(await elapsed(),200);
     await page.keyboard.press('Escape'); assert.equal(await elapsed(),600);
     await page.locator('#port-open').click(); assert.equal(await elapsed(),0);

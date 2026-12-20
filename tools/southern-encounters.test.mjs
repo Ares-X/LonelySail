@@ -17,7 +17,7 @@ const south=[
   ['south-polar-drift',['drift-wreck','passing-whale']]
 ];
 
-function fixture(id, {lamp='auto', snow=0, storm=.12, begin=()=>true}={}){
+function fixture(id, {lamp='auto', snow=0, storm=.12, seed=155, begin=()=>true}={}){
   let sea=regions.get(id);
   const W={storm,snow,fish:.72,warm:.66,fogA:.64,rain:0,wind:9}, S={simT:0};
   const tried=[], started=[], Boat={area:.8,u:2,x:0,z:0}, DriftLantern={mode:lamp}, sheet={hidden:false};
@@ -30,7 +30,12 @@ function fixture(id, {lamp='auto', snow=0, storm=.12, begin=()=>true}={}){
       // Scheduling and eligibility are production. The actor host can accept
       // or reject an actor; this is not a draw, sighting or sea trial.
       return makeSeaEncounterDirector(kinds,random,{
-        begin(kind,sample){tried.push(kind); if(begin(kind)){started.push([kind,sample.simT]);return {};}return null;},
+        begin(kind,sample){
+          tried.push(kind);
+          if(!begin(kind))return null;
+          started.push([kind,sample.simT]);
+          return {id:kind==='tern-chase'?'feeding-terns':kind==='whale-pair'?'passing-whale':kind};
+        },
         progress(_event,_sample,age){return age<80;}, finish(){}
       },saved);
     }
@@ -41,7 +46,7 @@ function fixture(id, {lamp='auto', snow=0, storm=.12, begin=()=>true}={}){
     module.exports.FreeSeaEncounters.restore(save);
     return module.exports.FreeSeaEncounters;
   };
-  let live=launch({elapsed:0,next:56,last:[],randomState:155^0x53456131});
+  let live=launch({elapsed:0,next:56,last:[],randomState:seed^0x53456131});
   return {tried,started,Boat,
     enter(next){sea=regions.get(next);},
     step(seconds,paused=false){sheet.hidden=paused;S.simT+=seconds;return live.update(W,seconds);},
@@ -90,4 +95,20 @@ test('moving between southern waters keeps the live sighting and its saved saili
   const wreck=f.started.filter(([id])=>id==='drift-wreck').map(([,t])=>t);
   assert.ok(wreck.length>1 && wreck[1]-wreck[0]-200>=600);
   assert.ok(f.started.some(([id])=>id==='passing-whale'));
+});
+
+for(const seed of [155,1649,5987,7812])test('different open ocean watches, seed '+seed,()=>{
+  const f=fixture('cloud-mirror',{seed});
+  for(let t=0;t<5400;t++){
+    f.step(1);
+    if(t===2450 || t===3780)f.reload();
+  }
+  const watches=[1,2].map(index=>f.started.filter(([,time])=>Math.floor(time/1800)===index));
+  const [forage,cross]=watches.map(w=>new Set(w.map(([kind])=>kind)));
+  assert.ok(forage.has('tern-chase') && cross.has('whale-pair'));
+  for(const kind of forage)assert.ok(!cross.has(kind),kind);
+  for(const watch of watches){
+    assert.ok(watch.length>=6,JSON.stringify(watch));
+    for(let i=1;i<watch.length;i++)assert.ok(watch[i][1]-watch[i-1][1]<=300,JSON.stringify(watch));
+  }
 });

@@ -43,6 +43,15 @@ const southernSights={
   'roaring-westerlies':['drift-wreck','passing-shower'],
   'south-polar-drift':['passing-whale','drift-wreck']
 };
+// Beyond the first watch, alternate places worth fishing or exploring
+// and crossings worth watching or hailing. Local southern fauna take priority.
+const foraging=['feeding-terns','flying-fish-pass','drift-wreck','unmoored-lantern','passing-shower'];
+const crossings=['passing-packet','passing-whale','bow-dolphins','drift-crate'];
+function sightsFor(sea,seconds) {
+  const local=sea && southernSights[sea.id];
+  const watch=Math.floor(seconds/1800);
+  return local || (watch===0 ? null : watch%2 ? foraging : crossings);
+}
 const voyageSightKinds=kinds.map(kind=>({...kind,
   weight:sample=>sample.sights && !sample.sights.includes(kind.id) ? 0 : kind.weight(sample)
 }));
@@ -248,6 +257,7 @@ function isCheckpoint(saved) {
 export const FreeSeaEncounters={
   get sailingSeconds(){return director?.elapsed ?? 0;},
   get active(){return director?.active;},
+  position,
   get enabled(){return voyageSlot==='free';},
   update(W,travelDt) {
     if (!director) {
@@ -267,7 +277,7 @@ export const FreeSeaEncounters={
       !CampShore.active && !Boat.ground && Boat.u>.55;
     const sea=sailing && SeaRegions.at(Weather.absX(),Weather.absZ());
     const event=director.update(sailing?travelDt:0,{
-      W,light:smooth(-.16,.12,Sky.sunDir[1]),simT:S.simT,sights:sea && southernSights[sea.id]
+      W,light:smooth(-.16,.12,Sky.sunDir[1]),simT:S.simT,sights:sightsFor(sea,director.elapsed+travelDt)
     });
     if(event?.pod && !swim(event.pod,S.simT)){director.end();return null;}
     if(event?.packet && !sailPacket(event)){director.end();return null;}
