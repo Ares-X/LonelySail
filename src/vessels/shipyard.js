@@ -703,7 +703,7 @@ function updateRunningRig(rig, state, sagX, sagY, sagZ, motion=0) {
       const cross=airLoad ? (sail.rig==='square' ? airLoad.crossFlow : Math.tanh(2.5*pressure)) : s;
       const slackSide=Math.max(0,-Math.sign(deck[0])*cross);
       const end=toYard ? [deck[0]*c+deck[2]*s,deck[1],sail.z-deck[0]*s+deck[2]*c] : deck;
-      rope(sparPoint(spars[0]),end,squareClew ? .017 : sail.rig==='square' ? .022 : .018,
+      rope(sparPoint(spars[0]),end,squareClew ? .017 : sail.rig==='square' ? .022 : .012,
         .010+.093*slackSide+.067*(1-load),ripple,phase);
     }
   }

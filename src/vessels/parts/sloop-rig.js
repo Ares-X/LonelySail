@@ -1,4 +1,4 @@
-import { PlaneGeometry, TorusGeometry } from 'three';
+import { CatmullRomCurve3, PlaneGeometry, TorusGeometry, TubeGeometry, Vector3 } from 'three';
 import { lerp, mix3 } from '../../core/math.js';
 import { vesselMaterial } from '../materials.js';
 import { roundStock } from './fittings.js';
@@ -85,13 +85,15 @@ function cutSail(sail,{tack,clew,throat,peak},hemp) {
   for(const u of [0,1])for(let j=0;j<hoistSteps;j++){
     seize(point(u,j/hoistSteps),point(u,(j+1)/hoistSteps),u===0?.020:.016);
   }
-  // Reef nettles on both faces move with their own row of cloth.
+  // Reef nettles on both faces move with their own row of cloth. Each is a
+  // finger-thick cord that hangs slack from its eyelet, no two quite alike.
   for(const v of [.24,.46])for(let i=1;i<6;i++){
     const u=i/6,[x,y,z]=point(u,v-.035*u);
     for(const side of [-1,1]){
-      const root=[x+side*.015,y,z],knee=[x+side*.033,y-.082,z+.018];
-      seize(root,knee,.013,.011);
-      seize(knee,[x+side*.025,y-.17-.045*u,z-.005],.011,.007);
+      const lay=Math.sin(i*2.4+v*31+side),drop=.25+.035*lay;
+      const fall=[0,.2,.45,.7,1].map(t=>new Vector3(x+side*(.012+.030*Math.sin(Math.PI*Math.min(1,t*1.4))),
+        y-drop*t,z+.020*lay*t+.012*Math.sin(5*t+3*lay)*t));
+      addGeometry(sail,new TubeGeometry(new CatmullRomCurve3(fall),10,.0068,5),hemp,vesselMaterial.boltRope);
     }
   }
 }

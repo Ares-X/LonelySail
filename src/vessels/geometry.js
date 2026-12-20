@@ -8,7 +8,7 @@ import { poseSeatedCrew, uploadTillerSleeve } from './tiller-sleeve.js';
 
 // Four-sided ropes in boat space. The same moving geometry serves the sea,
 // shadow, reflection and boatyard passes.
-const RIG_SPANS = 7, RIG_SIDES = 4;
+const RIG_SPANS = 12, RIG_SIDES = 4;
 const sheetColor = [.24, .17, .102];
 function runningRigLayout(parts) {
   const leads = [];
