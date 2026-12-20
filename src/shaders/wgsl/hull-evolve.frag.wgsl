@@ -13,6 +13,7 @@ struct gl_DefaultUniformBlock {
 @group(1) @binding(3) var uBefore_image: texture_2d<f32>;
 @group(1) @binding(4) var uLanding_image: texture_2d<f32>;
 @group(1) @binding(5) var uFroth_image: texture_2d<f32>;
+@group(1) @binding(6) var uClimb_image: texture_2d<f32>;
 
 fn lattice(p: vec3<f32>) -> f32 {
     var h = fract(p*.1031f);
@@ -61,6 +62,9 @@ fn main(@builtin(position) pixel: vec4<f32>) -> @location(0) vec4<f32> {
     // Returning drops bring their water and their fall with them.
     let landing = textureLoad(uLanding_image, at, 0i);
     state += field.uStep.w*vec2(landing.x, -landing.y);
+    // So does the water that climbed the shell, as it falls back.
+    let climb = textureLoad(uClimb_image, at, 0i);
+    state.y -= climb.y*climb.y*min(climb.x/max(.01f, -climb.y), dt)*step(climb.y, 0f);
     // Where it has broken, eddies press on the surface from below, each for a third of a second.
     let white = textureLoad(uFroth_image, vec2<i32>(floor(field.uFrothEdge.xy + off*512f)) & vec2(1023i), 0i);
     if (white.w > .01f) {

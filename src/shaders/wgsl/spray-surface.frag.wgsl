@@ -14,7 +14,7 @@ fn main(@builtin(position) pixel: vec4<f32>) -> @location(0) vec4<f32> {
     let at = vec2<i32>(pixel.xy);
     let body = textureLoad(uBody_image, at, 0i);
     let fine = textureLoad(uFine_image, at, 0i);
-    let loose = 1f - exp(-1.15f*fine.x);
+    let loose = 1f - exp(-1.5f*fine.x);
     let mist = 1f - exp(-1.6f*fine.y);
     if (body.w + loose + mist < .004f) { discard; }
     let whole = smoothstep(.2f, .46f, body.w);
@@ -28,13 +28,14 @@ fn main(@builtin(position) pixel: vec4<f32>) -> @location(0) vec4<f32> {
     let white = mix(.34f + .5f*rim, .95f, thick);
     let key = field.uKeyView;
     let face = dot(n, key);
-    let sky = field.uAmbient*(.62f + .38f*n.y);
-    var col = mix(field.uWater, sky + field.uDirect*(.12f + .55f*max(0f, .35f + .65f*face)), white);
+    let sky = field.uAmbient*(.5f + .3f*n.y);
+    var col = mix(field.uWater, sky + field.uDirect*(.08f + .42f*max(0f, .35f + .65f*face)), white);
     let gleam = max(0f, dot(n, normalize(key + vec3(0f, 0f, 1f))));
     col += field.uDirect*(1.1f*pow(gleam, 60f)) + sky*.25f*pow(rim, 2f);
     let solid = whole*mix(.62f, .96f, max(thick, rim));
     var out = vec4(col*solid, solid);
-    let bright = field.uAmbient + field.uDirect*(.3f + .5f*max(0f, -key.z));
+    // A small drop shows the sky bent through it, and flares when the light stands behind it.
+    let bright = field.uAmbient*.62f + field.uDirect*(.1f + .6f*max(0f, -key.z));
     out += vec4(bright, 1f)*(loose*(1f - out.w));
     out += vec4(bright, 1f)*(mist*(1f - out.w));
     return out;

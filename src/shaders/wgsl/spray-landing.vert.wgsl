@@ -15,7 +15,7 @@ struct Landing {
 @vertex
 fn main(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32) -> Landing {
     let i = i32(instance);
-    let at = vec2(i%128i, i/128i);
+    let at = vec2(i%256i, i/256i);
     let place = textureLoad(uPlace_image, at, 0i);
     if (place.w != -2f) { return Landing(vec4(2f, 2f, 0f, 1f), vec2(0f), vec3(0f)); }
     let motion = textureLoad(uMotion_image, at, 0i);

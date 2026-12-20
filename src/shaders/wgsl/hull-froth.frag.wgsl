@@ -19,6 +19,7 @@ struct gl_DefaultUniformBlock {
 @group(1) @binding(5) var uWave_image: texture_2d<f32>;
 @group(1) @binding(6) var uLanding_image: texture_2d<f32>;
 @group(1) @binding(7) var uHeld_image: texture_2d<f32>;
+@group(1) @binding(8) var uClimb_image: texture_2d<f32>;
 
 struct White {
     @location(0) froth: vec4<f32>,
@@ -28,11 +29,7 @@ struct White {
 fn wave(at: vec2<i32>) -> vec2<f32> {
     return textureLoad(uWave_image, at & vec2(511i), 0i).xy;
 }
-fn lattice(p: vec2<f32>) -> f32 {
-    var h = fract(p.xyx*.1031f);
-    h += vec3(dot(h, h.yzx + vec3(33.33f)));
-    return fract((h.x + h.y)*h.z);
-}
+//!include value-noise.wgsl
 // Value noise with its gradient, for eddies that neither gather nor spread the foam.
 fn eddy(p: vec2<f32>) -> vec3<f32> {
     let i = floor(p);
@@ -63,6 +60,7 @@ fn main(@builtin(position) pixel: vec4<f32>) -> White {
     let d = wave(at + vec2(0i, -1i));
     let u = wave(at + vec2(0i, 1i));
     let solved = 1f - smoothstep(.8f, .96f, reach/field.uEdge.w);
+    let climb = textureLoad(uClimb_image, at & vec2(511i), 0i)*solved;
     let flow = vec2(r.y - l.y, u.y - d.y)*(.5f*solved/texel);
     let old = textureLoad(uFroth_image, at, 0i);
     // Eddies left in the hull's path, a step of them every few tenths of a second.
@@ -70,10 +68,12 @@ fn main(@builtin(position) pixel: vec4<f32>) -> White {
     let e1 = eddy(p*1.9f + vec2(3.7f, field.uStep.w*.31f));
     let e2 = eddy(p*5.3f - vec2(field.uStep.w*.53f, 1.9f));
     let stir = (vec2(e1.z, -e1.y)*.34f + vec2(e2.z, -e2.y)*.16f)*sqrt(old.w);
-    let current = flow + stir + field.uAir.xy;
+    // The pattern stays with the water beneath: what is thrown over it tears too fast to carry one.
+    let carried = flow + stir + field.uAir.xy;
+    let current = carried + climb.zw*smoothstep(0f, .04f, climb.x);
     let from = (pixel.xy - current*(dt/texel))/1024f;
     let froth = textureSampleLevel(uFroth_image, uFroth_sampler, from, 0f);
-    var drift = textureSampleLevel(uDrift_image, uDrift_sampler, from, 0f).xy + current*dt;
+    var drift = textureSampleLevel(uDrift_image, uDrift_sampler, from, 0f).xy + carried*dt;
 
     // A face too steep to stand spills. The threshold wavers with the water itself, so it goes here and there at first.
     let slope = length(vec2(r.x - l.x, u.x - d.x))/(2f*texel);
@@ -99,13 +99,21 @@ fn main(@builtin(position) pixel: vec4<f32>) -> White {
         }
         open = field.uFront.x*smoothstep(.26f, .84f, height/field.uFront.y)*smoothstep(.25f, .52f, pressure + .16f*(uneven - .5f));
     }
-    let heap = froth.x*exp(-dt*2.3f) - dt*.006f + dt*(.36f*spill + .07f*open)*(.25f + 1.5f*e2.x);
+    // Thrown water is clear on its face. It whitens where the sheet thins out at its top, and where it falls back.
+    var around = 0f;
+    for (var i = 0i; i < 8i; i++) {
+        let turn = f32(i)*.7853982f;
+        around += .125f*textureLoad(uClimb_image, (at + vec2<i32>(round(3.2f*vec2(cos(turn), sin(turn))))) & vec2(511i), 0i).x;
+    }
+    let brow = climb.x - solved*around;
+    let torn = 1.6f*smoothstep(.015f, .06f, climb.x)*smoothstep(.16f, .7f, 6.5f*brow + .16f*max(0f, -climb.y) + 1.8f*(e2.x - .54f) + .7f*(e1.x - .5f));
+    let heap = froth.x*exp(-dt*2.3f) - dt*.006f + dt*(.36f*spill + .12f*torn + .07f*open)*(.25f + 1.5f*e2.x);
     let settled = froth.x*(1f - exp(-dt*2.3f));
     // The heap collapses into lace; the lace drains and tears, fastest where the water is stirred.
-    var lace = froth.y*exp(-dt*(.2f + .3f*e1.x)) - dt*.02f + settled*3.2f + dt*(.55f*spill + .34f*open);
+    var lace = froth.y*exp(-dt*(.2f + .3f*e1.x)) - dt*.02f + settled*3.2f + dt*(.55f*spill + .95f*torn + .34f*open);
     lace += froth.z*dt*.03f;
-    var bubbles = froth.z*exp(-dt*.21f) - dt*.006f + dt*(2.4f*spill + .2f*open);
-    let turbulence = froth.w*exp(-dt*.6f) + dt*(2.6f*spill + .4f*open);
+    var bubbles = froth.z*exp(-dt*.21f) - dt*.006f + dt*(2.4f*spill + 2f*torn + .2f*open);
+    let turbulence = froth.w*exp(-dt*.6f) + dt*(2.6f*spill + 2.6f*torn + .4f*open);
     // The landing tile repeats twice over this one; beyond the waves' window it belongs to the other half.
     let landed = field.uLanded*solved*textureLoad(uLanding_image, at & vec2(511i), 0i);
     lace += .45f*landed.z*(.3f + 1.4f*e2.x);
@@ -119,7 +127,7 @@ fn main(@builtin(position) pixel: vec4<f32>) -> White {
     let dd = textureSampleLevel(uDrift_image, uDrift_sampler, from - vec2(0f, reachOut), 0f).xy;
     let du = textureSampleLevel(uDrift_image, uDrift_sampler, from + vec2(0f, reachOut), 0f).xy;
     let drawn = length(vec4(dr - dl, du - dd))/(4f*texel);
-    drift = mix(drift, .25f*(dl + dr + dd + du) + current*dt, 1f - exp(-dt*16f));
-    drift *= exp(-dt*(.12f + 3f*smoothstep(.35f, 1.1f, drawn)));
+    drift = mix(drift, .25f*(dl + dr + dd + du) + carried*dt, 1f - exp(-dt*16f));
+    drift *= exp(-dt*(.12f + 9f*smoothstep(.25f, .8f, drawn)));
     return White(state, drift);
 }

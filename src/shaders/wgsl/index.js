@@ -29,6 +29,8 @@ import hullImprintFrag from './hull-imprint.frag.wgsl';
 import hullEvolveFrag from './hull-evolve.frag.wgsl';
 import hullSpectrumFrag from './hull-spectrum.frag.wgsl';
 import hullSurfaceFrag from './hull-surface.frag.wgsl';
+import hullClimbFrag from './hull-climb.frag.wgsl';
+import hullRaiseFrag from './hull-raise.frag.wgsl';
 import hullFrothFrag from './hull-froth.frag.wgsl';
 import sprayEvolveFrag from './spray-evolve.frag.wgsl';
 import sprayLandingVert from './spray-landing.vert.wgsl';
@@ -143,6 +145,8 @@ export const WGSL = {
   "hull-evolve": {vert:seaSurfaceFilmVert, frag:hullEvolveFrag},
   "hull-spectrum": {vert:seaSurfaceFilmVert, frag:hullSpectrumFrag},
   "hull-surface": {vert:seaSurfaceFilmVert, frag:hullSurfaceFrag},
+  "hull-climb": {vert:seaSurfaceFilmVert, frag:hullClimbFrag},
+  "hull-raise": {vert:seaSurfaceFilmVert, frag:hullRaiseFrag},
   "hull-froth": {vert:seaSurfaceFilmVert, frag:hullFrothFrag},
   "spray-evolve": {vert:seaSurfaceFilmVert, frag:sprayEvolveFrag},
   "spray-landing": {vert:sprayLandingVert, frag:sprayLandingFrag},

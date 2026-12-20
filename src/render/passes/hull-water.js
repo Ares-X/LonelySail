@@ -1,5 +1,5 @@
 import sceneLabels from '../../core/scene-identifiers.js';
-import { clamp, lerp } from '../../core/math.js';
+import { M4, clamp, lerp } from '../../core/math.js';
 import { State, beginPass, bindTexture, drawFS, endPass, fullscreen, makeTarget, makeTexture, program, repeat, linear, setU, targetFormat, textureView } from '../gpu.js';
 import { WGSL } from '../../shaders/wgsl/index.js';
 import { graphics } from '../context.js';
@@ -13,10 +13,11 @@ import { advanceSpray, sprayLanding } from './hull-spray.js';
 // The water beside the hull, solved each frame on a tile of sea that repeats in the world: the hull's imprint of this
 // step less the last one is the water it pushed, and one transform there and back moves every wave by its own speed.
 const N = HullWater.texels;
-const exact = {unfilterable:['uSource','uWave','uNow','uBefore','uLanding','uHeld']};
+const exact = {unfilterable:['uSource','uWave','uNow','uBefore','uLanding','uHeld','uClimb']};
 const imprint = program(WGSL['hull-imprint'], 'hull imprint', exact), evolve = program(WGSL['hull-evolve'], 'hull evolve', exact);
 const transform = program(WGSL['water-fft'], 'water transform', exact), spectrum = program(WGSL['hull-spectrum'], 'hull spectrum', exact);
 const surface = program(WGSL['hull-surface'], 'hull surface', exact), whiten = program(WGSL['hull-froth'], 'hull froth', exact);
+const climb = program(WGSL['hull-climb'], 'hull climb', exact), raise = program(WGSL['hull-raise'], 'hull raise', exact);
 const tile = (name, format, filter) => {
   const texture = makeTexture({label:sceneLabels['foam-alongside'] + ' ' + name, size:[N, N], format, filter, target:true});
   return {texture, target:makeTarget({color:[textureView(texture)]})};
@@ -24,6 +25,7 @@ const tile = (name, format, filter) => {
 const nearest = {magFilter:'nearest', minFilter:'nearest'};
 const imprints = [0, 1].map(i => tile('imprint ' + i, 'rgba32float', nearest));
 const work = [0, 1].map(i => tile('waves ' + i, 'rgba32float', nearest));
+const climbs = [0, 1].map(i => tile('climb ' + i, 'rgba16float', nearest)), raised = tile('raised', 'rgba32float', nearest);
 const slopes = tile('slopes', 'rgba16float', {...linear, ...repeat});
 // White water outlives the waves that made it, so its tile is twice as wide.
 const F = 2*N;
@@ -33,10 +35,10 @@ const froths = [0, 1].map(i => {
   return {froth, drift, target:makeTarget({color:[textureView(froth), textureView(drift)]})};
 });
 const exactTarget = targetFormat(['rgba32float']), softTarget = targetFormat(['rgba16float']);
-export const hullWaterPipelines = () => [...[imprint, evolve, transform, spectrum].map(P => [P, exactTarget, fullscreen, State.overlay]),
-  [surface, softTarget, fullscreen, State.overlay], [whiten, targetFormat(['rgba16float', 'rg16float']), fullscreen, State.overlay]];
+export const hullWaterPipelines = () => [...[imprint, evolve, transform, spectrum, raise].map(P => [P, exactTarget, fullscreen, State.overlay]),
+  [surface, softTarget, fullscreen, State.overlay], [climb, softTarget, fullscreen, State.overlay], [whiten, targetFormat(['rgba16float', 'rg16float']), fullscreen, State.overlay]];
 
-const state = {last:null, current:0, waves:0, froth:0, strength:0};
+const state = {last:null, current:0, waves:0, froth:0, climb:0, strength:0};
 function draw(P, to, label) { beginPass(to.target, {label}); drawFS(P); endPass(); }
 // Three radix-8 passes along the rows, three along the columns. The result is in work[state.waves].
 function transformTile(sign) {
@@ -66,6 +68,7 @@ function step(pose, dt, lag, start, first) {
   setU(evolve, 'uFrothEdge', [inTile(pose.centreX, 2*HullWater.span)/metres, inTile(pose.centreZ, 2*HullWater.span)/metres,
     (pose.centreX % 4096)/metres, (pose.centreZ % 4096)/metres]);
   setU(evolve, 'uLayer', pose.t % 512); setU(evolve, 'uStand', .42*depth); bindTexture(evolve, 'uFroth', froths[state.froth].froth);
+  bindTexture(evolve, 'uClimb', climbs[state.climb].texture);
   bindTexture(evolve, 'uWave', work[state.waves].texture);
   bindTexture(evolve, 'uNow', imprints[state.current].texture); bindTexture(evolve, 'uBefore', imprints[1 - state.current].texture);
   state.waves = 1 - state.waves;
@@ -76,8 +79,24 @@ function step(pose, dt, lag, start, first) {
   state.waves = 1 - state.waves;
   draw(spectrum, work[state.waves], 'hull spectrum');
   transformTile(1);
+  climbShell(pose, dt, start);
   age(pose, dt, lag, start, first);
   state.dt = dt;
+}
+// What the plates throw up along the waterline, between where the hull was a step ago and where it is.
+function climbShell(pose, dt, start) {
+  const ship = HullWater.ship, boat = M4.inv(pose.inv), before = start ? boat : state.boat.slice();
+  if (!start) { before[12] += state.originX - pose.originX; before[14] += state.originZ - pose.originZ; }
+  setU(climb, 'uBoat', boat); setU(climb, 'uBoatBefore', before); setU(climb, 'uBoatInv', pose.inv);
+  setU(climb, 'uHullSize', [ship.beam/2.24, ship.depth, ship.length/7, ship.hullOffset]);
+  setU(climb, 'uAftTaper', ship.sternTaper); setU(climb, 'uWaistRise', ship.waistRise || 0);
+  setU(climb, 'uBoatAt', [pose.x - pose.originX, pose.z - pose.originZ, pose.afloat ? pose.reach : 0]);
+  setU(climb, 'uTile', [inTile(pose.x), inTile(pose.z), HullWater.span/N]); setU(climb, 'uStep', [dt, +start, pose.t % 512]);
+  bindTexture(climb, 'uClimb', climbs[state.climb].texture); bindTexture(climb, 'uWave', work[state.waves].texture);
+  bindTexture(climb, 'uNow', imprints[state.current].texture); bindTexture(climb, 'uBefore', imprints[1 - state.current].texture);
+  state.climb = 1 - state.climb;
+  draw(climb, climbs[state.climb], 'hull climb');
+  state.boat = boat; state.originX = pose.originX; state.originZ = pose.originZ;
 }
 const bands = new Float32Array(4*NW), steepness = new Float32Array(4*Math.ceil(NW/4));
 function age(pose, dt, lag, start, first) {
@@ -96,6 +115,7 @@ function age(pose, dt, lag, start, first) {
   const old = froths[state.froth];
   bindTexture(whiten, 'uFroth', old.froth); bindTexture(whiten, 'uDrift', old.drift);
   bindTexture(whiten, 'uWave', work[state.waves].texture); bindTexture(whiten, 'uHeld', imprints[state.current].texture);
+  bindTexture(whiten, 'uClimb', climbs[state.climb].texture);
   state.froth = 1 - state.froth;
   draw(whiten, froths[state.froth], 'hull froth');
 }
@@ -137,10 +157,13 @@ export function advanceHullWater(timer) {
   }
   state.last = {...newest, reset:HullWater.resetId};
   poses.length = 0;
-  if (elapsed > 0) advanceSpray({waves:work[state.waves].texture, now:imprints[state.current].texture, before:imprints[1 - state.current].texture,
+  if (elapsed > 0) advanceSpray({waves:work[state.waves].texture, climb:climbs[state.climb].texture, now:imprints[state.current].texture, before:imprints[1 - state.current].texture,
     dt:state.dt, tile:nearTile()}, newest, elapsed, start);
   setU(surface, 'uStep', [0, HullWater.span/N, 0, 0]);
-  bindTexture(surface, 'uWave', work[state.waves].texture);
+  bindTexture(raise, 'uWave', work[state.waves].texture); bindTexture(raise, 'uClimb', climbs[state.climb].texture);
+  setU(raise, 'uTile', [HullWater.span/N, newest.t % 512, .45*HullWater.ship.depth]);
+  draw(raise, raised, 'hull raise');
+  bindTexture(surface, 'uWave', raised.texture);
   draw(surface, slopes, 'hull surface');
   timer?.end();
 }
@@ -153,7 +176,7 @@ function nearTile() {
   return [inTile(Waves.originX)*perMetre, inTile(Waves.originZ)*perMetre, perMetre, state.strength];
 }
 export function bindHullWater(P) {
-  bindTexture(P, 'uHullWave', work[state.waves].texture); bindTexture(P, 'uHullSlope', slopes.texture);
+  bindTexture(P, 'uHullWave', raised.texture); bindTexture(P, 'uHullSlope', slopes.texture);
   bindTexture(P, 'uFroth', froths[state.froth].froth); bindTexture(P, 'uFrothDrift', froths[state.froth].drift);
   bindTexture(P, 'uBubbleRaft', bubbleRaft);
   const perMetre = N/HullWater.span, newest = state.last;

@@ -9,8 +9,8 @@ import { RT } from '../targets.js';
 
 // The water the hull throws into the air. Each texel of two textures is one drop or blob; it starts where the shell
 // strikes the water, flies, and gives its volume and its fall back to the hull's water where it lands.
-const side = 128, count = side*side;
-const exact = {unfilterable:['uPlace', 'uMotion', 'uWave', 'uNow', 'uBefore', 'uDepth', 'uBody', 'uFine']};
+const side = 256, count = side*side;
+const exact = {unfilterable:['uPlace', 'uMotion', 'uWave', 'uNow', 'uBefore', 'uDepth', 'uBody', 'uFine', 'uClimb']};
 const evolve = program(WGSL['spray-evolve'], 'spray evolve', exact), land = program(WGSL['spray-landing'], 'spray landing', exact);
 const blobs = program(WGSL['spray-blobs'], 'spray blobs', exact), surface = program(WGSL['spray-surface'], 'spray surface', exact);
 const label = sceneLabels['foam-alongside'] + ' spray ', nearest = {magFilter:'nearest', minFilter:'nearest'};
@@ -23,7 +23,7 @@ const landing = image('landing', [HullWater.texels, HullWater.texels], 'rgba16fl
 const bodyFormats = ['rgba16float', 'rgba16float'];
 export const sprayPipelines = sceneFormat => [[evolve, targetFormat(['rgba32float', 'rgba32float']), fullscreen, State.overlay],
   [land, targetFormat(['rgba16float']), stripQuad, State.additive], [blobs, targetFormat(bodyFormats), stripQuad, State.additive],
-  [surface, sceneFormat, fullscreen, State.blended]];
+  [surface, sceneFormat, fullscreen, State.over]];
 
 const state = {front:0, frame:0, before:null, originX:0, originZ:0, screen:null};
 // water: the textures and the tile the hull's water was just solved in (passes/hull-water.js). elapsed: its seconds.
@@ -42,7 +42,7 @@ export function advanceSpray(water, pose, elapsed, start) {
   setU(evolve, 'uShift', [shiftX, shiftZ, line/count, area/count]);
   setU(evolve, 'uAir', [pose.wind[0], pose.wind[1], pose.t % 512, 0]);
   bindTexture(evolve, 'uPlace', drops[state.front].place); bindTexture(evolve, 'uMotion', drops[state.front].motion);
-  bindTexture(evolve, 'uWave', water.waves); bindTexture(evolve, 'uNow', water.now); bindTexture(evolve, 'uBefore', water.before);
+  bindTexture(evolve, 'uWave', water.waves); bindTexture(evolve, 'uClimb', water.climb); bindTexture(evolve, 'uNow', water.now); bindTexture(evolve, 'uBefore', water.before);
   state.front = 1 - state.front;
   beginPass(drops[state.front].target, {label:'spray evolve'}); drawFS(evolve); endPass();
   setU(land, 'uNearTile', water.tile);
@@ -75,5 +75,5 @@ export function drawSpray(ambient, direct, key, water) {
   setU(surface, 'uKeyView', [across(0), across(1), across(2)]);
   setU(surface, 'uWater', add3(scale3(ambient, .16), scale3(water, .5)));
   bindTexture(surface, 'uBody', state.screen.body); bindTexture(surface, 'uFine', state.screen.fine);
-  drawFS(surface, State.blended);
+  drawFS(surface, State.over);
 }
