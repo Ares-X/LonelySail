@@ -242,16 +242,19 @@ const MailRelay = {
       const title=w('relayTitle'); this.card.setAttribute('aria-label',title); this.card.querySelector('strong').textContent=title;
       hand.textContent=w('passBag'); glance.textContent=w('glance');
     }
-    glance.hidden=f.range>110;
+    const inSight=f.range<=110;
+    glance.hidden=!inSight;
     glance.setAttribute('aria-pressed',String(Cam.glanceUntil>0 && Cam.glanceSubject==='relay'));
-    hand.hidden=true; mark.hidden=false;
+    // Hiding the focused handover button even briefly drops keyboard focus.
+    hand.hidden=j.phase==='back' || !inSight;
+    mark.hidden=!hand.hidden;
     if (j.phase==='back') {
       const [to,who,letter]=this.letter(j), port=HARBOURS.find(p=>p.id===to);
       note.textContent=w('waiting',{letter:record(letter),port:t('port-office',port.id),who:record(who)});
       mark.textContent=w('markPort',{port:t('port-office',port.id)});return;
     }
     const l=this.lines[j.line];
-    if (f.range>110) {
+    if (!inSight) {
       note.textContent=w('underway',{line:record(l.name),range:distanceText(f.range),stop:record(l.stops[f.boat.next])});
       mark.textContent=w('nextTurn');return;
     }
@@ -259,7 +262,7 @@ const MailRelay = {
     const cue=f.ready?w('readyCue'):!f.same?w('turnCue'):
       !f.alongside?w('sideCue'):!f.matched?w('speedCue'):w('nearCue');
     note.textContent=w('sailSight',{side:w(f.side===original('portSide')?'portSide':'starboardSide'),meters:Math.round(f.range),heading:bearingText(bearingDeg(f.boat.heading*-1)),knots,cue});
-    hand.hidden=false;hand.disabled=!f.ready;mark.hidden=true;
+    hand.disabled=!f.ready;
   },
   draw(P,vp,eye) {
     const j=this.live;
