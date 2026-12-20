@@ -80,7 +80,7 @@ async function dailyLog(browser,anchored) {
       assert.match(await row.innerText(),/第1至3日.*未出海/);
       await page.locator('#journal-day').selectOption('1');
     } else {
-      const words=await row.locator('p').innerText();
+      const words=await row.locator('p').first().innerText();
       for (const fact of ['起航港','云镜海','东','米','微风','测试守灯人']) assert.ok(words.includes(fact),words);
       assert.doesNotMatch(await row.innerText(),/钓得|捞起/);
     }

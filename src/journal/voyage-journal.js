@@ -6,7 +6,7 @@ import { fishingSpecies } from '../fishing/species.js';
 import { UI, ShoreSalvage } from '../voyage/aboard.js';
 import { distanceText } from '../navigation/chart.js';
 import { Naturalist } from './naturalist.js';
-import { dailyEncounterText, dailyPlaceText, dailySailingText, dailyStayedText, journalText, recordedShipName, sightingTitle, voyageEventText, voyageWaterText } from './text.js';
+import { dailyEncounterText, dailyPlaceText, dailySailingText, dailySightText, dailyStayedText, journalText, recordedShipName, sightingTitle, voyageEventText, voyageWaterText } from './text.js';
 import { VoyageLog } from './voyage-log.js';
 import { Ledger } from '../storage/ledger.js';
 import { PortOffice } from '../harbour/port-office.js';
@@ -101,6 +101,12 @@ const VoyageJournal = {
             names(day.facts,id=>STORY_CONTENT.facts[id]));
         }
         if (text.textContent) details.append(text);
+        const sight=dailySightText(pages,index);
+        if (sight) {
+          const line=document.createElement('p');
+          line.textContent=sight;
+          details.append(line);
+        }
         details.append(...this.note('day-'+(index+1),dayLabel(index),day.note,book=>book.days[index]));
       };
       summary.onclick=()=>{
