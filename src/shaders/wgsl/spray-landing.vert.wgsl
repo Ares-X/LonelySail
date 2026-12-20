@@ -23,7 +23,7 @@ fn main(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u
     let raw = place.xz*unnamed.uNearTile.z + unnamed.uNearTile.xy;
     let spread = 1.5f;
     let p = (raw - 512f*floor(raw/512f) + corner*spread)/256f - vec2(1f);
-    // A texel of drop stands for the blobs too small to draw beside it.
-    let volume = 110f*motion.w*motion.w*motion.w*unnamed.uNearTile.z*unnamed.uNearTile.z/(1.05f*spread*spread);
-    return Landing(vec4(p.x, -p.y, 0f, 1f), corner, vec3(volume, volume*min(4f, -motion.y)*.6f, min(.06f, 5f*motion.w)));
+    // A drop stands for those too small to draw beside it, a clump for a small cupful.
+    let volume = select(110f*motion.w*motion.w*motion.w, .0000022f, at.y < 96i)*unnamed.uNearTile.z*unnamed.uNearTile.z/(1.05f*spread*spread);
+    return Landing(vec4(p.x, -p.y, 0f, 1f), corner, vec3(volume, volume*min(4f, -motion.y)*.6f, select(min(.06f, 5f*motion.w), .03f, at.y < 96i)));
 }

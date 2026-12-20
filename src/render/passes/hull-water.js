@@ -160,8 +160,13 @@ export function advanceHullWater(timer) {
   if (elapsed > 0) advanceSpray({waves:work[state.waves].texture, climb:climbs[state.climb].texture, now:imprints[state.current].texture, before:imprints[1 - state.current].texture,
     dt:state.dt, tile:nearTile()}, newest, elapsed, start);
   setU(surface, 'uStep', [0, HullWater.span/N, 0, 0]);
+  const {ship} = HullWater;
+  setU(raise, 'uBoatInv', newest.inv); setU(raise, 'uHullSize', [ship.beam/2.24, ship.depth, ship.length/7, ship.hullOffset]);
+  setU(raise, 'uAftTaper', ship.sternTaper); setU(raise, 'uWaistRise', ship.waistRise || 0);
+  setU(raise, 'uBoatAt', [newest.x - newest.originX, newest.z - newest.originZ, newest.afloat ? newest.reach : 0]);
+  setU(raise, 'uTile', [inTile(newest.x), inTile(newest.z), HullWater.span/N]); setU(raise, 'uStand', [newest.t % 512, .45*ship.depth]);
+  bindTexture(raise, 'uNow', imprints[state.current].texture);
   bindTexture(raise, 'uWave', work[state.waves].texture); bindTexture(raise, 'uClimb', climbs[state.climb].texture);
-  setU(raise, 'uTile', [HullWater.span/N, newest.t % 512, .45*HullWater.ship.depth]);
   draw(raise, raised, 'hull raise');
   bindTexture(surface, 'uWave', raised.texture);
   draw(surface, slopes, 'hull surface');

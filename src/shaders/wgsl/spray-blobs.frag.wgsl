@@ -1,25 +1,44 @@
-// First target: the blob's facing in its own frame turned upright, its brightness and its weight. Second: drops too
-// small for a shape of their own, and mist.
-@group(1) @binding(0) var uDepth_image: texture_2d<f32>;
+// First target: the film's facing, upright, its brightness and its weight. Second: single drops, what the clumps hide,
+// and how far that faces up.
+struct gl_DefaultUniformBlock {
+    uRange: vec2<f32>,
+}
+@group(1) @binding(0) var<uniform> field: gl_DefaultUniformBlock;
+@group(1) @binding(1) var uDepth_image: texture_2d<f32>;
 
 struct Light {
-    @location(0) body: vec4<f32>,
+    @location(0) film: vec4<f32>,
     @location(1) fine: vec4<f32>,
 }
 
+//!include value-noise.wgsl
+
 @fragment
 fn main(@builtin(position) pixel: vec4<f32>, @location(0) corner: vec2<f32>, @location(1) @interpolate(flat) shape: vec4<f32>,
-    @location(2) @interpolate(flat) axis: vec2<f32>) -> Light {
-    if (pixel.z > textureLoad(uDepth_image, vec2<i32>(pixel.xy), 0i).x) { discard; }
+    @location(2) @interpolate(flat) axis: vec2<f32>, @location(3) @interpolate(flat) depth: vec4<f32>) -> Light {
+    let scene = textureLoad(uDepth_image, vec2<i32>(pixel.xy), 0i).x;
+    if (pixel.z > scene) { discard; }
     let x = corner.x*(1f + shape.x);
     let q = vec2(sign(x)*max(0f, abs(x) - shape.x), corner.y);
     let r2 = dot(q, q);
     if (r2 >= 1f) { discard; }
-    let weight = (1f - r2)*(1f - r2);
-    // How far the surface faces up, and across the flight.
-    let up = dot(q, axis);
+    if (shape.w < 0f) { return Light(vec4(0f), vec4(shape.z*(1f - r2)*(1f - r2), 0f, 0f, 0f)); }
+    // Torn from the rim inward, the more the longer it flies.
+    let p = vec2(x, corner.y)*1.5f + vec2(depth.z, 1.7f*depth.z);
+    let ragged = .6f*wavering(p) + .4f*wavering(p*2.7f + vec2(5.1f));
+    let hold = (1f - r2)*(.25f + 1.5f*ragged);
+    let dense = smoothstep(.15f, 1.4f, hold);
+    // What holds it together is a swarm of drops, long along the flight: seen one by one close by, as a haze far off.
+    let grain = vec2(x*.45f, corner.y)*(depth.y/mix(.013f, .005f, shape.w)) + vec2(31f*depth.z, depth.z);
+    let swarm = .55f*wavering(grain) + .45f*wavering(grain*2.3f + vec2(9.7f));
+    let seen = (1f - smoothstep(.0018f, .008f, depth.w))*smoothstep(.0003f, .0014f, depth.w);
+    let gap = .78f - .5f*dense;
+    let left = dense*mix(.6f*dense, 1.3f*smoothstep(gap - .2f, gap + .34f, swarm), .7f*seen);
+    // A clump is as thick as it is wide, and does not end in a line where it meets the hull or the sea.
+    let room = field.uRange.y/(scene - field.uRange.x) - depth.x;
+    let soft = left*clamp(room/depth.y, 0f, 1f);
+    let up = dot(q, axis) + .8f*(ragged - .5f);
     let right = dot(q, vec2(axis.y, -axis.x));
-    let body = weight*shape.y;
-    let fine = (1f - r2)*(1f - shape.y)*shape.z;
-    return Light(vec4(right*body, up*body, weight*body, body), vec4(fine*(1f - shape.w), fine*shape.w, 0f, 0f));
+    let film = soft*shape.y;
+    return Light(vec4(right*film, up*film, 0f, film), vec4(0f, soft*shape.z, up*soft*shape.z, 0f));
 }
