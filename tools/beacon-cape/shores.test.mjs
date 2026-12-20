@@ -175,6 +175,37 @@ test('两港近景合批保留 V6 板长、横坐标与木纹种子',()=>{
   }
 });
 
+test('檐滴和炊烟跟随铺面变换，灯芯高度和绳股坐标保留在合批中',()=>{
+  const plan=shores.home;
+  const group=detailed(plan);
+  const {gutters,flues,lights}=group.userData.look;
+  assert.equal(gutters.length,8*6);
+  assert.ok(flues.length>0 && flues.length<=32*3);
+  const inn=plan.lots.find(lot=>lot.kind==='shop');
+  const shift=new Vector3(.71,.35,-.87);
+  const moved={...inn,at:inn.at.map((n,i)=>n+shift.getComponent(i))};
+  const next=detailed({...plan,lots:plan.lots.map(lot=>lot===inn?moved:lot)}).userData.look;
+  // Two gables and the awning move together, but the other shop and fly stay put.
+  for(let i=0;i<gutters.length;i++) {
+    const delta=i<18?shift.getComponent(i%3):0;
+    assert.ok(Math.abs(next.gutters[i]-gutters[i]-delta)<1e-5);
+  }
+  const displaced=flues.filter((v,i)=>Math.abs(next.flues[i]-v)>1e-5);
+  assert.equal(displaced.length,3);
+  const {surface,position}=group.children[1].geometry.attributes;
+  const lamp=new Vector3().fromArray(lights);
+  const wick=new Set();
+  for(let i=0;i<surface.count;i++){
+    if(surface.getZ(i)===4 && new Vector3().fromBufferAttribute(position,i).distanceTo(lamp)<.25)
+      wick.add(surface.getY(i));
+  }
+  assert.ok(wick.has(0) && wick.has(1));
+  const solid=group.children[0].geometry.attributes.surface;
+  let turns=0;
+  for(let i=0;i<solid.count;i++)if(solid.getZ(i)===5)turns=Math.max(turns,solid.getW(i));
+  assert.ok(turns>1);
+});
+
 test('小艇随浪刚体升沉，缆绳岸端固定',()=>{
   const {dory,caster}=detailed(shores.home).userData.look;
   const {surface,position}=caster.attributes;

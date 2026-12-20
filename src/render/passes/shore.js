@@ -30,7 +30,7 @@ export function reflectQuay(renderer,shore) {
   shore.reflection=RT.deckTex;
 }
 
-export function drawShoreRain(shore) {
+export function drawShoreWeather(shore,raining) {
   const P=PR.shoreRain;
   setU(P,'uVP',Cam.vp);
   setU(P,'uViewport',[RT.w,RT.h]);
@@ -38,7 +38,12 @@ export function drawShoreRain(shore) {
   setU(P,'uEye',shore.eye);
   setU(P,'uLights',shore.lights);
   setU(P,'uWeather',[shore.time,shore.wet,shore.lamp,shore.storage]);
-  draw(P,stripQuad,State.blended,0,4,20800+(shore.crew?352:0));
+  const smoke=14*shore.flues.length/3;
+  setU(P,'uFlues',shore.flues);
+  setU(P,'uSmokeCount',smoke);
+  setU(P,'uGutters',shore.gutters);
+  const drops=raining?20800+44*shore.gutters.length/6:0;
+  if(smoke+drops)draw(P,stripQuad,State.blended,0,4,smoke+drops);
 }
 
 export function drawShoreMist(shore) {

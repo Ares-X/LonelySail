@@ -57,6 +57,7 @@ export default {
   "dusk": "Dusk",
   "rainy-night": "Rainy night",
   "net-marker-float": "Net marker float",
+  "shore-creel": "Willow creel",
   "glass-net-float": "Glass net float",
   "fish-market-todays-catch": "Fish market · Today’s catch",
   "herring": "Herring",

@@ -125,6 +125,7 @@ export function linen(width, depth) {
   geo.setIndex(ix);
   geo.computeVertexNormals();
   geo.computeBoundingBox();
+  geo.userData.hem = [edges[0],edges.at(-1)];
 
   return geo;
 }

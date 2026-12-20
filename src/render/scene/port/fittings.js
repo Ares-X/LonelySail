@@ -167,7 +167,7 @@ export function fishRack(K, parent, x, y, z) {
   return g;
 }
 export function cargo(K, parent, x, y, z, yaw, route, style = 'barrel') {
-  const { group, model, cyl, box, hoop, rand } = K;
+  const { group, model, cyl, box, rand } = K;
   const g = group(parent, style, x, y, z, yaw);
   if (route !== 'code') {
     const id =
@@ -183,8 +183,13 @@ export function cargo(K, parent, x, y, z, yaw, route, style = 'barrel') {
     return o;
   }
   if (style === 'coil') {
-    for (let i = 0; i < 6; i++)
-      hoop(g, 'plain', hemp, 0, 0.025 + 0.018 * i, 0, 0.14 + 0.018 * i, 0.021);
+    // A loose line coiled on itself, including the tail falling over the turns.
+    const turns = Array.from({length: 91}, (_,i) => {
+      const a = i*pi/8, r = .23-.008*Math.sin(.47*a)-.017*Math.sin(.13*a);
+      return [Math.cos(a)*r+.014*Math.sin(a*.34),.024+.042*i/16,.83*r*Math.sin(a)];
+    });
+    turns.push([-.056,.24,-.244],[.115,.052,-.265],[.288,.027,-.193]);
+    K.rope(g, hemp, turns, .022, 124);
   } else if (style === 'crate') {
     for (const s of [-1, 1])
       for (let j = 0; j < 4; j++) {
