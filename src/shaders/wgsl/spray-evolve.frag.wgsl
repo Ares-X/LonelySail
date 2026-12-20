@@ -130,7 +130,8 @@ fn main(@builtin(position) pixel: vec4<f32>) -> Drop {
             // The sheet on the shell tears along its top into drops, which fly on as it was thrown.
             let q = p.xz + normalize(n.xz + vec2(0f, .0001f))*(.04f + .4f*b.x*unnamed.uHullSize.z);
             let sheet = waterAt(q).climb;
-            let speed = length(sheet.yzw);
+            // Only water still on its way up tears off; what slumps and runs out over the sea stays with it.
+            let speed = max(0f, sheet.y);
             let tear = wavering(vec2(z*7f + 7f*side + 13f*lane, time*8f))*.6f + wavering(vec2(z*19f + 3f*side, time*17f))*.4f;
             if (sheet.x < .04f || a.z > dt*unnamed.uShift.z*select(16000f, 2600f, clump)*sheet.x*speed*smoothstep(.42f, .66f, tear)*select(1f, smoothstep(1f, 2.2f, speed), clump)) { return free; }
             let away = normalize(n.xz + vec2(0f, .0001f))*speed*(.2f + .65f*b.z);
