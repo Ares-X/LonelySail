@@ -1149,7 +1149,7 @@ fn nearFroth(xz: vec2<f32>, footprint: f32, dx: vec2<f32>, dy: vec2<f32>, light:
     // Lace: only the thickest walls of the bubble cells are left of a thin film.
     let level = min(1f, white.y);
     let web = .40f*raft.x + .34f*raft.y + .26f*second.x;
-    let edge = mix(.74f, .02f, pow(level, .8f));
+    let edge = mix(.74f, .13f, pow(level, .8f));
     let lace = smoothstep(edge, edge + .2f + min(.5f, 1.5f*footprint), web + .16f*(raft.z - .5f))*smoothstep(.01f, .09f, level);
     // Froth: lumps that stand above the water, ragged where the heap thins out.
     let e = max(.012f, footprint);
@@ -1177,8 +1177,9 @@ fn nearFroth(xz: vec2<f32>, footprint: f32, dx: vec2<f32>, dy: vec2<f32>, light:
         hidden = max(hidden, h - white.x*lump - s*rise);
     }
     out.shade = 1f - .8f*smoothstep(.004f, .07f, hidden);
-    out.grain = mix(.55f, raft.z, close);
-    out.cover = max(lace*(.46f + .5f*level), .985f*out.heap);
+    // Farther off, the light still varies with how thick the bubbles lie.
+    out.grain = mix(.1f + 1.1f*web, raft.z, close);
+    out.cover = max(lace*(.3f + .3f*level + .45f*web), .985f*out.heap);
     return out;
 }
 
