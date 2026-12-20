@@ -408,9 +408,17 @@ function installStormLookout() {
       // crest when the helm cannot complete both turns in the gap.
       const other=4-k;
       if (crest>reach && wave[other+3]>wave[k+3]) {
-        const interval=STORM_WAVE_SPACING/Math.max(.8,STORM_WAVE_SPEED-wave[other]*vx-wave[other+1]*vz);
-        const arc=Math.acos(clamp(dx*wave[other]+dz*wave[other+1],-1,1));
-        if (2*crestNotice(Boat,Boat.heading+arc)>interval) continue;
+        // Going astern can stretch the main period without giving the
+        // helm any more time before the crossing crest. Check each leg.
+        const eta=(crest-reach)/Math.max(.8,speed);
+        const ox=wave[other],oz=wave[other+1];
+        const closing=Math.max(.8,STORM_WAVE_SPEED-ox*vx-oz*vz);
+        const edge=.39*Boat.ship.length*Math.abs(ox*fwdX+oz*fwdZ)+2;
+        // Distance to the nearest main crest when the crossing sea arrives.
+        const offset=this.stormPhase(other,x,z)-edge-closing*eta;
+        const gap=Math.abs(offset-STORM_WAVE_SPACING*Math.round(offset/STORM_WAVE_SPACING))/closing;
+        const cross={ship:Boat.ship,heading:Math.atan2(-dx,-dz),u:Boat.u,tw:Boat.tw};
+        if (gap<crestNotice(cross,Math.atan2(-ox,-oz))) continue;
       }
       const forecast=eta=>{
         const practice=Weather.stormPractice();
