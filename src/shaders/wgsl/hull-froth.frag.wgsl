@@ -68,9 +68,10 @@ fn main(@builtin(position) pixel: vec4<f32>) -> White {
     let e1 = eddy(p*1.9f + vec2(3.7f, field.uStep.w*.31f));
     let e2 = eddy(p*5.3f - vec2(field.uStep.w*.53f, 1.9f));
     let stir = (vec2(e1.z, -e1.y)*.34f + vec2(e2.z, -e2.y)*.16f)*sqrt(old.w);
-    // The pattern stays with the water beneath: what is thrown over it tears too fast to carry one.
-    let carried = flow + stir + field.uAir.xy;
-    let current = carried + climb.zw*smoothstep(0f, .04f, climb.x);
+    // The pattern rides only the slow body of the water: wound up by the eddies, or dragged along the plate, it would
+    // be drawn out into brush strokes.
+    let carried = flow/(1f + 1.6f*length(flow)) + field.uAir.xy;
+    let current = flow + stir + field.uAir.xy + climb.zw*smoothstep(0f, .04f, climb.x);
     let from = (pixel.xy - current*(dt/texel))/1024f;
     let froth = textureSampleLevel(uFroth_image, uFroth_sampler, from, 0f);
     var drift = textureSampleLevel(uDrift_image, uDrift_sampler, from, 0f).xy + carried*dt;
@@ -99,21 +100,22 @@ fn main(@builtin(position) pixel: vec4<f32>) -> White {
         }
         open = field.uFront.x*smoothstep(.26f, .84f, height/field.uFront.y)*smoothstep(.25f, .52f, pressure + .16f*(uneven - .5f));
     }
-    // Thrown water is clear on its face. It whitens where the sheet thins out at its top, and where it falls back.
+    // Thrown water is clear on its face. It whitens where the sheet thins out at its top, where it has no speed left to
+    // hold it up, and where it falls back.
     var around = 0f;
     for (var i = 0i; i < 8i; i++) {
         let turn = f32(i)*.7853982f;
         around += .125f*textureLoad(uClimb_image, (at + vec2<i32>(round(3.2f*vec2(cos(turn), sin(turn))))) & vec2(511i), 0i).x;
     }
     let brow = climb.x - solved*around;
-    let torn = 1.6f*smoothstep(.015f, .06f, climb.x)*smoothstep(.16f, .7f, 6.5f*brow + .16f*max(0f, -climb.y) + 1.8f*(e2.x - .54f) + .7f*(e1.x - .5f));
+    let torn = 1.6f*smoothstep(.015f, .06f, climb.x)*smoothstep(.16f, .7f, 9f*brow + .16f*max(0f, -climb.y) + .4f*smoothstep(.1f, .32f, climb.x)*(1f - smoothstep(.2f, 1.1f, climb.y)) + 1.8f*(e2.x - .54f) + .7f*(e1.x - .5f));
     // What the plate has just thrown up comes from below: its face is clear and leaves the old froth behind.
     let fresh = smoothstep(.03f, .13f, climb.x)*smoothstep(-.9f, .2f, climb.y)*(1f - min(1f, torn));
     spill *= 1f - fresh;
-    let heap = froth.x*exp(-dt*(2.3f + 12f*fresh)) - dt*.006f + dt*(.36f*spill + .085f*torn + .07f*open)*(.25f + 1.5f*e2.x);
+    let heap = froth.x*exp(-dt*(2.3f + 12f*fresh)) - dt*.006f + dt*(.36f*spill + .06f*torn + .07f*open)*(.25f + 1.5f*e2.x);
     let settled = froth.x*(1f - exp(-dt*2.3f));
     // The heap collapses into lace; the lace drains and tears, fastest where the water is stirred.
-    var lace = froth.y*exp(-dt*(.2f + .3f*e1.x + 12f*fresh)) - dt*.02f + settled*3.2f + dt*(.5f*spill + .55f*torn + .34f*open);
+    var lace = froth.y*exp(-dt*(.26f + .34f*e1.x + 12f*fresh)) - dt*.02f + settled*3.2f + dt*(.5f*spill + .55f*torn + .34f*open);
     lace += froth.z*dt*.03f;
     var bubbles = froth.z*exp(-dt*.21f) - dt*.006f + dt*(2.4f*spill + 2f*torn + .2f*open);
     let turbulence = froth.w*exp(-dt*.6f) + dt*(2.6f*spill + 2.6f*torn + .4f*open);
@@ -122,15 +124,14 @@ fn main(@builtin(position) pixel: vec4<f32>) -> White {
     lace += .45f*landed.z*(.3f + 1.4f*e2.x);
     bubbles += .5f*landed.z;
     let state = vec4(clamp(heap, 0f, .13f), clamp(lace, 0f, 1.15f), clamp(bubbles, 0f, 1f), clamp(turbulence, 0f, 1f));
-    // The pattern's offset is kept for empty water too, so new foam joins what lies beside it. Small eddies break a
-    // pattern up rather than wind it round for ever: where it is drawn out too far it lets go.
+    // The pattern's offset is kept for empty water too, so new foam joins what lies beside it. It is slowly
+    // forgotten, or the pattern would be drawn out for ever.
     let reachOut = 2f/1024f;
     let dl = textureSampleLevel(uDrift_image, uDrift_sampler, from - vec2(reachOut, 0f), 0f).xy;
     let dr = textureSampleLevel(uDrift_image, uDrift_sampler, from + vec2(reachOut, 0f), 0f).xy;
     let dd = textureSampleLevel(uDrift_image, uDrift_sampler, from - vec2(0f, reachOut), 0f).xy;
     let du = textureSampleLevel(uDrift_image, uDrift_sampler, from + vec2(0f, reachOut), 0f).xy;
-    let drawn = length(vec4(dr - dl, du - dd))/(4f*texel);
     drift = mix(drift, .25f*(dl + dr + dd + du) + carried*dt, 1f - exp(-dt*16f));
-    drift *= exp(-dt*(.12f + 9f*smoothstep(.25f, .8f, drawn)));
+    drift *= exp(-dt*.6f);
     return White(state, drift);
 }
