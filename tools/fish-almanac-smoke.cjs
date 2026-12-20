@@ -415,6 +415,8 @@ async function checkBottomGuide(page) {
   // the tackle button when the cast was disabled, so every Space reopened the box.
   await page.evaluate(()=>sailQA.Ledger.change(({fishMarket:{bait}})=>{for(const id in bait) bait[id]=id==='shrimp'?1:0}));
   await page.locator('#fish-kit').click(); await page.locator('#fish-kit-done').click();
+  // Lifting the last bait too early must not cover the news that it was the last.
+  await page.evaluate(()=>{sailQA.Fishing.castError='提早了';sailQA.FishingHUD.update(0)});
   const refit=()=>page.evaluate(()=>[document.querySelector('#fish-book').open,sailQA.Fishing.method,sailQA.Fishing.baitId]);
   assert.match(await page.locator('#fish-message').innerText(),/沙蚕用完了/);
   assert.equal(await page.locator('#fish-verb').innerText(),'换用南极虾');
