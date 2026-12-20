@@ -1,4 +1,4 @@
-// Sail one unbroken parallel from Star Tide with the normal helm, automatic
+// Sail west around the world from Star Tide with the normal helm, automatic
 // sheets and natural weather. The browser advances the same 20 ms hull solver
 // offline and renders a frame every five simulated minutes.
 'use strict';
@@ -16,7 +16,7 @@ function sailLeg({start, width}) {
   const dt = .12;
   let maxStep = 0, minDepth = Infinity, groundContacts = 0, seam = null;
   const warnings = new Set();
-  let reefedSeconds = 0;
+  let reefedSeconds = 0, arrived = false;
 
   const hand = window.helmWatch ??= {since: new Map(), next: 0, orders: new Set()};
   function key(name, down) {
@@ -27,11 +27,17 @@ function sailLeg({start, width}) {
   for (let i = 0; i < 2500; i++) {
     const x = sailQA.Weather.absX(), z = sailQA.Weather.absZ();
     const remaining = width - (x - start.x);
-    // Sail west in the northern ocean. Skirt the west wind in the strait on
-    // its southern side, then return to the original latitude for landfall.
+    // Charted offsets north of home (metres). After skirting the strait
+    // pass north of the first continent and south of the second. Leave
+    // sea room on both sides for tacks around the two offshore islets.
     const lookAhead = 500;
     const straitDistance = Math.abs(sailQA.Globe.dx(x + lookAhead - sailQA.SeaRegions.places[5].x));
-    const fairway = sailQA.DEPARTURE.z + 5100 + 2260 * sailQA.smooth(1600, 5700, straitDistance);
+    const west = x + lookAhead - start.x;
+    const north = 5100 + 1900 * sailQA.smooth(1600, 5700, straitDistance);
+    const fairway = sailQA.DEPARTURE.z + north
+      - 4500 * sailQA.smooth(14200, 22000, west)
+      - 1750 * sailQA.smooth(35000, 38500, west)
+      + 2700 * sailQA.smooth(48100, 52000, west);
     const lane = start.z + (fairway - start.z) * sailQA.smooth(300, 3500, remaining - lookAhead);
     const lookout = sailQA.VoyageSurvival.lookout;
     const now = sailQA.S.simT, warned = lookout && !lookout.impact && lookout.seconds > 0;
@@ -40,7 +46,9 @@ function sailLeg({start, width}) {
       warnings.add(lookout.id);
     }
     const facingCrest = warned && now - hand.since.get(lookout.id) >= 2;
-    const track = Math.atan2(lookAhead, sailQA.clamp(lane - z, -620, 620));
+    // Aim into the far half of the departure circle. If a tack crosses
+    // the meridian wide, steer back to the mark rather than sailing on.
+    const track = Math.atan2(Math.min(lookAhead, remaining + 60), sailQA.clamp(lane - z, -620, 620));
     const wind = Math.atan2(-sailQA.Boat.tw[0], -sailQA.Boat.tw[1]);
     const angle = sailQA.angWrap(track - wind);
     // A square rig needs sea room to wear. Stay on one reach through gusts
@@ -71,13 +79,15 @@ function sailLeg({start, width}) {
     if (sailQA.Boat.ground > .01) groundContacts++;
     const from = sailQA.Globe.dx(x - sailQA.DEPARTURE.x), to = sailQA.Globe.dx(nextX - sailQA.DEPARTURE.x);
     if (to < from - width / 2) seam = { from, to, advance, time: sailQA.S.simT };
-    if (nextX - start.x >= width || sailQA.VoyageSurvival.phase !== 'aboard') break;
+    if (sailQA.VoyageSurvival.phase !== 'aboard') break;
+    arrived = nextX - start.x >= width && Math.hypot(nextX - start.x - width, nextZ - start.z) < 120;
+    if (arrived) break;
   }
   sailQA.render();
   return { x: sailQA.Weather.absX(), z: sailQA.Weather.absZ(), distance: sailQA.S.dist, time: sailQA.S.simT,
     region: sailQA.SeaRegions.at(sailQA.Weather.absX(), sailQA.Weather.absZ())?.id,
     sameDocument: performance.timeOrigin === start.documentTime,
-    originX: sailQA.Waves.originX, maxStep, minDepth, groundContacts, seam,
+    originX: sailQA.Waves.originX, arrived, maxStep, minDepth, groundContacts, seam,
     ship: sailQA.Boat.ship.id, phase: sailQA.VoyageSurvival.phase, condition: sailQA.VoyageSurvival.condition(),
     warnings: [...warnings], reefedSeconds, sea: sailQA.SeaRisk.current.id, waveHeight: sailQA.Waves.Hs, wind: sailQA.Weather.cur.wind,
     flood: sailQA.VoyageSurvival.flood, pilot: sailQA.PassagePilot.target?.id, casualty: sailQA.VoyageSurvival.pending?.reason,
@@ -124,7 +134,7 @@ async function main() {
       if (i % 20 === 0) console.error('已向西航行', Math.round((last.x-start.x)/1000), '公里');
       assert.deepEqual([last.sameDocument,last.groundContacts,last.halted],[true,0,false],JSON.stringify(last));
       assert.ok(last.maxStep < 5 && last.minDepth > 4, JSON.stringify(last));
-      if (last.x - start.x >= width) break;
+      if (last.arrived) break;
     }
     const crossings = log.flatMap(leg => leg.seam ? [leg.seam] : []);
     const closure = Math.hypot(last.x - start.x - width, last.z - start.z);
