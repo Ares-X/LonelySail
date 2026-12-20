@@ -898,9 +898,14 @@ const FishingHUD = {
       if (Activity.fishing!=='fight') return;
       Fishing.liftTarget=Fishing.liftTarget>=.5?0:1; this.update(0); action.focus({preventScroll:true});
     };
-    // The secondary touch already sets the angle on pointerdown, even if it also produces a click.
-    pump.onclick=e=>{if (e.pointerType!=='touch' || e.isPrimary!==false) changeLift();};
-    pump.onpointerdown=e=>{if (e.pointerType==='touch' && !e.isPrimary) {e.preventDefault(); changeLift();}};
+    // A second thumb sets the angle on pointerdown. Skip the click from that same touch;
+    // browsers report isPrimary=false on every touch click, so compare the pointer itself.
+    let secondThumb=null;
+    pump.onclick=e=>{if (e.pointerType!=='touch' || e.pointerId!==secondThumb) changeLift();};
+    pump.onpointerdown=e=>{
+      secondThumb=null;
+      if (e.pointerType==='touch' && !e.isPrimary) {e.preventDefault(); secondThumb=e.pointerId; changeLift();}
+    };
     byId('fish-drag').oninput = e => {
       Fishing.dragIndex = Number(e.target.value); this.update(0);
     };
