@@ -32,6 +32,8 @@ import enShipFittings from './ship-fittings.en.js';
 import zhShipFittings from './ship-fittings.zh.js';
 import enDeckStations from './deck-stations.en.js';
 import zhDeckStations from './deck-stations.zh.js';
+import enSeaSights from './sea-sights.en.js';
+import zhSeaSights from './sea-sights.zh.js';
 import enVoyageWarning from './voyage-warning.en.js';
 import zhVoyageWarning from './voyage-warning.zh.js';
 
@@ -43,6 +45,8 @@ messages.en.fleet = enFleet;
 messages.zh.fleet = zhFleet;
 messages.en['ship-fittings'] = enShipFittings;
 messages.zh['ship-fittings'] = zhShipFittings;
+messages.en['sea-sights'] = enSeaSights;
+messages.zh['sea-sights'] = zhSeaSights;
 messages.en['voyage-warning'] = enVoyageWarning;
 messages.zh['voyage-warning'] = zhVoyageWarning;
 const names = {en,zh};
