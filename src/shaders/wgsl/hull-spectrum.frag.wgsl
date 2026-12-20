@@ -27,7 +27,8 @@ fn main(@builtin(position) pixel: vec4<f32>) -> @location(0) vec4<f32> {
     let omega = sqrt(9.81f*k);
     let c = cos(omega*field.uStep.x);
     let s = sin(omega*field.uStep.x);
-    let loss = exp(-field.uStep.x*.0011f*k*k)/262144f;
+    // Wind chop and eddies break up waves shorter than about two metres within a few lengths of the hull.
+    let loss = exp(-field.uStep.x*(.0011f*k*k + .55f*smoothstep(2f, 7f, k)))/262144f;
     let nextHeight = (h*c + potential*(s*k/omega))*loss;
     let nextPotential = (potential*c - h*(s*9.81f/omega))*loss;
     let toCrest = wave/k*field.uChop*step(vec2(-255.5f*field.uStep.y), wave);
