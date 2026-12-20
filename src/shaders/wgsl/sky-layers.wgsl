@@ -1282,22 +1282,27 @@ fn fairCumulus(d_7: ptr<function, vec3<f32>>) -> vec4<f32> {
                     curl = textureSample(uCloudNoise_image, uCloudNoise_sampler, uv_3);
                     tuft_1 = textureSample(uCloudNoise_image, uCloudNoise_sampler, uv_3.zxy * 3f + curl.zwy * 0.24f);
                     fray_2 = textureSample(uCloudNoise_image, uCloudNoise_sampler, uv_3.yzx * 8f + tuft_1.ywz * 0.17f);
-                    ragged = 0.93f * (curl.y - 0.5f) + 0.76f * (curl.z - 0.5f) + 0.71f * (tuft_1.z - 0.5f) + 0.33f * (fray_2.z
-                        - 0.5f);
+                    // Only the rim frays; the body behind it is solid.
+                    ragged = 0.93f * (curl.y - 0.5f) + 0.76f * (curl.z - 0.5f) + (0.71f * (tuft_1.z - 0.5f) + 0.33f * (fray_2.z
+                        - 0.5f)) * (1f - 0.7f * tower_1 * smoothstep(0.1f, 0.55f, mass_4));
                     fibres = 0.7f * (tuft_1.y - 0.53f) + 0.34f * (fray_2.y - 0.51f);
                     density_2 = mass_4 + ragged + (1f - tower_1) * (1.28f * fibres - 0.3f);
-                    baseLight = smoothstep(-0.077f, 0.073f, surface_1.y + 0.137f * (curl.y - 0.5f) + 0.073f * (tuft_1.z - 0.48f));
+                    baseLight = smoothstep(-0.07f, 0.025f, surface_1.y + 0.137f * (curl.y - 0.5f) + 0.073f * (tuft_1.z - 0.48f));
                     thin_1 = mix(0.3f + 0.45f * smoothstep(-0.12f, 0.24f, fibres), 1f, tower_1);
                     alpha = (1f - exp(-mix(1.6f, 2.8f, tower_1) * max(0f, density_2 + 0.18f))) * baseLight * thin_1;
                     alpha = alpha * (smoothstep(0.035f, 0.4f, grown) * (1f - 0.87f * smoothstep(4.8f, 10.3f, length(centre_1))));
                     relief_1 = dot(normalize(normal + vec3<f32>(0.00001f, 0.00001f, 0.00001f)), localSun);
-                    shadowSample = textureSample(uCloudNoise_image, uCloudNoise_sampler, (uv_3 + localSun * 0.095f).zxy * 3f + curl.zwy
-                        * 0.24f).z;
-                    light_2 = clamp(0.4f + 0.58f * relief_1 + 0.82f * (tuft_1.z - shadowSample) + 0.15f * (fray_2.z - 0.47f), 0f, 1f);
+                    // Broad swells carry the light and shade. Finer curls only roughen the boundary between them:
+                    // given their own contrast they cover a sunlit cloud in even dots.
+                    shadowSample = textureSample(uCloudNoise_image, uCloudNoise_sampler, uv_3 + localSun * 0.15f).z;
+                    let swell = clamp(0.36f + 0.46f * relief_1 + 1.7f * (curl.z - shadowSample), 0f, 1f);
+                    let foot = smoothstep(-0.03f, 0.11f, surface_1.y + 0.09f * (curl.y - 0.5f));
+                    light_2 = clamp(swell + (0.3f * (tuft_1.z - 0.5f) + 0.15f * (fray_2.z - 0.47f)) * (0.25f + 3f * swell * (1f - swell)),
+                        0f, 1f) * mix(0.42f, 1f, foot);
                     upper_1 = smoothstep(-0.02f, 0.17f, surface_1.y);
-                    shade_3 = mix(unnamed.uZenith * 0.38f + unnamed.uAmbTop * 0.2f, unnamed.uZenith * 0.26f + unnamed.uAmbTop * 0.44f,
+                    shade_3 = mix(unnamed.uZenith * 0.14f + unnamed.uHorizon * 0.05f + unnamed.uHorAnti * 0.19f, unnamed.uZenith * 0.26f + unnamed.uAmbTop * 0.44f,
                         vec3(upper_1));
-                    opt = max(0f, density_2 + 0.18f);
+                    opt = max(0f, mass_4 + 0.93f * (curl.y - 0.5f) + 0.76f * (curl.z - 0.5f) - 0.3f * (1f - tower_1) + 0.18f);
                     through_2 = exp(-opt * (2.45f - 2.18f * light_2));
                     powder_2 = 1f - exp(-opt * 4.2f);
                     rim_3 = 1f - smoothstep(0.02f, 0.42f, density_2);
