@@ -10,7 +10,7 @@ import { Shipyard } from '../vessels/shipyard.js';
 import { Weather } from '../world/weather.js';
 import { distanceText } from '../navigation/chart.js';
 import { shipClock } from '../input/helm.js';
-import { skyReading } from '../world/sky.js';
+import { Sky, skyReading } from '../world/sky.js';
 import { VoyageSurvival } from '../voyage/survival.js';
 import { S, resumeVoyage, scenePresented, underway } from '../voyage/state.js';
 import { Ledger } from '../storage/ledger.js';
@@ -18,6 +18,7 @@ import { Anchorage, HomeBay } from '../voyage/aboard.js';
 import { storyPlaces } from '../story/places.js';
 import { StoryEvents } from '../story/events.js';
 import { crossedMidnight, recordDay } from './daily-log.js';
+import { sightInView } from './sea-sights.js';
 import { recordedShip, savedJournalLabel, savedWaterName } from './text.js';
 
 /* One local history entry per continuous sail. IndexedDB writes are batched. */
@@ -25,6 +26,7 @@ const VoyageLog = {
   ...voyageLogRecord,
   id:null, pending:[], samples:[], nextSample:0, lastWrite:-Infinity, savedDistance:0,
   port:null, portCandidate:null, portSince:0, weather:null, weatherCandidate:null, weatherSince:0, leg:0,
+  stormAt:-Infinity, greySince:null, sight:null, sightSince:0,
   position() {
     const x=Weather.absX(), z=Weather.absZ();
     return {x:Math.round(Globe.xNear(x,DEPARTURE.x)),z:Math.round(clamp(z,Globe.zMin,Globe.zMax)),
@@ -57,11 +59,24 @@ const VoyageLog = {
     this.pending.push({id,label,x:position.x,z:position.z,water:position.water,clock:position.clock});
     if (this.pending.length>this.eventLimit) this.pending.splice(1,1);
   },
+  // A sight counts once it has held for ten minutes on the ship's clock, with the
+  // boat under way and clear of port.
+  lookUp(port) {
+    const W=Weather.cur, sun=Sky.sunDir[1], now=S.wt;
+    if (W.wind>=17) this.stormAt=now;
+    if (now-(this.lastSample?.time ?? now)>30) this.greySince=null;
+    if (sun>.02 && W.cloud>.77) this.greySince??=now;
+    else if (sun>.02) this.greySince=null;
+    const sight=port || Anchorage.point || HomeBay.held ? null : sightInView({W,sun,moon:Sky.moonDir[1],hour:Weather.hour,
+      sinceStorm:now-this.stormAt,greyFor:this.greySince===null ? 0 : now-this.greySince});
+    if (sight!==this.sight) { this.sight=sight; this.sightSince=now; }
+    return sight && now-this.sightSince>=10 ? sight : undefined;
+  },
   sample(port,event) {
     const place=port?.name || (HomeBay.range<21 ? homeBayBerth.name : this.position().water);
     const mark={time:S.wt,hour:Weather.hour,voyage:this.id,meter:S.dist,place,weather:this.weather,
       course:compassPoint(bearingDeg(-Boat.heading)),held:!!Anchorage.point || HomeBay.held,port:!!port,
-      known:Object.keys(Ledger.state.story.facts),event};
+      known:Object.keys(Ledger.state.story.facts),event,sight:this.lookUp(port)};
     this.lastSample=mark;
     this.samples.push(mark);
   },

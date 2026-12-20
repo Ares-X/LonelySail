@@ -1,3 +1,5 @@
+import { noteSight } from './sea-sights.js';
+
 // The ship's clock wraps at local midnight. Weather time advances through a rest
 // (even dawn to dawn), but stands still when a cutscene turns the clock.
 export function crossedMidnight(previous,time,hour) {
@@ -18,7 +20,7 @@ function travel(page,metres,{course,port}) {
 // Fold samples inside the same transaction as the voyage. A restored checkpoint
 // may predate the last write. Never rewind its clock or count that leg twice.
 export function recordDay(book,sample) {
-  const {time,hour,voyage,meter,place,weather,held,known,event}=sample;
+  const {time,hour,voyage,meter,place,weather,held,known,event,sight}=sample;
   const last=book.watch;
   if (last && (time<last.time || (last.voyage===voyage && meter<last.meter))) return;
   let page=last ? last.page : blank(place,weather);
@@ -36,5 +38,6 @@ export function recordDay(book,sample) {
   if (page.route.at(-1)!==place) page.route.push(place);
   if (!page.weather.includes(weather)) page.weather.push(weather);
   if (event && !page[event.field].includes(event.id)) page[event.field].push(event.id);
+  noteSight(book,page,sight);
   book.watch={time,hour,voyage,meter,known,page};
 }
