@@ -3093,6 +3093,9 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     cloudLightAtRadiance = vec2<f32>(uSunCol0uValue, uMoonCol0uValue);
     let cloudLightAtSample = cloudLightAt(cloudLightAtRel, cloudLightAtSun, cloudLightAtMoon, cloudLightAtRadiance);
     direct = cloudLightAtSample;
+    // Under cloud, cloudLightAt keeps .14 of the sun: light the cloud lets through from all over. It shows in the body of
+    // the water and in foam. A glint is an image of the disc, and takes only what comes straight from it.
+    let fromDisc = max(0f, 1f - .14f/cloudLightAtSample.x)/.86f;
     nearVessel = (dot(bd, bd) < 22500f);
     glintVisibility = vec2<f32>(1f, 1f);
     if (grazingKey > 0.001f) {
@@ -3651,7 +3654,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     Dglint = a2Glint / (3.14159f * max(dGlintDen * dGlintDen, 0.00000001f));
     Dtotal = mix(D, D * 0.68f + Dglint * 0.38f, glintFade * (1f - 0.55f * unnamed.uDaySea.z));
     Fh = 0.02f + 0.98f * pow(1f - max(dot(H, V), 0f), 5f);
-    col = col + sunlight * (1f - cover) * Dtotal * Fh * 0.14f * smoothstep(-0.02f, 0.06f, L.y) * smoothstep(-0.04f, 0.09f, dot(N, L))
+    col = col + sunlight * fromDisc * (1f - cover) * Dtotal * Fh * 0.14f * smoothstep(-0.02f, 0.06f, L.y) * smoothstep(-0.04f, 0.09f, dot(N, L))
         * (1f - foam) * glintVisibility.x;
     if (unnamed.uMoonCol.x > 0f) {
         // A facet sends the moon toward the eye when its slope matches the
