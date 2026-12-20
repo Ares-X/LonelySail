@@ -788,7 +788,12 @@ fn stratusDeck(d_3: ptr<function, vec3<f32>>) -> vec4<f32> {
     let cloudForwardSample = cloudForward(&cloudForwardView, &cloudForwardSource);
     forward = cloudForwardSample;
     shade_2 = unnamed.uAmbTop * 0.16f + unnamed.uHorizon * 0.03f;
-    silver_2 = unnamed.uAmbTop * 0.66f + unnamed.uHorizon * 0.44f + key_1 * (0.09f + 0.92f * forward);
+    // A sun low enough to shine in under the deck gilds its thin places and edges, most of all around itself.
+    let elevation = unnamed.uSunDir.y;
+    let under = smoothstep(-0.08f, -0.01f, elevation) * (1f - smoothstep(0.24f, 0.5f, elevation));
+    let gilt = mix(vec3<f32>(1.04f, 0.5f, 0.36f), vec3<f32>(1.3f, 0.76f, 0.38f), vec3(smoothstep(-0.02f, 0.12f, elevation)))
+        * (under * (0.06f + 0.94f * pow(clamp(0.5f + 0.5f * dot(*d_3, unnamed.uSunDir), 0f, 1f), 7f)));
+    silver_2 = unnamed.uAmbTop * 0.66f + unnamed.uHorizon * 0.44f + key_1 * (0.09f + 0.92f * forward) + gilt * 0.85f;
     transmission_1 = 1f;
     scatter = vec3<f32>(0f, 0f, 0f);
     i_7 = 0i;
@@ -863,7 +868,7 @@ fn stratusDeck(d_3: ptr<function, vec3<f32>>) -> vec4<f32> {
     high = fbm3Sample;
     gap_1 = smoothstep(0.26f, 0.74f, high);
     upperPass = 0.12f + 0.42f * gap_1;
-    backing_2 = mix(unnamed.uAmbTop * 0.5f + unnamed.uHorizon * 0.25f, unnamed.uAmbTop * 0.78f + unnamed.uHorizon * 0.64f, vec3(gap_1));
+    backing_2 = mix(unnamed.uAmbTop * 0.5f + unnamed.uHorizon * 0.25f, unnamed.uAmbTop * 0.78f + unnamed.uHorizon * 0.64f + gilt * 0.6f, vec3(gap_1));
     opacity_3 = 1f - transmission_1 * upperPass;
     deck = (scatter + backing_2 * (transmission_1 * (1f - upperPass))) / vec3(max(opacity_3, 0.001f));
     lift = smoothstep(-0.016f, 0.148f, y_3);
@@ -1037,134 +1042,6 @@ fn offshoreView(d_5: ptr<function, vec3<f32>>, range_3: ptr<function, f32>, fair
     return;
 }
 
-fn rollClouds(d_6: ptr<function, vec3<f32>>, overcast: ptr<function, f32>) -> vec4<f32> {
-    var y_4: f32;
-    var front_1: f32;
-    var facing_2: f32;
-    var dawnLight: f32;
-    var high_1: f32;
-    var sunUp: f32;
-    var sunTint: vec3<f32>;
-    var fill: vec3<f32>;
-    var sunward: vec3<f32>;
-    var trans_1: f32;
-    var thin: f32;
-    var scatter_1: vec3<f32>;
-    var forward_1: f32;
-    var cloudForwardView: vec3<f32>;
-    var cloudForwardSource: vec3<f32>;
-    var i_8: i32;
-    var h_5: f32;
-    var travel_1: f32;
-    var P_1: vec2<f32>;
-    var p_12: vec3<f32>;
-    var mass_3: f32;
-    var rainCloudMassP: vec3<f32>;
-    var threshold_1: f32;
-    var lane_1: vec3<f32>;
-    var windStreetCell: vec3<f32>;
-    var optical_2: f32;
-    var density_1: f32;
-    var blocker_2: f32;
-    var rainCloudMassP2: vec3<f32>;
-    var lit_2: f32;
-    var powder_1: f32;
-    var rim_2: f32;
-    var diffuse_1: vec3<f32>;
-    var direct_1: f32;
-    var bounce_1: f32;
-    var cloudBounceThrough: f32;
-    var radiance_1: vec3<f32>;
-    var cover: f32;
-    var cloud_2: vec3<f32>;
-    var veilLight: f32;
-    var veil_1: vec3<f32>;
-    var deck_1: vec3<f32>;
-    var horizon: vec3<f32>;
-    var lift_1: f32;
-    var opacity_4: f32;
-    y_4 = max((*d_6).y, 0f);
-    front_1 = 1560f / (0.52f + y_4);
-    facing_2 = clamp(0.5f + 0.5f * dot(*d_6, normalize(unnamed.uSunDir + vec3<f32>(0f, 0.04f, 0f))), 0f, 1f);
-    dawnLight = smoothstep(-0.08f, -0.018f, unnamed.uSunDir.y);
-    high_1 = smoothstep(0.37f, 0.7f, unnamed.uSunDir.y);
-    sunUp = smoothstep(-0.02f, 0.12f, unnamed.uSunDir.y);
-    sunTint = mix(mix(vec3<f32>(1.04f, 0.58f, 0.45f), vec3<f32>(1.37f, 0.79f, 0.38f), vec3(sunUp)), vec3<f32>(0.85f, 0.9f, 0.94f),
-        vec3(high_1));
-    // Open cells receive skylight from the sides as well as from above.
-    fill = mix(unnamed.uZenith * vec3<f32>(0.89f, 1.06f, 1.12f) + unnamed.uAmbTop * 0.56f, unnamed.uAmbTop * vec3<f32>(0.12f, 0.27f,
-        0.25f), vec3(*overcast));
-    let xzValue = unnamed.uSunDir.xz;
-    sunward = normalize(vec3<f32>(xzValue.x, xzValue.y, max(0.28f, unnamed.uSunDir.y)));
-    trans_1 = 1f;
-    thin = sunUp * (1f - *overcast);
-    scatter_1 = vec3<f32>(0f, 0f, 0f);
-    cloudForwardView = *d_6;
-    cloudForwardSource = unnamed.uSunDir;
-    let cloudForwardSample = cloudForward(&cloudForwardView, &cloudForwardSource);
-    forward_1 = cloudForwardSample;
-    i_8 = 0i;
-    loop {
-        if (i_8 < 6i) {
-            h_5 = (f32(i_8) + 0.42f) / 6f;
-            travel_1 = front_1 + h_5 * 530f;
-            P_1 = ((*d_6).xz * travel_1 + unnamed.uCloudOrigin) / vec2(2048f) - unnamed.uCloudOff * (0.43f + 0.11f * h_5);
-            let p1Value = P_1;
-            p_12 = vec3<f32>(p1Value.x, p1Value.y, (*d_6).y * travel_1 / 545f + h_5 * 0.1f + 0.37f);
-            p_12 = p_12 + (textureSample(uCloudNoise_image, uCloudNoise_sampler, p_12 * 0.5f + vec3(0.18f)).wzy - vec3(0.5f)) * 0.32f;
-            rainCloudMassP = p_12;
-            let rainCloudMassSample = rainCloudMass(&rainCloudMassP);
-            mass_3 = rainCloudMassSample;
-            threshold_1 = mix(mix(0.461f, 0.493f, sunUp), 0.424f, *overcast) + 0.064f * (h_5 - 0.51f) * (h_5 - 0.51f) * 3.5f;
-            if (unnamed.uCloudWeather.x > 0.002f) {
-                let p1Value2 = P_1 / vec2(16f);
-                lane_1 = vec3<f32>(p1Value2.x, p1Value2.y, (*d_6).y * 0.013f + h_5 * 0.022f);
-                windStreetCell = lane_1;
-                let windStreetSample = windStreet(&windStreetCell);
-                threshold_1 = threshold_1 + (0.5f - windStreetSample) * 0.22f * unnamed.uCloudWeather.x;
-            }
-            optical_2 = max(mass_3 - threshold_1, 0f);
-            density_1 = 1f - exp(-optical_2 * mix(18f, 23f, *overcast));
-            rainCloudMassP2 = p_12 + sunward * 0.075f;
-            let rainCloudMassSample2 = rainCloudMass(&rainCloudMassP2);
-            blocker_2 = rainCloudMassSample2;
-            lit_2 = exp(-max(blocker_2 - 0.38f, 0f) * 14.5f - optical_2 * 7.5f);
-            powder_1 = 1f - exp(-optical_2 * 22f);
-            rim_2 = smoothstep(-0.018f, 0.082f, mass_3 - blocker_2);
-            diffuse_1 = fill * mix(0.52f, 1.22f, h_5) * (0.74f + 0.42f * rim_2);
-            direct_1 = lit_2 * (0.035f + 0.68f * rim_2 + 0.42f * forward_1 + thin * (0.2f + 0.36f * rim_2)) * (0.42f + 0.58f * powder_1);
-            cloudBounceThrough = lit_2;
-            let cloudBounceSample = cloudBounce(&cloudBounceThrough);
-            bounce_1 = cloudBounceSample * (0.28f + 0.13f * h_5);
-            radiance_1 = diffuse_1 + sunTint * (direct_1 + bounce_1) * dawnLight;
-            scatter_1 = scatter_1 + radiance_1 * (trans_1 * density_1);
-            trans_1 = trans_1 * (1f - density_1);
-            if (trans_1 < 0.024f) {
-                break;
-            }
-            continue;
-        } else {
-            break;
-        }
-        continuing {
-            i_8 = i_8 + 1i;
-        }
-    }
-    cover = 1f - trans_1;
-    cloud_2 = scatter_1 / vec3(max(cover, 0.0001f));
-    // Diffuse light from the higher thin veil shows between the lower rolls.
-    veilLight = (0.32f + 0.68f * facing_2 * facing_2) * (1f - 0.43f * high_1);
-    veil_1 = unnamed.uHorizon * 0.35f + sunTint * (0.24f + 1.22f * veilLight) * dawnLight;
-    deck_1 = mix(veil_1, cloud_2, vec3(cover));
-    horizon = unnamed.uFogCol * 0.79f + sunTint * *overcast * (0.038f + 0.15f * trans_1) * facing_2 * dawnLight;
-    deck_1 = mix(deck_1, horizon, vec3(exp(-y_4 * 14f) * 0.66f));
-    lift_1 = smoothstep(-0.012f, 0.085f, y_4);
-    deck_1 = mix(deck_1, unnamed.uAmbTop * 0.48f + unnamed.uHorizon * 0.2f, vec3(0.26f * *overcast * high_1));
-    opacity_4 = mix(cover * (1f - 0.39f * sunUp), 0.73f + 0.27f * cover, *overcast);
-    let cloud2Value = mix(cloud_2, deck_1, vec3(*overcast));
-    return vec4<f32>(cloud2Value.x, cloud2Value.y, cloud2Value.z, opacity_4 * lift_1);
-}
-
 fn cloudShape(p_13: ptr<function, vec3<f32>>) -> f32 {
     return ((((textureSample(uCloudNoise_image, uCloudNoise_sampler, (*p_13)).x*0.55f)+(textureSample(uCloudNoise_image,
         uCloudNoise_sampler, (((*p_13)*2f)+vec3(0.23f))).x*0.26f))+(textureSample(uCloudNoise_image, uCloudNoise_sampler,
@@ -1177,6 +1054,23 @@ fn wmap(P_2: ptr<function, vec2<f32>>) -> vec2<f32> {
     natural = textureSample(uWMap_image, uWMap_sampler, (*P_2 + unnamed.uCamMap) / vec2(unnamed.uMapSize) + vec2(0.5f)).xy;
     reach = 1f - smoothstep(2500f, 19000f, length(*P_2 + unnamed.uWeatherEye.xz));
     return ((natural*(vec2(1f)-(unnamed.uWeatherMix.xz*reach)))+(unnamed.uWeatherMix.yw*reach));
+}
+
+struct CloudKey {
+    direction: vec3<f32>,
+    light: vec3<f32>,
+}
+
+// What lights the fair-weather clouds: the sun; for a while after it has set the red light still reaching them from
+// below the horizon, strongest over the place where it went down; then the moon.
+fn cloudKey(ray: vec3<f32>) -> CloudKey {
+    let y = unnamed.uSunDir.y;
+    let toward = clamp(0.5f + 0.5f * dot(ray, unnamed.uSunDir), 0f, 1f);
+    let afterglow = smoothstep(-0.17f, -0.05f, y) * (1f - smoothstep(-0.025f, 0.04f, y));
+    let moon = max(0f, dot(ray, unnamed.uMoonDir));
+    return CloudKey(normalize(mix(unnamed.uSunDir, unnamed.uMoonDir, vec3(unnamed.uNight)) + vec3(0f, 0.00001f, 0f)),
+        unnamed.uSunCol + unnamed.uGlowCol * (afterglow * (0.12f + 0.95f * toward * toward * toward)) + unnamed.uMoonCol
+        * (0.6f + 0.9f * moon * moon));
 }
 
 fn fairCumulus(d_7: ptr<function, vec3<f32>>) -> vec4<f32> {
@@ -1279,10 +1173,18 @@ fn fairCumulus(d_7: ptr<function, vec3<f32>>) -> vec4<f32> {
         0.00001f), abs(ray.xz)));
     transmission_2 = 1f;
     scatter_2 = vec3<f32>(0f, 0f, 0f);
+    let key = cloudKey(ray);
+    let sunElevation = unnamed.uSunDir.y;
+    // Toward a low sun one looks at the shaded side: the body goes dark and the light comes round the edges.
+    let low = 1f - smoothstep(0.12f, 0.52f, abs(sunElevation));
+    let against = low * smoothstep(0.1f, 0.85f, dot(ray, key.direction));
     cloudForwardView = ray;
-    cloudForwardSource = unnamed.uSunDir;
+    cloudForwardSource = key.direction;
     let cloudForwardSample = cloudForward(&cloudForwardView, &cloudForwardSource);
     forward_2 = cloudForwardSample;
+    let lining = pow(max(0f, dot(ray, key.direction)), 22f) * low;
+    let sideways = clamp(0.5f + 0.5f * dot(normalize(ray.xz), normalize(unnamed.uSunDir.xz + vec2(0.00001f))), 0f, 1f);
+    let air = mix(unnamed.uHorAnti, unnamed.uHorizon, pow(sideways, 1.6f));
     i_9 = 0i;
     loop {
         if (i_9 < 12i) {
@@ -1331,7 +1233,7 @@ fn fairCumulus(d_7: ptr<function, vec3<f32>>) -> vec4<f32> {
                 side_1 = vec2<f32>(-axis_1.y, axis_1.x);
                 localCentre = vec2<f32>(dot(centre_1, axis_1), dot(centre_1, side_1));
                 localRay = vec3<f32>(dot(ray.xz, axis_1), ray.y, dot(ray.xz, side_1));
-                localSun = vec3<f32>(dot(unnamed.uSunDir.xz, axis_1), unnamed.uSunDir.y, dot(unnamed.uSunDir.xz, side_1));
+                localSun = vec3<f32>(dot(key.direction.xz, axis_1), key.direction.y, dot(key.direction.xz, side_1));
                 centre3_ = vec3<f32>(localCentre.x, altitude + 0.05f, localCentre.y);
                 section = localRay * dot(localRay, centre3_) - centre3_;
                 // Sample the wider eddy on a continuous section through the cloud.
@@ -1400,15 +1302,12 @@ fn fairCumulus(d_7: ptr<function, vec3<f32>>) -> vec4<f32> {
                     powder_2 = 1f - exp(-opt * 4.2f);
                     rim_3 = 1f - smoothstep(0.02f, 0.42f, density_2);
                     direct_2 = through_2 * (0.045f + 0.76f * pow(light_2, 1.35f) + 0.08f * upper_1 + rim_3 * (0.06f + 0.56f
-                        * forward_2)) * (0.58f + 0.42f * powder_2);
-                    let shade3Value = shade_3;
-                    let uSunColValue = unnamed.uSunCol;
-                    let direct2Value = direct_2;
+                        * forward_2 + 1.5f * lining)) * (0.58f + 0.42f * powder_2);
                     cloudBounceThrough = through_2;
                     let cloudBounceSample = cloudBounce(&cloudBounceThrough);
-                    face = shade3Value + uSunColValue * (direct2Value + 0.24f * cloudBounceSample);
+                    face = shade_3 * (1f - 0.5f * low) + key.light * (direct_2 + 0.24f * (1f - 0.8f * against) * cloudBounceSample);
                     distanceHaze = 1f - exp(-length(centre_1) * 0.072f);
-                    face = mix(face, unnamed.uHorizon, vec3(distanceHaze));
+                    face = mix(face, air, vec3(distanceHaze));
                     scatter_2 = scatter_2 + face * (transmission_2 * alpha);
                     transmission_2 = transmission_2 * (1f - alpha);
                 }
@@ -1447,7 +1346,7 @@ fn cloudLayer(d_8: ptr<function, vec3<f32>>) -> vec4<f32> {
     var light_3: vec3<f32>;
     var scatter_3: vec3<f32>;
     var transmission_3: f32;
-    var clearDay: f32;
+    var fairAir: f32;
     var thickness_1: f32;
     var stable: f32;
     var slope_2: f32;
@@ -1460,7 +1359,7 @@ fn cloudLayer(d_8: ptr<function, vec3<f32>>) -> vec4<f32> {
     var deck_2: f32;
     var wet: f32;
     var cell_2: vec3<f32>;
-    var daylight: f32;
+    var fairPart: f32;
     var curls_1: vec4<f32>;
     var fray_3: vec4<f32>;
     var street: f32;
@@ -1501,8 +1400,7 @@ fn cloudLayer(d_8: ptr<function, vec3<f32>>) -> vec4<f32> {
     var result: vec4<f32>;
     // Solar heating builds the scattered towers. Rain and the nocturnal
     // stratified layer keep their own cloud field.
-    convection = smoothstep(0.028f, 0.3f, unnamed.uSunDir.y) * (1f - smoothstep(0.14f, 0.55f, unnamed.uSkyFog)) * (1f
-        - unnamed.uSquall.x) * (1f - unnamed.uStratus);
+    convection = (1f - smoothstep(0.14f, 0.55f, unnamed.uSkyFog)) * (1f - unnamed.uSquall.x) * (1f - unnamed.uStratus);
     cumulus = vec4<f32>(0f, 0f, 0f, 0f);
     if (convection > 0.001f) {
         wmapP = (*d_8).xz * (unnamed.uCloudBase / max((*d_8).y, 0.13f));
@@ -1525,10 +1423,10 @@ fn cloudLayer(d_8: ptr<function, vec3<f32>>) -> vec4<f32> {
     light_3 = unnamed.uSunCol + unnamed.uMoonCol * (0.14f + 0.78f * moonFacing * moonFacing * moonFacing);
     scatter_3 = vec3<f32>(0f, 0f, 0f);
     transmission_3 = 1f;
-    clearDay = smoothstep(-0.15f, 0.1f, unnamed.uSunDir.y) * (1f - unnamed.uSquall.x) * (1f - unnamed.uStratus);
+    fairAir = (1f - unnamed.uSquall.x) * (1f - unnamed.uStratus);
     thickness_1 = mix(mix(105f, 440f, smoothstep(0.07f, 0.42f, (*d_8).y)), mix(205f, 585f, smoothstep(0.09f, 0.5f, (*d_8).y)),
-        clearDay);
-    stable = (1f - smoothstep(0.035f, 0.26f, length(unnamed.uCloudWind))) * clearDay;
+        fairAir);
+    stable = (1f - smoothstep(0.035f, 0.26f, length(unnamed.uCloudWind))) * fairAir;
     thickness_1 = thickness_1 * (1f - 0.39f * stable);
     slope_2 = sqrt((*d_8).y * (*d_8).y + 2f * unnamed.uCloudBase / 145000f);
     baseRange = 2f * unnamed.uCloudBase / (slope_2 + (*d_8).y);
@@ -1537,7 +1435,7 @@ fn cloudLayer(d_8: ptr<function, vec3<f32>>) -> vec4<f32> {
         if (i_10 < 10i) {
             h_6 = (f32(i_10) + 0.5f) * 0.1f;
             P_3 = mix(ray_1 * (unnamed.uCloudBase + h_6 * thickness_1), (*d_8).xz * (baseRange + h_6 * thickness_1 / slope_2),
-                vec2(clearDay));
+                vec2(fairAir));
             wmapP2 = P_3;
             let wmapSample2 = wmap(&wmapP2);
             weather_1 = wmapSample2;
@@ -1545,7 +1443,7 @@ fn cloudLayer(d_8: ptr<function, vec3<f32>>) -> vec4<f32> {
             wet = smoothstep(0.18f, 0.92f, weather_1.y);
             let p3Value = (P_3 + unnamed.uCloudOrigin) / vec2(1024f) - unnamed.uCloudOff;
             cell_2 = vec3<f32>(p3Value.x, p3Value.y, h_6 * 0.94f + 3f) / vec3(32f);
-            daylight = clearDay * (1f - wet);
+            fairPart = fairAir * (1f - wet);
             curls_1 = textureSample(uCloudNoise_image, uCloudNoise_sampler, cell_2.yzx * 25f + vec3(0.45f));
             fray_3 = textureSample(uCloudNoise_image, uCloudNoise_sampler, cell_2.zxy * 94f + curls_1.wzy * 0.12f);
             street = 0f;
@@ -1559,7 +1457,7 @@ fn cloudLayer(d_8: ptr<function, vec3<f32>>) -> vec4<f32> {
             }
             // Curl the edge of each cumulus into lobes; the moist updraft fills the
             // core while smaller eddies entrain clear air around its rim.
-            billowCell = cell_2 + (curls_1.ywz - vec3(0.5f)) * (0.018f * daylight);
+            billowCell = cell_2 + (curls_1.ywz - vec3(0.5f)) * (0.018f * fairPart);
             cloudShapeP = billowCell;
             let cloudShapeSample = cloudShape(&cloudShapeP);
             envelope = cloudShapeSample;
@@ -1569,14 +1467,14 @@ fn cloudLayer(d_8: ptr<function, vec3<f32>>) -> vec4<f32> {
                 envelope = mix(envelope, 0.4f * envelope + 0.6f * puff, stable);
             }
             lobes_1 = 0.35f * (curls_1.z - 0.5f) + 0.17f * (fray_3.z - 0.49f) + 0.035f * (fray_3.x - 0.5f);
-            shape = envelope + daylight * lobes_1;
+            shape = envelope + fairPart * lobes_1;
             profile = abs(h_6 - 0.44f) * 1.9f;
             threshold_2 = mix(0.68f, 0.32f, weather_1.x) + 0.12f * profile * profile + 0.93f * street;
-            threshold_2 = threshold_2 + (daylight * (1f - deck_2) * (0.047f + 0.085f * smoothstep(0.48f, 0.86f, h_6)) + stable
+            threshold_2 = threshold_2 + (fairPart * (1f - deck_2) * (0.047f + 0.085f * smoothstep(0.48f, 0.86f, h_6)) + stable
                 * (0.065f + 0.075f * profile));
             depth = (max(shape - threshold_2, 0f) + deck_2 * (0.035f + 0.07f * wet) * (1f - h_6)) * mix(3.3f, 5.2f, wet);
-            opacity_5 = 1f - exp(-depth * (1f + 0.5f * daylight) / max((*d_8).y + 0.12f, 0.19f));
-            towardSun = lightDir.xzy * mix(0.47f, 0.87f, daylight) / vec3(32f);
+            opacity_5 = 1f - exp(-depth * (1f + 0.5f * fairPart) / max((*d_8).y + 0.12f, 0.19f));
+            towardSun = lightDir.xzy * mix(0.47f, 0.87f, fairPart) / vec3(32f);
             cloudShapeP2 = billowCell + towardSun;
             let cloudShapeSample2 = cloudShape(&cloudShapeP2);
             sunProbe = cloudShapeSample2;
@@ -1586,7 +1484,7 @@ fn cloudLayer(d_8: ptr<function, vec3<f32>>) -> vec4<f32> {
             base_3 = mix(unnamed.uZenith * 0.56f + unnamed.uAmbTop * 0.08f, unnamed.uAmbTop * 0.69f, vec3(h_6));
             base_3 = base_3 * (mix(1f, mix(0.24f, 0.74f, underside_1), deck_2) * mix(1f, 0.65f, wet));
             lit_3 = base_3 + light_3 * (0.31f + 0.16f * facing_3) * lighting * (1f - 0.71f * wet);
-            if (daylight > 0.001f) {
+            if (fairPart > 0.001f) {
                 rim_4 = clamp((shape - threshold_2) * 5f, 0f, 1f);
                 relief_2 = clamp(0.45f + 3.9f * (envelope - sunProbe), 0f, 1f);
                 transmissionSun = exp(-11f * blocker_3 - 1.65f * depth) * (0.34f + 0.87f * relief_2);
@@ -1595,7 +1493,7 @@ fn cloudLayer(d_8: ptr<function, vec3<f32>>) -> vec4<f32> {
                 shade_4 = mix(unnamed.uZenith * 0.43f + unnamed.uAmbTop * 0.17f, unnamed.uAmbTop * 0.82f, vec3(smoothstep(0.16f, 0.85f,
                     h_6)));
                 direct_3 = light_3 * (0.56f + 0.12f * facing_3) * transmissionSun * tuft_2;
-                lit_3 = mix(lit_3, shade_4 + direct_3 * (1f - 0.28f * rim_4), vec3(daylight * (1f - deck_2)));
+                lit_3 = mix(lit_3, shade_4 + direct_3 * (1f - 0.28f * rim_4), vec3(fairPart * (1f - deck_2)));
             }
             lit_3 = lit_3 + unnamed.uGlowCol * facing_3 * lighting * 0.37f * (1f - 0.78f * wet);
             if (unnamed.uStrike.w > 0.001f) {
