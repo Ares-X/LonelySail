@@ -771,7 +771,8 @@ const Chart = {
     // Inbound square rigs need room to wear. Survey the full arrival
     // once in pilot water rather than tacking between nearby shoals.
     const inbound=harbourRun && this.approachFromSea && Boat.ship.squareRig && nav.range<harbourApproachRange;
-    if ((inbound && !this.passage?.arrivalSurveyed && !this.passage?.beat) ||
+    // Inside the fairway gate use the local berth approach instead.
+    if ((inbound && nav.range>fairwayOffing() && !this.passage?.arrivalSurveyed && !this.passage?.beat) ||
         (!this.passage && harbourRun && harbourAt())) {
       const beat=crossingTacks(x,z,I,wind,nav);
       if(beat) {
