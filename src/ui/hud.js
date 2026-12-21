@@ -101,6 +101,10 @@ const UI = {
         if (e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom) panel.close();
       });
     }
+    byId('departure-settings').onclick = () => {
+      byId('help-tabs').querySelector('[data-manual=settings]').click();
+      this.togglePanel('help');
+    };
     const deckTools=byId('deck-tools'), deckToggle=byId('deck-tools-toggle');
     if (typeof deckTools.showPopover==='function' && typeof deckTools.hidePopover==='function') {
       deckTools.addEventListener('toggle',()=>deckToggle.setAttribute('aria-expanded',String(deckToolsOpen())));

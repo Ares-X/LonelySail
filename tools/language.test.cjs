@@ -314,10 +314,10 @@ test('the pre-game cover uses the saved locale before any game module and keeps 
     const root=buildNode({boot:'loading'}),title=buildNode({startupText:'brand'}),subtitle=buildNode();
     const alert=buildNode(),report=[];
     const document={documentElement:root,querySelectorAll:()=>[title],addEventListener(){},createElement:()=>buildNode(),
-      getElementById:id=>({'err':alert,'departure-subtitle':subtitle})[id]};
+      getElementById:id=>({'err':alert,'departure-subtitle':subtitle})[id],dispatchEvent(){}};
     const native='Apple WebGPU: fixture device negotiation failure';
     const window={addEventListener(){},removeEventListener(){}};
-    runInNewContext(script,{URLSearchParams,document,window,location:{search:'',origin:'file:',pathname:'/isolated.html'},
+    runInNewContext(script,{Event,URLSearchParams,document,window,location:{search:'',origin:'file:',pathname:'/isolated.html'},
       sessionStorage:{getItem:()=>null},localStorage:{getItem:()=>language},
       performance:{now:()=>1},screen:{width:800,height:550},devicePixelRatio:1,
       navigator:{language:opposite,gpu:{requestAdapter:async()=>{throw Error(native);}},clipboard:{writeText:async value=>report.push(JSON.parse(value))}}});
@@ -395,9 +395,9 @@ test('the final sea-ready label switches languages without reopening the voyage 
   const progress={value:99,max:100,hasAttribute:()=>true};
   const nodes={'boot-status':status,'boot-progress':progress,'boot-percent':percent,'departure-subtitle':subtitle};
   const window={addEventListener(){}};
-  const document={documentElement:root,addEventListener(){},getElementById:id=>nodes[id],
+  const document={documentElement:root,addEventListener(){},dispatchEvent(){},getElementById:id=>nodes[id],
     querySelectorAll:()=>status.dataset.startupText?[status]:[]};
-  runInNewContext(script,{URLSearchParams,window,document,location:{search:''},navigator:{language:'en-US'},
+  runInNewContext(script,{Event,URLSearchParams,window,document,location:{search:''},navigator:{language:'en-US'},
     sessionStorage:{getItem:()=>null},localStorage:{getItem:()=>null}});
   const cover=window.LoneSailCover;
   cover.bootReadyStatus();
