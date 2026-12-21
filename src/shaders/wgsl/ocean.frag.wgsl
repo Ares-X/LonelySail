@@ -108,6 +108,7 @@ struct gl_DefaultUniformBlock {
     uShower: array<vec4<f32>, 6>,
     uShowerStorm: array<vec4<f32>, 6>,
     uWeatherEye: vec3<f32>,
+    uCloudWind: vec2<f32>,
 }
 
 struct SchoolPoses {
@@ -1187,24 +1188,35 @@ struct OceanInput {
 }
 
 // The distant rain cells over the water (Weather.showers: offset from the boat,
-// width and strength; uShowerStorm.x their charge). A thunderhead's broad base
-// shades the sea for kilometres; under its rain the sea is beaten grey. Cell
-// size follows integrateRainCell in offshore-air.frag: the rain reaches about
-// 1.6 widths from its core, the base of a charged storm about 2.5.
+// radius and strength; uShowerStorm.x their charge), placed as integrateRainCell
+// in offshore-air.frag draws them in the sky. A storm's base, some 0.6 radii up,
+// shades the sea on the side away from the sun, or the moon by night, and straight
+// below once neither is up. Its rain reaches the water downwind of the core, in a
+// foot that a charged cell widens; there the sea is beaten grey.
 fn stormShade(fromBoat: vec2<f32>) -> vec2<f32> {
     var shade = 0f;
     var rain = 0f;
+    let wind = normalize(unnamed.uCloudWind + vec2<f32>(0.0001f, 0f));
+    let crosswind = vec2<f32>(wind.y, -wind.x);
+    let surfaceWind = min(length(unnamed.uCloudWind), 1.4f);
+    let key = mix(unnamed.uSunDir, unnamed.uMoonDir, vec3(unnamed.uNight));
+    let up = smoothstep(-0.02f, 0.06f, key.y);
     for (var k = 0; k < 6; k++) {
         let cell = unnamed.uShower[k];
         if (cell.w < 0.01f) { continue; }
         let charge = unnamed.uShowerStorm[k].x;
-        let strength = min(1f, cell.w);
-        rain = max(rain, strength * (1f - smoothstep(0.8f, 1.7f, length(fromBoat - cell.xy) / cell.z)));
-        // The cloud base, a kilometre or two up, throws its shadow away from the sun.
-        let base = mix(900f, 1800f, charge);
-        let shadow = cell.xy - unnamed.uSunDir.xz / max(unnamed.uSunDir.y, 0.35f) * base;
-        let r = length(fromBoat - shadow) / cell.z;
-        shade = max(shade, strength * mix(0.35f, 1f, charge) * (1f - smoothstep(0.9f, 1.6f + 0.9f * charge, r)));
+        let radius = cell.z;
+        let weight = min(1f, cell.w) * mix(0.35f, 1f, charge);
+        // The rain has fallen 0.75 radii from its source by the time it meets the sea.
+        let drift = vec2<f32>((0.27f + 0.76f * surfaceWind) * 0.75f, (0.39f * sin(radius * 0.0563f) + 0.135f) * 0.75f);
+        let toFoot = (fromBoat - cell.xy) / radius - (wind * drift.x + crosswind * drift.y);
+        let foot = vec2<f32>(dot(toFoot, wind), dot(toFoot, crosswind)) * vec2<f32>(0.83f, 1.07f) * (1f - 0.35f * charge);
+        rain = max(rain, weight * (1f - smoothstep(0.28f, 1.2f, length(foot))));
+        let toShadow = fromBoat - cell.xy + key.xz / max(key.y, 0.35f) * (0.62f * radius) * up;
+        let around = atan2(toShadow.y, toShadow.x);
+        // A cloud's shadow is ragged, not a disc.
+        let r = length(toShadow) / radius * (1f + 0.16f * sin(3f * around + radius * 0.031f) + 0.09f * sin(5f * around + 1.7f));
+        shade = max(shade, weight * (1f - smoothstep(0.8f, 1.6f + 0.5f * charge, r)));
     }
     return vec2<f32>(shade, rain);
 }
@@ -3965,13 +3977,14 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     let hazeUv = vec2(atan2(-V.x, -V.z)/6.2831855f + .5f, .012f/1.5707963f);
     let throughAir = exp(-dist*(.00012f + unnamed.uFogDen))*(1f - smoothstep(1500f, 14000f, dist));
     let horizonAir = skyRadianceAt(hazeUv, 1f);
-    // Under a storm the sea goes dark and cold, and grey where the rain beats on it.
-    // The air in front of it lies partly in the same shadow.
-    let overStorm = stormShade(vWorld_1.xz - unnamed.uCamPos.xz + unnamed.uWeatherEye.xz);
+    // Under a storm the sea goes dark and cold, and grey where the rain beats on it. Close by, the weather pass
+    // already darkens the water and draws the rain in the air around the boat, so both come in from a few hundred
+    // metres out. The air in front of a shaded stretch is a little darker too.
+    let overStorm = stormShade(vWorld_1.xz - unnamed.uCamPos.xz + unnamed.uWeatherEye.xz)
+        * vec2<f32>(smoothstep(250f, 900f, dist), smoothstep(400f, 2500f, dist));
     col = col * mix(vec3(1f), vec3<f32>(0.4f, 0.45f, 0.53f), overStorm.x);
-    // Close by, the rain is in the air around the boat (offshoreView, the weather pass); the beaten grey shows from afar.
-    col = mix(col, horizonAir * vec3<f32>(0.5f, 0.53f, 0.56f), 0.6f * overStorm.y * smoothstep(400f, 2500f, dist));
-    col = mix(horizonAir * (1f - 0.45f * overStorm.x), col, throughAir);
+    col = mix(col, horizonAir * vec3<f32>(0.5f, 0.53f, 0.56f), 0.6f * overStorm.y);
+    col = mix(horizonAir * (1f - 0.25f * overStorm.x), col, throughAir);
     rainPath = 0f;
     offshoreViewD = -V;
     offshoreViewRange = dist;
