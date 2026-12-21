@@ -4,68 +4,79 @@
   <a href="./README.md">English</a> &nbsp;·&nbsp; <strong>简体中文</strong> &nbsp;·&nbsp; <a href="./README.ja.md">日本語</a> &nbsp; <a href="https://github.com/sponsors/Ares-X"><img align="absmiddle" src="https://img.shields.io/badge/Sponsor-444c56?style=flat&amp;logo=githubsponsors&amp;logoColor=ff80b5" alt="Sponsor"></a>
 </p>
 
-<p align="center">一款免费的开放世界 3D 航海游戏。<br>一艘小船，十二片海，一封灯岬来信。</p>
+<p align="center">
+  <strong>在浏览器里驾驶一艘帆船，环游十二片海</strong><br>免费游玩 &nbsp; · &nbsp; 键鼠与触屏 &nbsp; · &nbsp; 单文件离线版
+</p>
 
 <p align="center">
   <a href="https://lonelysail.app/"><strong>在线启航 →</strong></a> &nbsp;·&nbsp;
   <a href="https://wiki.lonelysail.app/guide/">航海手册</a> &nbsp;·&nbsp;
   <a href="https://lonelysail.app/download/lonelysail.html">离线版</a> &nbsp;·&nbsp;
-  <a href="https://wiki.lonelysail.app/">官网</a>
+  <a href="https://wiki.lonelysail.app/ost/">原声集</a>
 </p>
 
 <p align="center">
-  <a href="https://lonelysail.app/?practice&amp;scene=06&amp;weather-practice=0&amp;seed=43">
-    <picture>
-      <source media="(prefers-reduced-motion: reduce)" srcset="./docs/media/sunset.webp">
-      <img src="./docs/media/moon-gate.gif" width="100%" alt="月门岩夕照">
-    </picture><br>月门岩夕照
-  </a>
+  <picture><source media="(prefers-reduced-motion: reduce)" srcset="./docs/media/sunset.webp"><img src="./docs/media/moon-gate.gif" width="100%" alt="月门岩夕照"></picture><br>
+  <sub>试航 &nbsp; · &nbsp; <a href="https://lonelysail.app/?practice&amp;scene=06&amp;weather-practice=0&amp;seed=43">月门岩夕照</a></sub>
 </p>
 
 <p align="center">
-  <strong>下载有声实机录像</strong> · MP4<br>
-  <a href="./docs/media/LonelySail-Storm.mp4?raw=true">↓ 风暴海峡 · 20 秒</a> &nbsp;·&nbsp;
-  <a href="./docs/media/LonelySail-Voyage.mp4?raw=true">↓ 从晨光到极光 · 24 秒</a>
+  有声实机短片 &nbsp; · &nbsp; <a href="./docs/media/LonelySail-Storm.mp4?raw=true">穿过风暴海峡 · 20 秒</a> &nbsp; / &nbsp; <a href="./docs/media/LonelySail-Voyage.mp4?raw=true">从晨光到极光 · 24 秒</a>
 </p>
 
-## 海上九景
+## 第一趟航程，把灯送到灯岬
 
-点动图就能去那片海试航。也可以直接驶入[风暴海峡的雷雨](https://lonelysail.app/?practice&scene=squall-passage&weather-practice=9&seed=132)。航向带上出现橙色来浪标时，收帆减速，把船头转向来浪。
+拆开启动页的「**灯岬来信**」，阿岚在驳船上等你。她托你捎一箱引航灯，送去 2.4 公里外红白灯塔下的栈桥。交货时灯箱的完好度至少还有六成，夜里再驶回来，就有两盏绿灯为你引路。
 
-<table>
-  <tr>
-    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=verdant-atoll&amp;weather-practice=0&amp;seed=123"><img src="./docs/media/jadefloat.gif" width="100%" alt="浮翠环礁浅滩"><br>浮翠环礁浅滩</a></td>
-    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=lantern-gyre&amp;weather-practice=0&amp;seed=212"><img src="./docs/media/whale-breach.gif" width="100%" alt="南回海盆鲸跃"><br>南回海盆鲸跃</a></td>
-  </tr>
-  <tr>
-    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=04&amp;weather-practice=2&amp;seed=18"><img src="./docs/media/downpour.gif" width="100%" alt="灯岬暴雨"><br>灯岬暴雨</a></td>
-    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=04&amp;weather-practice=9&amp;seed=132"><img src="./docs/media/lightning-at-sea.gif" width="100%" alt="灯岬雷暴"><br>灯岬雷暴</a></td>
-  </tr>
-  <tr>
-    <td align="center" colspan="2"><a href="https://lonelysail.app/?practice&amp;scene=squall-passage&amp;weather-practice=10&amp;seed=9848"><img src="./docs/media/storm-strait.gif" width="100%" alt="风暴海峡巨浪"><br>风暴海峡巨浪</a></td>
-  </tr>
-  <tr>
-    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=squall-passage&amp;weather-practice=10&amp;seed=132"><img src="./docs/media/over-the-bow.gif" width="100%" alt="浪涌上甲板"><br>浪涌上甲板</a></td>
-    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=star-tide&amp;weather-practice=0&amp;seed=142"><img src="./docs/media/glowing-wake.gif" width="100%" alt="星潮海荧光航迹"><br>星潮海荧光航迹</a></td>
-  </tr>
-  <tr>
-    <td align="center" colspan="2"><a href="https://lonelysail.app/?practice&amp;scene=polar-night&amp;weather-practice=0&amp;seed=85"><img src="./docs/media/aurora.gif" width="100%" alt="双脊冰川极光"><br>双脊冰川极光</a></td>
-  </tr>
-</table>
+按住 **W** 出港，**A / D** 掌舵，**S** 收帆减速。用触屏时，左手拖动舵柄，右手打开「帆装」按住「前进」。
 
-## 第一趟航程
+## 十二片海，绕一圈回到出发的港口
 
-按住 **W** 出港，**A / D** 掌舵，**S** 收帆减速。用触屏时，左手拖动舵柄，右手打开「帆装」，按住「前进」。
+按 **G** 展开海图，点一处想去的地方。航线会依水深绕开浅滩。要去上风处，先选从哪一舷受风，再沿折线换舷。也可以开启「循标远航」，碰一下舵就能接手。一直往东走，最后会从西边回到起航港。
 
-不知往哪儿去，就拆开启动页上的「**灯岬来信**」。阿岚托你从驳船上捎一箱引航灯。跟着金色航标，驶向红白灯塔下的栈桥。交货时引航灯的完好度达到 60%，入夜后栈桥上就会亮起两盏绿灯。
+<p align="center">
+  <picture><img src="./docs/media/jadefloat.gif" width="49%" alt="浮翠环礁浅滩"></picture>
+  <picture><img src="./docs/media/whale-breach.gif" width="49%" alt="南回海盆鲸跃"></picture><br>
+  <sub>试航 &nbsp; · &nbsp; <a href="https://lonelysail.app/?practice&amp;scene=verdant-atoll&amp;weather-practice=0&amp;seed=123">浮翠环礁浅滩</a> &nbsp; / &nbsp; <a href="https://lonelysail.app/?practice&amp;scene=lantern-gyre&amp;weather-practice=0&amp;seed=212">南回海盆鲸跃</a></sub>
+</p>
 
-## 两座港口之间
+## 浪头高过船舷的时候
 
-- **看海图**　 按 **G** 在十二片相连的海域里选目的地。可以自己掌舵，也可以开启「循标远航」，想接手时动一下舵。
-- **钓一顿晚饭**　 按 **F** 备竿，选浮漂、路亚或沉底钓。鱼谱里有 128 种鱼等你收录。鱼获可以拿去卖，也可以到[风剪松岛](https://lonelysail.app/?practice&scene=pine-camp)生一堆火，烤一条自己吃。
-- **跑船谋生**　 你有一艘白鹭和 120 银币。送信、运货、打捞失物，攒下的钱可以用来换船、添置船装。
+从船尾看，前面的浪脊会把整条地平线遮住。按 **C** 切到甲板视角，船头一低，浪就从栏杆上漫进来。留意航向带上的橙色来浪标，收帆减速，把船头转向来浪。
 
-旧海图上还画着几座如今已找不到的岛屿。偶尔有远航归来的船带回一两件来历不明的旧物。至于从哪里得来的，船上的人往往不愿多谈。
+<p align="center">
+  <picture><img src="./docs/media/downpour.gif" width="49%" alt="灯岬暴雨"></picture>
+  <picture><img src="./docs/media/lightning-at-sea.gif" width="49%" alt="灯岬雷暴"></picture><br>
+  <sub>试航 &nbsp; · &nbsp; <a href="https://lonelysail.app/?practice&amp;scene=04&amp;weather-practice=2&amp;seed=18">灯岬暴雨</a> &nbsp; / &nbsp; <a href="https://lonelysail.app/?practice&amp;scene=04&amp;weather-practice=9&amp;seed=132">灯岬雷暴</a></sub>
+</p>
+
+<p align="center">
+  <picture><img src="./docs/media/storm-strait.gif" width="100%" alt="风暴海峡巨浪"></picture><br>
+  <sub>试航 &nbsp; · &nbsp; <a href="https://lonelysail.app/?practice&amp;scene=squall-passage&amp;weather-practice=10&amp;seed=9848">风暴海峡巨浪</a></sub>
+</p>
+
+<p align="center">
+  <picture><img src="./docs/media/over-the-bow.gif" width="49%" alt="浪涌上甲板"></picture>
+  <picture><img src="./docs/media/glowing-wake.gif" width="49%" alt="星潮海荧光航迹"></picture><br>
+  <sub>试航 &nbsp; · &nbsp; <a href="https://lonelysail.app/?practice&amp;scene=squall-passage&amp;weather-practice=10&amp;seed=132">浪涌上甲板</a> &nbsp; / &nbsp; <a href="https://lonelysail.app/?practice&amp;scene=star-tide&amp;weather-practice=0&amp;seed=142">星潮海荧光航迹</a></sub>
+</p>
+
+## 今晚在哪里抛锚
+
+**跑船谋生**　你有一艘白鹭和 120 银币。替两港送急信，打捞落水的货物，或到外海记录风雨。回港结了账，可以补强船肋、换一套帆装，也可以攒钱买大船。
+
+**跟着燕鸥找鱼**　看见燕鸥往水里扎，放慢船速，按 **F** 备竿。用浮漂、路亚或沉底钓，收录鱼谱里的 128 种鱼。每尾鱼的花纹都不同，破纪录的那一尾还能做成纪念卡。
+
+**在松林边过夜**　驶进[风剪松岛的林边锚地](https://lonelysail.app/?practice&scene=pine-camp)，收帆、抛锚，沿沙滩上岸。找个避雨的地方生火，烤一条刚钓的鱼。天亮后，白鹭还停在昨晚的锚位。
+
+## 往北，去看冰川上的极光
+
+按 **U** 隐去仪表。夜航经过星潮海，回头能看见船尾拖出的一线蓝光。再往北，到双脊冰川外停一会儿，等天边泛起绿色。
+
+<p align="center">
+  <picture><img src="./docs/media/aurora.gif" width="100%" alt="双脊冰川极光"></picture><br>
+  <sub>试航 &nbsp; · &nbsp; <a href="https://lonelysail.app/?practice&amp;scene=polar-night&amp;weather-practice=0&amp;seed=85">双脊冰川极光</a></sub>
+</p>
 
 <details>
 <summary>常用按键、离线游玩与存档备份</summary>
@@ -88,6 +99,8 @@
 </details>
 
 ## 关于项目
+
+风浪、浮力、船位和相机在同一套模拟里更新。把船头托起来的涌浪，也就是你站在甲板上看见的那道浪。浏览器可用 WebGPU 或 WebGL 2 绘制，离线版把游戏和素材装进一个 HTML 文件。
 
 游戏使用 JavaScript、Three.js、WebGPU 和 WebGL 2。[源码与架构](./docs/architecture.md) · [本地构建、测试与素材许可](./docs/development.md) · [完整航海手册](./docs/player-guide.md) · [反馈问题](https://github.com/Ares-X/LonelySail/issues)
 

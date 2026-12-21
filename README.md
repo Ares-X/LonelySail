@@ -4,68 +4,79 @@
   <strong>English</strong> &nbsp;·&nbsp; <a href="./README.zh-CN.md">简体中文</a> &nbsp;·&nbsp; <a href="./README.ja.md">日本語</a> &nbsp; <a href="https://github.com/sponsors/Ares-X"><img align="absmiddle" src="https://img.shields.io/badge/Sponsor-444c56?style=flat&amp;logo=githubsponsors&amp;logoColor=ff80b5" alt="Sponsor"></a>
 </p>
 
-<p align="center">A free 3D sailing game for your browser.<br>One boat, twelve seas, a letter from the cape.</p>
+<p align="center">
+  <strong>Open-world sailing in your browser</strong><br>Free to play &nbsp; · &nbsp; Desktop &amp; touch &nbsp; · &nbsp; One-file offline edition
+</p>
 
 <p align="center">
-  <a href="https://lonelysail.app/"><strong>Play online →</strong></a> &nbsp;·&nbsp;
+  <a href="https://lonelysail.app/"><strong>Set sail →</strong></a> &nbsp;·&nbsp;
   <a href="https://wiki.lonelysail.app/en/guide/">Guide</a> &nbsp;·&nbsp;
   <a href="https://lonelysail.app/download/lonelysail.html">Offline</a> &nbsp;·&nbsp;
-  <a href="https://wiki.lonelysail.app/en/">Website</a>
+  <a href="https://wiki.lonelysail.app/en/ost/">Soundtrack</a>
 </p>
 
 <p align="center">
-  <a href="https://lonelysail.app/?practice&amp;scene=06&amp;weather-practice=0&amp;seed=43">
-    <picture>
-      <source media="(prefers-reduced-motion: reduce)" srcset="./docs/media/sunset.webp">
-      <img src="./docs/media/moon-gate.gif" width="100%" alt="Sunset at Moon Gate Arch">
-    </picture><br>Sunset at Moon Gate Arch
-  </a>
+  <picture><source media="(prefers-reduced-motion: reduce)" srcset="./docs/media/sunset.webp"><img src="./docs/media/moon-gate.gif" width="100%" alt="Sunset at Moon Gate Arch"></picture><br>
+  <sub>Sail here &nbsp; · &nbsp; <a href="https://lonelysail.app/?practice&amp;scene=06&amp;weather-practice=0&amp;seed=43">Sunset at Moon Gate Arch</a></sub>
 </p>
 
 <p align="center">
-  <strong>Download gameplay videos</strong> · MP4<br>
-  <a href="./docs/media/LonelySail-Storm.mp4?raw=true">↓ Storm Strait · 20 s</a> &nbsp;·&nbsp;
-  <a href="./docs/media/LonelySail-Voyage.mp4?raw=true">↓ A day at sea · 24 s</a>
+  Sound on &nbsp; · &nbsp; <a href="./docs/media/LonelySail-Storm.mp4?raw=true">Storm Strait · 20s</a> &nbsp; / &nbsp; <a href="./docs/media/LonelySail-Voyage.mp4?raw=true">Dawn to aurora · 24s</a>
 </p>
 
-## Nine views from the helm
+## Two green lights on the pier
 
-Each clip opens a practice voyage in the same waters. Try a [thunderstorm in Storm Strait](https://lonelysail.app/?practice&scene=squall-passage&weather-practice=9&seed=132). When the orange wave marker appears, shorten sail and turn the bow into the waves.
+Open **Letter from Beacon Cape**. Ruth is waiting on a barge with a crate of pilot lamps. The pier beneath the red-and-white lighthouse is just 2.4 km away. Deliver the lamps in at least 60% condition and sail back after dark. Two green lights will guide you in.
 
-<table>
-  <tr>
-    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=verdant-atoll&amp;weather-practice=0&amp;seed=123"><img src="./docs/media/jadefloat.gif" width="100%" alt="Jadefloat Atoll"><br>Jadefloat Atoll</a></td>
-    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=lantern-gyre&amp;weather-practice=0&amp;seed=212"><img src="./docs/media/whale-breach.gif" width="100%" alt="A breach in Capricorn Basin"><br>A breach in Capricorn Basin</a></td>
-  </tr>
-  <tr>
-    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=04&amp;weather-practice=2&amp;seed=18"><img src="./docs/media/downpour.gif" width="100%" alt="Rain off the cape"><br>Rain off the cape</a></td>
-    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=04&amp;weather-practice=9&amp;seed=132"><img src="./docs/media/lightning-at-sea.gif" width="100%" alt="Thunder at Beacon Cape"><br>Thunder at Beacon Cape</a></td>
-  </tr>
-  <tr>
-    <td align="center" colspan="2"><a href="https://lonelysail.app/?practice&amp;scene=squall-passage&amp;weather-practice=10&amp;seed=9848"><img src="./docs/media/storm-strait.gif" width="100%" alt="Storm Strait"><br>Storm Strait</a></td>
-  </tr>
-  <tr>
-    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=squall-passage&amp;weather-practice=10&amp;seed=132"><img src="./docs/media/over-the-bow.gif" width="100%" alt="Over the bow"><br>Over the bow</a></td>
-    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=star-tide&amp;weather-practice=0&amp;seed=142"><img src="./docs/media/glowing-wake.gif" width="100%" alt="A wake in Startide Sea"><br>A wake in Startide Sea</a></td>
-  </tr>
-  <tr>
-    <td align="center" colspan="2"><a href="https://lonelysail.app/?practice&amp;scene=polar-night&amp;weather-practice=0&amp;seed=85"><img src="./docs/media/aurora.gif" width="100%" alt="Aurora over Twin Ridge Glacier"><br>Aurora over Twin Ridge Glacier</a></td>
-  </tr>
-</table>
+Hold **W** to leave port, steer with **A / D** and shorten sail with **S**. On a touchscreen, drag the tiller on the left and use the sail controls on the right.
 
-## Take the helm
+## Twelve seas on one chart
 
-Hold **W** to leave port. Steer with **A / D** and shorten sail with **S**. On a touchscreen, drag the tiller on the left and open the sail controls on the right.
+Press **G** to trace a route around the shallows. Choose which tack to start on, follow the waypoints or take the helm yourself. Keep sailing east or west and you can come home from the other side of the world.
 
-For a first destination, open **Letter from Beacon Cape** on the title screen. Ruth has a crate of pilot lamps waiting on the barge. Follow the gold marker to the pier below the red-and-white lighthouse. Deliver the lamps in at least 60% condition and come back after dark to see two green lights on the pier.
+<p align="center">
+  <picture><img src="./docs/media/jadefloat.gif" width="49%" alt="Jadefloat Atoll"></picture>
+  <picture><img src="./docs/media/whale-breach.gif" width="49%" alt="A breach in Capricorn Basin"></picture><br>
+  <sub>Sail here &nbsp; · &nbsp; <a href="https://lonelysail.app/?practice&amp;scene=verdant-atoll&amp;weather-practice=0&amp;seed=123">Jadefloat Atoll</a> &nbsp; / &nbsp; <a href="https://lonelysail.app/?practice&amp;scene=lantern-gyre&amp;weather-practice=0&amp;seed=212">A breach in Capricorn Basin</a></sub>
+</p>
 
-## Life between ports
+## When the horizon disappears
 
-- **Chart a course.** Press **G** to plot a route through twelve connected seas. Sail by hand or follow waypoints until you take the helm again.
-- **Fish for supper.** Press **F** to rig a float, a lure or a bottom line. There are 128 species to record. Sell the catch in port or grill one over a fire on [Windswept Pine Island](https://lonelysail.app/?practice&scene=pine-camp).
-- **Make a living.** Start with the Egret and 120 silver. Carry mail and freight, recover lost cargo and put the proceeds toward a new boat or better gear.
+Watch the bow as the swell rolls under it. A crest can hide the next wave until you are almost on top of it. When the orange wave marker appears, shorten sail and turn the bow into the swell. Press **C** for a view from the deck.
 
-Some islands on the old charts can no longer be found. The sailors who come home with curious things in their holds seldom say where they found them.
+<p align="center">
+  <picture><img src="./docs/media/downpour.gif" width="49%" alt="Rain off the cape"></picture>
+  <picture><img src="./docs/media/lightning-at-sea.gif" width="49%" alt="Thunder at Beacon Cape"></picture><br>
+  <sub>Sail here &nbsp; · &nbsp; <a href="https://lonelysail.app/?practice&amp;scene=04&amp;weather-practice=2&amp;seed=18">Rain off the cape</a> &nbsp; / &nbsp; <a href="https://lonelysail.app/?practice&amp;scene=04&amp;weather-practice=9&amp;seed=132">Thunder at Beacon Cape</a></sub>
+</p>
+
+<p align="center">
+  <picture><img src="./docs/media/storm-strait.gif" width="100%" alt="Storm Strait"></picture><br>
+  <sub>Sail here &nbsp; · &nbsp; <a href="https://lonelysail.app/?practice&amp;scene=squall-passage&amp;weather-practice=10&amp;seed=9848">Storm Strait</a></sub>
+</p>
+
+<p align="center">
+  <picture><img src="./docs/media/over-the-bow.gif" width="49%" alt="Over the bow"></picture>
+  <picture><img src="./docs/media/glowing-wake.gif" width="49%" alt="A wake in Startide Sea"></picture><br>
+  <sub>Sail here &nbsp; · &nbsp; <a href="https://lonelysail.app/?practice&amp;scene=squall-passage&amp;weather-practice=10&amp;seed=132">Over the bow</a> &nbsp; / &nbsp; <a href="https://lonelysail.app/?practice&amp;scene=star-tide&amp;weather-practice=0&amp;seed=142">A wake in Startide Sea</a></sub>
+</p>
+
+## Where to drop anchor
+
+**Work the coast.** The Egret and 120 silver are yours. Carry mail, salvage cargo or take offshore weather readings. Spend your earnings on a stronger hull, a different rig or a new boat.
+
+**Follow the terns.** When they dive, slow down and press **F**. Fish with a float, a lure or a bottom rig. The log records 128 species, with a patterned portrait of each catch and a keepsake card for your biggest fish.
+
+**Sleep ashore.** [Anchor off Windswept Pine Island](https://lonelysail.app/?practice&scene=pine-camp). Walk up from the beach, shelter from the rain and grill the catch over a fire. Your boat will be where you left it in the morning.
+
+## North to the ice
+
+Press **U** to hide the instruments. Watch for a luminous wake in the dark, or sail north to the ice and wait for the sky to turn green.
+
+<p align="center">
+  <picture><img src="./docs/media/aurora.gif" width="100%" alt="Aurora over Twin Ridge Glacier"></picture><br>
+  <sub>Sail here &nbsp; · &nbsp; <a href="https://lonelysail.app/?practice&amp;scene=polar-night&amp;weather-practice=0&amp;seed=85">Aurora over Twin Ridge Glacier</a></sub>
+</p>
 
 <details>
 <summary>Controls, offline play and save backups</summary>
@@ -88,6 +99,8 @@ If graphics keep cutting out, try [low-memory mode](https://lonelysail.app/?grap
 </details>
 
 ## Project
+
+The boat, weather and camera share one simulation. The same wave field that lifts the bow drives the water you see from the deck. The renderer uses WebGPU or WebGL 2, and the offline build packs the game and its assets into a single HTML file.
 
 Built with JavaScript, Three.js, WebGPU and WebGL 2. [Architecture](./docs/architecture.md) · [Build, tests and credits](./docs/development.md) · [Player guide](./docs/player-guide.md) · [Issues](https://github.com/Ares-X/LonelySail/issues)
 
