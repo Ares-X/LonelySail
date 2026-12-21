@@ -639,9 +639,35 @@ fn hullMoisture(uv_2: ptr<function, vec2<f32>>, grain_2: ptr<function, f32>) -> 
     film_1 = smoothstep(-0.105f, 0.155f, vWash_1.y + 0.56f * reach_2 - 0.034f + 0.071f * thread);
     trails = smoothstep(-0.07f, 0.22f, vWash_1.y + reach_2 + 0.095f) * thread;
     film_1 = max(film_1 * (0.82f + 0.14f * path), 0.39f * trails) * damp;
+    // The free film edge falls about 7 cm/s, so a board's height above it
+    // tells how long ago the sheet left. For a few seconds after, beads run
+    // down separate threads; their trails stay glossy behind them.
+    let since = max(0f, -(vWash_1.y + reach_2)) / 0.07f;
+    let column = (*uv_2).x * 13f + 0.6f * path;
+    var columnSeed = vec2<f32>(floor(column), 5.3f);
+    let r = stoneHash(&columnSeed);
+    columnSeed.y = 8.9f;
+    let carries = step(0.6f, stoneHash(&columnSeed));
+    var wanderP = vec2<f32>(floor(column) * 1.7f, (*uv_2).y * 4.2f);
+    let wander = stoneNoise(&wanderP);
+    let across = (fract(column) - 0.5f - 0.3f * (r - 0.5f)) / 13f + 0.022f * (wander - 0.5f);
+    let spacing = 0.45f + 0.6f * r;
+    let behind = fract(((*uv_2).y + (0.18f + 0.3f * r) * unnamed.uT) / spacing + 7.3f * r) * spacing;
+    let width = 0.004f + 0.004f * r;
+    let blur = max(fwidth((*uv_2).x), fwidth((*uv_2).y));
+    let thin = 1f - smoothstep(0.3f * width, width + blur, abs(across));
+    let bead = 1f - smoothstep(0.8f * width, 1.5f * width + blur, length(vec2<f32>(across, 0.7f * (behind - 1.2f * width))));
+    let running = carries * damp * smoothstep(0.08f, 0.3f, vWash_1.x - vWash_1.y) * smoothstep(0.03f, 0.4f, since) * exp(-since / 5f) * (1f - smoothstep(0.004f, 0.016f, blur));
+    let track = running * thin * exp(-behind / (0.12f + 0.3f * r));
+    let rivulet = max(running * bead, 0.55f * track);
+    // A draining sheet carries low roll waves down the boards at about 0.6 m/s.
+    var sheetP = (*uv_2) * vec2<f32>(2.6f, 11f) + vec2<f32>(0.4f * path, 6.6f * unnamed.uT);
+    let sheet = stoneNoise(&sheetP);
+    film_1 = max(film_1, 0.9f * rivulet);
     damp = max(damp, unnamed.uWet * (0.77f + 0.23f * path));
     film_1 = max(film_1, unnamed.uWet * (0.35f + 0.36f * unnamed.uWet + 0.2f * thread + 0.09f * path));
-    return vec3<f32>(damp, film_1, 0.00055f * thread * film_1);
+    return vec3<f32>(damp, film_1, 0.00055f * thread * film_1 + 0.0016f * running * bead
+        + 0.0011f * film_1 * sheet);
 }
 
 // Signed distance in cloth coordinates to an off-square piece of sailcloth.

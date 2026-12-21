@@ -1,5 +1,5 @@
 import { Activity } from '../voyage/activity.js';
-import { M4, TAU, clamp, lerp, smooth } from '../core/math.js';
+import { M4, TAU, clamp, lerp, mulberry32, smooth } from '../core/math.js';
 import { NW, SURGE_WAVE } from '../shaders/sky.js';
 import { CLAW_OPENING } from '../shaders/vessels.js';
 import { Waves } from '../world/waves.js';
@@ -527,9 +527,29 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
       const wash=boat.hullWash;
       wash[index]=sameHull?Math.max(level,wash[index]-dt*(.008+.0012*W.wind)):level;
       wash[index+1]=sameHull?Math.max(level,wash[index+1]-dt*(.058+.016*ship.depth)):level;
+      if(sameHull && boat.waterborne) dripFromBottom(boat,row.z,sign,wash[index+1],dt);
     }
   }
   return slamI;
+}
+
+// A wave that falls away leaves the bottom planking wet. Water running round
+// the bilge leaves it from the underside and drops straight into the sea.
+const dripRandom = mulberry32(0x68756c6c);
+function dripFromBottom(boat, z, sign, film, dt) {
+  const ship = boat.ship, lines = hullData(ship), m = boat.model;
+  const vx = Math.sin(boat.heading) * boat.u, vz = Math.cos(boat.heading) * boat.u;
+  for (const s of [.16, .4]) {
+    const [x, y] = lines.section(sign * ship.hullOffset, z, s, sign, 0);
+    const wet = film - y;
+    if (wet <= 0 || dripRandom() > dt * 30 * Math.min(1, wet / .3)) continue;
+    const along = z + (dripRandom() - .5) * .22 * ship.length;
+    const wx = m[12] + m[0] * x + m[4] * y + m[8] * along, wy = m[13] + m[1] * x + m[5] * y + m[9] * along;
+    const wz = m[14] + m[2] * x + m[6] * y + m[10] * along, fall = wy - Waves.height(wx, wz);
+    if (fall < .08) continue;
+    Spray.emit([wx, wy, wz], [vx, Math.min(0, boat.vy), vz], .06, .8 * Math.sqrt(2 * fall / gravity),
+      1, .007 + .008 * dripRandom(), dripRandom);
+  }
 }
 
 /* ============================================================
