@@ -115,6 +115,7 @@ export default {
   "low-resolution-sea-mist": "低分辨率海雾",
   "reflection-draw-target": "倒影绘制",
   "half-resolution-sky": "半幅天空",
+  "sun-beams": "云缝光束",
   "half-resolution-water-reflection": "半幅水面倒影",
   "half-resolution-water-reflection-depth": "半幅水面倒影深度",
   "scene-4": "场景 ×4",
