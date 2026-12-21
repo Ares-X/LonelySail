@@ -801,7 +801,7 @@ const UI = {
     const deg = bearingDeg(-Boat.heading+Math.PI*S.polarCompass);
     CompassTape.setHeading(deg,bearingText(deg));
     setReadout(byId('clock-read'), shipClock() + (Weather.paused ? ' Ⅱ' : ''));
-    setReadout(byId('weather-read'), chartForecastSky(skyReading(W)));
+    setReadout(byId('weather-read'), chartForecastSky(skyReading(W))+' · '+Math.round(W.pressure)+' hPa');
     const pilot = Chart.pilotage();
     PassagePilot.sync(pilot);
     showMastheadLocation(harbourAt() ?? SeaRegions.at(Weather.absX(),Weather.absZ()));

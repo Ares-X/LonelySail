@@ -214,7 +214,7 @@ const SeaRisk = {
     return {level,storm,...seaRiskLevels[level]};
   },
   encounter(watch) {
-    if (!Waves.stormSwell[3] && !Waves.stormSwell[7] &&
+    if (!Waves.stormSwell[3] && !Waves.stormSwell[7] && !Waves.rogue &&
         this.current?.level!==4) return null;
     if (Weather.sheltered() || !isVoyagePreview() && this.at(Weather.absX(),Weather.absZ()).level===1) return null;
     return Waves.stormEncounter(this.encounterState,watch);
@@ -225,7 +225,7 @@ const SeaRisk = {
 
 const SHELTER_WIND_MAX = 9.5;
 const CALM_WIND = .7; // m/s, upper bound of the calm weather reading
-const W_NUM = ['wind', 'swell', 'chop', 'ripple', 'cloud', 'dark', 'cirrus', 'rain', 'snow', 'iceSeason', 'solarSeason', 'lightning', 'mist', 'fog', 'skyFog', 'bio', 'rainbow', 'fish', 'expo', 'sat', 'warm', 'moisture', 'waterC', 'storm', 'fogA', 'ink', 'westerly', 'squallWater', 'iceShelf'];
+const W_NUM = ['pressure', 'turn', 'wind', 'swell', 'chop', 'ripple', 'cloud', 'dark', 'cirrus', 'rain', 'snow', 'iceSeason', 'solarSeason', 'lightning', 'mist', 'fog', 'skyFog', 'bio', 'rainbow', 'fish', 'expo', 'sat', 'warm', 'moisture', 'waterC', 'storm', 'fogA', 'ink', 'westerly', 'squallWater', 'iceShelf'];
 const W_VEC = ['water', 'sss', 'shallow', 'lift', 'gain'];
 const mixClimate = (w, cold, temp, warm) => w < 0.5 ? mix3(cold, temp, w * 2) : mix3(temp, warm, (w - 0.5) * 2);
 const NATURAL_PREVIEW = {amount:0, cover:0, storm:0, fog:0, calm:0, windOffset:0, swellOffset:0, electric:0};
@@ -269,7 +269,7 @@ const Weather = {
   passingShower:null,
   windBearing(storm) {
     const open=this.openWaterWindBearing(S.wt,this.F.windN,storm,SeaRegions.weights[passageSea.slot],this.F.prevailing)+(this.passingShower?.turn ?? 0);
-    return open+angWrap(this.escort.localWind()-open)*this.escort.fairWater();
+    return open+(this.cur?.turn ?? 0)+angWrap(this.escort.localWind()-open)*this.escort.fairWater();
   },
   naturalAt(x,z,t,weights,lee=0,visible=null) {
     const d=Field.drift(t), local=Field.sample(x,z,t), climate=seaClimateAt(x,z,t,weights);
@@ -366,6 +366,7 @@ const Weather = {
     local.prevailing=climate.windAngle*offshore;
     local.tradeCalm=lerp(1,climate.calm,offshore);
     local.riskArea=area;
+    local.wall=this.events?.field(x,z,t,area);
     local.frontSeverity=SeaRisk.forecast(x,z,t,area);
     local.storm=Math.max(Math.min(local.storm,.60),.99*local.frontSeverity);
     local.cover=Math.max(local.cover,.98*local.frontSeverity);
@@ -402,7 +403,7 @@ const Weather = {
       // The same charge that lets the front throw lightning builds its cloud into a thunderhead. The front advances
       // along its area's axis, and the storm's shelf cloud leads it.
       const charge=smooth(.25,.70,front.activity);
-      visible.push({dx,dz,range,width,strength,storm:[charge,front.area.cos,front.area.sin,0],score:strength/(1+range/5200)});
+      visible.push({front,dx,dz,range,width,strength,storm:[charge,front.area.cos,front.area.sin,0],score:strength/(1+range/5200)});
     }
     for(let j=cj-3;j<=cj+3;j++) for(let i=ci-3;i<=ci+3;i++){
       const cx=unit*(i+.17+.66*ihash(i,j,161)), cz=unit*(j+.17+.66*ihash(i,j,193));
@@ -437,6 +438,7 @@ const Weather = {
     }
     visible.sort((a,b)=>b.score-a.score);
     const cores=visible.slice(0,6).sort((a,b)=>b.range-a.range);
+    this.events?.sample(x,z,cores);
     this.showers.fill(0); this.showerStorm.fill(0);
     cores.forEach((c,k)=>{this.showers.set([c.dx,c.dz,c.width,c.strength],4*k); this.showerStorm.set(c.storm,4*k);});
     this.nearestShower=cores.reduce((near,c)=>Math.min(near,c.range-c.width/SHOWER_INV_WIDTH),32000);
@@ -480,6 +482,8 @@ const Weather = {
     const breeze = 5.8*passage + 2.6 + 6.5 * F.windN + 2.2 * smooth(.52, .94, F.cover);
     o.wind = Math.max(0, lerp(lerp(breeze, 0.45, calm)*lerp(F.tradeCalm,1,p.amount), 19, s) + p.windOffset);
     o.swell = lerp(0.2 + 1.1 * F.swellN, 0.12, calm * 0.8) + 2.6 * s + .80*passage + p.swellOffset;
+    o.turn=0; o.pressure=1015-5*s;
+    if(!sheltered)this.events?.apply(o,F,p);
     if (sheltered) {
       o.wind=Math.min(o.wind,SHELTER_WIND_MAX);
       o.swell=Math.min(o.swell,.55);
@@ -503,7 +507,7 @@ const Weather = {
     const field=this.mixField(natural,weights,NATURAL_PREVIEW,[0,0,0,0]);
     const conditions=this.conditions(field,weights,NATURAL_PREVIEW,hour,0,natural.riskArea.level===1);
     const wind=this.openWaterWindBearing(t,field.windN,conditions.storm,weights[passageSea.slot],field.prevailing);
-    return {...conditions, windFrom:bearingDeg(Math.PI-wind)};
+    return {...conditions, windFrom:bearingDeg(Math.PI-wind-conditions.turn)};
   },
   compute(F) {
     const p=this.preview, o=this.conditions(F,SeaRegions.weights,p,this.hour,this.escort.mist(),this.sheltered());

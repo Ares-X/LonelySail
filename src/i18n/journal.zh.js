@@ -1,6 +1,9 @@
 export default {
   backupPhotoUnreadable:"备份的图册原图无法读取。",
   lookForWildlife:"拖动环视，寻找上浮的鲸或低飞的海鸟。",
+  seaFront:"气压跌了下去。雨墙压过船头，风一下子换了方向。",
+  seaGroup:"一道大浪把船托得很高。还没落稳，后头又起了一道。",
+  seaFunnel:"云底垂下一条灰白的漏斗，海面上卷起一圈水雾。",
   whaleFeeding:"几道水汽先后升起来。海鸟绕着那片水面，久久不散。",
   whaleCoast:"鲸沿岸游去。喷出的水汽低而宽，一出水就散了。",
   whaleCalf:"幼鲸贴在母鲸身旁。大的换一回气，小的要换上两回。",
