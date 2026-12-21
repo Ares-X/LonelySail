@@ -840,7 +840,8 @@ fn stratusDeck(d_3: ptr<function, vec3<f32>>) -> vec4<f32> {
             pnoiseP8 = vec2<f32>(240f, 240f);
             let pnoiseSample4 = pnoise(&pnoiseP7, &pnoiseP8);
             fray_1 = pnoiseSample4;
-            mass_2 = 0.44f * bulk_1 + 0.33f * rolls + 0.17f * tuft + 0.06f * fray_1;
+            // The roll noise is stretched and periodic; given much weight it combs the whole deck into a washboard.
+            mass_2 = 0.55f * bulk_1 + 0.16f * rolls + 0.22f * tuft + 0.07f * fray_1;
             density = max(0f, mass_2 - (0.392f + 0.045f * abs(h_3 - 0.47f)));
             opacity_2 = 1f - exp(-density * (10f + 2.8f * h_3));
             sun = mat2x2<f32>(vec2<f32>(0.5f, 0.5f), vec2<f32>(-0.5f, 0.5f)) * toLight.xy;
@@ -1469,7 +1470,9 @@ fn cloudLayer(d_8: ptr<function, vec3<f32>>) -> vec4<f32> {
                 swept = cell2Value + vec3<f32>(curls1Value.x, curls1Value.y, 0f);
                 windStreetCell = swept;
                 let windStreetSample = windStreet(&windStreetCell);
-                street = (0.5f - windStreetSample) * unnamed.uCloudWeather.x * (1f - 0.75f * wet);
+                // Wind lines up separate cumulus into streets. A closed deck has no gaps to line up, so it fades out
+                // there instead of rippling the whole sheet.
+                street = (0.5f - windStreetSample) * unnamed.uCloudWeather.x * (1f - 0.75f * wet) * (1f - 0.85f * deck_2);
             }
             // Curl the edge of each cumulus into lobes; the moist updraft fills the
             // core while smaller eddies entrain clear air around its rim.
@@ -1725,6 +1728,72 @@ fn mirrorCumulus(ray_2: ptr<function, vec3<f32>>) -> vec4<f32> {
     }
     let scatter4Value = scatter_4 / vec3(max(1f - transmission_4, 0.001f));
     return vec4<f32>(scatter4Value.x, scatter4Value.y, scatter4Value.z, 1f - transmission_4);
+}
+
+// Where a front is, seen from this pixel. The shield of a front slopes up ahead of it, so its high cloud comes first,
+// then the middle sheet, then the low rain deck from the weather map. uFront holds the seconds until the inner shield
+// reaches the boat and since one left it, and the closing speed; a pixel's layer lies ahead of or behind the boat along
+// the line the front comes from. Toward the horizon the reading stops `reach` metres out: the cirrus is seen from
+// farther than the middle sheet, which would otherwise grey the whole horizon minutes before the front.
+struct FrontTime {
+    to: f32,
+    since: f32,
+}
+fn frontTime(d: vec3<f32>, height: f32, reach: f32) -> FrontTime {
+    let P = d.xz * (height / (max(d.y, 0f) + height / reach));
+    let ahead = dot(P, unnamed.uAirFlow.xy) / unnamed.uFront.z;
+    return FrontTime(max(unnamed.uFront.x - ahead, 0f), max(unnamed.uFront.y + ahead, 0f));
+}
+// 1 from `start` seconds before the shield arrives to `clear` seconds after it has gone.
+fn frontStage(t: FrontTime, start: f32, clear: f32) -> f32 {
+    return max(1f - smoothstep(0.55f * start, start, t.to), 1f - smoothstep(0.3f * clear, clear, t.since));
+}
+
+// Cirrus streaks about 5 km up. They travel with the air mass, not the surface wind. Ahead of a front they spread and
+// thicken into a milky veil that dims the sun. Returns colour and opacity.
+fn highCloud(d: vec3<f32>, sdp: f32) -> vec4<f32> {
+    let t = frontTime(d, 5200f, 3500f);
+    let front = frontStage(t, 180f, 50f);
+    let amount = max(unnamed.uCirrus, front);
+    if (amount < 0.001f) {
+        return vec4<f32>(0f);
+    }
+    var cp = (d.xz * (5200f / (d.y + 0.12f)) - unnamed.uAirFlow.zw) / 5200f;
+    cp = mat2x2<f32>(vec2<f32>(0.8f, 0.6f), vec2<f32>(-0.6f, 0.8f)) * cp * vec2<f32>(0.25f, 1.8f);
+    var p = cp * 0.5f + vec2<f32>(7f, 7f);
+    let cn = fbm(&p);
+    let streak = smoothstep(mix(0.48f, 0.4f, front), mix(0.85f, 0.7f, front), cn) * amount;
+    let veil = frontStage(t, 80f, 1f) * (0.1f + 0.1f * cn);
+    let alpha = (streak * smoothstep(0f, 0.15f, d.y) + veil * (1f - streak) * smoothstep(0.02f, 0.3f, d.y)) * 0.6f;
+    // Under a low sun only the streaks around it are gilded.
+    let col = unnamed.uGlowCol * (mix(0.1f, 0.5f, smoothstep(0.05f, 0.4f, unnamed.uSunDir.y)) + 1.2f * pow(sdp, 5f))
+        + unnamed.uZenith * 0.8f + unnamed.uAmbTop * 0.25f + unnamed.uSunCol * 0.15f;
+    return vec4<f32>(col, alpha);
+}
+
+// About 3 km up. The first of it comes as rows of small cells (a mackerel sky); as the front nears the cells close into
+// a grey sheet that leaves the sun a pale blur. After the rain the sheet goes first and broken cells linger. Rides with
+// the air mass like the cirrus. Returns colour and opacity.
+fn midCloud(d: vec3<f32>, sdp: f32) -> vec4<f32> {
+    let t = frontTime(d, 3000f, 2500f);
+    let cellsAmount = frontStage(t, 135f, 170f);
+    if (cellsAmount < 0.002f || d.y <= 0f) {
+        return vec4<f32>(0f);
+    }
+    let sheet = frontStage(t, 75f, 60f);
+    let Q = d.xz * (3000f / max(d.y + 0.03f, 0.05f)) - unnamed.uAirFlow.zw;
+    let across = vec2<f32>(-unnamed.uAirFlow.y, unnamed.uAirFlow.x);
+    let lump = textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(Q / 409.6f, 0.37f)).x;
+    let wide = textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(Q / 3276.8f, 0.61f)).x;
+    let rows = 0.5f + 0.5f * sin(dot(Q, across) / 85f + 6f * wide);
+    let cells = 0.55f * lump + 0.25f * rows + 0.2f * wide;
+    let threshold = mix(0.82f, 0.4f, cellsAmount);
+    let cover = max(smoothstep(threshold, threshold + 0.12f, cells) * 0.8f * cellsAmount, sheet * (0.6f + 0.3f * wide));
+    let alpha = cover * smoothstep(0.01f, 0.16f, d.y);
+    let lit = unnamed.uSunCol * (0.2f + 0.3f * pow(sdp, 6f)) * (1f - 0.55f * sheet) * (0.6f + 0.6f * lump);
+    let base = mix(unnamed.uZenith * 0.45f + unnamed.uAmbTop * 0.35f, unnamed.uAmbTop * 0.6f, vec3(sheet));
+    let glow = unnamed.uGlowCol * pow(sdp, 4f) * 0.3f + unnamed.uSunCol * pow(sdp, 40f) * 0.45f * sheet;
+    return vec4<f32>((base + lit + glow) * mix(1f, 0.8f, sheet), alpha);
 }
 
 fn anvilCirrus(ray_3: ptr<function, vec3<f32>>, dusk: ptr<function, f32>, side_2: ptr<function, f32>) -> vec4<f32> {
