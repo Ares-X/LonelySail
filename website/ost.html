@@ -9,7 +9,10 @@
           <div><dt>{{COUNT_LABEL}}</dt><dd>{{TRACK_COUNT}}</dd></div>
           <div><dt>{{DURATION_LABEL}}</dt><dd><time datetime="{{TOTAL_ISO}}">{{TOTAL}}</time></dd></div>
         </dl>
-        <a class="album-jump" href="#tracklist">{{TRACKLIST}} <span aria-hidden="true">↓</span></a>
+        <div class="album-actions">
+          {{PLAY_ALBUM}}
+          <a class="album-jump" href="#tracklist">{{TRACKLIST}} <span aria-hidden="true">↓</span></a>
+        </div>
       </div>
       {{COVER}}
     </div>
