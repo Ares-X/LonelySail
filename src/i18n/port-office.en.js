@@ -1,4 +1,12 @@
 export default {
+  "today": "Today",
+  "tomorrow": "Tomorrow",
+  "daysAhead": "In {days} days",
+  "northLatitude": "{degrees}° N",
+  "southLatitude": "{degrees}° S",
+  "almanac.solar": "Port almanac · {date}, around {time} by the ship’s clock, a total solar eclipse will be visible near {latitude}.",
+  "almanac.lunar": "Port almanac · {date}, around {time} by the ship’s clock, a total lunar eclipse will be visible just east of south.",
+  "almanac.partial": "Port almanac · {date}, around {time} by the ship’s clock, a partial lunar eclipse will be visible just east of south.",
   "home": "Setsail Harbor",
   "cape": "Beacon Cape",
   "atSea": "At sea",

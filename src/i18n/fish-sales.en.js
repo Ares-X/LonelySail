@@ -1,4 +1,6 @@
 export default {
+  "sunTalk": "A sailor at the next table says, “Last time the sun went dark, I thought we had rain coming.”",
+  "moonTalk": "A sailor says, “I saw the moon go into eclipse once. Same colour as that old copper pot.”",
   "rodLiftOffer": "Hold reel and raise the rod to swing the fish aboard, or use the net.",
   "rodLiftHaul": "Keep reeling. Lower the rod to return the fish to the water.",
   "rodLiftLower": "Lowering the fish. Net it when it turns sideways.",
