@@ -10,18 +10,23 @@ const source = fs.readFileSync(require.resolve('../website/ost-player.js'), 'utf
 
 function fixture(random = () => .5, translate = true, ids = ['a', 'b', 'c']) {
   const node = dataset => Object.assign(new EventTarget(), {
-    dataset, classList:{add(){}, remove(){}, toggle(_, playing){this.playing = playing;}}, setAttribute(){}, focus(){},
+    dataset, style:{setProperty(){}}, classList:{add(){}, remove(){}, toggle(_, playing){this.playing = playing;}}, setAttribute(){}, focus(){},
     click(){this.dispatchEvent(new Event('click'));},
     removeAttribute(){}, children:[], append(child){this.children.push(child);}, replaceChildren(...children){this.children = children;}
   });
-  const buttons = ids.map(id => node({trackId:id, trackAudio:id + '.mp3', trackName:id}));
+  const buttons = ids.map(id => {
+    const button = node({trackId:id, trackAudio:id + '.mp3', trackName:id});
+    button.closest = () => ({querySelector:() => ({src:(id === 'b' ? 'a' : id) + '.webp'})});
+    return button;
+  });
+  const cover = {src:'hero.webp', alt:'Album', parentElement:node({})}, art = {}, caption = {};
   const player = node({error:'Could not play'}), close = node({}), title = {}, status = {};
   const modes = ['sequential', 'shuffle', 'repeat-one'].map(value => Object.assign(node({modeChoice:value}), {textContent:value}));
   const modeButton = Object.assign(node({modeLabel:'Playback mode'}), {querySelectorAll:() => []});
   const modeMenu = Object.assign(node({}), {hidden:true, querySelectorAll:() => modes});
   const mode = {set value(value) { modes.find(option => option.dataset.modeChoice === value).click(); }};
   const audio = Object.assign(node({}), {
-    paused:true, ended:false, readyState:3, currentTime:0,
+    volume:1, duration:42, paused:true, ended:false, readyState:3, currentTime:0,
     play(){this.paused = false; this.ended = false; this.dispatchEvent(new Event('play')); return Promise.resolve();},
     finish(){this.paused = true; this.ended = true; this.currentTime = 42; this.dispatchEvent(new Event('ended'));},
     pause(){this.paused = true;},
@@ -40,21 +45,67 @@ function fixture(random = () => .5, translate = true, ids = ['a', 'b', 'c']) {
     a:[{start:1,end:3,en:'TEST <first>',zh:'测试甲'}, {start:5,end:9,en:'TEST second',zh:'测试乙'}],
     c:[{start:0,end:18,en:'TEST third track',zh:'测试丙'}]
   })}};
-  player.querySelector = key => ({audio, '[role="status"]':status, '[data-album-close]':close, '[data-album-playback]':modeButton,
+  const launch = Object.assign(node({}), {querySelector:() => ({}), getBoundingClientRect:() => ({bottom:0})});
+  const controls = Object.fromEntries(['previous','next','toggle','number','elapsed','duration','seek','volume','mute']
+    .map(key => ['[data-' + key + ']', node({})]));
+  player.querySelector = key => ({...controls, audio, '.album-art':art, '[role="status"]':status, '[data-album-close]':close, '[data-album-playback]':modeButton,
     '[data-album-lyrics]':lyrics, '[data-album-cues]':cues})[key];
   const requests = [], released = [];
   vm.runInNewContext(source, {
     document:Object.assign(new EventTarget(), {getElementById:id => ({'album-player':player, 'album-playback-choices':modeMenu,
-      'album-current-title':title})[id], querySelectorAll:() => buttons, createElement:() => node({}), body:node({})}),
+      'album-current-title':title})[id],
+      querySelector:key => ({'.album-launch':launch, '.album-cover':cover, '.album-caption':caption})[key],
+      querySelectorAll:() => buttons, createElement:() => node({}), body:node({})}),
     window:new EventTarget(),
     URL:{createObjectURL:blob => 'blob:' + blob, revokeObjectURL:url => released.push(url)},
-    HTMLMediaElement:{HAVE_METADATA:1,HAVE_FUTURE_DATA:3}, AbortController, Math:{floor:Math.floor,random},
+    HTMLMediaElement:{HAVE_METADATA:1,HAVE_FUTURE_DATA:3}, AbortController, Math:Object.assign(Object.create(Math), {random}),
     fetch:(url, options) => new Promise((resolve, reject) => requests.push({url, options, resolve, reject}))
   });
-  return {player, close, audio, status, mode, title, lyrics, cueReserve, buttons, requests, released};
+  return {player, launch, cover, caption, art, close, audio, status, mode, title, lyrics, cueReserve, buttons, requests, released};
 }
 
 const mp3 = {status:200, headers:new Headers({'content-type':'audio/mpeg'}), blob:async () => 'complete-a'};
+
+test('the sleeve and thumbnail follow shared artwork, natural advance, pause and close', () => {
+  const {buttons, audio, cover, art, caption, close} = fixture();
+  buttons[1].click();
+  assert.equal(cover.src, 'hero.webp');
+  assert.equal(art.src, 'a.webp');
+  audio.finish();
+  assert.equal(cover.src, 'c.webp');
+  assert.equal(art.src, 'c.webp');
+  assert.equal(caption.textContent, 'c');
+  assert.equal(cover.alt, '');
+  buttons[2].click();
+  assert.equal(cover.src, 'c.webp');
+  close.click();
+  assert.equal(cover.src, 'hero.webp');
+  assert.equal(cover.alt, 'Album');
+  assert.equal(caption.textContent, '');
+});
+
+test('hero and dock share playback, manual skips wrap, and sliders control the audio', () => {
+  const {launch, player, audio, title} = fixture();
+  const control = key => player.querySelector('[data-' + key + ']');
+  launch.click();
+  assert.equal(title.textContent, 'a');
+  control('toggle').click();
+  assert.equal(audio.paused, true);
+  launch.click();
+  assert.equal(audio.paused, false);
+  control('previous').click();
+  assert.equal(title.textContent, 'c');
+  control('next').click();
+  assert.equal(title.textContent, 'a');
+  control('seek').value = '12';
+  control('seek').dispatchEvent(new Event('input'));
+  assert.equal(audio.currentTime, 12);
+  control('volume').value = '35';
+  control('volume').dispatchEvent(new Event('input'));
+  assert.equal(audio.volume, .35);
+  control('mute').click();
+  assert.equal(audio.muted, true);
+});
 
 test('album prefetch is bounded, prioritizes selected tracks, and never gates native playback', async () => {
   const {player, close, audio, buttons, requests, released} = fixture(() => .5, true, ['a','b','c','d','e']);
