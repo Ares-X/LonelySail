@@ -79,6 +79,13 @@ function ostCues(data, audio) {
 
 function renderAlbum(locale, page, covers, audio, cues) {
   const album = page.album;
+  const icon = (path, attributes = '') => '<svg ' + attributes +
+    ' aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor"' +
+    ' stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="' + path + '"/></svg>';
+  const toggleIcon = icon('M7 4.5 19 12 7 19.5Z', 'class="album-start"') +
+    icon('M6 5h4v14H6zM14 5h4v14h-4z', 'class="album-pause"');
+  const playAlbum = !audio ? '' : '<button type="button" hidden class="album-launch" data-pause="' + escapeText(album.pause) +
+    '" data-resume="' + escapeText(album.resume) + '">' + toggleIcon + '<span>' + escapeText(album.playAlbum) + '</span></button>';
   const tracks = albumTracks.map((track, i) => {
     const number = String(i + 1).padStart(2, '0');
     const original = escapeText(track.title);
@@ -101,7 +108,7 @@ function renderAlbum(locale, page, covers, audio, cues) {
     const play = !audio ? '' : '<button class="album-play" type="button" hidden aria-controls="album-player" aria-label="' +
       label(album.playLabel) + '" data-track-id="' + escapeText(track.id) +
       '" data-track-audio="' + escapeText(audio[track.id]) + '" data-track-name="' + original +
-      '" data-play-label="' + label(album.playLabel) + '" data-pause-label="' + label(album.pauseLabel) + '"><span aria-hidden="true"></span></button>';
+      '" data-play-label="' + label(album.playLabel) + '" data-pause-label="' + label(album.pauseLabel) + '">' + toggleIcon + '</button>';
     return '<li id="' + track.id + '"><span class="album-position" aria-hidden="true">' + number + '</span>' + thumb +
       '<div class="album-track-text"><h3><a href="#' + track.id + '">' + name + '</a>' +
       '</h3><p class="album-track-copy"><span class="album-track-kind">' + escapeText(album[track.kind]) + '</span>' +
@@ -117,17 +124,14 @@ function renderAlbum(locale, page, covers, audio, cues) {
     TRACK_COUNT:String(tracks.length), TOTAL:displayDuration(total), TOTAL_ISO:'PT' + total + 'S'
   };
   const cover = covers
-    ? '<img class="album-cover" src="' + escapeText(covers.hero) + '" alt="' +
-      escapeText(page.album.coverAlt) + '" width="640" height="640" fetchpriority="high">'
+    ? '<div class="album-record"><div class="album-sleeve"><img class="album-cover" src="' + escapeText(covers.hero) + '" alt="' +
+      escapeText(page.album.coverAlt) + '" width="640" height="640" fetchpriority="high"><span class="album-caption" lang="en"></span></div></div>'
     : '<div class="album-chart" aria-hidden="true">' + read('ost-chart.svg') + '</div>';
   const playbackModes = [
     ['sequential', album.sequential, 'M3 6h9M3 12h9M3 18h9m4-12 5 3-5 3V6Z'],
     ['shuffle', album.shuffle, 'M3 6h3c4 0 7 12 11 12h4m-4-4 4 4-4 4M3 18h3c1 0 2-.8 3-2M14 8c1-1.2 2-2 3-2h4m-4-4 4 4-4 4'],
     ['repeat-one', album.repeatOne, 'm17 2 4 4-4 4M3 11V9a3 3 0 0 1 3-3h15m-14 16-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3m8-7 1-1v4']
   ];
-  const icon = (path, attributes = '') => '<svg ' + attributes +
-    ' aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor"' +
-    ' stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="' + path + '"/></svg>';
   const modeToggle = '<button class="album-mode-toggle" type="button" data-album-playback data-mode-label="' +
     escapeText(album.playbackLabel) + '" aria-label="' + escapeText(album.playbackLabel + ': ' + album.sequential) +
     '" aria-haspopup="menu" aria-expanded="false" aria-controls="album-playback-choices">' +
@@ -136,18 +140,29 @@ function renderAlbum(locale, page, covers, audio, cues) {
     escapeText(album.playbackLabel) + '" hidden>' + playbackModes.map(([key,label,path], i) =>
       '<button type="button" role="menuitemradio" aria-checked="' + String(!i) + '" tabindex="-1" data-mode-choice="' +
       key + '">' + icon(path) + '<span>' + escapeText(label) + '</span></button>').join('') + '</div>';
+  const transport = '<div class="album-transport">' +
+    '<button type="button" data-previous aria-label="' + escapeText(album.previous) + '">' + icon('M5 5v14M18 5 8 12l10 7Z') + '</button>' +
+    '<button type="button" data-toggle>' + toggleIcon + '</button>' +
+    '<button type="button" data-next aria-label="' + escapeText(album.next) + '">' + icon('M19 5v14M6 5l10 7-10 7Z') + '</button></div>' +
+    '<div class="album-progress"><span data-elapsed></span><input type="range" min="0" value="0" step="1" data-seek aria-label="' +
+    escapeText(album.seek) + '"><span data-duration></span></div>';
+  const volume = '<div class="album-volume"><button type="button" data-mute="' + escapeText(album.mute) + '" data-unmute="' +
+    escapeText(album.unmute) + '">' + icon('M3 9h4l5-4v14l-5-4H3Z M16 9q3 3 0 6M19 6q6 6 0 12', 'class="album-sound"') +
+    icon('M3 9h4l5-4v14l-5-4H3Z M16 10l5 5m0-5-5 5', 'class="album-silent"') + '</button>' +
+    '<input type="range" min="0" max="100" value="100" data-volume aria-label="' + escapeText(album.volume) + '"></div>';
   const player = !audio ? '' : '<section class="album-player" id="album-player" hidden aria-labelledby="album-current-title" data-error="' +
-    escapeText(album.playError) + '"><div class="wrap album-player-inner"><div class="album-player-heading"><p>' +
-    escapeText(album.currentLabel) + '</p><h2 id="album-current-title" lang="en" aria-live="polite"></h2></div>' +
+    escapeText(album.playError) + '"><div class="wrap album-player-inner"><div class="album-player-heading">' +
+    (covers ? '<img class="album-art" width="60" height="60" alt="">' : '') +
+    '<div><p>' + escapeText(album.currentLabel) + ' <span data-number></span></p>' +
+    '<h2 id="album-current-title" lang="en" aria-live="polite"></h2></div></div>' +
     '<div class="album-current-lyrics" role="region" aria-label="' + escapeText(album.syncedLyrics) +
     '" aria-live="off" hidden data-album-lyrics' + (locale.lang === 'zh-CN' ? ' data-translation' : '') + '>' +
     '<div class="album-cue-reserve" aria-hidden="true" data-album-cue-reserve></div><div class="album-cue-active" data-album-cue></div></div>' +
-    '<audio controls preload="auto" aria-label="' +
-    escapeText(album.playerLabel) + '"></audio>' + modeToggle +
+    '<audio preload="auto" aria-label="' + escapeText(album.playerLabel) + '"></audio>' + transport + volume + modeToggle +
     '<button class="album-player-close" type="button" data-album-close aria-label="' + escapeText(album.closeLabel) + '">' +
     icon('M6 6l12 12M18 6 6 18') + '</button><p class="album-player-status" role="status"></p></div>' +
     '<template data-album-cues>' + escapeText(JSON.stringify(cues)) + '</template></section>' + modeMenu;
-  const markup = {TRACKS:tracks.join('\n'), COVER:cover, PLAYER:player};
+  const markup = {PLAY_ALBUM:playAlbum, TRACKS:tracks.join('\n'), COVER:cover, PLAYER:player};
   return read('ost.html').replace(/\{\{([A-Z_]+)\}\}/g, (mark, key) => markup[key] ?? escapeText(tokens[key]));
 }
 
