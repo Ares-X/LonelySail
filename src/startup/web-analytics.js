@@ -63,8 +63,27 @@
   let ready = false;
   let entered = false;
   let failed = false;
-  const milestones = [60, 300, 600];
+  const milestones = [60, 300, 600, 1800, 3600];
   let activeSeconds = 0;
+  let voyageMode = 'unknown', entryRoute;
+  window.recordLonelySailMode = slot => {
+    if (entered) return;
+    voyageMode = slot === 'preview' ? 'practice' :
+      ['story', 'free', 'hardcore'].includes(slot) ? slot : 'unknown';
+  };
+  const progressEvents = {
+    moor: 'first_harbour_arrival',
+    catch: 'first_fish_caught',
+    camp: 'first_camp_landing',
+    contract: 'first_contract_completed',
+  };
+  const reportedProgress = new Set();
+  window.recordLonelySailProgress = action => {
+    if (!entered || !root.hasAttribute('data-underway') ||
+        !Object.hasOwn(progressEvents, action) || reportedProgress.has(action)) return;
+    reportedProgress.add(action);
+    event(progressEvents[action], {voyage_mode: voyageMode, entry_route: entryRoute});
+  };
   // Only coarse classes leave the page: never the renderer string, model or exact numbers.
   let device = {};
   window.recordLonelySailDevice = (name, safe) => {
@@ -86,7 +105,7 @@
     }
     if (activeSeconds + 1e-7 >= milestones[0]) {
       const threshold = milestones.shift();
-      event('play_milestone', {threshold_seconds: threshold});
+      event('play_milestone', {threshold_seconds: threshold, voyage_mode: voyageMode, entry_route: entryRoute});
       if (threshold === 60 && visibleSeconds > 0) {
         event('frame_rate', {fps_bucket: fpsBucket(submittedFrames / visibleSeconds), quality_level: qualityLevel, ...device});
       }
@@ -103,11 +122,12 @@
     if (root.dataset.boot !== 'ready') return;
     if (!ready) {
       ready = true;
-      event('game_ready', device);
+      event('game_ready', {...device, voyage_mode: voyageMode});
     }
     if (root.hasAttribute('data-underway')) {
       entered = true;
-      event('voyage_start');
+      entryRoute = root.hasAttribute('data-direct-voyage') ? 'direct' : 'launch';
+      event('voyage_start', {voyage_mode: voyageMode, entry_route: entryRoute});
       observer.disconnect();
     }
   });

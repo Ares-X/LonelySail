@@ -168,6 +168,7 @@ const OffshoreMail = {
       VoyageSurvival.recordBerth(d,port.id);
       return paid;
     });
+    window.recordLonelySailProgress?.('contract');
     VoyageSurvival.berth=port.id;
     this.trip=null; this.strain=0; this.clearMark();
     const reply=w(payment.withheld?'paidLoan':'paidNoLoan',{story:record(story[outcome]),gross:payment.gross,withheld:payment.withheld,net:payment.net});
