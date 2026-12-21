@@ -652,7 +652,10 @@ fn hullMoisture(uv_2: ptr<function, vec2<f32>>, grain_2: ptr<function, f32>) -> 
     let wander = stoneNoise(&wanderP);
     let across = (fract(column) - 0.5f - 0.3f * (r - 0.5f)) / 13f + 0.022f * (wander - 0.5f);
     let spacing = 0.45f + 0.6f * r;
-    let behind = fract(((*uv_2).y + (0.18f + 0.3f * r) * unnamed.uT) / spacing + 7.3f * r) * spacing;
+    // uT wraps every 100 turns (vesselAnimationTime); each bead makes whole
+    // trips in that span, so the wrap does not show.
+    let trips = round((0.18f + 0.3f * r) * 628.3185f / spacing);
+    let behind = fract((*uv_2).y / spacing + trips * unnamed.uT / 628.3185f + 7.3f * r) * spacing;
     let width = 0.004f + 0.004f * r;
     let blur = max(fwidth((*uv_2).x), fwidth((*uv_2).y));
     let thin = 1f - smoothstep(0.3f * width, width + blur, abs(across));
@@ -660,9 +663,11 @@ fn hullMoisture(uv_2: ptr<function, vec2<f32>>, grain_2: ptr<function, f32>) -> 
     let running = carries * damp * smoothstep(0.08f, 0.3f, vWash_1.x - vWash_1.y) * smoothstep(0.03f, 0.4f, since) * exp(-since / 5f) * (1f - smoothstep(0.004f, 0.016f, blur));
     let track = running * thin * exp(-behind / (0.12f + 0.3f * r));
     let rivulet = max(running * bead, 0.55f * track);
-    // A draining sheet carries low roll waves down the boards at about 0.6 m/s.
-    var sheetP = (*uv_2) * vec2<f32>(2.6f, 11f) + vec2<f32>(0.4f * path, 6.6f * unnamed.uT);
-    let sheet = stoneNoise(&sheetP);
+    // While the sheet drains it carries low roll waves down the boards, about
+    // 11 cm apart at 0.6 m/s (3393 waves per wrap of uT).
+    var sheetP = (*uv_2) * vec2<f32>(2.6f, 1.4f);
+    let crests = sin(6.2832f * ((*uv_2).y * 9f + 3393f * unnamed.uT / 628.3185f) + 5f * stoneNoise(&sheetP));
+    let sheet = smoothstep(0.03f, 0.2f, vWash_1.x - vWash_1.y) * (0.5f + 0.5f * crests);
     film_1 = max(film_1, 0.9f * rivulet);
     damp = max(damp, unnamed.uWet * (0.77f + 0.23f * path));
     film_1 = max(film_1, unnamed.uWet * (0.35f + 0.36f * unnamed.uWet + 0.2f * thread + 0.09f * path));
