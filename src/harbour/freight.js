@@ -385,7 +385,7 @@ const Freight = {
       return {firstLight,words,berth:saved.destination,
         amount:payment+(receipt.withheld?w('shipLoan',{withheld:receipt.withheld,net:receipt.net}):'')};
     }).then(result=>{
-      window.recordLonelySailProgress?.('contract');
+      globalThis.recordLonelySailProgress?.('contract');
       VoyageSurvival.berth=result.berth;
       if (result.firstLight) this.litAt=S.simT;
       if (fromDeck) {
