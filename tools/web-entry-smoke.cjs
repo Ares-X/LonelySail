@@ -679,7 +679,7 @@ async function checkBrand(page, online) {
   const socialTitle = page.locator('meta[property="og:title"]');
   const socialUrl = page.locator('meta[property="og:url"]');
   if (online) {
-    assert.equal(await socialTitle.getAttribute('content'), 'LonelySail · 孤帆 | Free 3D sailing game');
+    assert.equal(await socialTitle.getAttribute('content'), 'LonelySail | Free 3D sailing game');
     assert.equal(await socialUrl.getAttribute('content'), site);
   } else {
     assert.equal(await socialTitle.count(), 0);
