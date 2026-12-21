@@ -1063,7 +1063,10 @@ fn cloudShape(p_13: ptr<function, vec3<f32>>) -> f32 {
 fn wmap(P_2: ptr<function, vec2<f32>>) -> vec2<f32> {
     var natural: vec2<f32>;
     var reach: f32;
-    natural = textureSample(uWMap_image, uWMap_sampler, (*P_2 + unnamed.uCamMap) / vec2(unnamed.uMapSize) + vec2(0.5f)).xy;
+    let uv = (*P_2 + unnamed.uCamMap) / vec2(unnamed.uMapSize) + vec2(0.5f);
+    // Fronts are laid out as the air stood when the map was built; they do not ride the air between builds.
+    let front = textureSample(uWMap_image, uWMap_sampler, uv + unnamed.uFrontShift / vec2(unnamed.uMapSize)).z;
+    natural = max(textureSample(uWMap_image, uWMap_sampler, uv).xy, front * vec2<f32>(0.98f, 0.99f));
     reach = 1f - smoothstep(2500f, 19000f, length(*P_2 + unnamed.uWeatherEye.xz));
     return ((natural*(vec2(1f)-(unnamed.uWeatherMix.xz*reach)))+(unnamed.uWeatherMix.yw*reach));
 }
