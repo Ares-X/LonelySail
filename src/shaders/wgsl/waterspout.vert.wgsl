@@ -24,12 +24,15 @@ fn main(@builtin(vertex_index) corner: u32, @builtin(instance_index) id: u32) ->
     let rnd = vec3f(noise(id*3u),noise(id*3u+1u),noise(id*3u+2u));
     let t = unnamed.uFunnel.x;
     let spray = id%4u == 0u;
-    let h = fract(rnd.x+t*select(.009f,.18f,spray));
+    // A thin rising core stays connected between the ragged outer wisps.
+    let core = id%4u == 1u;
+    let level = select(rnd.x,fract(f32(id/4u)*.618034f),core);
+    let h = fract(level+t*select(.009f,.18f,spray));
     let height = select(h*unnamed.uFunnel.y, h*h*28f-2f,spray);
     let k = max(0f,height/unnamed.uFunnel.y);
     let width = 11f + 8f*k + 195f*pow(k,4f);
     let angle = rnd.y*6.283185f + 7f*k + t*select(.73f,1.4f,spray);
-    let radius = select(width*rnd.z,10f+10f*rnd.z+17f*h,spray);
+    let radius = select(width*select(rnd.z,.28f,core),10f+10f*rnd.z+17f*h,spray);
     let lean = k*vec2f(63f+31f*sin(9f*k+t*.3f),39f*cos(7f*k+t*.21f));
     let offset = lean + radius*vec2f(cos(angle),sin(angle));
     let centre = unnamed.uFoot+vec3f(offset.x,height,offset.y);
@@ -38,9 +41,10 @@ fn main(@builtin(vertex_index) corner: u32, @builtin(instance_index) id: u32) ->
     let up = normalize(cross(ray,right));
     let uv = vec2f(f32(corner & 1u),f32(corner >> 1u))*2f-1f;
     let size = select(width*(.55f+.48f*rnd.z),2f+4.5f*h,spray);
-    let p = centre+size*(right*uv.x+up*uv.y);
+    let stretch = select(vec2f(1f),vec2f(.54f,2.55f),core);
+    let p = centre+size*(right*uv.x*stretch.x+up*uv.y*stretch.y);
     let clip = unnamed.uVP*vec4f(p,1f);
-    let opacity = select(.155f*(1f-smoothstep(.74f,1f,k)),(.06f+.1f*rnd.z)*(1f-h),spray);
+    let opacity = select(select(.1f,.21f,core)*(1f-smoothstep(.74f,1f,k)),(.07f+.14f*rnd.z)*(1f-h),spray);
     let grey = dot(unnamed.uLight,vec3f(.21f,.72f,.07f));
     let tint = mix(vec3f(grey),unnamed.uLight,.28f)*select(.16f+.14f*cos(angle)+.1f*rnd.z,.7f+.28f*rnd.z,spray);
     let haze = exp(-length(ray)*unnamed.uFunnel.w);
