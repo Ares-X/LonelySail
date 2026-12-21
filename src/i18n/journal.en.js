@@ -1,4 +1,6 @@
 export default {
+  "solarTotality": "During the total solar eclipse the sky darkened to dusk, leaving a pale ring around the sun.",
+  "lunarTotality": "During the total lunar eclipse the moon turned the colour of old copper and its reflection faded on the sea.",
   backupPhotoUnreadable:"An original album photo could not be read from the backup.",
   lookForWildlife:"Drag to look around for surfacing whales or low-flying seabirds.",
   seaFront:"The glass fell. A wall of rain swept over the bow and the wind veered sharply.",

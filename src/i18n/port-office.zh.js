@@ -1,4 +1,12 @@
 export default {
+  "today": "今日",
+  "tomorrow": "明日",
+  "daysAhead": "{days} 天后",
+  "northLatitude": "北纬 {degrees}°",
+  "southLatitude": "南纬 {degrees}°",
+  "almanac.solar": "港口历书 · {date}，船钟 {time} 前后，{latitude} 一带可见日全食。",
+  "almanac.lunar": "港口历书 · {date}，船钟 {time} 前后，南偏东的天空可见月全食。",
+  "almanac.partial": "港口历书 · {date}，船钟 {time} 前后，南偏东的天空可见月偏食。",
   "home": "起航港",
   "cape": "灯岬港",
   "atSea": "海上翻看",

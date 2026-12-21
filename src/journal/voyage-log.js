@@ -5,16 +5,18 @@ import { randomId } from '../core/voyage-random.js';
 import { Boat } from '../vessels/boat-state.js';
 import { DEPARTURE, Globe, SeaRegions, homeBayBerth } from '../world/geography.js';
 import { runtimeHalted } from '../startup/runtime-status.js';
-import { bearingDeg, clamp, compassPoint } from '../core/math.js';
+import { bearingDeg, inView, clamp, compassPoint } from '../core/math.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { Weather } from '../world/weather.js';
 import { distanceText } from '../navigation/chart.js';
 import { shipClock } from '../input/helm.js';
+import { Cam } from '../voyage/camera.js';
+import { visibleTotality } from '../world/eclipse.js';
 import { Sky, skyReading } from '../world/sky.js';
 import { VoyageSurvival } from '../voyage/survival.js';
 import { S, resumeVoyage, scenePresented, underway } from '../voyage/state.js';
 import { Ledger } from '../storage/ledger.js';
-import { Anchorage, HomeBay } from '../voyage/aboard.js';
+import { Anchorage, Cabin, HomeBay } from '../voyage/aboard.js';
 import { storyPlaces } from '../story/places.js';
 import { StoryEvents } from '../story/events.js';
 import { crossedMidnight, recordDay } from './daily-log.js';
@@ -48,6 +50,7 @@ const VoyageLog = {
     const restored=resumed && this.validId(resumed.id) && Number.isSafeInteger(resumed.started) &&
       resumed.started>0 && resumed.started<=8640000000000000;
     this.id=restored ? resumed.id : randomId();
+    this.eclipse=null;
     this.started=restored ? resumed.started : Date.now();
     this.port=this.portCandidate=harbourAt();
     this.weather=skyReading(Weather.cur)[1];
@@ -116,6 +119,11 @@ const VoyageLog = {
     } else if (weather!==this.weather && S.simT-this.weatherSince>=12) {
       this.weather=weather;
       this.add('weather:'+Date.now(),savedJournalLabel('oldWeather',{weather}));
+    }
+    if (!force && !Cabin.active && Cam.vp) {
+      const sight=visibleTotality(Sky,([x,y,z])=>inView(Cam.vp,Cam.pos[0]+100*x,Cam.pos[2]+100*z,0,0,Cam.pos[1]+100*y));
+      if (sight && sight!==this.eclipse) this.atSea(sight);
+      this.eclipse=sight;
     }
     this.sample(port,event);
     this.flush(force || midnight || learned);
