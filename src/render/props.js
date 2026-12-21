@@ -169,8 +169,8 @@ function gatherLights(lights, view) {
       place.setFromMatrixPosition(light.matrixWorld).applyMatrix4(view);
       gathered.point.push({position:place.toArray(), color:scaled(light.color, light.intensity), distance:light.distance, decay:light.decay});
     } else if (light.isHemisphereLight) {
-      direction.setFromMatrixPosition(light.matrixWorld).transformDirection(view);
-      gathered.hemisphere.push({direction:direction.toArray(), skyColor:scaled(light.color, light.intensity), groundColor:scaled(light.groundColor, light.intensity)});
+      const horizonBias = light.userData.horizonBias.map(c => c * light.intensity);
+      gathered.hemisphere.push({horizonBias, skyColor:scaled(light.color, light.intensity), groundColor:scaled(light.groundColor, light.intensity)});
     } else throw Error('Unsupported light ' + light.type);
   }
   // The variants were compiled for the rig of the camp, the cargo and the turtle: the sun and moon, a hemisphere fill, and one
@@ -184,7 +184,7 @@ function setLights(P, {ambient, directional, point, hemisphere}) {
   setU(P, 'ambientLightColor', ambient);
   directional.forEach((light, i) => { setU(P, `directionalLights[${i}].direction`, light.direction); setU(P, `directionalLights[${i}].color`, light.color); });
   point.forEach((light, i) => { for (const name of ['position', 'color', 'distance', 'decay']) setU(P, `pointLights[${i}].${name}`, light[name]); });
-  hemisphere.forEach((light, i) => { for (const name of ['direction', 'skyColor', 'groundColor']) setU(P, `hemisphereLights[${i}].${name}`, light[name]); });
+  hemisphere.forEach((light, i) => { for (const name of ['horizonBias', 'skyColor', 'groundColor']) setU(P, `hemisphereLights[${i}].${name}`, light[name]); });
 }
 
 /* ---------------- drawing ---------------- */

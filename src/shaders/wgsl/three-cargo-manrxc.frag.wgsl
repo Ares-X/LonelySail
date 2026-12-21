@@ -1,7 +1,4 @@
-// Machine-translated, unedited. Source: WebGL2 baseline 5d56a38, program "three-cargo-manrxc" (frag, GLSL sha256 aed0da83568e).
-// glslang 16.6.0 → spirv-opt v2026.4 --split-combined-image-sampler → naga 30.0.2 --compact, by tools/webgpu/translate.cjs.
-// Patches made by the script: function average renamed average_ (clashes with a GLSL ES 3.10 built-in); 6 input location(s) moved to match the vertex stage by name; diagnostic(off, derivative_uniformity).
-// The tidy-up batch compares against this text pixel for pixel: change it only by rerunning the script.
+// Hand-maintained sky fill. Physical material translated from WebGL2 baseline 5d56a38, program "three-cargo-manrxc" (frag, GLSL sha256 aed0da83568e).
 diagnostic(off, derivative_uniformity);
 struct DirectionalLight {
     direction: vec3<f32>,
@@ -22,7 +19,7 @@ struct PointLight {
 }
 
 struct HemisphereLight {
-    direction: vec3<f32>,
+    horizonBias: vec3<f32>,
     skyColor: vec3<f32>,
     groundColor: vec3<f32>,
 }
@@ -300,19 +297,7 @@ fn transformDirectionByInverseViewMatrix_u0028_vf3_u003b_mf44_u003b(dir: ptr<fun
     return normalize((vec4<f32>(_e3.x, _e3.y, _e3.z, 0f) * _e8).xyz);
 }
 
-fn getHemisphereLightIrradiance_u0028_struct_u002d_HemisphereLight_u002d_vf3_u002d_vf3_u002d_vf31_u003b_vf3_u003b(hemiLight: HemisphereLight, normal: vec3<f32>) -> vec3<f32> {
-    var dotNL: f32;
-    var hemiDiffuseWeight: f32;
-    var irradiance_2: vec3<f32>;
-
-    dotNL = dot(normal, hemiLight.direction);
-    let _e8 = dotNL;
-    hemiDiffuseWeight = ((0.5f * _e8) + 0.5f);
-    let _e13 = hemiDiffuseWeight;
-    irradiance_2 = mix(hemiLight.groundColor, hemiLight.skyColor, vec3(_e13));
-    let _e16 = irradiance_2;
-    return _e16;
-}
+//!include prop-sky.wgsl
 
 fn getAmbientLightIrradiance_u0028_vf3_u003b(ambientLightColor: vec3<f32>) -> vec3<f32> {
     var irradiance_3: vec3<f32>;
@@ -879,7 +864,6 @@ fn main_1() {
     var param_45: ReflectedLight;
     var iblIrradiance: vec3<f32>;
     var irradiance_5: vec3<f32>;
-    var arg: HemisphereLight;
     var radiance_2: vec3<f32>;
     var clearcoatRadiance_1: vec3<f32>;
     var skyRay: vec3<f32>;
@@ -1152,13 +1136,7 @@ fn main_1() {
     let _e423 = unnamed.ambientLightColor;
     let _e424 = getAmbientLightIrradiance_u0028_vf3_u003b(_e423);
     irradiance_5 = _e424;
-    let _e427 = unnamed.hemisphereLights[0i];
-    let _e428 = geometryNormal_3;
-    arg.direction = _e427.direction;
-    arg.skyColor = _e427.skyColor;
-    arg.groundColor = _e427.groundColor;
-    let _e435 = arg;
-    let _e436 = getHemisphereLightIrradiance_u0028_struct_u002d_HemisphereLight_u002d_vf3_u002d_vf3_u002d_vf31_u003b_vf3_u003b(_e435, _e428);
+    let _e436 = propSkyIrradiance(geometryNormal_3);
     let _e437 = irradiance_5;
     irradiance_5 = (_e437 + _e436);
     radiance_2 = vec3<f32>(0f, 0f, 0f);

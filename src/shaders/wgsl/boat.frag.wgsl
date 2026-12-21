@@ -13,6 +13,7 @@ struct gl_DefaultUniformBlock {
     uSurfaceReady: u32,
     uBreakerReach: f32,
     uHorizonBias: vec3<f32>,
+    uDiffuseTop: vec3<f32>,
     uReliefBlend: vec2<f32>,
     uReliefSurvey: vec4<f32>,
     uCamPos: vec3<f32>,
@@ -396,11 +397,7 @@ fn cloudLightAt(rel_1: ptr<function, vec3<f32>>, sun_4: ptr<function, vec3<f32>>
     return vis_1;
 }
 
-fn diffuseSky(n_1: ptr<function, vec3<f32>>, sun_5: ptr<function, vec3<f32>>, lower: ptr<function, vec3<f32>>, upper: ptr<function, vec3<f32>>) -> vec3<f32> {
-    var base_1: vec3<f32>;
-    base_1 = mix(*lower, *upper, vec3(0.5f + 0.5f * (*n_1).y));
-    return max(base_1 * 0.53f, base_1 + unnamed.uHorizonBias * dot((*n_1).xz, (*sun_5).xz));
-}
+//!include diffuse-sky.wgsl
 
 // Even rough wood reflects most of a beam that skims it toward the eye. A high
 // sun never meets the eye at that angle, so this appears only morning and evening.
@@ -1427,10 +1424,6 @@ fn shadeVessel() {
     var wetTimberLightFilm: f32;
     var wetTimberLightHull: bool;
     var hemi: vec3<f32>;
-    var diffuseSkyN: vec3<f32>;
-    var diffuseSkySun: vec3<f32>;
-    var diffuseSkyLower: vec3<f32>;
-    var diffuseSkyUpper: vec3<f32>;
     var clouds: vec2<f32>;
     var cloudLightAtRel: vec3<f32>;
     var cloudLightAtSun: vec3<f32>;
@@ -1491,10 +1484,6 @@ fn shadeVessel() {
     var fibreTint: vec3<f32>;
     var warmSunFibre: vec3<f32>;
     var skyBehind: vec3<f32>;
-    var diffuseSkyN2: vec3<f32>;
-    var diffuseSkySun2: vec3<f32>;
-    var diffuseSkyLower2: vec3<f32>;
-    var diffuseSkyUpper2: vec3<f32>;
     var path_1: vec2<f32>;
     var towardDisk: vec2<f32>;
     var fibreLobe: vec2<f32>;
@@ -3076,12 +3065,7 @@ fn shadeVessel() {
         let wetTimberLightSample = wetTimberLight(&wetTimberLightN, &wetTimberLightV, &wetTimberLightFilm, &wetTimberLightHull);
         emit = emit + wetTimberLightSample;
     }
-    diffuseSkyN = N_2;
-    diffuseSkySun = L;
-    diffuseSkyLower = unnamed.uAmbBot;
-    diffuseSkyUpper = unnamed.uAmbTop;
-    let diffuseSkySample = diffuseSky(&diffuseSkyN, &diffuseSkySun, &diffuseSkyLower, &diffuseSkyUpper);
-    hemi = diffuseSkySample;
+    hemi = diffuseSky(N_2, L, unnamed.uAmbBot, unnamed.uDiffuseTop, unnamed.uHorizonBias);
     hemi = hemi * (1f - 0.88f * vaultShade) + unnamed.uAmbTop * vec3<f32>(0.034f, 0.25f, 0.235f) * vaultShade;
     let vW1Value2 = vW_1;
     let uCamPosValue = unnamed.uCamPos;
@@ -3210,12 +3194,7 @@ fn shadeVessel() {
             sheet_1 = clamp(trans, 0f, 0.94f);
             fibreTint = mix(vec3<f32>(1f, 1f, 1f), unnamed.uCanvasColor / vec3(max(0.035f, unnamed.uCanvasColor.x)), vec3(0.47f * dye));
             warmSunFibre = fibreTint * mix(vec3<f32>(1.1f, 1.02f, 0.85f), vec3<f32>(1.18f, 1.01f, 0.78f), vec3(dye));
-            diffuseSkyN2 = -N_2;
-            diffuseSkySun2 = L;
-            diffuseSkyLower2 = unnamed.uAmbBot;
-            diffuseSkyUpper2 = unnamed.uAmbTop;
-            let diffuseSkySample2 = diffuseSky(&diffuseSkyN2, &diffuseSkySun2, &diffuseSkyLower2, &diffuseSkyUpper2);
-            skyBehind = diffuseSkySample2;
+            skyBehind = diffuseSky(-N_2, L, unnamed.uAmbBot, unnamed.uDiffuseTop, unnamed.uHorizonBias);
             col = col + alb_1 * sheet_1 * (fibreTint * 0.91f * skyBehind - hemi * 0.24f);
             path_1 = incidence / max(vec2<f32>(0.01f, 0.01f), vec2(1f) - (vec2(1f) - incidence) * sheet_1);
             towardDisk = min(vec2<f32>(1f, 1f), vec2<f32>(dot(-V_2, L), dot(-V_2, unnamed.uMoonDir)));
