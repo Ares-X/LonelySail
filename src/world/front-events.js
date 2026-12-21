@@ -61,7 +61,7 @@ function updateGroup(t) {
   return true;
 }
 
-export const FrontEvents={
+const FrontEvents={
   minute:null, flockAway:false, spout:null,
   field(x,z,t,area) {
     if(area.level!==1)return wallAt(time=>SeaRisk.forecast(x,z,time,area),t);
