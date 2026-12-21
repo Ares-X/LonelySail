@@ -13,7 +13,7 @@
 - 从最新 `release/next` 开小分支，PR 回到 `release/next`。纯 Markdown 改动免本地项目检查，其他改动跑 `npm run smoke:changed`，从实际界面验证受影响的功能。截短输出先设 `set -o pipefail`，核对末行通过与失败数。需要 Windows 独显或 iPhone 时用 `npm run lab` 调度。
 - CI 在合并结果上跑 `npm run check`。PR 绿且无冲突即可合并，无需为了追平而更新分支。合入者等推送 CI 结束，失败时暂停其他合并，先修复或回退。能机械检查的规则都在检查里，报错会说明怎么改，这里只记检查抓不到的判断。
 - 在 [预生产](https://lonelysail-staging.pages.dev/) 验证网页入口与玩法，存档变更用测试账户验证保存与恢复，离线版从生成的 HTML 断网启动。区分预生产和生产实际版本。
-- 从验收通过的提交切 `release/<日期>`，跑 `npm run release:verify <sha>`，向 `main` 提发布 PR。发布分支不追加提交，修复先进 `release/next` 再重切，发布后删分支。发布说明列玩家变化、预生产结果和候选提交。更新记录面向玩家，开发日志讲实现和验证，路线图同步进度。
+- 从验收通过的提交切 `release/<日期>`，跑 `npm run release:verify <sha>`，向 `main` 提发布 PR。发布分支不追加提交，修复先进 `release/next` 再重切，发布后删分支。只改文档或官网时不走这套：先合入 `release/next`，再把同样的内容向 `main` 提普通 PR，不跑矩阵，也不为它写更新记录。发布说明列玩家变化、预生产结果和候选提交。更新记录面向玩家，开发日志讲实现和验证，路线图同步进度。
 - [游戏与海图](https://lonelysail.app/) 和 [官网与文档](https://wiki.lonelysail.app/) 分开维护。
 
 ## 实现与素材
