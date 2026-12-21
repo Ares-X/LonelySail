@@ -74,6 +74,8 @@ struct gl_DefaultUniformBlock {
     uSwash: vec4<f32>,
     uShoreRays: array<vec4<f32>, 2>,
     uSurf: f32,
+    uRockSplash: array<vec4<f32>, 8>,
+    uRockFace: array<vec4<f32>, 8>,
 }
 
 // False in the lean land drawn while this one compiles without a program cache (src/render/startup.js, #611): every
@@ -899,6 +901,36 @@ fn stoneNoise(p_20: ptr<function, vec2<f32>>) -> f32 {
         h = vec4(h.yzw, stoneHash(&corner));
     }
     return mix(mix(h.x, h.y, u.x), mix(h.z, h.w, u.x), u.y);
+}
+
+// White water a sea threw up a rock face (RockSurf): the sheet climbs to most of the throw,
+// drains down in streaks, and as the sea falls back the cracks near the waterline run white.
+// Returns (white, wet).
+fn rockRunoff(p: vec3<f32>, cracks: f32) -> vec2<f32> {
+    var white = 0f;
+    var wet = 0f;
+    for (var k = 0; k < 8; k++) {
+        let splash = unnamed.uRockSplash[k];
+        let face = unnamed.uRockFace[k];
+        let age = unnamed.uTime - splash.z;
+        if (splash.w <= 0f || age < 0f || age > 7f) { continue; }
+        let rel = p.xz - splash.xy;
+        let along = dot(rel, vec2<f32>(-face.y, face.x));
+        let inland = -dot(rel, face.xy);
+        let reach = (1f - smoothstep(face.z, face.z + 2.5f, abs(along))) * (1f - smoothstep(1f + 1.5f * splash.w, 2.5f + 2.5f * splash.w, inland))
+            * step(-3f, inland);
+        if (reach <= 0f) { continue; }
+        let climb = sqrt(2f * splash.w / 9.81f);
+        let top = 0.7f * splash.w * min(1f, age / climb) - 1.3f * max(0f, age - climb);
+        var streakP = vec2<f32>(along * 2.3f, (p.y + 1.6f * age) * 0.32f);
+        let streaks = smoothstep(0.35f, 0.65f, stoneNoise(&streakP));
+        let sheet = step(-0.3f, p.y) * (1f - smoothstep(top - 0.15f, top + 0.1f, p.y)) * exp(-0.55f * age);
+        let backwash = smoothstep(climb, climb + 0.6f, age) * exp(-0.6f * (age - climb)) * cracks
+            * (1f - smoothstep(0.1f, 0.25f + 0.4f * face.w, p.y)) * step(-0.3f, p.y);
+        white = max(white, reach * max(sheet * mix(0.55f, 1f, streaks), 0.9f * backwash));
+        wet = max(wet, reach * step(-0.3f, p.y) * (1f - smoothstep(0.7f * splash.w, 0.7f * splash.w + 0.3f, p.y)) * exp(-0.12f * age));
+    }
+    return vec2<f32>(white, wet);
 }
 
 fn wetLedge(local_11: ptr<function, vec2<f32>>, height_4: ptr<function, f32>, up: ptr<function, f32>, grain_2: ptr<function, f32>) -> f32 {
@@ -2747,6 +2779,9 @@ fn shadeLand() {
     wetLedgeGrain = n1_;
     let wetLedgeSample = wetLedge(&wetLedgeLocal, &wetLedgeHeight, &wetLedgeUp, &wetLedgeGrain);
     tide = wetLedgeSample * select(1f, 0.32f, (unnamed.uWorldCoast > 1.5f));
+    var crackP = vLP_1 * 1.3f + vec2<f32>(2.1f, -0.7f);
+    let rockWash = rockRunoff(vW_1, 1f - smoothstep(0.28f, 0.42f, stoneNoise(&crackP)));
+    tide = max(tide, rockWash.y);
     // Run-up above the still water from the offshore height and length of the
     // swell (uSurf = sqrt(Hs L)) over the local beach slope, after Stockdon et
     // al. (2006): the reach two bores in a hundred exceed. Flat water barely moves.
@@ -2855,6 +2890,7 @@ fn shadeLand() {
     alb_2 = alb_2 * mix(vec3<f32>(1f, 1f, 1f), vec3<f32>(0.6f, 0.6f, 0.56f), vec3(swash));
     alb_2 = mix(alb_2, alb_2 * vec3<f32>(0.84f, 0.9f, 0.88f), vec3(film * smoothstep(0f, 0.04f, behind)));
     alb_2 = mix(alb_2, vec3<f32>(0.8f, 0.82f, 0.81f), vec3(foam));
+    alb_2 = mix(alb_2, vec3<f32>(0.8f, 0.82f, 0.81f), vec3(rockWash.x));
     alb_2 = alb_2 * (1f - unnamed.uWet * 0.15f);
     // The clearing uses the surveyed island itself. In the boot-worn strip
     // sand shows through the pine litter; the tarp and rock ring shade the soil.

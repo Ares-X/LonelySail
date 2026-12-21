@@ -18,6 +18,7 @@ import { Whales } from '../wildlife/whales.js';
 import { updateResidentTurtle } from '../wildlife/sea-turtle.js';
 import { VoyageEncounters } from '../world/voyage-encounters.js';
 import { HullWater } from '../world/hull-water.js';
+import { RockSurf } from '../world/rock-surf.js';
 import { Storm } from '../world/storm.js';
 import { Cam } from './camera.js';
 import { S, underway } from './state.js';
@@ -88,6 +89,7 @@ function updateVoyageWaterEffects(dt,wind,slam,landing) {
   if (landing) {
     S.lastLandingAt = S.simT;
   }
+  RockSurf.update(dt, Cam.pos[0], Cam.pos[2], S.t);
   Spray.update(dt, [wind[0] * 0.5, wind[1] * 0.5]);
   HullWater.update(dt,S.simT,wind);
 }
