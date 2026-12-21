@@ -7,6 +7,8 @@ import { HARBOURS, chartLeg } from '../world/geography.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId, confirmAction, officeIcon, settle, toast } from '../ui/dom.js';
 import { Shipyard } from '../vessels/shipyard.js';
+import { nextEclipse } from '../world/eclipse.js';
+import { shipClock } from '../input/helm.js';
 import { Weather } from '../world/weather.js';
 import { Chart, bearingText, courseTo, distanceText } from '../navigation/chart.js';
 import { PassagePilot } from '../navigation/pilotage.js';
@@ -28,7 +30,7 @@ import { HarbourContracts } from './contracts.js';
 import { CompassTape } from '../ui/compass-tape.js';
 import { chartedPlaceName, chartedPlaceNote } from '../i18n/world-places.js';
 import { serviceRecord } from '../i18n/harbour-services.js';
-import { underway } from '../voyage/state.js';
+import { S, underway } from '../voyage/state.js';
 import { StoryEvents } from '../story/events.js';
 import { t } from '../i18n/language.js';
 import { contractWord as freightWord } from '../i18n/harbour-contracts.js';
@@ -394,6 +396,16 @@ const PortOffice = {
       this.tradeOffer(other || counter(freightWord('deskTrade')),port,dest,button);
     }
     if (!this.readLetter) {
+      const eclipse=port && nextEclipse(S.wt,Weather.hour);
+      if (eclipse) {
+        const {days,peak,band,kind}=eclipse;
+        const date=officeWord(days===0?'today':days===1?'tomorrow':'daysAhead',{days});
+        const latitude=kind==='solar' ? officeWord(band<0?'southLatitude':'northLatitude',{degrees:Math.abs(band).toFixed(1)}) : '';
+        const note=document.createElement('p');
+        note.className='freight-summary';
+        note.textContent=officeWord('almanac.'+kind,{date,time:shipClock(peak),latitude});
+        root.append(note);
+      }
       ShoreSalvage.office(root,port);
       for (const contract of HarbourContracts.entries) {
         const notice=contract.quayNotice?.(port);
