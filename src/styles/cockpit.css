@@ -63,7 +63,7 @@ html[data-direct-voyage] #departure,html[data-departing] #departure{visibility:h
 #departure :is(#launch,#keeper-call,.departure-choice):focus-visible,#departure-links>*:focus-visible{outline:3px solid var(--cover-brass);outline-offset:4px}
 /* On the cover the ship's tools stay reachable but out of the way. */
 /* Chart, tackle and harbour tools belong to the voyage. Before it, the footer carries language and settings. */
-html[data-boot="ready"]:not([data-underway],[data-manual-frames]) :is(#actions > :not(#practice-return),#telemetry-corner:not([aria-pressed=true])){display:none}
+html[data-boot="ready"]:not([data-underway],[data-manual-frames]) :is(#masthead,#actions > :not(#practice-return),#telemetry-corner:not([aria-pressed=true])){display:none}
 #sail-orders #launch{pointer-events:auto;min-height:44px;padding:0 16px;border:1px solid var(--hud-line);border-radius:22px;color:var(--hud-ink);background:var(--hud-glass);box-shadow:none;text-shadow:var(--hud-shadow);font:600 13px var(--sans)}
 #departure #launch-hint{position:static;transform:none;margin:16px 0 0;font:13px/1.6 var(--sans);color:#eee7d7;text-shadow:0 1px 5px #081e2d}
 #launch-hint kbd{display:inline-block;padding:1px 4px;border:1px solid #e7d9ba66;border-radius:2px;color:var(--cover-paper);font:500 11px var(--mono)}
