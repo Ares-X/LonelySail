@@ -1,24 +1,46 @@
-import { byId } from './dom.js';
+import { byId, setReadout } from './dom.js';
+import { t } from '../i18n/language.js';
 
 /* The heading tape is built once. Each update only moves the scale and bearing marks. */
 const DEG_PX = 3;
-const POINTS = ['北','东北','东','东南','南','西南','西','西北'];
+const POINTS = ['N','NE','E','SE','S','SW','W','NW'];
+const directionText = point => t('navigation','compass'+point);
 const CompassTape = {
   half: 0, heading: null, marks: {},
+  courseDegrees: null, courseBearing: '',
   init() {
     const scale = byId('compass-scale');
-    let labels = '';
+    const labels = [];
     for (let d = -180; d <= 540; d += 45) {
-      const point = POINTS[((d % 360) + 360) % 360 / 45];
-      labels += '<span style="left:' + (d + 180) * DEG_PX + 'px"' + (d % 90 ? '' : ' class="cardinal"') + '>' + point + '</span>';
+      const label = document.createElement('span');
+      label.dataset.compassPoint = POINTS[((d % 360) + 360) % 360 / 45];
+      label.style.left = (d + 180) * DEG_PX + 'px';
+      if (d % 90 === 0) label.className = 'cardinal';
+      labels.push(label);
     }
-    scale.innerHTML = labels;
+    scale.replaceChildren(...labels);
+    this.localize();
     scale.style.width = 720 * DEG_PX + 'px';
     // Measured lazily: the tape has no width until the voyage is underway.
     addEventListener('resize', () => { this.half = 0; this.marks = {}; });
   },
+  localize() {
+    const scale = byId('compass-scale');
+    scale.lang = byId('course-read').lang = document.documentElement.dataset.gameLanguage==='zh' ? 'zh-Hans' : 'en';
+    for (const label of scale.children) label.textContent = directionText(label.dataset.compassPoint);
+    // Settings can change while the voyage frame loop is paused.
+    this.refreshCourse();
+  },
+  direction(deg) { return directionText(POINTS[Math.round(deg / 45) % POINTS.length]); },
+  refreshCourse() {
+    if (this.courseDegrees!==null)
+      setReadout(byId('course-read'), this.courseBearing + ' ' + this.direction(this.courseDegrees));
+  },
   /** Heading in compass degrees, 0 = north, clockwise. */
-  setHeading(deg) {
+  setHeading(deg, bearing) {
+    this.courseDegrees = deg;
+    this.courseBearing = bearing;
+    this.refreshCourse();
     const d = Math.round(deg * 4) / 4;
     if (d === this.heading) return;
     this.heading = d;

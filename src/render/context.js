@@ -1,4 +1,4 @@
-import { bootRoot, preparedGraphics, retryOnWebGL2 } from '../startup/cover-state.js';
+import { bootRoot, preparedGraphics, retryOnWebGL2, startupText } from '../startup/cover-state.js';
 import { haltVoyage, runtimeHalted } from '../startup/runtime-status.js';
 
 /* ---------------- GPU device ---------------- */
@@ -18,7 +18,7 @@ function webgpuGraphics({adapter, device}) {
   device.addEventListener('uncapturederror', ({error}) => {
     // A GPUError is not an Error: it has a message and no text form of its own.
     const cause = `${error.constructor.name}: ${error.message}`;
-    if (!runtimeHalted && !(bootRoot.dataset.boot === 'loading' && retryOnWebGL2(cause))) haltVoyage('显卡报告了绘制错误。请刷新页面重试。', cause);
+    if (!runtimeHalted && !(bootRoot.dataset.boot === 'loading' && retryOnWebGL2(cause))) haltVoyage(startupText('renderDrawFault'), cause);
   });
   // Depth lives on the scene and shadow targets; the final canvas pass only writes colour.
   const canvasContext = canvas.getContext('webgpu'), canvasFormat = navigator.gpu.getPreferredCanvasFormat();

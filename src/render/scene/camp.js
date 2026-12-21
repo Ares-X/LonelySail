@@ -1,16 +1,20 @@
+import sceneLabels from '../../core/scene-identifiers.js';
 // Close-range contents of the windward-pines clearing. The voyage provides
 // terrain, trees, climate and a site-local fire sample for both colour passes.
 import {Group,PointLight,Vector3} from 'three';
+import {pineEdge} from './pine-edge.js';
 import {prepareProps} from '../props.js';
 import {disposeCampProps,loadCampProps} from './camp-assets.js';
+import {makeCampGrill} from './camp-grill.js';
 import {makeCampFurniture,makeHearthFallback} from './camp-furniture.js';
 import {TEXTURED_PROP_RENDER_ORDER} from './scene-material.js';
+import {CampCooking} from '../../voyage/aboard.js';
 
 function buildCamp(frame) {
   const {site,roof,sample}=frame, base=site.ground(0,0);
   const ground=(x,z)=>site.ground(x,z)-base;
   const group=new Group(), props=new Group();
-  group.name='风剪松岛营地';group.renderOrder=TEXTURED_PROP_RENDER_ORDER;
+  group.name=sceneLabels["windswept-pine-island-camp"];group.renderOrder=TEXTURED_PROP_RENDER_ORDER;
   const [ux,uz,vx,vz]=sample.roofAxes;
   props.matrix.makeBasis(new Vector3(ux,0,uz),new Vector3(0,1,0),new Vector3(vx,0,vz));
   props.matrixAutoUpdate=false;props.renderOrder=TEXTURED_PROP_RENDER_ORDER;group.add(props);
@@ -29,8 +33,10 @@ function buildCamp(frame) {
       node.material.userData.scene=look;
     });
   }
+  camp.furniture.add(pineEdge(site,roof));
   prepare(camp.furniture);prepare(fallback);props.add(camp.furniture,fallback);
   camp.sheltered.material.userData.scene=covered;
+  const grill=makeCampGrill(ground,prepare);props.add(grill.group);
   loadCampProps(controller.signal).then(asset=>{
     if(controller.signal.aborted) {disposeCampProps(asset);return;}
     // The excavated pit follows the sandy slope. Bed the scanned stone
@@ -38,20 +44,20 @@ function buildCamp(frame) {
     const normal=new Vector3(ground(-.52,0)-ground(.52,0),1.04,ground(0,-.52)-ground(0,.52)).normalize();
     asset.quaternion.setFromUnitVectors(new Vector3(0,1,0),normal);
     asset.position.y=-.106;
-    asset.name='石圈火塘';
+    asset.name=sceneLabels["stone-ring-hearth"];
     try {
       prepare(asset);prepareProps(asset);
     } catch(error) {
       // The decoded asset is not yet owned by the scene; its prepared buffers belong to it.
       try { disposeCampProps(asset); }
-      catch (cleanupError) { throw new AggregateError([error,cleanupError],'营地石圈安装后清理失败'); }
+      catch (cleanupError) { throw new AggregateError([error,cleanupError],"Could not clean up the failed campfire-ring installation"); }
       throw error;
     }
     props.remove(fallback);disposeCampProps(fallback);
     pit=asset;props.add(pit);assetState='ready';
   }).catch(error=>{
     if(controller.signal.aborted) return;
-    assetState='fallback';console.warn('营地石圈暂用岸石',error);
+    assetState='fallback';console.warn("Using shore stones for the campfire ring",error);
   });
   return {
     group, get assetState(){return assetState;},
@@ -61,15 +67,19 @@ function buildCamp(frame) {
       props.matrix.setPosition(firePoint[0],base,firePoint[2]);props.matrixWorldNeedsUpdate=true;
       fire.color.setRGB(light.red,light.green,light.blue);
       fire.position.set(firePoint[0]+light.localX,firePoint[1]+light.localY,firePoint[2]+light.localZ);
-      fire.intensity=(light.intensity+.14*light.coalHeat)*.42;
+      fire.intensity=(light.intensity+.14*light.coalHeat)*.19;
+      look.coals=[...firePoint,light.coalHeat];
+      look.lantern=sample.lantern;look.steps=sample.steps;look.roof=[roof.uMin,roof.vMin,roof.uMax,roof.vMax];
+      look.air=[weather.roofX*ux+weather.roofZ*uz,weather.roofX*vx+weather.roofZ*vz,sample.elapsed];
       look.storage=storageScale;look.wet=weather.wetOpen;
       look.fog=weather.fog;look.fogColor=sky.fogCol;
       Object.assign(covered,look);covered.wet=weather.wetCovered;
       camp.setLogCount(sample.fire.addedLogs);
+      grill.update(CampCooking.round,sample.elapsed);
     },
     dispose() {
       controller.abort(); group.removeFromParent();
-      disposeCampProps(pit); disposeCampProps(camp.furniture);group.clear();
+      disposeCampProps(pit); disposeCampProps(camp.furniture);grill.dispose();group.clear();
     }
   };
 }

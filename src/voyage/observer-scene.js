@@ -5,7 +5,7 @@ import { Spray } from '../vessels/sailing.js';
 import { Islands } from '../world/coastlines.js';
 import { DEPARTURE } from '../world/geography.js';
 import { Sky } from '../world/sky.js';
-import { Storm, Trail } from '../world/trail-and-storm.js';
+import { Storm } from '../world/storm.js';
 import { Waves } from '../world/waves.js';
 import { NATURAL_PREVIEW, OVR, WMap, Weather } from '../world/weather.js';
 import { Cam } from './camera.js';
@@ -20,7 +20,7 @@ export function createObserverScene(passages) {
   return {
     passages,
     preset:{name:'',f:{}},
-    helm:{steer:0,sail:0,sheet:0,spill:false,ahead:false},
+    helm:{steer:0,sail:0,sheet:0,spill:false},
     present({id,hour,weather,phase}) {
       const shot=this.passages[id];
       if (!shot || ![hour,weather,phase].every(Number.isFinite)) throw Error('Invalid observer passage');
@@ -36,7 +36,7 @@ export function createObserverScene(passages) {
       S.simT+=100+phase; S.wt+=100+phase;
       this.course=Boat.heading;
       Islands.timer=0; Islands.update(0);
-      Trail.reset(); Spray.p.fill(0); Spray.pointSpan=0; Spray.sheetCount=0; Spray.deckBursts.length=0;
+      Spray.clear();
       const fair=OVR.find(p=>p.name===shot.fair),wet=OVR.find(p=>p.name===shot.wet);
       const blend=lerp(...shot.blend,clamp(weather,0,1));
       // The weather system advects and evolves this mixture exactly like its authored presets.

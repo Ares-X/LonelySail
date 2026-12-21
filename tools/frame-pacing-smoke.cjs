@@ -1,12 +1,10 @@
 // Drive the ordinary launch loop with reproducible foreground frame intervals.
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 const {holdVoyageFrames} = require('./manual-voyage-frames.cjs');
 const assert=require('node:assert/strict');
-const path=require('node:path');
-const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
-const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
+const {runBrowserSmoke} = require('./browser.cjs');
+const url=qaGameURL(process.argv[2]);
 
 async function wildlifeUploads(page) {
   await page.goto(url+'?test&scene=flying-fish');
@@ -230,6 +228,9 @@ async function stalledPilot(page, rate) {
   await page.locator('#passage-start').click();
   const result=await page.evaluate(()=>{
     if (!sailQA.PassagePilot.target) throw new Error('pilot did not start');
+    // Sample the selected cruise speed after the 1× turn at the quay.
+    for(let i=0;sailQA.PassagePilot.warp && i<360;i++)sailQA.advanceFrame(1/60);
+    if(sailQA.PassagePilot.warp)throw new Error('still turning at the quay');
     let now=performance.now();
     window.nextSailingFrame(now);
     const before=sailQA.S.dist, frames=[];
@@ -300,9 +301,7 @@ async function modalTransitions(page) {
   assert.ok(await tick(100)>0);
 }
 
-(async()=>{
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const page=await browser.newPage({viewport:{width:800,height:520}}), errors=[];
     page.on('pageerror',err=>errors.push(err.message));
     await page.addInitScript(holdVoyageFrames,{slot:'nextSailingFrame',presentFirst:true});
@@ -360,11 +359,22 @@ async function modalTransitions(page) {
     await page.keyboard.down('s'); await elapsed(); await page.keyboard.up('s');
     const areaAfter=await page.evaluate(()=>sailQA.Boat.area);
     assert.ok(Math.abs(areaBefore-areaAfter-.3*.2)<1e-6,'3× cruise hauls the halyard at its real-time rate');
+    // These gates need a clear run-out on both tacks. At the home pier
+    // the trial can legitimately refuse to start and leave fast cruise on.
+    const berth=await page.evaluate(()=>{
+      const here=sailQA.voyagePosition();
+      const {x,z}=sailQA.SeaRegions.places.find(region=>region.id==='star-tide');
+      sailQA.returnToVoyage({...here,x,z});
+      sailQA.step(.01);
+      return here;
+    });
     await page.locator('#deck-tools-toggle').click();
     await page.locator('#trial-start').click();
+    assert.equal(await page.evaluate(()=>sailQA.SailTrial.phase),'sailing');
     assert.equal(await elapsed(),200,'all timed trials use real time');
     assert.equal(await pace.isVisible(),false);
     await page.locator('#trial-stop').click(); assert.equal(await elapsed(),600,'stop restores fast cruise');
+    await page.evaluate(berth=>{sailQA.returnToVoyage(berth);sailQA.step(.01);},berth);
     await page.locator('#fish-open').click(); assert.equal(await elapsed(),200);
     await page.keyboard.press('Escape'); assert.equal(await elapsed(),600);
     await page.locator('#port-open').click(); assert.equal(await elapsed(),0);
@@ -387,5 +397,4 @@ async function modalTransitions(page) {
     await modalTransitions(page);
     await wildlifeUploads(page);
     assert.deepEqual(errors,[]);
-  } finally {await browser.close();}
-})().catch(error=>{console.error(error);process.exitCode=1});
+});

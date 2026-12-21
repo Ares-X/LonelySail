@@ -1,3 +1,4 @@
+import sceneLabels from '../../../core/scene-identifiers.js';
 import * as T from 'three';
 import { pi, seeded } from './kit.js';
 import { profile, cord, soften } from './tailor.js';
@@ -71,7 +72,7 @@ function sculpt(K, h, skin, woman) {
 function features(K, h, skin, woman) {
   const brown = woman ? 0x57382e : 0x382621;
   for (const s of [-1, 1]) {
-    const eye = K.group(h, '眼眶', s * (woman ? 0.034 : 0.037), 0.114, 0.095, s * 0.42);
+    const eye = K.group(h, sceneLabels["eye-socket"], s * (woman ? 0.034 : 0.037), 0.114, 0.095, s * 0.42);
     soften(K, eye, 0xab8873, 0, 0, 0, 0.016, 0.0057, 0.004);
     soften(K, eye, 0x2a2420, -0.002 * s, 0.0005, 0.003, 0.0056, 0.0045, 0.0022);
     soften(K, eye, 0xb89c7d, -0.002 * s, 0.0023, 0.005, 0.0014, 0.0013, 0.0011);
@@ -110,7 +111,7 @@ function features(K, h, skin, woman) {
       ],
       woman ? 0.003 : 0.0047,
     );
-    const ear = K.group(h, '耳廓', s * (woman ? 0.083 : 0.09), 0.093, -0.001, s * 1.32);
+    const ear = K.group(h, sceneLabels["outer-ear"], s * (woman ? 0.083 : 0.09), 0.093, -0.001, s * 1.32);
     soften(K, ear, skin, 0, 0, 0, 0.018, 0.029, 0.011, 0.19 * s);
     soften(K, ear, 0x945842, 0, 0.003, 0.009, 0.011, 0.018, 0.004);
     cord(
@@ -163,7 +164,7 @@ export function portrait(K, g, role, skin) {
   const woman = role === 'vendor',
     porter = role === 'porter',
     rand = seeded(woman ? 412 : 333);
-  const h = K.group(g, '头部', 0, 1.515, porter ? 0.094 : 0.046);
+  const h = K.group(g, sceneLabels["head"], 0, 1.515, porter ? 0.094 : 0.046);
   h.rotation.set(
     porter ? 0.165 : woman ? -0.086 : 0.041,
     porter ? -0.094 : woman ? -0.225 : 0.186,

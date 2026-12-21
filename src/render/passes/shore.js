@@ -3,7 +3,20 @@ import {stops, weather} from '../scene/port/grade.js';
 import {Cam} from '../../voyage/camera.js';
 import {State, canvasTarget, beginPass, bindTexture, draw, stripQuad, drawFS, endPass, generateMips, resolveMirror, setU} from '../gpu.js';
 import {RT, deckTarget} from '../targets.js';
+import {shadowTex} from '../static-targets.js';
 import {PR} from '../programs.js';
+
+// No scene colour copy. Darken the same opaque surface the depth belongs
+// to, before air, fire and rain composite over it.
+export function drawShoreContact(){
+  const p=PR.shoreContact;
+  setU(p,'uProjZ',[Cam.proj[10],Cam.proj[14]]);
+  setU(p,'uScale',[.5*Cam.proj[0],.5*Cam.proj[5]]);
+  bindTexture(p,'uDepth',RT.sceneDepth);
+  beginPass(RT.mistComposite,{label:'shore contact'});
+  drawFS(p,State.blended);
+  endPass();
+}
 
 // A second plane at plank height. The sea reflection projects from y=0
 // and would put every lamp too far down the boardwalk.
@@ -17,7 +30,7 @@ export function reflectQuay(renderer,shore) {
   shore.reflection=RT.deckTex;
 }
 
-export function drawShoreRain(shore) {
+export function drawShoreWeather(shore,raining) {
   const P=PR.shoreRain;
   setU(P,'uVP',Cam.vp);
   setU(P,'uViewport',[RT.w,RT.h]);
@@ -25,7 +38,12 @@ export function drawShoreRain(shore) {
   setU(P,'uEye',shore.eye);
   setU(P,'uLights',shore.lights);
   setU(P,'uWeather',[shore.time,shore.wet,shore.lamp,shore.storage]);
-  draw(P,stripQuad,State.blended,0,4,20800+(shore.crew?352:0));
+  const smoke=14*shore.flues.length/3;
+  setU(P,'uFlues',shore.flues);
+  setU(P,'uSmokeCount',smoke);
+  setU(P,'uGutters',shore.gutters);
+  const drops=raining?20800+44*shore.gutters.length/6:0;
+  if(smoke+drops)draw(P,stripQuad,State.blended,0,4,smoke+drops);
 }
 
 export function drawShoreMist(shore) {
@@ -38,6 +56,9 @@ export function drawShoreMist(shore) {
   setU(P,'uLights',shore.lights);
   setU(P,'uWeather',[shore.time,shore.wet,shore.night,shore.storage]);
   setU(P,'uLamp',shore.lamp);
+  setU(P,'uUpland',shore.upland);
+  bindTexture(P,'uKeyDepth',shore.key?.map??shadowTex);
+  if(shore.key)setU(P,'uKeyVP',shore.key.matrices);
   setU(P,'uRainSky',rainSky);
   setU(P,'uRainFog',rainFog);
   beginPass(RT.mistComposite,{label:'harbour lamp mist'});
@@ -54,7 +75,7 @@ const day=ramp(stops.day), rain=ramp(stops.rain), palette=new Float32Array(day.l
 // independent of the active quality tier's downsample factor.
 export function paintHarbour(shore) {
   const {night,storage}=shore;
-  const exposure=(.78-.32*night*shore.wet)/storage;
+  const exposure=(.78-.466*night*shore.wet)/storage;
   const [a,b]=RT.bl;
   const glow=PR.portGlow;
   function blur(source,target,x,y,bright) {
@@ -72,6 +93,7 @@ export function paintHarbour(shore) {
   for(let i=0;i<palette.length;i++)palette[i]=day[i]+night*(rain[i]-day[i]);
   setU(P,'uPalette',palette);
   setU(P,'uNight',night);
+  setU(P,'uStorm',night*shore.wet);
   setU(P,'uExposure',exposure);
   setU(P,'uProjZ',[Cam.proj[10],Cam.proj[14]]);
   setU(P,'uRes',[RT.w,RT.h]);

@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
-const {launchBrowser} = require('./browser.cjs');
+const {runBrowserSmoke} = require('./browser.cjs');
 
 const effects = ['creak', 'haul', 'gybeSnd', 'slap', 'soundCanvas', 'thud', 'glassTap'];
 const rate = 32000, seconds = 30;
@@ -54,6 +54,7 @@ async function measure(browser, file, name, scene, preset) {
     }
     if (preset) {
       await page.keyboard.press('h');
+      await page.locator('#help-tabs [data-manual=trial]').click();
       await page.locator('#weather-mode').selectOption({label: preset});
       await page.evaluate(() => {
         sailQA.Weather.update(100);
@@ -68,6 +69,7 @@ async function measure(browser, file, name, scene, preset) {
     const row = await page.evaluate(async ({effects, rate, seconds, capture, name}) => {
       if (!(await sailQA.Snd.foleyReady)) throw Error('Unable to decode the offline voyage sound effects');
       if (!(await sailQA.Snd.detailFoleyReady)) throw Error('Unable to decode the offline rig recordings');
+      if (!(await sailQA.Snd.actionFoleyReady)) throw Error('Unable to decode the offline water recordings');
       const ctx = sailQA.Snd.ctx, events = Object.fromEntries(effects.map(key => [key, []]));
       const heel = [];
       if (name === 'steady') {
@@ -82,10 +84,13 @@ async function measure(browser, file, name, scene, preset) {
         };
       }
       let active = -1;
+      const water = {heavy:[], light:[], pier:[]}; let wash=0;
       const recordedHauls = [], playFoley = sailQA.Snd.playFoley, haulIndex = effects.indexOf('haul');
       sailQA.Snd.playFoley = function (cue, ...args) {
         const source = playFoley.call(this, cue, ...args);
         if (source && active === haulIndex) recordedHauls.push(cue);
+        if (source && effects[active]==='slap') water[cue===this.lastBreaker?'heavy':'light'].push(cue);
+        if (source && cue.startsWith('pile')) water.pier.push(cue);
         return source;
       };
       const pan = sailQA.Snd.fxPan;
@@ -109,6 +114,7 @@ async function measure(browser, file, name, scene, preset) {
       for (let turn = 1; turn * dt < seconds; turn++) {
         await checkpoint;
         sailQA.advanceFrame(dt);
+        wash=Math.max(wash,sailQA.Snd.deckWater.gain.value);
         if ((turn + 1)*dt < seconds) checkpoint = ctx.suspend((turn + 1)*dt);
         await resumeRender();
       }
@@ -139,8 +145,11 @@ async function measure(browser, file, name, scene, preset) {
         for (let i = 0; i < bytes.length; i += 8192) chunks.push(String.fromCharCode(...bytes.subarray(i, i+8192)));
         clip = btoa(chunks.join(''));
       }
-      return {effects: report, heel, recordedHauls, simulation: +(sailQA.S.simT - start).toFixed(1), wind: +sailQA.Weather.cur.wind.toFixed(2), clip};
+      return {effects: report, heel, recordedHauls, water, wash, simulation: +(sailQA.S.simT - start).toFixed(1), wind: +sailQA.Weather.cur.wind.toFixed(2), clip};
     }, {effects, rate, seconds, capture, name});
+    for(const [kind, cues] of Object.entries(row.water)){
+      assert.ok(cues.every((cue,i)=>cue!==cues[i-1]),name+' repeats '+kind+' water: '+cues.join(', '));
+    }
     assert.deepEqual(errors, []);
     if (capture) {
       const pcm = Buffer.from(row.clip, 'base64'), header = Buffer.alloc(44);
@@ -156,9 +165,7 @@ async function measure(browser, file, name, scene, preset) {
   } finally { await page.close(); }
 }
 
-async function main() {
-  const browser = await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const file = path.resolve(process.argv[2] || qaGamePath());
     const results = {};
     for (const trial of [['moored'], ['departure'], ['calm','02'], ['fair','01'], ['gale','01','大风'],
@@ -182,9 +189,10 @@ async function main() {
       rough.heel.some(([angle, velocity]) => Math.abs(angle) > .18 && angle*velocity > .018),
       'rough sea must produce audible creak while the real hull is loading');
     assert.ok(rough.effects.slap.times.length && rough.effects.slap.peak > .005, 'audible wave entries');
+    assert.ok(rough.water.heavy.length>=2 && rough.water.light.length>=2, 'exercise successive breakers and light contacts');
+    assert.ok(rough.wash>0,'water crossing the sloop rail must run back off the deck');
+    assert.equal(results.moored.wash,0,'no deck runoff on a dry moored hull');
     const canvas = rough.effects.soundCanvas;
     assert.ok(canvas.times.length > 0 && canvas.times.length < 20 && canvas.peak > .001,
       'rough wind should move the canvas audibly without beating throughout the gust');
-  } finally { await browser.close(); }
-}
-main().catch(error => { console.error(error); process.exitCode = 1; });
+});

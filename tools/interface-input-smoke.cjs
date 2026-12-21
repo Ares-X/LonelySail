@@ -1,12 +1,10 @@
 // Exercise the sailing panels and the two-finger camera without synthesizing game actions.
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 const {waitForGameControls,waitForVoyageFrame} = require('./game-ready.cjs');
 const assert=require('node:assert/strict');
-const path=require('node:path');
-const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
-const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
+const {runBrowserSmoke} = require('./browser.cjs');
+const url=qaGameURL(process.argv[2]);
 async function openManualVoyage(page,query='') {
   await page.goto(url+'?test'+query);
   await waitForGameControls(page);
@@ -17,6 +15,41 @@ async function elapsed(page) {
     for(let i=0;i<12;i++) sailQA.step(1/30);
     return sailQA.S.simT-t;
   });
+}
+async function checkPausedResize(browser,onDeck=false) {
+  const page=await browser.newPage({viewport:{width:1200,height:800}});
+  const read=()=>page.evaluate(()=>({time:sailQA.S.simT,view:Array.from(sailQA.Cam.view),
+    pos:sailQA.Cam.pos.slice(),lens:[sailQA.Cam.proj[5],sailQA.Cam.proj[8],sailQA.Cam.proj[9]],
+    ratio:sailQA.Cam.proj[0]*sailQA.RT.w/(sailQA.Cam.proj[5]*sailQA.RT.h)}));
+  try {
+    await page.goto(url+(onDeck?'?test&practice&scene=04&seed=9848':'?test&scene=fishing-ledge&seed=154'));
+    await waitForVoyageFrame(page);
+    if(onDeck){
+      await page.keyboard.press('l');
+      await page.locator('[data-deck-station=bow]').click();
+      await page.waitForFunction(()=>sailQA.DeckWalk.station==='bow' && !sailQA.DeckWalk.cut);
+    }
+    await page.evaluate(()=>{sailQA.warm(.1);sailQA.render();});
+    await page.keyboard.press('h');
+    const frozen=await read();
+    for (const size of [{width:600,height:800},{width:1400,height:650},{width:1200,height:800}]) {
+      await page.setViewportSize(size);
+      await page.waitForFunction(()=>{
+        sailQA.frame(performance.now());
+        return !sailQA.RT.confirming && Math.abs(sailQA.RT.w/sailQA.RT.h-innerWidth/innerHeight)<.005;
+      });
+      const resized=await read();
+      assert.ok(Math.abs(resized.ratio-1)<1e-6,'paused projection stretches the scene');
+      assert.deepEqual({...resized,ratio:frozen.ratio},frozen,'resize must preserve the frozen camera and clock');
+    }
+    await page.keyboard.press('Escape');
+    await page.evaluate(()=>sailQA.frame(performance.now()));
+    const resumed=await read();
+    assert.deepEqual({...resumed,ratio:frozen.ratio},frozen,'the first resumed frame must not jump');
+    assert.ok(Math.abs(resumed.ratio-1)<1e-6);
+    await page.evaluate(()=>sailQA.frame(performance.now()+16));
+    assert.ok((await read()).time>frozen.time);
+  } finally { await page.close(); }
 }
 async function checkTitlePanels(page) {
   const launchHint=page.locator('#launch-hint'), toast=page.locator('#toast');
@@ -47,6 +80,115 @@ async function checkTitlePanels(page) {
     assert.ok(await launchHint.isVisible());
     assert.ok(await toast.isVisible());
   }
+}
+async function checkSailingTop(page) {
+  for (const language of ['zh','en']) {
+    if (language==='en') {
+      await page.setViewportSize({width:390,height:844});
+      await page.locator('#deck-tools-toggle').press('Enter');
+      await page.locator('#help-open').press('Enter');
+      await page.getByRole('button',{name:'设置',exact:true}).click();
+      await page.locator('#game-language').selectOption('en');
+      await page.keyboard.press('Escape');
+    }
+    assert.equal(await page.locator('html').getAttribute('data-game-language'),language);
+    for (const width of [320,390,800,1024,1440]) {
+      await page.setViewportSize({width,height:width<621?844:width<1440?550:900});
+      await page.waitForFunction(()=>{
+        const head=document.getElementById('sailing-top').getBoundingClientRect();
+        return Math.abs(parseFloat(getComputedStyle(document.body).getPropertyValue('--sailing-top-bottom'))-head.bottom)<.5;
+      });
+      const failures=await page.evaluate(()=>{
+        const rect=el=>el.getBoundingClientRect();
+        const buttons=[...document.querySelectorAll('#actions .hud-button')].filter(el=>rect(el).height);
+        const heading=rect(document.getElementById('compass'));
+        const mast=rect(document.getElementById('masthead'));
+        const telemetry=rect(document.getElementById('telemetry-corner'));
+        const overlap=(a,b)=>Math.min(a.right,b.right)>Math.max(a.left,b.left)+.5 &&
+          Math.min(a.bottom,b.bottom)>Math.max(a.top,b.top)+.5;
+        const labels=buttons.flatMap(el=>{
+          const bounds=rect(el), label=document.createRange();
+          label.selectNodeContents(el);
+          return [...label.getClientRects()].some(r=>r.width && (r.left<bounds.left-.5||r.right>bounds.right+.5))?[el.id]:[];
+        });
+        const controls=buttons.filter(el=>{
+          const b=rect(el);
+          return b.left<0||b.right>innerWidth||b.width<44||b.height<44||overlap(b,heading)||overlap(b,mast)||overlap(b,telemetry)||
+            !el.contains(document.elementFromPoint(b.left+b.width/2,b.top+b.height/2));
+        }).map(el=>el.id);
+        const warningTop=parseFloat(getComputedStyle(document.getElementById('voyage-danger')).top);
+        const toastTop=rect(document.getElementById('toast')).top;
+        return [buttons.length,overlap(heading,mast),heading.bottom<=Math.min(warningTop,toastTop),controls,labels,document.documentElement.scrollWidth-innerWidth];
+      });
+      assert.deepEqual(failures,[6,false,true,[],[],0],language+' sailing HUD at '+width);
+    }
+    console.log(language+' sailing HUD: 5 widths passed');
+  }
+  await page.setViewportSize({width:800,height:550});
+  const menu=page.locator('#deck-tools'), toggle=page.locator('#deck-tools-toggle');
+  await toggle.press('Enter');
+  await menu.waitFor({state:'visible'});
+  const [menuBox,toggleBox]=await Promise.all([menu.boundingBox(),toggle.boundingBox()]);
+  assert.ok(menuBox.y>=toggleBox.y+toggleBox.height && menuBox.y+menuBox.height<=550,
+    'the keyboard-opened menu stays below its trigger and inside the viewport');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'deck-tools-toggle');
+}
+
+// A modeless Free sheet leaves the sea live without trapping the helm outside it (#1173).
+async function checkFreePanelHelm(browser) {
+  const page=await browser.newPage({viewport:{width:800,height:550}});
+  try {
+    await page.goto(url+'?voyage=free');
+    await waitForVoyageFrame(page);
+    const open=page.locator('#free-open'), panel=page.locator('#free-sail'), launch=page.locator('#launch');
+    if (!await page.evaluate(()=>sailQA.underway)) await launch.click();
+    await page.locator('html[data-underway]').waitFor({state:'attached'});
+    await checkSailingTop(page);
+    await open.click();
+    await panel.waitFor({state:'visible'});
+    assert.deepEqual(await panel.evaluate(el=>[el.matches(':modal'),document.activeElement.id]),[false,'free-weather']);
+
+    // Native focus within the sheet must not send helm shortcuts, even from a range
+    // (not already filtered by the global select/text-field guard).
+    await page.keyboard.press('Tab');
+    const hour=page.locator('#free-hour');
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'free-hour');
+    const hourBefore=await hour.inputValue();
+    await page.keyboard.down('a');
+    try { assert.equal(await page.evaluate(()=>!!sailQA.Keys.KeyA),false); }
+    finally { await page.keyboard.up('a'); }
+    assert.equal(await hour.inputValue(),hourBefore);
+
+    // Leave the nonmodal sheet open and give the actual sea canvas focus.
+    const focusSea=async()=>{
+      await page.locator('#c').click({position:{x:370,y:215}});
+      assert.equal(await page.evaluate(()=>document.activeElement.id),'c');
+      assert.ok(await panel.isVisible());
+    };
+    await focusSea();
+    const started=await page.evaluate(()=>sailQA.S.simT);
+    await page.keyboard.down('a');
+    try {
+      await page.waitForFunction(t=>sailQA.S.simT>t+.12,started);
+      assert.deepEqual(await page.evaluate(()=>[!!sailQA.Keys.KeyA,sailQA.input.steer>0]),[true,true]);
+    } finally { await page.keyboard.up('a'); }
+    await page.keyboard.press('Escape');
+    await panel.waitFor({state:'hidden'});
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'free-open');
+
+    // Keep the old true-modal pause and shortcut guard.
+    await page.keyboard.press('h');
+    await page.waitForSelector('#help[open]');
+    const paused=await page.evaluate(()=>sailQA.S.simT);
+    await page.keyboard.down('a');
+    try {
+      await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+      assert.deepEqual(await page.evaluate(()=>[sailQA.S.simT,!!sailQA.Keys.KeyA]),[paused,false]);
+    } finally { await page.keyboard.up('a'); }
+    await page.keyboard.press('Escape');
+    await page.locator('#help').waitFor({state:'hidden'});
+  } finally { await page.close(); }
 }
 async function checkLegacyDeckTools(browser) {
   const page=await browser.newPage({hasTouch:true,viewport:{width:390,height:844}});
@@ -119,9 +261,7 @@ async function checkShoreLook(page,client,scene) {
   await turn();
   await send('touchEnd');
 }
-async function main() {
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const page=await browser.newPage({hasTouch:true,viewport:{width:390,height:844}});
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     await openManualVoyage(page);
@@ -255,8 +395,10 @@ async function main() {
     await page.keyboard.press('Escape');
     await page.waitForFunction(time=>sailQA.S.simT>time,paused);
     assert.deepEqual(errors,[]);
-    await page.close(); await checkLegacyDeckTools(browser);
+    await page.close();
+    await checkPausedResize(browser);
+    await checkPausedResize(browser,true);
+    await checkLegacyDeckTools(browser);
+    await checkFreePanelHelm(browser);
     console.log('Manual panels pause, pilot chart sails, shortcuts and focus hold, pinch zoom works in sailing, fishing and diving.');
-  } finally {await browser.close();}
-}
-main().catch(e=>{console.error(e);process.exitCode=1;});
+});

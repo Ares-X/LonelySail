@@ -1,11 +1,10 @@
 /* Follow a seeded fog sighting with the real helm and save it through the camera. */
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
-const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
-const game=pathToFileURL(qaGamePath()).href+'?scene=rose-swell&test';
+const {runBrowserSmoke} = require('./browser.cjs');
+const game=qaGameURL()+'?scene=rose-swell&test';
 
 async function helm(page, away, stopAt) {
   let held=null;
@@ -36,17 +35,25 @@ async function helm(page, away, stopAt) {
   }
 }
 
-(async()=>{
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const page=await browser.newPage({viewport:{width:960,height:540}});
     const errors=[];
     page.on('pageerror',error=>errors.push(error.message));
     await page.goto(game);
     await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded);
     await page.keyboard.press('4');
+    await page.evaluate(()=>sailQA.warm(16));
+    // Start on a broad reach. On the initial heading a lamp off the port
+    // bow lies directly upwind in this basin, beyond the fog sighting window.
+    await page.keyboard.down('w');
+    await page.keyboard.down('d');
+    await page.evaluate(()=>{
+      const {Boat,Waves,angWrap}=sailQA;
+      for(let i=0;i<60*30 && Math.abs(angWrap(Boat.heading-Waves.windAng))>.75;i++) sailQA.step(1/30);
+    });
+    await page.keyboard.up('d');
+    await page.keyboard.up('w');
     const first=await page.evaluate(()=>{
-      sailQA.warm(16);
       const director=sailQA.VoyageEncounters;
       sailQA.S.dist=180;
       for (let time=78;time<1400;time+=6) {
@@ -93,11 +100,21 @@ async function helm(page, away, stopAt) {
       return sailQA.angWrap(Math.atan2(x-sailQA.Cam.pos[0],z-sailQA.Cam.pos[2])-Math.atan2(sailQA.Cam.dir[0],sailQA.Cam.dir[2]));
     });
     const dx=Math.round(aimed/.005);
-    if(Math.abs(dx)>3) {
+    async function pan(pixels) {
       await page.mouse.move(480,280);
       await page.mouse.down();
-      await page.mouse.move(480+dx,280);
+      await page.mouse.move(480+pixels,280);
       await page.mouse.up();
+      await page.evaluate(()=>{sailQA.Cam.update(0); sailQA.render();});
+    }
+    if(Math.abs(dx)>3) await pan(dx);
+    // Pan past the light. A miss should point back at it without recording a discovery.
+    for (const offset of [160,-160]) {
+      await pan(offset);
+      await page.locator('#nature-shutter').click();
+      assert.match(await page.locator('#nature-trace').textContent(),offset>0?/往右转/:/往左转/);
+      assert.equal(await page.evaluate(()=>sailQA.Ledger.state.journal.discoveries.length),0);
+      await pan(-offset);
     }
     const subject=await page.evaluate(()=>{
       sailQA.Cam.update(0);
@@ -142,5 +159,4 @@ async function helm(page, away, stopAt) {
     assert.match(await page.locator('.nature-discoveries').textContent(),/无主漂灯/);
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify({first,reached,cooldown:cooldown.next,vertices:cooldown.mesh,photos:recorded.photos.length}));
-  }finally{await browser.close();}
-})().catch(error=>{console.error(error);process.exitCode=1;});
+});

@@ -4,7 +4,7 @@
    carries only what the observer reads. */
 const nothing=()=>{};
 export let
-  Anchorage={point:null,draw:nothing},
+  Anchorage={point:null,draw:nothing,seaTransmission:()=>1},
   Cabin={active:false,shift:null,lit:true,close:nothing},
   CampLife={sample:()=>null,roof:null,site:null},
   CampShore={active:false},
@@ -14,6 +14,8 @@ export let
   FishingVisual={waterAnimal:()=>null,draw:nothing},
   FogVoyage={live:null,companion:null,holding:false},
   FogWater={draw:nothing},
+  FreeSeaEncounters={enabled:false},
+  SeaWatch={update:nothing},
   Freight={cargoKg:0,lampSignal:()=>0,owner:null},
   HomeBay={held:false},
   Ledger={state:null},
@@ -26,8 +28,9 @@ export let
   Snd={ready:false,ctx:null},
   StoryCutscene={helm:false},
   TempleView={active:false},
-  UI={hidden:false,toast:nothing},
+  UI={hidden:false,toast:nothing,cameraViewToast:nothing},
   VoyageSurvival={phase:'aboard',flood:0,swimmer:null,shift:nothing},
+  drawFrontSpray=nothing,
   isDeparturePreview=()=>false,
   keyHalyard={rate:.3},
   permitsShoalFeedingSign=()=>false,
@@ -35,18 +38,18 @@ export let
 // Only a played voyage reaches these.
 export let
   Archaeology, CampCooking, ChartSurvey, FishMarket, FishingEcology, FishingHUD, FishingRodMotion, FishingStation,
-  HarbourContracts, HelmAssist, Keys, PortOffice, Provisions, StoryEvents, StoryPlaces, Treasury, VoyageLog, advanceDepartureLight, clearGraphicsVoyage,
-  departureSailArea, feedingCell, feedingTurn, fishingGroundAt, frame, input, keyHelm, modalPaused,
-  readGraphicsVoyage, resetVoyageClock, schoolProfile, setSail, stopAnimationLoop, voyageRate;
+  HarbourContracts, HelmAssist, Keys, PortOffice, Provisions, StoryEvents, StoryPlaces, Treasury, VoyageLog, advanceDepartureLight, campScene, portLightPool, clearGraphicsVoyage,
+  advanceWorldCircuit, crossPolarFrame, departureSailArea, feedingCell, feedingTurn, fishingGroundAt, frame, input, keyHelm, modalPaused,
+  readGraphicsVoyage, resetVoyageClock, schoolProfile, setSail, stopAnimationLoop, strikeGrounding, voyageRate;
 
 export function comeAboard(crew) {
   ({
     Anchorage, Archaeology, Cabin, CampCooking, CampLife, CampShore, ChartSurvey, DeckWalk, EncounterVessel, FishMarket,
-    Fishing, FishingEcology, FishingHUD, FishingRodMotion, FishingStation, FishingVisual, FogVoyage, FogWater,
+    Fishing, FishingEcology, FishingHUD, FishingRodMotion, FishingStation, FishingVisual, FogVoyage, FogWater, FreeSeaEncounters, SeaWatch,
     Freight, HarbourContracts, HelmAssist, HomeBay, Keys, Ledger, MailRelay, Naturalist, OffshoreMail, PassagePilot,
     PortOffice, Provisions, SailTrial, ShoreSalvage, Snd, StoryCutscene, StoryEvents, StoryPlaces, TempleView, Treasury, UI, VoyageLog, VoyageSurvival,
-    advanceDepartureLight, clearGraphicsVoyage, departureSailArea, feedingCell, feedingTurn, fishingGroundAt,
+    advanceDepartureLight, advanceWorldCircuit, drawFrontSpray, campScene, portLightPool, clearGraphicsVoyage, crossPolarFrame, departureSailArea, feedingCell, feedingTurn, fishingGroundAt,
     frame, input, isDeparturePreview, keyHalyard, keyHelm, modalPaused, readGraphicsVoyage,
-    permitsShoalFeedingSign, refreshDepartureWeather, resetVoyageClock, schoolProfile, setSail, stopAnimationLoop, voyageRate
+    permitsShoalFeedingSign, refreshDepartureWeather, resetVoyageClock, schoolProfile, setSail, stopAnimationLoop, strikeGrounding, voyageRate
   }=crew);
 }

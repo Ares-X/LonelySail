@@ -8,6 +8,7 @@ const {prepareAssets} = require('./prepare-assets.cjs');
 
 const root = path.join(__dirname, '..');
 let steps = require('../package.json').scripts['check:steps'].split(' && ');
+steps.push('node tools/language-check.cjs && node --test tools/language.test.cjs');
 // A pull request in CI names its base (CHECK_BASE). The WebGL2 compile check is then left out when none of its inputs
 // changed: its result is the base's, which passed on release/next, where every push runs it in full.
 const base = process.env.CHECK_BASE;

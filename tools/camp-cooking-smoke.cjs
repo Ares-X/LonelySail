@@ -5,7 +5,7 @@ const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
+const {runBrowserSmoke} = require('./browser.cjs');
 const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
 game.search='scene=01&test';
 
@@ -55,9 +55,7 @@ async function accounting(page) {
       coins:sailQA.Ledger.state.coins, log:sailQA.Ledger.state.fishMarket.log, order:sailQA.Ledger.state.fishMarket.order};
   });
 }
-(async()=>{
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,offline:true});
     const page=await context.newPage();
     await enterFixture(page);
@@ -66,7 +64,7 @@ async function accounting(page) {
     await page.evaluate(async()=>{
       await sailQA.Ledger.change(({fishMarket:m})=>{
         m.order={recipe:'grill',port:'home',ticket:'camp-test'};
-        m.hold['retired-fish']={count:1,value:9};
+        m.hold['retired-fish']={count:1,value:9,kg:.18};
       });
       grillFixture.advance(0);
     });
@@ -100,26 +98,12 @@ async function accounting(page) {
     assert.equal(await page.evaluate(()=>sailQA.CampCooking.round),null);
     assert.deepEqual((await accounting(page)).hold,initial.hold);
 
-    // Legacy stock can lack kg. On a single serving the rounded lot value and
-    // inferred kilograms must both decrease using FishMarket.take.
-    await page.evaluate(async()=>{
-      // Write the old record itself; the weight is filled when an account is read.
-      await new Promise((resolve,reject)=>{
-        const tx=sailQA.Ledger.db.transaction('accounts','readwrite'), store=tx.objectStore('accounts');
-        store.get('captain').onsuccess=e=>{
-          const account=e.target.result; delete account.fishMarket.hold.sardine.kg; account.revision++;
-          store.put(account,'captain');
-        };
-        tx.oncomplete=resolve; tx.onabort=()=>reject(tx.error);
-      });
-      await sailQA.Ledger.reload();
-      grillFixture.advance(0);
-    });
     const before=await accounting(page);
+    assert.equal(before.hold.sardine.kg,.36); // Two recorded catches at .18 kg each.
     await cook(page);
     await page.evaluate(()=>Promise.all([sailQA.CampCooking.serve(),sailQA.CampCooking.serve()]));
     const after=await accounting(page);
-    assert.deepEqual(after.hold.sardine,{count:1,value:5,kg:.25});
+    assert.deepEqual(after.hold.sardine,{count:1,value:5,kg:.18});
     assert.equal(after.revision,before.revision+1);
     assert.equal(after.coins,before.coins); assert.deepEqual(after.log,before.log);
     assert.deepEqual(after.hold.scad,initial.hold.scad); assert.deepEqual(after.order,initial.order);
@@ -158,7 +142,7 @@ async function accounting(page) {
       const offer=sailQA.FishMarket.bid(draft,port.id,grade,lot), season=sailQA.FishMarket.season(draft);
       const quote=sailQA.FishMarket.seasonQuote(draft,season,grade,lot);
       await sailQA.FishMarket.sell('sardine',lot,offer,port.id,quote);
-      return {amount:offer+quote.bonus,period:quote.period,posted:sailQA.Ledger.state.fishMarket.lastSeasonSale};
+      return {amount:offer+quote.bonus,period:quote.period,posted:sailQA.Ledger.state.fishMarket.lastTripSeasonSale};
     });
     const sold=await accounting(page);
     assert.equal(sale.posted,sale.period);
@@ -197,6 +181,5 @@ async function accounting(page) {
     assert.deepEqual(await accounting(page),reserved);
     assert.match(await page.locator('#camp-cook-status').textContent(),/刚动过/);
     await seller.close();
-    console.log('通过离线触屏营地烤鱼、火力与熟度、取消和重入、鱼获预留、旧重量、跨标签竞态、备份及鱼谱；UI tick p95 '+tick.p95+'ms');
-  } finally { await browser.close(); }
-})().catch(error=>{console.error(error);process.exitCode=1;});
+    console.log('通过离线触屏营地烤鱼、火力与熟度、取消和重入、鱼获预留、鱼舱重量、跨标签竞态、备份及鱼谱；UI tick p95 '+tick.p95+'ms');
+});

@@ -35,13 +35,15 @@ const Cam = {
     this.mode=mode;
     this.yawOff=mode===0 && !PassagePilot.target ? this.yawRest : 0;
     this.first=true;
-    UI.toast(['追随镜头','远景镜头','甲板视角'][mode]);
+    UI.cameraViewToast(mode);
   },
-  enterPassage() {
+  enterPassage(warp) {
     Cabin.close();
     DeckWalk.close();
     this.beforePassage = {mode:this.mode, encounter:this.encounter, yawOff:this.yawOff, pitch:this.pitch, idle:this.idle};
-    this.mode=0; this.encounter=false; this.yawOff=0; this.pitch=.1; this.first=true;
+    if (warp) warp.view=this.mode===0 ? angWrap(Math.atan2(Boat.x-this.pos[0],Boat.z-this.pos[2])-Boat.heading) : 0;
+    this.first=!warp || this.mode!==0;
+    this.mode=0; this.encounter=false; this.yawOff=warp?.view??0; this.pitch=.1;
   },
   leavePassage() {
     Cabin.close();
@@ -56,6 +58,7 @@ const Cam = {
     this.ty += (Boat.y - this.ty) * (1 - Math.exp(-dt * 2.5));
     const aspect = RT.w / RT.h;
     this.atCrewEye=false;
+    this.near=.3;
     if (CampShore.active && !VoyageSurvival.swimmer) {
       CampShore.camera(this);
       this.near=.09;
@@ -81,14 +84,22 @@ const Cam = {
       const want=[crew.x-3.7*sx,h+1.38,crew.z-3.7*cz];
       want[1]=Math.max(want[1],Waves.height(want[0],want[2])+.5);
       this.pos=this.first?want:mix3(this.pos,want,1-Math.exp(-dt*8));
-      this.tgt=[crew.x+2.2*sx,h+.85,crew.z+2.2*cz];
+      this.tgt=[Boat.x,Boat.y+Boat.ship.depth,Boat.z];
+      // The camera trails on the crests as well as in the troughs.
+      this.pos[1]=Math.max(this.pos[1],Waves.height(this.pos[0],this.pos[2])+.55);
       this.up=[0,1,0]; this.fov=62*radiansPerDegree;
     } else if (glancing) {
       const x=Globe.dx(companion.x-Waves.originX), z=companion.z-Waves.originZ;
       const bearing=Math.atan2(x-Boat.x,z-Boat.z);
-      const rail=Boat.ship.beam*.5, h=Boat.ship.depth+1.3;
-      this.pos=[Boat.x+rail*Math.sin(bearing), Math.max(Boat.y,Waves.height(Boat.x,Boat.z))+h, Boat.z+rail*Math.cos(bearing)];
-      this.tgt=[x,Waves.height(x,z)+2.4,z];
+      const tow=this.glanceSubject==='mail' && OffshoreMail.towing;
+      // Look across the tow from the quarter. A dead-astern view puts the
+      // whole short line on the centre of the mailboat's stem.
+      const rail=Boat.ship.beam*.5, h=Boat.ship.depth+(tow ? 2.1 : 1.3);
+      const offset=tow ? rail+1 : 0;
+      this.pos=[Boat.x+rail*Math.sin(bearing)+offset*Math.cos(bearing),
+        Math.max(Boat.y,Waves.height(Boat.x,Boat.z))+h,
+        Boat.z+rail*Math.cos(bearing)-offset*Math.sin(bearing)];
+      this.tgt=[x,Waves.height(x,z)+(tow ? 1.15 : 2.4),z];
       this.up=[0,1,0]; this.fov=52*radiansPerDegree;
     } else if (fishing) {
       FishingStation.camera(this, dt);
@@ -114,8 +125,11 @@ const Cam = {
       this.tgt = add3(this.pos, [-sx*Math.cos(tilt), Math.sin(tilt), -cz*Math.cos(tilt)]);
       this.up = [0,1,0]; this.fov = 2*Math.atan(tanY);
     } else if (this.mode === 0) {
+      const crest=VoyageSurvival.lookout;
+      if (crest && this.idle<.15) this.freeLookCrest=crest.id;
+      const watching=crest?.fromFast && crest.seconds>0 && !Activity.naturalist && this.freeLookCrest!==crest.id;
       const rest = passage ? 0 : this.yawRest;
-      if (!Activity.naturalist && this.idle > 6) this.yawOff = rest + angWrap(this.yawOff - rest) * Math.exp(-helmDt * 0.2);
+      if (!watching && !Activity.naturalist && this.idle > 6) this.yawOff = rest + angWrap(this.yawOff - rest) * Math.exp(-helmDt * 0.2);
       const scale = Math.sqrt(Boat.ship.length / 7);
       const narrow = 1-smooth(.65,1.45,frameAspect);
       const followQuarter = voyage ? 0 : (Boat.ship.followQuarter || 0);
@@ -126,6 +140,12 @@ const Cam = {
       const room = 1-smooth(3.9,10.5,Boat.airRig?.height || 0)*lerp(.78,.98,narrow);
       const turn = clamp(Boat.yawRate*.75,-.22,.22)*smooth(.3,1.5,Math.abs(Boat.u))*smooth(.25,1.1,this.idle);
       const quarter = passage ? 0 : followQuarter + helm*(.27*room-turn) - .52*(this.frameX || 0)*narrow;
+      if (watching) {
+        // Keep the face of the sea clear of the mast. A drag gives the
+        // camera back to the player independently of the helm.
+        const aim=crest.bearing-Boat.heading-quarter+.24;
+        this.yawOff+=angWrap(aim-this.yawOff)*-Math.expm1(-helmDt*2);
+      }
       const yaw = Boat.heading + Math.PI + this.yawOff + quarter, hs = Waves.Hs;
       // Let the wave face rise into the storm view. Looking down by hand still clears the rig.
       const rough = smooth(.15,.85,Weather.cur.storm) * smooth(1.5,5.4,hs) * (1-smooth(.25,.75,this.pitch));
@@ -136,8 +156,12 @@ const Cam = {
       const harbourSea=this.departureFraming*smooth(.15,.62,Weather.cur.storm)*smooth(1.8,5.3,hs);
       // A tall square rig needs room above the truck and a low view across the rail.
       const rigRoom=(Boat.ship.rigHeight || 0)*seaRoom;
+      // Keep the subject clear of the rig. Release the view on drag or danger.
+      const sight=!crest && !Activity.naturalist && this.idle>.15 && this.passingSight;
+      const k=-Math.expm1(-helmDt*2.3);
+      this.lean=lerp(this.lean||0,sight?.close ? 1 : 0,k);
       const dd=(this.dist*scale+hs*lerp(2.2,1.2,rough)*seaRoom+.15*rigRoom)*(1-.32*helm*room);
-      const p=this.pitch+hs*lerp(.035,-.006,rough)-.065*helm*room;
+      const p=this.pitch+.52*this.lean+hs*lerp(.035,-.006,rough)-.065*helm*room;
       const rigCentre=.405*rigRoom;
       const eyeDrop=.30*rigRoom*(1-smooth(.16,.75,this.pitch));
       const eyeBase=this.ty+Math.max(lerp(1.75,2.6,seaRoom)*scale,rigCentre)+hs*.35*seaRoom;
@@ -152,8 +176,17 @@ const Cam = {
       // Keep the camera on the keel line through a turn, damping only its height.
       if (passage) { this.pos[0]=want[0]; this.pos[2]=want[2]; }
       this.tgt = tgt; this.up = [0, 1, 0];
+      if(sight){
+        const unit=norm3(sight.point.slice(0,3).map((v,i)=>v-this.pos[i]));
+        this.sightDir=unit;
+      }
+      this.attention=lerp(this.attention||0,sight?1:0,k);
+      if(this.attention>.001){
+        const aim=add3(this.pos,scale3(this.sightDir,dd));
+        this.tgt=mix3(tgt,aim,this.attention*(.7+.10*this.lean));
+      }
       // Preserve the view to either side of the bow in portrait.
-      this.fov = 2 * Math.atan(Math.max(Math.tan(26 * Math.PI / 180), (sceneFrame && this.frameX ? .66 : .5) / frameAspect));
+      this.fov = 2 * Math.atan(Math.max(Math.tan(26 * Math.PI / 180), (sceneFrame && this.frameX ? .66 : .5) / frameAspect))*(1-.38*this.attention-.14*this.lean);
     } else if (this.mode === 1) {
       // distant, low, slow: a small boat in a big sea
       this.cin += dt;
@@ -197,20 +230,13 @@ const Cam = {
     } else {
       const m = Boat.model;
       const yaw = Boat.heading + this.yawOff, p = this.pitch - 0.12;
-      let eye=deck ? DeckWalk.eye(helmDt) : this.deckEye || vessel.attach.eye.at;
-      this.atCrewEye=!!vessel.attach['crew.neck'] && !this.deckEye && (!deck || DeckWalk.station==='helm');
-      if(this.atCrewEye) {
-        // Turn about the nape. When glancing down the eyes move forward over
-        // the collar, rather than pivoting in place inside the coat.
-        const joint=vessel.attach['crew.neck'].at, height=eye[1]-joint[1];
-        const reach=Math.hypot(eye[0]-joint[0],eye[2]-joint[2]);
-        const bend=clamp(-.58*p,-.49,.75), c=Math.cos(bend), s=Math.sin(bend);
-        const offset=reach*c+height*s;
-        eye=[joint[0]+Math.sin(this.yawOff)*offset, joint[1]+height*c-reach*s,
-          joint[2]+Math.cos(this.yawOff)*offset];
-      }
-      this.pos = M4.xform(m,eye);
-      if (deck) this.pos[1]=Math.max(this.pos[1],Waves.height(this.pos[0],this.pos[2])+.42);
+      const station=deck ? DeckWalk.station : 'helm';
+      // A crest can briefly hide the view. It must not move the eyes through
+      // the rig, or leave the helmsman's body behind.
+      this.atCrewEye=!this.deckEye && station==='helm' && !!vessel.attach['crew.neck'];
+      const eye=this.deckEye || DeckWalk.eye(station,helmDt,this.yawOff,p);
+      this.pos=M4.xform(m,eye);
+      if (!this.deckEye) this.near=.075;
       // Brace against the deck while steadying the gaze on the horizon. A
       // beam sea tilts the view in a different direction when looking abeam.
       const sway=deck && DeckWalk.motion.matches ? 0 : deck && DeckWalk.spyglass ? .17 : .36;
@@ -222,6 +248,13 @@ const Cam = {
     }
     if (!VoyageSurvival.swimmer && !fishing && !Activity.temple && this.mode < 2) { const h = Waves.height(this.pos[0], this.pos[2]) + 0.9; if (this.pos[1] < h) this.pos[1] = h; }
     if (!VoyageSurvival.swimmer && Cabin.shift) Cabin.animateCamera(this,helmDt);
+    // Keep the actual sight line as the watch camera gives up its subject.
+    // The boat can turn under the glass. Only the player's drag changes aim.
+    if (Activity.naturalist && !VoyageSurvival.swimmer) {
+      const yaw=Naturalist.bearing+this.yawOff;
+      const pitch=clamp(Naturalist.elevation+(this.mode===2?1:-1)*this.pitch,-1.52,1.52);
+      this.tgt=add3(this.pos,[Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)]);
+    }
     this.first = false;
     this.dir = norm3([this.tgt[0] - this.pos[0], this.tgt[1] - this.pos[1], this.tgt[2] - this.pos[2]]);
     if (frameAspect > aspect) this.fov = 2*Math.atan(Math.tan(this.fov/2)*frameAspect/aspect);
@@ -229,13 +262,11 @@ const Cam = {
       this.fov=2*Math.atan(Math.tan(this.fov/2)/this.lensScale);
     if (deck && DeckWalk.spyglass && !Activity.naturalist) this.fov=2*Math.atan(Math.tan(this.fov/2)/3);
     if (Activity.naturalist) this.fov=2*Math.atan(Math.tan(this.fov/2)/Naturalist.zoom);
-    // The downward cockpit view sees the shoulder and tiller at close range.
-    // Seated deck views also need room for nearby shrouds and cabin rails.
-    const onDeck=deck && DeckWalk.station!=='helm';
-    this.near=Cabin.active || Cabin.shift ? .10 : this.atCrewEye ? lerp(.3,.075,smooth(.10,.78,-this.dir[1])) : onDeck ? .13 : .3;
+    if (Cabin.active || Cabin.shift) this.near=.10;
     this.updateMatrices(aspect,sceneFrame,frameAspect);
   },
   updateMatrices(aspect,sceneFrame=false,frameAspect=aspect) {
+    this.projectionAspect=aspect;
     this.far=60000;
     this.proj = M4.persp(this.fov, aspect, this.near, this.far);
     // Horizontal lens shift composes the landmark alongside the hull. Keep
@@ -248,6 +279,16 @@ const Cam = {
       this.proj[9]-=.18*(1-landscape)*this.departureFraming;
     }
     this.view = M4.lookAt(this.pos, this.tgt, this.up);
+    this.composeProjection();
+  },
+  fitProjection(aspect) {
+    if (this.projectionAspect===aspect) return;
+    this.projectionAspect=aspect;
+    // Resize a frozen view without advancing camera animation or lens shift.
+    this.proj[0]=this.proj[5]/aspect;
+    this.composeProjection();
+  },
+  composeProjection() {
     this.vp = M4.mul(this.proj, this.view);
     const vr = this.view.slice(); vr[12] = vr[13] = vr[14] = 0;
     this.invVProt = M4.inv(M4.mul(this.proj, vr));

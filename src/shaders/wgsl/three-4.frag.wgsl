@@ -1,8 +1,31 @@
-// Machine-translated, unedited. Source: WebGL2 baseline 5d56a38, program "three-4" (frag, GLSL sha256 d61b7cde39e1).
-// glslang 16.6.0 → spirv-opt v2026.4 --split-combined-image-sampler → naga 30.0.2 --compact, by tools/webgpu/translate.cjs.
-// Patches made by the script: function average renamed average_ (clashes with a GLSL ES 3.10 built-in); diagnostic(off, derivative_uniformity).
-// The tidy-up batch compares against this text pixel for pixel: change it only by rerunning the script.
 diagnostic(off, derivative_uniformity);
+// Camp furniture, ground cover and needles share this two-sided lighting.
+//!include pine-bark.wgsl
+// The vertex UV says what a surface is: end grain above 5, log bark above 1.5, charcoal below this. The canvas
+// and the living trees carry their plan metres in it instead, so the limit lies outside the clearing.
+const COAL_UV = -40f;
+// A fish over the embers, from silver skin through gold to char, at the same steps as Galley.skin. `at` runs across
+// the flanks (+1 went to the fire first) and along the body, tail to snout. Three cuts score each flank.
+fn roasted(skin: vec3<f32>, at: vec2<f32>, roast: vec4<f32>) -> vec3<f32> {
+    let flank = smoothstep(.5f,.85f,abs(at.x));
+    let blister = barkGrain(vec2(at.x*5f+9f,at.y*37f));
+    let done = mix(roast.y,roast.x,smoothstep(-.3f,.3f,at.x))*(.82f+.36f*blister);
+    let scale = .5f+.5f*sin(at.y*330f+3.1f*sin(at.x*21f));
+    let wet = skin*mix(.62f,.4f,flank)*(.8f+.28f*scale*blister);
+    var colour = mix(wet,skin*vec3(.2f,.14f,.07f)+vec3(.185f,.092f,.026f),smoothstep(.22f,.95f,done)*.94f);
+    colour = mix(colour,vec3(.06f,.024f,.009f),smoothstep(.95f,1.5f,done));
+    colour = mix(colour,vec3(.011f,.009f,.008f),smoothstep(1.42f,1.8f,done));
+    let wire = abs(fract(at.y/roast.z)-.5f);
+    colour *= 1f-.7f*(1f-smoothstep(.09f,.2f,wire))*flank*smoothstep(.3f,.8f,done);
+    // The cover of the gill, and the cuts opening on paler flesh as the skin draws back.
+    colour *= 1f-.6f*(1f-smoothstep(.002f,.009f,abs(at.y-.3f+.05f*at.x*at.x)));
+    let cut = abs(fract((at.y+.055f*abs(at.x)+.235f)/.13f)-.5f)*.13f;
+    let scored = flank*step(-.19f,at.y)*step(at.y,.2f);
+    let open = .0035f+.0085f*smoothstep(.15f,.9f,done);
+    let flesh = mix(vec3(.2f,.1f,.085f),vec3(.4f,.29f,.17f),smoothstep(.2f,.8f,done))*(1f-.85f*smoothstep(1.2f,1.7f,done));
+    colour = mix(colour,colour*.34f,scored*(1f-smoothstep(open,open+.007f,cut)));
+    return mix(colour,flesh,scored*(1f-smoothstep(open*.55f,open,cut)));
+}
 struct DirectionalLight {
     direction: vec3<f32>,
     color: vec3<f32>,
@@ -22,7 +45,7 @@ struct PointLight {
 }
 
 struct HemisphereLight {
-    direction: vec3<f32>,
+    horizonBias: vec3<f32>,
     skyColor: vec3<f32>,
     groundColor: vec3<f32>,
 }
@@ -60,6 +83,9 @@ struct gl_DefaultUniformBlock {
     sceneWet: f32,
     sceneFog: f32,
     sceneFogColor: vec3<f32>,
+    uHandLamp: vec4<f32>,
+    uCoals: vec4<f32>,
+    uRoast: vec4<f32>,
     sceneSkyScale: f32,
     sceneSkyReady: f32,
     uSceneSunDir: vec3<f32>,
@@ -84,7 +110,6 @@ var uSkyReflection_image: texture_2d<f32>;
 var<uniform> unnamed: gl_DefaultUniformBlock;
 var<private> vColor_1: vec4<f32>;
 var<private> campMetres_1: vec2<f32>;
-var<private> gl_FrontFacing_1: bool;
 var<private> vNormal_1: vec3<f32>;
 var<private> vSceneWorld_1: vec3<f32>;
 var<private> vViewPosition_1: vec3<f32>;
@@ -261,19 +286,7 @@ fn transformDirectionByInverseViewMatrix_u0028_vf3_u003b_mf44_u003b(dir: ptr<fun
     return normalize((vec4<f32>(_e3.x, _e3.y, _e3.z, 0f) * _e8).xyz);
 }
 
-fn getHemisphereLightIrradiance_u0028_struct_u002d_HemisphereLight_u002d_vf3_u002d_vf3_u002d_vf31_u003b_vf3_u003b(hemiLight: HemisphereLight, normal: vec3<f32>) -> vec3<f32> {
-    var dotNL: f32;
-    var hemiDiffuseWeight: f32;
-    var irradiance_2: vec3<f32>;
-
-    dotNL = dot(normal, hemiLight.direction);
-    let _e8 = dotNL;
-    hemiDiffuseWeight = ((0.5f * _e8) + 0.5f);
-    let _e13 = hemiDiffuseWeight;
-    irradiance_2 = mix(hemiLight.groundColor, hemiLight.skyColor, vec3(_e13));
-    let _e16 = irradiance_2;
-    return _e16;
-}
+//!include prop-sky.wgsl
 
 fn getAmbientLightIrradiance_u0028_vf3_u003b(ambientLightColor: vec3<f32>) -> vec3<f32> {
     var irradiance_3: vec3<f32>;
@@ -516,6 +529,7 @@ fn cloudLightAt_u0028_vf3_u003b_vf3_u003b_vf3_u003b_vf2_u003b(rel_1: ptr<functio
     return _e34;
 }
 
+//!include hearth-bounce.wgsl
 fn main_1() {
     var diffuseColor_1: vec4<f32>;
     var reflectedLight_3: ReflectedLight;
@@ -533,7 +547,6 @@ fn main_1() {
     var thread: vec2<f32>;
     var roughnessFactor: f32;
     var metalnessFactor: f32;
-    var faceDirection: f32;
     var normal_2: vec3<f32>;
     var nonPerturbedNormal: vec3<f32>;
     var material_4: PhysicalMaterial;
@@ -565,7 +578,6 @@ fn main_1() {
     var param_22: ReflectedLight;
     var iblIrradiance: vec3<f32>;
     var irradiance_5: vec3<f32>;
-    var arg: HemisphereLight;
     var radiance_2: vec3<f32>;
     var clearcoatRadiance_1: vec3<f32>;
     var skyRay: vec3<f32>;
@@ -599,7 +611,11 @@ fn main_1() {
     let _e149 = dpdy(_e148);
     footprint = max(length(_e146), length(_e149));
     let _e153 = campMetres_1.x;
-    if (_e153 > 5f) {
+    if (unnamed.uRoast.w > 0f) {
+        diffuseColor_1 = vec4(roasted(diffuseColor_1.rgb,campMetres_1,unnamed.uRoast),1f);
+    } else if (vColor_1.a > 2.5f) {
+        diffuseColor_1 *= pineBark(vec3(campMetres_1.x,vSceneWorld_1.y,campMetres_1.y));
+    } else if (_e153 > 5f) {
         let _e156 = campMetres_1.x;
         let _e159 = campMetres_1.y;
         q = vec2<f32>((_e156 - 6f), _e159);
@@ -649,7 +665,7 @@ fn main_1() {
             diffuseColor_1.x = _e263.x;
             diffuseColor_1.y = _e263.y;
             diffuseColor_1.z = _e263.z;
-        } else {
+        } else if (_e153 > COAL_UV) {
             let _e270 = campMetres_1;
             thread = sin((_e270 * vec2<f32>(748f, 691f)));
             let _e274 = thread.x;
@@ -676,13 +692,9 @@ fn main_1() {
     diffuseColor_1.z = _e308.z;
     let _e316 = unnamed.metalness;
     metalnessFactor = _e316;
-    let _e317 = gl_FrontFacing_1;
-    faceDirection = select(-1f, 1f, _e317);
-    let _e319 = vNormal_1;
-    normal_2 = normalize(_e319);
-    let _e321 = faceDirection;
-    let _e322 = normal_2;
-    normal_2 = (_e322 * _e321);
+    // Two-sided leaves and cloth share this shader. Select the side facing
+    // the eye in view space, independent of the backend's clip-space flip.
+    normal_2 = normalize(vNormal_1) * select(-1f,1f,dot(vNormal_1,vViewPosition_1)>=0f);
     let _e324 = normal_2;
     nonPerturbedNormal = _e324;
     let _e325 = diffuseColor_1;
@@ -839,13 +851,7 @@ fn main_1() {
     let _e497 = unnamed.ambientLightColor;
     let _e498 = getAmbientLightIrradiance_u0028_vf3_u003b(_e497);
     irradiance_5 = _e498;
-    let _e501 = unnamed.hemisphereLights[0i];
-    let _e502 = geometryNormal_3;
-    arg.direction = _e501.direction;
-    arg.skyColor = _e501.skyColor;
-    arg.groundColor = _e501.groundColor;
-    let _e509 = arg;
-    let _e510 = getHemisphereLightIrradiance_u0028_struct_u002d_HemisphereLight_u002d_vf3_u002d_vf3_u002d_vf31_u003b_vf3_u003b(_e509, _e502);
+    let _e510 = propSkyIrradiance(geometryNormal_3);
     let _e511 = irradiance_5;
     irradiance_5 = (_e511 + _e510);
     radiance_2 = vec3<f32>(0f, 0f, 0f);
@@ -902,6 +908,33 @@ fn main_1() {
     let _e566 = totalSpecular;
     let _e568 = totalEmissiveRadiance;
     outgoingLight = ((_e565 + _e566) + _e568);
+    outgoingLight *= mix(.61f,1f,smoothstep(.5f,1f,vColor_1.a));
+    // Light transmitted through the underside of a needle fascicle.
+    if (abs(vColor_1.a-2f)<.25f) {
+        let sky=unnamed.hemisphereLights[0].skyColor;
+        let key=unnamed.directionalLights[0];
+        let back=clamp(-dot(key.direction,normal_2),0f,1f);
+        outgoingLight += diffuseColor_1.rgb*(sky*.17f+key.color*(.016f+.034f*back));
+    }
+    if (campMetres_1.x < COAL_UV && vColor_1.a < 2.5f && unnamed.uCoals.w > 0f) {
+        let coal=unnamed.uCoals.w*(COAL_UV-campMetres_1.x);
+        let fracture=barkGrain(vSceneWorld_1.xz*62f+vSceneWorld_1.y*23f);
+        let glow=coal*(1f-smoothstep(.14f,.65f,campMetres_1.y+.46f*fracture));
+        outgoingLight=outgoingLight*.48f+vec3(1.5f,.18f,.012f)*glow*glow;
+    }
+    // Only the billets inside the ring. Heat shows through splits running
+    // with the grain; the same UVs also cover the unlit pile under the tarp.
+    if (unnamed.uCoals.w > 0f && campMetres_1.x > 1.5f && vColor_1.a < 2.5f) {
+        let p = vSceneWorld_1-unnamed.uCoals.xyz;
+        let hot = unnamed.uCoals.w*(1f-smoothstep(.19f,.4f,length(p)));
+        let chip = barkGrain(campMetres_1*vec2(33f,11f)+p.xy*6f);
+        let grain = barkGrain(campMetres_1*vec2(17f,3f)+vec2(chip*.58f,p.z*5f));
+        let crack = smoothstep(.46f,.81f,chip)*(1f-smoothstep(.02f,.1f,abs(grain-.47f)));
+        let ember = hot*(.006f+.53f*crack);
+        let char = min(1f,1.45f*hot)*(.89f+.09f*grain);
+        outgoingLight = outgoingLight*(1f-char)+vec3(1f,.087f,.004f)*ember;
+    }
+    outgoingLight += hearthBounce(geometryPosition_4,normal_2,diffuseColor_1.rgb);
     diffuseColor_1.w = 1f;
     let _e571 = outgoingLight;
     let _e573 = diffuseColor_1.w;
@@ -919,10 +952,9 @@ fn main_1() {
 }
 
 @fragment 
-fn main(@location(4) vColor: vec4<f32>, @location(1) campMetres: vec2<f32>, @builtin(front_facing) gl_FrontFacing: bool, @location(5) vNormal: vec3<f32>, @location(2) vSceneWorld: vec3<f32>, @location(0) vViewPosition: vec3<f32>, @location(3) vSceneNormal: vec3<f32>) -> @location(0) vec4<f32> {
+fn main(@location(4) vColor: vec4<f32>, @location(1) campMetres: vec2<f32>, @location(5) vNormal: vec3<f32>, @location(2) vSceneWorld: vec3<f32>, @location(0) vViewPosition: vec3<f32>, @location(3) vSceneNormal: vec3<f32>) -> @location(0) vec4<f32> {
     vColor_1 = vColor;
     campMetres_1 = campMetres;
-    gl_FrontFacing_1 = gl_FrontFacing;
     vNormal_1 = vNormal;
     vSceneWorld_1 = vSceneWorld;
     vViewPosition_1 = vViewPosition;

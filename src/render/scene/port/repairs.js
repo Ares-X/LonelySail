@@ -1,3 +1,4 @@
+import sceneLabels from '../../../core/scene-identifiers.js';
 import { seeded, pi } from './kit.js';
 import { dark, timber, iron, hemp, lantern } from './fittings.js';
 
@@ -43,7 +44,7 @@ export function repairs(K, g, half, shop) {
         ]);
     }
     for (const u of [-0.445, 0.445]) {
-      const tie = K.group(g, '顶篷系带', u * half * 1.91, 2.39 - u * 0.19, 1.731);
+      const tie = K.group(g, sceneLabels["canopy-tie"], u * half * 1.91, 2.39 - u * 0.19, 1.731);
       for (let j = 0; j < 4; j++)
         K.hoop(tie, 'plain', hemp, j * 0.021, 0, 0, 0.068, 0.012, [0, pi / 2, 0.045], 8);
       K.rope(
@@ -60,7 +61,7 @@ export function repairs(K, g, half, shop) {
       );
     }
   } else {
-    const side = K.group(g, '西墙引灯', -half, 0, -0.38, -pi / 2);
+    const side = K.group(g, sceneLabels["west-wall-guide-lamp"], -half, 0, -0.38, -pi / 2);
     box(side, 'oak', dark, 0, 2.388, 0.146, 0.178, 0.739, 0.094);
     box(side, 'oak', timber, 0, 2.595, 0.395, 0.098, 0.093, 0.677);
     beam(side, dark, [0, 2.291, 0.19], [0, 2.586, 0.478], 0.062);

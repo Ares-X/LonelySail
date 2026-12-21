@@ -1,4 +1,5 @@
-import { DEPARTURE, Globe } from '../world/geography.js';
+import { Globe } from '../world/geography.js';
+import { communityV1 } from './world-v1.js';
 import { SeaBottles } from './bottles.js';
 import { EncounterPose } from './encounter-pose.js';
 
@@ -6,7 +7,6 @@ import { EncounterPose } from './encounter-pose.js';
 // signed socket. Precise boat poses travel on one WebRTC connection.
 class EncounterNetwork {
   static protocol='lonelysail-encounters-v1';
-  static cellSize=2400;
   static tickMs=500;
   static renewMs=25000;
   static poseTimeoutMs=6000;
@@ -229,14 +229,14 @@ class EncounterNetwork {
   sample() {
     const value=this.getPose();
     if (!value || !Number.isFinite(value.x) || !Number.isFinite(value.heading)) return null;
-    const pose={x:Globe.xNear(value.x,DEPARTURE.x),z:value.z,
+    const pose={x:Globe.xNear(value.x,communityV1.datumX),z:value.z,
       heading:Math.atan2(Math.sin(value.heading),Math.cos(value.heading)),ship:value.ship,sail:value.sail};
     return this.validPose(pose) ? pose : null;
   }
 
   validPose({x,z,heading,ship,sail}) {
-    return [x,z,heading,sail].every(Number.isFinite) && Globe.xNear(x,DEPARTURE.x)===x &&
-      Math.abs(z-DEPARTURE.z)<=Globe.pole && Math.abs(heading)<=Math.PI &&
+    return [x,z,heading,sail].every(Number.isFinite) && communityV1.xNear(x)===x &&
+      communityV1.contains(z) && Math.abs(heading)<=Math.PI &&
       typeof ship==='string' && this.isShip(ship) && sail>=0 && sail<=1;
   }
 
@@ -257,9 +257,7 @@ class EncounterNetwork {
         this.lastJoin={at:now};
       }
     } else if (pose) {
-      const cell=EncounterNetwork.cellSize;
-      const col=Math.floor((pose.x-DEPARTURE.x+Globe.width/2)/cell);
-      const row=Math.min(Math.floor(2*Globe.pole/cell)-1,Math.floor((pose.z-DEPARTURE.z+Globe.pole)/cell));
+      const {col,row}=communityV1.cell(pose.x,pose.z);
       const elapsed=last ? now-last.at : Infinity;
       if (!last || elapsed>=EncounterNetwork.renewMs || elapsed>=1200 && (last.col!==col || last.row!==row)) {
         if (!this.sendSignal({type:'join',col,row})) { this.retry(generation); return; }

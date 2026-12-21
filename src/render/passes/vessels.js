@@ -1,15 +1,18 @@
 import { Activity } from '../../voyage/activity.js';
 import { Boat, stayAngle, yardAngle } from '../../vessels/boat-state.js';
-import { M4, TAU, add3, cross3, dot3, norm3, scale3 } from '../../core/math.js';
+import { M4, TAU, add3, cross3, dot3, mix3, norm3, scale3, smooth } from '../../core/math.js';
 import { State, beginPass, bindTexture, draw, endPass, setU } from '../gpu.js';
 import { rigSpanMesh } from '../../vessels/vessel-mesh.js';
 import { pearlFinish } from '../../shaders/vessels.js';
 import { vesselMaterial } from '../../vessels/materials.js';
+import { bindShoreWind } from '../voyage-uniforms.js';
+import { Islands, nearbyScenery } from '../../world/coastlines.js';
 import { Waves } from '../../world/waves.js';
 import { Sky } from '../../world/sky.js';
 import { MeshBuilder } from '../../vessels/geometry.js';
 import { CabinFittings } from '../../vessels/cabin-fitout.js';
-import { Shipyard, prepareRunningRig, gaffHeadShift, sailArea } from '../../vessels/shipyard.js';
+import { shipFit, sailDyes, prepareRunningRig, gaffHeadShift, sailArea } from '../../vessels/shipyard.js';
+import { Spray } from '../../vessels/sailing.js';
 import { DeckWash } from '../../vessels/deck-wash.js';
 import { RigStrain } from '../../vessels/rig-strain.js';
 import { waterplanes } from '../../vessels/hull-dynamics.js';
@@ -17,7 +20,7 @@ import { PR } from '../programs.js';
 import { vessel } from '../scene-resources.js';
 import { lanternShadowFBO, reflectionTex, shadowFBO, shadowSize, shadowTex, worksFBO } from '../static-targets.js';
 import { RT } from '../targets.js';
-import { Storm } from '../../world/trail-and-storm.js';
+import { Storm } from '../../world/storm.js';
 import { Cam } from '../../voyage/camera.js';
 import { S } from '../../voyage/state.js';
 import { drawHarbourShadow, harbourCargoCasters } from '../harbour-pass.js';
@@ -30,11 +33,14 @@ function vesselAnimationTime(seconds){
 }
 
 function boatCommon(P, W, lanternPos) {
+  // The hull and island receive the same diffuse sky. Keep the warmer local
+  // bounce for reflections, lamps and translucent details.
+  setU(P,'uDiffuseTop',Sky.ambTop);
   setU(P,'uHorizonBias',Sky.horizonBias); setU(P,'uStrike',Storm.light);
   setU(P,'uSecondLamp',[0,0,0,0]);
   setU(P, 'uWaterCol',W.water); setU(P, 'uCloudBase', Sky.cloudBase); setU(P,'uPineDawn',Sky.pineDawn);
   setU(P, 'uSunDir', Sky.sunDir); setU(P, 'uMoonDir', Sky.moonDir);
-  setU(P, 'uCamPos', Cam.pos); setU(P, 'uCamXZ', [Cam.pos[0], Cam.pos[2]]); setU(P, 'uSunCol', Sky.sunCol); setU(P, 'uMoonCol', Sky.moonCol); setU(P, 'uAmbTop', Sky.ambTop); setU(P, 'uAmbBot', Sky.ambBot);
+  setU(P, 'uCamPos', Cam.pos); setU(P, 'uCamXZ', [Cam.pos[0], Cam.pos[2]]); setU(P, 'uSunCol', Sky.sunCol); setU(P, 'uMoonCol', Sky.moonCol); setU(P, 'uAmbTop', Sky.solidSky); setU(P, 'uAmbBot', Sky.ambBot);
   setU(P, 'uFogCol', Sky.fogCol); setU(P, 'uFogDen', W.fog); setU(P, 'uLanternPos', lanternPos); setU(P, 'uLanternCol', [1.0, 0.6, 0.26]);
   setU(P, 'uLanternOn', S.lanternOn); setU(P, 'uWet', Boat.wet); setU(P, 'uVP', Cam.vp); setU(P, 'uT', vesselAnimationTime(S.t));
   setU(P, 'uBillow', 0); setU(P, 'uLuff', 0); setU(P, 'uBend', 0); setU(P, 'uFluke', 0);
@@ -117,6 +123,26 @@ function deckParcel(kind) {
   const mesh=b.build(); freightMeshes.set(kind,mesh); return mesh;
 }
 
+// The pole is planted outboard, beside the helmsman's free hand. Rotate
+// around the grip as the crew leans in and lifts for the next stroke.
+let settingPole;
+function drawPole(P,state,crew,phase,render) {
+  if(!settingPole) {
+    const b=new MeshBuilder();
+    b.cyl([0,0,-.13],[0,0,.99],.034,.025,9,[.44,.245,.092],0,true);
+    b.cyl([0,0,.96],[0,0,1],.028,.024,9,[.08,.07,.05],vesselMaterial.forgedIron,true);
+    for(let i=-4;i<=4;i++)b.cyl([0,0,i*.008],[0,0,i*.008+.007],.038,.038,8,[.245,.161,.073],0);
+    settingPole=b.build();
+  }
+  const s=state.ship, sweep=Math.sin(phase);
+  const grip=crew ? M4.xform(crew,[-.47,1.065,-2.39]) : [-s.beam*.42,s.depth+.47,-s.length*.3];
+  const pole=M4.trs(grip,-Math.PI/2+.3*sweep,.89+.14*Math.cos(phase),0);
+  const length=Math.max(4.6,2.7*s.depth);
+  for(let i=8;i<=10;i++) pole[i]*=length;
+  setU(P,'uModel',M4.mul(state.model,pole));
+  draw(P,settingPole,render);
+}
+
 const rigidSpars=[1,0,0,0];
 function bindRigFlex(P,state,parts) {
   const strain=RigStrain.enabled ? state.airRig?.strain : null;
@@ -134,14 +160,17 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
   setU(P,'uWashStation',1/waterplanes.get(state.ship)[0].z);
   const model = state.model, apparent = state.apparent, mastCount=bindRigFlex(P,state,parts);
   setU(P, 'uModel', model); setU(P, 'uApparent', apparent); setU(P, 'uRigKind', -1);
-  const deckWet=P.u.uDeckWash && state===Boat && state.ship.id==='junk' && DeckWash.visible;
+  const deckWet=P.u.uDeckWash && state===Boat && DeckWash.ship===state.ship && DeckWash.visible;
   if(deckWet) setU(P,'uDeckWash',DeckWash.packed);
   const rig=prepareRunningRig(parts,state);
   const hullCount=filtered ? parts.hull.solidCount : parts.hull.count;
   const emptySeat=state===Boat && Activity.survival!=='aboard';
+  const pushing=state===Boat && (state.shoal?.working || state.poleOut) && !emptySeat;
+  const phase=pushing ? TAU*(state.shoal?.time ?? state.poleOut)/1.6 : 0;
+  const crew=!emptySeat && parts.hull.pose?.(pushing ? .28+.27*Math.sin(phase) : state.rudder);
   const span=emptySeat?parts.crewSpan:filtered && state===Boat && Cam.atCrewEye?parts.headSpan:null;
   // Keep the helmsman out of the cockpit after a fall and its face out of the deck camera.
-  const fit=Shipyard.fit(state.ship.id);
+  const fit=shipFit(state.ship.id);
   const coverOff=(state===Boat ? fit.sternLanternCover : state.sternLanternCover)===false;
   const cover=coverOff ? parts.lanternCover : null;
   if (!span && !cover) draw(P,parts.hull,render,0,hullCount);
@@ -155,6 +184,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
     if (first<hullCount) draw(P,parts.hull,render,first,hullCount-first);
   }
   if(deckWet) setU(P,'uDeckWash',DeckWash.dry);
+  if(pushing) drawPole(P,state,crew,phase,render);
   if (mastCount) setU(P,'uRigFlexTransform',rigidSpars);
   if(state.ship.id==='junk') CabinFittings.draw(P,state,render);
   const cargo=state===Boat && Ledger.state?.freight.cargo;
@@ -170,10 +200,25 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
       ? [x + Math.sin(angle)*part.arm, y, z + (Math.cos(angle)-1)*part.arm] : part.pivot;
     const helm = M4.trs(pivot, part.axis === 'rudder' ? angle : 0, 0, part.axis === 'wheel' ? angle : 0);
     setU(P, 'uModel', M4.mul(model, helm));
-    if(part.sleeve && !emptySeat) part.mesh.pose(angle,helm);
+    if(part.sleeve && !emptySeat) part.mesh.pose(angle,helm,crew);
     draw(P,part.mesh,render,0,emptySeat && part.hand ? part.hand.first : part.mesh.count);
   }
-  const dye=state.canvasDye || Shipyard.dyes[fit.dye];
+  if (P.u.uSailSpray) {
+    // Delay contact until the bow jet reaches the canvas. Keep the previous
+    // strike draining while the next one is still in the air.
+    const contacts=[0,0,0,0];
+    if (state===Boat) {
+      let n=0;
+      for(let i=Spray.strikes.length-1;i>=0 && n<4;i--){
+        const strike=Spray.strikes[i], age=S.simT-strike.born;
+        if (age<.2 || age>=1.95) continue;
+        contacts[n++]=age-.2;
+        contacts[n++]=strike.strength;
+      }
+    }
+    setU(P,'uSailSpray',contacts);
+  }
+  const dye=state.canvasDye || sailDyes[fit.dye];
   for (const [i,sail] of parts.sails.entries()) {
     // Take the upper canvas in first, leaving the courses drawing in a rising wind.
     const area = sailArea(sail,state);
@@ -290,9 +335,25 @@ const worksFit={target:null,cargo:0,light:[0,0,0],centre:[0,0,0],radius:0,origin
 export { worksDepth, worksFit, worksLightVP, worksReady, worksTexel };
 function drawWorksShadow(timer, works) {
   const lightDir = Sky.sunDir[1] >= Sky.moonDir[1] ? Sky.sunDir : Sky.moonDir;
-  if (!works?.length || lightDir[1] <= 0) { worksReady=0; return; }
+  let wood, grove, x, z, pines, nearest=Infinity;
+  for(const island of Islands.active){
+    const dx=island.x-Waves.originX, dz=island.z-Waves.originZ;
+    const edge=Math.hypot(dx-Cam.pos[0],dz-Cam.pos[2])-island.R;
+    if(edge>=nearest || edge>=(island.kind==='pines'?320:90))continue;
+    const mesh=island.scenery??nearbyScenery.get(island.s)?.mesh;
+    if(!mesh?.woodland)continue;
+    pines=island.kind==='pines';
+    nearest=edge; x=dx; z=dz; wood=mesh; grove=island.groveWood;
+  }
+  if ((!works?.length && !wood) || lightDir[1] <= 0) { worksReady=0; return; }
   const eye=Cam.pos;
-  const solids=works.map(object=>{
+  // Keep the existing foot-scale fit in the clearing. From sea, frame the
+  // trees instead of the empty water around the eye, using the same layer.
+  const offshore=pines?smooth(0,48,nearest):0;
+  const centreOfStand=offshore ? mix3(eye,[x,12,z],offshore) : eye;
+  const canopy={key:'canopy',mesh:{bounds:{c:centreOfStand,r:29+55*offshore,h:11}},model:M4.ident()};
+  const focus=wood ? [canopy,...(works??[])] : works;
+  const solids=focus.map(object=>{
     const {c,r,h=0}=object.mesh.bounds || {c:[0,0,0],r:0};
     const p=M4.xform(object.model,c);
     return {object,r,h,p,d:Math.hypot(p[0]-eye[0],p[2]-eye[2])};
@@ -325,20 +386,32 @@ function drawWorksShadow(timer, works) {
   radius+=reach*.5;
   const dist=Math.max(35,along+4+reach*.6), range=Math.max(180,dist+along+reach);
   const cargo=harbourCargoCasters();
-  if (worksReady && worksFit.target===worksFBO && worksFit.cargo===cargo && worksFit.originX===Waves.originX && worksFit.originZ===Waves.originZ &&
+  if (!wood && !worksFit.wood && worksReady && worksFit.target===worksFBO && worksFit.cargo===cargo && worksFit.originX===Waves.originX && worksFit.originZ===Waves.originZ &&
     dot3(lightDir,worksFit.light)>1-2e-7 && radius<=worksFit.radius &&
     Math.hypot(centre[0]-worksFit.centre[0],centre[2]-worksFit.centre[2])<worksFit.radius-radius+.05*radius) return;
   // The fit keeps a margin so a vessel working at its moorings stays inside it.
   radius*=1.05;
-  Object.assign(worksFit,{target:worksFBO,cargo,light:[...lightDir],centre,radius,originX:Waves.originX,originZ:Waves.originZ});
+  Object.assign(worksFit,{target:worksFBO,cargo,wood:!!wood,light:[...lightDir],centre,radius,originX:Waves.originX,originZ:Waves.originZ});
   const lightProj=M4.ident();
   lightProj[0]=lightProj[5]=1/radius; lightProj[10]=-2/range; lightProj[14]=-1;
   worksLightVP=M4.mul(lightProj,M4.lookAt(add3(centre,scale3(lightDir,dist)),centre,[0,1,0]));
   worksTexel=2*radius/shadowSize; worksDepth=1/range;
   timer?.begin('worksShadow');
   beginPass(worksFBO,{depth:1,label:'works shadow'});
-  drawHarbourShadow(worksLightVP, group.map(s=>s.object));
+  if(wood){
+    const p=PR.woodShadow, model=M4.ident();
+    model[12]=x;model[14]=z;
+    setU(p,'uModel',model);setU(p,'uVP',worksLightVP);setU(p,'uCamXZ',[eye[0],eye[2]]);
+    bindShoreWind(p,Cam.shoreTime??0);
+    draw(p,wood,State.caster);
+    if(grove)draw(p,grove,State.caster);
+  }
+  const buildings=group.map(s=>s.object).filter(o=>o!==canopy);
+  if(buildings.length)drawHarbourShadow(worksLightVP,buildings);
   endPass();
   timer?.end();
-  worksReady=1;
+  worksReady=pines ? 1-smooth(145,320,nearest) : 1;
+  // Fade at the water's edge. Ashore the port or the campsite supplies
+  // the ground height and moisture instead of the sea-level approximation.
+  if(wood)return 1-smooth(8,64,nearest);
 }

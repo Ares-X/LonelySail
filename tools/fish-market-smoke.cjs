@@ -6,6 +6,7 @@ const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {launchBrowser} = require('./browser.cjs');
 const {cast,findBite,land}=require('./fishing-smoke.cjs');
+const {ensureUnderway}=require('./fleet-fixture.cjs');
 const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
 
 async function market(page,desk='market') {
@@ -39,8 +40,8 @@ async function checkPrices(browser) {
   await page.goto(game.href+'?test&seed=154');
   await market(page);
   await page.evaluate(()=>sailQA.Ledger.change(({fishMarket})=>{
-    fishMarket.hold={sardine:{count:6,value:60},scad:{count:2,value:20},
-      'black-bream':{count:5,value:50},mackerel:{count:2,value:20}};
+    fishMarket.hold={sardine:{count:6,value:60,kg:1.8},scad:{count:2,value:20,kg:1.1},
+      'black-bream':{count:5,value:50,kg:4.5},mackerel:{count:2,value:20,kg:1.4}};
   }));
   assert.equal(await page.locator('.market-menu .market-row button').first().getAttribute('id'),'market-order-grill','舱内鱼可做的招牌菜排在鱼汤前');
   const staleContract=await page.locator('#market-order-grill').elementHandle();
@@ -66,7 +67,7 @@ async function checkPrices(browser) {
   assert.deepEqual(await page.evaluate(()=>sailQA.Ledger.state.fishMarket.order.terms),{rate:70,bonus:22});
   await market(page,'fishhold');
   const balanceOnOrder=await page.evaluate(()=>sailQA.Ledger.state.coins);
-  assert.ok(await page.locator('#market-sell-scad').isDisabled(),'同一批鱼留给掌勺');
+  assert.equal(await page.locator('#market-sell-scad').count(),0,'同一批鱼留给掌勺，不显示卖出操作');
   assert.equal(await page.locator('#market-season-sell-scad').count(),0,'饭馆预留同样禁止航季买家');
   await staleSale.evaluate(b=>b.click());
   await page.waitForFunction(()=>document.querySelector('#office-status').textContent.includes('交给饭馆'));
@@ -81,44 +82,31 @@ async function checkPrices(browser) {
   assert.match(await page.locator('.market-board').innerText(),/签约鱼价 70% · 赏金 22 银币/);
   const before=await page.evaluate(()=>sailQA.Ledger.state.coins);
   assert.match(await page.locator('.market-promise').innerText(),/起航港饭馆在等 2 尾竹荚鱼/);
-  await page.locator('[data-office-key=meal-promise]').click();
+  await page.locator('.market-row').filter({hasText:'竹荚鱼'}).getByRole('button',{name:'去饭馆交鱼'}).click();
   assert.equal(await page.evaluate(()=>document.activeElement.id),'market-deliver','从鱼舱可以直接回到交鱼操作');
   await page.locator('#market-deliver').click();
   await page.waitForFunction(()=>!sailQA.Ledger.state.fishMarket.order);
   assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),before+36,'按签订的合同付款');
   await market(page,'fishhold');
-  assert.equal(await homeRates.first().textContent(),'70%','一次委托消化两尾库存');
-
-  // Directly seed the pre-finance order shape with a real port and valid menu.
-  await page.evaluate(()=>sailQA.Ledger.change(({fishMarket})=>{
-    fishMarket.order={recipe:'stew',port:'home',place:'起航港',ticket:'legacy'};
-  }));
+  assert.equal(await homeRates.first().textContent(),'60%','交餐但不出海，鱼贩库存不会恢复');
   await page.reload(); await market(page);
-  assert.match(await page.locator('.market-active-order').innerText(),/取 2 尾青花鲭，共 60 银币/);
-  await market(page,'fishhold');
-  assert.match(await page.locator('.market-board').innerText(),/签约鱼价 100% · 赏金 40 银币/);
-  await market(page);
-  await page.locator('#market-deliver').click();
-  await page.waitForFunction(()=>!sailQA.Ledger.state.fishMarket.order);
-  assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),before+36+60,'旧委托按原价交付');
-  const oldHold=await page.evaluate(async()=>{
-    await sailQA.Ledger.change(({fishMarket})=>{fishMarket.hold={sardine:{count:2,value:14}}});
-    const key=sailQA.FishMarket.receiptPrefix+'pre-weight';
-    localStorage.setItem(key,JSON.stringify({species:'sardine',value:5}));
+  assert.match(await page.locator('.market-menu').innerText(),/这趟已经收过你的鱼了/);
+  assert.equal(await page.locator('#market-order-soup').count(),0);
+  assert.equal(await page.evaluate(()=>sailQA.Ledger.state.finance.turn),0,'交餐不算货运交割');
+  const currentHold=await page.evaluate(async()=>{
+    await sailQA.Ledger.change(({fishMarket})=>{fishMarket.hold={sardine:{count:2,value:14,kg:1.5}}});
+    const key=sailQA.FishMarket.receiptPrefix+'weighed';
+    localStorage.setItem(key,JSON.stringify({species:'sardine',value:5,kg:.25}));
     await sailQA.FishMarket.restore();
     const market=sailQA.Ledger.state.fishMarket;
     return [market.hold.sardine,sailQA.FishMarket.holdKg(market),localStorage.getItem(key)];
   });
-  assert.deepEqual(oldHold,[{count:3,value:19,kg:1.75},1.75,null],'旧鱼舱和旧小票按原计价推算重量');
-  assert.equal(await page.evaluate(()=>{
-    const old=sailQA.AccountSchema.fresh(); old.fishMarket.hold={sardine:{count:4,value:16}};
-    return sailQA.FishMarket.holdKg(sailQA.AccountSchema.readAccount(old).fishMarket);
-  }),.25,'旧小鱼即使按底价计价也有重量');
+  assert.deepEqual(currentHold,[{count:3,value:19,kg:1.75},1.75,null],'小票与既有库存的实重相加');
   await page.close();
 }
 
-// Load through IndexedDB, including an account written before harbour subsections existed.
-async function checkLegacyAccount(browser) {
+// Partial but valid stocks and hull fittings persist through the actual IndexedDB path.
+async function checkCurrentAccount(browser) {
   const page=await browser.newPage();
   await page.goto(game.href+'?test&seed=154');
   const replaceAccount=async value=>{
@@ -130,13 +118,34 @@ async function checkLegacyAccount(browser) {
     await page.reload();
   };
   await page.evaluate(()=>sailQA.Ledger.ready);
-  await replaceAccount({coins:75,shipyard:{sloop:{rig:1}},fishMarket:{bait:{shrimp:0}}});
+  const current=await page.evaluate(()=>{
+    const account=sailQA.AccountSchema.fresh();
+    account.coins=75; account.shipyard.sloop={rig:1}; account.fishMarket.bait.shrimp=0;
+    return account;
+  });
+  await replaceAccount(current);
   await market(page,'tackle');
+  assert.equal(await page.evaluate(()=>Object.hasOwn(sailQA.Ledger.state.navigation,'tradeTrip')),false,'缺航次字段的健康存档无需迁移就能读');
   assert.deepEqual(await page.evaluate(()=>[sailQA.Ledger.state.coins,sailQA.Ledger.state.fishMarket.bait.clam,
     sailQA.Ledger.state.fishMarket.bait.shrimp,sailQA.Shipyard.fit('sloop').condition,sailQA.Shipyard.fit('sloop').rig]),[75,6,0,100,1]);
   await page.locator('#market-selectedBait').selectOption('clam');
-  await page.locator('#market-buy-selectedBait').click();
+  const quantity=page.locator('#market-bait-quantity'), buy=page.locator('#market-buy-selectedBait');
+  assert.deepEqual(await quantity.locator('option').allTextContents(),['6','12','24']);
+  assert.equal(await quantity.inputValue(),'1','默认一包仍为六份');
+  await buy.click();
   await page.waitForFunction(()=>sailQA.Ledger.state.fishMarket.bait.clam===12);
+  for (const [packs,cost,aboard,balance] of [[2,18,24,48],[4,36,48,12]]) {
+    await quantity.selectOption(String(packs));
+    assert.match(await buy.textContent(),new RegExp(cost+' 银币'));
+    await buy.click();
+    await page.waitForFunction(n=>sailQA.Ledger.state.fishMarket.bait.clam===n,aboard);
+    assert.deepEqual(await page.evaluate(()=>[sailQA.Ledger.state.coins,sailQA.Ledger.state.finance.entries[0].amount]),
+      [balance,-cost],'多包同价，一次入账');
+  }
+  assert.ok(await buy.isDisabled());
+  assert.match(await page.locator('#market-bait-purchase-shortfall').textContent(),/24 银币/);
+  await page.reload(); await market(page,'tackle');
+  assert.deepEqual(await page.evaluate(()=>[sailQA.Ledger.state.coins,sailQA.Ledger.state.fishMarket.bait.clam]),[12,48]);
 
   await page.evaluate(async()=>{
     localStorage.setItem(sailQA.FishMarket.receiptPrefix+'old-species',JSON.stringify({species:'former-species',value:10}));
@@ -153,7 +162,7 @@ async function checkLegacyAccount(browser) {
   await page.waitForFunction(()=>!sailQA.Ledger.state.fishMarket.hold['former-species']);
   assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),balance+13);
 
-  await replaceAccount({coins:-5});
+  await replaceAccount({...current,coins:-5});
   await page.locator('#port-open').click();
   await page.getByText('账本打不开 · 银币余额无效。').waitFor();
   assert.equal(await page.evaluate(()=>new Promise(resolve=>{
@@ -171,19 +180,17 @@ async function checkSeasonalBuyer(browser) {
     // voyage prescribes its own weather, so hold the carousel on the seeded noon breeze.
     await page.goto(game.href+'?test&seed=154');
     await page.evaluate(()=>window.LoneSailCover.stopDeparturePassages());
-    await page.evaluate(()=>sailQA.Ledger.change(({fishMarket,finance})=>{
-      // A save from before seasonal quotes with three receipts and a full buyer.
-      finance.turn=3;
+    await page.evaluate(()=>sailQA.Ledger.change(({fishMarket,navigation,freight})=>{
+      navigation.tradeTrip={count:3,origin:'home',away:false};
+      fishMarket.mealTrips={cape:3};
       fishMarket.hold={mackerel:{count:4,value:36,kg:5},skipjack:{count:2,value:36,kg:3}};
-      fishMarket.stock={home:{offshore:{turn:3,count:8}}};
+      fishMarket.stock={home:{offshore:{trip:3,count:8}}};
+      freight.tradeSeason={byTrip:true,index:0,small:2,large:0};
     }));
     await market(page,'fishhold');
     assert.match(await page.locator('.market-board').innerText(),/春汛 · 起航港收近岸鱼/);
-    await page.evaluate(()=>sailQA.Ledger.change(draft=>sailQA.Treasury.settle(draft,1,'商期测试交割')));
-    assert.match(await page.locator('.market-board').innerText(),/夏汛 · 灯岬港收外海鱼/);
-    assert.match(await page.locator('.market-hold').innerText(),/起航港 34 银币 ／ 灯岬港 33 银币/);
-    assert.match(await page.locator('.market-hold').innerText(),/灯岬港航季价 45 银币（加 12）/);
-    assert.equal(await page.locator('#market-season-sell-mackerel').count(),0,'只能在收购港接受航季价');
+    assert.equal(await page.evaluate(()=>sailQA.Freight.tradeQuota('small').left),0,'等在港里不会恢复配额');
+    await page.keyboard.press('Escape');
     // Start from a charted offshore fix. The whole return to the quay runs
     // through the normal helm, hull and pilot, including the inshore downshift.
     await page.evaluate(()=>{
@@ -193,11 +200,13 @@ async function checkSeasonalBuyer(browser) {
       sailQA.Weather.init(sailQA.OVR.find(p=>p.name==='晴朗'));
       sailQA.warm(.2);
     });
-    await market(page,'fishhold');
-    await page.locator('#market-season-route').click();
-    assert.equal(await page.evaluate(()=>sailQA.Chart.target.id),'cape');
-    await page.keyboard.press('Escape');
     await page.locator('#chart-open').click();
+    await page.evaluate(()=>{
+      const port=sailQA.HARBOURS.find(port=>port.id==='cape');
+      sailQA.Chart.select(port);
+      sailQA.PassagePilot.sync();
+    });
+    assert.equal(await page.evaluate(()=>sailQA.Chart.target.id),'cape');
     await page.locator('#passage-rate').selectOption('24');
     await page.locator('#passage-start').click();
     const voyage=await page.evaluate(()=>{
@@ -214,8 +223,23 @@ async function checkSeasonalBuyer(browser) {
     });
     assert.ok(voyage.port==='cape' && voyage.metres>1000 && !voyage.ground,JSON.stringify(voyage));
     assert.deepEqual(voyage.rates,[24,1]);
-    assert.equal(voyage.period,1,'快航与天气跳时不推进商期');
+    await page.keyboard.down('s');
+    try {
+      for (let i=0;i<10;i++) {
+        const landed=await page.evaluate(()=>{
+          for(let j=0;j<50;j++) sailQA.advanceFrame(.05);
+          return sailQA.Ledger.state.navigation.tradeTrip?.count===4;
+        });
+        if (landed) break;
+      }
+    } finally { await page.keyboard.up('s'); }
+    await page.waitForFunction(()=>sailQA.Ledger.state.navigation.tradeTrip?.count===4);
+    assert.equal(await page.evaluate(()=>sailQA.Freight.tradeQuota('small').left),2,'靠上第四趟，自营玻璃补货');
+    await market(page);
+    assert.ok(await page.locator('#market-order-soup').isEnabled(),'该饭馆交过一单，下一趟又可接');
     await market(page,'fishhold');
+    assert.match(await page.locator('.market-board').innerText(),/夏汛 · 灯岬港收外海鱼/);
+    assert.match(await page.locator('.market-hold').innerText(),/起航港 34 银币 ／ 灯岬港 33 银币/);
     assert.match(await page.locator('#market-season-sell-mackerel').innerText(),/45 银币/);
     const layout=await page.locator('#office-content').evaluate(desk=>({overflow:desk.scrollWidth-desk.clientWidth,
       taps:[...desk.querySelectorAll('[id^=market-season-sell-]')].every(el=>el.offsetHeight>=44),
@@ -234,14 +258,14 @@ async function checkSeasonalBuyer(browser) {
     const buttons=await Promise.all([page.locator('#market-season-sell-mackerel').elementHandle(),
       peer.locator('#market-season-sell-skipjack').elementHandle()]);
     await Promise.all(buttons.map(b=>b.evaluate(button=>button.click())));
-    await Promise.all([page,peer].map(tab=>tab.waitForFunction(()=>!sailQA.PortOffice.busy && sailQA.Ledger.state.fishMarket.lastSeasonSale===1)));
+    await Promise.all([page,peer].map(tab=>tab.waitForFunction(()=>!sailQA.PortOffice.busy && sailQA.Ledger.state.fishMarket.lastTripSeasonSale===1)));
     const state=await page.evaluate(()=>({coins:sailQA.Ledger.state.coins,
       hold:Object.keys(sailQA.Ledger.state.fishMarket.hold),turn:sailQA.Ledger.state.finance.turn,
       posts:sailQA.Ledger.state.finance.entries.filter(e=>e.label==='鱼市航季收购').map(e=>e.amount)}));
     assert.equal(state.posts.length,1,'两标签只能结算一次季节加价');
     assert.deepEqual(state.posts,state.hold[0]==='skipjack'?[45]:[47]);
-    assert.equal(state.coins,121+state.posts[0]);
-    assert.equal(state.turn,4,'卖鱼不自行推进换季');
+    assert.equal(state.coins,120+state.posts[0]);
+    assert.equal(state.turn,0,'只有出海换季，并没有做任何付费货运');
     assert.equal(await page.locator('[id^=market-season-sell-]').count(),0);
     const stalePremium=await peer.evaluate(async()=>{
       const id=Object.keys(sailQA.Ledger.state.fishMarket.hold)[0], lot=sailQA.Ledger.state.fishMarket.hold[id];
@@ -254,9 +278,9 @@ async function checkSeasonalBuyer(browser) {
     assert.match(stalePremium,/航季收购已变动/,'刷新普通价也不能再领同季加价');
     const exported=await page.evaluate(async()=>{
       const saved=sailQA.SaveArchive.parse(JSON.stringify(await sailQA.SaveArchive.snapshot())).account;
-      return [saved.fishMarket.lastSeasonSale,sailQA.FishMarket.season(saved).index,saved.coins];
+      return [saved.fishMarket.lastTripSeasonSale,sailQA.FishMarket.season(saved).index,saved.coins,saved.navigation.tradeTrip];
     });
-    assert.deepEqual(exported,[1,1,state.coins]);
+    assert.deepEqual(exported,[1,1,state.coins,{count:4,origin:'cape',away:false}]);
     await page.reload(); await market(page,'fishhold');
     assert.match(await page.locator('.market-board').innerText(),/本季加价已用/);
     assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),state.coins);
@@ -264,17 +288,19 @@ async function checkSeasonalBuyer(browser) {
   } finally {await context.close();}
 }
 
-async function main() {
-  const browser=await launchBrowser();
+async function checkMarketVoyage(browser) {
+  const context=await browser.newContext({viewport:{width:950,height:700}});
+  const errors=[];
+  let caughtKg=0;
   try {
-    const context=await browser.newContext({viewport:{width:950,height:700}});
-    const page=await context.newPage(), errors=[];
+    const page=await context.newPage();
     page.on('pageerror',e=>errors.push(e.message));
     await page.goto(game.href+'?test&seed=154');
-    await page.evaluate(()=>localStorage.setItem('lone-sail.fishing-log.legacy-test',
-      JSON.stringify({scad:{count:38,bestLength:.40,bestWeight:.74}})));
+    await page.evaluate(()=>sailQA.Ledger.change(({fishMarket})=>{
+      fishMarket.log={scad:{count:38,bestLength:.40,bestWeight:.74}};
+    }));
     await market(page);
-    assert.deepEqual(await page.evaluate(()=>sailQA.Ledger.state.fishMarket.hold),{},'旧鱼谱不兑换成货物');
+    assert.deepEqual(await page.evaluate(()=>sailQA.Ledger.state.fishMarket.hold),{},'鱼谱记录不兑换成货物');
     assert.match(await page.locator('.market-menu .market-row').first().innerText(),/给刚靠岸的船工煮锅热汤/);
     await page.locator('#market-order-soup').click();
     await page.waitForFunction(()=>sailQA.Ledger.state.fishMarket.order?.recipe==='soup');
@@ -293,6 +319,7 @@ async function main() {
     assert.equal(afterShop,120-68-6,'购买钓竿和六份沙蚕正确扣款');
 
     await page.keyboard.press('Escape');
+    await ensureUnderway(page);
     await page.locator('#fish-open').click();
     await page.locator('#fish-kit').click();
     await page.locator('#fish-rod').selectOption('surf');
@@ -337,7 +364,6 @@ async function main() {
       sailQA.pickFeedingFish=(weight,random,pool)=>draw(weight,()=>0,pool);
     });
     const berth=await page.evaluate(()=>({x:sailQA.Weather.absX(),z:sailQA.Weather.absZ(),heading:sailQA.Boat.heading}));
-    let caughtKg=0;
     for(let count=1;count<=2;count++) {
       await cast(page,'float');
       await findBite(page,'float');
@@ -358,6 +384,7 @@ async function main() {
         assert.equal(await page.evaluate(async()=>{await sailQA.Ledger.ready; return sailQA.Ledger.state.fishMarket.hold.sardine?.count}),2,
           '航海账本就绪时已经加回待入舱鱼获');
         await checkCargoMass(page,caughtKg,'跨页重开仅入舱一次，船体增加实际鱼重');
+        await ensureUnderway(page);
         await page.locator('#fish-open').click();
         assert.equal(await page.evaluate(()=>sailQA.Fishing.records.sardine.count),2,'立即重开，图鉴和鱼舱各有两尾');
         assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),null,'确认入舱后撤下凭据');
@@ -418,6 +445,22 @@ async function main() {
     assert.ok(await page.locator('#market-order-grill').isDisabled(),'海上只能查看饭馆委托');
     await market(page,'tackle');
     assert.ok(await page.locator('#market-buy-selectedBait').isDisabled(),'海上不能购买饵料');
+    await page.evaluate(()=>sailQA.Ledger.change(d=>{
+      d.fishMarket.hold={sardine:{count:2,kg:.3125,value:11},scad:{count:1,kg:.25,value:5}};
+      d.fishMarket.bait.sardine=0;
+    }));
+    await market(page,'fishhold');
+    const cut='market-cut-sardine';
+    assert.equal(await page.locator('#market-cut-scad').count(),0);
+    await page.locator('#'+cut).click();
+    await page.waitForFunction(()=>sailQA.Ledger.state.fishMarket.bait.sardine===3);
+    assert.match(await page.locator('#office-status').innerText(),/3 份沙丁鱼片/);
+    await page.reload(); await market(page,'fishhold');
+    assert.deepEqual(await page.evaluate(()=>sailQA.Ledger.state.fishMarket.hold.sardine),{count:1,kg:.15625,value:5});
+    assert.equal(await page.evaluate(()=>sailQA.Ledger.state.fishMarket.bait.sardine),3,'切片结果和减重都写在同一份存档');
+    await page.locator('#'+cut).click();
+    await page.waitForFunction(()=>sailQA.Ledger.state.fishMarket.bait.sardine===6);
+    assert.equal(await page.locator('#'+cut).count(),0,'用完最后一尾后不再提供切饵');
     const phone=await browser.newPage({viewport:{width:320,height:568},hasTouch:true});
     await phone.goto(game.href+'?test&seed=154');
     await market(phone,'tackle');
@@ -429,12 +472,21 @@ async function main() {
     });
     assert.deepEqual(layout,{overflow:0,tappable:true},'窄屏页签与钓具选择可点按');
     await phone.close();
+  } finally { await context.close(); }
+  return {caughtKg,errors};
+}
+
+async function main() {
+  const browser=await launchBrowser();
+  try {
+    const {caughtKg,errors}=await checkMarketVoyage(browser);
     await checkPrices(browser);
-    await checkLegacyAccount(browser);
+    await checkCurrentAccount(browser);
     await checkSeasonalBuyer(browser);
     assert.deepEqual(errors,[]);
-    console.log('已验两次收竿入舱、购竿补饵、离港限制与重载。两港批价、供给冲击与恢复、旧报价拒绝、签约锁价和旧单交付均通过。');
-    console.log(`两尾鱼实重 ${caughtKg.toFixed(4)} kg；双标签交餐后 ${(caughtKg/2).toFixed(4)} kg，售空 0 kg。旧鱼舱与旧票据合计 1.75 kg。`);
+    console.log('已验两次收竿入舱、购竿补饵、离港限制与重载。两港批价、供给冲击与恢复、旧报价拒绝、签约锁价和每趟饭馆限一单均通过。');
+    console.log(`两尾鱼实重 ${caughtKg.toFixed(4)} kg；双标签交餐后 ${(caughtKg/2).toFixed(4)} kg，售空 0 kg。鱼舱与新票据合计 1.75 kg。`);
   } finally { await browser.close(); }
 }
-main().catch(error=>{console.error(error);process.exitCode=1;});
+if (require.main===module) main().catch(error=>{console.error(error);process.exitCode=1;});
+module.exports={checkMarketVoyage};

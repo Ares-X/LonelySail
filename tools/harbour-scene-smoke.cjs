@@ -167,21 +167,21 @@ async function entry(browser, base) {
     assert.ok(await page.evaluate(()=>sailQA.underway && !sailQA.harbourPassage));
     await page.evaluate(()=>sailQA.Ledger.change(draft=>{draft.salvage.returned.home=['keepsake','box'];}));
     await page.evaluate(frameHomeLanding);
-    const frames = [];
-    for (const hour of [15,1]) {
+    async function measure(hour) {
       await page.evaluate(hour=>{sailQA.Weather.paused=true; sailQA.Weather.hourTgt=null; sailQA.Weather.hour=hour; sailQA.step(1/30);},hour);
       await page.evaluate(settle);
       await readyCargo(page);
       const frame = await page.evaluate(captureBerth);
       verifyDraws(frame);
-      frames.push(frame);
       console.log(url.protocol,hour+'h','visible cargo pixels',frame.visible.count,'shadowed pixels',frame.shadow.darker);
+      return frame;
     }
-    const [day,night] = frames;
+    // In this seed the storm already lights the lanterns at 15h.
+    // Keep verifying both overcast draws and the response of the lamps.
+    const day = await measure(15), night = await measure(1);
     assert.deepEqual([day.hour,night.hour],[15,1]);
 
     assert.ok(night.lantern > .8 && day.lantern < night.lantern, 'Dock lamps must respond to solar time');
-    assert.ok(day.visible.luma > night.visible.luma, 'The lit daytime berth must differ from the night image');
 
     const scripts = requests.filter(request=>request.type==='script');
     if (url.protocol==='file:') {
@@ -206,12 +206,12 @@ async function entry(browser, base) {
     // The opening weather of this seed hides the sun. Clear it before asking
     // the works' shadow to show: one frame with the cast, one with the layer empty.
     await page.evaluate(()=>{sailQA.Weather.setOverride(0); sailQA.warm(40);});
-    await page.evaluate(hour=>{sailQA.Weather.paused=true; sailQA.Weather.hourTgt=null; sailQA.Weather.hour=hour; sailQA.step(1/30);},15);
     await page.evaluate(frameHomeLanding);
-    await page.evaluate(settle);
-    await readyCargo(page);
-    const lit = await page.evaluate(captureBerth);
-    verifyDraws(lit);
+    const lit = await measure(15);
+    // Compare a sunlit berth with the same berth after dark. In a downpour
+    // the night lamps can make the cargo brighter than in the afternoon.
+    const dark = await measure(1);
+    assert.ok(lit.visible.luma > dark.visible.luma, 'The lit daytime berth must differ from the night image');
     assert.ok(Math.max(...lit.sun) > 1, 'The cleared afternoon must have a sun: ' + JSON.stringify(lit.sun));
     assert.ok(lit.shadow.darker > 60 && lit.shadow.darker > 3*lit.shadow.brighter,
       'The works’ shadow must darken the berth without lighting anything: ' + JSON.stringify(lit.shadow));
@@ -223,29 +223,34 @@ async function entry(browser, base) {
 async function main() {
   const group=process.env.SMOKE_GROUP;
   if (group && !['web','offline'].includes(group)) throw Error('Unknown SMOKE_GROUP: '+group);
-  const pages = renderBuild(true,{diagnostics:true});
-  const server = http.createServer((request,response) => {
-    const name = new URL(request.url,'http://localhost').pathname.slice(1) || 'index.html';
-    if (!pages.has(name)) return response.writeHead(404).end();
-    const type = name.endsWith('.js') ? 'text/javascript' : name.endsWith('.html') ? 'text/html;charset=utf-8' : 'application/octet-stream';
-    response.writeHead(200,{'Content-Type':type}).end(pages.get(name));
-  });
-  const tmp = await fs.mkdtemp(path.join(os.tmpdir(),'lonely-sail-harbour-'));
-  let browser;
+  let server, tmp, browser, offline;
   try {
-    const [[name,html]] = renderBuild(false,{diagnostics:true});
-    const offline = path.join(tmp,name);
-    await fs.writeFile(offline,html);
-    await new Promise((resolve,reject)=>server.once('error',reject).listen(0,'127.0.0.1',resolve));
-    const online = 'http://127.0.0.1:' + server.address().port + '/';
-    browser = await launchBrowser();
-    if (!group || group==='web') await entry(browser,online);
-    if (!group || group==='offline') await entry(browser,pathToFileURL(offline).href);
+    if (group!=='offline') {
+      const pages=renderBuild(true,{diagnostics:true});
+      server=http.createServer((request,response)=>{
+        const name=new URL(request.url,'http://localhost').pathname.slice(1) || 'index.html';
+        if (!pages.has(name)) return response.writeHead(404).end();
+        const type=name.endsWith('.js') ? 'text/javascript' : name.endsWith('.html') ? 'text/html;charset=utf-8' : 'application/octet-stream';
+        response.writeHead(200,{'Content-Type':type}).end(pages.get(name));
+      });
+    }
+    if (group!=='web') {
+      tmp=await fs.mkdtemp(path.join(os.tmpdir(),'lonely-sail-harbour-'));
+      const [[name,html]]=renderBuild(false,{diagnostics:true});
+      const file=path.join(tmp,name);
+      await fs.writeFile(file,html);
+      offline=pathToFileURL(file).href;
+    }
+    if (server) await new Promise((resolve,reject)=>server.once('error',reject).listen(0,'127.0.0.1',resolve));
+    browser=await launchBrowser();
+    if (server) await entry(browser,'http://127.0.0.1:'+server.address().port+'/');
+    if (offline) await entry(browser,offline);
     console.log('Harbour scene passed:',group || 'web and offline');
   } finally {
     await browser?.close();
-    if (server.listening) await new Promise(resolve=>server.close(resolve));
-    await fs.rm(tmp,{recursive:true,force:true});
+    if (server?.listening) await new Promise(resolve=>server.close(resolve));
+    if (tmp) await fs.rm(tmp,{recursive:true,force:true});
   }
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});
+

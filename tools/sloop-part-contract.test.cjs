@@ -72,6 +72,23 @@ test('sloop exposes 8 independent addressable parts with stable mount IDs, bound
   assert.equal(built.attach['sloop.sail'], undefined);
 });
 
+test('the sloop helmsman can reach both locks without the grip crossing his body', async () => {
+  const {buildSloopGeometry} = await import('../src/vessels/sloop-geometry.js');
+  const {M4} = await import('../src/core/math.js');
+  const {crewPose,helmParts:[helm]} = buildSloopGeometry();
+  const {shoulder,wrist,upper,lower} = helm.sleeve;
+  assert.deepEqual(crewPose(0), M4.ident());
+  for (let i=-6;i<=6;i++) {
+    const rudder=i/10, pose=crewPose(rudder);
+    const hand=M4.xform(M4.trs(helm.pivot,rudder*helm.gain,0,0),wrist);
+    const arm=M4.xform(pose,shoulder), delta=hand.map((x,j)=>x-arm[j]);
+    const reach=Math.hypot(...delta);
+    assert.ok(reach < upper+lower && reach > Math.abs(upper-lower), 'elbow can bend at '+rudder);
+    // Measure outwards from the steering shoulder in the leaning torso frame.
+    assert.ok(delta[0]*pose[0]+delta[1]*pose[1]>0, 'wrist stays outside the coat at '+rudder);
+  }
+});
+
 test('other fleet hulls are unaffected by the sloop staticParts split', async () => {
   const {buildJunkGeometry} = await import('../src/vessels/junk-geometry.js');
   const junk = buildJunkGeometry();
@@ -103,4 +120,53 @@ test('batched sloop ranges preserve all vertex attributes and the moving hand an
   check(sail.mesh, sail.mast.range.spars, raw.sails[0].mast.mesh.spars);
   const cap = packed.attach['sloop.lanternCover'].range;
   assert.deepEqual(packed.lanternCover, [[cap.first, cap.first + cap.count]]);
+});
+
+test('moulded sloop parts have solid faces and open cabin lights', async () => {
+  const {Ray,Vector3}=await import('three');
+  const {buildSloopGeometry,sloopSpecification}=await import('../src/vessels/sloop-geometry.js');
+  const {attach,partContract}=buildSloopGeometry();
+  const shell=attach['sloop.hull'].mesh,deck=attach['sloop.deck'].mesh;
+  const a=new Vector3(),b=new Vector3(),c=new Vector3(),hit=new Vector3(),normal=new Vector3();
+  const load=(mesh,i)=>{
+    a.fromArray(mesh.p,i); b.fromArray(mesh.p,i+3); c.fromArray(mesh.p,i+6);
+  };
+  const parts=Object.values(partContract).map(part=>attach[part.mountId].mesh);
+  parts.push(attach['sloop.mastSpars'].mesh.spars);
+  for(const mesh of parts)for(let i=0;i<mesh.p.length;i+=9){
+    load(mesh,i);
+    const face=b.sub(a).cross(c.sub(a));
+    assert.ok(face.lengthSq()>0,'collapsed timber or fitting');
+    for(let j=0;j<9;j+=3){
+      normal.fromArray(mesh.n,i+j);
+      if(mesh===attach['sloop.mastSpars'].mesh && mesh.m[i/3]===14){
+        // The pennant stores the cloth coordinates here for wind deformation.
+        const {x:t,y:length,z:hem}=normal;
+        assert.ok(t>=0 && t<=1 && length>0 && hem>=0 && hem<=1);
+      }else assert.ok(face.dot(normal)>0,'zero or inverted corner normal');
+    }
+  }
+
+  // Backface-cull real triangles. A ray through the bilge must hit the
+  // near transom, not escape through a gap or hit the far side of the hull.
+  function cast(mesh,origin,direction){
+    const ray=new Ray(new Vector3(...origin),new Vector3(...direction));
+    let distance=Infinity;
+    for(let i=0;i<mesh.p.length;i+=9){
+      load(mesh,i);
+      if(ray.intersectTriangle(a,b,c,true,hit)) distance=Math.min(distance,ray.origin.distanceTo(hit));
+    }
+    return distance;
+  }
+  for(const side of [-1,1]){
+    const cabin=attach['sloop.cabin'].mesh;
+    assert.ok(cast(cabin,[side*2,.72,0],[-side,0,0])<2);
+    for(const z of [0,.46,.93]){
+      assert.equal(cast(cabin,[side*2,.93,z],[-side,0,0]),Infinity);
+    }
+    assert.ok(cast(shell,[side*2,.29,0],[-side,0,0])<2);
+    const aft=-sloopSpecification.length/2;
+    assert.ok(cast(shell,[side*.265,-.025,aft-1],[0,0,1])<1.01);
+  }
+  assert.ok(cast(deck,[.04,2,-1.5],[0,-1,0])<2);
 });

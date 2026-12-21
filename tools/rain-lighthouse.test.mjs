@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chooseRainStart, rainApproachHeading, rainCue, rainWords } from '../src/voyage/rain-lighthouse.js';
+import { chooseRainStart, rainApproachHeading, rainCue } from '../src/voyage/rain-lighthouse.js';
+
+import { t, setLanguage } from '../src/i18n/language.js';
 
 const cape={x:-275862,z:54090,radius:40};
 const base={range:480,inPort:false,speed:2,area:.58,roll:0,heading:0,windSeaAngle:0,danger:false,arrived:false};
@@ -46,5 +48,9 @@ test('arrival requires actual cape port, reduced sail and low speed',()=>{
 });
 test('existing danger warning precedes completion; every cue has text',()=>{
   assert.equal(cue({danger:true,range:20,inPort:true,speed:.2,area:0}),'danger');
-  for (const id of ['danger','slow','berth','beam','reef','raise','light','arrived']) assert.ok(rainWords[id]);
+  for (const language of ['zh','en']) {
+    setLanguage(language);
+    for (const id of ['danger','slow','berth','beam','reef','raise','light','arrived'])
+      assert.match(t('page','rainGuide.'+id),language==='zh'?/\p{Script=Han}/u:/^[^\p{Script=Han}]+$/u);
+  }
 });

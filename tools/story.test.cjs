@@ -1,10 +1,16 @@
 'use strict';
 // Story facts in the account, and the arrivals and harbour calls the boat reports, without a page.
 const assert = require('node:assert/strict');
-const {test} = require('node:test');
+const {beforeEach,test} = require('node:test');
 const storyContent = require('./story-content.cjs');
 
 globalThis.STORY_CONTENT = storyContent({test: true});
+
+// These existing assertions compare Chinese messages produced by storage, not by Ink.
+beforeEach(async()=>{
+  const {setLanguage}=await import('../src/i18n/language.js');
+  setLanguage('zh');
+});
 
 test('facts keep their first time and every source; claims stay apart from facts', async () => {
   const {storyRecord} = await import('../src/story/facts.js');
@@ -18,10 +24,10 @@ test('facts keep their first time and every source; claims stay apart from facts
   storyRecord.validate(story);
 });
 
-test('an old account gains an empty story; damaged story records are refused', async () => {
+test('missing and damaged story records are refused', async () => {
   const {AccountSchema} = (await import('../src/storage/account-schema.js'));
-  const old = AccountSchema.fresh(); delete old.story;
-  assert.deepEqual(AccountSchema.readAccount(old).story, {facts: {}, claims: {}});
+  const incomplete = AccountSchema.fresh(); delete incomplete.story;
+  assert.throws(() => AccountSchema.readAccount(incomplete), /账本分节.*story/);
   for (const damage of [
     s => { s.facts.Bad = {at: 1, from: ['x']}; },
     s => { s.facts.ok = {at: -1, from: ['x']}; },
@@ -153,6 +159,36 @@ test('the night watch splits one leg, keeps only new facts and never repeats a r
   assert.deepEqual(AccountSchema.readAccount(structuredClone(account)).logbook,book);
   book.days[0].note='x'.repeat(321);
   assert.throws(()=>AccountSchema.readAccount(account),/每日日志/);
+});
+
+test('a page keeps one line about the sky, prefers the rarer sight and stays quiet for the next days', async () => {
+  const {recordDay}=await import('../src/journal/daily-log.js');
+  const {linesPerSight,seaSights,sightInView}=await import('../src/journal/sea-sights.js');
+  const {dailySightText}=await import('../src/journal/text.js');
+  const {default:zh}=await import('../src/i18n/sea-sights.zh.js'), {default:en}=await import('../src/i18n/sea-sights.en.js');
+  for (const words of [zh,en]) {
+    const keys=seaSights.flatMap(sight=>Array.from({length:linesPerSight},(_,i)=>sight+'.'+i));
+    assert.deepEqual(Object.keys(words).sort(),keys.sort());
+  }
+  const book={}, day=24*60;
+  const mark={voyage:'1-2-3',meter:0,place:'公海',course:'东',weather:'微风',known:[]};
+  const look=(n,hour,sight)=>recordDay(book,{...mark,time:n*day+hour*60,hour,meter:n*100+hour,sight});
+  for (let n=0;n<7;n++) { look(n,8,'dawn-clear'); look(n,18,n===0 ? 'mirror' : 'dusk-gold'); look(n,19,'grey'); }
+  assert.deepEqual(book.days.map(page=>page.sight),['mirror','dusk-gold','dawn-clear','grey',undefined,undefined]);
+  look(7,8,'dusk-gold');
+  assert.equal(book.days.at(-1).sight,'dusk-gold');
+  assert.notEqual(dailySightText(book.days,6),dailySightText(book.days,1));
+  assert.equal(dailySightText(book.days,4),undefined);
+
+  const W={rain:0,snow:0,lightning:0,fogA:0,wind:6,swell:.8,cloud:.1};
+  const at=(weather,rest)=>sightInView({W:{...W,...weather},sun:.5,moon:-.2,hour:12,sinceStorm:Infinity,greyFor:0,...rest});
+  assert.equal(at(),null,'an ordinary noon has no line');
+  assert.equal(at({},{sun:.03,hour:17.6}),'dusk-gold');
+  assert.equal(at({},{sun:.22,hour:15.6}),null,'the afternoon is not dusk yet');
+  assert.equal(at({cloud:.45},{sun:.03,hour:17.6}),'dusk-broken');
+  assert.equal(at({cloud:.45,rain:.3},{sun:.03,hour:17.6}),null);
+  assert.equal(at({},{sinceStorm:40}),'after-storm');
+  assert.equal(at({cloud:.9},{hour:16.5,greyFor:500}),'grey');
 });
 
 test('changing only the daily Ink rewords the same log and leaves missing events blank', () => {

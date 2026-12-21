@@ -1,3 +1,4 @@
+import { anglingText } from '../i18n/angling.js';
 import { storyRecord } from '../story/facts.js';
 import { readLocal, voyageProgressPrefix, writeLocal } from '../storage/keys.js';
 import { Ledger } from '../storage/ledger.js';
@@ -7,21 +8,27 @@ import { isVoyagePreview, QS } from '../voyage/catalog.js';
 
 const fact='fishing_first_swallow';
 const advice={
-  float:'鱼已吞饵，漂尖持续没入。按空格或点抛竿用的按钮扬竿。',
-  lure:'鱼已咬住拟饵，竿尖持续吃重。若正按住收线，松开即可扬竿；已停收就按空格或点按钮。',
-  bottom:'鱼已吞饵，竿尖持续下弯或明显回弹。按空格或点抛竿用的按钮扬竿。'
+  float:'lessonFloat',
+  lure:'lessonLure',
+  bottom:'lessonBottom'
 };
+const languageTag=()=>document.documentElement.dataset.gameLanguage==='zh'?'zh-Hans':'en';
+function labelEntry(entry,completed) {
+  setReadout(entry,anglingText(completed?'lessonDone':'lessonStart'));
+  entry.lang=languageTag();
+}
+function labelHint(hint,key) {
+  hint.textContent=anglingText(key);
+  hint.lang=languageTag();
+}
 const available=!isVoyagePreview() && !QS.has('test') && !QS.has('story');
 
 export const FirstBiteLesson={
   session:null,
-  // Count completed empty casts, never individual taps or contacts on the same lure.
-  emptyCasts:0, reminded:false,
-  resetStreak() { this.emptyCasts=0; this.reminded=false; },
-  emptyCast() {
-    if (this.enabled && !this.session && !this.reminded) this.emptyCasts=Math.min(2,this.emptyCasts+1);
+  // Every bite is called out until the first fish is in the log.
+  get needsReminder() {
+    return this.enabled && !this.session && !Object.keys(Ledger.state?.fishMarket.log ?? {}).length;
   },
-  get needsReminder() { return this.emptyCasts===2 && !this.reminded && !this.session; },
   init(enterFishing,refreshTackle) {
     this.refreshTackle=refreshTackle;
     const toggle=byId('fish-bite-reminder'), key=voyageProgressPrefix()+'fishing-bite-reminder';
@@ -29,8 +36,7 @@ export const FirstBiteLesson={
     this.enabled=toggle.checked=available && readLocal(key)!=='off';
     toggle.onchange=()=>{
       this.enabled=toggle.checked;
-      this.resetStreak();
-      if (!writeLocal(key,this.enabled?'on':'off')) toast('咬口提醒的设置只在本次有效。');
+      if (!writeLocal(key,this.enabled?'on':'off')) toast(anglingText('reminderSession'));
     };
     const entry=byId('fish-lesson-start');
     entry.hidden=!available;
@@ -43,6 +49,11 @@ export const FirstBiteLesson={
     };
     this.syncEntry();
     addEventListener('ledgerchange',()=>this.syncEntry());
+    byId('game-language').addEventListener('change',()=>queueMicrotask(()=>{
+      labelEntry(entry,Ledger.state?.story.facts[fact]);
+      const hint=byId('fish-first-bite');
+      if (!hint.hidden && hint.dataset.anglingCue) labelHint(hint,hint.dataset.anglingCue);
+    }));
   },
   syncEntry() {
     const entry=byId('fish-lesson-start'), completed=!!Ledger.state?.story.facts[fact];
@@ -50,19 +61,19 @@ export const FirstBiteLesson={
     if (failed || (completed && (this.session?.readyAfterHint || ready))) this.session=null;
     if (failed) this.refreshTackle();
     entry.disabled=!Ledger.loaded || completed || Activity.fishing!=='off';
-    setReadout(entry,completed?'已完成咬口教学':'开始咬口教学');
+    labelEntry(entry,completed);
   },
   phaseChanged(phase) {
     const hint=byId('fish-first-bite');
     if (phase!=='bite' && !hint.hidden) hint.hidden=true;
-    if (phase==='fight') this.resetStreak();
     if (phase==='off') this.session=null;
     else if (phase==='ready' && this.session?.shown) this.session.readyAfterHint=true;
     this.syncEntry();
   },
   showHint(message) {
     const hint=byId('fish-first-bite');
-    hint.textContent=message;
+    hint.dataset.anglingCue=message;
+    labelHint(hint,message);
     hint.hidden=false;
     if (hint.getClientRects().length) return true;
     hint.hidden=true;
@@ -70,7 +81,7 @@ export const FirstBiteLesson={
   },
   committed(method,stillBiting,held) {
     if (this.needsReminder && document.visibilityState==='visible') {
-      this.reminded=this.showHint(method==='lure' && held ? '鱼咬住了，松手扬竿。' : '鱼已吞饵，按空格或点下方按钮扬竿。');
+      this.showHint(method==='lure' && held ? 'lessonRelease' : 'lessonStrike');
       return;
     }
     const session=this.session;
@@ -82,7 +93,6 @@ export const FirstBiteLesson={
       if (this.session!==session || Activity.fishing!=='bite' || !stillBiting() ||
           document.visibilityState!=='visible' || draft.story.facts[fact]) return;
       if (!this.showHint(advice[method])) return;
-      this.resetStreak();
       session.shown=true;
       storyRecord.learn(draft.story,fact,'tutorial:fishing');
     }).catch(error=>{
@@ -92,7 +102,7 @@ export const FirstBiteLesson={
         session.writeFailed=true;
         this.syncEntry();
       }
-      toast('咬口教学未存档 · '+error.message);
+      toast(anglingText('lessonNotSaved',{error:error.message}));
     }).finally(()=>{session.writing=false;});
   }
 };

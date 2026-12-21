@@ -10,13 +10,15 @@ const {transformSync}=require('esbuild');
 // Timing comes from repeatable frame and occasional asynchronous GPU samples.
 const source=fs.readFileSync(path.join(__dirname,'../src/render/targets.js'),'utf8');
 const {code}=transformSync(source,{format:'cjs'});
-function controller(eco=false,level=6,remembered=null) {
+function targets({remembered=null,timeNextFrame,FrameTimingUnavailable} = {}) {
   const module={exports:{}};
   const imports={
+    '../core/scene-identifiers.js':require('../src/core/scene-identifiers.js'),
     '../startup/cover-state.js':{graphicsRecoveryMode:false},
     './context.js':{canvas:{clientWidth:1920,clientHeight:1080},gl:{},adapterInfo:{vendor:'test'}},
     '../storage/keys.js':{readLocal:()=>remembered,writeLocal:()=>true},
-    '../startup/runtime-status.js':{}, './static-targets.js':{}, './gpu.js':{canTimeFrames:false}
+    '../startup/runtime-status.js':{}, './static-targets.js':{},
+    './gpu.js':{canTimeFrames:!!timeNextFrame,timeNextFrame}, './gpu-webgpu.js':{FrameTimingUnavailable}
   };
   vm.runInNewContext(code,{
     module,exports:module.exports,require:name=>{
@@ -25,7 +27,10 @@ function controller(eco=false,level=6,remembered=null) {
     },
     window:{devicePixelRatio:1},navigator:{vendor:'Google Inc.'},ResizeObserver:class {observe(){}},performance
   });
-  const resolution=module.exports.RenderResolution;
+  return module.exports;
+}
+function controller(eco=false,level=6,remembered=null) {
+  const resolution=targets({remembered}).RenderResolution;
   resolution.eco=eco;
   if(level!==null)resolution.level=level;
   return resolution;
@@ -43,6 +48,26 @@ const vsyncPlateau={
   interval:level=>level===4?1/60:1/30,
   gpu:level=>({6:.030,5:.020,4:.012})[level]
 };
+
+test('discarding an unavailable GPU sample permits the next normal reading',async()=>{
+  const {FrameTimingUnavailable}=await import('../src/render/gpu-webgpu.js');
+  let reject,resolve,count=0;
+  const {seaFrameTimer}=targets({
+    FrameTimingUnavailable,
+    timeNextFrame:()=>{count++;return new Promise((yes,no)=>{resolve=yes;reject=no;});}
+  });
+  assert.equal(seaFrameTimer.begin(0),true);
+  assert.equal(seaFrameTimer.begin(10),false,'still one read-back in flight');
+  reject(new FrameTimingUnavailable('A timed frame has more than 128 passes'));
+  await Promise.resolve();
+  assert.equal(seaFrameTimer.read(500),null,'no zero or truncated time is passed to the quality controller');
+  assert.equal(seaFrameTimer.begin(499),false,'preserve the sample cadence');
+  assert.equal(seaFrameTimer.begin(500),true);
+  assert.equal(count,2);
+  resolve({seconds:.017,passes:[]});
+  await Promise.resolve();
+  assert.equal(seaFrameTimer.read(1000),.017);
+});
 
 test('GPU-bound tiers cross a VSync plateau before judging a lower tier ineffective',()=>{
   const resolution=controller(),levels=run(resolution,vsyncPlateau);

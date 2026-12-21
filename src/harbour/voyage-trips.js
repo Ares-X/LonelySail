@@ -1,0 +1,16 @@
+import { Globe, HARBOURS } from '../world/geography.js';
+
+export const tripsPerSeason=4;
+
+export function harbourTrip(account) {
+  return account.navigation.tradeTrip ?? {count:0,origin:account.navigation.berth,away:false};
+}
+
+// A real return to harbour advances the season, even without a cargo or sale.
+export function advanceHarbourTrip(trip,x,z,berth) {
+  const origin=HARBOURS.find(port=>port.id===trip.origin);
+  const away=trip.away || Math.hypot(Globe.dx(x-origin.x),z-origin.z)>800;
+  if (berth && (away || berth!==trip.origin))
+    return {count:trip.count+Number(away),origin:berth,away:false};
+  return away===trip.away ? trip : {...trip,away};
+}

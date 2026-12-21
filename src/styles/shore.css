@@ -1,6 +1,7 @@
 #shore-approach{margin:0}
 #shore-controls[hidden],#shore-controls [hidden],#shore-land[hidden],#shore-approach[hidden] {display:none}
-html[data-ashore] #hud > :is(#masthead,#compass,#actions,#deck-tools,#instruments,#sail-trim,#helm),
+html[data-ashore] #sailing-top,
+html[data-ashore] #hud > :is(#deck-tools,#instruments,#sail-trim,#helm),
 html[data-ashore] #sail-orders > :not(#toast),
 html[data-ashore] #fish-lesson-start {display:none}
 #shore-controls {
@@ -51,3 +52,14 @@ html[data-ashore] #fish-lesson-start {display:none}
   #shore-seat {bottom:calc(var(--camp-base) + 98px)}
   #camp-actions {max-width:min(395px,calc(100vw - 129px))}
 }
+
+#camp-night {
+  position:fixed;inset:auto max(18px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) auto;
+  width:auto;margin:0;padding:0;border:0;background:transparent;box-shadow:none
+}
+#camp-night::backdrop {background:transparent;backdrop-filter:none}
+#camp-skip {
+  pointer-events:auto;min-height:42px;padding:6px 18px;border:1px solid var(--deck-outline);border-radius:4px;
+  background:var(--deck-surface);color:var(--deck-light);font:14px var(--sans)
+}
+html:has(#camp-night[open]) #shore-controls {visibility:hidden}

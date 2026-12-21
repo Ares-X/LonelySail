@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
+const {runBrowserSmoke} = require('./browser.cjs');
 
 // Capture the ambience bus in the actual world as the player walks and sits.
 // Between input changes advance gameplay against the existing audio clock.
@@ -23,6 +23,7 @@ async function recordVoyage(browser,file,dir){
     await page.locator('#camp-ignite').click();
     await page.locator('#camp-add-wood').click();
     await page.locator('#shore-help').click();
+    await page.locator('#help-tabs [data-manual=trial]').click();
     await page.locator('#weather-mode').selectOption({label:'中雨'}); await tick(page,28);
     await page.evaluate(()=>{
       const ctx=sailQA.Snd.ctx,stream=ctx.createMediaStreamDestination(),chunks=[];
@@ -57,13 +58,14 @@ async function recordVoyage(browser,file,dir){
       await advance(page,seconds);
     };
     await hold('雨中火塘',1.3);
-    await walkTo(page,null,axes,-1.3,2.25,advance);
+    // Approach the bench from the fire side. Its seat is solid until the player sits.
+    await walkTo(page,null,axes,-1.3,.8,advance);
     await page.locator('#shore-seat').click(); await hold('天幕下坐听棚雨',1.5);
     await page.locator('#camp-bank').click(); await hold('压低火焰，留下余烬',1.5);
     await page.locator('#camp-add-wood').click(); await hold('向余烬添柴',1.4);
     await page.locator('#camp-extinguish').click(); await hold('熄火后留下棚雨与海声',1.2);
     await page.locator('#shore-seat').click();
-    await walkTo(page,null,await walkingAxes(page,null),-1.3,.8,advance);
+    await walkTo(page,null,await walkingAxes(page,null),-1.3,-.6,advance);
     await hold('走出天幕',1);
     await page.locator('#shore-return').click(); await hold('回船，岸浪仍在',1.1);
     const {audio,stages}=await page.evaluate(()=>campTrack.finish());
@@ -116,9 +118,7 @@ async function checkWeather(browser,file){
   } finally {await page.close();}
 }
 
-async function main(){
-  const browser=await launchBrowser();
-  try{
+runBrowserSmoke(async browser=>{
     const context=await browser.newContext({offline:true,viewport:{width:800,height:560}});
     const page=await context.newPage(),errors=[];
     page.on('pageerror',e=>errors.push(e.message));
@@ -309,6 +309,4 @@ async function main(){
       await fs.writeFile(path.join(capture,'camp-audio.json'),JSON.stringify(r,null,2)+'\n');
     }
     console.log(JSON.stringify(r));
-  }finally{await browser.close();}
-}
-main().catch(e=>{console.error(e);process.exitCode=1;});
+});

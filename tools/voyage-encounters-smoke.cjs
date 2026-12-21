@@ -1,11 +1,10 @@
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const {pathToFileURL} = require('node:url');
-const {launchBrowser} = require('./browser.cjs');
-const game = pathToFileURL(qaGamePath()).href+'?scene=rose-swell&test';
+const {runBrowserSmoke} = require('./browser.cjs');
+const game = qaGameURL()+'?scene=rose-swell&test';
 
 async function routeChecks(page) {
   await page.goto(game);
@@ -109,16 +108,13 @@ async function playEncounter(page) {
   const state=await page.evaluate(async()=>{
     const backup=await sailQA.SaveArchive.snapshot();
     const data=sailQA.SaveArchive.parse(JSON.stringify(backup));
-    const old=sailQA.AccountSchema.fresh();
-    delete old.journal.discoveries;
     return {photos:data.account.journal.photos.length,discoveries:data.account.journal.discoveries,
-      legacy:sailQA.AccountSchema.readAccount(old).journal.discoveries,coins:sailQA.Ledger.state.coins};
+      coins:sailQA.Ledger.state.coins};
   });
   assert.equal(state.photos,2);
   assert.equal(state.discoveries.length,1);
   assert.equal(state.discoveries[0].id,'passing-whale');
   assert.equal(state.coins,120);
-  assert.deepEqual(state.legacy,[]);
   await page.reload();
   await page.waitForFunction(() => window.sailQA?.rendererReady && sailQA.Ledger.loaded);
   await page.locator('#port-open').click();
@@ -136,9 +132,7 @@ async function playEncounter(page) {
   return approach;
 }
 
-(async()=>{
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const ctx=await browser.newContext({viewport:{width:960,height:540}}), page=await ctx.newPage();
     const errors=[];
     page.on('pageerror',error=>errors.push(error.message));
@@ -146,5 +140,4 @@ async function playEncounter(page) {
     const approach=await playEncounter(page);
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify({encountersInSimulatedHour:encounters,approach}));
-  } finally {await browser.close();}
-})().catch(error=>{console.error(error);process.exitCode=1;});
+});

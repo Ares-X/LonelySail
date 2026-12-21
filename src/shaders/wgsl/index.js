@@ -1,6 +1,9 @@
 // Written by tools/webgpu/translate.cjs from the WebGL2 baseline 5d56a38.
 import portGlowFrag from './port-glow.frag.wgsl';
 import portPaintFrag from './port-paint.frag.wgsl';
+import ridgeVert from './ridge.vert.wgsl';
+import waterspoutVert from './waterspout.vert.wgsl';
+import waterspoutFrag from './waterspout.frag.wgsl';
 import portRainVert from './port-rain.vert.wgsl';
 import portRainFrag from './port-rain.frag.wgsl';
 import portMistFrag from './port-mist.frag.wgsl';
@@ -8,6 +11,9 @@ import portVert from './port-town.vert.wgsl';
 import portFrag from './port-town.frag.wgsl';
 import threeVert from './three.vert.wgsl';
 import threeFrag from './three.frag.wgsl';
+import woodlandVert from './woodland.vert.wgsl';
+import woodlandShadowFrag from './woodland-shadow.frag.wgsl';
+import pineEdgeVert from './pine-edge.vert.wgsl';
 import three4Vert from './three-4.vert.wgsl';
 import three4Frag from './three-4.frag.wgsl';
 import three5Vert from './three-5.vert.wgsl';
@@ -21,6 +27,22 @@ import oceanResolveFrag from './ocean-resolve.frag.wgsl';
 import skyFrag from './sky.frag.wgsl';
 import skyReflectionFrag from './sky-reflection.frag.wgsl';
 import skyUpsampleFrag from './sky-upsample.frag.wgsl';
+import sunBeamsFrag from './sun-beams.frag.wgsl';
+import waterFftFrag from './water-fft.frag.wgsl';
+import hullImprintFrag from './hull-imprint.frag.wgsl';
+import hullEvolveFrag from './hull-evolve.frag.wgsl';
+import hullSpectrumFrag from './hull-spectrum.frag.wgsl';
+import hullSurfaceFrag from './hull-surface.frag.wgsl';
+import hullClimbFrag from './hull-climb.frag.wgsl';
+import hullRaiseFrag from './hull-raise.frag.wgsl';
+import hullFrothFrag from './hull-froth.frag.wgsl';
+import sprayEvolveFrag from './spray-evolve.frag.wgsl';
+import sprayLandingVert from './spray-landing.vert.wgsl';
+import sprayLandingFrag from './spray-landing.frag.wgsl';
+import sprayBlobsVert from './spray-blobs.vert.wgsl';
+import sprayBlobsFrag from './spray-blobs.frag.wgsl';
+import spraySurfaceFrag from './spray-surface.frag.wgsl';
+import bubbleRaftFrag from './bubble-raft.frag.wgsl';
 import rippleBakeFrag from './ripple-bake.frag.wgsl';
 import brightFrag from './bright.frag.wgsl';
 import downFrag from './down.frag.wgsl';
@@ -41,10 +63,8 @@ import ptsFrag from './pts.frag.wgsl';
 import offshoreAirFrag from './offshore-air.frag.wgsl';
 import rainVert from './rain.vert.wgsl';
 import rainFrag from './rain.frag.wgsl';
-import bowSheetsVert from './bow-sheets.vert.wgsl';
-import bowSheetsFrag from './bow-sheets.frag.wgsl';
-import foredeckSprayVert from './foredeck-spray.vert.wgsl';
-import foredeckSprayFrag from './foredeck-spray.frag.wgsl';
+import railOverflowVert from './rail-overflow.vert.wgsl';
+import railOverflowFrag from './rail-overflow.frag.wgsl';
 import glowVert from './glow.vert.wgsl';
 import glowFrag from './glow.frag.wgsl';
 import lightningChannelVert from './lightning-channel.vert.wgsl';
@@ -52,6 +72,7 @@ import lightningChannelFrag from './lightning-channel.frag.wgsl';
 import retinalAdaptationFrag from './retinal-adaptation.frag.wgsl';
 import lowSeaMistFrag from './low-sea-mist.frag.wgsl';
 import pineMistSunlightFrag from './pine-mist-sunlight.frag.wgsl';
+import shoreContactFrag from './shore-contact.frag.wgsl';
 import seaMistDepthResolveFrag from './sea-mist-depth-resolve.frag.wgsl';
 import lanternFogFrag from './lantern-fog.frag.wgsl';
 import campFireCompositeFrag from './camp-fire-composite.frag.wgsl';
@@ -104,12 +125,18 @@ import threeTurtleVert from './three-turtle.vert.wgsl';
 import threeTurtleFrag from './three-turtle.frag.wgsl';
 
 export const WGSL = {
+  "ridge": {vert:ridgeVert, frag:waterspoutFrag},
+  "waterspout": {vert:waterspoutVert, frag:waterspoutFrag},
   "port-rain": {vert:portRainVert, frag:portRainFrag},
   "port-glow": {vert:seaSurfaceFilmVert, frag:portGlowFrag},
   "port-paint": {vert:compVert, frag:portPaintFrag},
   "port-mist": {vert:seaSurfaceFilmVert, frag:portMistFrag},
+  "port-shadow": {vert:portVert, frag:vesselShadowFrag},
   "port-town": {vert:portVert, frag:portFrag},
   "three": {vert:threeVert, frag:threeFrag},
+  "woodland": {vert:woodlandVert, frag:boatFrag},
+  "woodland-shadow": {vert:woodlandVert, frag:woodlandShadowFrag},
+  "pine-edge": {vert:pineEdgeVert, frag:three4Frag},
   "three-4": {vert:three4Vert, frag:three4Frag},
   "three-5": {vert:three5Vert, frag:three5Frag},
   "sea-surface-film": {vert:seaSurfaceFilmVert, frag:seaSurfaceFilmFrag},
@@ -119,6 +146,20 @@ export const WGSL = {
   "sky": {vert:seaSurfaceFilmVert, frag:skyFrag},
   "sky-reflection": {vert:seaSurfaceFilmVert, frag:skyReflectionFrag},
   "sky-upsample": {vert:seaSurfaceFilmVert, frag:skyUpsampleFrag},
+  "sun-beams": {vert:seaSurfaceFilmVert, frag:sunBeamsFrag},
+  "water-fft": {vert:seaSurfaceFilmVert, frag:waterFftFrag},
+  "hull-imprint": {vert:seaSurfaceFilmVert, frag:hullImprintFrag},
+  "hull-evolve": {vert:seaSurfaceFilmVert, frag:hullEvolveFrag},
+  "hull-spectrum": {vert:seaSurfaceFilmVert, frag:hullSpectrumFrag},
+  "hull-surface": {vert:seaSurfaceFilmVert, frag:hullSurfaceFrag},
+  "hull-climb": {vert:seaSurfaceFilmVert, frag:hullClimbFrag},
+  "hull-raise": {vert:seaSurfaceFilmVert, frag:hullRaiseFrag},
+  "hull-froth": {vert:seaSurfaceFilmVert, frag:hullFrothFrag},
+  "spray-evolve": {vert:seaSurfaceFilmVert, frag:sprayEvolveFrag},
+  "spray-landing": {vert:sprayLandingVert, frag:sprayLandingFrag},
+  "spray-blobs": {vert:sprayBlobsVert, frag:sprayBlobsFrag},
+  "spray-surface": {vert:seaSurfaceFilmVert, frag:spraySurfaceFrag},
+  "bubble-raft": {vert:seaSurfaceFilmVert, frag:bubbleRaftFrag},
   "ripple-bake": {vert:seaSurfaceFilmVert, frag:rippleBakeFrag},
   "bright": {vert:seaSurfaceFilmVert, frag:brightFrag},
   "down": {vert:seaSurfaceFilmVert, frag:downFrag},
@@ -133,13 +174,13 @@ export const WGSL = {
   "pts": {vert:ptsVert, frag:ptsFrag},
   "offshore-air": {vert:seaSurfaceFilmVert, frag:offshoreAirFrag},
   "rain": {vert:rainVert, frag:rainFrag},
-  "bow-sheets": {vert:bowSheetsVert, frag:bowSheetsFrag},
-  "foredeck-spray": {vert:foredeckSprayVert, frag:foredeckSprayFrag},
+  "rail-overflow": {vert:railOverflowVert, frag:railOverflowFrag},
   "glow": {vert:glowVert, frag:glowFrag},
   "lightning-channel": {vert:lightningChannelVert, frag:lightningChannelFrag},
   "retinal-adaptation": {vert:seaSurfaceFilmVert, frag:retinalAdaptationFrag},
   "low-sea-mist": {vert:seaSurfaceFilmVert, frag:lowSeaMistFrag},
   "pine-mist-sunlight": {vert:seaSurfaceFilmVert, frag:pineMistSunlightFrag},
+  "shore-contact": {vert:seaSurfaceFilmVert, frag:shoreContactFrag},
   "sea-mist-depth-resolve": {vert:seaSurfaceFilmVert, frag:seaMistDepthResolveFrag},
   "lantern-fog": {vert:seaSurfaceFilmVert, frag:lanternFogFrag},
   "camp-fire-composite": {vert:seaSurfaceFilmVert, frag:campFireCompositeFrag},

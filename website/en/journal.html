@@ -3,6 +3,14 @@
   <p>Notes from development, newest first. Entries marked “preview only” have not reached the live game yet.</p>
 </header>
 <div class="article-body">
+  <section aria-labelledby="boat-answers">
+    <p class="article-meta"><time datetime="2026-12-21">December 21, 2026</time> · Sailing and visuals</p>
+    <h2 id="boat-answers">When the boat would not go</h2>
+    <p>The comment we heard most in playtests was that the boat would not move. Only the sails could drive it, so holding <kbd>W</kbd> in a calm or straight into the wind left it sitting there, and the rudder did nothing at low speed. The crew now makes up what the sails lack. Holding W always moves the boat, and a well-filled sail is still faster (<a href="https://github.com/Ares-X/LonelySail/pull/1398">#1398</a>). In clear weather the small boat measured 5.1 knots upwind, 8.2 across the wind and 9.6 downwind (<a href="https://github.com/Ares-X/LonelySail/pull/1399">#1399</a>).</p>
+    <p>After the first speed increase, a boat ran off a storm crest at 13 knots and capsized, and a two-master circled its berth for twenty minutes without getting in. The crew now holds back in big seas, and the pilot slows down earlier near a harbor.</p>
+    <p>The wave prompt was wrong too. With the bow already on the wave it still told players to press A. Those who did turned too far, ended up side-on and capsized. The prompt now clears once the bow is on the wave and returns only after it drifts twenty degrees off.</p>
+    <p>At sunrise and sunset, light through the cloud gaps left a bright band across the sail. It was added by screen direction with no regard for distance. It now depends on how much air lies in between, so it stays on the horizon and in front of far hills. Drops used to hang around the bow all the time. They now fly up when the bow drops into a wave (<a href="https://github.com/Ares-X/LonelySail/pull/1400">#1400</a>).</p>
+  </section>
   <section aria-labelledby="harbour-views">
     <p class="article-meta"><time datetime="2026-12-16">December 16, 2026</time> · Harbors</p>
     <h2 id="harbour-views">The streets behind the camera</h2>

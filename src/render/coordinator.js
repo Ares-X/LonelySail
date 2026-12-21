@@ -1,6 +1,6 @@
 import { haltVoyage, runtimeHalted } from '../startup/runtime-status.js';
 import {
-  bootRoot, bootStatus, graphicsRecoveryMode, bootWork, consumeRecoveredDeparture, getAssetsReady, isDepartureQueued, startupError
+  bootRoot, bootReadyStatus, graphicsRecoveryMode, bootWork, consumeRecoveredDeparture, getAssetsReady, isDepartureQueued, startupError, startupText
 } from '../startup/cover-state.js';
 import { COLOR_FORMAT_NAME, adapterInfo, graphics } from './context.js';
 import { byId } from '../ui/dom.js';
@@ -15,7 +15,7 @@ import { coastMaterials } from './static-targets.js';
 import { presentFirstFrame, scenePresented, recoveredVoyage } from '../voyage/state.js';
 import { UI, clearGraphicsVoyage, frame, resetVoyageClock, stopAnimationLoop, refreshDepartureWeather, setSail, Snd } from '../voyage/aboard.js';
 
-// 营地的道具仍是 three 的场景图（载入与矩阵），由 render/props.js 绘制。
+// The camp props keep their Three.js scene graph; render/props.js draws them.
 const harbourRenderer=createHarbourProps();
 let rendererReady=false;
 const rendererInfo=Object.freeze({actual:graphics.api, capabilities:Object.freeze({sceneColor:COLOR_FORMAT_NAME})});
@@ -28,13 +28,13 @@ function finishVoyageStartup() {
   resetVoyageClock();
   if (recoveredVoyage) {
     clearGraphicsVoyage();
-    UI.toast('已接回中断时的船位');
+    UI.toast(startupText('positionRestored'));
   }
   if (isDepartureQueued()) setSail(true);
   consumeRecoveredDeparture();
   bootRoot.removeAttribute('data-departing');
   window.removeEventListener('error',startupError);
-  bootStatus('海面就绪',100,100);
+  bootReadyStatus();
 }
 
 function markScenePresented() {
@@ -47,6 +47,8 @@ function markScenePresented() {
 }
 
 function render(omit, timer) {
+  resize();
+  Cam.fitProjection(RT.w/RT.h);
   const presented=drawVoyageFrame(omit,timer);
   if (presented) {
     // Keep a texture decision between frames so the reflection and main view agree.
@@ -67,7 +69,7 @@ function startVoyageRenderer(modelsReady, templeView) {
     departureResourcesReady=true;
     finishVoyageStartup();
   }).catch(error=>{
-    if (!runtimeHalted) haltVoyage('航行资源未能载入。请检查网络后刷新页面。', error);
+    if (!runtimeHalted) haltVoyage(startupText('voyageResourcesFault'), error);
   });
   startRenderer(() => {
     if (byId('fleet').open) showDockModels();

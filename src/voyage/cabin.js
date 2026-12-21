@@ -1,6 +1,7 @@
 import { Activity } from './activity.js';
 import { Boat } from '../vessels/boat-state.js';
-import { byId, closeDeckTools, toast } from '../ui/dom.js';
+import { byId, closeDeckTools, setReadout, setReadoutAttribute, toast } from '../ui/dom.js';
+import { t } from '../i18n/language.js';
 import { M4, add3, clamp, cross3, dot3, lerp, mix3, norm3, scale3, smooth } from '../core/math.js';
 import { junkShelter } from '../vessels/junk-geometry.js';
 import { CabinFittings } from '../vessels/cabin-fitout.js';
@@ -34,6 +35,7 @@ const Cabin = {
     byId('cabin-lamp').onclick=()=>{this.lit=!this.lit;this.sync();};
     byId('cabin-seat').onclick=()=>this.seat();
     byId('cabin-log').onclick=()=>this.openLog();
+    byId('game-language').addEventListener('change',()=>queueMicrotask(()=>this.syncNotebookCopy()));
     byId('cabin-steady').onclick=()=>{
       this.steady=!this.steady;
       writeLocal(this.preference,String(this.steady));
@@ -42,11 +44,11 @@ const Cabin = {
     byId('cabin-log-form').onsubmit=e=>{
       e.preventDefault();
       if (!writeLocal(this.notebook,JSON.stringify({text:byId('cabin-log-text').value,clock:shipClock()}))) {
-        byId('cabin-log-status').textContent='这次未写入本地存储，文字仍在纸上。';
+        setReadout(byId('cabin-log-status'),t('cabin-notebook','writeFailed'));
         return;
       }
       this.note.close();
-      toast('已收起航海手记');
+      toast(t('cabin-notebook','saved'));
     };
     byId('cabin-log-close').onclick=()=>this.note.close();
     this.sync();
@@ -65,6 +67,7 @@ const Cabin = {
     this.tea=false;
     Object.assign(Cam,{mode:2,encounter:false,glanceUntil:0,frameX:0,frameY:0,minFrameAspect:0,lensScale:1,deckEye:null,first:true});
     if(this.interior && !this.shift) DeckFoley.doorway(true);
+    this.syncNotebookCopy();
     this.sync(); byId('cabin-leave').focus({preventScroll:true});
   },
   close(immediate=true) {
@@ -156,11 +159,25 @@ const Cabin = {
     }
     this.sync();
   },
+  syncNotebookCopy() {
+    const tag = document.documentElement.dataset.gameLanguage==='zh' ? 'zh-Hans' : 'en';
+    for (const [id,key] of [['cabin-log','open'],['cabin-log-title','title'],['cabin-log-save','save']]) {
+      const el=byId(id);
+      setReadoutAttribute(el,'lang',tag);
+      setReadout(el,t('cabin-notebook',key));
+    }
+    const close=byId('cabin-log-close');
+    setReadoutAttribute(close,'lang',tag);
+    setReadoutAttribute(close,'aria-label',t('cabin-notebook','close'));
+    setReadoutAttribute(byId('cabin-log-text'),'aria-label',t('cabin-notebook','body'));
+    setReadoutAttribute(byId('cabin-log-status'),'lang',tag);
+  },
   openLog() {
     if(!this.active || this.note.open) return;
     const saved=readLocalJSON(this.notebook);
     byId('cabin-log-text').value=typeof saved?.text==='string'?saved.text.slice(0,1200):'';
-    byId('cabin-log-status').textContent=typeof saved?.clock==='string'?'上次笔记 · 船钟 '+saved.clock:'船钟 '+shipClock();
+    const hasClock=typeof saved?.clock==='string';
+    setReadout(byId('cabin-log-status'),t('cabin-notebook',hasClock?'previous':'current',{clock:hasClock?saved.clock:shipClock()}));
     unfoldPaper(false);
     this.note.showModal();
   },

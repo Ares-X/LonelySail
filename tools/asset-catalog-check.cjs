@@ -13,7 +13,7 @@ const catalog = require('../assets/catalog.json');
 // The same bytes must reach the browser from both entry points. A GLB with an
 // external image or buffer can work over HTTP while silently breaking file://.
 const online = renderBuild(true);
-const [[, offline]] = renderBuild(false);
+const offline = online.get('download/lonelysail.html');
 // The asset repository owns source validation. Check the models the game pins
 // and the form in which the online and offline editions ship them.
 const formal = preparedManifest(path.join(__dirname, '..'));

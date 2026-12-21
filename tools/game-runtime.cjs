@@ -44,14 +44,23 @@ function runtimeAssets(program, assetURL) {
 // --report prints what a run drew), plus the few that a shot can bring about by chance: the lightning, a rain shower, the
 // pine mist and flying fish. Anything else the frame code names is left out of the bundle and stands in as a program that
 // says so when it is drawn (src/render/programs.js).
-const observerPrograms = ['three-cargo-depth', 'port-glow', 'port-paint', 'port-rain', 'port-mist', 'port-town', 'boat', 'bow-sheets', 'breaking-wave-lips', 'bright', 'comp', 'down', 'drifting-sea-ice', 'filtered-rigging',
-  'flying-fish', 'flying-fish-surface-rings', 'foredeck-spray', 'glow', 'island', 'island-depth', 'island-resolve', 'lantern-fog', 'lightning-channel',
+// The observer sees the port from the sea. Only ShoreVisit sets Cam.shoreTime
+// to enable the on-foot paint, glow, rain, mist, local shadows and contact passes.
+const observerPrograms = ['woodland', 'woodland-shadow', 'three-cargo-depth', 'port-town', 'boat', 'rail-overflow', 'breaking-wave-lips', 'bright', 'comp', 'down', 'drifting-sea-ice', 'filtered-rigging',
+  'flying-fish', 'flying-fish-surface-rings', 'glow', 'island', 'island-depth', 'island-resolve', 'lantern-fog', 'lightning-channel',
   'low-sea-mist', 'ocean', 'ocean-resolve', 'ocean-spectral-detail', 'offshore-air', 'pine-mist-sunlight', 'pts', 'rain',
-  'released-crest-droplets', 'ripple-bake', 'sea-mist-depth-resolve', 'sea-surface-film', 'sky', 'sky-reflection', 'sky-upsample', 'up', 'vessel-shadow', 'windblown-sea-spray'];
+  'released-crest-droplets', 'water-fft', 'hull-imprint', 'hull-evolve', 'hull-spectrum', 'hull-surface', 'hull-climb', 'hull-raise', 'hull-froth', 'spray-evolve', 'spray-landing', 'spray-blobs', 'spray-surface', 'bubble-raft', 'ripple-bake', 'sea-mist-depth-resolve', 'sea-surface-film', 'sky', 'sky-reflection', 'sky-upsample', 'sun-beams', 'up', 'vessel-shadow', 'windblown-sea-spray'];
 
 function bundleObserver() {
   const shots = Object.fromEntries(passages.map(({id,shot}) => [id,shot]));
-  return bundleGame(path.dirname(source), {programs:observerPrograms, entry:{
+  const {capeCourse,glassLagoon,sceneCatalog}=require('../src/world/vantage-scenes.js');
+  const activeRoutes=new Set(Object.values(shots).map(shot=>shot.route));
+  // The observer has no chart or journal, so a place's description would only repeat text it never shows.
+  const unlabelled=(key,value)=>key==='description'?undefined:value;
+  const visibleScenes=JSON.parse(JSON.stringify(sceneCatalog.filter(scene=>activeRoutes.has(scene.id)),unlabelled));
+  if (visibleScenes.length!==activeRoutes.size) throw Error('An observer passage names an unknown scene');
+  const observerScenes={capeCourse,glassLagoon,sceneCatalog:visibleScenes};
+  return bundleGame(path.dirname(source), {programs:observerPrograms, observerScenes, entry:{
     sourcefile:'observer-entry.js',
     contents:"import {startSpectator} from './src/startup/spectator.js';\nstartSpectator("+JSON.stringify(shots)+");"
   }});
@@ -63,12 +72,15 @@ function observerPage(bundle, asset, mediaURL) {
   // The renderer needs its canvas and the coastline layers, nothing else.
   const coast = pageTemplate().match(/<div id="coast-materials"[\s\S]*?<\/div>/)[0]
     .replace(/data-coast-src="([^"]+)"/g,(_,file) => 'src="'+mediaURL(file)+'"');
+  const startup=require('../src/i18n/startup.zh.js').default, notices=Object.fromEntries(
+    Object.keys(startup).filter(key=>key.startsWith('observer') ||
+      ['renderDrawFault','renderStartupFault','renderTargetFault'].includes(key)).map(key=>[key,startup[key]]));
   return '<!doctype html>\n<html lang="zh-CN" data-observer data-boot="loading"><head>\n'+
     '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
     '<meta name="robots" content="noindex"><title>孤帆 · LonelySail</title>\n'+
     '<style>html,body,#c{margin:0;width:100%;height:100%;overflow:hidden;background:#112027}'+
     '#c{display:block;pointer-events:none}</style>\n'+
-    '<script>\n'+read('startup/spectator-cover.js')+'</script></head>\n<body inert><canvas id="c" tabindex="-1" aria-label="航行海景"></canvas>\n'+coast+'\n'+
+    "<script data-render-notices='"+JSON.stringify(notices).replace(/[&']/g,c=>c==='&'?'&amp;':'&#39;')+"'>\n"+read('startup/spectator-cover.js')+'</script></head>\n<body inert><canvas id="c" tabindex="-1" aria-label="航行海景"></canvas>\n'+coast+'\n'+
     '<script id="observer-runtime" type="application/json" data-models=\''+JSON.stringify(modelFiles)+'\' data-src="'+url+'"></script>\n</body></html>\n';
 }
 

@@ -1,3 +1,4 @@
+import { authoredShip } from '../core/scene-identifiers.js';
 import { TAU, lerp, mix3, scale3, smooth } from '../core/math.js';
 import { MeshGeometry } from './mesh-geometry.js';
 import { addFleetHull, addPennant, addRudderBlade, deckStation, fishingHand } from './hull-geometry.js';
@@ -5,7 +6,7 @@ import { hullData } from './hull-data.js';
 import { vesselMaterial } from './materials.js';
 import { measureCanvas } from './sail-plan.js';
 
-export const junkSpecification = { id: 'junk', name: '丹霞', handling: '横浪稳航', type: '中式硬帆船', note: '旧赭主帆补过几幅布，灰麻前帆张在竹骨上。宽木壳遇到横浪，摇得缓。',
+export const junkSpecification = { id: 'junk', name: authoredShip('junk'),
     grade: 2, price: 240, directPrice: 340, capacityKg: 520, seaworthiness: 1.5,
     motion: {heave: 3.00, pitch: 3.35, roll: 3.75, rollDamping: 1},
     length: 9.4, beam: 3, loadDraft: 0, sternTaper: .3, depth: 1.2, hullOffset: 0, inertia: 1.28, drive: 1.06, hullSpeed: 2.9, helm: .86, heel: .67 };
@@ -13,7 +14,7 @@ export const junkSpecification = { id: 'junk', name: '丹霞', handling: '横浪
 export const junkShelter = {stern:-4.40,bow:-1.64,wick:[-.76,1.47,-2.73],doorway:[0,1.94,-4.44],eye:[.08,1.57,-3.70],
   tableLamp:[-.81,1.242,-2.62],tableGlass:[-.50,1.242,-2.72]};
 
-/* ---------- 丹霞's stern shelter ---------- */
+/* ---------- Danxia's stern shelter ---------- */
 function fitJunkShelter(hull) {
   const wood=[.23,.12,.063], end=[.125,.067,.040];
   const cloth=[.24,.29,.235], paper=[.69,.57,.35], ceramic=[.29,.42,.38];
@@ -358,10 +359,12 @@ export function buildJunkGeometry(ship = junkSpecification) {
     attach:{
       eye:{at:[1.23,2.25,-2.25]}, 'lamp.stern':{at:lantern}, 'cargo.bed':{at:[.94,hullData(ship).deck(-.71)-.017,-.71]},
       'crew.bow.feet':deckStation(.59,hullData(ship).walkable(.59,3.65),3.65,.2),
-      'crew.mast.feet':deckStation(-.87,hullData(ship).walkable(-.87,-.33),-.33,-1.1),
+      'crew.mast.feet':deckStation(-.77,hullData(ship).walkable(-.77,-.75),-.75,-1.1),
       'crew.stern.feet':deckStation(1.30,hullData(ship).walkable(1.30,-2.95),-2.95,Math.PI-.35),
       // Aft of the broad battens, casting further round towards the beam.
-      'fishing.hand':fishingHand(ship,-.44,1.06,2.02)
+      // Swing a catch onto the open deck ahead of the woven roof.
+      'fishing.hand':fishingHand(ship,-.09,1.06,1.42),
+      'fishing.troll':fishingHand(ship,-.44,1.06,2.02)
     }, helmParts: [
     {mesh: sweep, pivot: [0, stockY, stockZ], axis: 'rudder', gain: -1}
   ] };

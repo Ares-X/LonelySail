@@ -1,16 +1,15 @@
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
-const {pathToFileURL}=require('node:url');
 const {launchBrowser} = require('./browser.cjs');
 const {renderBuild}=require('./build-game.cjs');
 
 const origin='http://127.0.0.1:46128';
 const scene='/?test&scene=turtle-reef&seed=154';
-const offline=pathToFileURL(qaGamePath()).href;
+const offline=qaGameURL();
 
 function serve(page,files,missing=false) {
   return page.route(origin+'/**',route=>{

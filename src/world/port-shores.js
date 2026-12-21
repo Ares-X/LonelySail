@@ -1,3 +1,4 @@
+import sceneLabels, { authoredPort } from '../core/scene-identifiers.js';
 import { stairFlight,lane } from './port-steps.js';
 import { placePoint } from './layout.js';
 
@@ -14,23 +15,23 @@ function lot(name, x, z, y, width, depth, eaves, paint, kind = 'home', yaw = 0) 
   return { name, at: [x, y, z], width, depth, eaves, paint, kind, yaw };
 }
 const waterfront = [
-  lot('鱼市棚', -36, -68, 2, 11, 6, 3.4, 0x827354, 'market'),
-  lot('港务处', -8, -69, 2, 9, 7, 6.3, 0xd1cbb1),
-  lot('哈蒂饭馆', 17.9, -66, 2, 6.6, 6.4, 5.46, 0x59a5a2, 'shop', -.06),
-  lot('船具铺', 30.4, -66.8, 2, 5.7, 6.1, 3.63, 0xb1987c, 'shed', .23),
-  lot('船匠铺', 51, -68, 2, 8, 10, 4, 0x9a8266, 'shed'),
+  lot(sceneLabels['shore-fish-market'], -36, -68, 2, 11, 6, 3.4, 0x827354, 'market'),
+  lot(sceneLabels['harbor-office'], -8, -69, 2, 9, 7, 6.3, 0xd1cbb1),
+  lot(sceneLabels['shore-inn'], 17.9, -66, 2, 7.5, 6.4, 5.83, 0x59a5a2, 'shop', -.06),
+  lot(sceneLabels['shore-chandler'], 30.4, -66.8, 2, 7.2, 6.1, 4.1, 0x968f83, 'shed', .36),
+  lot(sceneLabels['shipwrights-workshop'], 51, -68, 2, 8, 10, 4, 0x9a8266, 'shed'),
 ];
 // Front sills follow the turns of the two stairs. The five trade buildings
 // occupy the cross streets; the sixteen dwellings climb to the ridge.
 const trades = [
-  ['盐仓', 6.1, -72, 2, 7.1, 5.8, 4.2, 0x90958d, .28, true],
-  ['染帆作坊', 41.4, -72, 2, 6.4, 6.1, 5.5, 0x976952, -.25],
-  ['小酒馆', 18.9, -90, 7.9, 6.1, 6.4, 6.7, 0xcaa681, .46, true],
-  ['网具行', -15.4, -91, 5.6, 7.5, 5.8, 5.5, 0x789294, -.48],
-  ['木料行', -42, -90, 5.6, 8.4, 6.3, 4.3, 0x876550, .38],
+  [sceneLabels['shore-salt-house'], 6.1, -72, 2, 7.1, 5.8, 4.2, 0x90958d, .28, true],
+  [sceneLabels['shore-sail-dyer'], 41.4, -72, 2, 6.4, 6.1, 5.5, 0x976952, -.25],
+  [sceneLabels['shore-tavern'], 18.9, -90, 7.9, 6.1, 6.4, 6.7, 0xcaa681, .46, true],
+  [sceneLabels['shore-net-shop'], -15.4, -91, 5.6, 7.5, 5.8, 5.5, 0x789294, -.48],
+  [sceneLabels['shore-timber'], -42, -90, 5.6, 8.4, 6.3, 4.3, 0x876550, .38],
 ].map(([name,x,z,y,w,d,h,paint,yaw,stone])=>({...lot(name,x,z,y,w,d,h,paint,'work',yaw),stone}));
 const homes = [
-  // x, z, sill, yaw, width, eaves, masonry
+  // x, z, sill, yaw, width, eaves, masonry, timber hall
   [16.8,-78,4.6,.39,6.8,6.25],
   [31.2,-78,4.6,-.52,7.1,5.35,true],
   [33.1,-89.4,7.9,-.71,6.2,8.1],
@@ -40,15 +41,15 @@ const homes = [
   [41.2,-127,14,-.3,6.7,5.4,true],
   [-34.7,-104,5.6,.28,6.8,7.1],
   [-19.6,-106,5.6,-.44,6.4,6.2,true],
-  [-34.2,-117,8.9,.52,6.3,5.15],
+  [-34.2,-117,8.9,.52,6.3,5.15,true,true],
   [-19.1,-118,8.9,-.42,6.8,7.4],
   [-35.4,-131,12.5,.3,6.8,6.7,true],
   [-21.4,-131,12.5,-.41,7,5.2],
   [-4,-128,14,-.32,7.3,6.7],
   [-53,-132,14,.39,7.4,6.1,true],
   [4,-164,25,-.1,6.7,5.3],
-].map(([x,z,y,yaw,w,h,stone],i)=>({
-  ...lot('民居 '+(i+1),x,z,y,w,5.1+.53*(i%3),h,colour[i%5],'home',yaw),stone
+].map(([x,z,y,yaw,w,h,stone,hall],i)=>({
+  ...lot(sceneLabels['shore-home']+(i+1),x,z,y,w,5.1+.53*(i%3),h,colour[i%5],'home',yaw),stone,hall
 }));
 const east=stairFlight(-27,5.6,-107,14,-139,1.19);
 const west=stairFlight(24,2,-67,11.4,-106,1.4);
@@ -61,27 +62,27 @@ function site(name, eye, target, inspect, exits, doors, fov = 56) {
 export const shores = {
   cape: {
     origin: cape,
-    title: '灯岬港',
+    title: authoredPort('cape'),
     tower: [tx, 19.38, tz],
     overview: [
       [39, 94, -60],
       [-72, 7, 50],
     ],
     lots: [
-      lot('船屋', -48, 22, 1.76, 6, 5, 3.5, 0x978e7d, 'shed', Math.PI),
-      lot('守灯人小屋', tx - 10, tz, 19.38, 7, 6, 3.5, 0xd4cbb5, 'home', Math.PI),
-      lot('油料间', tx - 21, tz + 2, 19.38, 4, 4, 2.8, 0x8a8278, 'home', Math.PI),
+      lot(sceneLabels['shore-boathouse'], -48, 22, 1.76, 6, 5, 3.5, 0x978e7d, 'shed', Math.PI),
+      lot(sceneLabels['lighthouse-keepers-cottage'], tx - 10, tz, 19.38, 7, 6, 3.5, 0xd4cbb5, 'home', Math.PI),
+      lot(sceneLabels['shore-oil-store'], tx - 21, tz + 2, 19.38, 4, 4, 2.8, 0x8a8278, 'home', Math.PI),
     ],
     walks: [
       walk(
-        '固定栈桥',
+        sceneLabels['shore-fixed-pier'],
         [
           [-22, 1.76, 16],
           [-47, 1.76, 16],
         ],
         2.28,
       ),
-      walk('塔下石阶', [
+      walk(sceneLabels['shore-lighthouse-steps'], [
         [-47, 1.76, 16],
         [-69, 6.2, 14],
         [-55, 11, 33],
@@ -93,44 +94,54 @@ export const shores = {
     ],
     sites: {
       pier: site(
-        '栈桥',
+        sceneLabels['shore-pier'],
         [-23, 3.36, 16],
         [-54, 6.3, 21],
         [
-          ['马灯', -28, 4.09, 15.07],
-          ['船屋', -48, 3.4, 22],
+          [sceneLabels['shore-oil-lamp'], -28, 4.09, 15.07],
+          [sceneLabels['shore-boathouse'], -48, 3.4, 22],
         ],
         ['cottage'],
         {cottage:[-47,2.28,16]},
       ),
       cottage: site(
-        '小屋门前',
+        sceneLabels['shore-cottage'],
         [-83, 20.98, 58],
         [-86, 21.25, 65],
         [
-          ['窗火', -87.43, 20.94, 64.8],
-          ['门槛', -84.53, 19.58, 64.8],
+          [sceneLabels['shore-window-light'], -87.43, 20.94, 64.8],
+          [sceneLabels['shore-threshold'], -84.53, 19.58, 64.8],
         ],
         ['pier', 'tower'],
         {hut:[tx-8.53,20.55,tz],tower:[tx-5.65,19.55,tz-.25]},
       ),
       tower: site(
-        '塔下平台',
+        sceneLabels['shore-lighthouse-base'],
         [-80, 20.98, 56],
         [-82, 23, 66],
         [
-          ['塔门', tx, 20.88, tz - 2.35],
-          ['油料间', tx - 21, 20.58, tz + 2],
+          [sceneLabels['shore-lighthouse-door'], tx, 20.88, tz - 2.35],
+          [sceneLabels['shore-oil-store'], tx - 21, 20.58, tz + 2],
         ],
-        ['cottage'],
-        {cottage:[tx-8.53,20.55,tz]},
+        ['lanternRoom','cottage'],
+        {lanternRoom:[tx,20.6,tz-2.48]},
         77,
+      ),
+      lanternRoom: site(
+        sceneLabels['shore-lantern-room'],
+        [tx-.83,39.28,tz+.71],
+        [tx+1.54,38.58,tz+.45],
+        [],
+        ['tower'],
+        {},
+        74,
       ),
     },
   },
   home: {
     origin: placePoint('home'),
-    title: '起航港',
+    title: authoredPort('home'),
+    dory: {x:28.67,z:-53.33,yaw:.40,ties:[[25.44,2.835,-53.1],[30.38,2.83,-55.75]]},
     overview: [
       [37, 177, 125],
       [3, 4, -77],
@@ -138,27 +149,27 @@ export const shores = {
     lots: [...waterfront, ...trades, ...homes].map(lot=>({
       ...lot,
       streetX:lot.at[0]-(lot.at[0]<0?east:west).origin[0],
-      canopy:['港务处','小酒馆','网具行','染帆作坊'].includes(lot.name),
+      canopy:[sceneLabels['harbor-office'],sceneLabels['shore-tavern'],sceneLabels['shore-net-shop'],sceneLabels['shore-sail-dyer']].includes(lot.name),
     })),
     walks: [
-      walk(
-        '货驳接桥',
+      {...walk(
+        sceneLabels['shore-barge-bridge'],
         [
           [24, 1.1, 10.8],
           [24, 2, -6],
           [24, 2, -59],
         ],
         3,
-      ),
+      ),posts:[-43.52,-47.65,-50.34,-53.1,-55.67,-58.16,-60.5]},
       walk(
-        '岸墙街',
+        sceneLabels['shore-seawall-street'],
         [
           [-57, 2, -59],
           [57, 2, -59],
         ],
         3,
       ),
-      {flight:east, ...walk('东巷', [
+      {flight:east, ...walk(sceneLabels['shore-east-lane'], [
         [-22, 2, -59],
         [-22, 2, -79],
         [-27, 5.6, -92],
@@ -168,7 +179,7 @@ export const shores = {
         [-61, 26, -171],
         [-69, 26, -175],
       ])},
-      {flight:west, ...walk('西巷', [
+      {flight:west, ...walk(sceneLabels['shore-west-lane'], [
         [24, 2, -59],
         [24, 2, -67],
         west.end,
@@ -180,69 +191,69 @@ export const shores = {
     ],
     sites: {
       pier: site(
-        '栈桥',
-        [24, 3.51, -48.65],
-        [24, 4.09, -66],
+        sceneLabels['shore-pier'],
+        [24.45, 3.21, -42.7],
+        [24.36, 3.46, -66],
         [
-          ['三号桩', 20, 3, -56],
-          ['饭馆', 17.9, 6, -66],
+          [sceneLabels['shore-third-post'], 20, 3, -56],
+          [sceneLabels['shore-galley'], 17.9, 6, -66],
         ],
         ['office', 'inn', 'yard'],
         {inn:[19.98,3.25,-65.78]},
-        47,
+        40,
       ),
       office: site(
-        '港务处',
+        sceneLabels['harbor-office'],
         [-9, 3.6, -59],
         [-8, 4.8, -69],
         [
-          ['告示板', -11.3, 3.5, -68.5],
-          ['望楼', -8, 11.3, -72],
+          [sceneLabels['shore-notices'], -11.3, 3.5, -68.5],
+          [sceneLabels['shore-lookout'], -8, 11.3, -72],
         ],
         ['pier', 'inn', 'lane'],
         {counter:[-9.89,3.15,-68.85]},
         67,
       ),
       inn: site(
-        '哈蒂饭馆',
+        sceneLabels['shore-inn'],
         [16.7, 3.64, -57.9],
         [17.9, 4.58, -66],
         [
-          ['鱼形招牌', 21.5, 5.6, -65],
-          ['长凳', 18.3, 2.5, -64],
+          [sceneLabels['shore-fish-sign'], 21.95, 5.6, -65],
+          [sceneLabels['shore-bench'], 18.3, 2.5, -64],
         ],
         ['office', 'pier', 'yard'],
         {counter:[19.98,3.25,-65.78]},
       ),
       yard: site(
-        '船匠铺',
+        sceneLabels['shipwrights-workshop'],
         [48.6, 3.6, -59],
         [51, 3.8, -68],
         [
-          ['绳圈', 47.3, 3.7, -66.5],
-          ['船架', 53.9, 2.7, -64],
+          [sceneLabels['shore-rope-coil'], 47.3, 3.7, -66.5],
+          [sceneLabels['shore-boat-cradle'], 53.9, 2.7, -64],
         ],
         ['inn', 'pier', 'lane'],
         {counter:[51,3.14,-68]},
       ),
       lane: site(
-        '坡上巷口',
+        sceneLabels['shore-lane-entrance'],
         [-27, 7.2, -101],
         [-33, 12, -130],
         [
-          ['石阶', -31, 10, -120],
-          ['路灯', -28.35, 8.76, -108.49],
+          [sceneLabels['shore-stone-steps'], -31, 10, -120],
+          [sceneLabels['shore-streetlamp'], -28.35, 8.76, -108.49],
         ],
         ['office', 'yard', 'cemetery'],
         {cemetery:[-27.45,6.75,-110]},
       ),
       cemetery: site(
-        '墓园',
+        sceneLabels['shore-cemetery'],
         [-69, 27.6, -172],
         [-70, 27, -181],
         [
-          ['石碑', -72, 26.7, -181],
-          ['风弯树', -65, 29, -184],
+          [sceneLabels['shore-gravestone'], -72, 26.7, -181],
+          [sceneLabels['shore-wind-bent-tree'], -65, 29, -184],
         ],
         ['lane'],
         {lane:[-69,26,-166]},
@@ -257,37 +268,11 @@ function ramp(v, a, b) {
   const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
   return t * t * (3 - 2 * t);
 }
-export function ground(id, x, z, natural) {
-  const { lots, walks } = shores[id];
-  const d = -z;
-  let h;
-  if (id === 'home') {
-    const bank = 55 + Math.max(0, Math.abs(x) - 60) * (0.72 + 0.14 * Math.sin(x * 0.09));
-    if (d < bank) return Math.min(-4, (d - bank) * 0.45);
-    const ridge = 3 * Math.sin(x * 0.128) + 1.4 * Math.cos(x * 0.34);
-    h = 2 + 3.6 * ramp(d + ridge, 80, 92) + 8.4 * ramp(d + ridge, 111, 128) + 12 * ramp(d + ridge, 146, 171);
-    h += ramp(d, 192, 258) * (10 + 8 * Math.sin(x * 0.062) + 3 * Math.sin(z * 0.14));
-    h += ramp(Math.abs(x), 98, 140) * ramp(d, bank, bank + 52) * (6 + 4 * Math.sin(z * 0.18));
-    // Beyond the last house, descend to a low western spit. Extending the
-    // high town terrace to the island rim sheltered Pine's windward berth.
-    h += (-4 - h) * ramp(x + 5 * Math.sin(d * .067), 64, 116);
-  } else if (natural !== undefined) {
-    h = natural;
-  } else {
-    const r = Math.hypot(x - tx + lighthouseFoot[0], z - tz + lighthouseFoot[1]);
-    h = -4 + 23.38 * ramp(71 - r + 2 * Math.sin(x * 0.37 + z * 0.21), 0, 54);
-    h +=
-      ramp(r, 17, 33) *
-      ramp(r, 69, 50) *
-      (1.7 * Math.sin(z * 0.38 + x * 0.19) +
-        1.55 * Math.cos(x * 0.31 - z * 0.24) +
-        1.1 * Math.sin(x * 0.17 + z * 0.11));
-
-  }
+export function nearestLane(id,x,z,bed=0) {
+  const {walks}=shores[id];
   // Grade the nearest section only so a switchback doesn't pull down its neighbour.
   let channel=0;
-  let nearest = 6,
-    bed = h;
+  let nearest=6;
   for (let k = id === 'home' ? 2 : 1; k < walks.length; k++) {
     const { points,flight } = walks[k];
     for (let i = 1; i < points.length; i++) {
@@ -316,8 +301,42 @@ export function ground(id, x, z, natural) {
       }
     }
   }
+  return {channel,nearest,bed};
+}
+export function inChurchyard(x,z) {
+  return x >= -79 && x <= -62 && z <= -171 && z >= -190;
+}
+
+export function ground(id, x, z, natural) {
+  const { lots } = shores[id];
+  const d = -z;
+  let h;
+  if (id === 'home') {
+    const bank = 55 + Math.max(0, Math.abs(x) - 60) * (0.72 + 0.14 * Math.sin(x * 0.09));
+    if (d < bank) return Math.min(-4, (d - bank) * 0.45);
+    const ridge = 3 * Math.sin(x * 0.128) + 1.4 * Math.cos(x * 0.34);
+    h = 2 + 3.6 * ramp(d + ridge, 80, 92) + 8.4 * ramp(d + ridge, 111, 128) + 12 * ramp(d + ridge, 146, 171);
+    h += ramp(d, 192, 258) * (10 + 8 * Math.sin(x * 0.062) + 3 * Math.sin(z * 0.14));
+    h += ramp(Math.abs(x), 98, 140) * ramp(d, bank, bank + 52) * (6 + 4 * Math.sin(z * 0.18));
+    // Beyond the last house, descend to a low western spit. Extending the
+    // high town terrace to the island rim sheltered Pine's windward berth.
+    h += (-4 - h) * ramp(x + 5 * Math.sin(d * .067), 64, 116);
+  } else if (natural !== undefined) {
+    h = natural;
+  } else {
+    const r = Math.hypot(x - tx + lighthouseFoot[0], z - tz + lighthouseFoot[1]);
+    h = -4 + 23.38 * ramp(71 - r + 2 * Math.sin(x * 0.37 + z * 0.21), 0, 54);
+    h +=
+      ramp(r, 17, 33) *
+      ramp(r, 69, 50) *
+      (1.7 * Math.sin(z * 0.38 + x * 0.19) +
+        1.55 * Math.cos(x * 0.31 - z * 0.24) +
+        1.1 * Math.sin(x * 0.17 + z * 0.11));
+
+  }
+  const {channel,nearest,bed}=nearestLane(id,x,z,h);
   h += (bed - h) * Math.max(channel,ramp(nearest, 6, 2.2));
-  if (id === 'home' && x >= -79 && x <= -62 && d >= 171 && d <= 190) h = 26;
+  if (id === 'home' && inChurchyard(x,z)) h = 26;
   // Only the closest plot can flatten this point. Applying every blend in
   // lot order used to lift the back corners of adjacent downhill houses.
   let margin=4.1, sill=h;

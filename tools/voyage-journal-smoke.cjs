@@ -1,23 +1,23 @@
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
+const os=require('node:os');
 const path=require('node:path');
-const {pathToFileURL}=require('node:url');
 const {waitForVoyageFrame}=require('./game-ready.cjs');
 const {openBreezeDeparture}=require('./fleet-fixture.cjs');
-const {launchBrowser} = require('./browser.cjs');
-const game=pathToFileURL(qaGamePath()).href;
+const {runBrowserSmoke} = require('./browser.cjs');
+const game=qaGameURL();
 
 async function album(page) {
   if (!await page.locator('#port-office').isVisible()) await page.locator('#port-open').click();
   await page.locator('[data-office=journal]').click();
   await page.locator('#nature-open').waitFor();
 }
-async function log(page) {
+async function log(page,label='航海日志') {
   await album(page);
-  await page.getByRole('button',{name:'航海日志',exact:true}).click();
+  await page.getByRole('button',{name:label,exact:true}).click();
   await page.locator('#voyage-log-search').waitFor();
 }
 
@@ -80,8 +80,8 @@ async function dailyLog(browser,anchored) {
       assert.match(await row.innerText(),/第1至3日.*未出海/);
       await page.locator('#journal-day').selectOption('1');
     } else {
-      const words=await row.locator('p').innerText();
-      for (const fact of ['起航港','公海','东','米','微风','测试守灯人']) assert.ok(words.includes(fact),words);
+      const words=await row.locator('p').first().innerText();
+      for (const fact of ['起航港','云镜海','东','米','微风','测试守灯人']) assert.ok(words.includes(fact),words);
       assert.doesNotMatch(await row.innerText(),/钓得|捞起/);
     }
     if (reload) assert.equal(await page.locator(field).inputValue(),'潮过了，灯还在。');
@@ -100,9 +100,7 @@ async function dailyLog(browser,anchored) {
   await page.close();
 }
 
-(async()=>{
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const context=await browser.newContext({viewport:{width:1024,height:650},offline:true,acceptDownloads:true});
     const page=await context.newPage(), errors=[];
     page.on('pageerror',error=>errors.push(error.message));
@@ -115,18 +113,28 @@ async function dailyLog(browser,anchored) {
     // Normal photo path records a real whale above water and commits the JPEG
     // and observation together.
     await album(page);
+    assert.equal(await page.getByText('图册里没有照片。',{exact:true}).count(),1);
     await page.locator('#nature-open').click();
     await page.locator('#nature-shutter').click();
     await page.waitForFunction(()=>sailQA.Ledger.state.journal.photos.length===1);
     assert.deepEqual(await page.evaluate(()=>[sailQA.Ledger.state.logbook.voyages[0].ship,sailQA.Ledger.state.journal.photos[0].ship]),['听潮号','听潮号']);
     await page.locator('#nature-stow').click();
     await album(page);
+    assert.equal(await page.getByText('图册里没有照片。',{exact:true}).count(),0);
     await page.getByRole('button',{name:/制作明信片/}).click();
     await page.waitForFunction(()=>!document.getElementById('postcard-download')?.disabled);
     await refreshWhileEditing(page,'#postcard-message','天亮时看见鲸息。\n风停时还想回来。');
     await page.waitForFunction(()=>!document.getElementById('postcard-download')?.disabled);
     const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#postcard-download').click()]);
-    const bytes=await fs.readFile(await download.path());
+    const dir=await fs.mkdtemp(path.join(os.tmpdir(),'lonely-sail-postcard-'));
+    let bytes;
+    try {
+      const postcard=path.join(dir,'postcard.png');
+      await download.saveAs(postcard);
+      bytes=await fs.readFile(postcard);
+    } finally {
+      await fs.rm(dir,{recursive:true,force:true});
+    }
     assert.ok(bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])));
     assert.equal(bytes.readUInt32BE(16),800);
     assert.equal(bytes.readUInt32BE(20),610);
@@ -204,9 +212,6 @@ async function dailyLog(browser,anchored) {
 
     const persistence=await page.evaluate(async()=>{
       const book=sailQA.Ledger.state.logbook;
-      const old=sailQA.AccountSchema.fresh(); delete old.logbook;
-      const oldAccount=sailQA.AccountSchema.readAccount(old);
-      const legacyHasEntries=oldAccount.logbook.voyages.length;
       const backup=await sailQA.SaveArchive.snapshot();
       const parsed=sailQA.SaveArchive.parse(JSON.stringify(backup));
       // Simulate a fresh record batch and a replay of exactly that batch.
@@ -218,27 +223,44 @@ async function dailyLog(browser,anchored) {
       for (let i=0;i<30;i++) sailQA.VoyageLog.merge(capped,{...data,id:'17-19-'+i,started:data.started+i,
         events:Array.from({length:42},(_,j)=>({...data.events[0],id:'test:'+j}))});
       sailQA.VoyageLog.validate(capped);
+      const passage={voyages:[]};
+      const record=(...ids)=>sailQA.VoyageLog.merge(passage,{...data,events:ids.map(id=>({...data.events[0],id}))});
+      record('departure');
+      for (let i=1;i<=70;i++) {
+        record('leg:'+i,'weather:'+i);
+        if(i===42) record('sea:seaGroup','whale:breath','sea:solarTotality','shore:camp','contract:mail');
+      }
+      record('port:home','wreck:1');
+      sailQA.VoyageLog.validate(passage);
+      const kept=passage.voyages[0].events.map(e=>e.id).filter(id=>!/^(leg|weather):/.test(id));
       const here=sailQA.VoyageLog.position();
       sailQA.Waves.originX+=sailQA.Globe.width;
       const there=sailQA.VoyageLog.position();
       sailQA.Waves.originX-=sailQA.Globe.width;
       await sailQA.Ledger.change(draft=>{ draft.logbook.voyages[0].note='临时笔记'; });
       await sailQA.SaveArchive.apply(backup,false);
-      return {legacyHasEntries,note:parsed.account.logbook.voyages[0].note,
+      return {note:parsed.account.logbook.voyages[0].note,
         restored:sailQA.Ledger.state.logbook.voyages[0].note, voyages:capped.voyages.length,events:capped.voyages[0].events.length,
         originals:parsed.account.journal.photos[0].image.startsWith('data:image/jpeg;base64,'),
-        dedup,wrapped:here.x===there.x && here.z===there.z};
+        dedup,kept,wrapped:here.x===there.x && here.z===there.z};
     });
-    assert.equal(persistence.legacyHasEntries,0);
     assert.match(persistence.note,/清晨遇见鲸/);
     assert.equal(persistence.restored,persistence.note);
     assert.equal(persistence.voyages,24);
     assert.equal(persistence.events,36);
+    assert.deepEqual(persistence.kept,['departure','sea:seaGroup','whale:breath','sea:solarTotality','shore:camp','contract:mail','port:home','wreck:1']);
     assert.ok(persistence.originals && persistence.dedup && persistence.wrapped);
+    await page.evaluate(()=>localStorage.setItem('lone-sail.language','en'));
+    await page.reload();
+    await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded &&
+      document.documentElement.dataset.gameLanguage==='en');
+    await log(page,'Voyage log');
+    await page.locator('#voyage-log-search').fill('sailed 615 m');
+    await page.locator('.voyage-log-history li').filter({hasText:'Sailed 615 m'}).waitFor();
+    assert.equal(await page.evaluate(()=>sailQA.Ledger.state.logbook.voyages[0].events.find(e=>e.id==='leg:1').label),'航过 615 米');
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify({photo:mark.name,postcardBytes:bytes.length,entries:2,persistence}));
     await context.close();
     await dailyLog(browser,false);
     await dailyLog(browser,true);
-  } finally {await browser.close();}
-})().catch(error=>{console.error(error);process.exitCode=1;});
+});

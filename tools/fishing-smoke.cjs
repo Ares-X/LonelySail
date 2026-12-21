@@ -9,7 +9,7 @@ const { pathToFileURL } = require('node:url');
 const {launchBrowser} = require('./browser.cjs');
 const {ensureUnderway}=require('./fleet-fixture.cjs');
 
-const file = process.argv[2] || qaGamePath();
+const file = process.argv.slice(2).find(arg=>!arg.startsWith('--')) || qaGamePath();
 const game = pathToFileURL(path.resolve(file));
 const phase = page => page.evaluate(() => sailQA.Fishing.phase);
 
@@ -56,13 +56,20 @@ async function checkFloatView(page) {
   assert.match(await readFloat(false),/收竿.*挪船/,'浮漂在码头对面');
   await page.keyboard.press('f');
   assert.doesNotMatch(await readFloat(true),/挪船/,'短抛到码头近侧');
+  await checkBoomClearance(page);
+}
+
+async function checkBoomClearance(page) {
   const [clear,under,back]=await page.evaluate(()=>{
     const {Boat,Cam,M4}=sailQA;
-    return [.46,-.46,.46].map(angle=>{
+    const saved=Boat.boom;
+    const eyes=[.46,-.46,.46].map(angle=>{
       Boat.boom=angle;
       Cam.first=true; Cam.update(0);
       return M4.xform(Boat.inv,Cam.pos);
     });
+    Boat.boom=saved;Cam.first=true;Cam.update(0);
+    return eyes;
   });
   assert.ok(under[1]<clear[1] && under[2]<clear[2],'帆桁转到持竿侧时，视点压低并后移');
   assert.deepEqual(back,clear,'帆桁转开后恢复原机位');
@@ -233,6 +240,7 @@ async function land(page,frame) {
   if (await page.evaluate(()=>sailQA.Fishing.held)) await page.keyboard.up('Space');
   else await page.keyboard.press('Space');
   assert.equal(await phase(page), 'fight');
+  await checkBoomClearance(page);
   let reeling = false;
   for (let i = 0; i < 360 && await phase(page) === 'fight'; i++) {
     const {tension, canLand} = await page.evaluate(() => ({tension:sailQA.Fishing.tension, canLand:sailQA.Fishing.canLand && !Number.isFinite(sailQA.Fishing.rail.netAge)}));
@@ -386,16 +394,49 @@ async function checkTouchStrike(page) {
   }
 }
 
+// A real cast and net first: a synthetic landed phase cannot reveal a broken return to the helm.
+async function checkCatchInspection(page) {
+  await enter(page); await cast(page,'float'); await findBite(page,'float'); await land(page);
+  await advance(page,1.3); // past the automatic glance
+  const read=()=>page.evaluate(()=>{
+    const {Fishing:f,Cam,render}=sailQA, fish=f.catchFish;
+    return {id:fish.species.id,seed:fish.visualSeed,receipt:fish.voyageReceipt,count:f.records[fish.species.id].count,
+      fov:Cam.fov,presented:render(),alongside:f.alongside(fish)};
+  });
+  const {fov:wide,...before}=await read();
+  assert.ok(before.presented && !before.alongside);
+  const view=page.locator('#fish-view');
+  await view.click(); assert.equal(await view.getAttribute('aria-pressed'),'true');
+  const {fov:close,...after}=await read();
+  assert.deepEqual(after,before); assert.ok(close<wide);
+  await page.keyboard.press('c'); assert.equal(await view.getAttribute('aria-pressed'),'false');
+  await view.click(); await page.keyboard.press('Escape'); assert.equal(await phase(page),'off');
+  const rudder=await page.evaluate(()=>sailQA.Boat.rudder);
+  await page.keyboard.down('a'); await advance(page,.7); await page.keyboard.up('a');
+  assert.ok(await page.evaluate(start=>sailQA.Boat.rudder>start+.05,rudder));
+  await page.locator('#fish-open').click({timeout:12000}); // ordinary click, never force or dispatch
+  assert.equal(await phase(page),'ready');
+  assert.deepEqual(await page.evaluate(()=>[sailQA.FishingStation.catchView,sailQA.render()]),[false,true]);
+  console.log('Catch inspection: same landed fish and ledger, returned to helm and reopened fishing.');
+}
+
 async function main() {
-  const browser = await launchBrowser();
+  const inspection=process.argv.includes('--catch-inspection');
+  const browser = await launchBrowser(inspection?{args:[...(process.platform==='darwin'?['--use-angle=metal']:[]),'--mute-audio']}:undefined);
   try {
     const errors = [];
+    if(inspection) {
+      const page=await browser.newPage({viewport:{width:800,height:600}});
+      page.on('pageerror',e=>errors.push(e.message));
+      await checkCatchInspection(page); assert.deepEqual(errors,[]); return;
+    }
     const desktop = await browser.newContext({viewport: {width: 1000, height: 680}});
     const page = await desktop.newPage();
     page.on('pageerror', e => errors.push(e.message));
     const view=await browser.newPage();
-    try { await checkFloatView(view); } finally { await view.close(); }
-    await checkFishingDrift(page);
+    // The drift scene saves its offshore position on pagehide. Do not
+    // restore it into the two harbour tabs that share the catch ledger.
+    try { await checkFloatView(view); await checkFishingDrift(view); } finally { await view.close(); }
     await page.goto(game.href+'?seed=154');
     await page.locator('#launch').click();
     await page.locator('#fish-open').click();
@@ -455,23 +496,29 @@ async function main() {
     await page.locator('#fish-waters').selectOption('polar-drift');
     assert.ok(await page.locator('[data-species="pacific-halibut"]').isVisible(), '寒流手记列出当地大比目鱼');
     assert.equal(await page.locator('[data-species="black-marlin"]').count(), 0, '长屿水道的黑枪鱼不列入寒流手记');
-    for (const [scene,region] of [...waters.map(id => [id,id]), ['fishing-ledge','coast'], ['13','offshore']]) {
+    // These two southern waters have resident forage but no hunting schools.
+    const forageOnly={'roaring-westerlies':'patagonian-sprat','south-polar-drift':'bald-notothen'};
+    // Scene 13 straddles the coast and offshore grounds. Scene 11 starts on the open tide line.
+    for (const [scene,region] of [...waters.map(id => [id,id]), ['fishing-ledge','coast'], ['11','offshore']]) {
       await page.goto(game.href + '?test&seed=317&scene=' + scene);
       await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.VoyageSurvival.loaded);
       // Sail until a resident predator is visible. Opening the rod in
       // featureless water no longer produces one on demand.
-      await page.evaluate(()=>{
+      if (!forageOnly[region]) await page.evaluate(()=>{
         for (let i=0;i<60*24 && !sailQA.Fishing.shoals.some(s=>s.predator);i++) sailQA.step(1/24);
       });
       await page.locator('#fish-open').click();
       const spot = await page.evaluate(() => {
         const id = sailQA.Fishing.location().id;
-        return {id, weights: sailQA.Fishing.shoals.map(s => s.species.grounds[id]),
+        return {id, species:sailQA.Fishing.shoals.map(s=>s.species.id), weights: sailQA.Fishing.shoals.map(s => s.species.grounds[id]),
           hunter: sailQA.Fishing.shoals.find(s => s.predator)?.predator.grounds[id]};
       });
       assert.equal(spot.id, region);
       assert.ok(spot.weights.length > 0 && spot.weights.every(w => w > 0), region + ' 有适应该海域的鱼群');
-      assert.ok(spot.hunter > 0, region + ' 的鱼群外缘有当地掠食鱼');
+      if (forageOnly[region]) {
+        assert.ok(spot.species.every(id=>id===forageOnly[region]),region+' 的鱼群为本地饵鱼');
+        assert.equal(spot.hunter,undefined,region+' 没有随群掠食鱼');
+      } else assert.ok(spot.hunter > 0, region + ' 的鱼群外缘有当地掠食鱼');
       if (region==='flying-fish') await checkLurePresentations(page);
     }
     await checkRetrieveGears(page);

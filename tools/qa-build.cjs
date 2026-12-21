@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const {pathToFileURL} = require('node:url');
 const {createHash, randomUUID} = require('node:crypto');
 const {renderBuild} = require('./build-game.cjs');
 
@@ -25,7 +26,7 @@ function qaGamePath() {
       for (const entry of fs.readdirSync(absolute).sort()) track(path.join(relative, entry));
     } else hash.update(JSON.stringify([relative,stat.size,stat.mtimeMs,stat.ctimeMs]));
   }
-  for (const source of ['src','assets','content','package-lock.json','tools/story-content.cjs','tools/build-game.cjs','tools/bundle-game.cjs','tools/game-runtime.cjs',
+  for (const source of ['src','assets','content','package-lock.json','tools/chart-survey-host.mjs','tools/chart-atlas.mjs','tools/story-content.cjs','tools/build-game.cjs','tools/bundle-game.cjs','tools/game-runtime.cjs',
     'tools/harbour-chest-textures.cjs','tools/qa-bundle.cjs','tools/qa-bindings.cjs','tools/qa-build.cjs','tools/wgsl-sources.cjs','tools/minify-wgsl.cjs']) track(source);
   const fingerprint = hash.digest('hex');
   if (fs.existsSync(file) && fs.existsSync(stamp) && fs.readFileSync(stamp,'utf8')===cacheStamp(fingerprint,file)) return file;
@@ -45,4 +46,6 @@ function qaGamePath() {
   return file;
 }
 
-module.exports = {qaGamePath};
+const qaGameURL = file => pathToFileURL(path.resolve(file || qaGamePath())).href;
+
+module.exports = {qaGamePath, qaGameURL};

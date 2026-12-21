@@ -5,7 +5,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {launchBrowser}=require('./browser.cjs');
+const {runBrowserSmoke}=require('./browser.cjs');
 const {qaGamePath}=require('./qa-build.cjs');
 const {aimAtSchool,land}=require('./fishing-smoke.cjs');
 const game=pathToFileURL(qaGamePath());
@@ -215,9 +215,7 @@ async function pair(page,seed,follow) {
   return result.seconds;
 }
 
-async function main() {
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     console.log('birds',JSON.stringify(await voyage(browser,'flying-fish',6,'birds',(p,f)=>follow(p,f,false))));
     console.log('ledge',JSON.stringify(await voyage(browser,'fishing-ledge',7,'ledge',ledge)));
     console.log('departure',JSON.stringify(await voyage(browser,'flying-fish',40,'departure',(p,f)=>follow(p,f,true))));
@@ -236,6 +234,4 @@ async function main() {
     const count=rows=>rows.filter(t=>t!==null && t<=30).length;
     console.log(JSON.stringify({guided,blank,guided30:count(guided),blank30:count(blank)}));
     assert.ok(count(guided)>=6 && count(blank)<=3);
-  } finally {await browser.close();}
-}
-main().catch(e=>{console.error(e);process.exitCode=1;});
+});

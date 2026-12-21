@@ -5,12 +5,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const {createHash} = require('node:crypto');
 const http = require('node:http');
+const {buffer} = require('node:stream/consumers');
 const os = require('node:os');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {setTimeout: delay} = require('node:timers/promises');
 const {launchBrowser} = require('./browser.cjs');
-const {renderBuild} = require('./build-game.cjs');
 const {observeBrowserAudio} = require('./observe-browser-audio.cjs');
 const {observeBoot,assertBootProgress} = require('./observe-boot.cjs');
 
@@ -18,8 +18,7 @@ const fileTypes = {'.html':'text/html; charset=utf-8', '.js':'text/javascript', 
   '.webp':'image/webp', '.woff2':'font/woff2', '.glb':'model/gltf-binary', '.mp4':'video/mp4', '.mp3':'audio/mpeg'};
 const isRecording = name => /^assets\/audio\/[^/]+\.mp3$/.test(name);
 
-async function startSite() {
-  const files = renderBuild(true, {previewWebsite:true});
+async function startSite(files = require('./build-game.cjs').renderBuild(true, {previewWebsite:true})) {
   const requests = [];
   const state = {requests, scriptFailure:null, audioFailure:false};
   const server = http.createServer((req, res) => {
@@ -167,11 +166,12 @@ async function queuedVoyage(page, site) {
   const packaged=await page.locator('script[data-game]').evaluate(script=>({assets:JSON.parse(script.dataset.assets),
     onDemand:JSON.parse(script.dataset.onDemand)}));
   const path=name=>new URL(name,site.url).pathname.slice(1);
-  assert.ok(packaged.assets.some(name=>name.endsWith('.glb')) && packaged.assets.some(name=>name.includes('chart-world')));
+  assert.ok(packaged.assets.some(name=>name.endsWith('.glb')) && packaged.assets.some(name=>name.includes('chart-paper')));
+  assert.equal(packaged.assets.some(name=>name.includes('chart-world')),false,'World outlines ship with the simulation');
   const startup=packaged.assets.filter(name=>!packaged.onDemand.includes(name));
   assert.ok(startup.every(name=>requests.includes(path(name))),'Every startup game asset arrived before the helm');
   assert.ok(startup.some(name=>name.startsWith('assets/coast/')) && startup.some(name=>name.startsWith('assets/audio/')) &&
-    startup.some(name=>name.startsWith('assets/harbour/')) && packaged.onDemand.some(name=>name.includes('chart-world')),
+    startup.some(name=>name.startsWith('assets/harbour/')) && packaged.onDemand.some(name=>name.includes('chart-paper')),
     'The coast, the recordings and the berth cargo gate the helm; the chart art does not');
   // On-demand files start once every startup file is in the document, and every file is then retained.
   const retained=()=>page.evaluate(names=>names.every(name=>performance.getEntriesByType('resource').some(entry=>entry.name.endsWith(name))),packaged.assets);
@@ -243,10 +243,19 @@ async function delayedResource(page, site) {
     await page.locator('html[data-boot=ready]:not([data-underway])').waitFor({state:'attached'});
     await page.locator('#launch').tap();
     await waitForSailing(page);
-    // A chart opened while the painting is still in flight receives it when it arrives.
+    // The first impression must already have all four landmarks.
     await page.keyboard.press('g');
     await page.locator('#chart[open]').waitFor();
+    await page.evaluate(()=>{
+      const c=document.getElementById('chart-plot').getContext('2d'), draw=c.drawImage;
+      window.chartPrints=[];
+      c.drawImage=function(image,...args){
+        if(image.id?.startsWith('chart-landmarks')) window.chartPrints.push(image.id);
+        return draw.call(this,image,...args);
+      };
+    });
     await page.locator('#chart-local').click();
+    assert.ok(await page.evaluate(()=>window.chartPrints.includes('chart-landmarks-proof')));
     assert.equal(await page.evaluate(()=>!!document.getElementById('chart-landmarks').getAttribute('src')),false,
       'The map painting is still in flight');
   } finally {releaseGame(); release(); await page.unrouteAll({behavior:'wait'});}
@@ -254,9 +263,6 @@ async function delayedResource(page, site) {
   await checkChartImages(page,['chart-paper','chart-landmarks']);
   await page.locator('#chart-world').click();
   assert.equal(await page.locator('#chart-world').getAttribute('aria-pressed'),'true');
-  // The world and local paintings can finish independently.
-  await waitForChartImage(page,'chart-world-paint');
-  await checkChartImages(page,['chart-world-paint']);
   await page.keyboard.press('Escape');
   await waitForOneDeparture(page);
   await firstUseOffline(page);
@@ -294,9 +300,9 @@ async function stalledStartup(page, site) {
   const [download]=await Promise.all([page.waitForEvent('download'), page.evaluate(()=>{
     const box=document.getElementById('telemetry-toggle');
     box.checked=true; box.dispatchEvent(new Event('change'));
-    [...document.querySelectorAll('button')].find(button=>button.textContent==='下载 JSON').click();
+    [...document.querySelectorAll('button')].find(button=>button.textContent==='Download JSON').click();
   })]);
-  const {build}=JSON.parse(await fs.readFile(await download.path(),'utf8'));
+  const {build}=JSON.parse(await buffer(await download.createReadStream()));
   assert.equal(build.edition,'web');
   assert.equal('game.'+build.id+'.js', await page.locator('script[data-game]').getAttribute('data-game'));
   assert.equal(await page.locator('#boot-reload').isVisible(),false,'Reload action ends when the sea is ready');
@@ -383,7 +389,7 @@ async function firstUseOffline(page) {
     if (await page.locator('#launch').isVisible()) await page.locator('#launch').tap();
     await page.keyboard.press('g');
     await page.locator('#chart[open]').waitFor();
-    await checkChartImages(page,['chart-paper','chart-world-paint']);
+    await checkChartImages(page,['chart-paper','chart-landmarks']);
     await page.locator('#chart-local').click();
     await checkChartImages(page,['chart-landmarks']);
     await page.keyboard.press('Escape');
@@ -474,7 +480,7 @@ function observePassageGraphics() {
 
 async function renderFingerprint(frame) {
   const {sources}=await frame.evaluate(()=>window.passageGraphics());
-  const passes={vessel:'uCanvasColor',ocean:'uTrailFlow',sky:'uMeteorHead',lightning:'vWeight',rain:'vRainLight'};
+  const passes={vessel:'uCanvasColor',ocean:'uNearCentre',sky:'uMeteorHead',lightning:'vWeight',rain:'vRainLight'};
   return Object.fromEntries(Object.entries(passes).map(([name,identifier])=>{
     const matches=sources.filter(source=>source.includes(identifier)).sort();
     assert.ok(matches.length>0,'Missing '+name+' shader');
@@ -876,7 +882,7 @@ async function offlineVoyage(page, site) {
     await checkBrand(page, false);
     await checkIcons(page, false);
     await page.keyboard.press('g');
-    await checkChartImages(page,['chart-paper','chart-world-paint']);
+    await checkChartImages(page,['chart-paper','chart-landmarks']);
     await waitForChartFont(page,'loaded');
     await checkScene(page);
     assert.deepEqual(external, [], 'The standalone download must work with no companion files');

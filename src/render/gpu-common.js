@@ -78,6 +78,8 @@ const State = {
   overlay:renderState(), opaque:renderState({depth:'less-equal', write:true}), behind:renderState({depth:'less-equal'}),
   // Premultiplied alpha over what is drawn, without writing depth: the rigging.
   blended:renderState({depth:'less-equal', blend:{color:{srcFactor:'one', dstFactor:'one-minus-src-alpha'}, alpha:{srcFactor:'one', dstFactor:'one-minus-src-alpha'}}}),
+  // The same over the whole screen, for an image that has already been tested against the scene's depth.
+  over:renderState({blend:{color:{srcFactor:'one', dstFactor:'one-minus-src-alpha'}, alpha:{srcFactor:'one', dstFactor:'one-minus-src-alpha'}}}),
   // Light sprites over the scene, behind what is in front of them: additive and depth-tested, writing no depth.
   additiveTested:renderState({depth:'less-equal', blend:{color:{srcFactor:'one', dstFactor:'one'}, alpha:{srcFactor:'one', dstFactor:'one'}}}),
   // A volume drawn as the faces of its box that point away from (main view) or toward (mirror) the eye: the sleeper in the fog.

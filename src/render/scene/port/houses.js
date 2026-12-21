@@ -1,14 +1,15 @@
+import sceneLabels from '../../../core/scene-identifiers.js';
 import { repairs } from './repairs.js';
 import { pane } from './glazing.js';
 import { roofGrowth, leanTo } from './patina.js';
-import { markerFloats } from './harvest.js';
+import { fishRack, markerFloats } from './harvest.js';
 import { linen } from './awning.js';
 import { pi } from './kit.js';
-import { timber, dark, tar, hemp, iron, lantern, fishRack, cargo } from './fittings.js';
+import { timber, dark, tar, hemp, iron, lantern, cargo } from './fittings.js';
 
-function windowBay(K, wall, x, y, w, h, lit = true, bars = 4, shutters = false) {
+export function windowBay(K, wall, x, y, w, h, lit = true, bars = 4, shutters = false) {
   const { group, box, rand } = K;
-  const f = group(wall, '格窗', x, y, 0.014);
+  const f = group(wall, sceneLabels["latticed-window"], x, y, 0.014);
   box(f, 'oak', tar, 0, 0, 0.014, w + 0.25, h + 0.25, 0.17);
   const color = lit ? 0xffc386 : 0x4e5759;
   for (let i = 0; i < bars; i++)
@@ -53,7 +54,7 @@ function windowBay(K, wall, x, y, w, h, lit = true, bars = 4, shutters = false) 
       );
     }
 }
-function door(K, g, x, w, h, y = 0, z = 0.07) {
+export function door(K, g, x, w, h, y = 0, z = 0.07) {
   const { box, beam, anchor } = K;
   for (let j = 0; j < 7; j++)
     box(
@@ -82,17 +83,31 @@ function door(K, g, x, w, h, y = 0, z = 0.07) {
     0.063,
   );
   box(g, 'oak', timber, x, y + h, z + 0.02, w + 0.31, 0.177, 0.194);
-  anchor(g, '门槛', x, y, z + 0.15);
+  anchor(g, sceneLabels["threshold"], x, y, z + 0.15);
 }
 function roof(K, g, w, d, h, rise, detail, style) {
   const { box, beam, rand, group } = K;
   const pitch = Math.atan2(rise, w * 0.5),
     span = (w * 0.5 + 0.37) / Math.cos(pitch);
   const ridge = h + rise;
+  // Settlement follows the span between the two gables. Keep all roof
+  // pieces in the same vertical field, including slates on the tilted faces.
+  const sag = Math.min(.19, .019*d) * (.86 + .25*Math.sin(w*7));
+  const halfSpan = d*.5+.44;
+  const settle = z => sag * Math.max(0, 1 - (z/halfSpan)**2);
+  const bend = (member, angle = 0) => {
+    const geo = member.geometry, p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const drop = settle(p.getZ(i));
+      p.setX(i, p.getX(i) - Math.sin(angle)*drop);
+      p.setY(i, p.getY(i) - Math.cos(angle)*drop);
+    }
+    geo.computeVertexNormals();
+  };
   for (const side of [-1, 1]) {
-    const face = group(g, '瓦坡', 0, ridge, -d / 2);
+    const face = group(g, sceneLabels["tiled-roof-slope"], 0, ridge, -d / 2);
     face.rotation.z = -side * pitch;
-    box(face, 'oak', tar, side * span * 0.5, 0, 0, span, 0.153, d + 0.83);
+    bend(box(face, 'oak', tar, side * span * .5, 0, 0, span, .153, d + .83, null, 1, true), face.rotation.z);
     const rows = Math.ceil(span / (detail ? 0.265 : 0.46)),
       step = span / rows;
     for (let i = 0; i < rows; i++) {
@@ -129,15 +144,17 @@ function roof(K, g, w, d, h, rise, detail, style) {
       }
     }
     if (detail) roofGrowth(K, face, side, span, d);
+    for (const tile of face.children.slice(1)) {
+      const z = tile.position.z, drop = settle(z);
+      tile.position.x -= Math.sin(face.rotation.z)*drop;
+      tile.position.y -= Math.cos(face.rotation.z)*drop;
+      tile.rotation.x -= 2*sag*z/(halfSpan**2)*Math.cos(pitch);
+    }
     for (const z of [0.44, -d - 0.44]) {
-      beam(
-        g,
-        timber,
-        [side * (w / 2 + 0.42), h - 0.42 * Math.tan(pitch), z],
-        [0, ridge + 0.028, z],
-        0.175,
-        0.157,
-      );
+      const toe = [side * (w / 2 + 0.42), h - 0.42 * Math.tan(pitch), z];
+      const peak = [0, ridge + 0.028, z];
+      beam(g, timber, toe, peak, 0.175, 0.157);
+      if (z > 0) K.runoff?.(g, toe, peak);
       beam(
         g,
         dark,
@@ -148,7 +165,7 @@ function roof(K, g, w, d, h, rise, detail, style) {
       );
     }
     for (let i = 0; i <= d; i += 0.65)
-      box(g, 'oak', dark, side * (w * 0.5 + 0.128), h - 0.23 - i * 0.001, -i, 0.61, 0.115, 0.103, [
+      box(g, 'oak', dark, side * (w * 0.5 + 0.128), h - 0.23 - settle(i-d/2), -i, 0.61, 0.115, 0.103, [
         0,
         0,
         -side * pitch,
@@ -163,7 +180,7 @@ function roof(K, g, w, d, h, rise, detail, style) {
         'oak',
         style,
         0,
-        ridge + 0.25 + 0.018 * Math.sin(19 * u),
+        ridge + 0.25 + 0.018 * Math.sin(19 * u) - settle((.5-u)*(d+1.06)),
         0.53 - u * (d + 1.06),
         0.27,
         0.062,
@@ -172,19 +189,20 @@ function roof(K, g, w, d, h, rise, detail, style) {
       );
     }
   }
-  box(g, 'oak', dark, 0, ridge + 0.146, -d / 2, 0.236, 0.196, d + 1.12);
+  bend(box(g, 'oak', dark, 0, ridge + .146, -d / 2, .236, .196, d + 1.12, null, 1, true));
 }
 function chimney(K, g, x, h, z) {
   const { box, anchor } = K;
   box(g, 'rock', 0xb1aa9c, x, h - 0.22, z, 0.56, 2.05, 0.59);
   for (let j of [0, 0.24]) box(g, 'rock', 0xb5aa91, x, h + 0.75 + j, z, 0.71, 0.126, 0.72);
   box(g, 'plain', 0x3d3b37, x, h + 0.87, z, 0.55, 0.16, 0.58);
-  anchor(g, '烟道', x, h + 1, z);
+  anchor(g, sceneLabels["flue"], x, h + 1, z);
 }
 function awning(K, g, w) {
   const { box, mesh, beam } = K,
     depth = 1.59;
-  mesh(g, linen(w, depth), 'cloth', 0xffdfae, 0, 0, 0.14);
+  const canvas = mesh(g, linen(w, depth), 'cloth', 0xffdfae, 0, 0, 0.14);
+  K.runoff?.(canvas, ...canvas.geometry.userData.hem);
   box(g, 'oak', dark, 0, 2.926, 0.1, w, 0.122, 0.16);
   beam(
     g,
@@ -221,6 +239,7 @@ export function house(
     canopy = false,
     lit = true,
     route = 'mix',
+    shell = false,
     stone = false,
   },
 ) {
@@ -264,19 +283,24 @@ export function house(
       K.cyl(g, 'plain', 0x996142, u, 1, -1.02, 0.064, 0.094, 0.24, 9);
     for (let s of [-1, 1]) {
       box(g, 'oak', dark, 0.79 * s, 0.42, -1.2, 0.13, 0.82, 0.18);
-      const leaf = group(g, '敞门', s * 1.01, 0, 0.048, -s * 0.487);
+      const leaf = group(g, sceneLabels["open-doorway"], s * 1.01, 0, 0.048, -s * 0.487);
       door(K, leaf, s * 0.444, 0.888, 2.29);
     }
-    anchor(g, '门槛', 0, 0.09, 0);
+    anchor(g, sceneLabels["threshold"], 0, 0.09, 0);
     beam(g, iron, [0.497, 2.25, -0.711], [0.497, 3.44, -0.711], 0.023, 0.023, 'iron');
     lantern(K, g, 0.497, 1.99, -0.711, 0.69, 5.33);
   } else wall(0, h / 2, -0.151, w, h, 0.18);
-  wall(0, h / 2, -d, w, h, 0.2);
+  if (!shell) wall(0, h / 2, -d, w, h, 0.2);
   for (let s of [-1, 1]) {
+    if (shell) {
+      box(g, 'oak', timber, half * s, h * .5, 0, .21, h + .1, .23);
+      continue;
+    }
     wall(half * s, h / 2, -d / 2, 0.18, h, d);
-    const side = group(g, '侧墙', half * s, 0, 0, (s * pi) / 2);
-    if (detail) {
-      const n = shop ? Math.ceil(h / 0.193) : Math.ceil(d / 0.201);
+    const side = group(g, sceneLabels["side-wall"], half * s, 0, 0, (s * pi) / 2);
+    if (detail || !stone) {
+      const horizontal = !shed;
+      const n = horizontal ? Math.ceil(h / (detail ? .193 : .257)) : Math.ceil(d / .201);
       for (let j = 0; j < n; j++) {
         const u = (j + 0.5) / n;
         const tone = 0.92 + 0.2 * Math.sin(j * 17.67 + s);
@@ -284,15 +308,15 @@ export function house(
           side,
           'oak',
           paint,
-          s * d * (shop ? 0.5 : u),
-          h * (shop ? u : 0.5),
+          s * d * (horizontal ? 0.5 : u),
+          h * (horizontal ? u : 0.5),
           0.103,
-          shop ? d : d / n - 0.007,
-          shop ? h / n - 0.005 : h,
+          horizontal ? d : d / n - 0.007,
+          horizontal ? h / n - 0.005 : h,
           0.042,
-          shop ? [-0.061, 0, 0] : null,
+          horizontal ? [-0.061, 0, 0] : null,
           tone,
-          true,
+          detail,
         );
       }
     }
@@ -304,11 +328,11 @@ export function house(
       for (let j = 0; j < 2; j++) windowBay(K, side, s * (1.7 + j * 2.87), 4.19, 1.1, 1.16, j === 0, 3);
   }
   if (!detail) {
-    const back = group(g, '后檐', 0, 0, -d - 0.077, pi);
+    const back = group(g, sceneLabels["back-eaves"], 0, 0, -d - 0.077, pi);
     windowBay(K, back, stone ? 0.43 : -0.37, h - 1.13, 0.86, 0.91, false, 2);
     if (h > 4.6) {
       for (const s of [-1, 1]) {
-        const flank = group(g, '侧楼', s * half, 0, -d * 0.56, (s * pi) / 2);
+        const flank = group(g, sceneLabels["side-wing"], s * half, 0, -d * 0.56, (s * pi) / 2);
         windowBay(K, flank, 0, h - 1.34, 1.14, 1.19, s * streetX > 0, 3, true);
         box(flank, 'oak', dark, 0, 2.56, 0, d * 0.84, 0.155, 0.24);
       }
@@ -316,7 +340,7 @@ export function house(
   }
   const boards = Math.ceil(w / 0.194),
     bw = w / boards;
-  for (const front of [true, false]) {
+  for (const front of shell ? [true] : [true, false]) {
     const z = front ? 0 : -d;
     if (shop) {
       const rows = Math.ceil(rise / 0.193);
@@ -380,14 +404,22 @@ export function house(
         box(g, 'oak', paint, x, h * 0.5, 0.008, bw - 0.008, h, 0.093, null, rand(0.7, 1.36), true);
       }
   } else {
+    if (!stone) {
+      const rows = Math.ceil(h/.245);
+      for (let i = 0; i < rows; i++) {
+        box(g, 'oak', paint, 0, (i+.5)*h/rows, -.032, w, h/rows-.006, .087,
+          [-.085,0,0], rand(.81,1.13));
+      }
+      if (h > 4.6) box(g, 'oak', dark, 0, 2.63, .022, w, .167, .157);
+    }
     door(K, g, -0.21 * w, 1.06, 2.1);
     if (canopy) {
-      const porch = group(g, '门廊', -0.21*w, 0, 0);
+      const porch = group(g, sceneLabels["porch"], -0.21*w, 0, 0);
       awning(K, porch, 2.79);
       lantern(K, porch, 1.08, 2.02, 1.56, .81, 0);
       cargo(K, porch, -1.17, .09, .62, .08, 'code');
     }
-    windowBay(K, g, 0.204 * w, 1.56, 1.18, 1.07, lit, 3);
+    windowBay(K, g, 0.204 * w, 1.56, 1.18, 1.07, lit, 3, stone);
     if (h > 4.6)
       for (let s of [-1, 1])
         windowBay(K, g, 0.218 * w * s, h - 1.08, 1.07, 1, lit && (s > 0 || Math.abs(streetX) < 6), 3);
@@ -424,7 +456,7 @@ export function house(
     }
     box(g, 'oak', dark, half, 3.76, 0.72, 0.092, 0.116, 1.7);
     beam(g, iron, [half, 3.26, 0.12], [half, 3.74, 1.17], 0.044, 0.044, 'iron');
-    const sign = group(g, '鱼铺招牌', half + 0.356, 3.632, 0.864, 0.143);
+    const sign = group(g, sceneLabels["fish-shop-sign"], half + 0.356, 3.632, 0.864, 0.143);
     box(sign, 'oak', timber, 0, 0, 0, 1.017, 0.482, 0.079);
     for (const s of [-1, 1]) {
       box(sign, 'oak', dark, 0, s * 0.22, 0.049, 1.093, 0.046, 0.038);
@@ -441,7 +473,7 @@ export function house(
     beam(g, iron, [half - 0.21, 2.42, 0.13], [half - 0.21, 2.42, 0.397], 0.031, 0.029, 'iron');
     lantern(K, g, half - 0.21, 2.09, 0.39, 0.88, 2.8);
     fishRack(K, g, -2.36, 0, 1.86);
-    K.lightPoints.push({ at: anchor(g, '鱼铺窗', -0.69, 1.61, 0.39), energy: 8.72 });
+    K.lightPoints.push({ at: anchor(g, sceneLabels["fish-shop-window"], -0.69, 1.61, 0.39), energy: 8.72 });
   } else if (shed) {
     for (const s of [-1, 1]) {
       windowBay(K, g, 1.78 * s, 1.62, 0.89, 1.04, true, 3);
@@ -466,6 +498,7 @@ export function house(
           [0.19, 0, 0],
           rand(0.66, 1.32),
         );
+    K.runoff?.(g, [-half-.265,2.53,1.7], [half+.265,2.53,1.7]);
     box(g, 'oak', tar, 0, h + 0.62, 0.058, 1.13, 1.016, 0.12);
     for (let i = 0; i < 9; i++)
       box(g, 'oak', dark, 0, h + 0.17 + i * 0.107, 0.154, 0.943, 0.085, 0.109, [-0.34, 0, 0]);
@@ -489,6 +522,7 @@ export function house(
     cargo(K, g, -1.577, 0.01, 1.77, 0.29, route);
   }
   if (detail) repairs(K, g, half, shop);
+  if (shell) return g;
   roof(K, g, w, d, h, rise, detail, style);
   chimney(K, g, w * (shop ? -0.24 : shed ? 0.237 : -0.19), h + rise, -d * (shop ? 0.32 : 0.58));
   return g;

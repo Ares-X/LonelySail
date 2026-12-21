@@ -1,10 +1,8 @@
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
-const path=require('node:path');
-const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
-const game=pathToFileURL(qaGamePath()).href+'?test';
+const {runBrowserSmoke} = require('./browser.cjs');
+const game=qaGameURL()+'?test';
 
 async function ready(page) {
   await page.goto(game);
@@ -18,13 +16,10 @@ async function verifyWatch(page) {
   await page.waitForFunction(()=>sailQA.FogVoyage.live?.stage==='out' && !sailQA.FogVoyage.busy);
   const result=await page.evaluate(async()=>{
     const photo={id:'older-watch',title:'鲸',water:'公海',clock:'06:05',image:'data:image/jpeg;base64,older-photo'};
-    // Populate the previous persisted layout before the next checkpoint.
-    const db=sailQA.Ledger.db, account=structuredClone(sailQA.Ledger.state); account.journal.photos=[photo]; account.revision++;
-    await new Promise((resolve,reject)=>{
-      const tx=db.transaction('accounts','readwrite'); tx.objectStore('accounts').put(account,'captain');
-      tx.oncomplete=resolve; tx.onabort=()=>reject(tx.error);
+    await sailQA.Ledger.change(draft=>{
+      draft.journal.photos=[photo];
+      // Ledger.prepareWrite persists the JPEG separately from the account.
     });
-    await sailQA.Ledger.reload();
     const writes=[], put=IDBObjectStore.prototype.put;
     IDBObjectStore.prototype.put=function(value,key){
       writes.push([key,key==='captain' && value.journal.photos.some(p=>'image' in p)]);
@@ -57,14 +52,16 @@ async function verifyWatch(page) {
       restored:Math.abs(sailQA.Weather.absX()-saved.boat.x)<.001 && sailQA.Weather.hour===saved.boat.hour,
       stale:sailQA.Schools.list.length+sailQA.Fish.rings.length+sailQA.Spray.p.filter((v,i)=>i%4===3 && v>0).length};
   });
-  assert.deepEqual(result.writes,[['photo:older-watch',false],['captain',false],['captain',false]]);
+  assert.deepEqual(result.writes,[['captain',false],['captain',false]]);
   assert.ok(result.metadata && result.image==='data:image/jpeg;base64,older-photo');
   assert.deepEqual(result.rejected,Array.from({length:4},()=>[true,true,true]));
   assert.ok(result.jump>0 && result.jump<512 && result.restored && !result.stale);
 }
 
 async function verifyFishLog(context,page) {
-  await page.evaluate(()=>localStorage.setItem(sailQA.Fishing.logPrefix+'previous-watch',JSON.stringify({scad:{count:2,bestLength:.35,bestWeight:.55}})));
+  await page.evaluate(()=>sailQA.Ledger.change(({fishMarket})=>{
+    fishMarket.log={scad:{count:2,bestLength:.35,bestWeight:.55}};
+  }));
   const second=await context.newPage(); await ready(second);
   await Promise.all([page,second].map((p,i)=>p.evaluate(async i=>{
     const note={at:100+i,hour:6,length:.4,weight:.7,ground:'coast',period:'dawn',weather:'clear',bait:'worm',method:'float',rod:'shore'};
@@ -82,11 +79,10 @@ async function verifyFishLog(context,page) {
       req.onsuccess=()=>resolve(req.result); req.onerror=()=>reject(req.error);
     });
     return {count:sailQA.Fishing.records.scad.count,persisted:m.log.scad.count,kept:m.hold.scad.count,
-      legacy:Object.keys(localStorage).filter(k=>k.startsWith(sailQA.Fishing.logPrefix)),
       pending:Object.keys(localStorage).filter(k=>k.startsWith(sailQA.FishMarket.receiptPrefix)),
       rejected};
   });
-  assert.deepEqual(logs,{count:4,persisted:2,kept:1,legacy:['lone-sail.fishing-log.previous-watch'],pending:[],rejected:'{broken'});
+  assert.deepEqual(logs,{count:4,persisted:4,kept:1,pending:[],rejected:'{broken'});
 }
 
 async function verifyQuotaFallback(page) {
@@ -137,12 +133,9 @@ async function verifyQuotaFallback(page) {
   assert.deepEqual([result.queued,result.slip,result.receipts,result.logged,result.held],[false,null,[],1,1]);
 }
 
-(async()=>{
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const context=await browser.newContext(), page=await context.newPage(), errors=[];
     context.on('weberror',error=>errors.push(error.error().message));
     await ready(page); await verifyWatch(page); await verifyFishLog(context,page); await verifyQuotaFallback(page); assert.deepEqual(errors,[]);
     console.log('Validated old albums, repeated checkpoints, corrupt watches, short-range travel, two-tab fish receipts and quota fallback.');
-  } finally {await browser.close();}
-})().catch(e=>{console.error(e);process.exitCode=1;});
+});

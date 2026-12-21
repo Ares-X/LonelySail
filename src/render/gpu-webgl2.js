@@ -6,9 +6,8 @@ import { account, observer, setU, textureBytes, vertexLayout } from './gpu-commo
    is std140's, so the bytes setU writes are the bytes the GLSL reads. Commands run as they are recorded: a queue write
    lands between the draws around it, where WebGPU puts it before the whole submission, which no caller relies on.
    naga turns clip space and depth into GL's (y negated, z from [0, 1] to [-1, 1]); a target's texel row 0 is then the
-   row WebGPU puts there, so offscreen targets, viewports and scissors carry over unchanged. GL tells front from back in
-   y-up window coordinates, WebGPU in y-down framebuffer ones, so every front face here is clockwise. The programs that
-   draw to the canvas keep WebGPU's clip y (program() takes naga's flip out), so the picture is upright on GL's
+   row WebGPU puts there, so offscreen targets, viewports and scissors carry over unchanged. Naga's Y flip also reverses the
+   offscreen CW winding to GL's default CCW. Canvas programs start CCW and keep WebGPU's clip y (program() takes naga's flip out), so the picture is upright on GL's
    bottom-up default framebuffer; viewports and scissors on the canvas are flipped instead. */
 export function webgl2Backend({gl, glsl:shaders, floatTargets}) {
 const ext = name => gl.getExtension(name);
@@ -289,7 +288,7 @@ const factors = {zero:F.ZERO, one:F.ONE, src:F.SRC_COLOR, 'one-minus-src':F.ONE_
   dst:F.DST_COLOR, 'one-minus-dst':F.ONE_MINUS_DST_COLOR, 'dst-alpha':F.DST_ALPHA, 'one-minus-dst-alpha':F.ONE_MINUS_DST_ALPHA};
 const operations = {add:F.FUNC_ADD, subtract:F.FUNC_SUBTRACT, 'reverse-subtract':F.FUNC_REVERSE_SUBTRACT, min:F.MIN, max:F.MAX};
 let appliedState = null;
-gl.frontFace(gl.CW);
+
 function applyState(state) {
   if (appliedState === state) return;
   appliedState = state;

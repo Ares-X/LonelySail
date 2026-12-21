@@ -1,5 +1,6 @@
 import { TAU, bearingDeg, clamp, mulberry32, smooth } from '../core/math.js';
-import { placePoint, places, worldDatum } from './layout.js';
+import { authoredPlace } from '../core/scene-identifiers.js';
+import { placePoint, places, worldDatum, worldLandGroups } from './layout.js';
 
 // Retain the current startup and map interfaces. The harbour does not define the chart datum.
 const DEPARTURE=placePoint('home');
@@ -12,18 +13,27 @@ const homeBayBerth={id:bay.id,kind:bay.kind,symbol:bay.symbol,name:bay.name,...p
 
 // The navigation chart is an equidistant cylinder at game scale. The
 // simulation keeps continuous metres on deck; chart longitudes repeat.
+const zMin=worldDatum.z-worldDatum.south, zMax=worldDatum.z+worldDatum.north;
+const equator=worldDatum.z+worldDatum.equatorOffset;
 const Globe = {
-  width:worldDatum.width, pole:worldDatum.pole,
+  zMin,zMax,zSpan:zMax-zMin,zCenter:(zMin+zMax)/2,
+  width:worldDatum.width,
   dx(delta){return delta-this.width*Math.floor(delta/this.width+.5);},
   xNear(x,reference){return reference+this.dx(x-reference);},
-  latitude(z){return clamp((z-worldDatum.z)/this.pole,-1,1);}
+  latitude(z){return clamp((z-equator)/(z>=equator?zMax-equator:equator-zMin),-1,1);},
+  zAtLatitude(latitude){return equator+clamp(latitude,-1,1)*(latitude>=0?zMax-equator:equator-zMin);}
 };
 // Each shoal, front or gyre has its own extent across and along the current.
 // The two harmonics below describe the same boundary on the chart and on the water.
+const seaPlaces=places.filter(place=>place.kind==='sea').map(({id,name,inner,R,aspect,angle,phase,description,appearance,symbol},index)=>
+  ({id,name,kind:'sea',...placePoint(id),inner,R,aspect,angle,phase,cos:Math.cos(angle),sin:Math.sin(angle),description,appearance,symbol,index}));
+const northSeaPlaces=seaPlaces.filter(sea=>!sea.appearance);
+const visualFamilies=northSeaPlaces.map(north=>seaPlaces.filter(sea=>sea===north || sea.appearance===north.id));
+const renderSlots=visualFamilies.length;
 const SeaRegions = {
-  places:places.filter(place=>place.kind==='sea').map(({id,name,inner,R,aspect,angle,phase,description,sailing})=>
-    ({id,name,kind:'sea',...placePoint(id),inner,R,aspect,angle,phase,cos:Math.cos(angle),sin:Math.sin(angle),description,sailing})),
-  weights:new Float32Array(8), bounds:new Float32Array(32), shapes:new Float32Array(32),
+  places:seaPlaces, terrainSeas:northSeaPlaces,
+  weights:new Float32Array(seaPlaces.length), bounds:new Float32Array(4*renderSlots), shapes:new Float32Array(4*renderSlots),
+  render:{places:[...northSeaPlaces],weights:new Float32Array(renderSlots),x:NaN,z:NaN},
   edge(a,theta){return 1+.12*Math.sin(2*theta+a.phase)+.07*Math.sin(3*theta-a.phase);},
   metric(a,x,z){
     const dx=Globe.dx(x-a.x), dz=z-a.z;
@@ -49,17 +59,38 @@ const SeaRegions = {
     }
     return weights;
   },
+  prepareRender(x,z){
+    const render=this.render;
+    if(x!==render.x || z!==render.z){
+      render.x=x;render.z=z;
+      for(const [i,family] of visualFamilies.entries()){
+        // Nearby water can borrow one authored appearance. Far frames keep the
+        // original footprint unless a new matching sea is closer to the boat.
+        let picked=family[0],distance=this.metric(picked,x,z)-picked.R;
+        for(let j=1;j<family.length;j++){
+          const candidate=family[j],d=this.metric(candidate,x,z)-candidate.R;
+          if(d<distance){picked=candidate;distance=d;}
+        }
+        if(picked===render.places[i])continue;
+        render.places[i]=picked;
+        this.bounds.set([0,0,picked.inner*picked.inner,picked.R*picked.R],i*4);
+        this.shapes.set([picked.cos,picked.sin,1/picked.aspect,picked.phase],i*4);
+      }
+    }
+    for(const [i,sea] of render.places.entries())render.weights[i]=this.weights[sea.index];
+    return render;
+  },
   relativeBounds(originX,originZ){
-    for(const [i,a] of this.places.entries()){
-      this.bounds[i*4]=Globe.dx(a.x-originX);this.bounds[i*4+1]=a.z-originZ;
+    for(const [i,sea] of this.render.places.entries()){
+      this.bounds[i*4]=Globe.dx(sea.x-originX);this.bounds[i*4+1]=sea.z-originZ;
     }
   }
 };
-for(const [i,a] of SeaRegions.places.entries()){
-  SeaRegions.bounds.set([0,0,a.inner*a.inner,a.R*a.R],i*4);
-  SeaRegions.shapes.set([a.cos,a.sin,1/a.aspect,a.phase],i*4);
+for(const [i,sea] of SeaRegions.render.places.entries()){
+  SeaRegions.bounds.set([0,0,sea.inner*sea.inner,sea.R*sea.R],i*4);
+  SeaRegions.shapes.set([sea.cos,sea.sin,1/sea.aspect,sea.phase],i*4);
 }
-const nearSeaWeights=SeaRegions.weights.subarray(0,4), distantSeaWeights=SeaRegions.weights.subarray(4);
+const nearSeaWeights=SeaRegions.render.weights.subarray(0,4), distantSeaWeights=SeaRegions.render.weights.subarray(4);
 const nearSeaBounds=SeaRegions.bounds.subarray(0,16), distantSeaBounds=SeaRegions.bounds.subarray(16);
 const turtleHabitat=placePoint('turtle-habitat');
 const {name:inkName,radius:inkRadius,description:inkDescription,along,across}=places.find(place=>place.id==='ink-sea');
@@ -90,60 +121,40 @@ function islandAt(kind,name,description,x,z,type,R,H,seed,terrainSeeds) {
 // coastline in the chart, the terrain mesh, the keel survey and the breakers.
 function buildWorldLand() {
   const parts=[];
-  function group(id,name,description,kind,rows) {
+  function group(id,kind,rows,label=true) {
     rows.forEach(([x,z,r,h,type,seed,amp],index)=>{
-      const I=chartedIsland(id+'-'+index,name,description,x,z,type,r,h,seed);
-      I.landGroup=id; I.labelLand=index===0;
+      const I=chartedIsland(id+'-'+index,undefined,undefined,x,z,type,r,h,seed);
+      I.landGroup=id; I.labelLand=label && index===0;
       if(coastalBedrock[id]) I.bedrock=coastalBedrock[id];
       if(amp) I.a=amp;
       I.iceCap=kind==='ice'; I.grove=kind==='grove';
-      I.warm=I.iceCap?.04:I.grove?.98:clamp(.83-.65*Math.abs(z)/Globe.pole,.12,.85);
+      I.warm=I.iceCap?.04:I.grove?.98:clamp(1.05-1.05*Math.abs(Globe.latitude(I.z)),.12,.95);
       parts.push(I);
     });
   }
-  group('west-fells','沉铜大陆','铜色断崖自西向东分岔，海船沿岬底的深水折向南湾。','continent',[
-    [-32600,-8300,5100,540,1,8121,[.31,.16,.095,.045]],[-35400,-10700,3700,395,0,8127],
-    [-29100,-6480,3150,390,1,8131],[-27400,-7100,1600,210,1,8136],[-36400,-6850,1700,141,0,8139]]);
-  group('north-reach','白脊大陆','花岗岩山脊向北伸进极岸，西岸由海峡割开。','continent',[
-    [-13200,12400,3890,675,0,9112,[.34,.14,.065,.048]],[-15900,13900,3410,475,1,9122],
-    [-11200,15150,3960,590,0,9129],[-17360,11800,1350,260,1,9132]]);
-  group('red-coast','赤湾大陆','红褐色的岩岸围出一处背风的长湾，南面通往极地航道。','continent',[
-    [4700,-12700,4420,490,1,7130,[.33,.17,.09,.045]],[8500,-12600,3300,390,0,7132],
-    [10900,-14350,2660,305,1,7138],[360,-12200,1590,150,1,7142]]);
-  group('east-cape','千岬大陆','深湾和背风列岛从东端一直延至零经航道。','continent',[
-    [33800,2850,4030,590,0,6550,[.30,.13,.09,.05]],[36000,400,3420,420,1,6558],
-    [37700,-1850,2710,253,0,6561],[-37100,-2470,1700,160,1,6564]]);
-  group('basalt-chain','弦月列岛','一列火山残岛向北弯曲，各岛之间留有深水槽。','islands',[
-    [-25700,2100,740,187,0,5212],[-24600,2900,490,140,3,5217],[-23700,3660,345,67,1,5221],
-    [-22350,4100,410,84,3,5224],[-21200,4380,260,53,1,5228]]);
-  group('wind-chain','听风群岛','分散的小山岛在东南信风带围出一条宽水道。','islands',[
-    [23400,-11800,790,163,0,3913],[24800,-11100,470,90,1,3915],[26500,-9890,325,66,2,3919],
-    [27220,-9330,225,58,3,3922]]);
-  group('verdant-grove','浮翠林岛','树岛从浅礁上升起，林根下的海湾有东南深水口。','grove',[
-    [19595,5320,173,30,1,7242,[.25,.14,.10,.055]],[19870,5530,125,22,1,7247],
-    [20122,5450,99,19,2,7251],[20315,5240,88,16,1,7257],[19380,5110,107,17,1,7260],
-    [19312,4930,61,12,2,7264]]);
-  const outlet=chartedIsland('twin-ridge-glacier','双脊冰川',
-    '北冕冰原的两道冰流在这里汇合，冰舌尽头是一道临海的蓝冰断崖。',29950,15920,1,1200,345,43671);
+  for (const {id,kind,parts,label} of worldLandGroups) group(id,kind,parts,label);
+  const polar=placePoint('polar-drift');
+  const outlet=chartedIsland('twin-ridge-glacier',authoredPlace('charted-twin-ridge-glacier'),
+    authoredPlace('note.charted-twin-ridge-glacier'),polar.x-worldDatum.x+750,polar.z-worldDatum.z+1920,1,1200,345,43671);
   Object.assign(outlet,{iceCap:true,glacier:true,warm:.035,landGroup:'twin-ridge-glacier',labelLand:true,
     a:[.365,.042,.034,.021],p:[-Math.PI*.5,.48,2.25,4.1]});
   parts.push(outlet);
   for(const side of [-1,1]){
     const rows=[];
     for(let i=0;i<16;i++){
-      const x=(i-8)*Globe.width/16, polarBay=side===1 && Math.abs(x-29200)<6400;
-      const z=side*(Globe.pole+1530+410*Math.sin(i*1.71+side));
+      const x=(i-8)*Globe.width/16, polarBay=side===1 && Math.abs(Globe.dx(worldDatum.x+x-polar.x))<6400;
+      const edge=(side===1?Globe.zMax:Globe.zMin)-worldDatum.z;
+      const z=edge+side*(1530+410*Math.sin(i*1.71+side));
       const r=polarBay?4220:4750+410*Math.sin(i*1.37);
       rows.push([x,z,r,180+105*(1+Math.sin(i*2.58+side)),i%3===0?0:1,13102+i+(side+1)*119,
         [.115,.076,.040,.023]]);
     }
-    group(side>0?'north-ice':'south-ice',side>0?'北冕冰原':'南冠极陆',
-      '厚实的极地冰架横在海尽头，冰岬间能避风，没法再往里开。','ice',rows);
+    group(side>0?'north-ice':'south-ice','ice',rows);
   }
   // The harbour owns the chart label and navigation target. Its south bank
   // is surveyed land, not a second destination at the same port.
   const shore=placePoint('charted-setsail');
-  const town=islandAt('setsail','起航港岸','渔市倚着石砌岸墙，两条小巷通往坡顶墓园。',shore.x,shore.z,1,160,38,816);
+  const town=islandAt('setsail',authoredPlace('setsail-shore'),authoredPlace('note.setsail-shore'),shore.x,shore.z,1,160,38,816);
   town.a=[.04,.03,.02,.015];
   town.bedrock=coastalBedrock.sandstone;
   town.labelLand=false;

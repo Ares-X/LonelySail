@@ -1,7 +1,8 @@
 import { toast } from '../ui/dom.js';
+import { startupText } from './player-text.js';
 import { Ledger } from '../storage/ledger.js';
 import { AccountSchema } from '../storage/account-schema.js';
-import { readLocal, voyageProgressPrefix, voyageSlot } from '../storage/keys.js';
+import { voyageProgressPrefix } from '../storage/keys.js';
 import { buryHardcoreVoyage } from '../storage/slots.js';
 import { FishMarket } from '../harbour/fish-market.js';
 import { PortOffice } from '../harbour/port-office.js';
@@ -10,7 +11,7 @@ import { clearGraphicsVoyage } from '../voyage/position.js';
 
 async function recoverFishReceipts() {
   try { await FishMarket.restore(); }
-  catch (error) { toast('鱼没收进舱 · '+error.message); }
+  catch (error) { toast(startupText('fishReceiptFailed',{detail:error.message})); }
 }
 
 function presentLedgerNotice({message,refresh}) {
@@ -21,7 +22,6 @@ function presentLedgerNotice({message,refresh}) {
 export function openVoyageLedger() {
   buryHardcoreVoyage();
   Ledger.open(voyageProgressPrefix()+'harbour',AccountSchema,{
-    legacyShip:voyageSlot==='story' ? readLocal('lone-sail.ship') : null,
     recoverPending:recoverFishReceipts,notify:presentLedgerNotice,beforeArchiveReload:clearGraphicsVoyage
   });
 }

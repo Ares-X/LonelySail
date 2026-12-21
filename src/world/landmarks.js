@@ -1,66 +1,24 @@
-import { shores } from './port-shores.js';
+import sceneLabels from '../core/scene-identifiers.js';
+import { nearestLane, shores } from './port-shores.js';
 import { Globe, HARBOURS, homeBayBerth, moonGateSight } from './geography.js';
 import { makeTexture, writeTexture } from '../render/gpu.js';
-import { M4, TAU, clamp, lerp, mix3, mulberry32, norm3, scale3, smooth } from '../core/math.js';
+import { M4, TAU, add3, clamp, lerp, mix3, mulberry32, norm3, scale3, smooth } from '../core/math.js';
 import { coastMaterial, farPierLens, pearlFinish, shoreCanvas } from '../shaders/vessels.js';
 import { pearlDeckMaterial, vesselMaterial } from '../vessels/materials.js';
 import { PINE_HEIGHT_WIDTH } from '../shaders/composite.js';
 import { Waves } from './waves.js';
+import { addCapeStageDeck, addCapeGangwayDeck } from '../vessels/parts/cape-deck.js';
+import { addCapeCrossBrace, addCapePileCollar, addCapePileKnee } from '../vessels/parts/cape-pile-braces.js';
+import { addWhale } from '../wildlife/whale-geometry.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { fbmJ, vnJ } from './weather.js';
 import { Islands, WoodlandMesh, addIslandScrub, finishScenery, islHeightJ, islShapeJ } from './coastlines.js';
 
 /* ---------------- Whale & lighthouse geometry ---------------- */
 function buildWhale() {
-  const B = new MeshBuilder();
-  const NZ = 40, NA = 18, L0 = -7.6, L1 = 7.4;
-  const prof = z => { const t = (z - L0) / (L1 - L0); return 1.6 * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.72)), 0.85) + 0.12; };
-  const P = [], C = [];
-  for (let i = 0; i <= NZ; i++) {
-    const z = L0 + (L1 - L0) * i / NZ, r = prof(z); P[i] = []; C[i] = [];
-    for (let j = 0; j <= NA; j++) {
-      const a = j / NA * TAU; const cx = Math.cos(a), cy = Math.sin(a);
-      const flat = z > 3 ? 0.78 : 0.9;
-      const arch=.30*Math.exp(-((z-.85)**2)/9.6)+.16*Math.exp(-((z+2.9)**2)/1.1);
-      const y = cy*r*flat*(cy<0?.95:1)+arch*Math.max(cy,0)**2+(z>4?(z-4)*-.06:0);
-      const rostrum=.34*smooth(2.5,5.8,z)*(1-smooth(6.6,7.4,z));
-      P[i][j] = [cx*(r*1.05+rostrum), y, z];
-      const belly = smooth(-0.1, -0.6, cy);
-      let col = mix3([0.022, 0.024, 0.028], [0.5, 0.5, 0.52], belly * 0.85);
-      if (cy < -0.4 && z > -2 && z < 5) col = mix3(col, [0.35, 0.36, 0.38], 0.5 * Math.abs(Math.sin(a * 14))); // throat grooves
-      C[i][j] = col;
-    }
-  }
-  B.grid(P, C, 6, true);
-  const D = [0.022, 0.024, 0.028], Wt = [0.55, 0.55, 0.57];
-  // Cambered pectorals and flukes have a thick root and a tapering,
-  // recurved tip. Their pale undersides emerge as the breaching whale rolls.
-  const pectoral=[[1.10,-.47,2.67,1.30,.18],[1.73,-.62,2.79,.92,.19],[2.42,-.83,2.54,.44,.17],
-    [3.15,-1.11,2.07,.13,.13],[3.96,-1.43,1.30,-.12,.09],[4.73,-1.76,.61,-.36,.06],[5.28,-2.10,-.19,-.30,.018]];
-  const fluke=[[.01,0,-6.95,-8.21,.22],[.36,.012,-7.07,-8.70,.22],[1.08,.05,-7.20,-8.91,.18],
-    [1.84,.14,-7.69,-9.15,.13],[2.59,.22,-8.26,-9.30,.073],[3.10,.32,-8.95,-9.13,.022]];
-  for (const sx of [1, -1]) {
-    for(const section of [pectoral,fluke]){
-      const fins=[],tones=[];
-      for(const [x,y,front,aft,h] of section){
-        const ring=[],colors=[];
-        for(let i=0;i<=12;i++){
-          const angle=TAU*i/12, side=Math.sin(angle);
-          ring.push([x*sx,y+h*side,lerp(aft,front,.5+.5*Math.cos(angle))]);
-          colors.push(mix3(D,Wt,smooth(.14,-.85,side)*(section===fluke?.78:.92)));
-        }
-        fins.push(ring);tones.push(colors);
-      }
-      B.grid(fins,tones,6,sx<0);
-    }
-  }
-  // The short recurved dorsal rises from a long, low hump behind mid-back.
-  const finTip=[0,2.13,-3.57], crest=[0,1.90,-2.99], root=[0,1.45,-1.55], notch=[0,1.47,-3.29], aft=[0,1.13,-4.13];
-  for (const side of [-1,1]) {
-    const heel=[side*.26,1.1,-2.94];
-    B.tri(root,crest,heel,D,6); B.tri(heel,crest,finTip,D,6); B.tri(heel,finTip,notch,D,6); B.tri(heel,notch,aft,D,6);
-  }
-  return B.build();
+  const mesh = new MeshBuilder();
+  addWhale(mesh);
+  return mesh.build();
 }
 const lighthouseLensY=19.4;
 function addShoreOilBurner(mesh,x,y,z,radius,wickMaterial=3){
@@ -70,18 +28,41 @@ function addShoreOilBurner(mesh,x,y,z,radius,wickMaterial=3){
   mesh.cyl([x,y-radius*.28,z],[x,y+radius*.52,z],radius*.19,radius*.075,7,[.84,.56,.24],wickMaterial,true);
 }
 
-function buildLighthouse() {
-  const B = new MeshBuilder(), {towerPaint, forgedIron}=vesselMaterial;
-  const limewash=[.76,.70,.57], ochre=[.49,.14,.075];
-  for (let i = 0; i < 6; i++) {
+const lighthouseLimewash=[.76,.70,.57];
+function addLighthouseShaft(B,courses){
+  const {towerPaint}=vesselMaterial,ochre=[.49,.14,.075];
+  for (let i = 0; i < courses; i++) {
     const y0=i*3, y1=y0+3;
-    B.cyl([0,y0,0],[0,y1,0],2.3-i*.14,2.3-(i+1)*.14,20,i===3||i===4?ochre:scale3(limewash,.90+.019*i),towerPaint);
+    B.cyl([0,y0,0],[0,y1,0],2.3-i*.14,2.3-(i+1)*.14,20,i===3||i===4?ochre:scale3(lighthouseLimewash,.90+.019*i),towerPaint);
   }
+}
+function buildLighthouseRuin(){
+  const B=new MeshBuilder(),{towerPaint}=vesselMaterial,limewash=lighthouseLimewash;
+  addLighthouseShaft(B,3);
+  // Broken masonry, no room left for a lantern or its iron balcony.
+  const rim=[9,9,9.4,10.1,10.7,10.4,9.8,9.2,9,9,9,9,9,9.5,10.2,10.5,10,9.6,9.25,9];
+  for(let i=0;i<rim.length;i++){
+    const k=(i+1)%rim.length;
+    if(rim[i]===9 && rim[k]===9) continue;
+    const at=(j,r,y)=>[r*Math.cos(j*TAU/rim.length),y,r*Math.sin(j*TAU/rim.length)];
+    const a=at(i,1.88,rim[i]), b=at(k,1.88,rim[k]);
+    const innerA=at(i,1.44,Math.max(9,rim[i]-.2)),innerB=at(k,1.44,Math.max(9,rim[k]-.2));
+    B.quad(at(i,1.88,9),a,b,at(k,1.88,9),scale3(limewash,.68),towerPaint);
+    B.quad(a,innerA,innerB,b,scale3(limewash,.56),towerPaint);
+    B.quad(at(i,1.44,9),at(k,1.44,9),innerB,innerA,scale3(limewash,.52),towerPaint);
+  }
+  B.box(-3,-1,-3,3,.2,3,[.40,.35,.28],coastMaterial.quayStone);
+  return B.build();
+}
+function buildLighthouse(state='lit') {
+  const B=new MeshBuilder(),{towerPaint,forgedIron}=vesselMaterial,limewash=lighthouseLimewash;
+  addLighthouseShaft(B,6);
   B.cyl([0, 18, 0], [0, 18.4, 0], 2.2, 2.2, 14, [0.08, 0.08, 0.08], forgedIron);
   const iron = [0.047, 0.061, 0.061];
   B.cyl([0,18.40,0],[0,18.71,0],1.28,1.19,16,iron,forgedIron,true);
   B.cyl([0,18.70,0],[0,18.94,0],.30,.34,10,iron,forgedIron,true);
-  addShoreOilBurner(B,0,lighthouseLensY,0,.36);
+  // The new towers' flashes use the shared glow; a closed shutter must not leave a luminous wick mesh.
+  if(state==='lit') addShoreOilBurner(B,0,lighthouseLensY,0,.36);
   // A brass backplate reflects the oil flame through the seaward opening.
   B.cyl([0,19.39,-.47],[0,19.39,-.34],.48,.56,14,[.38,.25,.116],pearlFinish.bronze,true);
   // Recessed landings follow the stairs around the limewashed shaft.
@@ -137,6 +118,11 @@ const [startX,,startZ]=bridge.points[0], endZ=bridge.points.at(-1)[2];
 const bridgePier={...shores.home.origin};
 const bridgeWork={x:startX,z:(startZ+endZ)/2,halfWidth:bridge.width/2,halfLength:(startZ-endZ)/2,gangway:0,
   fenders:[{x:0,z:0,width:bridge.width/2,length:(startZ-endZ)/2}]};
+// The tied boat lies along the seawall. Its fender doesn't widen the
+// approach to the rest of the bridge.
+const dory=shores.home.dory;
+bridgeWork.fenders.push({x:dory.x-startX,z:dory.z-bridgeWork.z,width:2.42,length:1.24});
+bridgeWork.halfWidth=dory.x-startX+2.42;
 const contactPiers=[...collisionPiers,bridgePier];
 
 // Test the oriented waterline against each fender face. Chart soundings use
@@ -351,29 +337,22 @@ function buildHarbourWorks(id) {
       const rim=rings.at(-1);
       for(let i=0;i<12;i++)B.tri(rim[i+1],rim[i],[x,cap,z],capTone,timber);
     }
-    const ties=[-8.4,-3,3,8.4],px=w-.39;
-    for(let i=0;i<80;i++){
-      const z=-l+i*2*l/80;
-      B.box(-w,top,z,w,deck,z+2*l/80-.010,scale3(greyOak,.84+.28*r()),timber);
-    }
-    for(const x of [-px,0,px])B.box(x-.13,top-.26,-l,x+.13,top,l,joist,timber);
+    const ties=[-8.4,-3,3,8.4],px=w-.39,capUnderside=top-.35;
+    addCapeStageDeck(B,{halfLength:l,halfWidth:w,top,pileX:px,random:r,oak:greyOak,joist,timber});
     for(const z of ties){
       B.box(-w+.05,top-.53,z-.19,w-.05,top-.26,z+.19,scale3(joist,1.18),timber);
       for(const side of [-1,1]){
         const x=side*px;
         pile(x,z,.25,deck+.22);
-        B.cyl([x,deck+.096,z],[x,deck+.16,z],.258,.258,12,iron,vesselMaterial.forgedIron);
-        // These knees carry the transverse cap back to its two bearing piles.
-        B.cyl([x,.41,z],[x-side*.92,top-.35,z],.124,.122,4,joist,timber);
+        addCapePileCollar(B,{x,z,deck,iron});
+        addCapePileKnee(B,{x,z,side,capUnderside,joist,timber});
       }
     }
     for(const side of [-1,1]){
       const x=side*(px+.13);
       for(let i=1;i<ties.length;i++){
-        const z0=ties[i-1],z1=ties[i],up=i%2===1;
-        B.cyl([x,up?.32:top-.38,z0],[x,up?top-.38:.32,z1],.106,.106,4,joist,timber);
-        for(const [z,y] of [[z0,up?.32:top-.38],[z1,up?top-.38:.32]])
-          B.cyl([x,y,z],[x+side*.118,y,z],.052,.052,6,iron,vesselMaterial.forgedIron,true);
+        addCapeCrossBrace(B,{x,side,fromZ:ties[i-1],toZ:ties[i],rises:i%2===1,
+          capUnderside,joist,timber,iron});
       }
     }
     // The bed rises across the gangway at a skew. End the timber at the dry
@@ -381,18 +360,13 @@ function buildHarbourWorks(id) {
     let landing=-w;
     while(landing> -work.gangway && bed(landing,0)<.12)landing-=.25;
     const bays=Math.ceil((-landing-w)/3.75),bay=(-landing-w)/bays;
-    const boards=Math.round((-landing-w)/.23),board=(-landing-w)/boards;
-    for(let i=0;i<boards;i++){
-      const x=landing+i*board;
-      B.box(x,top,-1.14,x+board-.012,deck,1.14,scale3(greyOak,.78+.27*r()),timber);
-    }
-    for(const z of [-.88,.88])B.box(landing,top-.24,z-.105,-w,top,z+.105,joist,timber);
+    addCapeGangwayDeck(B,{landing,outerEdge:-w,top,random:r,oak:greyOak,joist,timber});
     for(let i=0;i<=bays;i++){
       const x=landing+i*bay;
       B.box(x-.14,top-.45,-1.22,x+.14,top-.24,1.22,joist,timber);
       for(const z of [-1.05,1.05]){
-        pile(x,z,.155,deck+.92);
-        if(i<bays)B.cyl([x,deck+.82,z],[x+bay,deck+.82,z],.054,.054,8,worn,timber);
+        // The dressed timber posts and rail above deck travel with the town.
+        pile(x,z,.155,deck);
       }
     }
     const sandstone=[.163,.149,.113];
@@ -485,35 +459,70 @@ function buildCapeScenery(island) {
   return builder.build();
 }
 
+// Close salt heath has woody stems and paired leaves, not the distant
+// scrub silhouettes. Keep the seed stream local to the lighthouse bank.
+function keeperHeath(B,x,y,z,r){
+  const first=B.count, foot=[x,y-.047,z];
+  const size=.13+.28*r(), bark=[.081,.047,.029];
+  for(let i=0;i<8;i++){
+    const a=i*2.4+r(),dx=Math.cos(a),dz=Math.sin(a),h=size*(.7+.6*r());
+    const top=[x+h*(dx-.39),y+h,z+h*dz];
+    B.cyl(foot,top,.008,.003,3,bark,0);
+    for(let j=0;j<5;j++){
+      const p=mix3(foot,top,.41+.142*j), side=j%2?1:-1;
+      const tip=add3(p,[.073*dz*side-.042,.05+.03*r(),-.073*dx*side]);
+      const mid=mix3(p,tip,.57), span=[dx*.033,.012,dz*.033];
+      const colour=mix3([.022,.045,.026],[.119,.159,.069],.17*j+.14*r());
+      const n=norm3([dx*.4,1,dz*.4]);
+      B.tri(p,add3(mid,span),tip,colour,0,[n,n,n]);
+      B.tri(p,tip,add3(mid,scale3(span,-1)),colour,0,[n,n,n]);
+    }
+  }
+  B.rooted(first,y,.42);
+}
+
 // Short bent-grass tussocks catch side light along the lighthouse terraces.
 // Sample the real cliff before planting each stool, including sloping roots.
 function addKeeperGrasses(B,I){
   const r=mulberry32(45803),wind=I.s[1]+.45,wx=Math.cos(wind),wz=Math.sin(wind);
-  for(let i=0;i<200;i++){
+  const cape=shores.cape.origin,ox=Globe.dx(I.x-cape.x),oz=I.z-cape.z;
+  // Dense patches on the exposed bank above the stairs. Scatter in island
+  // metres and keep the paved forecourt, steps and cottage thresholds bare.
+  for(let i=0;i<466;i++){
     const a=r()*TAU,rad=.96*Math.sqrt(r())*I.R*islShapeJ(I,a);
-    const cx=Math.cos(a)*rad,cz=Math.sin(a)*rad,spread=1.1+3.5*r();
+    const bank=i>=200;
+    const cx=bank?-82-ox+(r()-.5)*36:Math.cos(a)*rad,cz=bank?61-oz+(r()-.5)*29:Math.sin(a)*rad;
+    const spread=bank?.42+1.28*r():1.1+3.5*r();
     const size=.20+.29*r(),sunlit=r(),count=3+Math.floor(9*r());
     for(let j=0;j<count;j++){
       const u=(r()-.5)*spread*2.8,v=(r()-.5)*spread;
       const x=cx+wx*u-wz*v,z=cz+wz*u+wx*v,y=islHeightJ(I,x,z);
-      if(y<3.2 || (x>8.7 && x<18.9 && z>-12.4 && z<-5.6))continue;
+      const px=x+ox,pz=z+oz;
+      if(y<3.2 || (Math.abs(px+82.3)<9.4 && Math.abs(pz-61.5)<4.14) ||
+        (x>8.7 && x<18.9 && z>-12.4 && z<-5.6) || nearestLane('cape',px,pz).nearest<1.55)continue;
       const gx=(islHeightJ(I,x+.35,z)-islHeightJ(I,x-.35,z))/.70;
       const gz=(islHeightJ(I,x,z+.35)-islHeightJ(I,x,z-.35))/.70;
       const grade=Math.hypot(gx,gz);
       if(grade>1.24)continue;
       const h=size*(.78+.48*r())/(1+.26*grade);
-      const root=mix3([.039,.072,.024],[.090,.120,.037],sunlit);
-      for(let k=0;k<8;k++){
+      if(bank && j===0 && grade<.72)keeperHeath(B,x,y,z,r);
+      const straw=bank && r()<.19;
+      const root=mix3([.022,.035,.014],[.064,.080,.034],sunlit);
+      for(let k=0;k<(bank?13:8);k++){
         const f=r()*TAU,dx=Math.cos(f),dz=Math.sin(f),reach=h*(.28+.52*r());
         const sx=x+dx*h*.28,sz=z+dz*h*.28,sy=y+gx*(sx-x)+gz*(sz-z)-.018;
         const ex=dx*reach+wx*h*.46,ez=dz*reach+wz*h*.46,length=h*(.66+.50*r());
-        const width=.014+.030*h;
-        const tip=mix3(root,[.228,.230,.080],.24+.42*r());
+        const width=.003+.010*h;
+        const tip=mix3(root,straw?[.295,.228,.127]:[.177,.225,.093],.34+.49*r());
         const n=norm3([dx*.43-gx*.31,1,dz*.43-gz*.31]);
         const left=[sx-dz*width,sy,sz+dx*width],right=[sx+dz*width,sy,sz-dx*width];
-        const elbow=[sx+ex*.33-dz*width*.65,sy+length*.68,sz+ez*.33+dx*width*.65];
-        B.tri(left,right,elbow,[root,root,tip],0,[n,n,n]);
-        B.tri(right,[sx+ex,sy+length,sz+ez],elbow,[root,tip,tip],0,[n,n,n]);
+        const bend=s=>[sx+ex*.33-dz*s,sy+length*.68,sz+ez*.33+dx*s];
+        const a=bend(.72*width),b=bend(-.72*width);
+        const first=B.count;
+        B.tri(left,right,a,[root,root,tip],0,[n,n,n]);
+        B.tri(right,b,a,[root,tip,tip],0,[n,n,n]);
+        B.tri(b,[sx+ex,sy+length,sz+ez],a,tip,0,[n,n,n]);
+        B.rooted(first,sy,0);
       }
     }
   }
@@ -971,7 +980,8 @@ function* buildDagonTablet(I,detailed) {
   return mesh.build();
 }
 
-function buildCoastalPines(I) {
+function buildCoastalPines(I,site) {
+  const edge=[];
   const B=new WoodlandMesh(), r=mulberry32(6831), bark=[.112,.085,.062];
   // Two-metre cells store the actual shore and crown elevations for mist lighting.
   const size=PINE_HEIGHT_WIDTH/2, heights=new Uint8Array(size*size*2);
@@ -981,7 +991,7 @@ function buildCoastalPines(I) {
   }
   // Crossed sprays meet at a branchlet. Each has its own fringe, lit crown
   // and darker interior, with depth shared by the terrain and the trees.
-  function spray(x,y,z,width,height,bearing) {
+  function spray(x,y,z,width,height,bearing,near=false,rand=r) {
     const peak=Math.round(clamp((y+height)*4,0,255)), rad=width+.8;
     for(let row=Math.max(0,Math.floor((z+size-rad)/2));row<size && 2*row+1-size<z+rad;row++){
       for(let col=Math.max(0,Math.floor((x+size-rad)/2));col<size && 2*col+1-size<x+rad;col++){
@@ -990,8 +1000,8 @@ function buildCoastalPines(I) {
       }
     }
     for(let plane=0;plane<3;plane++){
-      const a=bearing+plane*Math.PI/3, c=Math.cos(a), sn=Math.sin(a), seed=r();
-      const dx=c*width, dz=sn*width, lift=(r()-.5)*height*.44;
+      const a=bearing+plane*Math.PI/3, c=Math.cos(a), sn=Math.sin(a), seed=rand()+(near?2:0);
+      const dx=c*width, dz=sn*width, lift=(rand()-.5)*height*.44;
       const at=(side,t)=>[x+side*dx+.22*t*width,y+t*height+side*lift,z+side*dz];
       const p=[at(-1,-1),at(1,-1),at(1,1),at(-1,1)];
       const uv=[[0,0,seed],[1,0,seed],[1,1,seed],[0,1,seed]];
@@ -1000,6 +1010,61 @@ function buildCoastalPines(I) {
       B.tri(p[0],p[2],p[3],[uv[0],uv[2],uv[3]],coastMaterial.pineNeedles,[left,up,up]);
     }
   }
+  // Keep the actual roots and twig sockets of the first row. On landing
+  // the fine canopy grows from those same points, in clearing coordinates.
+  function pine(x,y,z,h,rand){
+    const first=B.count;
+    const lean=h*(.27+.25*rand()), kink=(rand()-.5)*h*.24;
+    const at=site?.local(I.x+x,I.z+z);
+    const near=at && Math.hypot(at.u,at.v)<17 ? {...at,h,baseY:y,sprigs:[]} : null;
+    if(near)edge.push(near);
+    const material=near ? coastMaterial.pineBark : 7;
+    const fork=[x+.17*lean,y+.42*h,z+kink], tip=[x+lean,y+.94*h,z+.41*kink];
+    B.crowns.push(tip[0],tip[1],tip[2],h*.43);
+    // Share trunk rings across the bend. Flare the foot and swell the
+    // collar where the first limb joins, without a gap between cylinders.
+    if(near){
+      const rings=[], colours=[];
+      for(const [t,radius] of [[0,.062],[.16,.041],[.34,.036],[.53,.033],[.76,.031],[.9,.029],[1,.033],[1.08,.029],[1.21,.024],[1.4,.019],[1.75,.013],[2,.007]]){
+        const base=t<=1?[x,y,z]:fork, end=t<=1?fork:tip;
+        const p=mix3(base,end,t<=1?t:t-1), row=[],tints=[];
+        for(let i=0;i<=13;i++){
+          const a=i*TAU/13,rad=h*radius*(1+.072*Math.sin(5*a+t)+.054*Math.cos(3*a));
+          row.push([p[0]+rad*Math.cos(a),p[1],p[2]+rad*Math.sin(a)]);
+          tints.push(scale3(bark,.66+.24*Math.cos(a*6)));
+        }
+        rings.push(row);colours.push(tints);
+      }
+      B.grid(rings,colours,material,false);
+    }else{
+      B.cyl([x,y,z],fork,.039*h,.027*h,6,bark,material);
+      B.cyl(fork,tip,.028*h,.008*h,5,bark,material);
+    }
+    const phase=rand()*TAU;
+    for(let tier=0;tier<5;tier++){
+      const t=.03+tier*.226, arm=phase+tier*2.41+.36*rand();
+      const root=[lerp(fork[0],tip[0],t),lerp(fork[1],tip[1],t),lerp(fork[2],tip[2],t)];
+      const range=h*(.40-.060*tier)*(.85+.36*rand()), ax=.68+Math.cos(arm), az=.86*Math.sin(arm);
+      const elbow=[root[0]+.53*range*ax,root[1]+.03*h,root[2]+.53*range*az];
+      if(near){
+        const joint=mix3(root,elbow,.26);
+        B.cyl(root,joint,.027*h,.015*h,8,bark,material,true);
+        B.cyl(mix3(root,joint,.83),mix3(root,elbow,1.04),.016*h,.009*h,7,bark,material,true);
+      }else B.cyl(root,elbow,.018*h,.009*h,5,bark,material);
+      for(let j=0;j<4;j++){
+        const across=(j-1.5)*.42, x1=elbow[0]+range*(.45*ax-across*az), z1=elbow[2]+range*(.45*az+across*ax);
+        const y1=elbow[1]+h*(.05+.04*rand()+.035*(j%2)), w=h*(.165+.065*rand());
+        B.cyl(elbow,[x1,y1,z1],.0085*h,.002*h,4,bark,material);
+        const width=w*(1.23-.055*tier), height=w*(.46+.2*rand());
+        if(near){
+          const p=site.local(I.x+x1,I.z+z1);
+          near.sprigs.push({u:p.u,v:p.v,y:y1,width,height});
+        }
+        spray(x1,y1+.13*w,z1,width,height,arm+j*.69,!!near,rand);
+      }
+    }
+    B.rooted(first,y);
+  }
   // The oldest trees stand just below the crest. Front ranks are shorter,
   // overlapped stands descending diagonally toward the eastern beach.
   for(const [cx,cz,spread,count,scale] of [[-28,20,20,14,.90],[6,12,21,15,.80],[35,2,22,15,.68],[-19,45,23,19,.57],[19,42,15,14,.48],[6,-24,17,9,.66],[-15,-9,16,17,.64]]){
@@ -1007,42 +1072,48 @@ function buildCoastalPines(I) {
       const a=r()*TAU, radial=Math.sqrt(r())*spread;
       const x=cx+radial*Math.cos(a), z=cz+radial*Math.sin(a), y=islHeightJ(I,x,z)-.44;
       if(y<1.45) continue;
-      const h=(4.7+5.8*r()**1.6)*scale, lean=h*(.27+.25*r()), kink=(r()-.5)*h*.24;
-      const fork=[x+.17*lean,y+.42*h,z+kink], tip=[x+lean,y+.94*h,z+.41*kink];
-      B.crowns.push(tip[0],tip[1],tip[2],h*.43);
-      B.cyl([x,y,z],fork,.039*h,.027*h,6,bark,7); B.cyl(fork,tip,.028*h,.008*h,5,bark,7);
-      const phase=r()*TAU;
-      for(let tier=0;tier<5;tier++){
-        const t=.03+tier*.226, arm=phase+tier*2.41+.36*r();
-        const root=[lerp(fork[0],tip[0],t),lerp(fork[1],tip[1],t),lerp(fork[2],tip[2],t)];
-        const range=h*(.40-.060*tier)*(.85+.36*r()), ax=.68+Math.cos(arm), az=.86*Math.sin(arm);
-        const elbow=[root[0]+.53*range*ax,root[1]+.03*h,root[2]+.53*range*az];
-        B.cyl(root,elbow,.018*h,.009*h,5,bark,7);
-        for(let j=0;j<4;j++){
-          const across=(j-1.5)*.42, x1=elbow[0]+range*(.45*ax-across*az), z1=elbow[2]+range*(.45*az+across*ax);
-          const y1=elbow[1]+h*(.05+.04*r()+.035*(j%2)), w=h*(.165+.065*r());
-          B.cyl(elbow,[x1,y1,z1],.0085*h,.002*h,4,bark,7);
-          spray(x1,y1+.13*w,z1,w*(1.23-.055*tier),w*(.46+.2*r()),arm+j*.69);
-        }
-      }
+      pine(x,y,z,(4.7+5.8*r()**1.6)*scale,r);
     }
+  }
+  // Leave the whole walking rectangle free. A separate seed keeps the
+  // island's original crowns, scrub and stone ledges in their old places.
+  const fringe=mulberry32(21971);
+  if(site)for(const [u,v,h] of [[-10.8,.6,4.1],[-7.2,9.3,6],[.8,9.8,5.4],[5.1,8.6,4.2],[10.7,2.9,5.3]]){
+    const p=site.world(u,v);
+    pine(Globe.dx(p.x-I.x),site.ground(u,v)-.35,p.z-I.z,h,fringe);
   }
   // Dwarf pine and heather grow in low mounds between the stands. Each mound
   // rises on its own feet: a taller centre spray ringed by upright sprays, so
   // it keeps its volume and shades itself when seen from the clearing.
+  function shrub(xx,zz,y,size,rand){
+    const tall=size*(.24+.14*rand()), ring=2+Math.floor(3*rand()), turn=rand()*TAU;
+    const first=B.count;
+    spray(xx,y+.72*tall,zz,.95*tall,.85*tall,turn,false,rand);
+    for(let k=0;k<ring;k++){
+      const b=turn+k*TAU/ring+.4*(rand()-.5), reach=tall*(.55+.25*rand()), h=tall*(.55+.2*rand());
+      const sx=xx+reach*Math.cos(b), sz=zz+reach*Math.sin(b);
+      spray(sx,islHeightJ(I,sx,sz)+.75*h,sz,1.05*h,.8*h,b+Math.PI/2,false,rand);
+    }
+    B.rooted(first,y,0);
+  }
   for(let patch=0;patch<100;patch++){
     const a=r()*TAU, radius=I.R*(.30+.65*r())*islShapeJ(I,a), x=radius*Math.cos(a),z=radius*Math.sin(a);
     const size=.82+1.8*r();
     for(let j=0;j<7;j++){
       const xx=x+size*(r()-.5)*4.9, zz=z+size*(r()-.5)*3.4, y=islHeightJ(I,xx,zz);
       if(y<=2.75) continue;
-      const tall=size*(.24+.14*r()), ring=2+Math.floor(3*r()), turn=r()*TAU;
-      spray(xx,y+.72*tall,zz,.95*tall,.85*tall,turn);
-      for(let k=0;k<ring;k++){
-        const b=turn+k*TAU/ring+.4*(r()-.5), reach=tall*(.55+.25*r()), h=tall*(.55+.2*r());
-        const sx=xx+reach*Math.cos(b), sz=zz+reach*Math.sin(b);
-        spray(sx,islHeightJ(I,sx,sz)+.75*h,sz,1.05*h,.8*h,b+Math.PI/2);
-      }
+      shrub(xx,zz,y,size,r);
+    }
+  }
+  // Shelter beneath the first trees carries the same low heather down
+  // to the clearing. Leave the walking strip and its detailed plants free.
+  for(const tree of edge){
+    for(let i=0;i<7;i++){
+      const a=fringe()*TAU, reach=.45+fringe()*2.1;
+      const u=tree.u+reach*Math.cos(a),v=tree.v+reach*Math.sin(a);
+      if(Math.abs(u)<11 && v<9)continue;
+      const p=site.world(u,v), y=site.ground(u,v);
+      if(y>1.6)shrub(Globe.dx(p.x-I.x),p.z-I.z,y,.8+fringe()*1.5,fringe);
     }
   }
   // Jointed rock shelves emerge from the same surveyed slope under every
@@ -1070,14 +1141,16 @@ function buildCoastalPines(I) {
       }
     }
   }
-  I.mistHeights=makeTexture({label:'松林雾高度',size:[size,size],format:'rg8unorm'});
+  I.mistHeights=makeTexture({label:sceneLabels['pine-mist-height'],size:[size,size],format:'rg8unorm'});
   writeTexture(I.mistHeights,heights,[size,size]);
-  return B.build();
+  const mesh=B.build();
+  mesh.edge=edge;
+  return mesh;
 }
 
 export {
   addShoreBoulder, addShoreOilBurner, addShorePennant, addShoreRocks, buildCapeScenery,
-  buildCoastalPines, buildDagonTablet, buildHarbourWorks, buildLighthouse, buildReefRemains,
+  buildCoastalPines, buildDagonTablet, buildHarbourWorks, buildLighthouse, buildLighthouseRuin, buildReefRemains,
   buildStoneArch, buildWhale, collisionPiers, harbourContact, harbourModel, harbourWorks,
   homeBayPier, lighthouseLensY, placeShoreRocks
 };

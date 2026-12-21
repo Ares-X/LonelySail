@@ -1,3 +1,4 @@
+import sceneLabels from '../core/scene-identifiers.js';
 import { Boat } from '../vessels/boat-state.js';
 import { storageScale } from './context.js';
 import { Globe } from '../world/geography.js';
@@ -13,7 +14,7 @@ import { waterplanes } from '../vessels/hull-dynamics.js';
 import { lightMesh } from './scene-resources.js';
 import { HarbourScene, visibleHarbourPort, worldPropCollectors } from './harbour-scene.js';
 import { coastMaterials, reflectionTex, shadowTex } from './static-targets.js';
-import { Storm } from '../world/trail-and-storm.js';
+import { Storm } from '../world/storm.js';
 import { Cam } from '../voyage/camera.js';
 import { S } from '../voyage/state.js';
 import { boatCommon, dryWash, vesselLightVP, worksDepth, worksLightVP, worksReady, worksTexel } from './passes/vessels.js';
@@ -57,7 +58,7 @@ function bindHarbourPass(P,pass) {
   const W=Weather.cur;
   boatCommon(P,W,pass.lanternPos);
   setU(P,'uVP',pass.vp); setU(P,'uCamPos',pass.eye);
-  setU(P,'uLightVP',pass.lightVP); setU(P,'uReflectionPass',+pass.mirrored);
+  setU(P,'uLightVP',pass.lightVP); setU(P,'uMirrorPlane',pass.mirrored?[0,1,0,0]:[0,0,0,0]);
   setU(P,'uApparent',Boat.apparent); setU(P,'uRigKind',-1);
   setU(P,'uWashStation',1/waterplanes.get(Boat.ship)[0].z);
   setU(P,'uHullWash',Boat.hullWash || dryWash);
@@ -111,8 +112,8 @@ function collectHarbourObjects(eye,vp,frameTime,lights=[],mirrored=true) {
     if (beacon.harbour || beacon.vessel) continue;
     const [x,y,z]=beacon.p;
     beacon.flame=1+.048*Math.sin(S.t*6.3+beacon.ph)+.019*Math.sin(S.t*10.7+beacon.ph);
-    objects.push({key:beacon.key,name:'灯塔',mesh:lightMesh,model:M4.trs(beacon.p,0,0,0),
-      light:{colour:towerLight,lamp:[x,y+lighthouseLensY,z],intensity:1.05*S.lanternOn*beacon.flame,secondLamp:unlitSecondLamp}});
+    objects.push({key:beacon.key,name:sceneLabels["lighthouse"],mesh:beacon.mesh||lightMesh,model:M4.trs(beacon.p,0,0,0),
+      light:{colour:towerLight,lamp:[x,y+lighthouseLensY,z],intensity:1.05*beacon.power*beacon.flame,secondLamp:unlitSecondLamp}});
   }
   return objects;
 }

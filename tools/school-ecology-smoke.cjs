@@ -1,11 +1,10 @@
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 
 const assert=require('node:assert/strict');
 const path=require('node:path');
-const {pathToFileURL}=require('node:url');
 const {launchBrowser} = require('./browser.cjs');
-const file=pathToFileURL(qaGamePath()).href+'?test&scene=flying-fish&seed=317';
+const file=qaGameURL()+'?test&scene=flying-fish&seed=317';
 
 async function verifyPracticeIsolation(context,page) {
   const normal=await page.evaluate(()=>({

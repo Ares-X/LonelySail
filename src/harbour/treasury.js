@@ -1,17 +1,21 @@
 import { requireHarbour } from './port.js';
 import { Ledger } from '../storage/ledger.js';
+import { contractWord as word, originalContractWord as original } from '../i18n/harbour-contracts.js';
+
+const bank=(key,values)=>word('bank.'+key,values);
+const entry=(key,values)=>word('entry.'+key,values,'zh');
 
 
-// A trading period closes on delivery of a freight or restaurant contract.
+// A restaurant receipt pays the meal without advancing freight credit or insurance.
 const Treasury = {
   creditTiers:[
-    {turn:0,rank:'初航船主',limit:80,rate:10},
-    {turn:4,rank:'往来熟客',limit:140,rate:8},
-    {turn:12,rank:'商会船主',limit:220,rate:6}
+    {turn:0,limit:80,rate:10},
+    {turn:4,limit:140,rate:8},
+    {turn:12,limit:220,rate:6}
   ],
   shares:[
-    {id:'coaster',name:'沿岸小份',capital:100,periods:4,percent:4,cap:16,early:90},
-    {id:'fleet',name:'船队整份',capital:240,periods:6,percent:5,cap:42,early:216}
+    {id:'coaster',name:original('bank.sharecoaster'),capital:100,periods:4,percent:4,cap:16,early:90},
+    {id:'fleet',name:original('bank.sharefleet'),capital:240,periods:6,percent:5,cap:42,early:216}
   ],
   terms(draft) {
     const next=this.creditTiers.findIndex(tier=>tier.turn>draft.finance.turn);
@@ -24,10 +28,10 @@ const Treasury = {
     return {principal,fee,total:principal+fee};
   },
   post(draft,amount,label,operating=true) {
-    if (!Number.isSafeInteger(amount)) throw Error('银币得是整数。');
+    if (!Number.isSafeInteger(amount)) throw Error(bank('integer'));
     if (amount===0) return;
     const balance=draft.coins+amount, book=draft.finance;
-    if (balance<0 || !Number.isSafeInteger(balance)) throw Error('银币不够，或数目不对。');
+    if (balance<0 || !Number.isSafeInteger(balance)) throw Error(bank('balanceError'));
     draft.coins=balance;
     if (operating) {
       if (amount>0) book.income+=amount;
@@ -42,28 +46,30 @@ const Treasury = {
     book.debt-=amount;
     if (!book.debt) { book.loanId=0; book.loan=null; }
   },
-  settle(draft,gross,label) {
-    if (!Number.isSafeInteger(gross) || gross<=0) throw Error('这笔货款对不上。');
+  settle(draft,gross,label,{advancesContract=true}={}) {
+    if (!Number.isSafeInteger(gross) || gross<=0) throw Error(bank('paymentError'));
     const book=draft.finance, withheld=Math.min(book.debt,Math.ceil(gross/4));
     const share=book.share;
     if (share && book.turn-share.start<share.periods) share.turnover+=gross;
-    book.turn++;
-    book.noClaimStreak=(book.noClaimStreak || 0)+1;
-    const activeId=draft.fleet?.active, fit=activeId && draft.shipyard?.[activeId];
-    if (fit?.policy && Number.isSafeInteger(fit.policy.remaining) && fit.policy.remaining>0) {
-      fit.policy.remaining--;
-      if (fit.policy.remaining<=0) fit.policy=null;
+    if (advancesContract) {
+      book.turn++;
+      book.noClaimStreak=(book.noClaimStreak || 0)+1;
+      const activeId=draft.fleet?.active, fit=activeId && draft.shipyard?.[activeId];
+      if (fit?.policy && Number.isSafeInteger(fit.policy.remaining) && fit.policy.remaining>0) {
+        fit.policy.remaining--;
+        if (fit.policy.remaining<=0) fit.policy=null;
+      }
     }
     this.post(draft,gross,label);
-    if (withheld) this.payDebt(draft,withheld,'交单扣还船贷');
+    if (withheld) this.payDebt(draft,withheld,entry('loanWithhold'));
     return {gross,withheld,net:gross-withheld};
   },
   issueSalvageLoan(draft,principal,shipId,shipName) {
     const book=draft.finance;
-    if (book.debt) throw Error('先还清现有船贷，再申请打捞急救贷。');
-    if (!Number.isSafeInteger(principal) || principal<=0) throw Error('打捞贷款数目不对。');
+    if (book.debt) throw Error(bank('existingSalvage'));
+    if (!Number.isSafeInteger(principal) || principal<=0) throw Error(bank('badSalvage'));
     const {fee,total}=this.quote(draft,principal);
-    this.post(draft,principal,'打捞急救贷 · '+shipName+'（票费 '+fee+'）',false);
+    this.post(draft,principal,entry('loanSalvage',{ship:shipName,fee}),false);
     book.debt=total; book.loanId=draft.revision+1; book.loan={principal,fee,total,kind:'salvage',ship:shipId};
     return {principal,fee,total};
   },
@@ -77,12 +83,12 @@ const Treasury = {
   subscribe(portId,id) {
     return Ledger.change(draft=>{
       requireHarbour(portId);
-      if (draft.finance.share) throw Error('已有合伙份额，结清后再认购。');
+      if (draft.finance.share) throw Error(bank('existingShare'));
       const share=this.shares.find(s=>s.id===id);
-      if (!share) throw Error('没有这档份额。');
-      this.post(draft,-share.capital,'认购'+share.name,false);
+      if (!share) throw Error(bank('missingShare'));
+      this.post(draft,-share.capital,entry('shareSubscribe',{name:share.name}),false);
       draft.finance.share={...share,start:draft.finance.turn,turnover:0,ticket:draft.revision+1};
-      return '已出资 '+share.capital+' 银币，完成 '+share.periods+' 笔交单后可收回本金和分红。';
+      return bank('subscribed',share);
     });
   },
   redeem(portId,ticket,expectedPayout,expectedDividend) {
@@ -90,32 +96,32 @@ const Treasury = {
       requireHarbour(portId);
       const pos=this.position(draft);
       if (!pos || pos.ticket!==ticket || pos.payout!==expectedPayout || (!pos.mature && pos.dividend!==expectedDividend))
-        throw Error('合伙账目刚变过，重看一次结算。');
-      this.post(draft,pos.payout,pos.mature?'合伙到期 · 含分红 '+pos.dividend:'提前退伙 · 折损 '+(pos.capital-pos.payout),false);
+        throw Error(bank('changedShare'));
+      this.post(draft,pos.payout,entry(pos.mature?'shareMature':'shareExit',{dividend:pos.dividend,loss:pos.capital-pos.payout}),false);
       draft.finance.share=null;
-      return (pos.mature?'合伙到期，收回':'已提前退伙，收回')+pos.payout+' 银币。';
+      return bank(pos.mature?'collected':'withdrawn',pos);
     });
   },
   borrow(portId,principal) {
     return Ledger.change(draft=>{
       requireHarbour(portId);
       const book=draft.finance, terms=this.terms(draft);
-      if (book.debt) throw Error('先还清这笔船贷，再开新借据。');
-      if (principal!==40 && principal!==terms.limit) throw Error('能借的数刚变了，重看借据。');
+      if (book.debt) throw Error(bank('existingLoan'));
+      if (principal!==40 && principal!==terms.limit) throw Error(bank('changedCredit'));
       const {fee,total}=this.quote(draft,principal);
-      this.post(draft,principal,'借入船贷 · 票费 '+fee+' 计入欠款',false);
+      this.post(draft,principal,entry('loanBorrow',{fee}),false);
       book.debt=total; book.loanId=draft.revision+1; book.loan={principal,fee,total};
-      return '已收到 '+principal+' 银币，含票费共需归还 '+total+' 银币。';
+      return bank('borrowed',{principal,total});
     });
   },
   repay(portId,amount,loanId=Ledger.state.finance.loanId,debt=Ledger.state.finance.debt) {
     return Ledger.change(draft=>{
       requireHarbour(portId);
       const book=draft.finance;
-      if (!book.debt || book.loanId!==loanId || book.debt!==debt) throw Error('欠账刚变过，重看这张借据。');
-      if (!Number.isSafeInteger(amount) || amount<=0 || amount>book.debt) throw Error('还的钱比欠账还多。');
-      this.payDebt(draft,amount,'主动归还船贷');
-      return book.debt ? '已还 '+amount+' 银币，尚欠 '+book.debt+' 银币。' : '船贷已结清。';
+      if (!book.debt || book.loanId!==loanId || book.debt!==debt) throw Error(bank('changedDebt'));
+      if (!Number.isSafeInteger(amount) || amount<=0 || amount>book.debt) throw Error(bank('overpay'));
+      this.payDebt(draft,amount,entry('loanRepay'));
+      return bank(book.debt?'repaid':'cleared',{amount,debt:book.debt});
     });
   }
 };

@@ -1,8 +1,7 @@
-// Machine-translated, unedited. Source: WebGL2 baseline 5d56a38, program "three-4" (vert, GLSL sha256 ceaafd7111f2).
-// glslang 16.6.0 → spirv-opt v2026.4 --split-combined-image-sampler → naga 30.0.2 --compact, by tools/webgpu/translate.cjs.
-// Patches made by the script: function average renamed average_ (clashes with a GLSL ES 3.10 built-in); clip Z mapped from -w..w to 0..w.
-// The tidy-up batch compares against this text pixel for pixel: change it only by rerunning the script.
+// Camp furniture and the cloth between the four fixed posts.
 struct gl_DefaultUniformBlock {
+    uCanvasAir: vec3<f32>,
+    uCanopy: vec4<f32>,
     modelMatrix: mat4x4<f32>,
     modelViewMatrix: mat4x4<f32>,
     projectionMatrix: mat4x4<f32>,
@@ -70,6 +69,15 @@ fn main_1() {
     vNormal = normalize(_e49);
     let _e51 = position_1;
     transformed = _e51;
+    // Only the cloth carries its actual plan position as the weave UV.
+    if (unnamed.uCanopy.z>unnamed.uCanopy.x && all(uv_1==position_1.xz)) {
+        let uv = clamp((uv_1-unnamed.uCanopy.xy)/(unnamed.uCanopy.zw-unnamed.uCanopy.xy),vec2(0f),vec2(1f));
+        let pin = 16f*uv.x*uv.y*(1f-uv.x)*(1f-uv.y);
+        let wind = unnamed.uCanvasAir.xy;
+        let speed = length(wind);
+        let phase = unnamed.uCanvasAir.z*7f-dot(wind,uv_1)*3f/max(1f,speed);
+        transformed.y += pin*min(.16f,speed*.009f)*(.55f+.31f*sin(phase)+.14f*sin(phase*2.2f));
+    }
     let _e52 = uv_1;
     campMetres = _e52;
     let _e54 = unnamed.modelMatrix;

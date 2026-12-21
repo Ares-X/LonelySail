@@ -1,15 +1,17 @@
+import { DeckWash } from '../../vessels/deck-wash.js';
 import { Boat } from '../../vessels/boat-state.js';
 import { Globe, pineIsland, sleeperBank, tabletSite } from '../../world/geography.js';
 import { add3, dot3, lerp, mix3, scale3, smooth } from '../../core/math.js';
 import { State, beginPass, bindTexture, draw, drawFS as drawFullscreen, drawPointInstances, drawPoints, endPass, generateMips, setU, stripQuad } from '../gpu.js';
 import { SHOWER_STRIPS } from '../../shaders/sky.js';
 import { coastalSurvey } from '../../world/coastlines.js';
+import { drawSpray } from './hull-spray.js';
 import { Waves } from '../../world/waves.js';
 import { Sky } from '../../world/sky.js';
 import { NightMeteors } from '../../world/night-meteors.js';
 import { Weather } from '../../world/weather.js';
 import { SPRAY_N, Spray } from '../../vessels/sailing.js';
-import { bowSheetMesh, sprayPointMesh } from '../../vessels/vessel-mesh.js';
+import { railOverflowMesh, sprayPointMesh } from '../../vessels/vessel-mesh.js';
 import { Fish } from '../../wildlife/flying-fish.js';
 import { Whales } from '../../wildlife/whales.js';
 import { PR } from '../programs.js';
@@ -18,16 +20,19 @@ import {
   shadowTex, showerCapture, showerFBO, showerLight
 } from '../static-targets.js';
 import { RT } from '../targets.js';
-import { Storm } from '../../world/trail-and-storm.js';
+import { Storm } from '../../world/storm.js';
 import { Cam } from '../../voyage/camera.js';
 import { BIO, common } from '../voyage-uniforms.js';
 import { S } from '../../voyage/state.js';
-import { CampLife, Cabin } from '../../voyage/aboard.js';
+import { CampLife, Cabin, drawFrontSpray } from '../../voyage/aboard.js';
 import { beamHeading, nearestBeacon } from '../lighthouse-beacons.js';
 
 let pineShadowSun=[0,0,0];
 // Render the sky radiance field independently of display resolution or camera rotation.
 const skyCapture = { time: -Infinity, x: 0, z: 0, sun: new Float64Array(3), cloud: 0 };
+const showerFade=.32;
+const capturedCells=new Float32Array(Weather.showers.length);
+
 function updateShowerAtlas(){
   const cache=showerCapture;
   if(Weather.nearestShower>=32000 || Weather.skyMix[2]>.998 || Sky.squall>.999){
@@ -37,7 +42,11 @@ function updateShowerAtlas(){
   const x=Cam.pos[0]+Waves.originX,z=Cam.pos[2]+Waves.originZ;
   const age=S.t-cache.time;
   const relocated=Math.hypot(Globe.dx(x-cache.x),z-cache.z,Cam.pos[1]-cache.y)>48;
-  const refresh=!cache.ready || S.t<cache.presentedAt || age>1.2 || relocated || dot3(Sky.sunDir,cache.sun)<.9995;
+  // Radius seeds the cell's noise. A slot swap, a new weather window
+  // or a whole fade elapsed between captures invalidates ALL bearings.
+  const changed=Weather.showers.some((v,i)=>i%4===2 ? v!==capturedCells[i] :
+    i%4<2 && Math.abs(v-capturedCells[i])>100);
+  const refresh=!cache.ready || changed || S.t<cache.presentedAt || age>=showerFade || relocated || dot3(Sky.sunDir,cache.sun)<.9995;
   cache.presentedAt=S.t;
   // Natural motion is a few metres between strips. A new voyage, a jump in
   // the clock, or a changed eye position rebuilds all bearings immediately.
@@ -50,6 +59,7 @@ function updateShowerAtlas(){
     beginPass(showerFBO[layer],{label:'shower atlas',scissor:refresh?undefined:[strip*width,0,width,showerLight.height]}); drawFullscreen(P); endPass();
     if(refresh){
       skyCapture.time=-Infinity;
+      capturedCells.set(Weather.showers);
       cache.layer.fill(0);
       cache.changed.fill(-Infinity);
     } else {
@@ -61,7 +71,7 @@ function updateShowerAtlas(){
   // The fade finishes before the strip's shortest possible refresh cycle
   // (at least .045 s × 16). Presentation reads the two captures directly.
   for(let strip=0;strip<SHOWER_STRIPS;strip++){
-    const progress=smooth(0,.32,S.t-cache.changed[strip]);
+    const progress=smooth(0,showerFade,S.t-cache.changed[strip]);
     cache.blend[strip]=cache.layer[strip]?progress:1-progress;
   }
 }
@@ -146,13 +156,29 @@ function drawSpindrift(W, timer, shore) {
 
 // The mist's weather inputs, or null when this frame draws none. frame.js ends the scene pass before the mist when it
 // is not null, because the mist reads the resolved scene depth.
-function seaMistWeather(W) {
+function seaMistWeather(W,forest=0) {
   const fogBank=smooth(.12,.76,W.fogA), rainAir=smooth(.12,.94,W.rain);
   const moisture=Math.max(fogBank,rainAir);
   const humid=smooth(.02,.46,moisture);
   const reefSpray=Sky.mythBank*(1-Sky.mythReef)*smooth(.45,1.35,Waves.Hs);
   const spray=smooth(lerp(10.5,5.3,humid),lerp(20,16,humid),W.wind)*smooth(.6,2.8,Waves.Hs);
-  return spray*.6+moisture+reefSpray < .045 ? null : {fogBank,rainAir,reefSpray,spray};
+  const marine=spray*.6+moisture+reefSpray>=.045;
+  const camp=CampLife.sample();
+  let dawn=0, pools=0, glow=0;
+  if(camp || forest){
+    const still=1-smooth(5,12,W.wind);
+    dawn=smooth(.006,.066,Sky.sunDir[1])*(1-smooth(.18,.48,Sky.sunDir[1]))*
+      (1-smooth(8,12,Weather.hour))*(1-rainAir)*still;
+    if(camp){
+      pools=camp.weather.wetOpen*(1-smooth(.02,.38,W.rain))*still;
+      glow=Sky.night*camp.light.intensity*(.25+.75*Math.max(rainAir,fogBank,pools));
+    }else{
+      dawn*=forest*.58;
+      pools=forest*fogBank*(1-rainAir)*still*.36;
+    }
+  }
+  if(!marine && Math.max(dawn,pools,glow)<.002)return null;
+  return {fogBank,rainAir,reefSpray,spray,marine,camp,dawn,pools,glow};
 }
 
 // Call after the scene pass has ended and resolved. Draws the pine island's sunlight (when the sun moved), the
@@ -162,7 +188,7 @@ function seaMistWeather(W) {
 const lampFog = W => S.lanternOn*W.mist*smooth(.001,.002,W.mist);
 
 // lanternVP: the lantern's view of the vessel (drawLanternShadow), when lampFog is above zero.
-function drawSeaMist(W, {fogBank,rainAir,reefSpray,spray}, lanternPos, lanternVP, timer) {
+function drawSeaMist(W, {fogBank,rainAir,reefSpray,spray,marine,camp,dawn,pools,glow}, lanternPos, lanternVP, worksLightVP, worksReady, timer) {
   timer?.begin('seaMist');
   const droplets=lampFog(W), lantern=[...lanternPos,droplets];
   // A turn only moves the eye. Update the island's projected skyline when
@@ -180,6 +206,12 @@ function drawSeaMist(W, {fogBank,rainAir,reefSpray,spray}, lanternPos, lanternVP
   const pineX=Globe.dx(pineIsland.x-Waves.originX), pineZ=pineIsland.z-Waves.originZ;
   setU(P,'uPineMist',[pineX,pineZ,Sky.pineDawn]);
   bindTexture(P,'uPineShadow',pineShadowTex);
+  bindTexture(P,'uPineHeights',pineIsland.mistHeights);
+  bindTexture(P,'uBoatShadow',shadowTex);
+  setU(P,'uWorksLightVP',worksLightVP);
+  setU(P,'uForest',[dawn*worksReady,pools,marine?1:0,camp?1:0]);
+  const fire=camp?.firePoint, flame=camp?.light;
+  setU(P,'uHearth',glow>0 ? [fire[0]+flame.localX,fire[1]+flame.localY,fire[2]+flame.localZ,glow] : [0,0,0,0]);
   const clip=[Cam.proj[10],Cam.proj[14]];
   setU(P,'uProjZ',clip);setU(P,'uInvRotationVP',Cam.invVProt);setU(P,'uEye',Cam.pos);setU(P,'uForward',Cam.dir);
   setU(P,'uWorldOrigin',[Waves.originX%147456,Waves.originZ%147456]); setU(P,'uTravel',S.windTravel);
@@ -252,20 +284,24 @@ function drawRainAndSpray(W, omit, lanternPos, shore) {
   const diffuse=add3(scale3(Sky.ambTop,1.1*(1-bio)),scale3(BIO,bio*2.5));
   const sprayAmbient=add3(add3(diffuse,scale3(Sky.fogCol,.14+2.2*W.storm)),scale3([.58,.68,.85],Storm.flash));
   // The bow spray is a few metres from the lantern and takes its warm light.
-  const sprayLight=add3(add3(sprayAmbient,scale3(sprayDirect,.5)),scale3([1,.6,.26],.35*S.lanternOn));
-  if (Spray.sheetCount) {
-    const P = PR.bowSheets; setU(P, 'uVP', Cam.vp); setU(P, 'uCol', sprayLight);
+  const sprayLight=add3(add3(sprayAmbient,scale3(sprayDirect,.5)),scale3([1,.6,.26],.045*S.lanternOn));
+  if (!shore) drawSpray(sprayLight,sprayDirect,Sky.moonCol[0]>Sky.sunCol[0]?Sky.moonDir:Sky.sunDir,W.water);
+  const sheets=DeckWash.sheets(Boat);
+  if (sheets) {
+    const P = PR.railOverflow; setU(P, 'uVP', Cam.vp); setU(P, 'uCol', sprayLight);
+    const m=Boat.model;
+    setU(P,'uDeckUp',[m[4],m[5],m[6],S.t]);
     setU(P,'uWater',mix3(scale3(Sky.ambTop,.40),W.water,.35));
-    draw(P,bowSheetMesh,State.blended,0,20 * 7 * 6,Spray.sheetCount,{data:Spray.sheets,length:Spray.sheetCount * 16});
+    draw(P,railOverflowMesh,State.blended,0,20 * 7 * 6,sheets,{data:DeckWash.overflow,length:sheets * 16});
   }
   Fish.drawRings(sprayLight);
-  Spray.drawOverBow(sprayAmbient,sprayDirect);
+  drawFrontSpray(W,sprayAmbient);
   Whales.drawBreaths(omit);
   if (Spray.pointSpan) {
     const P = PR.pts; setU(P, 'uVP', Cam.vp); setU(P, 'uCamPos', Cam.pos); setU(P, 'uPixH', RT.h / (2 * Math.tan(Cam.fov / 2)));
     setU(P,'uWhaleImpact',Whales.impact);
     setU(P, 'uViewport', [RT.w, RT.h]);
-    setU(P, 'uCol', add3(diffuse,scale3(sprayDirect,.5))); setU(P, 'uBowCol', sprayLight);
+    setU(P, 'uCol', add3(diffuse,scale3(sprayDirect,.5)));
     const first=Spray.pointSpan===SPRAY_N ? 0 : Spray.firstPoint;
     const end=first+Spray.pointSpan;
     // Draw wrapped slots in ascending vertex-ID order, preserving their

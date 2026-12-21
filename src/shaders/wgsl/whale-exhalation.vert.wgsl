@@ -7,6 +7,7 @@ struct gl_DefaultUniformBlock {
     uWind: vec2<f32>,
     uAge: f32,
     uFocal: f32,
+    uSpout: vec4<f32>, // height, lateral spread, swimming speed, visibility
 }
 
 struct gl_PerVertex {
@@ -81,10 +82,16 @@ fn placeWhaleSpray() {
     let travelTime = ageSinceBirth;
     spreadSeed = (particleIndex + 8f);
     let spreadJitter = hash(( & spreadSeed));
-    let forwardXZ = (position.xz + (courseAxis * ((((2.2f * emissionTime) + (0.45f * upwardFraction)) + (nozzleSide * (0.065f + (0.72f * travelTime)))) + ((spreadJitter - 0.5f) * spread))));
+    let shape = unnamed.uSpout;
+    // In a bushy blow the two jets merge. Keep the coastal fork and
+    // the original untyped encounter's paired jets distinct.
+    let jet = nozzleSide * smoothstep(0.84f,1f,shape.y);
+    let drift = jet * (0.065f + 0.72f * travelTime) + (spreadJitter - 0.5f) * spread;
+    let forwardXZ = position.xz + courseAxis * (shape.z * emissionTime + 0.45f * upwardFraction + shape.y * drift);
     position.x = forwardXZ.x;
     position.z = forwardXZ.y;
-    let crosswindXZ = (position.xz + (crosswind * ((((phase - 0.5f) * spread) * 2f) + (side * (0.1f + (0.65f * ageSinceBirth))))));
+    let fork = max(0f,shape.y-1f) * rise;
+    let crosswindXZ = position.xz + crosswind * (shape.y * ((phase - 0.5f) * spread * 2f + jet * (0.1f + 0.65f * ageSinceBirth)) + side * fork);
     position.x = crosswindXZ.x;
     position.z = crosswindXZ.y;
     let driftedXZ = (position.xz + (unnamed.uWind * ((0.045f * ageSinceBirth) + ((0.095f * ageSinceBirth) * ageSinceBirth))));
@@ -93,15 +100,17 @@ fn placeWhaleSpray() {
     let launchPressure = pressure;
     heightSeed = (particleIndex + 3f);
     let launchJitter = hash(( & heightSeed));
-    position.y = (position.y + (((((2.35f + (1.95f * launchPressure)) + (0.72f * launchJitter)) * rise) + (0.23f * ageSinceBirth)) - ((0.13f * ageSinceBirth) * ageSinceBirth)));
+    position.y = (position.y + shape.x * (((((2.35f + (1.95f * launchPressure)) + (0.72f * launchJitter)) * rise) + (0.23f * ageSinceBirth)) - ((0.13f * ageSinceBirth) * ageSinceBirth)));
     position.y = (position.y + ((0.19f * roll) * sin(((2.4f * ageSinceBirth) + (phase * 6.28f)))));
     let viewProjection = unnamed.uVP;
     let puffPosition = position;
     clip = (viewProjection * vec4<f32>(puffPosition.x, puffPosition.y, puffPosition.z, 1f));
     unnamed_1.gl_Position = clip;
     diameter = ((0.25f + ((0.55f + (0.61f * phase)) * ageSinceBirth)) + (((0.31f + (0.2f * phase)) * roll) * ageSinceBirth));
+    diameter *= min(1f,0.52f+0.48f*shape.y);
     pointSize = clamp(((diameter * unnamed.uFocal) / max(0.3f, clip.w)), 1f, 90f);
     vAlpha = (((smoothstep(0f, 0.04f, (unnamed.uAge - birth)) * (1f - smoothstep(0.6f, 3.25f, ageSinceBirth))) * (0.163f + (0.066f * phase))) * (0.61f + (0.39f * pressure)));
+    vAlpha *= shape.w;
     vPhase = ((phase * 6.283f) + (ageSinceBirth * 0.77f));
     return;
 }

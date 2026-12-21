@@ -1,6 +1,7 @@
+import sceneLabels, { authoredPlace, authoredWeather } from '../core/scene-identifiers.js';
 import { Boat } from '../vessels/boat-state.js';
-import { Globe, SeaRegions, elderBanks, homeBayShore, inkSeaMark, sleeperBank } from './geography.js';
-import { placePoint, places, weatherRiskOverlays, worldDatum } from './layout.js';
+import { Globe, HARBOURS, SeaRegions, elderBanks, homeBayShore, inkSeaMark, sleeperBank } from './geography.js';
+import { northernFog, placePoint, places, weatherRiskOverlays, worldDatum } from './layout.js';
 import { isVoyagePreview } from '../voyage/catalog.js';
 import { makeTexture, writeTexture } from '../render/gpu.js';
 import { angWrap, clamp, lerp, mix3, smooth, bearingDeg } from '../core/math.js';
@@ -8,6 +9,8 @@ import { SHOWER_INV_WIDTH } from '../shaders/sky.js';
 import { Waves } from './waves.js';
 import { Sky } from './sky.js';
 import { S } from '../voyage/state.js';
+import { seaClimateAt, seasonPhaseAt } from './climate.js';
+import { polarFogAt } from './polar-passages.js';
 import { OVR, rlyehFront } from './weather-presets.js';
 
 // A clear horizon contains only the charted reefs. Regional fog, downpours and
@@ -33,10 +36,6 @@ function fbmJ(x, z, s, oct) {
   return t / n;
 }
 const SEED = 7;
-// Weather time advances by 60 units per ship-clock hour and already survives
-// mooring, pauses and old saves. Begin at the existing equinox-like climate.
-const SEASON_LENGTH = 48 * 24 * 60;
-function seasonPhaseAt(time) { return Math.sin(2*Math.PI*(time % SEASON_LENGTH)/SEASON_LENGTH); }
 const Field = {
   drift(t) { return [t * 8, t * 13]; },
   // In coordinates travelling with the air mass, a broad cloud shield wraps a narrower rain band.
@@ -75,7 +74,6 @@ const Field = {
       fog: smooth(0.58, 0.74, fbmJ((wx - d[0] * 0.5) / 4200, (wz - d[1] * 0.5) / 4200, SEED + 5, 3)),
       calm: smooth(0.6, 0.74, fbmJ(wx / 4600, wz / 4600, SEED + 6, 3)),
       cirr: fbmJ(wx / 7000 + t / 4000, wz / 7000, SEED + 7, 2),
-      bio: smooth(0.5, 0.66, fbmJ(wx / 6000, wz / 6000, SEED + 8, 3)),
       whale: smooth(0.42, 0.62, fbmJ(wx / 8000, wz / 8000, SEED + 9, 2)),
       archi: smooth(0.45, 0.68, fbmJ(wx / 11000, wz / 11000, SEED + 10, 3)),
       windN: fbmJ(wx / 9000 + t / 2500, wz / 9000, SEED + 11, 2),
@@ -86,17 +84,20 @@ const Field = {
 
 const seaRiskLevels=[
   null,
-  {label:'安全海域',chance:0,crest:0,ink:'#36625b'},
-  {label:'普通海域',chance:.05,crest:2.4,ink:'#755d3f'},
-  {label:'危险海域',chance:.25,crest:3.65,ink:'#984a32'},
-  {label:'深渊海域',chance:.50,crest:4.7,ink:'#62426a'}
+  {label:sceneLabels['safe-waters'],chance:0,crest:0,ink:'#36625b'},
+  {label:sceneLabels['ordinary-waters'],chance:.05,crest:2.4,ink:'#755d3f'},
+  {label:sceneLabels['dangerous-waters'],chance:.25,crest:3.65,ink:'#984a32'},
+  {label:sceneLabels['abyssal-waters'],chance:.50,crest:4.7,ink:'#62426a'}
 ];
 const climateBySea=new Map(places.filter(place=>place.kind==='sea').map(({id,climate})=>[id,climate]));
 const weatherSeas=new Map(SeaRegions.places.map((area,slot)=>[area.id,{area,slot,climate:climateBySea.get(area.id)}]));
+const seasonalSeas=[...weatherSeas.values()].filter(sea=>sea.climate.wetSeason);
 const mirrorSea=weatherSeas.get('cloud-mirror'), sunsetSea=weatherSeas.get('rose-swell');
 const tideSea=weatherSeas.get('star-tide'), shoalSea=weatherSeas.get('flying-fish');
 const gyreSea=weatherSeas.get('lantern-gyre'), passageSea=weatherSeas.get('squall-passage');
 const atollSea=weatherSeas.get('verdant-atoll'), polarSea=weatherSeas.get('polar-drift');
+const copperSea=weatherSeas.get('copper-current'), roaringSea=weatherSeas.get('roaring-westerlies');
+const southIceSea=weatherSeas.get('south-polar-drift');
 const riskAnchors={'home-bay-shore':homeBayShore,'sleeper-bank':sleeperBank,'ink-sea':inkSeaMark};
 const calmFloors=new Map(weatherRiskOverlays.filter(area=>area.calmFloor!==undefined).map(area=>[area.id,area.calmFloor]));
 
@@ -121,7 +122,7 @@ function riskOverlay(config) {
 
 const SeaRisk = {
   window:360, cell:6400, areas:null,
-  openWater:{...seaRiskLevels[2],id:'open-water',name:'公海',level:2},
+  openWater:{...seaRiskLevels[2],id:'open-water',name:authoredPlace('open-water'),level:2},
   current:null, severity:0, fronts:[],
   encounterState:{id:0,bearing:0,seconds:0,height:0,impact:false},
   regions() {
@@ -157,8 +158,10 @@ const SeaRisk = {
     if (activity<=0) return null;
     const offset=area.R*(.44*(age/this.window-.5)+.12*(ihash(area.seed,slot,183)-.5));
     const across=area.R*area.aspect*.34*(ihash(area.seed,slot,553)-.5);
-    return {area,slot,activity,x:area.x+area.cos*offset-area.sin*across,
-      z:area.z+area.sin*offset+area.cos*across,along:.74*area.R,across:.74*area.R*area.aspect};
+    const along=.74*area.R, wide=along*area.aspect, {cos,sin}=area;
+    // How far the turned ellipse reaches east-west and north-south, for the weather map's quick bounds.
+    return {area,slot,activity,x:area.x+cos*offset-sin*across,z:area.z+sin*offset+cos*across,along,across:wide,
+      reachX:Math.hypot(along*cos,wide*sin),reachZ:Math.hypot(along*sin,wide*cos)};
   },
   strength(front,x,z) {
     if (!front) return 0;
@@ -182,12 +185,23 @@ const SeaRisk = {
     }
     return fronts;
   },
+  stormAt(x,z,t=S.wt,area=this.at(x,z)) {
+    return this.forecast(x,z,t,area)>.32;
+  },
+  stormAhead(x,z,dx,dz,speed,range) {
+    if (Weather.paused || Weather.ovr>=0 || Weather.openingLee) return false;
+    for (const seconds of [0,60,120,180]) {
+      const d=Math.min(range,speed*seconds);
+      if (this.stormAt(x+dx*d,z+dz*d,S.wt+seconds*Weather.timeFlow*60)) return true;
+    }
+    return false;
+  },
   route(x,z,points) {
     let level=1,storm=false;
     const sample=(x,z)=>{
       const area=this.at(x,z);
       level=Math.max(level,area.level);
-      if (!storm) storm=this.forecast(x,z,S.wt,area)>.32;
+      if (!storm) storm=this.stormAt(x,z,S.wt,area);
     };
     sample(x,z);
     for (const point of points) {
@@ -199,11 +213,11 @@ const SeaRisk = {
     }
     return {level,storm,...seaRiskLevels[level]};
   },
-  encounter() {
-    if (!Waves.stormSwell[3] && !Waves.stormSwell[7] &&
-        (!Waves.passageWater[2] || this.current?.level!==4)) return null;
+  encounter(watch) {
+    if (!Waves.stormSwell[3] && !Waves.stormSwell[7] && !Waves.rogue &&
+        this.current?.level!==4) return null;
     if (Weather.sheltered() || !isVoyagePreview() && this.at(Weather.absX(),Weather.absZ()).level===1) return null;
-    return Waves.stormEncounter(this.encounterState);
+    return Waves.stormEncounter(this.encounterState,watch);
   }
 };
 
@@ -211,40 +225,55 @@ const SeaRisk = {
 
 const SHELTER_WIND_MAX = 9.5;
 const CALM_WIND = .7; // m/s, upper bound of the calm weather reading
-const W_NUM = ['wind', 'swell', 'chop', 'ripple', 'cloud', 'dark', 'cirrus', 'rain', 'snow', 'iceSeason', 'solarSeason', 'lightning', 'mist', 'fog', 'skyFog', 'bio', 'rainbow', 'fish', 'expo', 'sat', 'warm', 'storm', 'fogA'];
+const W_NUM = ['pressure', 'turn', 'wind', 'swell', 'chop', 'ripple', 'cloud', 'dark', 'cirrus', 'rain', 'snow', 'iceSeason', 'solarSeason', 'lightning', 'mist', 'fog', 'skyFog', 'bio', 'rainbow', 'fish', 'expo', 'sat', 'warm', 'moisture', 'waterC', 'storm', 'fogA', 'ink', 'westerly', 'squallWater', 'iceShelf'];
 const W_VEC = ['water', 'sss', 'shallow', 'lift', 'gain'];
 const mixClimate = (w, cold, temp, warm) => w < 0.5 ? mix3(cold, temp, w * 2) : mix3(temp, warm, (w - 0.5) * 2);
 const NATURAL_PREVIEW = {amount:0, cover:0, storm:0, fog:0, calm:0, windOffset:0, swellOffset:0, electric:0};
 const Weather = {
   cur: null, F: null, hour: 16.4, hourTgt: null, hourRate: 0, timeFlow: 1 / 60, paused: false,
-  ovr: -1, timer: 0, mood: 'sunset', natural: null, farStorm: 0, showers: new Float32Array(24),
+  ovr: -1, timer: 0, mood: 'sunset', natural: null, farStorm: 0, showers: new Float32Array(24), showerStorm: new Float32Array(24),
   // Premultiplied preset contributions let a new choice start at any point in a passing front.
   preview: {...NATURAL_PREVIEW}, lead: {}, skyMix: [0,0,0,0],
   absX() { return Waves.originX + Boat.x; }, absZ() { return Waves.originZ + Boat.z; },
+  // The free skipper's first watch runs on player time, even under the
+  // passage pilot. Let the local front build gradually after ten minutes.
+  firstWatch:Infinity,
+  get openingLee() {
+    return this.ovr<0 ? 1-smooth(600,660,this.firstWatch) : 0;
+  },
+  limitDeparture(w) {
+    const lee=this.openingLee;
+    if (!lee) return;
+    w.wind=Math.min(w.wind,lerp(32,SHELTER_WIND_MAX,lee));
+    w.swell=Math.min(w.swell,lerp(6,1.1,lee));
+    w.storm=Math.min(w.storm,lerp(1,.32,lee));
+    w.lightning=Math.min(w.lightning,1-lee);
+  },
   sheltered() {
     return SeaRisk.current?.level===1 && this.ovr<0 && this.preview.amount<=.025 && !Waves.surge;
   },
   stormPractice() {
     if (!isVoyagePreview()) return 0;
     const name=OVR[this.ovr]?.name;
-    return name==='风暴' || name==='雷暴' ? this.preview.amount : 0;
+    return name===authoredWeather('freeWeatherStorm') || name===authoredWeather('freeWeatherThunderstorm') ? this.preview.amount : 0;
   },
-  openWaterWindBearing(t, windNoise, storm, strait) {
-    const offshore=.4*Math.sin(t/900)+.6*(windNoise-.5)+.32*storm;
+  openWaterWindBearing(t, windNoise, storm, strait, prevailing=0) {
+    const offshore=prevailing+.4*Math.sin(t/900)+.6*(windNoise-.5)+.32*storm;
     const {area:passage}=passageSea;
     // X increases westward. Westerlies drive along the eastbound strait axis.
     const eastbound=Math.atan2(-passage.cos,-passage.sin);
-    return offshore+strait*(eastbound-.65*offshore);
+    return offshore+strait*angWrap(eastbound-offshore)*.85;
   },
   // The fog pilot's passage bends the local breeze and lays its own mist. FogVoyage.init takes this over.
   escort: {localWind:()=>0, fairWater:()=>0, mist:()=>0},
+  passingShower:null,
   windBearing(storm) {
-    const open=this.openWaterWindBearing(S.wt,this.F.windN,storm,SeaRegions.weights[passageSea.slot]);
-    return open+angWrap(this.escort.localWind()-open)*this.escort.fairWater();
+    const open=this.openWaterWindBearing(S.wt,this.F.windN,storm,SeaRegions.weights[passageSea.slot],this.F.prevailing)+(this.passingShower?.turn ?? 0);
+    return open+(this.cur?.turn ?? 0)+angWrap(this.escort.localWind()-open)*this.escort.fairWater();
   },
   naturalAt(x,z,t,weights,lee=0,visible=null) {
-    const d=Field.drift(t), local=Field.sample(x,z,t);
-    const mirror=weights[mirrorSea.slot], sunset=weights[sunsetSea.slot], tide=weights[tideSea.slot], shoal=weights[shoalSea.slot];
+    const d=Field.drift(t), local=Field.sample(x,z,t), climate=seaClimateAt(x,z,t,weights);
+    const mirror=weights[mirrorSea.slot], sunset=weights[sunsetSea.slot], tide=weights[tideSea.slot];
     const gyre=weights[gyreSea.slot], passage=weights[passageSea.slot], atoll=weights[atollSea.slot], polar=weights[polarSea.slot];
     const fair=1-smooth(.18,.68,local.storm);
     // A sheltered surface can keep a long swell. The arriving storm still builds its own wind sea.
@@ -252,15 +281,16 @@ const Weather = {
     local.calm=lerp(local.calm,mirrorTargets.calm,mirror*fair);
     local.swellN=lerp(local.swellN,mirrorTargets.swellNoise,mirror*fair);
     local.windN=lerp(local.windN,mirrorTargets.windNoise,mirror*fair);
-    // Cool, nutrient-rich upwelling distinguishes the ray grounds from the warm flying-fish current even in daylight.
-    local.warm=lerp(lerp(local.warm,.36,tide),1,shoal);
-    local.bio=lerp(local.bio,1,tide);
+    local.warm=climate.warm;
+    local.moisture=climate.moisture;
+    local.waterC=climate.waterC;
+    // The star tide drives luminous wakes, night feeding and the bell theme together.
+    local.bio=tide;
     local.swellN=lerp(local.swellN,sunsetSea.climate.fairWeatherTargets.swellNoise,sunset*fair);
+    // An unobstructed westerly fetch keeps running between the local fronts.
+    local.swellN=lerp(local.swellN,roaringSea.climate.longSwell,weights[roaringSea.slot]);
     // The gyre shelters a rolling swell. The reef breaks the incoming swell
     // while its tidal channels and the polar current remain open to the wind.
-    local.warm=lerp(local.warm,.48,gyre);
-    local.warm=lerp(local.warm,.95,atoll);
-    local.warm=lerp(local.warm,.035,polar);
     local.calm=lerp(local.calm,.38,gyre*fair);
     // Offshore rain still reaches the lagoon, but the island ring takes the
     // wind out of its squalls before the shallow water can build a wind sea.
@@ -295,25 +325,30 @@ const Weather = {
         if(visible && range<6500){
           const metric=SeaRegions.metric(port,x+offsetX,z+offsetZ);
           const wet=strength*passage*(1-smooth(5300,6500,range))*(1-smooth(port.inner*port.inner,port.R*port.R,metric*metric));
-          if(wet>.015) visible.push({dx:offsetX,dz:offsetZ,range,width,strength:wet,score:wet/(1+range/5200)});
+          if(wet>.015) visible.push({dx:offsetX,dz:offsetZ,range,width,strength:wet,storm:CALM,score:wet/(1+range/5200)});
         }
       }
       local.storm=lerp(local.storm,.17+.29*local.storm+.40*rain,passage);
       local.cover=Math.max(local.cover,.50*passage+.48*shield);
       local.calm*=1-passage;
     }
-    const latitude=Globe.latitude(z);
-    const season=seasonPhaseAt(t);
-    const monsoon=season*Math.max(atoll,.73*shoal,.60*tide)*(1-smooth(.31,.59,Math.abs(latitude)));
+    const {latitude,season,localSeason,current,moisture}=climate;
+    let wetInfluence=0;
+    for(const {slot,climate:{wetSeason:{weight,fade}}} of seasonalSeas)
+      wetInfluence=Math.max(wetInfluence,weights[slot]*weight*(1-smooth(fade[0],fade[1],Math.abs(latitude))));
+    const monsoon=localSeason*wetInfluence;
     const wet=Math.max(0,monsoon), dry=Math.max(0,-monsoon);
     // Moisture favours existing cloudy air. Wet months retain clear gaps,
     // and the dangerous offshore fronts below still cross in either season.
     const shower=smooth(.22,.68,local.cover);
     local.storm=local.storm*(1-.57*dry)+wet*(.12+.31*shower);
+    local.cover=clamp(local.cover+.16*(moisture-.54),0,1);
+    local.fog=Math.max(local.fog,copperSea.climate.marineFog*weights[copperSea.slot],
+      Math.max(0,-current)*.70*(1-smooth(.26,.44,Math.abs(latitude))));
     local.cover=lerp(local.cover,.88,wet*(.28+.24*shower))*(1-.36*dry);
     local.fog=lerp(local.fog,.52,.76*wet*(.35+.65*shower))*(1-.52*dry);
     local.seasonDeck=Math.abs(monsoon)*.65;
-    local.iceSeason=season*smooth(.49,.71,latitude);
+    local.iceSeason=localSeason*smooth(.49,.71,Math.abs(latitude));
     local.solarSeason=season;
     for (const bank of elderBanks) {
       const range=Math.hypot(Globe.dx(x-bank.x),z-bank.z);
@@ -325,7 +360,13 @@ const Weather = {
     local.storm*=1-.88*lee; local.cover=lerp(local.cover,.27,lee); local.windN=lerp(local.windN,.59,lee);
     local.calm=lerp(local.calm,.09,lee); local.swellN=lerp(local.swellN,.47,lee);
     const area=SeaRisk.at(x,z);
+    let berthRange=Infinity;
+    for(const port of HARBOURS) berthRange=Math.min(berthRange,Math.hypot(Globe.dx(port.x-x),port.z-z));
+    const offshore=smooth(550,2400,berthRange);
+    local.prevailing=climate.windAngle*offshore;
+    local.tradeCalm=lerp(1,climate.calm,offshore);
     local.riskArea=area;
+    local.wall=this.events?.field(x,z,t,area);
     local.frontSeverity=SeaRisk.forecast(x,z,t,area);
     local.storm=Math.max(Math.min(local.storm,.60),.99*local.frontSeverity);
     local.cover=Math.max(local.cover,.98*local.frontSeverity);
@@ -337,13 +378,17 @@ const Weather = {
     } else if (area.level===4) {
       local.fog=Math.max(local.fog,.63);
     }
+    // The fog bank follows latitude, not a moving storm or the prologue escort.
+    const {south,north,fade}=northernFog;
+    const fog=smooth(south-fade,south,z)*(1-smooth(north,north+fade,z));
+    local.fog=Math.max(local.fog,fog);
     return local;
   },
   sampleNatural() {
     const x=this.absX(), z=this.absZ(), d=Field.drift(S.wt), visible=[];
     this.natural=this.naturalAt(x,z,S.wt,SeaRegions.sample(x,z),this.escort.fairWater(),visible);
     SeaRisk.current=this.natural.riskArea;
-    SeaRisk.severity=this.natural.frontSeverity;
+    SeaRisk.severity=this.natural.frontSeverity*(1-this.openingLee);
     SeaRisk.fronts=SeaRisk.activeFronts();
     const sd = Sky.sunDir, l = Math.hypot(sd[0],sd[2]) || 1;
     // Rain occupies finite cores inside the wider weather front. Their
@@ -355,7 +400,10 @@ const Weather = {
       if (range>14500 || SeaRisk.at(front.x,front.z).id!==front.area.id) continue;
       const strength=front.activity*(1-smooth(9200,14500,range));
       const width=Math.min(front.along,front.across)*.60;
-      visible.push({dx,dz,range,width,strength,score:strength/(1+range/5200)});
+      // The same charge that lets the front throw lightning builds its cloud into a thunderhead. The front advances
+      // along its area's axis, and the storm's shelf cloud leads it.
+      const charge=smooth(.25,.70,front.activity);
+      visible.push({front,dx,dz,range,width,strength,storm:[charge,front.area.cos,front.area.sin,0],score:strength/(1+range/5200)});
     }
     for(let j=cj-3;j<=cj+3;j++) for(let i=ci-3;i<=ci+3;i++){
       const cx=unit*(i+.17+.66*ihash(i,j,161)), cz=unit*(j+.17+.66*ihash(i,j,193));
@@ -366,14 +414,33 @@ const Weather = {
       const strength=smooth(.25,.80,wet)*(1-smooth(6300,9400,range));
       if(strength<.015) continue;
       const width=680+720*ihash(i,j,207);
-      visible.push({dx,dz,range,width,strength,score:strength/(1+range/6500)});
+      visible.push({dx,dz,range,width,strength,storm:CALM,score:strength/(1+range/6500)});
       const anti=-(dx*sd[0]+dz*sd[2])/(Math.max(1,range)*l);
       this.farStorm=Math.max(this.farStorm,strength*smooth(.62,.86,anti)*smooth(800,1900,range));
     }
+    const cell=this.passingShower;
+    if(cell){
+      const dt=S.simT-cell.at;
+      cell.x+=cell.vx*dt; cell.z+=cell.vz*dt; cell.at=S.simT;
+      const dx=Globe.dx(cell.x-x), dz=cell.z-z, range=Math.hypot(dx,dz), width=cell.width;
+      const strength=smooth(0,5,S.simT-cell.start)*(1-smooth(117,146,S.simT-cell.start));
+      visible.push({dx,dz,range,width,strength:1.7*strength,storm:CALM,score:2});
+      // The small wet core and the broader cloud shield share the atlas position.
+      const wet=strength*(1-smooth(.34,1.17,range/width));
+      const shade=strength*(1-smooth(.9,1.92,range/width));
+      const n=this.natural;
+      n.storm=Math.max(n.storm,.61*wet);
+      n.cover=lerp(n.cover,Math.max(.91,n.cover),shade);
+      if(wet>.42)cell.crossed=true;
+      const lee=cell.crossed ? strength*(1-shade) : 0;
+      cell.turn=.46*lee;
+      n.cover*=1-.64*lee;
+    }
     visible.sort((a,b)=>b.score-a.score);
     const cores=visible.slice(0,6).sort((a,b)=>b.range-a.range);
-    this.showers.fill(0);
-    cores.forEach((c,k)=>this.showers.set([c.dx,c.dz,c.width,c.strength],4*k));
+    this.events?.sample(x,z,cores);
+    this.showers.fill(0); this.showerStorm.fill(0);
+    cores.forEach((c,k)=>{this.showers.set([c.dx,c.dz,c.width,c.strength],4*k); this.showerStorm.set(c.storm,4*k);});
     this.nearestShower=cores.reduce((near,c)=>Math.min(near,c.range-c.width/SHOWER_INV_WIDTH),32000);
   },
   advancePreview(dt) {
@@ -410,11 +477,13 @@ const Weather = {
   conditions(F,weights,p,h,mist,sheltered) {
     const s = F.storm, calm = F.calm * (1 - s);
     const o = {};
-    o.storm = s; o.warm = F.warm;
+    o.storm = s; o.warm = F.warm; o.moisture=F.moisture; o.waterC=F.waterC;
     const passage=weights[passageSea.slot]*(1-p.amount);
     const breeze = 5.8*passage + 2.6 + 6.5 * F.windN + 2.2 * smooth(.52, .94, F.cover);
-    o.wind = Math.max(0, lerp(lerp(breeze, 0.45, calm), 19, s) + p.windOffset);
+    o.wind = Math.max(0, lerp(lerp(breeze, 0.45, calm)*lerp(F.tradeCalm,1,p.amount), 19, s) + p.windOffset);
     o.swell = lerp(0.2 + 1.1 * F.swellN, 0.12, calm * 0.8) + 2.6 * s + .80*passage + p.swellOffset;
+    o.turn=0; o.pressure=1015-5*s;
+    if(!sheltered)this.events?.apply(o,F,p);
     if (sheltered) {
       o.wind=Math.min(o.wind,SHELTER_WIND_MAX);
       o.swell=Math.min(o.swell,.55);
@@ -437,11 +506,15 @@ const Weather = {
     const natural=this.naturalAt(x,z,t,weights);
     const field=this.mixField(natural,weights,NATURAL_PREVIEW,[0,0,0,0]);
     const conditions=this.conditions(field,weights,NATURAL_PREVIEW,hour,0,natural.riskArea.level===1);
-    const wind=this.openWaterWindBearing(t,field.windN,conditions.storm,weights[passageSea.slot]);
-    return {...conditions, windFrom:bearingDeg(Math.PI-wind)};
+    const wind=this.openWaterWindBearing(t,field.windN,conditions.storm,weights[passageSea.slot],field.prevailing);
+    return {...conditions, windFrom:bearingDeg(Math.PI-wind-conditions.turn)};
   },
   compute(F) {
     const p=this.preview, o=this.conditions(F,SeaRegions.weights,p,this.hour,this.escort.mist(),this.sheltered());
+    const polarFog=polarFogAt(this.absX(),this.absZ());
+    o.fogA=Math.max(o.fogA,polarFog);
+    o.snow=Math.max(o.snow,.84*polarFog);
+    o.rain*=1-polarFog;
     const s=F.storm, fogA=o.fogA;
     o.chop = 0.45 + 0.5 * smooth(3, 16, o.wind);
     o.ripple = lerp(0.03, 1, smooth(0.4, 4, o.wind));
@@ -451,7 +524,7 @@ const Weather = {
     // few hundred metres away, becomes a soft silhouette against the horizon.
     // Fog droplets scatter light to every side; rain murk dims the distance without glowing around a lamp.
     o.mist = .00370*Math.pow(fogA,1.5)+.0040*smooth(.71,.97,fogA)*(1-s);
-    o.fog = .00001+o.mist+s*.0011;
+    o.fog = .00001+o.mist+s*.0011+.052*polarFog;
     o.skyFog = Math.max(fogA * 0.92, s * 0.55);
     o.bio = F.bio;
     o.fish = smooth(0.4, 0.7, F.warm) * (1 - s);
@@ -459,9 +532,26 @@ const Weather = {
     const influence = 1 - smooth(2500, 19000, 3500);
     const distantRain = this.farStorm * (1 - p.amount * influence) + p.storm * influence;
     o.rainbow = smooth(.20, .61, distantRain) * (1 - smooth(.2, .45, s)) * smooth(.85, .55, F.cover);
-    o.water = mix3(mixClimate(F.warm, [0.012, 0.036, 0.042], [0.006, 0.042, 0.072], [0.0, 0.12, 0.15]), [0.01, 0.035, 0.04], s);
-    o.sss = mix3(mixClimate(F.warm, [0.05, 0.19, 0.16], [0.04, 0.24, 0.26], [0.02, 0.48, 0.4]), [0.06, 0.2, 0.17], s);
-    o.shallow = mixClimate(F.warm, [0.05, 0.16, 0.13], [0.07, 0.3, 0.3], [0.12, 0.6, 0.52]);
+    // A warm shelf reads green through the blue sky reflection. Cold water
+    // loses saturation first, without recolouring the foam or the whole frame.
+    const tint=mixClimate(smooth(7,26,F.waterC), [.023,.055,.059], [.006,.042,.072], [0,.185,.147]);
+    o.water = mix3(tint, [.01,.035,.04], s);
+    // Ocean and atmosphere share the same soft borders, including the
+    // narrow volcanic trough inside the much broader passage weather.
+    const dx=Globe.dx(this.absX()-inkSeaMark.x), dz=this.absZ()-inkSeaMark.z;
+    const along=(.86*dx+.51*dz)/inkSeaMark.along, across=(.86*dz-.51*dx)/inkSeaMark.across;
+    o.ink=1-smooth(.11,1,along*along+across*across);
+    o.westerly=SeaRegions.weights[roaringSea.slot];
+    o.squallWater=SeaRegions.weights[passageSea.slot]*(1-o.ink);
+    o.iceShelf=SeaRegions.weights[southIceSea.slot];
+    o.water=mix3(o.water,[.008,.149,.099],o.westerly);
+    o.water=mix3(o.water,[.013,.107,.154],o.iceShelf);
+    // Light through shallow water over sand. Temperate coasts, a 20 degree harbour
+    // included, carry plankton and silt that keep the water a greyed blue-green;
+    // only the clear warm seas past about 24 degrees glow turquoise over the sand.
+    const clear = F.warm < .5 ? F.warm : .5 + .5 * smooth(.7, .95, F.warm);
+    o.sss = mix3(mixClimate(clear, [0.05, 0.19, 0.16], [0.05, 0.19, 0.19], [0.02, 0.48, 0.4]), [0.06, 0.2, 0.17], s);
+    o.shallow = mixClimate(clear, [0.05, 0.16, 0.13], [0.08, 0.22, 0.21], [0.12, 0.6, 0.52]);
     o.expo = 1.0 + 0.25 * s + 0.1 * fogA;
     o.sat = 1.1 - 0.38 * s - 0.25 * fogA;
     o.lift = [0.004, 0.005, 0.014]; o.gain = [lerp(1, 0.94, s), 1, lerp(1, 1.02, s)];
@@ -498,6 +588,7 @@ const Weather = {
       this.cur.wind=Math.min(this.cur.wind,SHELTER_WIND_MAX);
       this.cur.swell=Math.min(this.cur.swell,.55);
     }
+    this.limitDeparture(this.cur);
     const solarX=this.absX(), longitudeHours=-24*Globe.dx(solarX-this.lastSolarX)/Globe.width;
     this.lastSolarX=solarX;
     if (this.hourTgt !== null) {
@@ -522,16 +613,18 @@ const Weather = {
 
 /* ---------------- Weather map texture (clouds / storms over 80 km) ---------------- */
 const WMap = {
-  N: 128, size: 80000, cx: 0, cz: 0, tex: null, data: null, builtAt:-Infinity,
+  N: 128, size: 80000, cx: 0, cz: 0, tex: null, data: null, builtAt:-Infinity, builtDrift:[0,0],
   init() {
     this.data = new Uint8Array(this.N * this.N * 4);
     this.airBytes = new Uint8Array(this.N * this.N * 2);
     this.builtAt = -Infinity;
-    this.tex = makeTexture({label:'天气图', size:[this.N, this.N], format:'rgba8unorm'});
+    this.tex = makeTexture({label:sceneLabels['weather-map'], size:[this.N, this.N], format:'rgba8unorm'});
   },
   build() {
-    // Snap the background in air-mass space. Regional extreme fronts remain
-    // anchored to world geography while drifting within their weather window.
+    // Snap the background in air-mass space (red: cover, green: storm). Regional fronts stay anchored to world
+    // geography and move only within their weather window, so they go in blue, laid out as the air stood at this
+    // build; the sky reads blue with the drift of this build, not the drift of now, or a front would ride the air
+    // downwind between builds and reach the boat ahead of its forecast.
     const N = this.N, D = this.data, cell = this.size / N, drift = Field.drift(S.wt);
     const fronts=SeaRisk.fronts;
     const gridX=Math.round((Weather.absX()-drift[0])/cell);
@@ -548,7 +641,7 @@ const WMap = {
       const cachedRow=hasAir && j+shiftZ>=0 && j+shiftZ<N;
       const rowOffset=((cacheZ+j)%N)*N;
       rowFronts.length=0;
-      for(const front of fronts) if(Math.abs(wz-front.z)<=front.along) rowFronts.push(front);
+      for(const front of fronts) if(Math.abs(wz-front.z)<=front.reachZ) rowFronts.push(front);
       for (let i=0;i<N;i++) {
         const x=this.cx+(i+.5-N/2)*cell, wx=x+drift[0], o=(j*N+i)*4;
         const k=(rowOffset+(cacheX+i)%N)*2;
@@ -559,23 +652,59 @@ const WMap = {
         }
         let storm=0;
         for (const front of rowFronts) {
-          if (Math.abs(Globe.dx(wx-front.x))>front.along) continue;
+          if (Math.abs(Globe.dx(wx-front.x))>front.reachX) continue;
           const strength=SeaRisk.strength(front,wx,wz);
           if (strength>storm && SeaRisk.at(wx,wz).id===front.area.id) storm=strength;
         }
-        D[o]=Math.max(this.airBytes[k],Math.round(.98*storm*255));
-        D[o+1]=Math.max(this.airBytes[k+1],Math.round(.99*storm*255));
-        D[o+3]=255;
+        D[o]=this.airBytes[k]; D[o+1]=this.airBytes[k+1]; D[o+2]=Math.round(storm*255); D[o+3]=255;
       }
     }
     writeTexture(this.tex, D, [N, N]);
-    this.builtAt=S.wt;
+    this.builtAt=S.wt; this.builtDrift=drift; this.builtFronts=frontKey(fronts);
   },
   update() {
     const d = Field.drift(S.wt);
-    if (Math.abs(S.wt-this.builtAt)>50 ||
+    // Fronts rise and fade over half a minute at the ends of their window; the map follows each step of that, so a
+    // front shows in the sky when the forecast and the deck have it, not up to 50 seconds later.
+    if (Math.abs(S.wt-this.builtAt)>50 || frontKey(SeaRisk.fronts)!==this.builtFronts ||
         Math.max(Math.abs(Weather.absX()-d[0]-this.cx),Math.abs(Weather.absZ()-d[1]-this.cz))>this.size*.085) this.build();
+    this.approach(d);
+  },
+  // The sky reads the front coming at the boat from this map: the air drifts past at (8,13) m/s, less the boat's own
+  // way. Seconds until the inner cloud shield of a front reaches the boat, seconds since one left it, and the closing
+  // speed along the line it comes from. The weather itself (Weather.cur, the forecast) is not touched.
+  front: [Infinity, Infinity, 1, 0, 0],
+  approach(drift) {
+    const N=this.N, cell=this.size/N, air=Field.drift(1), ahead=Boat.fwd();
+    const vx=air[0]-ahead[0]*Boat.u, vz=air[1]-ahead[1]*Boat.u, speed=Math.max(1,Math.hypot(vx,vz));
+    const ux=-vx/speed, uz=-vz/speed, x0=Weather.absX()-drift[0]-this.cx, z0=Weather.absZ()-drift[1]-this.cz;
+    const shiftX=drift[0]-this.builtDrift[0], shiftZ=drift[1]-this.builtDrift[1];
+    const texel=(x,z,channel)=>{
+      const fx=clamp(x/cell+N/2-.5,0,N-1.001), fz=clamp(z/cell+N/2-.5,0,N-1.001);
+      const i=Math.floor(fx), j=Math.floor(fz), a=fx-i, b=fz-j, D=this.data, at=(m,n)=>D[(n*N+m)*4+channel];
+      return lerp(lerp(at(i,j),at(i+1,j),a),lerp(at(i,j+1),at(i+1,j+1),a),b)/255;
+    };
+    const cover=s=>{
+      const x=x0+ux*s, z=z0+uz*s;
+      return Math.max(texel(x,z,0),.98*texel(x+shiftX,z+shiftZ,2));
+    };
+    // Distance along a line to where the cover first passes the shield level, refined between the 100 m steps.
+    const reach=sign=>{
+      let prior=cover(0);
+      if(prior>=SHIELD) return 0;
+      for(let s=100;s<=7000;s+=100){
+        const c=cover(sign*s);
+        if(c>=SHIELD) return s-100*(c-SHIELD)/Math.max(c-prior,1e-4);
+        prior=c;
+      }
+      return Infinity;
+    };
+    this.front=[reach(1)/speed,reach(-1)/speed,speed,ux,uz];
   }
 };
+const SHIELD=.8;
+// Showers outside a thunder front carry no charge and no heading.
+const CALM=[0,0,0,0];
+const frontKey=fronts=>fronts.map(f=>`${f.area.seed}:${f.slot}:${Math.round(f.activity*10)}`).join();
 
 export { CALM_WIND, Field, NATURAL_PREVIEW, OVR, SeaRisk, WMap, Weather, fbmJ, ihash, rlyehFront, vnJ, elderWeather, seasonPhaseAt };

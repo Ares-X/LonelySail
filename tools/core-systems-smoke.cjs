@@ -1,14 +1,13 @@
 /* Exercise per-ship hull insurance, 30% total-value salvage + emergency loan, dual-track ship unlocks, scaled upgrades, seasonal trade quota, wave badges, and chart wreck pins. */
 'use strict';
-const {qaGamePath}=require('./qa-build.cjs');
+const {qaGameURL}=require('./qa-build.cjs');
 const {waitForVoyageFrame}=require('./game-ready.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const path=require('node:path');
-const {pathToFileURL}=require('node:url');
 const {launchBrowser}=require('./browser.cjs');
 
-const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
+const game=qaGameURL(process.argv[2]);
 const shots=process.env.CORE_SYSTEMS_SHOTS || '';
 
 async function snap(page,name) {

@@ -11,7 +11,7 @@ const cases=[
   {width:844,height:390,touch:true},
   {width:1280,height:720,touch:false},
 ];
-// bearingText() is three digits; readStormCrest() caps the warning at 13 seconds.
+// Use the three-digit bearing and two-digit countdown shown on passage.
 const warning='巨浪 359° · 约 13 秒 · 退出船钓，收帆迎浪';
 
 async function main() {
@@ -30,16 +30,25 @@ async function main() {
         const toast=document.querySelector('#toast');
         toast.textContent='来浪逼近 · 已交还船舵';
         toast.style.opacity='1';
-        return {top:toast.getBoundingClientRect().top, height:innerHeight};
+        const initial=toast.getBoundingClientRect().top;
+        // Scripts are stripped above. Supply the live HUD measurements
+        // normally published by the ResizeObserver in src/ui/hud.js.
+        for(const [id,key] of [['sailing-top','top'],['actions','tools']]) {
+          const box=document.getElementById(id).getBoundingClientRect();
+          document.body.style.setProperty('--sailing-'+key+'-bottom',box.bottom+'px');
+        }
+        return {initial,top:toast.getBoundingClientRect().top,height:innerHeight,
+          tools:document.getElementById('sailing-top').getBoundingClientRect().bottom};
       });
       // sailing-hud.css: 19% below the top, 28% once the compass drops to a second row.
       const normalFraction=width<=620?.28:.19;
-      assert.ok(Math.abs(normal.top-normal.height*normalFraction)<1,
+      assert.ok(Math.abs(normal.initial-normal.height*normalFraction)<1 &&
+        Math.abs(normal.top-Math.max(normal.initial,normal.tools+8))<1,
         JSON.stringify({width,height,normal,normalFraction}));
       const incoming=await page.evaluate(text=>{
         const alert=document.querySelector('#voyage-danger');
         const toast=document.querySelector('#toast');
-        alert.textContent=text;
+        alert.querySelector('#wave-orders').textContent=text;
         alert.hidden=false;
         const a=alert.getBoundingClientRect(), t=toast.getBoundingClientRect();
         return {warningTop:a.top,warningBottom:a.bottom, toastTop:t.top, warningLeft:a.left,warningRight:a.right,
@@ -74,9 +83,9 @@ async function main() {
       // A second urgent line (flooding) pushes the card column down with it.
       const twoLines=await page.evaluate(()=>{
         const alert=document.querySelector('#voyage-danger'), mission=document.querySelector('#fog-watch');
-        alert.textContent+='\n船舱进水 34% · 仍在上涨，进港修船'; alert.dataset.lines='2'; mission.hidden=false;
+        alert.querySelector('#wave-orders').textContent+='\n船舱进水 34% · 仍在上涨，进港修船'; alert.dataset.lines='2'; mission.hidden=false;
         const w=alert.getBoundingClientRect(), m=mission.getBoundingClientRect();
-        mission.hidden=true; alert.textContent=alert.textContent.split('\n')[0]; alert.dataset.lines='1';
+        mission.hidden=true; alert.querySelector('#wave-orders').textContent=alert.textContent.split('\n')[0]; alert.dataset.lines='1';
         return {warningBottom:w.bottom,warningHeight:w.height,missionTop:m.top};
       });
       assert.ok(twoLines.missionTop-twoLines.warningBottom>=6 && twoLines.warningHeight>40,JSON.stringify({width,height,...twoLines}));

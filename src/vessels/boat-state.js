@@ -1,7 +1,14 @@
 import { M4, radiansPerDegree } from '../core/math.js';
 
-// Closest apparent wind angle the rig still draws in; square sails cannot point as high.
+// Leave room to pick up speed from rest before closing the wind.
 export const noGoAngle = ship => ship.squareRig ? .95 : .6;
+
+// Braced hard over, the yard still draws with about ten degrees of incidence.
+export const maxBrace = 1.04;
+export const drawingAngle = ship => ship.squareRig ? Math.PI/2-maxBrace+.17 : noGoAngle(ship);
+
+// The key that swings the bow off the wind.
+export const bearAwaySide = boat => boat.lee > 0 ? 'port' : 'starboard';
 
 // Yards forward of midships are the head yards. Backing out of irons the crew braces them
 // round against the after yards, so both ends of the rig swing the bow the same way.
@@ -21,14 +28,14 @@ export const Boat = {
   sheet: 0.7, area: 1, spill: 0, rudder: 0, boom: 0.6, jib: 0.4, billow: 0, luff: 0, jibBillow: 0, jibLuff: 0,
   airRig: null, sailLoadRevision: 0, lee: 1, aws: 0, awa: 0, alpha: 0,
   get sailLoads() { return this.airRig?.loads; },
-  heel: 0, trimErr: 0, ideal: 0, aback: 0, wet: 0, slamCD: 0, drive: 0, autoTrim: false, ground: 0, gybe: 0,
+  heel: 0, trimErr: 0, ideal: 0, aback: 0, wet: 0, slamCD: 0, drive: 0, autoTrim: false, ground: 0, shoal: null, struck: null, gybe: 0,
   massKg: 0,
   hullSea: new Float32Array(6), hullWash: new Float32Array(5*4),
   waterFlow: new Float64Array(6), waterAcceleration: new Float64Array(6), sectionWet: [1,1,1],
   waterShip: null, displacedM3: 0, waterborne: false, airTime: 0, reentryAge: -1,
   entryImpact: 0, entryPoint: {x:0,y:0,z:0,side:0,entry:0},
   bowArmed: false, bowHit: {strength: 0, side: 0, entry: 0, x: 0, y: 0, z: 0},
-  bowWater: [0,0], bowWet: [1,1], bowEntry: [0,0], bowImmersion: [0,0],
+  bowWater: [0,0], bowEntry: [0,0], bowImmersion: [0,0],
   model: M4.ident(), inv: M4.ident(), hb: 0, hs: 0, tw: [0, 0], apparent: [0, 0], twFrom: 0,
   get backing() { return this.u < -.1; },
   castOff(bearing) {

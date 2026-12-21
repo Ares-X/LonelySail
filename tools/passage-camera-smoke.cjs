@@ -1,13 +1,11 @@
 // Choose a port on the chart and inspect the rendered follow camera through turns and takeover.
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 const {ensureUnderway,grantFixtureHull,waitForFixtureHull}=require('./fleet-fixture.cjs');
 const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert = require('node:assert/strict');
-const path = require('node:path');
-const {pathToFileURL} = require('node:url');
-const {launchBrowser} = require('./browser.cjs');
-const url = pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
+const {runBrowserSmoke} = require('./browser.cjs');
+const url = qaGameURL(process.argv[2]);
 
 async function check(page, ship, rate, touch, scene) {
   await page.goto(url+'?test'+(scene?'&practice&scene='+scene:''));
@@ -26,10 +24,14 @@ async function check(page, ship, rate, touch, scene) {
   await press(page.getByRole('button',{name:/灯岬港/}));
   await page.locator('#passage-rate').selectOption(String(rate));
   await press(page.locator('#passage-start'));
-  const result = await page.evaluate(() => {
+  const waitForApproach=ship==='black-pearl';
+  const result = await page.evaluate(waitForApproach => {
     const h = sailQA.Boat.heading, x = sailQA.Boat.x, z = sailQA.Boat.z, rates = new Set();
     let maxAngle=0, maxOffset=0;
-    for (let i=0;i<360;i++) {
+    // The first 360 frames cover only departure. Keep checking the hull
+    // projection until the pilot actually slows on the approach.
+    const frames=waitForApproach ? 12000 : 360;
+    for (let i=0;i<frames;i++) {
       sailQA.advanceFrame(1/240);
       const view = Math.atan2(sailQA.Cam.dir[0],sailQA.Cam.dir[2]);
       maxAngle = Math.max(maxAngle,Math.abs(sailQA.angWrap(view-sailQA.Boat.heading)));
@@ -39,16 +41,18 @@ async function check(page, ship, rate, touch, scene) {
         const clipX = x*m[0]+y*m[4]+z*m[8]+m[12], w = x*m[3]+y*m[7]+z*m[11]+m[15];
         maxOffset = Math.max(maxOffset,Math.abs(clipX/w));
       }
+      if (!sailQA.PassagePilot.target) throw Error('Lost the pilot before camera takeover');
       rates.add(sailQA.PassagePilot.effectiveRate);
+      if (waitForApproach && i>=359 && rates.has(1)) break;
     }
     sailQA.render();
     return {maxAngle,maxOffset,mode:sailQA.Cam.mode,rates:[...rates],turn:sailQA.angWrap(sailQA.Boat.heading-h),
       metres:Math.hypot(sailQA.Boat.x-x,sailQA.Boat.z-z),ground:sailQA.Boat.ground,error:document.querySelector('#err').textContent};
-  });
+  },waitForApproach);
   assert.ok(result.rates.includes(rate) && result.metres>1,result);
   assert.ok(result.maxAngle<.0001 && result.maxOffset<.001,JSON.stringify(result));
   assert.equal(result.mode,0); assert.equal(result.ground,0); assert.equal(result.error,'');
-  if (ship==='black-pearl') assert.ok(result.rates.includes(1),'keeps the stern view when the pilot slows near land');
+  if (waitForApproach) assert.ok(result.rates.includes(1),'keeps the stern view when the pilot slows near land');
   await page.mouse.move(120,270); await page.mouse.down(); await page.mouse.move(180,270); await page.mouse.up();
   const look = await page.evaluate(()=>{sailQA.advanceFrame(.03);return sailQA.angWrap(Math.atan2(sailQA.Cam.dir[0],sailQA.Cam.dir[2])-sailQA.Boat.heading);});
   assert.ok(Math.abs(look+.30)<.01,'can look aside during passage');
@@ -86,9 +90,7 @@ async function checkHarbourReentry(browser) {
   } finally {await page.close();}
 }
 
-(async()=>{
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     await checkHarbourReentry(browser);
     const desktop=await browser.newPage({viewport:{width:1000,height:680}});
     await check(desktop,'sloop',24,false);
@@ -96,5 +98,4 @@ async function checkHarbourReentry(browser) {
     await check(desktop,'corsair',24,false,'12');
     const phone=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
     await check(phone,'black-pearl',24,true);
-  } finally { await browser.close(); }
-})().catch(err=>{console.error(err);process.exitCode=1;});
+});

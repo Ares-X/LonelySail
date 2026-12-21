@@ -1,6 +1,7 @@
 // Hand-maintained vessel materials, wet timber, canvas and fittings.
 // Frozen GLSL: 5d56a38, boat.frag. Keep reflected names and layouts unchanged.
 diagnostic(off, derivative_uniformity);
+//!include pine-bark.wgsl
 struct gl_DefaultUniformBlock {
     uLightVP: mat4x4<f32>,
     uWorksLightVP: mat4x4<f32>,
@@ -12,6 +13,7 @@ struct gl_DefaultUniformBlock {
     uSurfaceReady: u32,
     uBreakerReach: f32,
     uHorizonBias: vec3<f32>,
+    uDiffuseTop: vec3<f32>,
     uReliefBlend: vec2<f32>,
     uReliefSurvey: vec4<f32>,
     uCamPos: vec3<f32>,
@@ -27,13 +29,15 @@ struct gl_DefaultUniformBlock {
     uSecondLamp: vec4<f32>,
     uShelterLight: vec4<f32>,
     uWaterCol: vec3<f32>,
-    uReflectionPass: f32,
+    uMirrorPlane: vec4<f32>,
     uFogDen: f32,
     uLanternOn: f32,
     uWet: f32,
     uClothSeed: f32,
+    uSailSpray: vec4<f32>,
     uRigKind: f32,
     uPineDawn: f32,
+    uPineClose: f32,
     uWhaleGlow: f32,
     uCanvasColor: vec3<f32>,
     uCanvasMetres: vec2<f32>,
@@ -267,7 +271,7 @@ fn worksLightAt(world: ptr<function, vec3<f32>>, normal: ptr<function, vec3<f32>
     let contrastValue = (contrast == 0f);
     conditionValue = contrastValue;
     if !(contrastValue) {
-        conditionValue = (unnamed.uWorksReady < 0.5f);
+        conditionValue = (unnamed.uWorksReady <= 0f);
     }
     if conditionValue {
         return vec2<f32>(1f, 1f);
@@ -282,7 +286,7 @@ fn worksLightAt(world: ptr<function, vec3<f32>>, normal: ptr<function, vec3<f32>
     shadowLayerRadius = 0.9f;
     shadowLayerSlope = slope_2;
     let shadowLayerSample = shadowLayer(&shadowLayerP, &shadowLayerLayer, &shadowLayerRadius, &shadowLayerSlope);
-    beam = mix(1f, shadowLayerSample, contrast);
+    beam = mix(1f, shadowLayerSample, contrast * unnamed.uWorksReady);
     if ((*sun_1).y >= (*moon).y) {
         local = vec2<f32>(beam, 1f);
     } else {
@@ -393,10 +397,19 @@ fn cloudLightAt(rel_1: ptr<function, vec3<f32>>, sun_4: ptr<function, vec3<f32>>
     return vis_1;
 }
 
-fn diffuseSky(n_1: ptr<function, vec3<f32>>, sun_5: ptr<function, vec3<f32>>, lower: ptr<function, vec3<f32>>, upper: ptr<function, vec3<f32>>) -> vec3<f32> {
-    var base_1: vec3<f32>;
-    base_1 = mix(*lower, *upper, vec3(0.5f + 0.5f * (*n_1).y));
-    return max(base_1 * 0.53f, base_1 + unnamed.uHorizonBias * dot((*n_1).xz, (*sun_5).xz));
+//!include diffuse-sky.wgsl
+
+// Even rough wood reflects most of a beam that skims it toward the eye. A high
+// sun never meets the eye at that angle, so this appears only morning and evening.
+fn grazingSheen(normal: vec3<f32>, view: vec3<f32>, sun: vec3<f32>, gloss: f32) -> f32 {
+    let ndl = max(dot(normal, sun), 0f);
+    let ndv = max(dot(normal, view), 0.02f);
+    let bisector = normalize(sun + view);
+    let ndh = max(dot(normal, bisector), 0f);
+    let a2 = 2f / (gloss + 2f);
+    let spread = ndh * ndh * (a2 - 1f) + 1f;
+    let masking = 0.5f / mix(2f * ndl * ndv, ndl + ndv, sqrt(a2));
+    return pow(1f - max(dot(view, bisector), 0f), 5f) * a2 / (3.1416f * spread * spread) * masking * ndl;
 }
 
 fn skyRadianceAt(uv: ptr<function, vec2<f32>>, lod_1: ptr<function, f32>) -> vec3<f32> {
@@ -623,9 +636,40 @@ fn hullMoisture(uv_2: ptr<function, vec2<f32>>, grain_2: ptr<function, f32>) -> 
     film_1 = smoothstep(-0.105f, 0.155f, vWash_1.y + 0.56f * reach_2 - 0.034f + 0.071f * thread);
     trails = smoothstep(-0.07f, 0.22f, vWash_1.y + reach_2 + 0.095f) * thread;
     film_1 = max(film_1 * (0.82f + 0.14f * path), 0.39f * trails) * damp;
+    // The free film edge falls about 7 cm/s, so a board's height above it
+    // tells how long ago the sheet left. For a few seconds after, beads run
+    // down separate threads; their trails stay glossy behind them.
+    let since = max(0f, -(vWash_1.y + reach_2)) / 0.07f;
+    let column = (*uv_2).x * 13f + 0.6f * path;
+    var columnSeed = vec2<f32>(floor(column), 5.3f);
+    let r = stoneHash(&columnSeed);
+    columnSeed.y = 8.9f;
+    let carries = step(0.6f, stoneHash(&columnSeed));
+    var wanderP = vec2<f32>(floor(column) * 1.7f, (*uv_2).y * 4.2f);
+    let wander = stoneNoise(&wanderP);
+    let across = (fract(column) - 0.5f - 0.3f * (r - 0.5f)) / 13f + 0.022f * (wander - 0.5f);
+    let spacing = 0.45f + 0.6f * r;
+    // uT wraps every 100 turns (vesselAnimationTime); each bead makes whole
+    // trips in that span, so the wrap does not show.
+    let trips = round((0.18f + 0.3f * r) * 628.3185f / spacing);
+    let behind = fract((*uv_2).y / spacing + trips * unnamed.uT / 628.3185f + 7.3f * r) * spacing;
+    let width = 0.004f + 0.004f * r;
+    let blur = max(fwidth((*uv_2).x), fwidth((*uv_2).y));
+    let thin = 1f - smoothstep(0.3f * width, width + blur, abs(across));
+    let bead = 1f - smoothstep(0.8f * width, 1.5f * width + blur, length(vec2<f32>(across, 0.7f * (behind - 1.2f * width))));
+    let running = carries * damp * smoothstep(0.08f, 0.3f, vWash_1.x - vWash_1.y) * smoothstep(0.03f, 0.4f, since) * exp(-since / 5f) * (1f - smoothstep(0.004f, 0.016f, blur));
+    let track = running * thin * exp(-behind / (0.12f + 0.3f * r));
+    let rivulet = max(running * bead, 0.55f * track);
+    // While the sheet drains it carries low roll waves down the boards, about
+    // 11 cm apart at 0.6 m/s (3393 waves per wrap of uT).
+    var sheetP = (*uv_2) * vec2<f32>(2.6f, 1.4f);
+    let crests = sin(6.2832f * ((*uv_2).y * 9f + 3393f * unnamed.uT / 628.3185f) + 5f * stoneNoise(&sheetP));
+    let sheet = smoothstep(0.03f, 0.2f, vWash_1.x - vWash_1.y) * (0.5f + 0.5f * crests);
+    film_1 = max(film_1, 0.9f * rivulet);
     damp = max(damp, unnamed.uWet * (0.77f + 0.23f * path));
     film_1 = max(film_1, unnamed.uWet * (0.35f + 0.36f * unnamed.uWet + 0.2f * thread + 0.09f * path));
-    return vec3<f32>(damp, film_1, 0.00055f * thread * film_1);
+    return vec3<f32>(damp, film_1, 0.00055f * thread * film_1 + 0.0016f * running * bead
+        + 0.0011f * film_1 * sheet);
 }
 
 // Signed distance in cloth coordinates to an off-square piece of sailcloth.
@@ -656,6 +700,32 @@ fn finishSkyResponse(material: f32, cloth: bool) -> f32 {
     if (material > 3.5f && material < 4.5f) { return 0.8f; }
     if (material > 6.5f) { return 0.5f; }
     return 0f;
+}
+
+// One pinned bead per wet strip. A larger bead starts moving earlier
+// and leaves a dark, narrowing track in the weave below the impact point.
+fn drainingCanvas(uv: vec2f, contact: vec2f) -> vec2f {
+    let power = contact.y;
+    let cloth = uv * select(unnamed.uSailSize, unnamed.uCanvasMetres, unnamed.uCanvasMetres.x > 0f);
+    let cell = cloth.x * 19f;
+    var seed = vec2f(floor(cell), unnamed.uClothSeed + power);
+    let size = stoneHash(&seed);
+    seed.x += 73f;
+    let fall = stoneHash(&seed);
+    let top = (.13f + 1.48f * sqrt(power)) * fall;
+    let dx = (fract(cell) - .23f - .54f * fall) / 19f + .0025f * sin(37f * cloth.y + size * 21f);
+    let dt = max(0f, contact.x - .38f * (1f - size));
+    let head = top - dt * dt * (.14f + .48f * size);
+    let width = .002f + .006f * size;
+    let aa = max(.001f, .5f * fwidth(cloth.x));
+    let track = smoothstep(head - .01f, head + .01f, cloth.y) * (1f - smoothstep(top,top + .012f,cloth.y))
+        * (1f - smoothstep(width * .35f, width + aa, abs(dx)));
+    let d = length(vec2f(dx, .6f * (cloth.y - head)));
+    let bead = 1f - smoothstep(width * .45f, width + aa, d);
+    let wet = smoothstep(0f, .12f, contact.x) * (1f - smoothstep(1.1f, 1.75f, contact.x))
+        * smoothstep(.03f,.42f,power) * (1f - smoothstep(.009f,.022f,aa));
+    let tail = (1f - smoothstep(.02f, .38f, cloth.y - head)) * (.45f + .55f * size);
+    return vec2f(track * tail,bead) * wet;
 }
 
 fn shadeVessel() {
@@ -1385,10 +1455,6 @@ fn shadeVessel() {
     var wetTimberLightFilm: f32;
     var wetTimberLightHull: bool;
     var hemi: vec3<f32>;
-    var diffuseSkyN: vec3<f32>;
-    var diffuseSkySun: vec3<f32>;
-    var diffuseSkyLower: vec3<f32>;
-    var diffuseSkyUpper: vec3<f32>;
     var clouds: vec2<f32>;
     var cloudLightAtRel: vec3<f32>;
     var cloudLightAtSun: vec3<f32>;
@@ -1449,10 +1515,6 @@ fn shadeVessel() {
     var fibreTint: vec3<f32>;
     var warmSunFibre: vec3<f32>;
     var skyBehind: vec3<f32>;
-    var diffuseSkyN2: vec3<f32>;
-    var diffuseSkySun2: vec3<f32>;
-    var diffuseSkyLower2: vec3<f32>;
-    var diffuseSkyUpper2: vec3<f32>;
     var path_1: vec2<f32>;
     var towardDisk: vec2<f32>;
     var fibreLobe: vec2<f32>;
@@ -1495,7 +1557,7 @@ fn shadeVessel() {
     var conditionValue24: bool;
     var conditionValue26: bool;
     var conditionValue92: bool;
-    if (unnamed.uReflectionPass > 0.5f) && (vW_1.y < 0f) {
+    if (dot(unnamed.uMirrorPlane.xyz, vW_1) + unnamed.uMirrorPlane.w < 0f) {
         discard;
     }
     N_2 = normalize(vN_1);
@@ -2142,6 +2204,25 @@ fn shadeVessel() {
                 } else {
                     local_10 = 0f;
                 }
+                if (deckFilm>0f) {
+                    // The free water retreats to the low rail before the wood dries.
+                    let across = abs(vUV_1.y);
+                    var driftUV = vec2(vUV_1.x*3.1f,across*2.3f-unnamed.uT*.7f);
+                    let drift = stoneNoise(&driftUV);
+                    var clotUV = vec2(vUV_1.x*27f+2.7f*drift,across*11f+1.9f*drift-unnamed.uT*2.2f);
+                    let clot = stoneNoise(&clotUV);
+                    var bubbleUV = vec2(.8f*clotUV.x-.6f*clotUV.y,.6f*clotUV.x+.8f*clotUV.y)*2.7f+vec2(1.3f*clot);
+                    let bubble = stoneNoise(&bubbleUV);
+                    var popUV = vec2(.6f*bubbleUV.x-.8f*bubbleUV.y,.8f*bubbleUV.x+.6f*bubbleUV.y)*2.3f;
+                    let pop = stoneNoise(&popUV);
+                    // Clots crowd the low rail and break up from their thin edges as the film drains.
+                    let rim = smoothstep(.70f,1.12f,across+.42f*deckFilm+.34f*(drift-.5f))*deckFilm;
+                    let mass = .46f*clot+.32f*bubble+.22f*pop;
+                    let blur = .05f+.3f*smoothstep(.2f,1.2f,max(fwidth(bubbleUV.x),fwidth(bubbleUV.y)));
+                    let wear = mix(.80f,.47f,rim);
+                    let suds = smoothstep(wear-blur,wear+blur,mass)*smoothstep(0f,.2f,rim)*(.55f+.45f*pop);
+                    alb_1 = mix(alb_1,vec3(.72f,.8f,.78f),vec3(suds*.68f));
+                }
                 deckWood = local_10;
                 alb_1 = alb_1 * ((1f - 0.26f * pooling) * (1f - 0.36f * deckWood));
                 relief = relief * (1f - 0.48f * pooling);
@@ -2512,7 +2593,7 @@ fn shadeVessel() {
             envK = mix(0.5f, 1f, paint);
         } else if (vM_1 == 44f) {
             uv_14 = vUV_1;
-            red = smoothstep(0.4f, 0.14f, vC_1.y);
+            red = 1f - smoothstep(0.14f, 0.4f, vC_1.y);
             stoneNoiseP64 = uv_14 * vec2<f32>(0.55f, 0.21f);
             let stoneNoiseSample64 = stoneNoise(&stoneNoiseP64);
             wash_1 = stoneNoiseSample64;
@@ -2548,7 +2629,15 @@ fn shadeVessel() {
             stoneNoiseP71 = mat2x2<f32>(vec2<f32>(0.42f, 0.91f), vec2<f32>(-0.91f, 0.42f)) * uv_14 * vec2<f32>(17f, 13f) + vec2(1.3f * trowel);
             let stoneNoiseSample71 = stoneNoise(&stoneNoiseP71);
             grit = stoneNoiseSample71;
-            cut_4 = 0.00045f * bloom_1 + 0.00035f * wash_1 + 0.0003f * trowel + 0.00012f * grit;
+            // Thin limewash follows the dressed stone. Rain exposes the
+            // joints near the foot, while salt leaves the top mottled.
+            let courses = uv_14 * vec2f(1.36, 3.0) + .037 * vec2f(trowel, bloom_1);
+            let course = vec2f(courses.x+.5*floor(courses.y), courses.y);
+            let joint = abs(fract(course)-.5);
+            let mortar = smoothstep(.463,.495,max(joint.x,joint.y))*(1.0-smoothstep(.04,.29,length(fwidth(uv_14))));
+            let exposed = .1+.73*foot+.17*wash_1;
+            alb_1 *= (.52+.29*bloom_1+.16*trowel+.085*grit)*(1.0-.37*exposed*mortar-.12*streak_1);
+            cut_4 = 0.0016f * bloom_1 + 0.001f * wash_1 + 0.0015f * trowel + 0.0007f * grit - .0025*exposed*mortar;
             dxT = dpdx(vW_1);
             dyT = dpdy(vW_1);
             txT = cross(dyT, N_2);
@@ -2617,18 +2706,29 @@ fn shadeVessel() {
             trans = 0.25f;
             gloss_1 = 6f;
             specK_1 = 0.018f;
+        } else if (vM_1 == 7.3125f) {
+            let scale = pineBark(vec3(vUV_1.x,vW_1.y,vUV_1.y));
+            let close = 1f-smoothstep(5f,14f,length(vW_1-unnamed.uCamPos));
+            alb_1 *= mix(1f,scale,close);
+            relief += close*.005f*(scale-1f);
+            gloss_1 = 4f;
+            specK_1 = .013f;
         } else if (vM_1 == 7.375f) {
             p_8 = vUV_1 * 2f - vec2(1f);
             p_8.y = p_8.y + 0.14f * p_8.x;
-            seed_2 = vC_1.z;
+            // Seeds above two identify the boughs with detailed needles ashore.
+            let edgePine = step(1.5f,vC_1.z);
+            seed_2 = vC_1.z - 2f*edgePine;
             uv_15 = p_8 + vec2(seed_2 * 19.3f);
             stoneNoiseP74 = uv_15 * 3.7f;
             let stoneNoiseSample74 = stoneNoise(&stoneNoiseP74);
-            clusters = stoneNoiseSample74;
+            // Keep each spray's three lobes. Resolve successively finer
+            // clusters, twigs and needles only when their cells span pixels.
+            pixel_1 = max(fwidth(p_8.x), fwidth(p_8.y));
+            clusters = mix(stoneNoiseSample74, .5f, smoothstep(.12f,.42f,pixel_1));
             stoneNoiseP75 = uv_15 * 9.7f + vec2(clusters);
             let stoneNoiseSample75 = stoneNoise(&stoneNoiseP75);
-            twigs = stoneNoiseSample75;
-            pixel_1 = max(fwidth(p_8.x), fwidth(p_8.y));
+            twigs = mix(stoneNoiseSample75, .5f, smoothstep(.05f,.2f,pixel_1));
             stoneNoiseP76 = uv_15 * 25f;
             let stoneNoiseSample76 = stoneNoise(&stoneNoiseP76);
             needles = mix(stoneNoiseSample76, 0.5f, smoothstep(0.025f, 0.12f, pixel_1));
@@ -2639,6 +2739,7 @@ fn shadeVessel() {
             c_1 = vec2<f32>(x_1 - 0.5f, p_8.y + 0.13f - 0.12f * x_1) * vec2<f32>(2.12f, 2.5f);
             outline = 1f - min(dot(a_1, a_1), min(dot(b, b), dot(c_1, c_1)));
             density = outline + 0.69f * (clusters - 0.52f) + 0.58f * (twigs - 0.49f) + 0.31f * (needles - 0.47f);
+            density -= 2f*edgePine*unnamed.uPineClose*(1f-smoothstep(6f,16f,length(unnamed.uCamPos-vW_1)));
             let densityValue = (density < 0.07f);
             conditionValue22 = densityValue;
             if !(densityValue) {
@@ -2975,6 +3076,14 @@ fn shadeVessel() {
     gloss_1 = mix(gloss_1, 90f, surfaceWet * select(0.5f, 0.11f, cloth));
     specK_1 = specK_1 + surfaceWet * select(0.25f, 0.017f, cloth);
     alb_1 = alb_1 * (1f - surfaceWet * select(0.25f, 0.34f, cloth));
+    if (cloth && unnamed.uSailSpray.y > 0f) {
+        var drops = drainingCanvas(vUV_1, unnamed.uSailSpray.xy);
+        if (unnamed.uSailSpray.w > 0f) {
+            drops = max(drops, drainingCanvas(vUV_1, unnamed.uSailSpray.zw));
+        }
+        alb_1 *= 1f - .42f * drops.x;
+        emit += (.085f * drops.x + .76f * drops.y) * unnamed.uAmbTop;
+    }
     L = unnamed.uSunDir;
     ndl_2 = max(dot(N_2, L), 0f);
     waterFilm = max(hullFilm, timberFilm);
@@ -2987,12 +3096,7 @@ fn shadeVessel() {
         let wetTimberLightSample = wetTimberLight(&wetTimberLightN, &wetTimberLightV, &wetTimberLightFilm, &wetTimberLightHull);
         emit = emit + wetTimberLightSample;
     }
-    diffuseSkyN = N_2;
-    diffuseSkySun = L;
-    diffuseSkyLower = unnamed.uAmbBot;
-    diffuseSkyUpper = unnamed.uAmbTop;
-    let diffuseSkySample = diffuseSky(&diffuseSkyN, &diffuseSkySun, &diffuseSkyLower, &diffuseSkyUpper);
-    hemi = diffuseSkySample;
+    hemi = diffuseSky(N_2, L, unnamed.uAmbBot, unnamed.uDiffuseTop, unnamed.uHorizonBias);
     hemi = hemi * (1f - 0.88f * vaultShade) + unnamed.uAmbTop * vec3<f32>(0.034f, 0.25f, 0.235f) * vaultShade;
     let vW1Value2 = vW_1;
     let uCamPosValue = unnamed.uCamPos;
@@ -3121,12 +3225,7 @@ fn shadeVessel() {
             sheet_1 = clamp(trans, 0f, 0.94f);
             fibreTint = mix(vec3<f32>(1f, 1f, 1f), unnamed.uCanvasColor / vec3(max(0.035f, unnamed.uCanvasColor.x)), vec3(0.47f * dye));
             warmSunFibre = fibreTint * mix(vec3<f32>(1.1f, 1.02f, 0.85f), vec3<f32>(1.18f, 1.01f, 0.78f), vec3(dye));
-            diffuseSkyN2 = -N_2;
-            diffuseSkySun2 = L;
-            diffuseSkyLower2 = unnamed.uAmbBot;
-            diffuseSkyUpper2 = unnamed.uAmbTop;
-            let diffuseSkySample2 = diffuseSky(&diffuseSkyN2, &diffuseSkySun2, &diffuseSkyLower2, &diffuseSkyUpper2);
-            skyBehind = diffuseSkySample2;
+            skyBehind = diffuseSky(-N_2, L, unnamed.uAmbBot, unnamed.uDiffuseTop, unnamed.uHorizonBias);
             col = col + alb_1 * sheet_1 * (fibreTint * 0.91f * skyBehind - hemi * 0.24f);
             path_1 = incidence / max(vec2<f32>(0.01f, 0.01f), vec2(1f) - (vec2(1f) - incidence) * sheet_1);
             towardDisk = min(vec2<f32>(1f, 1f), vec2<f32>(dot(-V_2, L), dot(-V_2, unnamed.uMoonDir)));
@@ -3145,6 +3244,9 @@ fn shadeVessel() {
     H = normalize(L + V_2);
     ndv = clamp(dot(N_2, V_2), 0f, 1f);
     col = col + sunlight * pow(max(dot(N_2, H), 0f), gloss_1) * specK_1 * ndl_2;
+    if (!cloth) {
+        col += sunlight * grazingSheen(N_2, V_2, L, gloss_1) * smoothstep(0.02f, 0.07f, specK_1);
+    }
     let phi10069Value = (vM_1 == 5f) || (vM_1 == 15f);
     let rubbedOakValue2 = rubbedOak;
     let sampleValue2 = (phi10069Value || rubbedOakValue2);
@@ -3211,7 +3313,7 @@ fn shadeVessel() {
         skyRadianceAtLod8 = 1.3f;
         let skyRadianceAtSample8 = skyRadianceAt(&skyRadianceAtUv8, &skyRadianceAtLod8);
         air = skyRadianceAtSample8;
-        col = mix(col, air * 0.97f, vec3(1f - exp(-d_2 * (0.00012f + 0.8f * unnamed.uFogDen))));
+        col = mix(col, air * 0.97f, vec3(1f - exp(-d_2 * 0.00012f)));
     }
     col = mix(col, unnamed.uFogCol, vec3(1f - exp(-d_2 * unnamed.uFogDen)));
     let colValue = col;

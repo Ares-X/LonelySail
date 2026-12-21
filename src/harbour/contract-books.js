@@ -1,5 +1,8 @@
 import { provisionsRecord } from '../storage/provisions-record.js';
-import { Globe, SeaRegions } from '../world/geography.js';
+import { Globe } from '../world/geography.js';
+import { placePoint } from '../world/layout.js';
+import { t } from '../i18n/language.js';
+import surveyOriginal from '../i18n/weather-survey.zh.js';
 
 // Each commission's ledger section: its blank form and what a stored one must hold.
 // The commission spreads its book into the object it registers in contracts.js.
@@ -15,15 +18,15 @@ export const offshoreMailBook={
   section:'offshoreMail',
   fresh() { return {active:null,log:{},last:null}; }
 };
+const squallPassage=placePoint('squall-passage');
 export const weatherSurveyBook={
   section:'weatherSurvey',
   id:'squall-observation-v1', portId:'cape', pay:260,
   sites:[
-    {id:'channel-station', name:'风口测候区', dx:2700, dz:-850,
-      description:'驶入海峡风口。雨墙和涌浪变化快，靠近前先看短期预报。'},
-    {id:'south-station', name:'海峡南缘测候区', dx:3100, dz:-4400,
-      description:'沿海峡南缘绕过风口，也能交回有效记录。'}
-  ].map(({dx,dz,...site})=>({...site,x:SeaRegions.places[5].x+dx,z:SeaRegions.places[5].z+dz,
+    {id:'channel-station',dx:2700,dz:-850},
+    {id:'south-station',dx:3100,dz:-4400}
+  ].map(({id,dx,dz})=>({id,x:squallPassage.x+dx,z:squallPassage.z+dz,
+    get name(){return t('weather-survey',id);},get description(){return t('weather-survey',id+'-note');},
     kind:'sounding', journalMark:true, R:240, radius:240})),
   fresh() { return {version:1,active:null,receipt:null}; },
   site(id) {return this.sites.find(site=>site.id===id);},
@@ -44,7 +47,7 @@ export const weatherSurveyBook={
           (active.phase==='survey' ? active.reading!==null : active.phase!=='return' || !readingOK(active.reading,active.id))) ||
         receipt!==null && (!idOK(receipt?.id) || receipt.port!==this.portId || ![150,this.pay].includes(receipt.gross) || // 150: pay before the rebalance
           !Number.isSafeInteger(receipt.net) || !numberIn(receipt.net,0,receipt.gross) || !readingOK(receipt.reading,receipt.id)))
-      throw Error('外海测候簿记录无效。');
+      throw Error(surveyOriginal.invalidRecord);
   }
 };
 

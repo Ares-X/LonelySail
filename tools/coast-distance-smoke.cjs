@@ -6,7 +6,7 @@ const {qaGamePath} = require('./qa-build.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
-const {launchBrowser} = require('./browser.cjs');
+const {runBrowserSmoke} = require('./browser.cjs');
 const {webgpuArgs} = require('./webgpu/run.cjs');
 const {installReadback} = require('./qa-readback.cjs');
 
@@ -71,9 +71,7 @@ async function checkTransitions() {
   colour.texture.destroy();depth.texture.destroy();
   return {results,error:error?.message ?? null};
 }
-(async()=>{
-  const browser=await launchBrowser({args:webgpuArgs()});
-  try{
+runBrowserSmoke(async browser=>{
     const page=await browser.newPage();
     await installReadback(page);
     const gameFile=path.resolve(process.argv[2]||qaGamePath());
@@ -87,5 +85,4 @@ async function checkTransitions() {
       // Allow subpixel rasterization and curved-world depth rounding.
       assert(r.changedCoverage<=4 && r.changedNormals<=15,JSON.stringify(r));
     }
-  }finally{await browser.close();}
-})().catch(e=>{console.error(e);process.exitCode=1;});
+}, {args:webgpuArgs()});

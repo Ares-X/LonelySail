@@ -5,7 +5,7 @@ const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
+const {runBrowserSmoke} = require('./browser.cjs');
 const {land}=require('./fishing-smoke.cjs');
 const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
 
@@ -51,9 +51,7 @@ async function rig(page,shallow) {
   });
 }
 
-async function main() {
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const page=await browser.newPage({viewport:{width:920,height:640}}), errors=[];
     page.on('pageerror',err=>errors.push(err.message));
     const shallow=await rig(page,true);
@@ -80,22 +78,20 @@ async function main() {
     await page.locator('#fish-journal').click();
     assert.match(await page.locator('#fish-first-note').innerText(),/咬钩水深 6\.0 米/);
     assert.match(await page.locator('#fish-facts').innerText(),/觅食水层/);
-    const legacy=await page.evaluate(()=>{
+    const earlierLog=await page.evaluate(()=>{
       const r=structuredClone(sailQA.Fishing.records[sailQA.Fishing.catchFish.species.id]);
       delete r.first.depth; delete r.heaviest.depth;
       return {[sailQA.Fishing.catchFish.species.id]:r};
     });
     const older=await browser.newPage();
     older.on('pageerror',err=>errors.push(err.message));
-    await older.addInitScript(log=>localStorage.setItem('lone-sail.fishing-log.old',JSON.stringify(log)),legacy);
     await older.goto(game.href+'?test&seed=154');
     await waitForVoyageFrame(older);
+    await older.evaluate(log=>sailQA.Ledger.change(({fishMarket})=>{fishMarket.log=log;}),earlierLog);
     await older.locator('#fish-open').click(); await older.locator('#fish-journal').click();
     await older.locator('#fish-records button').filter({hasText:fish.name}).first().click();
     const note=await older.locator('#fish-first-note').innerText();
     assert.match(note,/首获笔记/); assert.doesNotMatch(note,/咬钩水深/);
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify({shallow,deep,layers,landed:fish.id,bite}));
-  } finally { await browser.close(); }
-}
-main().catch(error=>{console.error(error);process.exitCode=1});
+});

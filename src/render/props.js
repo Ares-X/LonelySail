@@ -1,6 +1,8 @@
+import sceneLabels from '../core/scene-identifiers.js';
 import {
   Color, DoubleSide, Frustum, LinearFilter, Matrix3, Matrix4, MirroredRepeatWrapping, NearestFilter, RepeatWrapping, SRGBColorSpace, Vector3
 } from 'three';
+import { bindShoreWind } from './voyage-uniforms.js';
 import { mix3 } from '../core/math.js';
 import { weather } from './scene/port/grade.js';
 import { COLOR_FORMAT, DEPTH_FORMAT } from './context.js';
@@ -23,6 +25,7 @@ import {
 const POSITION = {name:'position', loc:0, size:3}, NORMAL = {name:'normal', loc:1, size:3}, UV = {name:'uv', loc:2, size:2}, COLOUR = {name:'color', loc:3, size:3};
 const KINDS = {
   shore:{program:'shore',state:State.opaque,attributes:[POSITION,NORMAL,{name:'surface',loc:2,size:4},COLOUR,{name:'woodUV',loc:4,size:2}]},
+  pineEdge:{program:'pineEdge',state:State.opaque,attributes:[POSITION,NORMAL,{name:'socket',loc:2,size:4},{...COLOUR,size:4}]},
   // Vertex colours on a one-sided mesh (the hearth's fallback stones).
   colour:{program:'propColour', state:State.opaqueCulled, attributes:[POSITION, NORMAL, {loc:2, size:2, constant:[0, 0]}, COLOUR]},
   // Vertex colours on a two-sided mesh whose uv are the camp's metres (the furniture).
@@ -52,14 +55,15 @@ const maps = {map:'mapTransform', aoMap:'aoMapTransform', normalMap:'normalMapTr
 // The pipelines of the camp's three variants in the given targets, for startup. The cargo's and the turtle's compile when their
 // models load (prepareProps).
 function propPipelines(...targets) {
-  const variants=targets.flatMap(to => ['colour', 'colourUv', 'mapped', 'shore'].map(name => [PR[KINDS[name].program], to, vertexLayout(KINDS[name].attributes), KINDS[name].state]));
-  return [...variants,[PR.cargoDepth,shadowTarget,vertexLayout(KINDS.shore.attributes),State.caster]];
+  const variants=targets.flatMap(to => ['colour', 'colourUv', 'pineEdge', 'mapped', 'shore'].map(name => [PR[KINDS[name].program], to, vertexLayout(KINDS[name].attributes), KINDS[name].state]));
+  return [...variants,[PR.portShadow,shadowTarget,vertexLayout(KINDS.shore.attributes),State.caster]];
 }
 
 // The variant a mesh selects. Anything the baseline never drew is refused rather than drawn wrongly.
 const mapLetters = [['map', 'm'], ['aoMap', 'a'], ['normalMap', 'n'], ['roughnessMap', 'r'], ['metalnessMap', 'x']];
 function propKind({material, geometry, isSkinnedMesh}) {
   if (Array.isArray(material)) throw Error('A prop mesh with several materials is outside the variants');
+  if (geometry.hasAttribute('socket')) return 'pineEdge';
   if (geometry.hasAttribute('surface')) return 'shore';
   if (material.isMeshBasicMaterial && material.transparent) return 'contact';
   if (!material.isMeshStandardMaterial || material.transparent) throw Error('Prop material is outside the three variants: ' + material.type);
@@ -113,7 +117,7 @@ function propTexture(texture) {
   if (texture.isCanvasTexture) {
     const size=[image.width,image.height];
     const rgba=image.getContext('2d').getImageData(0,0,...size).data;
-    const uploaded=makeTexture({label:'栈桥接触阴影',size,format:'r8unorm',filter:linear});
+    const uploaded=makeTexture({label:sceneLabels["pier-contact-shadow"],size,format:'r8unorm',filter:linear});
     const mask=new Uint8Array(size[0]*size[1]);
     for(let i=0;i<mask.length;i++)mask[i]=rgba[i*4];
     writeTexture(uploaded,mask,size);
@@ -132,7 +136,7 @@ function propTexture(texture) {
   texture.addEventListener('dispose', () => { gpuTextures.delete(texture); destroyAfterSubmit(uploaded.texture); });
   return uploaded;
 }
-const dfgLUT = makeTexture({label:'DFG 表', size:[16, 16], format:'rg16float'});
+const dfgLUT = makeTexture({label:sceneLabels["dfg-lookup-table"], size:[16, 16], format:'rg16float'});
 writeTexture(dfgLUT, DFG_LUT, [16, 16]);
 
 // The targets the props draw into: the shaded image (one sample or four) and the mirror, which has the first, and the works' shadow.
@@ -165,8 +169,8 @@ function gatherLights(lights, view) {
       place.setFromMatrixPosition(light.matrixWorld).applyMatrix4(view);
       gathered.point.push({position:place.toArray(), color:scaled(light.color, light.intensity), distance:light.distance, decay:light.decay});
     } else if (light.isHemisphereLight) {
-      direction.setFromMatrixPosition(light.matrixWorld).transformDirection(view);
-      gathered.hemisphere.push({direction:direction.toArray(), skyColor:scaled(light.color, light.intensity), groundColor:scaled(light.groundColor, light.intensity)});
+      const horizonBias = light.userData.horizonBias.map(c => c * light.intensity);
+      gathered.hemisphere.push({horizonBias, skyColor:scaled(light.color, light.intensity), groundColor:scaled(light.groundColor, light.intensity)});
     } else throw Error('Unsupported light ' + light.type);
   }
   // The variants were compiled for the rig of the camp, the cargo and the turtle: the sun and moon, a hemisphere fill, and one
@@ -180,7 +184,7 @@ function setLights(P, {ambient, directional, point, hemisphere}) {
   setU(P, 'ambientLightColor', ambient);
   directional.forEach((light, i) => { setU(P, `directionalLights[${i}].direction`, light.direction); setU(P, `directionalLights[${i}].color`, light.color); });
   point.forEach((light, i) => { for (const name of ['position', 'color', 'distance', 'decay']) setU(P, `pointLights[${i}].${name}`, light[name]); });
-  hemisphere.forEach((light, i) => { for (const name of ['direction', 'skyColor', 'groundColor']) setU(P, `hemisphereLights[${i}].${name}`, light[name]); });
+  hemisphere.forEach((light, i) => { for (const name of ['horizonBias', 'skyColor', 'groundColor']) setU(P, `hemisphereLights[${i}].${name}`, light[name]); });
 }
 
 /* ---------------- drawing ---------------- */
@@ -226,6 +230,25 @@ const overcast={
   upper:scaled(new Color(rain.hemi),rain.fill), lower:scaled(new Color(rain.ground),rain.fill),
   key:scaled(new Color(rain.key),rain.sun)
 };
+// The fish on the camp's grate: how far each flank is done, the grate's gap along the body, and 1 for a fish.
+const UNCOOKED=[0,0,0,0];
+// The cargo programs have one point-light slot. Pick the closest real
+// lantern per load, in berth coordinates, even in the reflected camera.
+function quayLight(P, object, camera, shore, gathered) {
+  const [x,z]=shore.offset, lamps=shore.quayLights;
+  place.setFromMatrixPosition(object.matrixWorld);
+  let near=Infinity, index=0;
+  for(let i=0;i<lamps.length;i+=4) {
+    const d=(place.x-x-lamps[i])**2+(place.z-z-lamps[i+2])**2;
+    if(d<near){near=d;index=i;}
+  }
+  const power=shore.lamp*lamps[index+3]*1.26;
+  place.set(x+lamps[index],lamps[index+1],z+lamps[index+2]).applyMatrix4(camera.matrixWorldInverse);
+  setU(P,'pointLights[0].position',place.toArray());
+  setU(P,'pointLights[0].color',[power,power*.49,power*.21]);
+  const storm=shore.night*shore.wet;
+  setU(P,'hemisphereLights[0].skyColor',mix3(gathered.hemisphere[0].skyColor,overcast.upper,storm));
+}
 function drawProp(object, camera, sky, gathered) {
   const {material, geometry} = object, kind = propKind(object), P = PR[KINDS[kind].program], own = material.userData.scene;
   modelView.multiplyMatrices(camera.matrixWorldInverse, object.matrixWorld);
@@ -234,6 +257,17 @@ function drawProp(object, camera, sky, gathered) {
   setU(P, 'projectionMatrix', camera.projectionMatrix.elements); setU(P, 'viewMatrix', camera.matrixWorldInverse.elements);
   setU(P, 'cameraPosition', point.setFromMatrixPosition(camera.matrixWorld).toArray()); setU(P, 'isOrthographic', 0);
   setU(P, 'sceneStorage', own.storage); setU(P, 'sceneWet', own.wet); setU(P, 'sceneFog', own.fog); setU(P, 'sceneFogColor', own.fogColor);
+  if(P.u.uHandLamp)setU(P,'uHandLamp',own.lantern);
+  if(P.u.uCoals)setU(P,'uCoals',own.coals);
+  if(kind==='pineEdge'){
+    bindShoreWind(P);
+    setU(P,'uFootsteps',own.steps);
+    setU(P,'uRoot',object.userData.rootY??-1);
+  }else if(kind==='colourUv'){
+    setU(P,'uCanvasAir',own.air);
+    setU(P,'uCanopy',own.roof);
+    setU(P,'uRoast',object.userData.roast??UNCOOKED);
+  }
   if (kind==='shore') {
     const storm=own.wet*own.night;
     setU(P,'uHaze',rain.haze);
@@ -247,7 +281,7 @@ function drawProp(object, camera, sky, gathered) {
     setU(P,'uLamp',own.lamp);
     setU(P,'uLights',own.lights);
     setU(P,'uTime',own.time);
-    setU(P,'uWindTime',own.time);
+    bindPortWind(P,own);
     setU(P,'uDeckY',own.deckY);
     setU(P,'uMirror',own.reflecting?-1:own.reflection?1:0);
     setU(P,'uCasts',[+!!own.key,+!!own.point]);
@@ -256,15 +290,18 @@ function drawProp(object, camera, sky, gathered) {
     if(own.key)setU(P,'uKeyVP',own.key.matrices);
     if(own.point)setU(P,'uLampVP',own.point.matrices);
     bindTexture(P,'uWood',coastMaterials.wood);
+    bindTexture(P,'uCoastSurface',coastMaterials.texture);
+    bindTexture(P,'uHall',own.hall?.texture??coastMaterials.texture);
     bindTexture(P,'uBoardMirror',own.reflection||reflectionTex);
     setU(P,'uInhabitants',+!!own.crew);
+    setU(P,'uContactAt',own.contactAt || [0,0,0]);
     bindTexture(P,'uFootprint',own.contact?propTexture(own.contact):reflectionTex);
     if(own.crew) {
-      setU(P,'uPose',own.crew.poses);
       setU(P,'uFeet',own.crew.feet);
     }
   } else if (kind !== 'contact') {
     setLights(P, gathered);
+    if(object.userData.quay)quayLight(P,object,camera,own.shore,gathered);
     setU(P, 'diffuse', material.color.toArray()); setU(P, 'emissive', [material.emissive.r, material.emissive.g, material.emissive.b].map(c => c * material.emissiveIntensity));
     setU(P, 'roughness', material.roughness); setU(P, 'metalness', material.metalness); setU(P, 'opacity', material.opacity); setU(P, 'alphaTest', material.alphaTest);
     if (material.isMeshPhysicalMaterial) { setU(P, 'ior', material.ior); setU(P, 'specularIntensity', material.specularIntensity); setU(P, 'specularColor', material.specularColor.toArray()); }
@@ -319,14 +356,23 @@ function drawProps(scene, camera, sky, reflecting) {
   if (!items.length) return;
   const gathered = gatherLights(lights, camera.matrixWorldInverse);
   for (const {object} of items) {
-    if (!reflecting || object.material.userData.scene===reflecting) drawProp(object, camera, sky, gathered);
+    const look=object.material.userData.scene;
+    if (!reflecting || look===reflecting || (object.userData.quay && look.shore===reflecting)) drawProp(object, camera, sky, gathered);
   }
 }
 
 // Port vertices and the light cameras are already in berth coordinates.
 const identity=new Matrix4();
-export function castShoreDepth(geometry,vp,first) {
-  const P=PR.cargoDepth;
+function bindPortWind(P,look) {
+  setU(P,'uWindTime',look.time);
+  if(look.crew)setU(P,'uPose',look.crew.poses);
+  if(look.dory)setU(P,'uDory',look.dory.pose.elements);
+  setU(P,'uOffset',look.offset);
+  bindShoreWind(P,look.walkTime);
+}
+export function castShoreDepth(shore,vp,first) {
+  const geometry=shore.caster, P=PR.portShadow;
+  bindPortWind(P,shore);
   setU(P,'projectionMatrix',vp);
   setU(P,'modelViewMatrix',identity.elements);
   draw(P,propMesh(geometry,'shore'),State.caster,first,geometry.index.count-first);

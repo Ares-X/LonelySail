@@ -1,23 +1,25 @@
-import { UI } from './aboard.js';
+import { t } from '../i18n/language.js';
+import { FreeSeaEncounters, UI } from './aboard.js';
 import { Activity } from './activity.js';
 import { bootRoot } from '../startup/cover-state.js';
 import { byId } from '../ui/dom.js';
 import { finishDeparturePreview, isDeparturePreview } from '../startup/departure-preview.js';
 import { Boat } from '../vessels/boat-state.js';
 import { fromRlyeh, isVoyagePreview, voyage } from './catalog.js';
+import { validWorldCircuit } from './world-circuit.js';
 import { Globe } from '../world/geography.js';
 import { Waves } from '../world/waves.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { OVR, Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
+import { VoyageEncounters } from '../world/voyage-encounters.js';
 import { Spray } from '../vessels/sailing.js';
 import { Fish } from '../wildlife/flying-fish.js';
 import { Schools } from '../wildlife/schools.js';
 import { Birds } from '../wildlife/seabirds.js';
 import { Whales } from '../wildlife/whales.js';
 import { manualPace } from './routes.js';
-import { Trail } from '../world/trail-and-storm.js';
 import { Cam } from './camera.js';
 
 import { PassagePilot } from '../navigation/pilotage.js';
@@ -42,12 +44,12 @@ import { syncVoyageAudio } from '../audio/voyage-audio.js';
 // A logged ship position uses absolute chart coordinates, including across a world-origin shift.
 function voyagePosition() {
   return {x:Weather.absX(),z:Weather.absZ(),heading:Boat.heading,area:Boat.area,ship:Boat.ship.id,
-    u:Boat.u,v:Boat.v,sheet:Boat.sheet,autoTrim:Boat.autoTrim,hour:Weather.hour,hourTgt:Weather.hourTgt};
+    u:Boat.u,v:Boat.v,sheet:Boat.sheet,autoTrim:Boat.autoTrim,hour:Weather.hour,hourTgt:Weather.hourTgt,circuit:S.worldCircuit && {...S.worldCircuit}};
 }
 function voyageCheckpoint() {
   return {...voyagePosition(),distance:S.dist,airTime:S.wt,weather:Weather.ovr,fast:manualPace.fast,
     waveTime:S.simT,flood:VoyageSurvival.flood,epoch:VoyageSurvival.epoch,
-    logbook:VoyageLog.id && {id:VoyageLog.id,started:VoyageLog.started}};
+    logbook:VoyageLog.id && {id:VoyageLog.id,started:VoyageLog.started},...FreeSeaEncounters.checkpoint()};
 }
 // An interrupted free sail belongs to this one browser history entry. It
 // neither claims a cargo/mission nor writes a transaction to the captain's ledger.
@@ -59,7 +61,7 @@ function readGraphicsVoyage(saved) {
       b.area<0 || b.area>1 || b.sheet<.14 || b.sheet>1.45 || typeof b.autoTrim!=='boolean' ||
       b.flood<0 || b.flood>1 || !Number.isSafeInteger(b.epoch) || b.epoch<0 ||
       b.distance<0 || b.airTime<0 || b.waveTime<0 || !Number.isInteger(b.weather) || b.weather< -1 || b.weather>=OVR.length ||
-      !FLEET.some(ship=>ship.id===b.ship)) return null;
+      !validWorldCircuit(b.circuit) || !FLEET.some(ship=>ship.id===b.ship)) return null;
   return b;
 }
 function clearGraphicsVoyage() {
@@ -82,7 +84,7 @@ function saveGraphicsVoyage() {
 // Moored restores the ship in place and leaves the opening page up until the player casts off.
 function returnToVoyage(b,moored=false) {
   const ship=isVoyagePreview()?FLEET.find(hull=>hull.id===b.ship):Shipyard.active();
-  if (!ship || ship.id!==b.ship) throw Error('这趟航程需要原来的船只。');
+  if (!ship || ship.id!==b.ship) throw Error(t('page','voyageNeedsItsBoat'));
   Anchorage.raise(true);
   if (PassagePilot.target) PassagePilot.stop();
   if (PortOffice.panel.open) PortOffice.panel.close();
@@ -96,16 +98,18 @@ function returnToVoyage(b,moored=false) {
   }
   syncVoyageAudio(); manualPace.sync();
   resetInput(); UI.board(ship);
-  Object.assign(Boat,{x:Globe.dx(b.x-Waves.originX),z:b.z-Waves.originZ,heading:b.heading,
+  Object.assign(Boat,{shoal:null,ground:0,x:Globe.dx(b.x-Waves.originX),z:b.z-Waves.originZ,heading:b.heading,
     u:b.u,v:b.v,area:b.area,autoTrim:b.autoTrim,sheet:b.sheet,yawRate:0,roll:0,pitch:0,rv:0,pv:0});
-  Spray.p.fill(0); Spray.pointSpan=0; Spray.sheetCount=0; Spray.deckBursts.length=0; S.pendingHullSound=null;
+  Spray.clear(); S.pendingHullSound=null;
+  if (FreeSeaEncounters.enabled) VoyageEncounters.end();
   Fish.count=0; Fish.list.length=0; Fish.rings.length=0; Fish.passIn=.4;
   Schools.list.length=0; Birds.list.length=0; Birds.flocked.clear();
   Whales.list.length=0; Whales.impactStrength=0; Whales.gyreIn=1.3;
+  S.worldCircuit=b.circuit ?? null;
   Weather.hour=b.hour; Weather.hourTgt=null; Weather.lastSolarX=b.x;
   if (wasPreviewing) Weather.init();
   if (b.hourTgt!=null) Weather.jumpHour(b.hourTgt);
-  PassagePilot.departureHeading=null; Cam.first=true; Trail.reset(); Islands.update(0);
+  PassagePilot.departureHeading=null; Cam.first=true; Islands.update(0);
 }
 
 export {

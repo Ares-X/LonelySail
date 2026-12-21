@@ -1,7 +1,13 @@
 // Hands the played voyage's owners to the scene, which otherwise sails empty (voyage/aboard.js).
 import { comeAboard } from '../voyage/aboard.js';
+import { Shipyard } from '../vessels/shipyard.js';
+import { drawFrontSpray } from '../render/passes/front-spray.js';
+import { installFrontEvents } from '../world/front-events.js';
+import { installStormLookout } from '../world/waves.js';
 import { Snd } from '../audio/soundscape.js';
 import { CampCooking } from '../camping/cooking.js';
+import { portLightPool } from '../render/scene/port/light-pool.js';
+import { campScene } from '../render/scene/camp.js';
 import { CampLife } from '../camping/life.js';
 import { CampShore } from '../camping/shore.js';
 import { EncounterVessel } from '../community/encounter-vessel.js';
@@ -38,7 +44,11 @@ import { Anchorage } from '../voyage/anchorage.js';
 import { Cabin } from '../voyage/cabin.js';
 import { DeckWalk } from '../voyage/deck-walk.js';
 import { HomeBay } from '../voyage/home-bay.js';
+import { SeaWatch } from '../voyage/sea-watch.js';
+import { FreeSeaEncounters } from '../voyage/free-sea-encounters.js';
 import { clearGraphicsVoyage, readGraphicsVoyage } from '../voyage/position.js';
+import { crossPolarFrame } from '../voyage/polar-crossing.js';
+import { advanceWorldCircuit } from '../voyage/world-circuit.js';
 import { VoyageSurvival } from '../voyage/survival.js';
 import { TempleView } from '../voyage/temple-view.js';
 import { StoryPlaces } from '../story/places.js';
@@ -46,13 +56,16 @@ import { StoryEvents } from '../story/events.js';
 import { StoryCutscene } from '../story/cutscene.js';
 
 export function boardVoyage() {
+  installStormLookout();
+  installFrontEvents();
   comeAboard({
     Anchorage, Archaeology, Cabin, CampCooking, CampLife, CampShore, ChartSurvey, DeckWalk, EncounterVessel, FishMarket,
-    Fishing, FishingEcology, FishingHUD, FishingRodMotion, FishingStation, FishingVisual, FogVoyage, FogWater,
+    Fishing, FishingEcology, FishingHUD, FishingRodMotion, FishingStation, FishingVisual, FogVoyage, FogWater, FreeSeaEncounters, SeaWatch,
     Freight, HarbourContracts, HelmAssist, HomeBay, Keys, Ledger, MailRelay, Naturalist, OffshoreMail, PassagePilot,
     PortOffice, Provisions, SailTrial, ShoreSalvage, Snd, StoryCutscene, StoryEvents, StoryPlaces, TempleView, Treasury, UI, VoyageLog, VoyageSurvival,
-    advanceDepartureLight, clearGraphicsVoyage, departureSailArea, feedingCell, feedingTurn, fishingGroundAt,
+    advanceDepartureLight, advanceWorldCircuit, drawFrontSpray, campScene, portLightPool, clearGraphicsVoyage, crossPolarFrame, departureSailArea, feedingCell, feedingTurn, fishingGroundAt,
     frame, input, isDeparturePreview, keyHalyard, keyHelm, modalPaused, readGraphicsVoyage,
-    permitsShoalFeedingSign, refreshDepartureWeather, resetVoyageClock, schoolProfile, setSail, stopAnimationLoop, voyageRate
+    permitsShoalFeedingSign, refreshDepartureWeather, resetVoyageClock, schoolProfile, setSail, stopAnimationLoop,
+    strikeGrounding:(id,closing)=>Shipyard.strike(id,closing), voyageRate
   });
 }

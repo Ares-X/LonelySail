@@ -1,13 +1,12 @@
 // Real vessel vertices and one dry-weather overtop in the browser; the water balance is in deck-water.test.cjs.
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
-const {pathToFileURL}=require('node:url');
 const {launchBrowser} = require('./browser.cjs');
 const {webgpuArgs} = require('./webgpu/run.cjs');
 const {installReadback} = require('./qa-readback.cjs');
-const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
+const game=qaGameURL(process.argv[2]);
 
 async function verifyGame(browser){
   const page=await browser.newPage({viewport:{width:820,height:540},reducedMotion:'reduce'});
@@ -34,8 +33,12 @@ async function verifyGame(browser){
       sailQA.DeckWash.reset();
       sailQA.DeckWash.prepare(junk);
       const water=sailQA.Waves.height;
+      // The first probe assumes a level deck. The scene may start with
+      // enough pitch to drain the bow into the stern over ten updates.
+      const savedModel=sailQA.Boat.model;
       function atRail(i){return sailQA.M4.xform(sailQA.Boat.model,sailQA.DeckWash.rails[i]);}
       try{
+        sailQA.Boat.model=sailQA.M4.trs([sailQA.Boat.x,sailQA.Boat.y,sailQA.Boat.z],sailQA.Boat.heading,0,0);
         sailQA.Waves.height=()=>-4;
         sailQA.DeckWash.update(sailQA.Boat,.02,9);
         const clear=sailQA.DeckWash.water.every(v=>v===0);
@@ -49,14 +52,12 @@ async function verifyGame(browser){
         const first=Array.from(sailQA.DeckWash.water);
         const splash=Array.from(sailQA.DeckWash.packed);
         sailQA.Waves.height=()=>-4;
-        const savedModel=sailQA.Boat.model;
         sailQA.Boat.model=sailQA.M4.trs([sailQA.Boat.x,sailQA.Boat.y,sailQA.Boat.z],sailQA.Boat.heading,-.24,.38);
         for(let i=0;i<22;i++) sailQA.DeckWash.update(sailQA.Boat,.02,9);
         const after=Array.from(sailQA.DeckWash.water);
-        sailQA.Boat.model=savedModel;
         sailQA.DeckWash.packed.set(splash);
         return {clear,rainOnly,bowHead,first,after};
-      }finally{sailQA.Waves.height=water;}
+      }finally{sailQA.Waves.height=water;sailQA.Boat.model=savedModel;}
     });
     assert.equal(probe.clear,true);
     assert.equal(probe.rainOnly,true);

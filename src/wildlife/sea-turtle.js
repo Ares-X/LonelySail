@@ -1,28 +1,32 @@
+import { FreeSeaEncounters, UI } from '../voyage/aboard.js';
 import { Boat } from '../vessels/boat-state.js';
 import { Globe, turtleHabitat } from '../world/geography.js';
+import { placePoint } from '../world/layout.js';
 import { storageScale } from '../render/context.js';
-import { inView, lerp, smooth, bearingDeg, compassPoint } from '../core/math.js';
+import { inView, lerp, smooth, bearingDeg, compassKey } from '../core/math.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
 import { Weather } from '../world/weather.js';
 import { Fish } from './flying-fish.js';
-import { Storm } from '../world/trail-and-storm.js';
+import { Storm } from '../world/storm.js';
 import { S } from '../voyage/state.js';
 import { harbourRenderer } from '../render/coordinator.js';
 
 // A resident turtle forages in the sheltered, charted reef channel.
 const SeaTurtle={
   animal:null,
-  update(W) {
-    const dx=Globe.dx(Weather.absX()-turtleHabitat.x), dz=Weather.absZ()-turtleHabitat.z;
+  update(W, site=turtleHabitat) {
+    const dx=Globe.dx(Weather.absX()-site.x), dz=Weather.absZ()-site.z;
     if (Math.hypot(dx,dz)>180) { this.animal=null;return; }
 
     const time=S.simT, angle=.86+time*.045;
-    const x=Globe.dx(turtleHabitat.x-Waves.originX)+14*Math.cos(angle);
-    const z=turtleHabitat.z-Waves.originZ+9*Math.sin(angle);
+    const x=Globe.dx(site.x-Waves.originX)+14*Math.cos(angle);
+    const z=site.z-Waves.originZ+9*Math.sin(angle);
     const sea=Waves.height(x,z), boatRange=Math.hypot(x-Boat.x,z-Boat.z);
     const phase=time%42;
-    const surface=smooth(.45,1.85,phase)*(1-smooth(4.9,7.3,phase))
+    // Rest at the surface on a long passage. A close approach still scares it down.
+    const rest=FreeSeaEncounters.enabled && FreeSeaEncounters.sailingSeconds>=1800 ? 14 : 4.9;
+    const surface=smooth(.45,1.85,phase)*(1-smooth(rest,rest+2.4,phase))
       *(1-smooth(.45,.82,W.storm))*(1-.85*(1-smooth(4,8,boatRange)));
     const height=lerp(-.78-.18*Math.sin(angle*3),.065+.012*Math.sin(time*1.8),surface);
     const yaw=Math.atan2(-14*Math.sin(angle),9*Math.cos(angle));
@@ -36,6 +40,8 @@ const SeaTurtle={
     if (this.animal && boatRange<64 && surface>.68 && this.animal.surface<=.68) {
       Fish.surfaceRing(x,z,Math.sin(yaw),Math.cos(yaw),false,2.4,1.02);
     }
+    if(this.animal && boatRange<64 && surface>.68 && Math.floor(phase/3)>Math.floor(this.animal.time%42/3))
+      Fish.surfaceRing(x,z,Math.sin(yaw),Math.cos(yaw),false,1.8,.72);
     this.animal={p,sea,slopeX,slopeZ,surface,height,yaw,pitch,roll,time,boatRange};
   },
   frame({vp,omit}) {
@@ -53,10 +59,29 @@ const SeaTurtle={
   cameraClue() {
     const a=this.animal;
     if (!a || a.boatRange>55 || harbourRenderer?.turtle?.assetState!=='ready') return '';
-    const bearing=compassPoint(bearingDeg(Math.atan2(Boat.x-a.p[0],a.p[2]-Boat.z)));
-    return a.surface>.62 ? bearing+'面的浅水里有海龟换气。' :
-      '留意'+bearing+'面的礁边，绿海龟会浮出水面换气。';
+    const bearing=compassKey(bearingDeg(Math.atan2(Boat.x-a.p[0],a.p[2]-Boat.z)));
+    return UI.turtleLookout(bearing,a.surface>.62);
   }
 };
 
-export { SeaTurtle };
+// Only playable voyages need to select a resident reef, not the sea-only observer.
+let southHabitat, activeHabitat;
+const withinHabitat=(site,x,z)=>Math.hypot(Globe.dx(x-site.x),z-site.z)<=180;
+function updateResidentTurtle(W) {
+  if(!southHabitat) {
+    const coral=placePoint('south-coral');
+    southHabitat={x:coral.x+45,z:coral.z+430};
+  }
+  const ax=Weather.absX(), az=Weather.absZ();
+  const site=withinHabitat(turtleHabitat,ax,az) ? turtleHabitat
+    : withinHabitat(southHabitat,ax,az) ? southHabitat : null;
+  if (site!==activeHabitat) {
+    // A recovered voyage can change sites before the same animation frame draws.
+    if(activeHabitat) harbourRenderer?.turtle?.release();
+    activeHabitat=site;
+    SeaTurtle.animal=null;
+  }
+  if (site) SeaTurtle.update(W,site);
+}
+
+export { SeaTurtle, updateResidentTurtle };

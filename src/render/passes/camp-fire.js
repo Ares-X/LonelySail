@@ -1,3 +1,4 @@
+import sceneLabels from '../../core/scene-identifiers.js';
 import { COLOR_FORMAT } from '../context.js';
 import { clamp, scale3 } from '../../core/math.js';
 import { State, beginPass, bindTexture, drawFS, endPass, makeTarget, makeTexture, setU } from '../gpu.js';
@@ -5,7 +6,7 @@ import { Sky } from '../../world/sky.js';
 import { PR } from '../programs.js';
 import { cloudNoise } from '../static-targets.js';
 import { RT, renderProfiles } from '../targets.js';
-import { Storm } from '../../world/trail-and-storm.js';
+import { Storm } from '../../world/storm.js';
 import { Cam } from '../../voyage/camera.js';
 import { CampLife } from '../../voyage/aboard.js';
 
@@ -20,7 +21,7 @@ const CampFirePass={
   prepare(size){
     if(this.target?.size===size)return;
     this.release();
-    const tex=makeTexture({label:'营火体积',size:[size,size],format:COLOR_FORMAT,target:true,filter:{}});
+    const tex=makeTexture({label:sceneLabels["campfire-volume"],size:[size,size],format:COLOR_FORMAT,target:true,filter:{}});
     this.target={size,tex,fbo:makeTarget({color:[tex]})}; this.stats.targets=1;
   },
   pixels(center){
@@ -52,7 +53,7 @@ const CampFirePass={
   // After the scene pass has ended and resolved.
   draw({s,rect},timer){
     const steps=RT.profile===renderProfiles.high?32:RT.profile===renderProfiles.medium?16:0;
-    const limit=steps===32?160:steps===16?112:80;
+    const limit=steps===32?224:steps===16?144:80;
     const [x,y,w,h]=rect, scale=Math.min(.66,limit/Math.max(w,h));
     const width=Math.max(1,Math.round(w*scale)),height=Math.max(1,Math.round(h*scale));
     const uv=[x/RT.w,y/RT.h,w/RT.w,h/RT.h],projZ=[Cam.proj[10],Cam.proj[14]];

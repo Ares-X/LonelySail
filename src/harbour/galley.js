@@ -1,3 +1,6 @@
+import { serviceWord as w, serviceOriginal as original, serviceRecord as record } from '../i18n/harbour-services.js';
+import { fishName, baitName } from '../i18n/fishing-journal.js';
+import { t } from '../i18n/language.js';
 import { harbourAt, requireHarbour } from './port.js';
 import { byId } from '../ui/dom.js';
 import { TAU, clamp, mulberry32 } from '../core/math.js';
@@ -6,14 +9,12 @@ import { Fishing } from '../fishing/angling.js';
 import { FishMarket } from './fish-market.js';
 import { drawFishPlate } from '../fishing/catch-journal.js';
 import { Ledger } from '../storage/ledger.js';
-import { PortOffice } from './port-office.js';
+import { PortOffice, actionError } from './port-office.js';
 import { activateVoyageAudio } from '../audio/voyage-audio.js';
-
-const sizzleRandom=mulberry32(0x53697a7a);
 
 const Galley = {
   round:null, frame:0, source:null,
-  favorite(portId) { return portId==='cape'?'双面脆皮':'余烬嫩烤'; },
+  favorite(portId) { return portId==='cape'?original('gal.crispy'):original('gal.tender'); },
   sisterAt(portId,state) {
     return portId==='cape' && state.salvage?.returned?.home?.includes('keepsake') && !state.fishMarket.hearth?.cape?.teaForSister;
   },
@@ -24,7 +25,7 @@ const Galley = {
   takePortion(market,id,kg) {
     const lot=this.portions(market).find(([key])=>key===id)?.[1];
     if (!lot || Math.abs(lot.kg/lot.count-kg)>.001)
-      throw Error('舱里的鱼刚动过，重挑一尾。');
+      throw Error(w('gal.changed'));
     FishMarket.take(market,id,1,Math.round(lot.value/lot.count));
   },
   thickness(kg) { return clamp(.75+.60*Math.sqrt(kg),.78,1.72); },
@@ -42,22 +43,27 @@ const Galley = {
       const r=this.round;
       if (!r || r.phase!=='prep') return;
       activateVoyageAudio();
-      r.phase='cooking'; r.last=performance.now(); r.nextSizzle=0;
+      r.phase='cooking'; r.last=performance.now();
+      Snd.updateGrill(r,1,1,-.14,'campGrillSet');
       this.controls(); this.tick();
       byId('galley-turn').focus({preventScroll:true});
     };
     byId('galley-turn').onclick=()=>{
       const r=this.round;
-      if (r?.phase==='cooking') {r.side=1-r.side; r.nextSizzle=0; this.paint();}
+      if (r?.phase==='cooking') {
+        r.side=1-r.side;
+        Snd.updateGrill(r,r.hot ? 1 : .23,1,r.hot ? -.14 : .14,'campGrillTurn');
+        this.paint();
+      }
     };
     byId('galley-zone').onclick=()=>{
       const r=this.round;
-      if (r?.phase==='cooking') {r.hot=!r.hot; r.nextSizzle=0; this.paint();}
+      if (r?.phase==='cooking') {r.hot=!r.hot; this.paint();}
     };
     byId('galley-serve').onclick=()=>this.serve();
     dialog.addEventListener('close',()=>{
       if (dialog.open) return;
-      cancelAnimationFrame(this.frame); this.round=null; this.source=null;
+      Snd.stopGrill(); cancelAnimationFrame(this.frame); this.round=null; this.source=null;
       if (byId('port-office').open) byId('galley-open')?.focus({preventScroll:true});
     });
     document.addEventListener('visibilitychange',()=>{if(this.round) this.round.last=performance.now();});
@@ -87,7 +93,15 @@ const Galley = {
   },
   open(port) {
     if (!port || !PortOffice.panel.open || harbourAt()?.id!==port.id || byId('galley').open) return;
-    this.port=port; byId('galley-place').textContent=port.name+' · 饭馆后厨';
+    this.port=port;
+    byId('galley-place').textContent=w('gal.kitchen',{port:t('port-office',port.id)});
+    for (const [id,key] of [['title','title'],['start','start'],['turn','flip'],['serve','serve'],['again','again'],['done','done'],
+      ['heat-hot','heatHot'],['heat-embers','heatEmbers']]) {
+      byId('galley-'+id).textContent=w('gal.'+key);
+    }
+    byId('galley-catch').labels[0].textContent=w('gal.choose');
+    byId('galley-close').setAttribute('aria-label',w('gal.close'));
+    byId('grilling-fish').setAttribute('aria-label',w('gal.fishCanvas'));
     byId('galley').showModal(); this.prepare();
   },
   prepare() {
@@ -95,8 +109,8 @@ const Galley = {
     delete hearth.dataset.dish; this.drawCoals(hearth.querySelector('.coals'));
     const select=byId('galley-catch');
     const lots=this.portions(Ledger.state.fishMarket);
-    select.replaceChildren(...lots.map(([id])=>new Option(Fishing.species.find(f=>f.id===id).name+' · 自带鱼',id)));
-    select.add(new Option('掌勺的沙丁鱼 · 试火','practice'));
+    select.replaceChildren(...lots.map(([id])=>new Option(w('gal.own',{fish:fishName(Fishing.species.find(f=>f.id===id))}),id)));
+    select.add(new Option(w('gal.practiceFish'),'practice'));
     this.round={phase:'prep',side:0,faces:[0,0],core:0,hot:true,last:0};
     this.controls(); this.select();
   },
@@ -114,10 +128,13 @@ const Galley = {
     this.source.getContext('2d').drawImage(canvas,0,0);
     const cape=this.port.id==='cape';
     r.sister=this.sisterAt(this.port.id,Ledger.state);
-    byId('galley-guest').textContent=r.sister?'你捎了禾婆婆的口信。小禾从门边的旧网上解下一颗同样的浮球。「阿姊小时候把鱼放余烬上焖，肉一收紧就拆进茶饭。你能给我做一碗吗？」':cape?'守灯的阿岚在窗边吃饭。「皮烤脆一点，我爱听筷子敲上去那一声。」':
-      '掌勺把饭碗放下。「今天我也想吃口热的。鱼心刚好变白就端来，我喜欢嫩的。」';
-    byId('galley-sign').textContent=(r.practice?'这尾是掌勺请你练手的。':'上桌会用掉舱里一尾'+r.species.name+'。')+
-      (r.sister?'两面都烤出颜色，再移到余烬上，让鱼肉慢慢收紧。':r.thickness>1.15?'鱼身厚，先烤两面，挪到余烬里慢慢焖。':'鱼身薄，留心两面的皮色，鱼心变白就能吃。');
+    byId('galley-guest').textContent=r.sister?w('gal.guestMabel'):cape?w('gal.guestRuth'):
+      w('gal.guestCook');
+    if (cape && !r.sister) byId('galley-guest').textContent+=Ledger.state.fishMarket.hearth?.cape?.gyreDish
+      ? w('gal.menuHas')
+      : w('gal.menuOffer');
+    byId('galley-sign').textContent=(r.practice?w('gal.practice'):w('gal.consume',{fish:fishName(r.species)}))+
+      (r.sister?w('gal.mabelHeat'):r.thickness>1.15?w('gal.thick'):w('gal.thin'));
     this.paint();
   },
   controls() {
@@ -134,56 +151,50 @@ const Galley = {
       const seconds=Math.min(.30,elapsed/1000);
       this.advanceDoneness(r,seconds);
       r.last=now;
-      if (now>=r.nextSizzle && Snd.ready && Snd.ctx.state==='running') {
-        // Wet skin spits as it meets the iron. On the cooler side the pops grow sparse.
-        const t=Snd.ctx.currentTime, strength=(r.hot ? .13 : .046)/(1+.8*r.faces[r.side]);
-        Snd.burst(Snd.white,t,.29,3650,.73,strength,'bandpass',Snd.amb,.016,1800);
-        Snd.burst(Snd.white,t+.07,.052,4600,1.1,strength*.76,'highpass',Snd.amb,.003);
-        r.nextSizzle=now+(r.hot ? 430 : 1040)+sizzleRandom()*380;
-      }
+      Snd.updateGrill(r,r.hot ? 1 : .23,1,r.hot ? -.14 : .14);
       this.paint();
     }
     this.frame=requestAnimationFrame(()=>this.tick());
   },
   skin(value) {
-    return value<.33?'银亮':value<.68?'边缘卷起':value<1.16?'金黄':value<1.48?'深褐':'焦黑';
+    return value<.33?w('gal.skinSilver'):value<.68?w('gal.skinCurl'):value<1.16?w('gal.skinGold'):value<1.48?w('gal.skinBrown'):w('gal.skinBlack');
   },
   paint() {
     const r=this.round, canvas=byId('grilling-fish'), ctx=canvas.getContext('2d');
-    const top=r.faces[1-r.side], under=r.faces[r.side], w=canvas.width, h=canvas.height;
-    ctx.clearRect(0,0,w,h); ctx.drawImage(this.source,0,0);
+    const top=r.faces[1-r.side], under=r.faces[r.side], width=canvas.width, height=canvas.height;
+    ctx.clearRect(0,0,width,height); ctx.drawImage(this.source,0,0);
     ctx.save(); ctx.globalCompositeOperation='source-atop';
-    const glaze=ctx.createLinearGradient(0,.32*h,0,.68*h);
+    const glaze=ctx.createLinearGradient(0,.32*height,0,.68*height);
     glaze.addColorStop(0,'rgba(175,94,37,'+clamp(top*.49,0,.57)+')');
     glaze.addColorStop(1,'rgba(253,184,94,'+clamp(top*.55,0,.62)+')');
-    ctx.fillStyle=glaze; ctx.fillRect(0,0,w,h);
-    ctx.fillStyle='rgba(59,37,22,'+clamp((top-.85)*.85,0,.86)+')'; ctx.fillRect(0,0,w,h);
-    ctx.strokeStyle='rgba(62,38,22,'+clamp(top-.21,0,.84)+')'; ctx.lineWidth=w*.011;
-    for(let x=-h;x<w;x+=w*.12){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x+h*.34,h);ctx.stroke();}
+    ctx.fillStyle=glaze; ctx.fillRect(0,0,width,height);
+    ctx.fillStyle='rgba(59,37,22,'+clamp((top-.85)*.85,0,.86)+')'; ctx.fillRect(0,0,width,height);
+    ctx.strokeStyle='rgba(62,38,22,'+clamp(top-.21,0,.84)+')'; ctx.lineWidth=width*.011;
+    for(let x=-height;x<width;x+=width*.12){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x+height*.34,height);ctx.stroke();}
     // The scored opening exposes the flesh beneath either face.
-    ctx.beginPath(); ctx.moveTo(w*.42,h*.52); ctx.quadraticCurveTo(w*.45,h*.47,w*.49,h*.445);
-    ctx.quadraticCurveTo(w*.475,h*.50,w*.42,h*.52);
+    ctx.beginPath(); ctx.moveTo(width*.42,height*.52); ctx.quadraticCurveTo(width*.45,height*.47,width*.49,height*.445);
+    ctx.quadraticCurveTo(width*.475,height*.50,width*.42,height*.52);
     ctx.fillStyle=r.core<.43?'#ac6965':r.core<.78?'#d6b6a2':r.core<1.54?'#f2e2c0':'#c7af8a'; ctx.fill();
     ctx.restore();
     byId('hearth').dataset.zone=r.hot?'hot':'embers'; byId('hearth').dataset.side=String(r.side);
-    byId('galley-zone').textContent=r.hot?'移到余烬':'移回炭心';
+    byId('galley-zone').textContent=r.hot?w('gal.embers'):w('gal.coals');
     if (r.phase==='cooking') {
-      const sign='贴网一面'+this.skin(under)+'，朝上一面'+this.skin(top)+'。'+
-        (r.core<.43?'刀口里还透着红。':r.core<.78?'刀口边上泛白，鱼心还透亮。':r.core<1.54?'鱼心刚白，拨开会分瓣。':'鱼肉已开始收紧。');
+      const sign=w('gal.sides',{under:this.skin(under),top:this.skin(top)})+
+        (r.core<.43?w('gal.coreRed'):r.core<.78?w('gal.coreRaw'):r.core<1.54?w('gal.coreReady'):w('gal.coreFirm'));
       if (byId('galley-sign').textContent!==sign) byId('galley-sign').textContent=sign;
     }
   },
   outcome(r) {
     const lo=Math.min(...r.faces),hi=Math.max(...r.faces);
-    if (hi>=1.48) return {dish:'焦边烤鱼',words:'掌勺刮下发苦的焦边。「下回闻到焦香，就把鱼挪离炭心。」'};
-    if (!this.cooked(r)) return {dish:'回炉烤鱼',words:'掌勺把鱼移回余烬。「心里还差一点，一起在炉边等它熟。」'};
-    if (r.core>=1.54) return {dish:'烤鱼茶泡饭',words:'鱼肉紧了，掌勺拆下鱼肉，浇一匙热茶，换了道吃法。'};
-    if (lo>=.68) return {dish:'双面脆皮',words:this.port.id==='cape'?'阿岚用筷尖敲了两下鱼皮。「就这个响儿。」她把这道菜记上窗边的小牌。':'掌勺掰开一角金皮，留给了刚下工的伙计。「你这一手烤得脆。」'};
-    return {dish:'余烬嫩烤',words:this.port.id==='cape'?'阿岚尝了一筷。「这口很嫩。下回给我在炭心多留一瞬，我爱脆皮。」':'掌勺夹开鱼肉，两瓣刚好分开。「给我留块鱼腮。这道我替你写上去。」'};
+    if (hi>=1.48) return {dish:original('gal.burnt'),words:w('gal.burntReply')};
+    if (!this.cooked(r)) return {dish:original('gal.underdone'),words:w('gal.underdoneReply')};
+    if (r.core>=1.54) return {dish:original('gal.tea'),words:w('gal.teaReply')};
+    if (lo>=.68) return {dish:original('gal.crispy'),words:this.port.id==='cape'?w('gal.crispyRuth'):w('gal.crispyCook')};
+    return {dish:original('gal.tender'),words:this.port.id==='cape'?w('gal.tenderRuth'):w('gal.tenderCook')};
   },
   plate(dish) {
     const hearth=byId('hearth'), canvas=hearth.querySelector('.coals'), ctx=canvas.getContext('2d');
-    const tea=dish==='烤鱼茶泡饭', random=mulberry32(177);
+    const tea=dish===original('gal.tea'), random=mulberry32(177);
     hearth.dataset.dish=tea?'tea':'fish';
     const oval=(x,y,rx,ry,angle,color)=>{
       ctx.fillStyle=color; ctx.beginPath(); ctx.ellipse(x,y,rx,ry,angle,0,TAU); ctx.fill();
@@ -211,38 +222,45 @@ const Galley = {
   async serve() {
     const r=this.round;
     if (!r || r.phase!=='cooking') return;
-    r.phase='serving'; cancelAnimationFrame(this.frame); this.controls();
+    r.phase='serving'; Snd.stopGrill(); cancelAnimationFrame(this.frame); this.controls();
     const result=this.outcome(r), id=r.species.id, portId=this.port.id;
     let message=result.words, served=true;
-    if (r.sister && result.dish!=='焦边烤鱼' && result.dish!=='回炉烤鱼') {
-      message=result.dish==='烤鱼茶泡饭'?'小禾拆了半尾鱼拌进茶饭。「就是这一口。你下回过港，跟阿姊说，我那颗也还在。」':
-        '小禾尝了口，笑着把茶碗收了起来。「这个我也爱。阿姊那道要在余烬上再多等一会。」';
+    if (r.sister && result.dish!==original('gal.burnt') && result.dish!==original('gal.underdone')) {
+      message=result.dish===original('gal.tea')?w('gal.mabelTea'):
+        w('gal.mabelOther');
     }
     if (!r.practice) {
       try {
         const gift=await Ledger.change(draft=>{
           requireHarbour(portId);
           const market=draft.fishMarket;
-          if (r.sister && !this.sisterAt(portId,draft)) throw Error('小禾已经吃过这桌饭了。这尾鱼还在船上。');
+          if (r.sister && !this.sisterAt(portId,draft)) throw Error(w('gal.servedAlready'));
           this.takePortion(market,id,r.kg);
           const hearth=market.hearth ||= {}, board=hearth[portId] ||= {};
           board.fish=r.species.name; board.dish=result.dish;
-          if (r.sister && result.dish==='烤鱼茶泡饭') board.teaForSister=r.species.name;
+          if (r.sister && result.dish===original('gal.tea')) board.teaForSister=r.species.name;
+          if (!r.sister && portId==='cape' && id==='lanternbelly' && result.dish===original('gal.tender') && !board.gyreDish) {
+            board.gyreDish=true;
+            return w('gal.menuAdded');
+          }
           if (!r.sister && !board.signature && result.dish===this.favorite(portId)) {
             board.signature=r.species.name;
             const bait=portId==='cape'?'clam':'shrimp';
             market.bait[bait]+=3;
-            return '临走，桌边的人把三份'+Fishing.baits.find(b=>b.id===bait).name+'包好，塞进你的饵盒。';
+            return w('gal.gift',{bait:baitName(Fishing.baits.find(b=>b.id===bait))});
           }
         });
         if (gift) message+=gift;
-      } catch(error) {message=error.message; served=false;}
+      } catch(error) {message=actionError(error); served=false;}
     } else {
-      message='试火这一尾做成了'+result.dish+'。'+(result.dish==='双面脆皮' || result.dish==='余烬嫩烤'?'掌勺点点头。「下回带船上的鱼来，我给你留位置。」':result.words);
+      message=w('gal.trial',{dish:record(result.dish)})+(result.dish===original('gal.crispy') || result.dish===original('gal.tender')?w('gal.trialPraise'):result.words);
     }
     if (this.round!==r || !byId('galley').open) return;
     r.phase='done'; this.controls();
-    if (served && result.dish!=='回炉烤鱼') this.plate(result.dish);
+    if (served && result.dish!==original('gal.underdone')) {
+      this.plate(result.dish);
+      Snd.cookware(.68,-.14);
+    }
     byId('galley-sign').textContent=message;
     byId('galley-done').focus({preventScroll:true});
   }

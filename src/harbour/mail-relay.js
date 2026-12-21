@@ -1,3 +1,5 @@
+import { contractWord as w, contractRecord as record, originalContractWord as original } from '../i18n/harbour-contracts.js';
+import { t } from '../i18n/language.js';
 import { harbourAt, requireHarbour } from './port.js';
 import { UI } from '../voyage/aboard.js';
 import { Activity } from '../voyage/activity.js';
@@ -32,14 +34,14 @@ const fromCape=(x,z)=>[capeBerth.x-DEPARTURE.x+x,capeBerth.z-DEPARTURE.z+z];
 const MailRelay = {
   ...mailRelayBook,
   lines:{
-    sound:{name:'岬南班',start:fromCape(294,-91),end:fromCape(110,-50),turn:24,speed:1.65,pay:48,
-      stops:['西滩折返点','近灯折返点'],letters:[
-        ['cape','栈桥木匠','帆骨纸样','木匠把纸样压在船板上，用炭笔圈住要削薄的一截。'],
-        ['home','禾婆婆','灯岬家书','禾婆婆把信念给饭馆的人听，末尾的两行留到回家再读。']]},
-    mirror:{name:'镜海班',start:[-1550,805],end:[-1920,1010],turn:39,speed:2.05,pay:145,
-      stops:['云影折返点','西洋折返点'],letters:[
-        ['home','港口掌勺','盐货回信','掌勺读完价目，当晚把腌好的青鱼挂上梁。'],
-        ['cape','守灯的阿岚','镜海外灯表','阿岚把新的灯时抄在塔门里，给晚归的海员留了一盏。']]}
+    sound:{name:original('run.sound'),start:fromCape(294,-91),end:fromCape(110,-50),turn:24,speed:1.65,pay:48,
+      stops:[original('stop.westbeach'),original('stop.light')],letters:[
+        ['cape',original('who.carpenter'),original('letter.template'),original('reply.carpenter')],
+        ['home',original('who.maud'),original('letter.home'),original('reply.maud')]]},
+    mirror:{name:original('run.mirror'),start:[-1550,805],end:[-1920,1010],turn:39,speed:2.05,pay:145,
+      stops:[original('stop.cloud'),original('stop.west')],letters:[
+        ['home',original('who.cook'),original('letter.price'),original('reply.cook')],
+        ['cape',original('who.ruth'),original('letter.lights'),original('reply.ruth')]]}
   },
   open(draft) { return !!(draft?.offshoreMail?.log?.mirror && draft.offshoreMail.log.squall); },
   get job() {return Ledger.state?.mailRelay?.active;},
@@ -65,8 +67,8 @@ const MailRelay = {
   stopMark(j,i) {
     const l=this.lines[j.line], half=this.pose(j.line,0).half;
     const p=this.pose(j.line,(i?half:half*2)-Math.PI*l.turn*.5);
-    return {...p,id:'mail-relay-'+j.line+'-'+i,kind:'sounding',R:6,radius:22,name:l.stops[i],
-      description:'守候同向驶来的班船，解下邮袋递到对面。'};
+    return {...p,id:'mail-relay-'+j.line+'-'+i,kind:'sounding',R:6,radius:22,name:record(l.stops[i]),
+      description:w('exchangeMark')};
   },
   fix(j=this.live) {
     const boat=this.pose(j.line,this.track(j).travel);
@@ -80,7 +82,7 @@ const MailRelay = {
     const rel=Math.hypot(Boat.u*Math.sin(hd)+Boat.v*Math.cos(hd)-sn*boat.speed,
       Boat.u*Math.cos(hd)-Boat.v*Math.sin(hd)-cs*boat.speed);
     const matched=Boat.u>.65 && rel<=1.35;
-    const side=dx*Math.cos(hd)-dz*Math.sin(hd)<0?'左舷':'右舷';
+    const side=dx*Math.cos(hd)-dz*Math.sin(hd)<0?original('portSide'):original('starboardSide');
     return {boat,range:Math.hypot(dx,dz),side,alongside,same,matched,ready:alongside&&same&&matched};
   },
   canWork() {
@@ -95,7 +97,7 @@ const MailRelay = {
     Ledger.change(d=>{
       const a=d.mailRelay.active;
       if (a?.id===j.id && a.owner===Freight.owner && a.phase===j.phase) Object.assign(a,snapshot);
-    }).catch(e=>toast('邮班船位未记下 · '+e.message)).finally(()=>{this.saving=false;});
+    }).catch(e=>toast(w('saveError',{reason:e.message}))).finally(()=>{this.saving=false;});
   },
   update(dt) {
     const j=this.live;
@@ -127,54 +129,54 @@ const MailRelay = {
     const j=this.job, port=harbourAt();
     if (key.startsWith('start-')) {
       const line=key.slice(6), l=this.lines[line];
-      if (!l || !port) throw Error('靠港领取邮袋。');
+      if (!l || !port) throw Error(w('collectInPort'));
       const id=randomId(4);
       return Ledger.change(d=>{
         requireHarbour(port.id);
-        if (!this.open(d) || d.offshoreMail.active) throw Error('先办妥失帆邮艇的托付，邮路才会复航。');
+        if (!this.open(d) || d.offshoreMail.active) throw Error(w('routesClosed'));
         const b=d.mailRelay;
-        if (b.active) throw Error('已有一袋邮要递。');
+        if (b.active) throw Error(w('alreadyLoaded'));
         const n=b.done[line]||0;
         b.active={id,line,delivery:n%l.letters.length,phase:'out',owner:Freight.owner,
           travel:(1.63+.24*(n%2))*this.pose(line,0).half,x:Weather.absX(),z:Weather.absZ()};
-        return '邮袋已上船。选折返点，在邮船回来前进到同一条航道。';
+        return w('bagLoaded');
       });
     }
-    if (!j) throw Error('这袋邮已办妥。');
+    if (!j) throw Error(w('alreadyDelivered'));
     if (key==='mark' || key==='stop-0' || key==='stop-1') {
       let goal;
-      if (!this.live) goal={x:j.x,z:j.z,id:'relay-pickup',name:'邮袋上次船位',kind:'sounding',R:6,radius:23,description:'到这里接回保存的邮袋。'};
+      if (!this.live) goal={x:j.x,z:j.z,id:'relay-pickup',name:w('lastPosition'),kind:'sounding',R:6,radius:23,description:w('resumeMark')};
       else if (j.phase==='back') goal=HARBOURS.find(p=>p.id===this.letter(j)[0]);
       else goal=this.stopMark(j,key==='mark'?this.fix().boat.next:Number(key.slice(-1)));
       UI.locateOnChart(goal); return;
     }
     const result=await Ledger.change(d=>{
       const b=d.mailRelay,a=b.active;
-      if (!a || a.id!==j.id || a.phase!==j.phase || a.owner!==j.owner) throw Error('邮袋已交接，请查看柜台记录。');
+      if (!a || a.id!==j.id || a.phase!==j.phase || a.owner!==j.owner) throw Error(w('handoverChanged'));
       if (key==='resume') {
-        if (a.owner===Freight.owner || courseTo(a).range>40) throw Error('请驶回邮袋上次所在的水面，靠近四十米内接回。');
+        if (a.owner===Freight.owner || courseTo(a).range>40) throw Error(w('resumeDistance'));
         a.owner=Freight.owner; this.motion=null;
-        return '已接回邮袋和班表。';
+        return w('resumed');
       }
       if (key==='cancel') {
-        if (!port) throw Error('靠港才能把这袋邮交回柜台。');
+        if (!port) throw Error(w('returnInPort'));
         requireHarbour(port.id); b.active=null;
-        return '柜台收回邮袋，请下一班带走。';
+        return w('returned');
       }
-      if (a.owner!==Freight.owner) throw Error('先接回上次的邮袋。');
+      if (a.owner!==Freight.owner) throw Error(w('resumeFirst'));
       if (key==='exchange' && a.phase==='out') {
-        if (!this.canWork() || !this.fix(a).ready || PortOffice.panel.open) throw Error('并到邮船舷侧，同向跟上她的速度再递袋。');
+        if (!this.canWork() || !this.fix(a).ready || PortOffice.panel.open) throw Error(w('comeAlongside'));
         a.phase='back'; a.travel=this.track(a).travel; a.x=Weather.absX(); a.z=Weather.absZ();
-        return '两袋邮换过手。回袋写给'+this.letter(a)[1]+'。';
+        return w('swapped',{who:record(this.letter(a)[1])});
       }
       if (key==='deliver' && a.phase==='back') {
         const [to,who,letter,reply]=this.letter(a);
         requireHarbour(to);
-        const paid=Treasury.settle(d,this.lines[a.line].pay,'交邮 · '+letter);
+        const paid=Treasury.settle(d,this.lines[a.line].pay,w('relayEntry',{job:letter},'zh'));
         b.done[a.line]=(b.done[a.line]||0)+1; b.last={who,reply,letter}; b.active=null;
-        return who+'收到了'+letter+'。邮资 '+paid.gross+' 银币。';
+        return w('paid',{who:record(who),letter:record(letter),pay:paid.gross});
       }
-      throw Error('这一步需要再看一眼班表。');
+      throw Error(w('checkSchedule'));
     });
     if (key==='exchange') {this.handAt={id:j.id,time:S.simT}; StoryEvents.emit('mailbag',j.line);}
     if (['exchange','cancel','deliver','resume'].includes(key) && /^(mail-relay-|relay-pickup$)/.test(Chart.target?.id||'')) {
@@ -192,9 +194,10 @@ const MailRelay = {
     const j=this.job,b=Ledger.state.mailRelay, box=document.createElement('section');
     box.className='fog-office relay-office';
     const title=document.createElement('strong'),words=document.createElement('p'),actions=document.createElement('div');
-    title.textContent='外海交邮'; box.append(officeIcon('route'),title);
+    title.textContent=w('relayTitle'); box.append(officeIcon('route'),title);
     const lv=j?.line==='mirror'?3:2;
-    box.append(renderWaveDifficulty({level:lv, tags:['涌浪 '+(lv===3?'中涌':'微涌'),'货约 并舷换袋']}));
+    box.append(renderWaveDifficulty({level:lv},{lang:t('port-office','tag'), badge:level=>w(lv===3?'waveOpen':'waveLight',{level}),
+      tags:[w(lv===3?'mediumSwell':'lowSwell'),w('bagTransfer')]}));
     box.append(words,actions);
     const button=(key,label,disabled=false)=>{
       const btn=document.createElement('button');btn.type='button';btn.dataset.relay=key;btn.dataset.officeKey='relay-'+key;btn.textContent=label;btn.disabled=disabled;
@@ -204,23 +207,23 @@ const MailRelay = {
       const l=this.lines[j.line], [dest,who,letter]=this.letter(j);
       const receiver=HARBOURS.find(p=>p.id===dest);
       if (!this.live) {
-        words.textContent=l.name+' · 邮袋上次停在'+distanceText(courseTo(j).range)+'外，驶近后可接回。';
-        button('mark','标回上次船位');button('resume','接回邮袋',courseTo(j).range>40);
+        words.textContent=w('recoverAt',{line:record(l.name),range:distanceText(courseTo(j).range)});
+        button('mark',w('markLast'));button('resume',w('pickUpBag'),courseTo(j).range>40);
       } else if (j.phase==='back') {
-        words.textContent='回袋 · '+letter+'，交给'+receiver.name+'的'+who+'。邮资 '+l.pay+' 银币。';
-        button('mark','标往'+receiver.name);button('deliver','递给'+who,port!==receiver);
+        words.textContent=w('bagAddress',{letter:record(letter),port:t('port-office',receiver.id),who:record(who),pay:l.pay});
+        button('mark',w('markPort',{port:t('port-office',receiver.id)}));button('deliver',w('deliverTo',{who:record(who)}),port!==receiver);
       } else {
         const f=this.fix(j), next=f.boat.next, wait=Math.max(1,Math.round(f.boat.eta));
-        words.textContent=l.name+'将往'+l.stops[next]+'折返，约 '+wait+' 航行秒。你可在两头截船；并在舷侧、同向调帆再换袋。';
-        button('stop-'+next,'约在'+l.stops[next]);button('stop-'+(1-next),'去另一头等她');
+        words.textContent=w('nextStop',{line:record(l.name),stop:record(l.stops[next]),wait});
+        button('stop-'+next,w('meetAt',{stop:record(l.stops[next])}));button('stop-'+(1-next),w('otherEnd'));
       }
-      if (port) button('cancel','交回柜台');
+      if (port) button('cancel',w('returnBag'));
     } else {
-      words.textContent=(b?.last?b.last.reply+' ':'蓝篷邮船又挂起了带红角的帆。')+'邮栈有信托你带走。与班船并舷时换取回袋，再送往信封上写的港口。';
+      words.textContent=[b?.last?record(b.last.reply):w('redSail'),w('collectAndExchange')].join(t('port-office','tag')==='en'?' ':'');
       for (const [line,l] of Object.entries(this.lines)) {
         const [dest,who]=l.letters[(b?.done?.[line]||0)%l.letters.length];
         const berth=HARBOURS.find(p=>p.id===dest);
-        button('start-'+line,l.name+' · '+berth.name+' · '+who+' · '+l.pay+' 银币',!port);
+        button('start-'+line,w('runList',{line:record(l.name),port:t('port-office',berth.id),who:record(who),pay:l.pay}),!port);
       }
     }
     box.onclick=e=>{const key=e.target.closest('[data-relay]')?.dataset.relay;if(key)this.run(key);};
@@ -233,24 +236,33 @@ const MailRelay = {
     if (this.card.hidden) return;
     const note=byId('relay-note'), hand=byId('relay-hand'), mark=byId('relay-mark');
     const glance=byId('relay-glance'), f=this.fix(j);
-    glance.hidden=f.range>110;
+    const lang=t('port-office','tag');
+    if (this.card.lang!==lang) {
+      this.card.lang=lang;
+      const title=w('relayTitle'); this.card.setAttribute('aria-label',title); this.card.querySelector('strong').textContent=title;
+      hand.textContent=w('passBag'); glance.textContent=w('glance');
+    }
+    const inSight=f.range<=110;
+    glance.hidden=!inSight;
     glance.setAttribute('aria-pressed',String(Cam.glanceUntil>0 && Cam.glanceSubject==='relay'));
-    hand.hidden=true; mark.hidden=false;
+    // Hiding the focused handover button even briefly drops keyboard focus.
+    hand.hidden=j.phase==='back' || !inSight;
+    mark.hidden=!hand.hidden;
     if (j.phase==='back') {
       const [to,who,letter]=this.letter(j), port=HARBOURS.find(p=>p.id===to);
-      note.textContent='回袋 · '+letter+'。'+port.name+'的'+who+'在等。';
-      mark.textContent='标往'+port.name;return;
+      note.textContent=w('waiting',{letter:record(letter),port:t('port-office',port.id),who:record(who)});
+      mark.textContent=w('markPort',{port:t('port-office',port.id)});return;
     }
     const l=this.lines[j.line];
-    if (f.range>110) {
-      note.textContent=l.name+'距船 '+distanceText(f.range)+'，正驶向'+l.stops[f.boat.next]+'。';
-      mark.textContent='标下一折返点';return;
+    if (!inSight) {
+      note.textContent=w('underway',{line:record(l.name),range:distanceText(f.range),stop:record(l.stops[f.boat.next])});
+      mark.textContent=w('nextTurn');return;
     }
     const knots=(f.boat.speed*1.94384).toFixed(1);
-    const cue=f.ready?'两舷并齐，对面伸出了接袋的手。':!f.same?'顺着她的船头转，别迎面递袋。':
-      !f.alongside?'将船并到她的一侧，别压住她的尾浪。':!f.matched?'调帆贴住她的速度，别从旁冲过去。':'靠近递袋。';
-    note.textContent='红角邮帆在'+f.side+' '+Math.round(f.range)+' 米，'+bearingText(bearingDeg(f.boat.heading*-1))+' 航行，'+knots+' 节。'+cue;
-    hand.hidden=false;hand.disabled=!f.ready;mark.hidden=true;
+    const cue=f.ready?w('readyCue'):!f.same?w('turnCue'):
+      !f.alongside?w('sideCue'):!f.matched?w('speedCue'):w('nearCue');
+    note.textContent=w('sailSight',{side:w(f.side===original('portSide')?'portSide':'starboardSide'),meters:Math.round(f.range),heading:bearingText(bearingDeg(f.boat.heading*-1)),knots,cue});
+    hand.disabled=!f.ready;
   },
   draw(P,vp,eye) {
     const j=this.live;

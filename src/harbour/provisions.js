@@ -1,7 +1,11 @@
 import { harbourAt, requireHarbour } from './port.js';
 import { Boat } from '../vessels/boat-state.js';
 import { Shipyard } from '../vessels/shipyard.js';
-import { byId, closeDeckTools, officeIcon, setReadout, toast } from '../ui/dom.js';
+import { byId, closeDeckTools, officeIcon, setReadout, setReadoutAttribute, toast } from '../ui/dom.js';
+import { t } from '../i18n/language.js';
+import { fishName } from '../i18n/fishing-journal.js';
+import original from '../i18n/provisions.zh.js';
+import { portVesselName } from '../i18n/boatyard-card.js';
 import { Activity } from '../voyage/activity.js';
 import { isVoyagePreview } from '../voyage/catalog.js';
 import { underway } from '../voyage/state.js';
@@ -10,6 +14,8 @@ import {
   PROVISIONS_REPAIR_GAIN, PROVISIONS_REPAIR_MAX_SPEED, provisionsRecord
 } from '../storage/provisions-record.js';
 import { Anchorage, CampShore, Fishing, Freight, Ledger, PortOffice, Treasury, VoyageSurvival } from '../voyage/aboard.js';
+
+const supplyName = id => t('provisions','supply-'+id);
 
 const Provisions = {
   repair: null,
@@ -25,7 +31,7 @@ const Provisions = {
     this.repairCancel = byId('provision-repair-cancel');
     this.repairButton.onclick = () => { if (this.startRepair()) closeDeckTools(); };
     this.mealButton.onclick = () => { closeDeckTools(); this.eatMeal(); };
-    this.repairCancel.onclick = () => this.cancelRepair('已收起修补包。');
+    this.repairCancel.onclick = () => this.cancelRepair(t('provisions','cancelled'));
     addEventListener('ledgerchange', () => this.syncHud());
     this.syncHud();
   },
@@ -34,22 +40,23 @@ const Provisions = {
   },
   buy(itemId, portId) {
     const item = PROVISIONS_ITEMS[itemId];
-    if (!item) return Promise.reject(Error('没有这件补给。'));
+    if (!item) return Promise.reject(Error(t('provisions','missingSupply')));
     return Ledger.change(draft => {
       requireHarbour(portId);
       Shipyard.requireVoyage(draft);
       const ship = Shipyard.active(draft);
       const cap = provisionsRecord.slotCap(ship);
       if (provisionsRecord.slotsUsed(draft.provisions) + 1 > cap) {
-        throw Error('随船补给格已满（' + ship.name + '上限 ' + cap + ' 格）。');
+        const name=portVesselName(ship,draft.shipyard[ship.id]?.name);
+        throw Error(t('provisions','noSlot',{ship:name,cap}));
       }
       const cargoKg = draft.freight.cargo ? Freight.manifestKg(draft.freight.cargo) : 0;
       if (!Shipyard.canLoad(ship, cargoKg + item.kg, draft)) {
-        throw Error('超出本船的装载上限（' + ship.capacityKg + ' kg）。');
+        throw Error(t('provisions','noLoad',{kg:ship.capacityKg}));
       }
-      Treasury.post(draft, -item.price, '购买补给 · ' + item.name);
+      Treasury.post(draft, -item.price, original.entrySupply.replace('{item}',()=>item.name));
       draft.provisions[itemId]++;
-      return '已买入 1 份' + item.name + '，随船现有 ' + draft.provisions[itemId] + ' 份。';
+      return t('provisions','purchaseReceipt',{item:supplyName(itemId),count:1,aboard:draft.provisions[itemId]});
     });
   },
   startRepair() {
@@ -57,16 +64,16 @@ const Provisions = {
     if (isVoyagePreview() || !Ledger.loaded || !VoyageSurvival.canAct || CampShore.active) return false;
     const count = Ledger.state?.provisions?.repairKit || 0;
     if (count <= 0) {
-      toast('船上没有堵漏修补包，靠港后可在补给铺购买。');
+      toast(t('provisions','noKit'));
       return false;
     }
     const fit = Shipyard.fit(Boat.ship.id);
     if (fit.condition >= PROVISIONS_REPAIR_CAP && VoyageSurvival.flood <= 0) {
-      toast('野外修补最高至 ' + PROVISIONS_REPAIR_CAP + '%，满修需回港进船匠工坊。');
+      toast(t('provisions','repairCap',{cap:PROVISIONS_REPAIR_CAP}));
       return false;
     }
     if (!Anchorage.point && this.speedMs() > PROVISIONS_REPAIR_MAX_SPEED) {
-      toast('请先抛锚，或把船速降到 1.5 m/s 再修补。');
+      toast(t('provisions','slowDown',{speed:PROVISIONS_REPAIR_MAX_SPEED}));
       return false;
     }
     this.repair = {
@@ -77,7 +84,7 @@ const Provisions = {
       archiveId: Ledger.state.archiveId,
       committing: false,
     };
-    toast('开始堵漏。请保持慢速或锚泊 8 秒。');
+    toast(t('provisions','started',{seconds:PROVISIONS_REPAIR_DURATION}));
     this.syncHud();
     return true;
   },
@@ -92,11 +99,11 @@ const Provisions = {
     Ledger.change(draft => {
       if (this.repair !== job || !VoyageSurvival.canAct || CampShore.active || draft.navigation.epoch !== job.epoch || draft.navigation.casualty ||
           draft.fleet.active !== job.ship || draft.archiveId !== job.archiveId) {
-        throw Error('修补状态已变更，未消耗修补包。');
+        throw Error(t('provisions','staleJob'));
       }
-      if ((draft.provisions?.repairKit || 0) < 1) throw Error('船上已无修补包。');
+      if ((draft.provisions?.repairKit || 0) < 1) throw Error(t('provisions','kitGone'));
       const fit = Shipyard.fit(job.ship, draft.shipyard);
-      if (fit.condition >= PROVISIONS_REPAIR_CAP && VoyageSurvival.flood <= 0) throw Error('船已修好，未消耗修补包。');
+      if (fit.condition >= PROVISIONS_REPAIR_CAP && VoyageSurvival.flood <= 0) throw Error(t('provisions','alreadyRepaired'));
       const nextCondition = fit.condition >= PROVISIONS_REPAIR_CAP
         ? fit.condition
         : Math.min(PROVISIONS_REPAIR_CAP, fit.condition + PROVISIONS_REPAIR_GAIN);
@@ -107,7 +114,7 @@ const Provisions = {
     }).then(nextCondition => {
       if (VoyageSurvival.epoch!==job.epoch || Boat.ship.id!==job.ship) return;
       VoyageSurvival.flood = 0;
-      toast('堵漏修补完成 · 船况 ' + nextCondition + '%，持续进水已止住。');
+      toast(t('provisions','completed',{condition:nextCondition}));
     }).catch(error => {
       toast(error.message);
     }).finally(() => {
@@ -119,17 +126,17 @@ const Provisions = {
     if (this.eating || isVoyagePreview() || !Ledger.loaded || !VoyageSurvival.canAct) return Promise.resolve(false);
     const meals = Ledger.state?.provisions?.meals;
     if (!meals?.length) {
-      toast('船上没有打包好的油纸烤鱼。');
+      toast(t('provisions','missingMeal'));
       return Promise.resolve(false);
     }
     this.eating = true;
     return Ledger.change(draft => {
       Shipyard.requireVoyage(draft);
-      if (!draft.provisions.meals.length) throw Error('船上已没有油纸烤鱼。');
+      if (!draft.provisions.meals.length) throw Error(t('provisions','lastMeal'));
       return draft.provisions.meals.shift();
     }).then(meal => {
       const fish = Fishing.species.find(s => s.id === meal.fish);
-      toast('吃下一份油纸烤' + (fish?.name || '海鱼') + '，身上暖和了许多。');
+      toast(t('provisions','ateMeal',{fish:fish ? fishName(fish) : t('provisions','mealFish')}));
       return true;
     }).catch(error => {
       toast(error.message);
@@ -143,9 +150,9 @@ const Provisions = {
     const job = this.repair;
     if (job && !job.committing) {
       if (CampShore.active || Boat.ship.id !== job.ship || VoyageSurvival.epoch !== job.epoch) {
-        this.cancelRepair('修补中断，未消耗修补包。');
+        this.cancelRepair(t('provisions','interrupted'));
       } else if (!Anchorage.point && this.speedMs() > PROVISIONS_REPAIR_MAX_SPEED) {
-        this.cancelRepair('船速超过 1.5 m/s，堵漏修补已中断。');
+        this.cancelRepair(t('provisions','tooFast',{speed:PROVISIONS_REPAIR_MAX_SPEED}));
       } else {
         job.elapsed = Math.min(job.duration, job.elapsed + dt);
         if (job.elapsed >= job.duration) this.finishRepair(job);
@@ -160,16 +167,21 @@ const Provisions = {
     const show = !isVoyagePreview() && Ledger.loaded && underway && Activity.survival === 'aboard' && !CampShore.active;
     const hideKit = !show || !kits, hideMeal = !show || !meals;
     if (this.repairButton.hidden !== hideKit) this.repairButton.hidden = hideKit;
-    setReadout(this.repairLabel, this.repair ? '正在修补…' : '堵漏修补 ×' + kits);
+    const tag = document.documentElement.dataset.gameLanguage === 'zh' ? 'zh-Hans' : 'en';
+    setReadoutAttribute(this.repairLabel,'lang',tag);
+    setReadout(this.repairLabel, this.repair ? t('provisions','patching') : t('provisions','patchReady',{kits}));
     if (this.repairButton.disabled !== !!this.repair) this.repairButton.disabled = !!this.repair;
     if (this.mealButton.hidden !== hideMeal) this.mealButton.hidden = hideMeal;
-    setReadout(this.mealLabel, '吃烤鱼 ×' + meals);
+    setReadout(this.mealLabel,t('provisions','mealHud',{count:meals}));
     if (this.mealButton.disabled !== this.eating) this.mealButton.disabled = this.eating;
     if (this.repairCard.hidden !== !this.repair) this.repairCard.hidden = !this.repair;
     if (this.repair) {
       if (this.repairCancel.disabled !== this.repair.committing) this.repairCancel.disabled = this.repair.committing;
       const left = Math.ceil(this.repair.duration - this.repair.elapsed);
-      setReadout(this.repairText, this.repair.committing ? '正在封堵漏口…' : '正在堵漏 · 还需 ' + left + ' 秒');
+      setReadoutAttribute(this.repairCard,'lang',tag);
+      setReadoutAttribute(this.repairCard,'aria-label',t('provisions','repairPanel'));
+      setReadout(this.repairCancel,t('provisions','stopRepair'));
+      setReadout(this.repairText, this.repair.committing ? t('provisions','committing') : t('provisions','progress',{seconds:left}));
     }
   },
   render(root) {
@@ -191,36 +203,42 @@ const Provisions = {
 
     const section = el('section', '', 'market-group provisions-shop');
     const heading = el('h3');
-    heading.append(officeIcon('crate'), '随船补给铺');
+    const lang = document.documentElement.dataset.gameLanguage === 'zh' ? 'zh-Hans' : 'en';
+    heading.lang = lang;
+    heading.append(officeIcon('crate'), t('provisions','shopTitle'));
     section.append(heading);
 
     const summary = el('dl', '', 'provisions-summary');
+    summary.lang = lang;
     const addMetric = (label, value) => {
       const wrap = el('div');
       wrap.append(el('dt', label), el('dd', value));
       summary.append(wrap);
     };
-    addMetric('补给格', slotsUsed + ' / ' + slotCap + ' 格');
-    addMetric('总载重', totalKg + ' / ' + ship.capacityKg + ' kg');
-    addMetric('油纸烤鱼', prov.meals.length + ' / ' + PROVISIONS_MEAL_LIMIT + ' 份');
+    addMetric(t('provisions','shopSlots'), t('provisions','shopSlotCount',{used:slotsUsed,limit:slotCap}));
+    addMetric(t('provisions','shopLoad'), totalKg + ' / ' + ship.capacityKg + ' kg');
+    addMetric(t('provisions','shopPackedMeals'), t('provisions','shopMealCount',{count:prov.meals.length,limit:PROVISIONS_MEAL_LIMIT}));
     section.append(summary);
 
     const list = el('div', '', 'port-list provisions-list');
     for (const item of Object.values(PROVISIONS_ITEMS)) {
       const owned = prov[item.id] || 0;
       const line = el('article', '', 'port-row provisions-row');
+      line.lang = lang;
       const copy = el('div', '', 'port-copy');
       copy.append(
-        el('strong', item.name + ' · 随船 ' + owned + ' 份'),
-        el('small', item.note + '（单份 ' + item.kg + ' kg）')
+        el('strong', t('provisions','shopOwned',{item:supplyName(item.id),count:owned})),
+        el('small', t('provisions','shopWeight',{note:item.note,kg:item.kg}))
       );
       const fullSlots = slotsUsed >= slotCap;
       const overweight = !Shipyard.canLoad(ship, freightKg + item.kg, state);
-      const disabled = !port || state.coins < item.price || fullSlots || overweight;
-      const label = !port ? '靠港购买'
-        : fullSlots ? '补给格已满'
-        : overweight ? '超出载重'
-        : '买入 · ' + item.price + ' 银币';
+      const shortfall = item.price - state.coins;
+      const disabled = !port || shortfall > 0 || fullSlots || overweight;
+      const label = !port ? t('provisions','shopDockOnly')
+        : fullSlots ? t('provisions','shopSlotsFull')
+        : overweight ? t('provisions','shopOverweight')
+        : shortfall > 0 ? t('provisions','purchaseShortfall',{silver:shortfall})
+        : t('provisions','shopBuy',{silver:item.price});
       const btn = el('button', label, 'provisions-buy');
       btn.type = 'button';
       btn.id = 'provision-buy-' + item.id;
@@ -233,14 +251,17 @@ const Provisions = {
 
     const mealLine = el('article', '', 'port-row provisions-row provisions-meals');
     const mealCopy = el('div', '', 'port-copy');
-    const mealNames = prov.meals.map(m => (Fishing.species.find(s => s.id === m.fish)?.name || '烤鱼') + ' ' + m.kg.toFixed(2) + 'kg');
+    const mealNames = prov.meals.map(m => {
+      const fish=Fishing.species.find(s=>s.id===m.fish);
+      return (fish ? fishName(fish) : t('provisions','mealUnknown')) + ' ' + m.kg.toFixed(2) + ' kg';
+    });
     mealCopy.append(
-      el('strong', '油纸烤鱼便当 · ' + prov.meals.length + ' / ' + PROVISIONS_MEAL_LIMIT + ' 份'),
-      el('small', prov.meals.length ? '已打包：' + mealNames.join('、') + '。可在航具菜单随时取用。' : '在风剪松岛营火烤熟鲜鱼后，可「油纸打包带船」（最多 3 份，随船计重）。')
+      el('strong', t('provisions','mealTitle',{count:prov.meals.length,limit:PROVISIONS_MEAL_LIMIT})),
+      el('small', prov.meals.length ? t('provisions','mealList',{meals:mealNames.join(t('provisions','mealListSeparator'))}) : t('provisions','mealHint',{limit:PROVISIONS_MEAL_LIMIT}))
     );
     mealLine.append(mealCopy);
     if (prov.meals.length && underway) {
-      const eatBtn = el('button', '吃一份', 'office-secondary provisions-buy');
+      const eatBtn = el('button', t('provisions','eat'), 'office-secondary provisions-buy');
       eatBtn.type = 'button';
       eatBtn.id = 'provision-office-eat';
       eatBtn.dataset.officeKey = 'provision-office-eat';

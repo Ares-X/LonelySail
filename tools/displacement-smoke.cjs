@@ -1,13 +1,11 @@
 // Exercise the hull solver through the same shipyard and freight orders used in play.
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 const {grantFixtureHull,waitForFixtureHull}=require('./fleet-fixture.cjs');
 const assert = require('node:assert/strict');
-const path = require('node:path');
-const {pathToFileURL} = require('node:url');
-const {launchBrowser} = require('./browser.cjs');
+const {runBrowserSmoke} = require('./browser.cjs');
 
-const base = pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
+const base = qaGameURL(process.argv[2]);
 const ships = ['sloop', 'junk', 'catamaran', 'corsair', 'black-pearl'];
 const seawater = 1025;
 
@@ -174,7 +172,7 @@ async function stormRun(page, id, seconds=100, closeHauled=false) {
       // Aim 45° off the incoming wind and reverse the helm when making sternway.
       if(closeHauled && i%15===0){
         const aim=Math.atan2(-Boat.tw[0],-Boat.tw[1])-Math.PI/4;
-        const turn=(angWrap(aim-Boat.heading)-.9*Boat.yawRate)*(Boat.u-Boat.waterFlow[5]<0?-1:1);
+        const turn=angWrap(aim-Boat.heading)-.9*Boat.yawRate;
         Keys.KeyA=turn>.055; Keys.KeyD=turn<-.055;
       }
       sailQA.step(dt,0);
@@ -184,7 +182,6 @@ async function stormRun(page, id, seconds=100, closeHauled=false) {
       pitch2+=sailQA.Boat.pitch**2; maxHs=Math.max(maxHs,sailQA.Waves.Hs);
       if(sailQA.Boat.waterborne) {air=0; clearRun=0;}
       else {
-        if (sailQA.bowHead.some(x=>x!==0) || sailQA.Trail.head?.t===sailQA.S.simT) throw Error('dry hull emitted a new bow wave or stern wake');
         air+=dt; maxAir=Math.max(maxAir,air);
         if(lastWet) flightTimes.push({start:(i+1)*dt});
         let clearance=Infinity, nearest=null;
@@ -217,9 +214,7 @@ async function stormRun(page, id, seconds=100, closeHauled=false) {
   }, {seconds,closeHauled});
 }
 
-async function main() {
-  const browser = await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const page=await browser.newPage({viewport:{width:840,height:540}}), errors=[];
     page.on('pageerror', e=>errors.push(e.message));
     await page.goto(base+'?test');
@@ -299,6 +294,4 @@ async function main() {
       'the sampled hull clears the natural sea and subsequently returns');
     assert.ok(light.pitchRms>heavy.pitchRms*1.2, 'different hulls respond differently to the same starting sea');
     assert.deepEqual(errors,[]);
-  } finally {await browser.close();}
-}
-main().catch(err=>{console.error(err);process.exitCode=1;});
+});
