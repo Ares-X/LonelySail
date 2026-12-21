@@ -667,7 +667,8 @@ async function main() {
     const header = await lightAirHeader(page);
     console.log(JSON.stringify(header));
     assert.ok(header.steering && header.first === 'starboard' && header.tack === 'port' &&
-      header.turns.length === 1 && header.turns[0] > 90 && header.turns[0] < 130 && header.vmg > .3,
+      header.turns.length === 1 && header.turns[0] > 72 && // the lasting shift starts at 60 s, then a 12 s watch
+      header.turns[0] < 130 && header.vmg > .3,
       'the pilot ignores the gust, then tacks into a lasting lift on the other side: ' + JSON.stringify(header));
     const survey=await browser.newPage();
     try {

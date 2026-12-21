@@ -15,6 +15,7 @@ export default {
   "firstSteps.helm":"Hold A to turn left, D to turn right.",
   "firstSteps.sail":"Hold W to raise sail and speed up, S to lower it and slow down.",
   "firstSteps.port":"Press K for the Harbor Office and see what needs carrying.",
+  "firstSteps.pace":"For a long passage, click Normal 1× beside the speed readout to sail at 3×.",
   goAshore:"Go ashore",
   land:"Go ashore",
   repairsAtSea:"Repairs at sea",

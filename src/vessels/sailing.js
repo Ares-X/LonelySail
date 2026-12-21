@@ -350,7 +350,8 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
   if (crewed && wetHull>0) {
     const following=.5+.5*(tw[0]*f[0]+tw[1]*f[1])/Math.max(ws,.01);
     const windLoad=-Math.expm1(-.38*ws);
-    const pace=hullSpeed*Math.sqrt(boat.area)*(.74+windLoad*(1.1*Math.sqrt(following)-.13));
+    // In a big sea nobody drives her: a boat pushed off the crests at full pace goes over.
+    const pace=hullSpeed*Math.sqrt(boat.area)*(.9+windLoad*(1.1*Math.sqrt(following)+.1))*(1-.25*smooth(2,4.5,Waves.Hs));
     crewForce=Math.max(0,drag-Fz+clamp(.7*(pace-(u-meanAhead)),-1.5,1.5)*ship.inertia)*
       smooth(0,.08,boat.area)*Math.min(wetHull,1)*(1-boat.spill);
   }
