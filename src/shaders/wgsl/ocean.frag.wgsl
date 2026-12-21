@@ -1000,6 +1000,18 @@ struct NearFroth {
     bubbles: f32,
     stir: f32,
 }
+// Lace: only the thickest walls of the bubble cells are left of a thin film.
+// It never thins evenly: holes open in it, and its rim runs out in fingers.
+fn thinLace(raft: vec4<f32>, second: vec4<f32>, web: f32, film: f32, footprint: f32) -> vec2<f32> {
+    let level = min(1f, film*(.4f + 1.1f*second.w));
+    let edge = mix(.74f, .17f, pow(level, .8f));
+    let torn = web + .16f*(raft.z - .5f);
+    let lace = smoothstep(edge, edge + .27f + min(.5f, 1.5f*footprint), torn)*smoothstep(.01f, .09f, level);
+    // It ends in loose bubbles that the water shows through, not at a line.
+    let loose = smoothstep(edge - .3f, edge + .16f, torn)*smoothstep(.01f, .3f, level)*(.16f + .6f*raft.z*raft.z + .3f*second.y);
+    return vec2(lace, max(lace*(.3f + .3f*level + .45f*web), .7f*loose));
+}
+
 fn nearFroth(xz: vec2<f32>, laid: vec2<f32>, footprint: f32, dx: vec2<f32>, dy: vec2<f32>, light: vec3<f32>) -> NearFroth {
     var out = NearFroth(0f, 0f, vec2(0f), 1f, .5f, 0f, 0f);
     let perMetre = unnamed.uFrothTile.z;
@@ -1015,15 +1027,9 @@ fn nearFroth(xz: vec2<f32>, laid: vec2<f32>, footprint: f32, dx: vec2<f32>, dy: 
     let second = textureSampleGrad(uBubbleRaft_image, uBubbleRaft_sampler, p.yx*.5f + vec2(.37f, .11f), .5f*gx.yx, .5f*gy.yx);
     out.bubbles = white.z*(.55f + .9f*second.w);
     out.stir = white.w;
-    // Lace: only the thickest walls of the bubble cells are left of a thin film.
-    // It never thins evenly: holes open in it, and its rim runs out in fingers.
-    let level = min(1f, white.y*(.4f + 1.1f*second.w));
     let web = .40f*raft.x + .34f*raft.y + .26f*second.x;
-    let edge = mix(.74f, .17f, pow(level, .8f));
-    let torn = web + .16f*(raft.z - .5f);
-    let lace = smoothstep(edge, edge + .27f + min(.5f, 1.5f*footprint), torn)*smoothstep(.01f, .09f, level);
-    // It ends in loose bubbles that the water shows through, not at a line.
-    let loose = smoothstep(edge - .3f, edge + .16f, torn)*smoothstep(.01f, .3f, level)*(.16f + .6f*raft.z*raft.z + .3f*second.y);
+    let thin = thinLace(raft, second, web, white.y, footprint);
+    let lace = thin.x;
     // Froth: lumps that stand above the water, ragged where the heap thins out.
     let e = max(.012f, footprint);
     let lumpX = textureSampleGrad(uBubbleRaft_image, uBubbleRaft_sampler, p + vec2(e*scale, 0f), gx, gy).zw;
@@ -1052,7 +1058,7 @@ fn nearFroth(xz: vec2<f32>, laid: vec2<f32>, footprint: f32, dx: vec2<f32>, dy: 
     out.shade = 1f - .5f*smoothstep(.004f, .07f, hidden);
     // Farther off, the light still varies with how thick the bubbles lie.
     out.grain = mix(.1f + 1.1f*web, raft.z, close);
-    out.cover = max(max(lace*(.3f + .3f*level + .45f*web), .7f*loose), .985f*out.heap);
+    out.cover = max(thin.y, .985f*out.heap);
     return out;
 }
 
@@ -2854,7 +2860,22 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         let rows = smoothstep(.47f,.74f,mix(a.z,b.z,unnamed.uCombSea.y)+.22f*(ft-.5f));
         let lifted = smoothstep(-.08f,.39f,vH_1/(unnamed.uWaveH+.08f));
         let lace = rows*(.16f+.55f*lifted)*(.24f+.76f*holes)*(.57f+.43f*grains);
-        streaks = max(streaks,fetch*(lace+.32f*lifted*broken*grains));
+        var windrow = lace+.32f*lifted*broken*grains;
+        // Near the eye a windrow is a net of bubbles, not a slab: its thickness sets how much of the net is left.
+        let nearNet = 1f-smoothstep(.02f,.09f,fp);
+        if (fetch*nearNet > .001f) {
+            let cells = textureSampleGrad(uBubbleRaft_image,uBubbleRaft_sampler,parcel*.48828125f,parcelDx*.48828125f,parcelDy*.48828125f);
+            let tufts = textureSampleGrad(uBubbleRaft_image,uBubbleRaft_sampler,parcel.yx*.25f+vec2(.37f,.11f),parcelDx.yx*.25f,parcelDy.yx*.25f);
+            // The stretched comb has a smooth outline this close: fray it with the finer films.
+            let frayed = smoothstep(.36f,.98f,mix(a.z,b.z,unnamed.uCombSea.y)+.22f*(ft-.5f)+.45f*(fleck.w-.5f)+.3f*(scum.w-.5f));
+            // Capped, so that even the thickest of it keeps its cells open.
+            let film = .30f*min(1f,1.4f*frayed*(.3f+.7f*lifted)+.45f*lifted*broken)*(.4f+.6f*holes);
+            // The raft's walls are a hand wide. Within a few metres a finer net opens them in turn.
+            let mesh = textureSampleGrad(uBubbleRaft_image,uBubbleRaft_sampler,parcel.yx*1.953125f,parcelDx.yx*1.953125f,parcelDy.yx*1.953125f);
+            let opened = mix(1f,smoothstep(.42f,.86f,.55f*mesh.x+.45f*mesh.y),1f-smoothstep(.008f,.035f,fp));
+            windrow = mix(windrow,opened*thinLace(cells,tufts,.40f*cells.x+.34f*cells.y+.26f*tufts.x,film,fp).y,nearNet);
+        }
+        streaks = max(streaks,fetch*windrow);
     }
     foam = mix(max(spiller,streaks),max(spiller*(.4f+.48f*storm),streaks*(.7f*storm+.84f*fetch)),frothFilm);
     freshBubbles = spiller*.52f;
@@ -3304,11 +3325,14 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
                 bedLight = bedLight + unnamed.uSunCol * skyDirect.x * bedBeam.x * L.y * (0.64f * slopeLight + 1.38f * focused)
                     * exp(vec3<f32>(-0.42f, -0.146f, -0.105f) * sunPath);
             }
-            body = mix(body, substrate * bedLight, exp(vec3<f32>(-0.42f, -0.146f, -0.105f) * bedPath) * (0.9f * bedWindow));
+            // A gale stirs sand and bubbles through the shallows and hides most of the bed.
+            body = mix(body, substrate * bedLight, exp(vec3<f32>(-0.42f, -0.146f, -0.105f) * bedPath) * (0.9f * bedWindow) * (1f - 0.8f * unnamed.uGaleSea.y));
         }
     }
+    // The stirred shallows turn a milky grey-green.
+    body = mix(body, vec3<f32>(0.1f, 0.125f, 0.108f) * (amb * 0.8f + sunlight * 0.2f), vec3(0.55f * unnamed.uGaleSea.y * shallow));
     body = mix(body, vec3<f32>(0.017f, 0.062f, 0.065f) * (amb * 0.74f + sunlight * 0.16f + moonlight * 0.12f), vec3(blackSilt * 0.91f));
-    sss = sss * ((1f + shallow * (1f - 0.85f * rockBottom) * 1.5f) * (1f - blackSilt * 0.76f));
+    sss = sss * ((1f + shallow * (1f - 0.85f * rockBottom) * (1f - 0.7f * unnamed.uGaleSea.y) * 1.5f) * (1f - blackSilt * 0.76f));
     algae = 0f;
     blades = 0f;
     motes = 0f;
