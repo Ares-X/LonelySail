@@ -98,6 +98,17 @@ async function exercise(browser,low){
         const edges=async xs=>{const sample=await atlas();return xs.map(sample);};
         const stripEdge=await edges([stripWidth-.5,stripWidth,stripWidth+.5]);
         const wrapEdge=await edges([width-.5,0,.5]);
+        // A one-second cut in a time-lapse used to leave fifteen old
+        // bearings beside one newly painted strip (#93).
+        reset();sailQA.S.t+=1;update();
+        const across=Array.from({length:strips},(_,i)=>(i+.5)*stripWidth);
+        const jump=await edges(across);
+        reset();
+        const cells=sailQA.Weather.showers, radius=cells[2];
+        let replaced;
+        try {
+          cells[2]=radius+500;sailQA.S.t+=step;update();replaced=await edges(across);
+        } finally {cells[2]=radius;}
         sailQA.S.t=999;update();const rollback=await read();
         reset();sailQA.S.t+=step;update();sailQA.S.t+=.06;update();const thirty=await read();
         reset();sailQA.S.t+=step;update();for(let i=0;i<3;i++){sailQA.S.t+=.02;update();}const fifty=await read();
@@ -123,15 +134,17 @@ async function exercise(browser,low){
         sailQA.showerCapture.ready=false;
         sailQA.render();
         await device.queue.onSubmittedWorkDone();
-        return {size,sunUpdates,mirrorHidden,mirrorResumed,subStripRollback,initial,first,samples,before,paused,repeatDraws,rollback,thirty,fifty,hidden,resumed,relocated,captureCounts,stripEdge,wrapEdge,fault:(await device.popErrorScope())?.message??null};
+        return {jump,replaced,size,sunUpdates,mirrorHidden,mirrorResumed,subStripRollback,initial,first,samples,before,paused,repeatDraws,rollback,thirty,fifty,hidden,resumed,relocated,captureCounts,stripEdge,wrapEdge,fault:(await device.popErrorScope())?.message??null};
       }finally{
         GPUCommandEncoder.prototype.beginRenderPass=begin;
         sailQA.PR.shower=original;
       }
     },{front:FRONT,low});
-    const expected=low?[768,192]:[1536,384];
+    const expected=low?[1024,384]:[2048,768];
     assert.deepEqual(result.size,[expected,expected]);
     assert.equal(result.fault,null,JSON.stringify(result));
+    for (const row of [result.jump,result.replaced])
+      assert.ok(row.every(texel=>texel[1]===255),'all bearings must show the new weather together');
     assert.equal(result.sunUpdates,1,'in-place sun rotation must refresh the probe exactly once at the same timestamp');
     assert.equal(result.mirrorHidden,0,'the water probe must drop hidden showers immediately');
     assert.equal(result.mirrorResumed,1,'the water probe must pick up a new shower immediately');
@@ -167,7 +180,7 @@ async function exercise(browser,low){
         return {before,after:sailQA.showerCapture.ready,width:sailQA.showerLight.width,
           fault:(await sailQA.device.popErrorScope())?.message??null};
       });
-      assert.deepEqual(switched,{before:false,after:true,width:1536,fault:null});
+      assert.deepEqual(switched,{before:false,after:true,width:2048,fault:null});
     }
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify(result));

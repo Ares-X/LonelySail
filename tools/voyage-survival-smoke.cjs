@@ -216,6 +216,19 @@ async function warningAndCasualty(page,other,balance) {
   // Exercise the real keyboard shortcut before the crest appears.
   await page.keyboard.press('u');
   assert.equal(await page.locator('#hud').evaluate(el=>el.classList.contains('hud-hidden')),true);
+  const visibility=await page.evaluate(()=>{
+    const v=sailQA.VoyageSurvival, old=v.lookout;
+    try {
+      return [20,10,9.9,0].map(seconds=>{
+        v.lookout={id:'rogue:1',seconds,distance:160,bearing:sailQA.Boat.heading};
+        v.refresh();
+        const band=sailQA.byId('voyage-danger');
+        return [!band.hidden,!band.hidden && band.textContent.includes('9 秒'),sailQA.byId('crest-position').hidden];
+      });
+    } finally { v.lookout=old; v.refresh(); }
+  });
+  assert.deepEqual(visibility.map(a=>a.slice(0,2)),[[false,false],[false,false],[true,true],[false,false]]);
+  assert.ok(visibility[0][2] && visibility[1][2] && visibility[3][2]);
   const warning=await page.evaluate(()=>{
     const original=sailQA.SeaRisk.encounter;
     const crest={id:'voyage-smoke-warning',height:4,bearing:Math.PI/2,seconds:5,impact:false};

@@ -740,18 +740,21 @@ const VoyageSurvival = {
     // The urgent band carries whatever can sink the ship: an incoming crest and a
     // flooding hold. It stays up in view mode and while fishing, and clears itself.
     const a=this.lookout, notice=byId('voyage-danger'), aboard=underway && this.phase==='aboard';
-    const crest=aboard && a && a.seconds>0, condition=this.condition(), flooding=aboard && this.flood>=.05;
+    // The pilot still needs the full turn forecast. Only the last few
+    // seconds belong on the helm display and its projected crest marker.
+    const crest=aboard && a && a.seconds>0 && a.seconds<10, condition=this.condition(), flooding=aboard && this.flood>=.05;
     const lines=[];
     const bucket=byId('bail');
     bucket.hidden=!flooding || Activity.fishing!=='off';
     if (!bucket.hidden) setReadout(bucket,t('voyage-warning',this.bailing?'bailing':'bail'));
+    if (!crest) setReadoutAttribute(byId('wave-orders'),'aria-keyshortcuts','');
     if (crest) {
       const degrees=Math.round((360-a.bearing/radiansPerDegree%360)%360);
       const key=a.turn>0?'A':a.turn<0?'D':'';
       const action=t('voyage-warning',Fishing.phase!=='off'?'leavingFishing':
         Boat.area>.18?(key?'reefTurn':'headIntoWave'):key?'turnHelm':'holdBow',{key});
       setReadoutAttribute(byId('wave-orders'),'aria-keyshortcuts',key);
-      lines.push(t('voyage-warning','crest',{bearing:bearingText(degrees),seconds:Math.ceil(a.seconds),action}));
+      lines.push(t('voyage-warning','crest',{bearing:bearingText(degrees),seconds:Math.max(1,Math.floor(a.seconds)),action}));
     }
     if (flooding) {
       const rising=condition<Shipyard.floodThreshold(Boat.ship.id) && !this.leakSealed;
