@@ -33,14 +33,14 @@ fn main(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u
     let range = length(look);
     let toEye = look/range;
     let pixel = unnamed.uPixel*range;
-    // The eye and the boat travel together, so a drop smears only by what it moves against them, for 1/250 s.
+    // The eye and the boat travel together, so a drop smears only by what it moves against them, for 1/150 s.
     let pace = motion.xyz - unnamed.uDrift;
     let across = pace - toEye*dot(pace, toEye);
     let speed = length(across);
     var along = normalize(cross(vec3(0f, 1f, 0f), toEye));
     if (speed > .05f) { along = across/speed; }
     let side = cross(toEye, along);
-    var streak = speed*.002f;
+    var streak = speed*.0033f;
     // What lies far from where the eye is focused blurs by the width of the pupil.
     let blur = .004f*abs(1f - min(range, 18f)/9f);
     let own = fract(f32(i)*.61803f);
@@ -49,7 +49,7 @@ fn main(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u
     var cover: f32;
     var torn = -1f;
     if (at.y < 96i) {
-        let first = .02f + .07f*own*own*own;
+        let first = .02f + .08f*own*own*own;
         drawn = max(first + (.16f + .34f*fract(own*7f))*age, .8f*pixel);
         streak += 1.3f*drawn*min(1f, .25f*speed);
         film = exp(-age*6f);

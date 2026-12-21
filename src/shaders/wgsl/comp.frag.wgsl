@@ -92,8 +92,8 @@ fn aerialLight(uv: vec2<f32>, colour: vec3<f32>) -> vec3<f32> {
     let ray = normalize(clip.xyz / vec3(clip.w));
     let mu = dot(ray, unnamed.uSunDir);
     var result = colour;
+    let toScene = forwardDepth(uv) / max(0.17f, dot(ray, unnamed.uForward));
     if (mu > 0.25f) {
-        let toScene = forwardDepth(uv) / max(0.17f, dot(ray, unnamed.uForward));
         let reach = min(toScene, min(6500f, unnamed.uCloudBase / max(0.04f, ray.y)));
         let scattered = 1f - exp(-unnamed.uAir * reach);
         var sunlit = 0f;
@@ -108,7 +108,9 @@ fn aerialLight(uv: vec2<f32>, colour: vec3<f32>) -> vec3<f32> {
     if (unnamed.uBeams > 0f && mu > 0f) {
         // A sunlit beam adds light to the haze; a cloud's shadow dims what is behind it without changing its hue.
         // Beams gather about the sun: full within some twenty-five degrees of it, half at forty, gone by fifty: none toward the zenith.
-        let beam = unnamed.uBeams * smoothstep(0.64f, 0.9f, mu) * cloudGapBeam(uv, ray);
+        // They hang in the far air: hardly any of it lies before the sails or a quay, all of it before the sky.
+        let farAir = 1f - exp(-toScene / 1500f);
+        let beam = unnamed.uBeams * smoothstep(0.64f, 0.9f, mu) * farAir * farAir * cloudGapBeam(uv, ray);
         result = result * max(0.6f, 1f + 0.5f * min(beam, 0f)) + unnamed.uShaftLight * max(beam, 0f);
     }
     return result;
