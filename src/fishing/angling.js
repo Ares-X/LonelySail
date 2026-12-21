@@ -190,6 +190,7 @@ const Fishing = {
     if (phase!=='wait' && phase!=='bite') this.floatScope=null;
     if (phase!=='wait' && phase!=='bite') this.rigBait='none';
     if (phase!=='fight' && phase!=='landed') this.rail=null;
+    this.missedTake=phase==='lost' && this.phase==='bite' ? this.take?.kind : null;
     if (phase!=='bite') this.take=null;
     if (phase!=='retrieve' && phase!=='bite') this.pursuit=null;
     this.spookedUntil=0;
@@ -1120,6 +1121,10 @@ const Fishing = {
     }
     return best;
   },
+  get turnedIn() {
+    return (this.fightStyle==='shoal' || this.fightStyle==='glide') &&
+      !this.inbound && Math.cos(this.runHeading-this.angle)<-.32;
+  },
   fightCue() {
     if (this.phase!=='fight' || this.stamina<.18) return null;
     const strength=this.burst;
@@ -1134,6 +1139,8 @@ const Fishing = {
       return {kind:'leap',side,strength,text:cues.fishJump};
     if (this.fightStyle==='shoal' && this.inbound)
       return {kind:'return',side:0,strength,text:cues.fishReturning};
+    if (this.turnedIn)
+      return {kind:'turned',side:0,strength,text:cues.turnedIn};
     if (this.circling)
       return {kind:'circle',side,strength,text:cues.fishCircling};
     if (this.fightStyle==='shoal' || this.fightStyle==='glide')
@@ -1154,7 +1161,7 @@ const Fishing = {
     const raid=fish.species.id!=='giant-trevally' || (this.runNumber%2===1 && this.distance>Boat.ship.length*.5);
     this.cover=this.fightStyle==='reef' && raid?this.nearbyCover():null;
     this.inbound=this.fightStyle==='shoal' && this.runNumber%2===0;
-    const sprint=this.cover?3.15:this.fightStyle==='glide'?2.55:type==='dive'?2.35:type==='dash'?1.90:1.38;
+    const sprint=this.cover?3.15:this.fightStyle==='glide'?2.55:this.fightStyle==='shoal' && !this.inbound?1.70:type==='dive'?2.35:type==='dash'?1.90:1.38;
     this.runDuration=sprint*(1+.82*bulk)+random()*.55;
     this.runPeriod=this.runDuration+(this.fightStyle==='shoal'?.67:1.7)+1.45*bulk+random()*1.35;
     this.runPower=(type==='school'?.73:.96)+.25*bulk;
@@ -1293,12 +1300,16 @@ const Fishing = {
     const crossing=!r && !this.inbound && (this.fightStyle==='shoal' || this.fightStyle==='glide');
     const crossRun=crossing ? Math.sin(this.runHeading-this.angle)*this.burst : 0;
     const turn=Math.max(0,crossRun*this.sidePressure)*smooth(.04,.35,this.linePull);
-    const resistanceAcross=Math.abs(crossRun)-turn;
+    // After its head comes round, the fish swims into the line. A slack
+    // line offers no resistance to the handle, even mid-sprint.
+    const inwardRun=crossing ? smooth(0,.60,-Math.cos(this.runHeading-this.angle)) : 0;
+    const resistanceAcross=(Math.abs(crossRun)-turn)*(1-inwardRun)*smooth(0,.18,this.linePull);
     // A raised rod lifts a sounding fish but leaves less leverage to crank
     // under load. Lowering the rod restores the handle's mechanical advantage.
     const highLoad=(type==='dive' || crossing) ? this.rodLift*smooth(.18,.55,this.linePull) : 0;
     const purchase=(1-.78*digging)*(1-.72*resistanceAcross)*(1-.62*highLoad);
-    const gain=this.rod.reel*purchase*(1+.24*drag)*(1-.55*this.burst)/(1+.48*resistanceAtReel);
+    const crank=1-.55*this.burst+1.25*this.burst*inwardRun;
+    const gain=this.rod.reel*purchase*(1+.24*drag)*crank/(1+.48*resistanceAtReel);
     const previousLine=this.lineOut;
     // On the downstroke the reel takes up the actual tip travel before the
     // blank unloads. The clutch can still pay it straight back under strain.
@@ -1381,9 +1392,9 @@ const Fishing = {
     // Right on the angler's view is counterclockwise in the chart coordinates.
     // A slack line cannot steer a fish, and a larger fish is harder to turn.
     const sideways=this.sidePressure*smooth(.025,.32,stretch)*(1.05+3.15*this.stamina)/(1+2.6*bulk);
-    if (turn>0) {
-      const inward=Math.sign(crossRun)*Math.PI;
-      this.runHeading+=(inward-angWrap(this.runHeading-this.angle))*-Math.expm1(-dt*turn*2.8);
+    if (turn>0 || inwardRun>0) {
+      const inward=Math.sign(angWrap(this.runHeading-this.angle))*Math.PI;
+      this.runHeading+=(inward-angWrap(this.runHeading-this.angle))*-Math.expm1(-dt*(turn*6.4+inwardRun*this.burst*3));
     }
     if (this.crossing && cycle>.25 && !r) {
       this.runHeading+=angWrap(this.angle-this.runHeading)*-Math.expm1(-dt*3);
@@ -1483,7 +1494,7 @@ const Fishing = {
       this.lineWarning==='slack' && !this.held?cues.lowTension:cues.steadyLine;
     this.message=this.assistSlipping?cues.reelSlipping:this.fightTensionHint ||
       (this.slack>1.6?slackHint:this.fightCue()?.text || (liftStep<-.002?cues.windOnDrop:
-      this.rodLift>.5?cues.highRod:this.tension<.24?slackHint:cues.fishTurns));
+      this.rodLift>.5?cues.highRod:this.tension<.24?slackHint:cues.easeOff));
     if (r) {
       this.checkNetContact(r,dt);
       this.message=this.railMessage(r);

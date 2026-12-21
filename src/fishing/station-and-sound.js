@@ -211,7 +211,7 @@ const FishingStation = {
       // Let the fish settle in the net before easing back to the working rail.
       const inspecting=Activity.fishing==='landed' && this.catchView;
       const show=inspecting ? 1 : Activity.fishing==='landed' && !this.landingMotion.matches
-        ? smooth(0,.65,Fishing.age)*(1-smooth(1.55,2.65,Fishing.age)) : 0;
+        ? smooth(0,.65,Fishing.age)*(1-smooth(alongside?1.55:2.65,alongside?2.65:3.8,Fishing.age)) : 0;
       if(show>0){
         const tanY=Math.max(alongside?.57:.46,.43/aspect);
         const viewRange=Math.max(.86,(.74*fish.length+.20)/(tanY*Math.min(aspect,1.35)));
@@ -223,18 +223,20 @@ const FishingStation = {
         else if(inspecting)viewEye[1]+=.60+.72*viewRange;
         viewEye[1]=Math.max(viewEye[1],Waves.height(viewEye[0],viewEye[2])+(alongside?.80:.95));
         desiredEye=mix3(desiredEye,viewEye,show);
-        focus=mix3(focus,inspecting ? pose.p : mix3(pose.p,grip,alongside?.06:.13),show);
+        let subject=alongside && !inspecting ? mix3(pose.p,grip,.06) : pose.p;
         // Frame this fish without moving the eye through the net on short catches.
         let halfAngle=tanY;
-        if(inspecting){
-          const ray=add3(pose.p,scale3(viewEye,-1)), height=(.80*fish.length+.055)/Math.min(aspect,1.25);
+        if(inspecting || !alongside){
+          const ray=add3(pose.p,scale3(viewEye,-1));
+          const height=(inspecting?.80*fish.length+.055:1.03*fish.length+.12)/Math.min(aspect,1.25);
           halfAngle=height/Math.hypot(...ray);
           // Leave the lower-left catch slip its own space on a wide screen.
           if(innerWidth>680 && aspect>1){
             const ahead=norm3(ray),right=norm3(cross3(ahead,up)),above=cross3(right,ahead);
-            focus=add3(focus,add3(scale3(right,-.13*height*aspect),scale3(above,-.23*height)));
+            subject=add3(subject,add3(scale3(right,-.13*height*aspect),scale3(above,-.23*height)));
           }
         }
+        focus=mix3(focus,subject,show);
         fov=lerp(fov,2*Math.atan(halfAngle),show);
       }
     }
