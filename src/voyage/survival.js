@@ -1,3 +1,4 @@
+import { crestNotice } from '../world/crest-lookout.js';
 import { splitPolarCargo } from '../world/polar-passages.js';
 import { harbourAt } from '../harbour/port.js';
 import { advanceHarbourTrip, harbourTrip } from '../harbour/voyage-trips.js';
@@ -293,8 +294,12 @@ const VoyageSurvival = {
   // tiller through sternway and the final countersteer, until the crest passes.
   waveHelm(steer) {
     const a=this.lookout;
-    if (!a?.turn || a.seconds<=0 || Math.sign(steer)!==a.turn) return null;
+    if (!a) return null;
     let error=angWrap(a.bearing-Boat.heading);
+    // Letting go with the bow near the crest completes the order. The next press
+    // is an ordinary turn, even with more crests of the same train behind this one.
+    if (!steer && Math.abs(error)<.35) a.met=true;
+    if (a.met || !a.turn || a.seconds<=0 || Math.sign(steer)!==a.turn) return null;
     if (Math.abs(error)>Math.PI*.9 && error*a.turn<0) error+=a.turn*Math.PI*2;
     const limit=Math.abs(steer);
     return clamp(3.3*(error-.9*Boat.yawRate),-limit,limit);
@@ -319,7 +324,7 @@ const VoyageSurvival = {
       const error=angWrap(crest.bearing-Boat.heading-.9*Boat.yawRate);
       const sameTrain=this.lookout?.bearing===crest.bearing;
       const turn=prior?.turn || (sameTrain && this.lookout.turn) || (Math.abs(error)<.14 ? 0 : Math.sign(error));
-      if (!crest.impact || !this.lookout || this.lookout.id===crest.id) this.lookout={...crest,fromFast,turn};
+      if (!crest.impact || !this.lookout || this.lookout.id===crest.id) this.lookout={...crest,fromFast,turn,met:sameTrain && this.lookout.met};
       if (!this.danger) {
         const pilot=PassagePilot.target;
         PassagePilot.stop(rescueText('waveHelmReturned'));
@@ -370,7 +375,8 @@ const VoyageSurvival = {
     const ship=Boat.ship;
     const yaw=angWrap(crest.bearing-Boat.heading), angle=Math.abs(yaw);
     const beam=Math.abs(Math.sin(yaw));
-    const fast=smooth(1.25,5,Math.max(0,Boat.u));
+    // Ordinary cruising with a following wind is about 4.5 m/s. Only pressing harder than that costs extra.
+    const fast=smooth(3.5,8,Math.max(0,Boat.u));
     const load=clamp(Freight.cargoKg/ship.capacityKg,0,1);
     const fit=Shipyard.fit(ship.id);
     const resistance=ship.seaworthiness*lerp(.58,1,this.condition()/100)*(1+.12*fit.hull);
@@ -748,9 +754,10 @@ const VoyageSurvival = {
     // The urgent band carries whatever can sink the ship: an incoming crest and a
     // flooding hold. It stays up in view mode and while fishing, and clears itself.
     const a=this.lookout, notice=byId('voyage-danger'), aboard=underway && this.phase==='aboard';
-    // The pilot still needs the full turn forecast. Only the last few
-    // seconds belong on the helm display and its projected crest marker.
-    const crest=aboard && a && a.seconds>0 && a.seconds<10, condition=this.condition(), flooding=aboard && this.flood>=.05;
+    // The pilot still needs the full turn forecast. The helm display calls a crest ten seconds
+    // out, or as early as this hull needs to bring her bow round to it, and keeps it up until contact.
+    if (a && a.seconds>0 && a.seconds<Math.max(10,crestNotice(Boat,a.bearing))) this.calledCrest=a.id;
+    const crest=aboard && a && a.seconds>0 && this.calledCrest===a.id, condition=this.condition(), flooding=aboard && this.flood>=.05;
     const lines=[];
     const bucket=byId('bail');
     bucket.hidden=!flooding || Activity.fishing!=='off';

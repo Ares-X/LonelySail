@@ -133,7 +133,7 @@ async function move(page,leg) {
         let turn=sailQA.angWrap(target-current-slip);
         // A free hull can gybe around the lee. A boat under tow takes the short turn.
         if (trip.stage!=='tow' && current*target<0 && Math.abs(current-target)<Math.PI) turn-=Math.sign(turn)*sailQA.TAU;
-        const error=(turn-1.5*sailQA.Boat.yawRate)*(sailQA.Boat.u-sailQA.Boat.waterFlow[5]<-.07?-1:1);
+        const error=turn-1.5*sailQA.Boat.yawRate;
         press('A',error>.04); press('D',error<-.04);
         press('W',sailQA.Boat.area<keep-.03); press('S',sailQA.Boat.area>keep+.03);
         const towLoad=trip.stage==='tow' && (fix.strain>.55 || Math.hypot(sailQA.Boat.u,sailQA.Boat.v)>3.2);

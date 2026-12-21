@@ -68,42 +68,14 @@ async function returnTow(page, portId, weather) {
   assert.equal(report.port, portId);
   assert.equal(report.stage, 'tow', JSON.stringify(report));
   assert.equal(report.grounded, false);
-  if (weather==='微风') {
-    // The breeze shifts while the loaded hull is stalled. Replotting a turn
-    // alone must not restart the three-minute watch.
-    assert.ok(report.replanned && report.stalled>=180 && report.stalled<181, JSON.stringify(report));
-    assert.match(report.message, /三分钟未能接近下一航标/);
-    assert.match(report.message, /[左右]舷受风.*压[左右]舵/);
-    assert.ok(report.elapsed < 500, JSON.stringify(report));
-  } else {
-    assert.ok(report.range<=report.radius, JSON.stringify(report));
-    assert.ok(report.arrived, 'Both hulls must reach the berth: '+JSON.stringify(report));
-  }
+  // Even in light airs the hands at the sweeps bring the tow home.
+  assert.ok(report.range<=report.radius, JSON.stringify(report));
+  assert.ok(report.arrived, 'Both hulls must reach the berth: '+JSON.stringify(report));
   if (!weather) {
     assert.ok(report.eased, 'The pilot must ease the sail under load without a manual spill input.');
     assert.ok(report.range < report.initial - 200, JSON.stringify(report));
   }
-  if (!report.arrived) {
-    assert.equal(report.pilot, false, JSON.stringify(report));
-    assert.ok(report.water < -4 && report.towedWater < -4, JSON.stringify(report));
-    assert.match(report.message, /交还船舵|请接管船舵/);
-    // The player can turn the real rudder and still owns the unsettled tow.
-    const key=await page.evaluate(()=>sailQA.Boat.rudder>0?'d':'a');
-    await page.keyboard.down(key);
-    try {
-      const rudder=await page.evaluate(()=>{ for(let i=0;i<20;i++) sailQA.step(.05,0); return sailQA.Boat.rudder; });
-      assert.ok(key==='a' ? rudder>.12 : rudder<-.12);
-    } finally { await page.keyboard.up(key); }
-    const result=await page.evaluate(async () => {
-      const coins=sailQA.Ledger.state.coins;
-      await sailQA.OffshoreMail.act('land').then(()=>{throw Error('Premature settlement');},
-        error=>{if(!error.message.includes('泊区')) throw error;});
-      await sailQA.OffshoreMail.act('pause'); await sailQA.OffshoreMail.act('resume');
-      return [sailQA.OffshoreMail.live.id, sailQA.OffshoreMail.live.stage, sailQA.OffshoreMail.live.line, sailQA.Ledger.state.coins===coins,
-        sailQA.Ledger.state.offshoreMail.log.mirror===undefined];
-    });
-    assert.deepEqual(result, ['tow-203','tow','long',true,true]);
-  }
+
   console.log(name, weather || '自然天气', JSON.stringify(report));
 }
 

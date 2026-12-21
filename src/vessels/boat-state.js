@@ -7,8 +7,8 @@ export const noGoAngle = ship => ship.squareRig ? .95 : .6;
 export const maxBrace = 1.04;
 export const drawingAngle = ship => ship.squareRig ? Math.PI/2-maxBrace+.17 : noGoAngle(ship);
 
-// The tiller side that swings the bow off the wind. With sternway it is the other one.
-export const bearAwaySide = boat => boat.lee * (boat.u < boat.waterFlow[5] ? -1 : 1) > 0 ? 'port' : 'starboard';
+// The key that swings the bow off the wind.
+export const bearAwaySide = boat => boat.lee > 0 ? 'port' : 'starboard';
 
 // Yards forward of midships are the head yards. Backing out of irons the crew braces them
 // round against the after yards, so both ends of the rig swing the bow the same way.
@@ -28,7 +28,7 @@ export const Boat = {
   sheet: 0.7, area: 1, spill: 0, rudder: 0, boom: 0.6, jib: 0.4, billow: 0, luff: 0, jibBillow: 0, jibLuff: 0,
   airRig: null, sailLoadRevision: 0, lee: 1, aws: 0, awa: 0, alpha: 0,
   get sailLoads() { return this.airRig?.loads; },
-  heel: 0, trimErr: 0, ideal: 0, aback: 0, wet: 0, slamCD: 0, drive: 0, autoTrim: false, ground: 0, shoal: null, gybe: 0,
+  heel: 0, trimErr: 0, ideal: 0, aback: 0, wet: 0, slamCD: 0, drive: 0, autoTrim: false, ground: 0, shoal: null, struck: null, gybe: 0,
   massKg: 0,
   hullSea: new Float32Array(6), hullWash: new Float32Array(5*4),
   waterFlow: new Float64Array(6), waterAcceleration: new Float64Array(6), sectionWet: [1,1,1],

@@ -187,7 +187,7 @@ const UI = {
         CampAudio.setEnabled(layer,input.checked);
       });
     }
-    const preset=byId('assist-preset'), assistBoxes={trim:byId('assist-trim'),reef:byId('assist-reef'),hold:byId('assist-hold')};
+    const preset=byId('assist-preset'), assistBoxes={trim:byId('assist-trim'),reef:byId('assist-reef'),hold:byId('assist-hold'),crew:byId('assist-crew')};
     const showAssist=()=>{
       preset.value=HelmAssist.preset();
       for (const [key,box] of Object.entries(assistBoxes)) box.checked=HelmAssist[key];
@@ -454,7 +454,6 @@ const UI = {
     const direction = CompassTape.direction(bearingDeg(Math.atan2(gate.dx,-gate.dz)));
     if (trial.missed) setReadout(tip, navigationText('trialMissed',{direction}));
     else if (Boat.area < .06) setReadout(tip, navigationText('trialRaiseSail'));
-    else if (Boat.backing) setReadout(tip, navigationText('trialSternway'));
     else if (trial.range < Math.max(gate.half*2, Boat.ship.length*1.8)) {
       const next = trial.gates[trial.index+1];
       const turn = next && navigationText(gate.dx*next.dz - gate.dz*next.dx > 0 ? 'trialTurnRight' : 'trialTurnLeft');
@@ -881,7 +880,7 @@ const UI = {
     // Hold the advice until the bow is well off the wind. Let go at the edge and she luffs straight back.
     const stalled = this.stalled = Boat.u < 1 && Boat.drive <= 0 && Boat.awa < noGo + (this.stalled ? .35 : 0);
     const trimWarning = Boat.poleOut ? 'poleOut' : Boat.shoal ? (Boat.shoal.clear>0?'poleClear':'aground')
-      : Boat.area < .02 ? 'trimSailDown' : Boat.aws < .8 ? 'trimLightWind'
+      : Boat.area < .02 ? 'trimSailDown' : Boat.aws < .8 && !HelmAssist.crew ? 'trimLightWind'
       : Boat.spill > .03 ? (input.spill ? (ship.squareRig ? 'trimSquareSpill' : 'trimMainSpill') : (ship.squareRig ? 'trimSquareDraw' : 'trimMainDraw'))
       : S.gust.k > 1.08 && Boat.heel > .30 && Math.abs(Boat.roll) > .24 ? 'trimGust'
       : Boat.area < .35 && Boat.u < .5 && !Anchorage.point ? 'trimMoreSail'

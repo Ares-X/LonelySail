@@ -234,10 +234,10 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
   const massRatio = sections.hydro.dryMassKg / massKg;
   // controls
   boat.sheet = clamp(boat.sheet + input.sheet * helmDt * 0.55, 0.14, 1.45);
-  // Both boxing off and answering a crest order request a turn of the
-  // bow. Reverse the blade with the flow, not the player's held key.
-  const order=input.waveTurn ?? (input.boxOff ? input.steer : null);
-  const helm=order==null ? input.steer : boat.u<boat.waterFlow[5] ? -order : order;
+  // Every helm order names the way the bow should turn. The blade reverses
+  // with the flow, never the player's key.
+  const order=input.waveTurn ?? input.steer;
+  const helm=boat.u<boat.waterFlow[5] ? -order : order;
   const {turn, letRun} = crewSheets(boat, awa, helm);
   // Once the yards are braced to their stops, hauling harder only
   // flattens the jib. Give its sheet enough travel for the lift peak.
@@ -342,18 +342,19 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
     drag+=w*wet*(.055*ahead*Math.abs(ahead)+(.015+waveResistance)*ahead+
              .55*Math.max(0,ahead-hullSpeed)**2);
   }
-  // Leaving the harbour circle, the pilot keeps steerage through the eye of
-  // the wind for one turn. Request pace from true wind, and force from speed through the water.
-  // The sails already contribute Fz. Rudder drag and cargo still act.
-  let aheadForce=0;
-  if (input.ahead && wetHull>0 && !input.spill) {
+  // With crew assistance on, the hands work the sweeps whenever sail is set, so a hoisted
+  // sail always means way on: a slow walk in a calm or dead to windward, a run with the wind behind.
+  // It only makes up what the canvas lacks. A sail that draws better goes faster.
+  const crewed=input.crew && !harbourCircuit && !anchored;
+  let crewForce=0;
+  if (crewed && wetHull>0) {
     const following=.5+.5*(tw[0]*f[0]+tw[1]*f[1])/Math.max(ws,.01);
     const windLoad=-Math.expm1(-.38*ws);
-    const pace=hullSpeed*(.44+windLoad*(.17+1.24*following));
-    const demand=(pace-(u-meanAhead))*1.2+drag-Fz;
-    aheadForce=clamp(demand,0,1.8*Math.sqrt(ship.inertia))*Math.min(wetHull,1)*(1-boat.spill);
+    const pace=hullSpeed*Math.sqrt(boat.area)*(.74+windLoad*(1.1*Math.sqrt(following)-.13));
+    crewForce=Math.max(0,drag-Fz+clamp(.7*(pace-(u-meanAhead)),-1.5,1.5)*ship.inertia)*
+      smooth(0,.08,boat.area)*Math.min(wetHull,1)*(1-boat.spill);
   }
-  boat.u += massRatio*((Fz + aheadForce + lineFore + rudderLoad * rs - drag) / ship.inertia + surge) * dt;
+  boat.u += massRatio*((Fz + crewForce + lineFore + rudderLoad * rs - drag) / ship.inertia + surge) * dt;
   boat.u = lerp(boat.u, meanAhead+clamp(boat.u-meanAhead,-1.2,8), Math.min(1,wetHull));
   // The keel's lift acts near midships; the two ends can meet entirely
   // different crossflows when a crest strikes the quarter.
@@ -364,6 +365,13 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
   const yawDamping = wetHull*(.21+.20*Math.abs(keelAhead)+.08*lever*Math.abs(boat.yawRate))*boat.yawRate;
   boat.yawRate += massRatio*(((rigMoment+weatherMoment+lineYaw-lever*rudderSide)/yawInertia-yawDamping)/ship.inertia+
                    waterMoment/yawInertia)*dt;
+  // Sweeps and backed sails bring the bow round at a steady rate even without way.
+  // The blade alone turns her only when she is already moving fast.
+  if (crewed && order) {
+    const rate=order*.25*ship.helm*(1+.22*fit.helm)/Math.sqrt(ship.length/7)*(.6+.4*smooth(0,2,Math.abs(u-meanAhead)));
+    const short=rate-boat.yawRate;
+    if (short*order>0) boat.yawRate+=short*-Math.expm1(-2.4*dt);
+  }
   // The unattended helm sails a small circle in the fair water southwest of the pier.
   // Its tangent and headway carry into free sailing, with the same rig, buoyancy and wake.
   if (harbourCircuit) {
@@ -392,7 +400,9 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
     vz=lerp(vz,dz*pace,pull);
     // Bring the bow around while pushing the stern clear of the bank.
     const angle=Math.atan2(dx,dz)-boat.heading;
-    const swing=input.offing!=null ? clamp(Math.atan2(Math.sin(angle),Math.cos(angle)),-.10,.10) : 0;
+    const limit=input.offing!=null ? .10 : .28;
+    // A held helm keeps its own side; otherwise the crew turns the bow to open water.
+    const swing=pole && order ? order*limit : clamp(Math.atan2(Math.sin(angle),Math.cos(angle)),-limit,limit);
     boat.yawRate=lerp(boat.yawRate,swing,pull);
   }
   let nx = boat.x + vx * dt, nz = boat.z + vz * dt;
@@ -411,7 +421,11 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
     const pounding=surface===0 && !observer && boat.shoal && !boat.shoal.struck && Waves.Hs>2.3;
     if (boat.ground <= 0 && (closing > .4 || pounding)) {
       const impact=pounding ? Math.max(closing,.45*Waves.Hs) : closing;
-      if (impact>1 && fit.condition>0 && !observer) strikeGrounding(ship.id,impact);
+      // Working off a bank bumps it more than once. Only the first touch there costs the hull.
+      const last=boat.struck, bank={x:nx+Waves.originX,z:nz+Waves.originZ,at:S.simT};
+      const again=surface===0 && last && S.simT-last.at<120 && Math.hypot(bank.x-last.x,bank.z-last.z)<80;
+      if (surface===0) boat.struck=bank;
+      if (impact>1 && !again && fit.condition>0 && !observer) strikeGrounding(ship.id,impact);
       if (surface===0 && boat.shoal) boat.shoal.struck=true;
       if (Snd.ready) Snd.thud(Math.min(impact / 3, 1), Math.abs(vx*hit.nz-vz*hit.nx),
         Snd.directionPan(hit.nx, hit.nz));
