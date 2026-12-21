@@ -22,6 +22,11 @@ async function lookout(crests){
   return forward;
 }
 
+test('a higher second crest in the same rogue group does not take the first order off screen',async()=>{
+  const r=await lookout([{id:'rogue:0',crest:30,height:4},{id:'rogue:1',crest:130,height:6}]);
+  assert.equal(r.id,'rogue:0');
+});
+
 test('a low crest just ahead does not hide a higher crest close behind it',async()=>{
   // Measured at Polar Drift on the circuit: a 1.8 m crest one second out masked
   // a 5.4 m crest from the other train, which was then called 1.1 s before it broke.
@@ -169,7 +174,13 @@ test('hold one key through sternway, countersteer and the next wave in the same 
     Object.assign(host.Boat,{heading:0,yawRate,u});
     v.observe({id,bearing:1,seconds:10,required:8},.02);
     v.refresh();
+    assert.equal(host.byId('voyage-danger').attrs.has('data-crest'),false);
+    const helm=v.waveHelm(1);
+    v.observe({id,bearing:1,seconds:9,required:8},.02);
+    v.refresh();
+    assert.equal(host.byId('voyage-danger').attrs.has('data-crest'),true);
     assert.equal(host.byId('wave-orders')['aria-keyshortcuts'],'A');
+    assert.equal(v.waveHelm(1),helm);
     assert.equal(v.waveHelm(0),null);
     assert.equal(v.waveHelm(-1),null);
     return v.waveHelm(1);
