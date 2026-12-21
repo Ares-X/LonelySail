@@ -1822,14 +1822,31 @@ fn midCloud(d: vec3<f32>, sdp: f32) -> vec4<f32> {
     let sheet = frontStage(t, 75f, 60f);
     let Q = d.xz * (3000f / max(d.y + 0.03f, 0.05f)) - unnamed.uAirFlow.zw;
     let across = vec2<f32>(-unnamed.uAirFlow.y, unnamed.uAirFlow.x);
-    let lump = textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(Q / 409.6f, 0.37f)).x;
-    let wide = textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(Q / 3276.8f, 0.61f)).x;
-    let rows = 0.5f + 0.5f * sin(dot(Q, across) / 85f + 6f * wide);
-    let cells = 0.55f * lump + 0.25f * rows + 0.2f * wide;
-    let threshold = mix(0.82f, 0.4f, cellsAmount);
-    let cover = max(smoothstep(threshold, threshold + 0.12f, cells) * 0.8f * cellsAmount, sheet * (0.6f + 0.3f * wide));
+    // Altocumulus is a mackerel sky: rounded cloudlets a hundred or two metres across, packed edge to edge in patches,
+    // in rows drawn out across the wind. Inside a patch the cells touch, with narrow lanes of sky between; towards its
+    // edge they thin into smaller separate tufts. The cloudlets come from the noise volume's cellular channel (b), the
+    // patches from its smooth channel (g); its raw lattice (r) is one random value per texel and would read as salt.
+    let R = vec2<f32>(dot(Q, across), dot(Q, unnamed.uAirFlow.xy) * 1.6f);
+    let small = textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(R / 600f, 0.37f)).z;
+    let large = textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(R / 1500f, 0.83f)).z;
+    let soft = textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(Q / 2400f, 0.19f)).y;
+    let wide = textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(Q / 6553.6f, 0.61f)).y;
+    // Low in the sky one pixel spans a hundred metres or more of the layer, and the noise volume has no mipmaps.
+    // Cloudlets smaller than a few pixels fade to their mean before they can alias into specks; the distant field
+    // merges into a soft sheet, as it does when seen at a slant.
+    let footprint = 3000f * 0.0025f / (max(d.y + 0.03f, 0.05f) * max(d.y + 0.03f, 0.05f));
+    let keepSmall = 1f - smoothstep(0.15f, 0.4f, footprint / 150f);
+    let keepLarge = 1f - smoothstep(0.15f, 0.4f, footprint / 375f);
+    let cells = 0.55f * mix(0.45f, small, keepSmall) + 0.45f * mix(0.45f, large, keepLarge);
+    let patchField = smoothstep(0.38f, 0.62f, 0.65f * soft + 0.35f * wide + 0.35f * (cellsAmount - 0.5f));
+    let threshold = mix(0.72f, 0.42f, patchField);
+    let edge = 0.1f + 0.25f * (1f - keepLarge);
+    let body = smoothstep(threshold - 0.5f * edge, threshold + edge, cells);
+    let cover = max(body * mix(0.4f, 0.9f, patchField) * cellsAmount, sheet * (0.6f + 0.3f * wide));
     let alpha = cover * smoothstep(0.01f, 0.16f, d.y);
-    let lit = unnamed.uSunCol * (0.2f + 0.3f * pow(sdp, 6f)) * (1f - 0.55f * sheet) * (0.6f + 0.6f * lump);
+    // Thick cell centres are shaded grey from below; thin rims let the light through.
+    let thickness = smoothstep(threshold, threshold + 0.35f, cells) * patchField;
+    let lit = unnamed.uSunCol * (0.2f + 0.3f * pow(sdp, 6f)) * (1f - 0.55f * sheet) * (1.15f - 0.6f * thickness);
     let base = mix(unnamed.uZenith * 0.45f + unnamed.uAmbTop * 0.35f, unnamed.uAmbTop * 0.6f, vec3(sheet));
     let glow = unnamed.uGlowCol * pow(sdp, 4f) * 0.3f + unnamed.uSunCol * pow(sdp, 40f) * 0.45f * sheet;
     return vec4<f32>((base + lit + glow) * mix(1f, 0.8f, sheet), alpha);
