@@ -25,6 +25,33 @@ export function thrift(K, g, x, y, z, radius, seed) {
   }
 }
 
+// The vertex shader bends the tips relative to soil height in berth space.
+export function grassTufts(K, g, y, groundY, count, spot) {
+  const {rand} = K, blades = [];
+  for (let i = 0; i < count; i++) {
+    const point = spot(i);
+    if (!point) continue;
+    const [x,z] = point;
+    const spread = rand(.037, .22), height = rand(.07, .19);
+    for (let j = 0; j < 5; j++) {
+      const u = x + rand(-spread, spread), v = z + rand(-spread, spread);
+      const h = height * rand(.8, 1.27), w = rand(.006, .016);
+      blades.push(u-w, .03, v, u+w, .03, v, u + rand(-.058, .12), h, v + rand(-.1, .1));
+    }
+  }
+  const tufts = new T.BufferGeometry();
+  tufts.setAttribute('position', new T.Float32BufferAttribute(blades, 3));
+  tufts.setAttribute('normal', new T.BufferAttribute(new Float32Array(blades.length), 3));
+  K.mesh(g, tufts, 'plain', 0x33371e, 0, y).userData.plant = [groundY+.03,0];
+  const tint = new T.Color();
+  const colours = tufts.attributes.color;
+  for (let i = 2; i < colours.count; i += 3) {
+    tint.setHex(rand() < .13 ? 0x96834a : 0x67763b).multiplyScalar(rand(.48, .96));
+    colours.setXYZ(i, tint.r, tint.g, tint.b);
+    for (let j = i - 2; j <= i; j++) tufts.attributes.normal.setXYZ(j, rand(-.37,.37), rand(.28,.68), rand(.32,.92));
+  }
+}
+
 export function roofGrowth(K, face, side, span, depth) {
   const rand = seeded(side + Math.round(span * 319));
   for (let i = 0; i < 12; i++) {

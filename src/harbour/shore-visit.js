@@ -56,6 +56,7 @@ export const ShoreVisit={
     panel.onlostpointercapture=e=>{if(start?.id===e.pointerId)start=null;};
   },
   prepare(port) {
+    this.panel.setAttribute('aria-busy','true');
     this.start=performance.now();
     this.plan=shores[port.id];
     this.port=port;

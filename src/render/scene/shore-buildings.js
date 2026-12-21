@@ -2,15 +2,18 @@ import sceneLabels from '../../core/scene-identifiers.js';
 import {harbourCrew} from './port/crew.js';
 import {bench,handcart,shipwright,timberStack} from './port/joinery.js';
 import {churchyard} from './port/churchyard.js';
+import {fitHall} from './shore-hall.js';
+import {portLightPool} from '../../voyage/aboard.js';
 import {house} from './port/houses.js';
-import {createParts,seeded} from './port/kit.js';
-import {bollard,cargo,fishRack,lantern,winch} from './port/fittings.js';
-import {glassFloat,fishBox,gull} from './port/harvest.js';
-import {hangingNet,canvasLoad,tarpaulin} from './port/nets.js';
+import {createParts,seeded,V} from './port/kit.js';
+import {bollard,cargo,lantern,winch} from './port/fittings.js';
+import {glassFloat,fishBox,fishRack,gull} from './port/harvest.js';
+import {hangingNet,canvasLoad,creel,tarpaulin} from './port/nets.js';
 import {upperStreet,pine} from './port/upper-street.js';
 import {ground} from '../../world/port-shores.js';
 import {thrift} from './port/patina.js';
-import {capeLanding} from './port/cape.js';
+import {capeLanding,keeperFront} from './port/cape.js';
+import {mooredDory} from './port/dory.js';
 import {layDeck} from './port/boards.js';
 
 const oak=0x74513a, trim=0x443935, stone=0x867e72, slate=0x414852;
@@ -61,38 +64,69 @@ function watch({box,hip,post},d,detail) {
     box(0xd5c298,x,y,.35,.32,.64,.03,r);
 }
 
+// Store only the transformed endpoints, so awnings and sloping eaves
+// keep their own width, scale and heading after the meshes are packed.
+function collectRunoff(K,look) {
+  K.runoff=(frame,a,b)=>{
+    for(const p of [a,b]) look.gutters.push(...frame.localToWorld(V(...p)).toArray());
+  };
+}
+
+// The light is just outside the glass, so the sill and the wall around
+// it catch the spill. One emitter per lit opening, not per glass panel.
+function addHouse(kit,root,look) {
+  kit.include(root);
+  if(!look.lightSources)return;
+  root.traverse(bay=>{
+    if(bay.name!==sceneLabels['latticed-window'] ||
+       !bay.children.some(c=>c.geometry?.attributes.opening))return;
+    const p=V(0,0,.64).applyMatrix4(bay.matrixWorld);
+    look.lightSources.push([p.x,p.y,p.z,1.85]);
+  });
+}
+
 export function building(kit,lot,i,detail,look) {
-  const {place,box,post}=kit;
+  const {place,box}=kit;
   const {at:[x,y,z],width:w,depth:d,eaves:h,kind,yaw,name}=lot;
   place(x,y,z,yaw);
   box(stone,0,-.42,-d/2,w+.21,1.02,d+.19);
   if(kind==='market')return market(kit,w,d,h,detail);
-  const rise=kind==='shop'?2.17:kind==='shed'?2.04:w*(.29+.04*(i%3));
+  const rise=kind==='shop'?2.62:kind==='shed'?(name===sceneLabels['shore-chandler']?2.56:2.04):w*(.34+.08*Math.sin(2.41*x+.39*z));
   const style=i%3===1?0x786356:0x69686a;
   if(detail) {
     const K=createParts(slots,seeded(154+i));
     K.lightPoints=[];
     const root=K.group(null,name);
-    const front=house(K,root,{...lot,rise,style,route:'code',stone:lot.stone||name===sceneLabels["lighthouse-keepers-cottage"]||name===sceneLabels["harbor-office"]});
+    if(kind==='shop' || name===sceneLabels['shore-chandler'])collectRunoff(K,look);
+    if(look.hall && (lot.hall || name===sceneLabels['shore-tavern'] || name===sceneLabels['shore-sail-dyer'])) {
+      const hall=K.group(root,name,x,y,z,yaw);
+      fitHall(K,hall,lot,look.hall.scene,rise);
+      addHouse(kit,root,look);
+      if(kind!=='home')look.flues.push(...K.anchors[0].getWorldPosition(V()).toArray());
+      return;
+    }
+    const end=kind==='shop'?'west':name===sceneLabels['shore-chandler']?'east':null;
+    const shell=!!end && !!look.hall;
+    const front=house(K,root,{...lot,rise,style,shell,route:'code',stone:lot.stone||name===sceneLabels["lighthouse-keepers-cottage"]||name===sceneLabels["harbor-office"]});
+    if(shell)fitHall(K,front,lot,look.hall.scene,rise,end);
     if(kind==='shop')bench(K,front,.52,.096,2.27);
     if(name===sceneLabels["harbor-office"]) {
       bench(K,front,1.86,.06,.54);
       handcart(K,front,2.58,.053,4.41);
     }
-    if(name===sceneLabels["lighthouse-keepers-cottage"])bench(K,front,1.26,.07,1.05);
+    if(name===sceneLabels["lighthouse-keepers-cottage"])keeperFront(K,front,w);
     if(name===sceneLabels["shipwrights-workshop"]) {
       K.lightPoints=[];
       shipwright(K,front);
       timberStack(K,root);
     }
-    kit.include(root);
-    if(name===sceneLabels["shipwrights-workshop"])look.workLamp=lampPoints(K)[0];
+    addHouse(kit,root,look);
+    const stack=K.anchors.find(a=>a.name===sceneLabels['flue']);
+    if(stack && (kind!=='home'||i%3===0))look.flues.push(...stack.getWorldPosition(V()).toArray());
+    if(name===sceneLabels["shipwrights-workshop"])look.lightSources.push(...lampPoints(K));
   } else silhouette(kit,lot,rise,i%3===1?0x5b4840:slate);
   if(name===sceneLabels["harbor-office"])watch(kit,d,detail);
   if(!detail)return;
-  if(name===sceneLabels["lighthouse-keepers-cottage"]) {
-    for(let j=0;j<12;j++)post(j%2?oak:trim,3-j%4*.22,.11+Math.floor(j/4)*.2,.85,.21,.98,.21,0,0,Math.PI/2);
-  }
 }
 
 // Both poses are relative to the berth, like the baked points. The head
@@ -112,7 +146,7 @@ export function dockWorkers(kit,look) {
   };
   const root=K.group(null,sceneLabels["ashore"]);
   const crew=harbourCrew(K,root,{
-    porter:[23.04,2.10,-55.65],buyer:[26.16,2.10,-60.1],
+    porter:[23.22,2.025,-52.62],buyer:[26.16,2.10,-60.1],
     vendor:[27.29,2.10,-60.49],climber:[23.16,2.09,-66.5]
   });
   const feet=crew.children.map(o=>[o.position.x,o.position.y,o.position.z,1]).flat();
@@ -144,8 +178,9 @@ function terrace(K,g,{at:[x,y,z],width,yaw}) {
   cargo(K,sill,side*(w*.42),.06,.8,x*.17,'code',yaw>0?'barrel':'crate');
 }
 
-function lampPoints(K) {
-  return K.lightPoints.filter(({energy})=>energy>2).map(({at,energy})=>{
+function lampPoints(K,threshold=2) {
+  return K.lightPoints.filter(({energy})=>energy>threshold).map(({at,energy})=>{
+    at.updateWorldMatrix(true,false);
     const e=at.matrixWorld.elements;
     return [e[12],e[13],e[14],energy];
   });
@@ -163,7 +198,7 @@ export function* hillside(kit,plan,look) {
   ])pine(K,g,x,d,h,K.rand,ground('home',x,-d));
   for(const lot of plan.lots)if(lot.at[1]>2 && lot.at[1]<14)terrace(K,g,lot);
   for(const [x,z,type] of [[-30.86,-105,'barrel'],[-30.1,-104.7,'crate'],
-    [-12.1,-66.7,'crate'],[-4.42,-67.3,'barrel'],[-4.93,-66.5,'crate'],[20.02,-63.62,'barrel'],[20.74,-64.1,'crate'],[26.74,-63.8,'barrel'],[27.4,-63.7,'barrel']])
+    [-12.1,-66.7,'crate'],[-4.42,-67.3,'barrel'],[-4.93,-66.5,'crate'],[26.74,-63.8,'barrel'],[27.4,-63.7,'barrel']])
     cargo(K,g,x,z<-100?5.66:2.05,z,x*.37,'code',type);
   // The lower forecourt and short side walls catch the light at the
   // mouth of the east lane, where the grass previously reached the doors.
@@ -184,28 +219,24 @@ export function* hillside(kit,plan,look) {
     thrift(K,g,-27+side*K.rand(3.68,5.08),6.42,K.rand(-107.9,-107.17),K.rand(.18,.41),j+286);
   }
   kit.include(g);
-  const street=lampPoints(K);
+  const street=lampPoints(K,0);
+  look.lightSources.push(...street);
   yield;
   const ridge=K.group(null,sceneLabels["hilltop"]);
   K.lightPoints=[];
   churchyard(K,ridge);
   kit.include(ridge);
-  // Keep the first eight quay lights. Only swap the distant stair lamps
-  // for lights at the visitor's feet. Use the actual wick positions.
-  look.ridgeLights=[...look.lights,...lampPoints(K).flat()];
-  look.lights.push(...street.flat());
-  look.streetLights=look.lights;
-  look.workLights=[...look.lights.slice(0,-4),...look.workLamp];
+  look.lightSources.push(...lampPoints(K));
+  look.lights.push(...street.filter(p=>p[3]>2).flat());
+  look.seaLights=look.lights;
 }
 
-export function quayDetails(kit,plan) {
+export function quayDetails(kit,plan,look) {
   const K=createParts(slots,seeded(642));
   K.lightPoints=[];
   const g=K.group(null,sceneLabels["quay"]);
   if(plan.tower) {
     capeLanding(K,g,plan);
-    cargo(K,g,-89,19.38,64,-.23,'code');
-    cargo(K,g,-84,19.38,64,-.15,'code','bucket');
   } else {
     const bridge=plan.walks[0];
     const [x,y,start]=bridge.points[1];
@@ -215,46 +246,79 @@ export function quayDetails(kit,plan) {
     const apron=K.group(g,sceneLabels["shopfront-platform"],x,y+.10,0);
     layDeck(K,apron,0,(lip-65.12)/2,21,lip+65.12,false,true);
     for(const u of [-1,1]) {
-      const posts=[-47.65,-50.34,-53.1,-55.67,-58.16,-60.5];
+      // Leave a boarding gap by the skiff, with the line ending on its own post.
+      const posts=u>0?[bridge.posts[0],-46.58,...bridge.posts.slice(1)]:bridge.posts;
       for(const [j,z] of posts.entries()) {
         const q=u*1.44;
         bollard(K,deck,q,z,1.02);
-        if(j)K.rope(deck,0x99734e,[[q,.81,z],[q,.56,(z+posts[j-1])/2],[q,.81,posts[j-1]]],.034);
+        if(j && !(u>0 && j===1))K.rope(deck,0x99734e,[[q,.81,z],[q,.56,(z+posts[j-1])/2],[q,.81,posts[j-1]]],.029);
       }
     }
-    const hook=K.group(deck,sceneLabels["hanging-lantern-bracket"],-1.46,0,-51.16);
-    K.box(hook,'oak',0xa48866,0,1.33,0,.16,2.9,.16);
-    K.box(hook,'oak',0x9c876f,.35,2.55,0,1.13,.13,.13);
-    K.beam(hook,0x9a8366,[0,1.98,0],[.49,2.53,0],.086);
+    const hook=K.group(deck,sceneLabels["hanging-lantern-bracket"],-1.46,0,-46.50);
+    K.box(hook,'oak',0xa48866,0,1.26,0,.16,2.78,.16);
+    K.box(hook,'oak',0x9c876f,.35,2.36,0,1.13,.13,.13);
+    K.beam(hook,0x9a8366,[0,1.81,0],[.58,2.36,0],.086);
     const fly=K.group(hook,sceneLabels["rain-awning"],0,0,0);
-    fly.scale.set(.69,.72,.79);
+    fly.scale.set(.74,.636,.57);
+    collectRunoff(K,look);
     tarpaulin(K,fly);
-    hangingNet(K,hook,.01,2.27,.113,.32,.35);
-    K.rope(hook,0x97754c,[[.33,2.27,.16],[.32,2.47,.092],[.31,2.61,0]],.011);
+    K.runoff(hook,[-.21,2.30,.065],[.91,2.30,.065]);
+    hangingNet(K,hook,.01,2.07,.113,.32,.38);
+    K.rope(hook,0x97754c,[[.33,2.07,.16],[.32,2.28,.092],[.31,2.40,0]],.011);
     for(let j=0;j<5;j++)K.hoop(hook,'plain',0x917451,0,1.77+.025*j,0,.116,.016);
-    lantern(K,hook,.49,2.09,0,.72);
-    K.rope(hook,0x514339,[[.49,2.38,0],[.47,2.51,0],[.49,2.57,0]],.018);
-    cargo(K,deck,-1.11,.02,-51.86,.12,'code','crate').scale.setScalar(.79);
-    fishBox(K,deck,-1.13,.38,-51.86,.13).scale.setScalar(.74);
-    cargo(K,deck,-1.14,.01,-52.72,.24,'code');
-    glassFloat(K,deck,-1.14,1.12,-52.72,.18);
-    cargo(K,deck,-.82,.02,-51.19,.15,'code','coil');
-    K.rope(deck,0x99734e,[[-.82,.12,-51.19],[-.53,.04,-51.01],[-.36,.04,-51.36],[-.57,.04,-51.72]],.021);
-    K.box(deck,'oak',0x694732,1.18,.06,-53.98,.42,.11,.43);
-    lantern(K,deck,1.18,.36,-53.98,.8);
-    cargo(K,deck,.94,.02,-55.11,.04,'code','coil');
+    lantern(K,hook,.55,1.68,0,1).scale.setScalar(.88);
+    K.rope(hook,0x514339,[[.55,2.02,0],[.53,2.19,0],[.55,2.35,0]],.018);
+    // Keep the laden side of the pier clear of the walk down its centre.
+    cargo(K,deck,-1.1,.02,-45.42,.12,'code','crate').scale.setScalar(.64);
+    fishBox(K,deck,-1.1,.308,-45.42,.13).scale.setScalar(.71);
+    const load=K.group(deck,sceneLabels["rain-awning"],-1.03,.01,-47.24,1.42);
+    load.scale.set(.74,1.00,.89);
+    canvasLoad(K,load,0,0,0);
+    creel(K,deck,-1.23,.735,-47.28,.34).scale.set(.85,.66,.82);
+    glassFloat(K,deck,-1.23,1.008,-47.28,.153);
+    creel(K,deck,-.67,.015,-47.99,-.21).scale.set(.92,1.08,.92);
+    creel(K,deck,1.13,.012,-51.45,-.32).scale.set(.82,1.08,.85);
+    K.rope(deck,0x937149,[[.8,.046,-48.3],[.62,.044,-48.14],[.71,.043,-47.96],[1.12,.052,-48.04],[1.45,.19,-47.68],[1.55,.72,-47.64]],.022);
+    K.box(deck,'oak',0x694732,1.18,.06,-46.95,.42,.11,.43);
+    lantern(K,deck,1.18,.36,-46.95,1);
     bollard(K,deck,3.47,-56.28,1.07);
     gull(K,deck,3.47,1.07,-56.28);
-    winch(K,g,28.1,2,-56,.12);
+    winch(K,g,31.55,2,-56,.12).scale.setScalar(1.31);
     hangingNet(K,g,19.1,4.72,-62.8,2.7,1.04);
     canvasLoad(K,g,21,2.11,-57.46);
     glassFloat(K,g,21.36,3,-57.56);
     fishBox(K,g,21.47,2.15,-56.56,.15);
-    for(const [j,u] of [15,20,22,27,32,35,46].entries()) {
+    // Landed catch below the drying rack; leave the bench and door clear.
+    fishBox(K,g,16.66,2.11,-62.72,-.17).scale.setScalar(.71);
+    // A lamp hangs over the scales. Keep the support independent of the
+    // asynchronously loaded crates. The other lamp stands on the bench.
+    const market=K.group(g,sceneLabels["fish-drying-rack"],14.36,2.11,-62.39,.14);
+    K.box(market,'oak',oak,0,.92,0,.103,1.84,.11);
+    K.box(market,'oak',oak,.34,1.77,0,.94,.097,.09);
+    K.beam(market,oak,[0,1.24,0],[.48,1.77,0],.068);
+    K.lightPoints=[];
+    lantern(K,market,.68,1.421,0,.76,2.92);
+    lantern(K,g,19.02,2.745,-63.67,.69,2.18);
+    const stallLights=lampPoints(K);
+    creel(K,g,14.04,2.11,-62.73,.1);
+    creel(K,g,21.66,2.11,-63.48,-.34).scale.set(1.12,1.24,1.12);
+    for(const [j,u] of [27,32,35,46].entries()) {
       cargo(K,g,u,2.11,-62.3+.4*Math.cos(j),j*.3,'code');
       cargo(K,g,u+.73,2.11,-61.9,.17,'code',j%2?'crate':'coil');
     }
     winch(K,g,45,2,-56,-.37);
+    // Timber rubbing piles below the stone coping, behind the hull.
+    for(const u of [26.05,28.78,31.54,34.23]) {
+      K.cyl(g,'oak',0x79634e,u,.57,-54.56,.144,.173,2.98,10);
+      for(const h of [.34,1.75])K.cyl(g,'iron',0x49423a,u,h,-54.56,.169,.171,.11,10);
+    }
+    const [tieX,tieY,tieZ]=plan.dory.ties[1];
+    bollard(K,g,tieX,tieZ,tieY+.22);
+    lantern(K,g,tieX,tieY+.38,tieZ,.7);
+    // Berth cargo retains its nearest physical wick when the visitor turns.
+    look.quayLights=[...look.lights.slice(0,32),...stallLights.flat(),tieX,tieY+.38,tieZ,3.1];
+    if(portLightPool)look.lightPool=portLightPool(look.quayLights,look.lightSources);
+    look.dory=mooredDory(K,g,plan.dory);
   }
   kit.include(g);
 }

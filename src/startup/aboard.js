@@ -6,6 +6,7 @@ import { installFrontEvents } from '../world/front-events.js';
 import { installStormLookout } from '../world/waves.js';
 import { Snd } from '../audio/soundscape.js';
 import { CampCooking } from '../camping/cooking.js';
+import { portLightPool } from '../render/scene/port/light-pool.js';
 import { campScene } from '../render/scene/camp.js';
 import { CampLife } from '../camping/life.js';
 import { CampShore } from '../camping/shore.js';
@@ -62,7 +63,7 @@ export function boardVoyage() {
     Fishing, FishingEcology, FishingHUD, FishingRodMotion, FishingStation, FishingVisual, FogVoyage, FogWater, FreeSeaEncounters, SeaWatch,
     Freight, HarbourContracts, HelmAssist, HomeBay, Keys, Ledger, MailRelay, Naturalist, OffshoreMail, PassagePilot,
     PortOffice, Provisions, SailTrial, ShoreSalvage, Snd, StoryCutscene, StoryEvents, StoryPlaces, TempleView, Treasury, UI, VoyageLog, VoyageSurvival,
-    advanceDepartureLight, advanceWorldCircuit, drawFrontSpray, campScene, clearGraphicsVoyage, crossPolarFrame, departureSailArea, feedingCell, feedingTurn, fishingGroundAt,
+    advanceDepartureLight, advanceWorldCircuit, drawFrontSpray, campScene, portLightPool, clearGraphicsVoyage, crossPolarFrame, departureSailArea, feedingCell, feedingTurn, fishingGroundAt,
     frame, input, isDeparturePreview, keyHalyard, keyHelm, modalPaused, readGraphicsVoyage,
     permitsShoalFeedingSign, refreshDepartureWeather, resetVoyageClock, schoolProfile, setSail, stopAnimationLoop,
     strikeGrounding:(id,closing)=>Shipyard.strike(id,closing), voyageRate
