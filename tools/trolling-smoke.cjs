@@ -120,6 +120,8 @@ async function land(page,method) {
 async function release(page) {
   await page.goto(game);
   await ensureUnderway(page);
+  // Isolate held keys from the automatic course correction after release.
+  await page.evaluate(()=>{sailQA.HelmAssist.hold=false;});
   await cast(page,'troll');
   const key=page.keyboard;
   assert.equal((await step(page,120)).phase,'retrieve');
@@ -141,7 +143,7 @@ async function release(page) {
   await key.down('a'); // repeated keydown from the held tow must not turn the ship
   const ended=await step(page,2);
   assert.equal(ended.phase,'off');
-  assert.ok(!ended.helm && !ended.steering && !ended.raising);
+  assert.ok(!ended.helm && !ended.steering && !ended.raising,JSON.stringify(ended));
   await key.up('a'); await key.up('w'); await key.down('a');
   assert.ok((await step(page,2)).steering>0);
   await key.up('a');

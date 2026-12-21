@@ -161,11 +161,11 @@ async function webkitEngine(browser) {
     } finally { await page.close(); }
   }
   assert.deepEqual(seen,{
-    WebKit:{api:'webgpu',multisampled:false,hud:false,tier:'high',halted:false,mirrorResolve:true,water:['main','ocean']},
+    WebKit:{api:'webgpu',multisampled:false,hud:false,tier:'high',halted:false,mirrorResolve:true,water:['waterColor','ocean','ocean resolve']},
     Chrome:{api:'webgpu',multisampled:true,hud:true,tier:'high',halted:false,mirrorResolve:false,water:['waterColor','ocean','ocean resolve']},
-    'Chrome low':{api:'webgpu',multisampled:false,hud:false,tier:'low',halted:false,mirrorResolve:false,water:['waterColor','ocean depth','ocean']}
+    'Chrome low':{api:'webgpu',multisampled:false,hud:false,tier:'low',halted:false,mirrorResolve:false,water:['waterColor','ocean','ocean resolve']}
   });
-  console.log('WebKit draws water in one pass; Chromium keeps MSAA or its water depth prepass',JSON.stringify(seen));
+  console.log('Sea resolve works with both WebKit single sampling and Chromium high/low tiers',JSON.stringify(seen));
 }
 runBrowserSmoke(async browser=>{
     await resizeChurn(browser);

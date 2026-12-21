@@ -1,4 +1,4 @@
-/* Compare sinkers in the temple current, land a natural bottom bite at the lighthouse, then cast offshore. */
+/* Compare sinkers on the sandy lighthouse apron, land a natural bottom bite at the lighthouse, then cast offshore. */
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
 const {waitForVoyageFrame} = require('./game-ready.cjs');
@@ -103,10 +103,10 @@ async function landFromBed(page) {
 }
 
 runBrowserSmoke(async browser=>{
-    const light=await cast(browser,{scene:'19',grams:15,wind:true});
+    const light=await cast(browser,{scene:'fishing-ledge',grams:15,wind:true});
     const rolling=await stroke(light,15,'rolling');
     assert.deepEqual(light.errors,[]); await light.page.close();
-    const heavy=await cast(browser,{scene:'19',grams:90,wind:true});
+    const heavy=await cast(browser,{scene:'fishing-ledge',grams:90,wind:true});
     const holding=await stroke(heavy,90,'holding');
     assert.equal(rolling.bed,holding.bed);
     assert.ok(Math.abs(holding.wind-rolling.wind)<.10 && Math.hypot(heavy.entry.x-light.entry.x,heavy.entry.z-light.entry.z)<2.5);
@@ -117,7 +117,7 @@ runBrowserSmoke(async browser=>{
     const {page}=calm,settled=await fall(page);
     assert.equal(settled.state,'holding');
     assert.equal(settled.bed.kind,'rock','灯岬向左抛到浅岩礁');
-    assert.equal(holding.bed,'sand','神殿钓位处于砂砾底');
+    assert.equal(holding.bed,'sand','灯岬正前方的对照钓位处于砂砾底');
     await page.mouse.move(540,360); await page.mouse.down();
     const bite=await page.evaluate(()=>{
       for(let i=0;i<1800 && sailQA.Fishing.phase==='wait';i++) sailQA.step(1/30);

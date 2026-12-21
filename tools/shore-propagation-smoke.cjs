@@ -1,7 +1,7 @@
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
-const fs=require('node:fs');
+const {readModule}=require('./wgsl-sources.cjs');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {runBrowserSmoke} = require('./browser.cjs');
@@ -14,7 +14,7 @@ const {installReadback} = require('./qa-readback.cjs');
 // of these modules, so the probes read the unrenamed files; their declarations are the ones the game compiles.
 const shaderDirectory=path.join(__dirname,'..','src','shaders','wgsl');
 function probeVertex(file,body){
-  const source=fs.readFileSync(path.join(shaderDirectory,file+'.vert.wgsl'),'utf8');
+  const source=readModule(shaderDirectory,file+'.vert.wgsl');
   const name=pattern=>source.match(pattern)[0];
   return source.slice(0,source.indexOf('@vertex'))+`
 struct ProbeOut { @builtin(position) position: vec4<f32>, @location(0) @interpolate(flat) value: vec4<f32> }
@@ -25,11 +25,11 @@ struct ProbeOut { @builtin(position) position: vec4<f32>, @location(0) @interpol
 }
 const shaders={
   // The sea surface: the game's ocean vertex stage, vWorld and vH.
-  surface:probeVertex('ocean',()=>`aPos_1 = aPos; gl_VertexIndex_1 = i32(probeIndex); gl_InstanceIndex_1 = 0i; main_1();
+  surface:probeVertex('ocean',()=>`aPos_1 = aPos; gl_VertexIndex_1 = i32(probeIndex); gl_InstanceIndex_1 = 0i; displaceOceanVertex();
   let value = vec4<f32>(vWorld, vH);`),
   // The root of a breaking-wave sheet.
   breaker:probeVertex('breaking-wave-lips',({name})=>`var q = aPos.xy; var age = 0.0; var spacing = aPos.z;
-  let point = ${name(/breakerRoot\w+/)}(&q, &age, &spacing); let value = vec4<f32>(point, point.y);`),
+  let point = ${name(/breakerRoot\w*/)}(&q, &age, &spacing); let value = vec4<f32>(point, point.y);`),
   // The surface point under a hull-contact vertex (the shared wave stage of the rain stage).
   contact:probeVertex('rain',({name})=>`var q = aPos.xy; var age = 0.0;
   let point = ${name(/nearWavePoint\w+/)}(&q, &age); let value = vec4<f32>(point, point.y);`)
@@ -78,7 +78,7 @@ async function probe({kind,shaders,fragment}){
   const target=sailQA.makeTarget({color:[texture]});
   const windPatches=sailQA.PR.ocean.groups[0].resources[sailQA.PR.ocean.groups[0].blocks.WindPatches].buffer;
   const compile=(source,name)=>{
-    const P=sailQA.program({vert:source.replaceAll('PROBE_COUNT',count+'.0'),frag:fragment},name);
+    const P=sailQA.program({vert:source.replaceAll('PROBE_COUNT',count+'.0'),frag:fragment},name,source.includes('uHullWave')?{unfilterable:['uHullWave']}:{});
     if('WindPatches' in P.groups[0].blocks)sailQA.bindBlock(P,'WindPatches',windPatches);
     return P;
   };
@@ -86,7 +86,11 @@ async function probe({kind,shaders,fragment}){
   const breaker=compile(shaders.breaker,'shore propagation breaker probe');
   const contact=compile(shaders.contact,'shore propagation contact probe');
   async function evaluate(P){
-    sailQA.Waves.bind(P);
+    if (P===surface) {
+      sailQA.placeSea(P);
+      // Sample the whole survey, including points behind the camera.
+      sailQA.setU(P,'uVP',new Float32Array(16));
+    } else sailQA.Waves.bind(P);
     sailQA.setU(P,'uCenter',[0,0]);
     sailQA.withCommands(()=>{
       sailQA.beginPass(target,{clear:[0,0,0,0],label:'shore probe'});
@@ -146,7 +150,7 @@ async function drawnContact({x,z}){
   const programWater=sailQA.program({vert:sailQA.PR.ocean.wgsl.vert,frag:`@fragment fn main(@location(6) vH: f32) -> @location(0) vec4<f32> {
       let value = floor(clamp((vH + 16.0) / 32.0, 0.0, 1.0) * 65535.0 + 0.5);
       return vec4<f32>(floor(value / 256.0) / 255.0, (value % 256.0) / 255.0, 0.0, 1.0);
-    }`},'nearshore hull contact');
+    }`},'nearshore hull contact',{unfilterable:['uHullWave']});
   sailQA.bindBlock(programWater,'WindPatches',sailQA.PR.ocean.groups[0].resources[sailQA.PR.ocean.groups[0].blocks.WindPatches].buffer);
   const texture=sailQA.makeTexture({label:'nearshore contact probe',size:[size,size],format:'rgba8unorm',target:true});
   const target=sailQA.makeTarget({color:[texture]});
@@ -154,6 +158,7 @@ async function drawnContact({x,z}){
   window.gpuFaults=[];
   try{
     sailQA.Boat.x=x;sailQA.Boat.z=z;
+    sailQA.placeSea(programWater);
     const vp=[2/span,0,0,0, 0,0,0,0, 0,2/span,0,0, -2*x/span,-2*z/span,0,1];
     sailQA.setU(programWater,'uVP',vp);
     for(const [quality,preset] of Object.entries(sailQA.renderProfiles)){

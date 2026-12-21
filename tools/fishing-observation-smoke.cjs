@@ -105,7 +105,11 @@ async function follow(page,frame,depart) {
         if (birds.some(b=>b.dive>0 && b.divePoint && b.divePoint===s.feedingSign)) track.dive??=range;
         if (Fish.rings.some(r=>r.schoolId===track.id && r.entry===2)) track.swirl??=range;
         if (Fish.rings.some(r=>r.schoolId===track.id && r.entry!==2)) track.splash??=range;
+        // Follow the birds with the tiller, leaving the shoal off the port bow.
+        const course=Math.atan2(s.x-Boat.x,s.z-Boat.z)-.42;
+        sailQA.TouchHelm.set(2.4*Boat.yawRate-2.8*sailQA.angWrap(course-Boat.heading));
         if (Fishing.passingSchool(FishingStation.origin,FishingStation.bearing,sailQA.fishingConditions())===s) {
+          sailQA.TouchHelm.release();
           return {...track,close:range,time:S.simT};
         }
       }
@@ -195,6 +199,9 @@ async function ledge(page,frame) {
 
 async function pair(page,seed,follow) {
   const before=await page.evaluate(()=>{
+    // Fish the two marks from a stopped hull so the blank cast does not
+    // sweep back through the observed school on a taut line.
+    Object.assign(sailQA.Boat,{u:0,v:0,area:0,speed:0});
     sailQA.render();
     return sailQA.Fishing.shoals.filter((s,i)=>sailQA.Schools.u[15+i*4]>0).map(s=>s.schoolId);
   });
@@ -216,10 +223,18 @@ async function pair(page,seed,follow) {
 }
 
 runBrowserSmoke(async browser=>{
-    console.log('birds',JSON.stringify(await voyage(browser,'flying-fish',6,'birds',(p,f)=>follow(p,f,false))));
+    console.log('birds',JSON.stringify(await voyage(browser,'flying-fish',9,'birds',(p,f)=>follow(p,f,false))));
     console.log('ledge',JSON.stringify(await voyage(browser,'fishing-ledge',7,'ledge',ledge)));
-    console.log('departure',JSON.stringify(await voyage(browser,'flying-fish',40,'departure',(p,f)=>follow(p,f,true))));
+    console.log('departure',JSON.stringify(await voyage(browser,'flying-fish',5,'departure',(p,f)=>follow(p,f,true))));
     await voyage(browser,'13',317,null,async page=>{
+      await page.evaluate(()=>{
+        const {Fishing,Boat,Weather}=sailQA;
+        for(let dx=0;dx<300;dx+=4){
+          if(Fishing.residentSchools({x:Weather.absX()+dx,z:Weather.absZ()}).length)continue;
+          Boat.x+=dx; Fishing.findSchool(true); return;
+        }
+        throw Error('Missing empty water');
+      });
       for (let i=0;i<2;i++) {
         assert.equal(await page.evaluate(()=>sailQA.Fishing.shoals.length),0);
         await ready(page);

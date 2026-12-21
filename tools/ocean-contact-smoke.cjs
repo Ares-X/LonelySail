@@ -27,9 +27,7 @@ async function measure(underWay) {
   sailQA.device.pushErrorScope('validation');
   if(underWay)for(let f=0;f<60;f++){for(let k=0;k<2;k++){sailQA.Boat.u=3;sailQA.step(1/60);}sailQA.render();}
   const {x,z,ship}=sailQA.Boat,heading=sailQA.Boat.heading,foreX=Math.sin(heading),foreZ=Math.cos(heading);
-  sailQA.setU(probe,'uBoatPos',[x,sailQA.Boat.y,z]);sailQA.setU(probe,'uBoatInv',sailQA.Boat.inv);
-  sailQA.setU(probe,'uHullSize',[ship.beam/2.24,ship.depth,ship.length/7,ship.hullOffset]);
-  sailQA.bindHullWater(probe);
+  sailQA.placeSea(probe);
   const far=122;
   const centers=[[x,z],[x+36,z],[x+far,z],[x-far*.8,z+far*.6]];
   const mesh=sailQA.currentOceanMesh();
@@ -102,21 +100,32 @@ async function measure(underWay) {
   const origin=[sailQA.Waves.originX,sailQA.Waves.originZ], previousTime=sailQA.S.wt;
   const strait=sailQA.SeaRegions.places.find(sea=>sea.id==='squall-passage');
   sailQA.Waves.originX=strait.x-x; sailQA.Waves.originZ=strait.z-z;
+  // The fine grid follows the absolute hull-water window across a rebase.
+  const at=sailQA.HullWater.at.slice();
+  sailQA.HullWater.at[0]=strait.x; sailQA.HullWater.at[1]=strait.z;
+  sailQA.placeSea(probe);
   sailQA.S.wt=Array.from({length:96},(_,i)=>i*sailQA.SeaRisk.window+sailQA.SeaRisk.window/2)
     .find(t=>sailQA.SeaRisk.forecast(strait.x,strait.z,t)>.8);
   if(sailQA.S.wt===undefined)throw Error('No forecasted storm reached the strait');
   sailQA.Weather.sampleNatural();
   const stormAt=async time=>{
     const live=await sample(time,null), severity=sailQA.SeaRisk.severity;
+    // Disabling severity clears the train's age. Restore it after sampling
+    // the control sea, or the warned crest starts growing from zero again.
+    const start=sailQA.Waves.swellStart;
     sailQA.SeaRisk.severity=0;
     const calm=await sample(time,null);
     sailQA.SeaRisk.severity=severity;
+    sailQA.Waves.swellStart=start;
     return {cpu:live.cpu-calm.cpu,gpu:live.gpu-calm.gpu};
   };
+  const wt=sailQA.S.wt;
   const warnings=new Map();
   let storm=null;
   for(let i=0;i<50*30;i++){
     const t=i/30;
+    sailQA.S.wt=wt+t*sailQA.Weather.timeFlow*60;
+    sailQA.Weather.sampleNatural();
     sailQA.Waves.update(t);
     const crest=sailQA.SeaRisk.encounter();
     if(!crest)continue;
@@ -127,6 +136,7 @@ async function measure(underWay) {
       break;
     }
   }
+  sailQA.HullWater.at[0]=at[0]; sailQA.HullWater.at[1]=at[1];
   [sailQA.Waves.originX,sailQA.Waves.originZ]=origin; sailQA.S.wt=previousTime;
   sailQA.Weather.sampleNatural(); sailQA.Waves.update(sailQA.S.simT);
   texture.texture.destroy();depth.texture.destroy();
