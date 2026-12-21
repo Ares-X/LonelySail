@@ -19,11 +19,16 @@ const shown = page => page.waitForFunction(() => sailQA.StoryRunner.idle || sail
 // Reads the dialogue line by line with the given press until it offers answers or closes.
 async function read(page, press = () => page.locator('#story-next').click()) {
   await shown(page);
+  // The next passage can open in the same instant this one closes, so note the closing itself.
+  await page.evaluate(() => {
+    window.passageClosed = !sailQA.StoryDialogue.open;
+    document.querySelector('#story-dialogue').addEventListener('beforetoggle', event => { if (event.newState === 'closed') window.passageClosed = true; });
+  });
   const lines = [];
   // An answered stretch clears its words until the next one has been committed.
-  const ready = () => page.waitForFunction(() => !sailQA.StoryDialogue.open ||
+  const ready = () => page.waitForFunction(() => window.passageClosed || 
     document.querySelector('#story-line').textContent || document.querySelector('#story-choices').childElementCount);
-  while (await ready() && await page.evaluate(() => sailQA.StoryDialogue.open)) {
+  while (await ready() && await page.evaluate(() => !window.passageClosed)) {
     if (await page.locator('#story-choices button').count())
       return {lines, choices: await page.locator('#story-choices button').allInnerTexts()};
     lines.push(await page.locator('#story-line').innerText());
