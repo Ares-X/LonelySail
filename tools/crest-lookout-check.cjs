@@ -126,7 +126,7 @@ test('a storm gives the helm time between two different directions and fades bef
 });
 
 async function warningFrame({pilot=true,warning=true}={}) {
-  const [{readStormCrest},{radiansPerDegree,angWrap}]=await Promise.all([
+  const [{crestNotice,readStormCrest},{radiansPerDegree,angWrap}]=await Promise.all([
     import('../src/world/crest-lookout.js'),import('../src/core/math.js')
   ]);
   const nodes=new Map(), frames=[], orders=[], crest={};
@@ -135,7 +135,7 @@ async function warningFrame({pilot=true,warning=true}={}) {
     CampShore:{active:false}, HomeBay:{held:false}, underway:true, voyageProgressPrefix:()=> 'test.',
     Shipyard:{fit:()=>({condition:100}),floodThreshold:()=>70},
     Cam:{}, SeaRisk:{}, Waves:{Hs:3}, t:(_part,key)=>key, Fishing:{phase:'off'}, CompassTape:{mark(){}},
-    radiansPerDegree, angWrap, clamp:(x,a,b)=>Math.max(a,Math.min(x,b)), bearingText:String, harbourAt:()=>null,
+    crestNotice, radiansPerDegree, angWrap, clamp:(x,a,b)=>Math.max(a,Math.min(x,b)), bearingText:String, harbourAt:()=>null,
     byId(id){
       if(!nodes.has(id))nodes.set(id,{attrs:new Set(),classList:{toggle(){}},
         toggleAttribute(key,on){if(on)this.attrs.add(key);else this.attrs.delete(key);}});
@@ -173,8 +173,10 @@ test('hold one key through sternway, countersteer and the next wave in the same 
   function order(u,yawRate=0,id=1) {
     Object.assign(host.Boat,{heading:0,yawRate,u});
     v.observe({id,bearing:1,seconds:10,required:8},.02);
+    // Ten seconds is early for this hull, but an order already given stays up.
+    const called=v.calledCrest===id;
     v.refresh();
-    assert.equal(host.byId('voyage-danger').attrs.has('data-crest'),false);
+    assert.equal(host.byId('voyage-danger').attrs.has('data-crest'),called);
     const helm=v.waveHelm(1);
     v.observe({id,bearing:1,seconds:9,required:8},.02);
     v.refresh();
