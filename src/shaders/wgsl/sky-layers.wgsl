@@ -9,8 +9,9 @@ fn sunAndAureole(d: vec3<f32>) -> vec3<f32> {
     let aureole = mix(0.34f, 0.15f, smoothstep(0.15f, 0.45f, unnamed.uSunDir.y)) * pow(1f + off / 0.00011f, -1.1f);
     let abeam = 1f - dot(normalize(d.xz + vec2(0.00001f)), normalize(unnamed.uSunDir.xz + vec2(0.00001f)));
     let band = 0.045f * (1f - smoothstep(0.03f, 0.2f, unnamed.uSunDir.y)) * exp(-abeam * 70f - max(d.y, 0f) * 22f);
-    return unnamed.uSunDisk * (disk + aureole + band);
+    return unnamed.uSunDisk * (aureole + band) + coveredSun(d, disk);
 }
+
 
 fn mythCloudMass(p: ptr<function, vec3<f32>>) -> f32 {
     var lump: vec4<f32>;
