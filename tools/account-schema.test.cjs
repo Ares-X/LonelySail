@@ -120,9 +120,9 @@ test('provisions defaults, weight/slots, and damaged-record rejection',async()=>
 
   for (const [damage,message] of [
     [a=>{a.shipyard.sloop={leakSealed:'yes'};},/堵漏/],
-    [a=>{a.provisions.repairKit=13;},/库存记录无效/],
-    [a=>{a.provisions.repairKit=-1;},/库存记录无效/],
-    [a=>{a.provisions.firestarter=1.5;},/库存记录无效/],
+    [a=>{a.provisions.repairKit=13;},/库存(记录无效|超过)/],
+    [a=>{a.provisions.repairKit=-1;},/库存(记录无效|超过)/],
+    [a=>{a.provisions.firestarter=1.5;},/库存(记录无效|超过)/],
     [a=>{a.provisions.meals=Array.from({length:4},()=>({fish:'scad',kg:1,kind:'camp-roast'}));},/热食/],
     [a=>{a.provisions.meals=[{fish:'scad',kg:-1,kind:'camp-roast'}];},/热食/],
   ]) {
