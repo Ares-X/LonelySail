@@ -64,7 +64,7 @@ const Eclipse={
   // time: the weather clock (60 a ship hour); hour: the local ship's clock; latitude: the vessel's, from -1 to 1.
   update(time,hour,latitude) {
     // The weather clock counts the days, the local clock the hour.
-    const hours=24*Math.round((time/60-hour)/24)+hour;
+    const hours=shipHours(time,hour);
     this.sun=[0,0,1,0]; this.moon=[0,9,1,2];
     const k=Math.floor(hours/24/SEASON_DAYS);
     for (let i=k-1;i<=k+1;i++) {
@@ -85,5 +85,38 @@ const Eclipse={
     }
   }
 };
+
+// The sky and the almanac must agree at midnight, including after a rest
+// or a change of longitude. The clock reads local hours, not UTC.
+function shipHours(time,hour) {
+  return 24*Math.round((time/60-hour)/24)+hour;
+}
+
+export function nextEclipse(time,hour) {
+  const now=shipHours(time,hour), k=Math.floor(now/24/SEASON_DAYS);
+  let next=null;
+  // A lunar eclipse can fall outside the season containing its solar one.
+  for(let i=k-1;i<=k+1;i++){
+    const {sun,moon}=Eclipse.season(i);
+    for(const event of [sun,moon]){
+      if(event.peak<=now || (next && event.peak>=next.peak))continue;
+      const days=Math.floor(event.peak/24)-Math.floor(now/24);
+      if(days>5)continue;
+      next={...event,days,kind:event===sun?'solar':moon.miss<=UMBRA-1?'lunar':'partial'};
+    }
+  }
+  return next;
+}
+
+// A faint corona also exists just outside totality. Use disk geometry for
+// contact and the rendered light for visibility, not a near-black threshold.
+export function visibleTotality(sky,withinFrame) {
+  const [x,y,left,corona]=Eclipse.sun;
+  if(left===0 && Math.hypot(x,y)<=MOON-1 && corona>.25 && sky.sunDir[1]>.03 && withinFrame(sky.sunDir))
+    return 'solarTotality';
+  const [u,v,moonlight]=Eclipse.moon;
+  if(Math.hypot(u,v)<=UMBRA-1 && sky.moonDir[1]>.03 && sky.moonDisk[0]>.25*moonlight && withinFrame(sky.moonDir))
+    return 'lunarTotality';
+}
 
 export { Eclipse };
