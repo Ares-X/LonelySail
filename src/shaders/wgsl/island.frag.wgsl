@@ -2132,6 +2132,7 @@ fn shadeLand() {
     var swashMask: f32;
     var swash: f32;
     var wetMirror: f32;
+    var sheetGlass = 0f;
     var wrack: f32;
     var campArea: f32;
     var campRoof: f32;
@@ -2809,13 +2810,29 @@ fn shadeLand() {
     var gapP = vLP_1 * 2.3f + vec2<f32>(0.71f * bore, 1.9f);
     let gaps = mix(0.5f, stoneNoise(&gapP), 1f - smoothstep(0.15f, 0.5f, max(fwidth(gapP.x), fwidth(gapP.y))));
     let fine = 1f - smoothstep(0.15f, 0.5f, max(fwidth(streakP.x), fwidth(streakP.y)));
-    let band = (0.025f + 0.04f * slopeScale) * (0.55f + 0.9f * gaps);
+    // The front is a band of lacy foam half a metre to a metre across the sand,
+    // widest while the bore climbs, its lip a little raised and solid white.
+    // The lace travels up the sand with the water; holes open behind the lip.
+    let bandM = mix(0.4f, 1.1f, rising) * (0.6f + 0.8f * gaps) * (0.5f + 0.5f * min(1f, runup / 0.6f));
+    let band = max(0.004f, bandM * min(beachTan, 0.25f));
     let nearRim = exp(-behind / (2f * band));
     let streaks = mix(0.3f + 0.3f * nearRim, smoothstep(0.55f - 0.3f * nearRim, 0.8f, streak) * smoothstep(0.15f, 0.45f, gaps), fine);
     let aa = fwidth(vH_1);
-    let edge = smoothstep(front - band - aa, front - 0.3f * band, vH_1) * (1f - smoothstep(front - 0.002f - aa, front + 0.003f + aa, vH_1));
-    let foam = swashMask * step(0.004f, front) * min(1f, edge * mix(0.7f, 0.95f, rising) * mix(1f, 0.45f + 0.75f * streak, fine)
-        + film * streaks * exp(-behind / (0.06f + 0.1f * slopeScale)) * mix(0.55f, 0.85f, rising));
+    let seaward = normalize(vN_1.xz + vec2<f32>(1e-4f, 0f));
+    let travel = front / max(beachTan, 0.02f);
+    var laceP = (vLP_1 + seaward * travel) * 3.7f + vec2<f32>(0.53f * bore, 0f);
+    var laceQ = laceP * 2.3f + vec2<f32>(1.7f, 0.4f);
+    let laceFine = 1f - smoothstep(0.2f, 0.6f, max(fwidth(laceQ.x), fwidth(laceQ.y)));
+    let laceN = 0.62f * stoneNoise(&laceP) + 0.38f * stoneNoise(&laceQ);
+    let inBand = clamp((vH_1 - (front - band)) / band, 0f, 1f);
+    // Strands of foam where the noise crosses its middle make a net around dark holes.
+    let strand = mix(0.06f, 0.5f, inBand * inBand);
+    let lace = mix(0.55f, 1f - smoothstep(strand, strand + 0.07f, abs(laceN - 0.5f)), laceFine);
+    let lip = 1f - smoothstep(0.08f * band + aa, 0.25f * band + 2f * aa, front - vH_1);
+    let edge = smoothstep(front - band - aa, front - 0.85f * band, vH_1) * (1f - smoothstep(front - aa, front + 0.003f + aa, vH_1))
+        * max(lip, lace * mix(0.75f, 1f, rising));
+    let foam = swashMask * step(0.004f, front) * min(1f, edge * mix(0.75f, 0.97f, rising)
+        + film * streaks * exp(-behind / (0.06f + 0.1f * slopeScale)) * mix(0.5f, 0.8f, rising) * (1f - inBand));
     // The thin sheet is clear water over the sand, crossed by small ripples.
     var rippleP = vLP_1 * vec2<f32>(3.1f, 2.7f) + vec2<f32>(0f, 1.7f * unnamed.uTime);
     let ripple0 = stoneNoise(&rippleP);
@@ -2825,8 +2842,12 @@ fn shadeLand() {
     let rippleZ = stoneNoise(&rippleP) - ripple0;
     swash = max(film, swashMask * exp(-1.4f * dried) * (0.8f + 0.2f * n2_));
     wetMirror = max(film * (1f - 0.7f * foam), 0.45f * swash);
+    // The sheet behind the foam is glassy: it shows the sky as a bright band.
+    sheetGlass = film * (1f - foam) * smoothstep(0f, 0.6f * band, behind);
     if (swash > 0.005f) {
-        N_2 = normalize(mix(N_2, normalize(vN_1), vec3(0.84f * swash)) + vec3<f32>(rippleX, 0f, rippleZ) * 0.9f * film * fine);
+        // The lip of the bore stands a few centimetres proud and faces up the sand.
+        let bulge = swashMask * step(0.004f, front) * smoothstep(0.35f * band + aa, 0f, front - vH_1) * (1f - smoothstep(front - aa, front + aa, vH_1));
+        N_2 = normalize(mix(N_2, normalize(vN_1 - vec3<f32>(seaward.x, 0f, seaward.y) * 0.6f * bulge), vec3(0.84f * swash)) + vec3<f32>(rippleX, 0f, rippleZ) * 0.9f * film * fine);
     }
     wrack = tide * smoothstep(0.3f, 0.7f, n3_ + 0.18f * n2_) * smoothstep(0.15f, 0.67f, slope_6);
     alb_2 = alb_2 * mix(vec3<f32>(1f, 1f, 1f), mix(vec3<f32>(0.53f, 0.56f, 0.54f), vec3<f32>(0.34f, 0.42f, 0.29f), vec3(wrack)),
@@ -3041,7 +3062,7 @@ fn shadeLand() {
         skyRadianceAtUv2 = skyProbeUVSample2;
         skyRadianceAtLod2 = mix(2.4f, 1f, wetMirrorValue);
         let skyRadianceAtSample2 = skyRadianceAt(&skyRadianceAtUv2, &skyRadianceAtLod2);
-        col_4 = col_4 + skyRadianceAtSample2 * swFr * wetMirror * smoothstep(-0.06f, 0.24f, swR.y) * 0.42f;
+        col_4 = col_4 + skyRadianceAtSample2 * swFr * wetMirror * smoothstep(-0.06f, 0.24f, swR.y) * mix(0.42f, 0.8f, sheetGlass);
         col_4 = col_4 + sunlight * pow(max(dot(reflect(-unnamed.uSunDir, N_2), V), 0f), 112f) * 0.34f * wetMirror * max(0f,
             unnamed.uSunDir.y);
     }
