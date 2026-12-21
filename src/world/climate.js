@@ -46,4 +46,4 @@ function seaClimateAt(x,z,t,weights=SeaRegions.sample(x,z,weightsAtRest)) {
   return {waterC,warm,latitude,season,localSeason,current,windAngle,calm,moisture};
 }
 
-export { seaClimateAt, seasonPhaseAt };
+export { seaClimateAt, seasonLength, seasonPhaseAt };

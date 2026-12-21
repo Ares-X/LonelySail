@@ -161,6 +161,8 @@ function simulateVoyage(dt, helmDt, viewDt, travelDt=dt, watchDt=travelDt) {
   if (CampShore.active) CampShore.update(dt,viewDt);
   Cam.update(dt,viewDt);
   VoyageEncounters.update(W,watchDt);
+  if (live && !VoyageEncounters.active && !CampShore.active && !Activity.temple && !SailTrial.currentGate)
+    Whales.migrate(dt,W);
   SeaWatch.update(watchDt,W,VoyageEncounters.active);
   updateVoyageLantern(W);
 }
@@ -168,6 +170,7 @@ function presentVoyage(presentDt, wallDt=presentDt) {
   const W=Weather.cur;
   VoyageEncounters.cue();
   VoyageLog.update();
+  Whales.observe();
   Storm.update(presentDt,W,wallDt,isDeparturePreview());
   NightMeteors.update(W);
   ReefSwimmers.update();
