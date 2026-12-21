@@ -53,8 +53,10 @@ fn thunderhead(p: vec3<f32>, charge: f32, bulk: vec4<f32>, lobes: vec4<f32>, bas
     let anvilEdge = 1f + sheet + 0.9f * (lobes.x - 0.5f) + 0.6f * (bulk.z - 0.5f) - length(a);
     let anvil = min(anvilEdge, min((p.y - (top - 0.95f) + 0.5f * (lobes.y - 0.5f)) * 3.5f, (top + 0.1f - p.y) * 4.5f));
     let r = length(p.xz);
-    let ahead = smoothstep(-0.1f, 0.7f, p.x / max(r, 0.001f));
-    let shelf = min(0.3f - abs(r - 1.5f - 0.3f * (0.68f - p.y)), min((p.y - 0.32f) * 3f, (0.7f - p.y) * 3f)) - 0.6f * (1f - ahead);
+    // The shelf is a low wedge: its smooth face slopes up from the leading edge to the base of the storm.
+    let ahead = smoothstep(-0.45f, 0.35f, p.x / max(r, 0.001f));
+    let wedge = 0.5f - abs(r - 1.85f - 0.9f * (0.62f - p.y)) + 0.25f * (lobes.w - 0.5f);
+    let shelf = min(wedge, min((p.y - 0.28f) * 3f, (0.66f - p.y) * 3f)) - 0.8f * (1f - ahead);
     *base = 0.6f + 0.08f * (bulk.w - 0.5f);
     let body = max(min(tower, (p.y - *base) * 3f), max(anvil, shelf));
     *above = clamp(body, 0f, 1.2f);
@@ -219,6 +221,8 @@ fn integrateRainCell(rayDirection: ptr<function, vec3<f32>>, showerCell: ptr<fun
     direct = (unnamed.uSunCol + unnamed.uMoonCol);
     fill = mix(unnamed.uAmbTop, vec3(dot(unnamed.uAmbTop, vec3<f32>(0.24f, 0.62f, 0.14f))), vec3(0.53f));
     rainLight = (((fill * vec3<f32>(0.072f, 0.086f, 0.105f)) + (unnamed.uFogCol * 0.13f)) + (direct * (0.01f + (0.17f * pow(max(0f, dot((*rayDirection), lightDir)), 5f)))));
+    // Under a thunderhead the rain is heavy and dark enough to hide the horizon behind it.
+    rainLight = rainLight * (1f - 0.65f * charge);
     surfaceWind = min(length(unnamed.uCloudWind), 1.4f);
     // Fixed cell-local steps keep optical thickness independent of the cell radius.
     let steps = i32(f32(unnamed.uMarchSteps) * (1f + 1.5f * charge));
@@ -261,15 +265,15 @@ fn integrateRainCell(rayDirection: ptr<function, vec3<f32>>, showerCell: ptr<fun
                 let rainNoisePlane = (foot * vec2<f32>(0.62f, 0.94f));
                 rainNoiseUV = (vec3<f32>(rainNoisePlane.x, rainNoisePlane.y, (samplePoint.y * 0.27f)) + cellSeed.zxy);
                 gust = textureSampleLevel(uCloudNoise_image, uCloudNoise_sampler, rainNoiseUV, 0f);
-                core = ((foot * vec2<f32>(0.83f, 1.07f)) + ((gust.yw - vec2(0.5f)) * 0.5f));
+                core = ((foot * vec2<f32>(0.83f, 1.07f) * (1f - 0.35f * charge)) + ((gust.yw - vec2(0.5f)) * 0.5f));
                 supply = (1f - smoothstep(0.28f, 1.2f, (length(core) + (0.15f * (gust.z - 0.5f)))));
                 trailUV = vec3<f32>(((foot.x * 0.65f) + (foot.y * 0.19f)), ((foot.y * 2.65f) + (fall * 0.32f)), (samplePoint.y * 0.4f));
                 streak = textureSampleLevel(uCloudNoise_image, uCloudNoise_sampler, ((trailUV + cellSeed) + (gust.wzy * 0.24f)), 0f).y;
                 bands = smoothstep(0.23f, 0.76f, ((streak * 0.62f) + (gust.y * 0.38f)));
                 evaporation = (mix(0.16f, 0.53f, (1f - supply)) + (0.24f * (gust.w - 0.5f)));
-                survives = mix(smoothstep((evaporation - 0.22f), (evaporation + 0.2f), samplePoint.y), 1f, supply);
+                survives = mix(smoothstep((evaporation - 0.22f), (evaporation + 0.2f), samplePoint.y), 1f, max(supply, 0.7f * charge));
                 seaMist = (1f - smoothstep(0.015f, 0.32f, samplePoint.y));
-                rain = ((((supply * survives) * (0.41f + (1.31f * bands))) * (1f - (0.27f * seaMist))) * (1f - smoothstep((cloudBase - 0.18f), (cloudBase + 0.18f), samplePoint.y)));
+                rain = ((((supply * survives) * (0.41f + (1.31f * bands))) * (1f - (0.27f * seaMist))) * (1f - smoothstep((cloudBase - 0.18f), (cloudBase + 0.18f), samplePoint.y))) * (1f + 1.6f * charge);
                 source = mix((rainLight * (1.13f - (0.46f * bands))), (unnamed.uFogCol * 0.48f), vec3((seaMist * 0.37f)));
             }
             extinction = ((cloud * 3.8f) + (rain * 1.24f));
@@ -323,8 +327,9 @@ fn integrateRainCell(rayDirection: ptr<function, vec3<f32>>, showerCell: ptr<fun
             samplePoint = (samplePoint + stride);
         }
     }
-    // Fade distant cells into aerial perspective before accumulating them front to back.
-    air = exp((-(cellDepth) * (0.000042f + (0.000072f * unnamed.uSkyFog))));
+    // Fade distant cells into aerial perspective before accumulating them front to back. Air ahead of a thunderstorm
+    // is clearer than the haze of a fair day.
+    air = exp((-(cellDepth) * (0.000042f + (0.000072f * unnamed.uSkyFog)) * (1f - 0.4f * charge)));
     cover = (1f - transmittance);
     light = mix((unnamed.uFogCol * cover), light, vec3(air));
     if (cover > 0.001f) {
