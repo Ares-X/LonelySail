@@ -297,7 +297,7 @@ const VoyageSurvival = {
     if (!a) return null;
     let error=angWrap(a.bearing-Boat.heading);
     // Letting go with the bow near the crest completes the order. The next press
-    // is an ordinary turn, even with more crests of the same train behind this one.
+    // is an ordinary turn until the bow falls off and a fresh order names the way back.
     if (!steer && Math.abs(error)<.35) a.met=true;
     if (a.met || !a.turn || a.seconds<=0 || Math.sign(steer)!==a.turn) return null;
     if (Math.abs(error)>Math.PI*.9 && error*a.turn<0) error+=a.turn*Math.PI*2;
@@ -323,8 +323,10 @@ const VoyageSurvival = {
       // replacing a visible order for the larger wave still approaching.
       const error=angWrap(crest.bearing-Boat.heading-.9*Boat.yawRate);
       const sameTrain=this.lookout?.bearing===crest.bearing;
-      const turn=prior?.turn || (sameTrain && this.lookout.turn) || (Math.abs(error)<.14 ? 0 : Math.sign(error));
-      if (!crest.impact || !this.lookout || this.lookout.id===crest.id) this.lookout={...crest,fromFast,turn,met:sameTrain && this.lookout.met};
+      const wasMet=sameTrain && this.lookout.met, met=wasMet && Math.abs(error)<.35;
+      const turn=met ? 0 : wasMet ? Math.sign(error) :
+        prior?.turn || (sameTrain && this.lookout.turn) || (Math.abs(error)<.14 ? 0 : Math.sign(error));
+      if (!crest.impact || !this.lookout || this.lookout.id===crest.id) this.lookout={...crest,fromFast,turn,met};
       if (!this.danger) {
         const pilot=PassagePilot.target;
         PassagePilot.stop(rescueText('waveHelmReturned'));
@@ -375,8 +377,8 @@ const VoyageSurvival = {
     const ship=Boat.ship;
     const yaw=angWrap(crest.bearing-Boat.heading), angle=Math.abs(yaw);
     const beam=Math.abs(Math.sin(yaw));
-    // Ordinary cruising with a following wind is about 4.5 m/s. Only pressing harder than that costs extra.
-    const fast=smooth(3.5,8,Math.max(0,Boat.u));
+    // Ordinary cruising with a following wind is about 5 m/s. Only pressing harder than that costs extra.
+    const fast=smooth(4.5,9.5,Math.max(0,Boat.u));
     const load=clamp(Freight.cargoKg/ship.capacityKg,0,1);
     const fit=Shipyard.fit(ship.id);
     const resistance=ship.seaworthiness*lerp(.58,1,this.condition()/100)*(1+.12*fit.hull);

@@ -15,6 +15,7 @@ export default {
   "firstSteps.helm":"按住 A 左转，按住 D 右转。",
   "firstSteps.sail":"按住 W 升帆加速，按住 S 降帆减速。",
   "firstSteps.port":"按 K 打开港务，看看有没有要捎的货。",
+  "firstSteps.pace":"点航速旁「原速 1×」，可开三倍快航。",
   goAshore:"上岸",
   land:"登岸",
   repairsAtSea:"海上修补",
