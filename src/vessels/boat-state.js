@@ -7,8 +7,8 @@ export const noGoAngle = ship => ship.squareRig ? .95 : .6;
 export const maxBrace = 1.04;
 export const drawingAngle = ship => ship.squareRig ? Math.PI/2-maxBrace+.17 : noGoAngle(ship);
 
-// The tiller side that swings the bow off the wind. With sternway it is the other one.
-export const bearAwaySide = boat => boat.lee * (boat.u < boat.waterFlow[5] ? -1 : 1) > 0 ? 'port' : 'starboard';
+// The key that swings the bow off the wind.
+export const bearAwaySide = boat => boat.lee > 0 ? 'port' : 'starboard';
 
 // Yards forward of midships are the head yards. Backing out of irons the crew braces them
 // round against the after yards, so both ends of the rig swing the bow the same way.

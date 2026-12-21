@@ -923,7 +923,7 @@ const Chart = {
     const next=points[0], leg=chartLeg(x,z,next.x,next.z);
     p.points=points; p.end=next; p.nav={...nav,range:leg.range,bearing:leg.bearing};
     for (let i=1;i<points.length;i++) p.nav.range+=chartLeg(points[i-1].x,points[i-1].z,points[i].x,points[i].z).range;
-    if (windFrom===null) { p.mode='calm';return p; }
+    if (windFrom===null) { p.mode='direct';p.helmReach=0;p.aim=leg.bearing;return p; }
     if (points.length>1) angle=p.helmReach=reach(leg.bearing);
     const offset=angWrap(leg.bearing*radiansPerDegree-wind);
     if (Math.abs(offset)>=angle-(this.firstTack ? .015 : .085)) {
@@ -1010,7 +1010,7 @@ const Chart = {
     const overshot=!PassagePilot.target && p.mode!=='arrived' && S.simT<this.coastingUntil;
     const compassAim = overshot ? null : SailTrial.currentGate ? SailTrial.bearing : p.aim;
     CompassTape.mark('course-mark', compassAim === null ? null : compassAim - p.heading);
-    const steer=p.aim===null?'':chartSteeringText(p.aim,p.heading,Boat.backing,p.windFrom,Boat.awa<drawingAngle(Boat.ship) && Boat.u<1 && Boat.drive<=0);
+    const steer=p.aim===null?'':chartSteeringText(p.aim,p.heading,p.windFrom,Boat.awa<drawingAngle(Boat.ship) && Boat.u<1 && Boat.drive<=0);
     let note=navigationText('chartPickDestination');
     const fixKnown=!fogChartless(Weather.absZ());
     if (p.nav && fixKnown) {
@@ -1038,10 +1038,6 @@ const Chart = {
           (p.turn ? navigationText('chartTackIn',{distance:distanceText(p.turn.range)}) : navigationText('chartSingleTack'));
         note = p.turn ? navigationText('chartTackAfter',{bearing,distance:distanceText(p.turn.range)}) :
           navigationText(p.tack==='port'?'chartTackEnterPort':'chartTackEnterStarboard',{bearing});
-        if (Boat.backing) { route += '　' + steer; note += navigationText('chartTackHelmAdvice',{steer}); }
-      } else if (p.mode === 'calm') {
-        route += '　'+navigationText('chartWaitWind');
-        note = navigationText('chartCalmAdvice');
       } else {
         route += '　' + steer;
         note = navigationText('chartDirectAdvice',{bearing:bearingText(p.aim),steer});

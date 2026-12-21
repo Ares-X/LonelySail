@@ -54,7 +54,7 @@ function advanceVoyageHull(dt,helmDt,W,controls,observer=false,fast=false) {
   for (let i = 0; i < n; i++) {
     Waves.update(S.simT - dt + (i + 1) * dt / n);
     if (Activity.survival==='wrecked') { VoyageSurvival.sink(dt/n); continue; }
-    if (Activity.survival==='overboard') Object.assign(controls,{steer:0,waveTurn:0,sail:0,sheet:0,spill:true,ahead:false});
+    if (Activity.survival==='overboard') Object.assign(controls,{steer:0,waveTurn:0,sail:0,sheet:0,spill:true});
     slam = Math.max(slam, updateBoat(Boat, dt / n, controls, W, S.gust, helmDt / n, harbourCircuit, observer));
     if (underway) {
       crestWatch.fast=fast || VoyageSurvival.lookout?.fromFast || VoyageSurvival.stormWatch>0;
@@ -102,20 +102,23 @@ function simulateVoyage(dt, helmDt, viewDt, travelDt=dt, watchDt=travelDt) {
   if(underway)Weather.events?.sail(dt);
   input.steer = keyHelm.sample(helmDt);
   input.sail = keyHalyard.sample(helmDt);
-  // Only sails drive the hull. Only departure and close-quarters turns ask for steerage (PassagePilot.steer).
-  input.ahead = false;
   input.sheet = (Keys.KeyE ? 1 : 0) - (Keys.KeyQ ? 1 : 0);
   input.spill = !!Keys.KeyX;
   // A story cutscene holding the helm sets the player's orders aside; the assist keeps the heading.
   if (StoryCutscene.helm) { input.steer = 0; input.sail = 0; input.sheet = 0; input.spill = false; }
   input.offing=null;
-  input.pole = !!Keys.KeyZ && !!Boat.shoal && Activity.fishing==='off' &&
+  // Aground, any order to get moving sends the crew to the poles. Only Z also furls the sail.
+  const orderedOff=HelmAssist.crew && (keyHalyard.side()>0 || !!input.steer) && Math.hypot(Boat.u,Boat.v)<1.3;
+  input.pole = (!!Keys.KeyZ || orderedOff) && !!Boat.shoal && Activity.fishing==='off' &&
     Activity.survival==='aboard' && !StoryCutscene.helm && !Anchorage.point;
-  if (input.pole) { input.spill=true; input.sail=-1; }
+  if (input.pole) { input.spill=true; if (Keys.KeyZ) input.sail=-1; }
   Freight.haulBack(input,dt,PassagePilot.target || Anchorage.point || HarbourContracts.towing);
   HelmAssist.apply(helmDt);
   input.waveTurn=VoyageSurvival.waveHelm(input.steer);
   PassagePilot.steer(dt);
+  // The passage watch always sails with the hands at the sweeps.
+  input.crew=underway && (HelmAssist.crew || !!PassagePilot.target) && Activity.survival==='aboard' &&
+    Activity.fishing==='off';
   if (input.sheet) Boat.autoTrim = false;
   const x0=Weather.absX(),z0=Weather.absZ();
   const {slam,landing}=advanceVoyageHull(dt,helmDt,W,input,false,dt>travelDt || !!PassagePilot.target && PassagePilot.effectiveRate>1);
