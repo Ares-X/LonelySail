@@ -1080,21 +1080,35 @@ function buildCoastalPines(I,site) {
   // Dwarf pine and heather grow in low mounds between the stands. Each mound
   // rises on its own feet: a taller centre spray ringed by upright sprays, so
   // it keeps its volume and shades itself when seen from the clearing.
+  function shrub(xx,zz,y,size,rand){
+    const tall=size*(.24+.14*rand()), ring=2+Math.floor(3*rand()), turn=rand()*TAU;
+    const first=B.count;
+    spray(xx,y+.72*tall,zz,.95*tall,.85*tall,turn,false,rand);
+    for(let k=0;k<ring;k++){
+      const b=turn+k*TAU/ring+.4*(rand()-.5), reach=tall*(.55+.25*rand()), h=tall*(.55+.2*rand());
+      const sx=xx+reach*Math.cos(b), sz=zz+reach*Math.sin(b);
+      spray(sx,islHeightJ(I,sx,sz)+.75*h,sz,1.05*h,.8*h,b+Math.PI/2,false,rand);
+    }
+    B.rooted(first,y,0);
+  }
   for(let patch=0;patch<100;patch++){
     const a=r()*TAU, radius=I.R*(.30+.65*r())*islShapeJ(I,a), x=radius*Math.cos(a),z=radius*Math.sin(a);
     const size=.82+1.8*r();
     for(let j=0;j<7;j++){
       const xx=x+size*(r()-.5)*4.9, zz=z+size*(r()-.5)*3.4, y=islHeightJ(I,xx,zz);
       if(y<=2.75) continue;
-      const tall=size*(.24+.14*r()), ring=2+Math.floor(3*r()), turn=r()*TAU;
-      const first=B.count;
-      spray(xx,y+.72*tall,zz,.95*tall,.85*tall,turn);
-      for(let k=0;k<ring;k++){
-        const b=turn+k*TAU/ring+.4*(r()-.5), reach=tall*(.55+.25*r()), h=tall*(.55+.2*r());
-        const sx=xx+reach*Math.cos(b), sz=zz+reach*Math.sin(b);
-        spray(sx,islHeightJ(I,sx,sz)+.75*h,sz,1.05*h,.8*h,b+Math.PI/2);
-      }
-      B.rooted(first,y,0);
+      shrub(xx,zz,y,size,r);
+    }
+  }
+  // Shelter beneath the first trees carries the same low heather down
+  // to the clearing. Leave the walking strip and its detailed plants free.
+  for(const tree of edge){
+    for(let i=0;i<7;i++){
+      const a=fringe()*TAU, reach=.45+fringe()*2.1;
+      const u=tree.u+reach*Math.cos(a),v=tree.v+reach*Math.sin(a);
+      if(Math.abs(u)<11 && v<9)continue;
+      const p=site.world(u,v), y=site.ground(u,v);
+      if(y>1.6)shrub(Globe.dx(p.x-I.x),p.z-I.z,y,.8+fringe()*1.5,fringe);
     }
   }
   // Jointed rock shelves emerge from the same surveyed slope under every
