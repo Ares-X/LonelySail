@@ -17,7 +17,8 @@ import { S, scenePresented, underway } from '../voyage/state.js';
 import { modalPaused, voyageChartPanel, voyagePausePanels } from '../ui/voyage-pause.js';
 import { presentVoyage, simulateVoyage } from '../voyage/simulation.js';
 import { harbourRenderer, render } from '../render/coordinator.js';
-import { isDeparturePreview } from './departure-preview.js';
+import { isDeparturePreview, titleSea } from './departure-preview.js';
+import { sailTitleSea } from './title-seas.js';
 import { Telemetry } from '../diagnostics/telemetry.js';
 
 let last = null, running = true, faultStreak = 0;
@@ -44,6 +45,7 @@ function advanceFrame(elapsed, betweenFramesMs=0) {
   if (!Number.isFinite(elapsed) || elapsed<=0 || document.hidden || modalPaused(PassagePilot.target)) return 0;
   const presentDt=Math.min(elapsed,.5);
   if (CampShore.active && Anchorage.advanceNight(presentDt)) return 0;
+  if (titleSea) { sailTitleSea(presentDt); return presentDt; }
   const interval=Math.min(presentDt,voyageRate()===3?.25:.5);
   // The skipper still works the sheets at real-time speed in manual cruise.
   // The pilot trims in simulation time and may downshift before landfall.
@@ -99,7 +101,7 @@ function frame(now) {
   try {
     const callbackStart=Telemetry.enabled ? performance.now() : 0;
     if (!document.hidden) {
-      const preview=isDeparturePreview();
+      const preview=isDeparturePreview() || !!titleSea;
       // A recovery tab keeps a fixed low GPU budget; the simulation keeps its clock.
       const measure=RenderResolution.automatic && !graphicsRecoveryMode;
       const advancing=!paused && (preview || bootRoot.dataset.boot==='ready');

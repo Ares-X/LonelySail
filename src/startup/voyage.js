@@ -63,6 +63,7 @@ import { HarbourContracts } from '../harbour/contracts.js';
 import { angWrap, radiansPerDegree } from '../core/math.js';
 import { prepareVoyageModels } from '../render/scene/asset-gltf.js';
 import { beginDeparturePreview, departureSailArea, finishDeparturePreview, isDeparturePreview } from './departure-preview.js';
+import { leaveTitleSeas, tourTitleSeas } from './title-seas.js';
 import { advanceSeaState } from '../voyage/sea-state.js';
 import { openStartScreen } from './start-screen.js';
 import { startupText } from './player-text.js';
@@ -93,6 +94,7 @@ function setSail(manual=false) {
   if (bootRoot.dataset.boot!=='ready') { requestDeparture(); return; }
   if(manual) Cabin.close();
   if (Activity.survival!=='aboard') return;
+  leaveTitleSeas();
   if (underway || VoyageSurvival.castOffSaved()) {
     if (Snd.ctx?.state !== 'running') activateVoyageAudio(true);
     return;
@@ -284,6 +286,7 @@ function startVoyage() {
   addEventListener('keydown', voyageGesture, true);
   addEventListener('pointerdown', resumeVoyageAudio, true);
   releaseLaunchListener();
+  tourTitleSeas();
   byId('launch').addEventListener('click', () => setSail(true));
   resize();
   warm(resumeVoyage ? .1 : fromRlyeh ? 4 : voyage ? 2.4 : .5);
