@@ -2822,12 +2822,19 @@ fn shadeLand() {
     let travel = front / max(beachTan, 0.02f);
     var laceP = (vLP_1 + seaward * travel) * 3.7f + vec2<f32>(0.53f * bore, 0f);
     var laceQ = laceP * 2.3f + vec2<f32>(1.7f, 0.4f);
+    var laceR = laceQ * 2.2f + vec2<f32>(0.3f, 2.2f);
+    // Each octave of the net fades to its mean on its own once it is finer than a pixel.
     let laceFine = 1f - smoothstep(0.2f, 0.6f, max(fwidth(laceQ.x), fwidth(laceQ.y)));
-    let laceN = 0.62f * stoneNoise(&laceP) + 0.38f * stoneNoise(&laceQ);
+    let grainFine = 1f - smoothstep(0.2f, 0.6f, max(fwidth(laceR.x), fwidth(laceR.y)));
+    let laceN = 0.55f * stoneNoise(&laceP) + 0.3f * stoneNoise(&laceQ) + 0.15f * mix(0.5f, stoneNoise(&laceR), grainFine);
     let inBand = clamp((vH_1 - (front - band)) / band, 0f, 1f);
-    // Strands of foam where the noise crosses its middle make a net around dark holes.
-    let strand = mix(0.06f, 0.5f, inBand * inBand);
-    let lace = mix(0.55f, 1f - smoothstep(strand, strand + 0.07f, abs(laceN - 0.5f)), laceFine);
+    // Strands of foam where the noise crosses its middle make a net around dark holes. Each strand ends within a
+    // pixel or two, and behind the lip the finest strands break into beads.
+    let strand = mix(0.05f, 0.5f, inBand * inBand);
+    var beadP = laceR * 1.7f + vec2<f32>(4.1f, 0.6f);
+    let beads = mix(1f, mix(smoothstep(0.2f, 0.4f, stoneNoise(&beadP)), 1f, inBand), grainFine);
+    let net = 1f - smoothstep(strand, strand + max(1.5f * fwidth(laceN), 0.012f), abs(laceN - 0.5f));
+    let lace = mix(min(1f, 2.2f * strand) * mix(0.6f, 1f, inBand), net * beads, laceFine);
     let lip = 1f - smoothstep(0.08f * band + aa, 0.25f * band + 2f * aa, front - vH_1);
     let edge = smoothstep(front - band - aa, front - 0.85f * band, vH_1) * (1f - smoothstep(front - aa, front + 0.003f + aa, vH_1))
         * max(lip, lace * mix(0.75f, 1f, rising));
