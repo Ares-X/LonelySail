@@ -92,6 +92,7 @@ var<private> vUv_1: vec2<f32>;
 var<private> o_1: vec4<f32>;
 
 //!include sky-layers.wgsl
+//!include rain-deck.wgsl
 //!include sky-eclipse.wgsl
 
 fn skyCol(d_11: ptr<function, vec3<f32>>, withSun: ptr<function, bool>, withClouds: ptr<function, bool>) -> vec3<f32> {
@@ -176,8 +177,6 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withSun: ptr<function, bool>, withClou
     var stratusDeckD: vec3<f32>;
     var cover_1: f32;
     var c_2: vec4<f32>;
-    var rainDeckD: vec3<f32>;
-    var rainDeckStopAt: f32;
     var k_2: f32;
     var showerBowSd: f32;
     var showerBowY: f32;
@@ -578,10 +577,7 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withSun: ptr<function, bool>, withClou
     }
     if richSky {
         if (*withClouds && unnamed.uSquall.x > 0.001f && y_5 > -0.025f) {
-            rainDeckD = *d_11;
-            rainDeckStopAt = 32000f;
-            let rainDeckSample = rainDeck(&rainDeckD, &rainDeckStopAt);
-            c_2 = rainDeckSample;
+            c_2 = rainDeck(*d_11, 32000f);
             k_2 = unnamed.uSquall.x * smoothstep(-0.025f, 0.012f, y_5);
             col_3 = mix(col_3, c_2.xyz, vec3(k_2));
             clearSun = mix(clearSun, c_2.w, k_2);

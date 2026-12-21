@@ -52,7 +52,7 @@ fn thunderhead(p: vec3<f32>, charge: f32, heading: vec2<f32>, bulk: vec4<f32>, l
     let rise = clamp((p.y - 0.6f) / (top - 0.6f), 0f, 1f);
     let q = (p.xz - vec2<f32>(0.6f * rise * rise, 0f)) * vec2<f32>(1f, 1.12f);
     // Rising bubbles swell the sides of the column into lobes.
-    let swell = 1.2f * (bulk.y - 0.5f) + 1.6f * (lobes.y - 0.5f);
+    let swell = 1.3f * (bulk.y - 0.5f) + 0.9f * (bulk.z - 0.4f) + 0.35f * (lobes.y - 0.5f);
     let tower = min(1.5f + 0.35f * rise + swell - length(q), (top - 0.35f - p.y) * 1.4f + 0.5f * (lobes.x - 0.5f));
     // Below the tropopause the column flares; at it the outflow spreads into a slab with a level underside.
     let sheet = smoothstep(top - 1.8f, top - 0.5f, p.y);
@@ -112,12 +112,21 @@ fn sampleShowerCloud(position: ptr<function, vec3<f32>>, cellSeed: ptr<function,
         return shower;
     }
     var stormBase: f32;
+    // High wind combs the ice of the anvil into fibres along x; only the column below it boils up into turrets.
+    let top = thunderTop(charge);
+    let ice = smoothstep(top - 1f, top - 0.5f, (*position).y) * smoothstep(0.9f, 1.9f, length((*position).xz - vec2<f32>(0.6f, 0f)));
+    let combed = textureSampleLevel(uCloudNoise_image, uCloudNoise_sampler, *position * vec3<f32>(0.05f, 0.3f, 0.42f) + *cellSeed, 0f).y;
+    let strands = textureSampleLevel(uCloudNoise_image, uCloudNoise_sampler, *position * vec3<f32>(0.14f, 0.5f, 1.5f) + (*cellSeed).zxy, 0f).y;
+    let fibre = 0.55f * combed + 0.45f * strands;
+    lobes = mix(lobes, vec4<f32>(0.5f + 1.7f * (fibre - 0.5f)), ice);
     let body = thunderhead(*position, charge, heading, bulk, lobes, &stormBase);
     (*baseHeight) = mix(*baseHeight, stormBase, charge);
     (*opticalDepth) = mix(*opticalDepth, clamp(body, 0f, 1.2f), charge);
-    // Turrets come from the lobes; the fine fray only roughens their rims.
-    let rim = 1f * (lobes.z - 0.5f) + 0.1f * (erosion - 1.04f * (lobes.z - 0.5f));
-    return max(shower * (1f - charge), max(0f, min(1.25f, 6f * body + 0.15f + 1.6f * rim)) * smoothstep(0f, 0.3f, charge));
+    // Turrets come from the broad billows; the lobes on them and the fine fray only roughen their rims.
+    let rim = 0.8f * (bulk.z - 0.4f) * (1f - ice) + 0.4f * (lobes.z - 0.5f) + 0.12f * (erosion - 1.04f * (lobes.z - 0.5f));
+    // The anvil thins out to a veil of strands toward its edge.
+    let veil = mix(1f, clamp(0.16f + 1.1f * body + 1.1f * (fibre - 0.45f), 0.04f, 0.8f), ice);
+    return max(shower * (1f - charge), max(0f, min(1.25f, 6f * body + 0.15f + 1.6f * rim)) * veil * smoothstep(0f, 0.3f, charge));
 }
 
 // Skip rays that miss the ellipsoid, then march inside its chord in cell-local coordinates.
@@ -146,7 +155,6 @@ fn integrateRainCell(rayDirection: ptr<function, vec3<f32>>, showerCell: ptr<fun
     var surfaceWind: f32;
     var stepLength: f32;
     var samplePoint: vec3<f32>;
-    var stride: vec3<f32>;
     var transmittance: f32;
     var wet: f32;
     var moment: f32;
@@ -236,16 +244,13 @@ fn integrateRainCell(rayDirection: ptr<function, vec3<f32>>, showerCell: ptr<fun
     rainLight = rainLight * (1f - 0.65f * charge);
     surfaceWind = min(length(unnamed.uCloudWind), 1.4f);
     // Fixed cell-local steps keep optical thickness independent of the cell radius.
-    let steps = i32(f32(unnamed.uMarchSteps) * (1f + 2.5f * charge));
-    stepLength = ((farT - nearT) / f32(steps));
-    samplePoint = (eye + ((*rayDirection) * (nearT + (0.5f * stepLength))));
-    stride = ((*rayDirection) * stepLength);
-    let entryPlane = (basis * samplePoint.xz);
-    samplePoint.x = entryPlane.x;
-    samplePoint.z = entryPlane.y;
-    let stridePlane = (basis * stride.xz);
-    stride.x = stridePlane.x;
-    stride.z = stridePlane.y;
+    let evenStep = (farT - nearT) / f32(unnamed.uMarchSteps);
+    let entryPlane = basis * eye.xz;
+    let entry = vec3<f32>(entryPlane.x, eye.y, entryPlane.y);
+    let headingPlane = basis * (*rayDirection).xz;
+    let along = vec3<f32>(headingPlane.x, (*rayDirection).y, headingPlane.y);
+    // Neighbouring rays start a little apart, or the short strides draw contour lines on the shaded side.
+    var marched = nearT + 0.11f * charge * fract(52.98f * fract(dot(floor(vUv_1 * 2048f), vec2<f32>(0.0671f, 0.00584f))));
     transmittance = 1f;
     wet = 0f;
     moment = 0f;
@@ -254,7 +259,17 @@ fn integrateRainCell(rayDirection: ptr<function, vec3<f32>>, showerCell: ptr<fun
     light = vec3<f32>(0f, 0f, 0f);
     sampleIndex = 0i;
     loop {
-        if (sampleIndex < steps) {
+        if (sampleIndex < i32(f32(unnamed.uMarchSteps) * (1f + 4f * charge)) && marched < farT) {
+            stepLength = evenStep;
+            if (charge > 0.01f) {
+                // A thunderhead's turrets are narrower than an even step, which would catch or miss them at random and
+                // scatter specks along the rim: cross the clear air in long strides and the cloud in short ones.
+                var nearBase: f32;
+                let outside = -thunderhead(entry + along * marched, charge, heading, vec4(0.5f), vec4(0.5f), &nearBase);
+                stepLength = mix(evenStep, clamp(0.4f * (outside - 0.5f), 0.11f, 0.6f), charge);
+            }
+            stepLength = min(stepLength, farT - marched);
+            samplePoint = entry + along * (marched + 0.5f * stepLength);
             cloudBase = (0.66f + (0.1f * samplePoint.x));
             cloud = 0f;
             cloudDepth = 0f;
@@ -312,27 +327,37 @@ fn integrateRainCell(rayDirection: ptr<function, vec3<f32>>, showerCell: ptr<fun
                     // bright, the far flank and the column under the anvil fall into the storm's own shadow.
                     var shadowBase: f32;
                     var occlusion = 0f;
-                    var along = 0f;
+                    var reached = 0f;
                     for (var probe = 0; probe < 4; probe++) {
                         let stride = 0.4f * f32(1 << u32(probe));
-                        along = along + stride;
-                        let inside = thunderhead(samplePoint + key * along, charge, heading, vec4(0.5f), vec4(0.5f), &shadowBase);
+                        reached = reached + stride;
+                        let inside = thunderhead(samplePoint + key * reached, charge, heading, vec4(0.5f), vec4(0.5f), &shadowBase);
                         occlusion = occlusion + smoothstep(-0.05f, 0.25f, inside) * stride;
                     }
+                    // The anvil is thinner than the last strides: count its shade where the light crosses it.
+                    let roof = thunderTop(charge) - 0.2f;
+                    if (samplePoint.y < roof - 0.3f && key.y > 0.05f) {
+                        let crossing = samplePoint + key * ((roof - samplePoint.y) / key.y);
+                        occlusion = occlusion + 0.9f * smoothstep(-0.05f, 0.25f, thunderhead(crossing, charge, heading, vec4(0.5f), vec4(0.5f), &shadowBase));
+                    }
                     // Skylight reaches the base only from below the sides, so it darkens to a deep blue-grey; bulges catch more of it
-                    // than the crevices between them.
-                    let height = smoothstep(cloudBase, cloudBase + 0.55f * (thunderTop(charge) - cloudBase), samplePoint.y);
-                    let ambient = (0.02f + 0.14f * exp(-9f * cloudDepth)) * (0.22f + 0.78f * height);
-                    // The near probe through the turret noise shades the crevices between turrets.
-                    let stormLight = (fill * vec3<f32>(0.73f, 0.89f, 1.05f)) * ambient + direct * (0.008f + 1.05f * exp(-1.6f * occlusion) * (0.3f + 0.7f * exp(-1.8f * nearbyMass)));
-                    cloudLight = mix(cloudLight, stormLight, charge);
+                    // than the crevices between them. By night the eye adapts to the moonlit side.
+                    let underside = smoothstep(roof - 0.7f, roof - 0.3f, samplePoint.y) * (1f - smoothstep(roof - 0.3f, roof + 0.3f, samplePoint.y));
+                    let height = (1f - 0.5f * underside) * smoothstep(cloudBase, cloudBase + 0.75f * (thunderTop(charge) - cloudBase), samplePoint.y);
+                    let ambient = (0.02f + 0.14f * exp(-9f * cloudDepth)) * (0.22f + 0.78f * height) * (1f + 1.5f * unnamed.uNight);
+                    // The near probe through the turret noise shades the crevices between turrets; light from behind rims
+                    // the thin edges.
+                    let rimmed = 1.2f * pow(max(dot(*rayDirection, lightDir), 0f), 6f) * exp(-5f * cloudDepth);
+                    let stormLight = (fill * vec3<f32>(0.73f, 0.89f, 1.05f)) * ambient + (unnamed.uSunCol + 2.6f * unnamed.uMoonCol)
+                        * (0.008f + (0.92f * (0.4f + 0.6f * height) * exp(-1.6f * occlusion) + rimmed) * (0.2f + 0.8f * exp(-2.4f * nearbyMass)));
+                    cloudLight = mix(cloudLight, stormLight * mix(vec3<f32>(1f), vec3<f32>(0.72f, 0.9f, 1.3f), unnamed.uNight), charge);
                 }
                 source = mix(source, cloudLight, vec3(((cloud * 3.8f) / extinction)));
             }
             absorbed = (transmittance * (1f - exp(((-(extinction) * stepLength) * (*showerCell).w))));
             light = (light + (source * absorbed));
             wet = (wet + (((absorbed * rain) * 1.24f) / extinction));
-            t = (nearT + ((f32(sampleIndex) + 0.5f) * stepLength));
+            t = marched + 0.5f * stepLength;
             firstRain = min(firstRain, (t - (0.5f * stepLength)));
             lastRain = (t + (0.5f * stepLength));
             moment = (moment + ((absorbed * t) * radius));
@@ -346,7 +371,7 @@ fn integrateRainCell(rayDirection: ptr<function, vec3<f32>>, showerCell: ptr<fun
         }
         continuing {
             sampleIndex = (sampleIndex + 1i);
-            samplePoint = (samplePoint + stride);
+            marched = marched + stepLength;
         }
     }
     // Fade distant cells into aerial perspective before accumulating them front to back. Air ahead of a thunderstorm
