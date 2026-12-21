@@ -37,7 +37,7 @@ function common(P, eye=Cam.pos) {
   }
   setU(P,'uPassageRain',W.squallWater*smooth(.38,.84,W.cloud));
   setU(P, 'uStratus', Sky.stratus); setU(P,'uPineDawn',Sky.pineDawn);
-  setU(P,'uShower',Weather.showers); setU(P,'uShowerCharge',Weather.showerCharge);
+  setU(P,'uShower',Weather.showers); setU(P,'uShowerStorm',Weather.showerStorm);
   if(P.u.uShowerBlend){
     bindTexture(P,'uShowerLight',showerLight); bindTexture(P,'uShowerDepth',showerDepth);
     setU(P,'uShowerBlend',showerCapture.blend);

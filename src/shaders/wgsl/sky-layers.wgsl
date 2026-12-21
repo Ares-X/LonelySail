@@ -971,6 +971,34 @@ fn showerUV(d_4: ptr<function, vec3<f32>>) -> vec2<f32> {
     return vec2<f32>(az / 6.2831855f + 0.5f, sqrt(max(0f, h_4)));
 }
 
+// Lightning inside the distant thunderheads. Each charged cell flashes at random, a few times a minute when fully
+// charged; a flash fades within a sixth of a second and lights the cloud lying towards the cell. At night this is
+// how a sailor finds the storm.
+fn distantFlash(d: vec3<f32>) -> f32 {
+    var flash = 0f;
+    for (var k = 0; k < 6; k++) {
+        let charge = unnamed.uShowerStorm[k].x;
+        if (charge < 0.3f) {
+            continue;
+        }
+        let cell = unnamed.uShower[k];
+        let range = length(cell.xy);
+        let toward = normalize(vec3<f32>(cell.x, 2.5f * cell.z, cell.y));
+        let spread = atan(3f * cell.z / max(range, 1f));
+        let facing = smoothstep(cos(spread), cos(0.3f * spread), dot(d, toward));
+        let clock = unnamed.uTime * 6f + 3.7f * f32(k);
+        let slot = floor(clock);
+        // An integer hash: sin-based hashes lose their randomness on large clock values.
+        var h = u32(slot) * 747796405u + 2891336453u + u32(k) * 2654435769u;
+        h = ((h >> ((h >> 28u) + 4u)) ^ h) * 277803737u;
+        let roll = f32((h >> 22u) ^ h) / 4294967295f;
+        let strike = step(1f - 0.07f * charge, roll);
+        let fade = 1f - fract(clock);
+        flash = flash + strike * fade * fade * charge * facing * facing;
+    }
+    return flash;
+}
+
 fn offshoreView(d_5: ptr<function, vec3<f32>>, range_3: ptr<function, f32>, fairCover: ptr<function, f32>, col_1: ptr<function, vec3<f32>>, water: ptr<function, f32>) {
     var visible: f32;
     var uv_2: vec2<f32>;
@@ -1047,6 +1075,9 @@ fn offshoreView(d_5: ptr<function, vec3<f32>>, range_3: ptr<function, f32>, fair
         cloud_1.y = cloudComponents.y;
         cloud_1.z = cloudComponents.z;
     }
+    // The night dims the atlas, so the flash is scaled back up to stand at the same brightness by day or night.
+    let flashLight = vec3<f32>(0.55f, 0.65f, 1f) * (0.08f * distantFlash(*d_5) * cloud_1.w * cloud_1.w / (1f - 0.66f * unnamed.uNight));
+    cloud_1 = vec4<f32>(cloud_1.xyz + flashLight, cloud_1.w);
     (*col_1) = *col_1 + (cloud_1.xyz - *col_1 * cloud_1.w) * visible;
     clearSun = clearSun * (1f - visible * cloud_1.w);
     skyT = skyT * (1f - visible * cloud_1.w);
