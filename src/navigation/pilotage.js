@@ -1,7 +1,7 @@
 import { harbourAt } from '../harbour/port.js';
 import { Activity } from '../voyage/activity.js';
 import { Boat, noGoAngle } from '../vessels/boat-state.js';
-import { Globe, chartLeg } from '../world/geography.js';
+import { Globe, chartLeg, homeBayBerth } from '../world/geography.js';
 import { byId, setReadout, setReadoutAttribute, toast } from '../ui/dom.js';
 import { TAU, angWrap, clamp, smooth, radiansPerDegree, bearingDeg } from '../core/math.js';
 import { SeaRisk, Weather } from '../world/weather.js';
@@ -331,6 +331,7 @@ const PassagePilot = {
     const catamaranPassage=Boat.ship.id==='catamaran' && !towing;
     this.nextFix-=dt;
     if(this.nextFix<=0) {
+      this.finalRun=null; this.bayTurn=false;
       this.nextFix=.65;
       let p=Chart.pilotage();
       const clearOfBank=this.offing && !p.offing;
@@ -342,7 +343,7 @@ const PassagePilot = {
       }
       if(p.mode==='arrived') {
         // Lower through the ordinary halyard so W can override.
-        if (this.target.kind==='harbour' || this.target===Chart.woodlandAnchorage ||
+        if (this.target.kind==='harbour' || Chart.stopAtMark ||
            this.target===Archaeology.sites[0]) keyHalyard.target=0;
         this.stop(Freight.current()?.destination===this.target.id ? '' : navigationText('pilotArrivedAt',{destination:chartedPlaceName(this.target)}));
         return;
@@ -416,7 +417,12 @@ const PassagePilot = {
       // Do not start turning outside a small anchorage's entire arrival
       // circle. A short final beat needs enough way to cross the wind.
       const docking=this.target===Chart.woodlandAnchorage;
-      const turnLead=docking ? Math.max(9,Boat.ship.length,speed*5) : Math.max(22,Boat.ship.length*2,speed*12);
+      // In the home roadstead lay the near edge, not the centre. Project
+      // the upwind radius onto the tack before committing to the turn.
+      this.bayTurn=this.target===homeBayBerth && !towing && !squarePassage &&
+        p.mode==='tack' && p.points.length===1 && p.directRange<450;
+      const edge=this.bayTurn ? this.target.radius/Math.cos(p.helmReach) : 0;
+      const turnLead=docking ? Math.max(9,Boat.ship.length,speed*5) : Math.max(22,Boat.ship.length*2,speed*12)+edge;
       // Once abeam of the turning station, cross-track leeway should not
       // send the helm back in pursuit of a patch of water now astern.
       const course=canTack && p.options[p.tack].course;
@@ -483,6 +489,9 @@ const PassagePilot = {
       // only a sighting, and a tow must keep its line under control.
       const crate=ShoreSalvage.approachingCrate(), bottle=Archaeology.approachingBottle();
       this.pickup=!towing && (!!crate || (bottle && this.target===Archaeology.sites[0]));
+      // Keep way on a beat until the last two hull lengths before the mark.
+      this.finalRun=Chart.stopAtMark && !towing && p.points.length<=1 && (p.mode==='direct' || p.directRange<this.target.radius+2*Boat.ship.length)
+        ? Math.max(0,p.directRange-this.target.radius) : null;
       this.routeRate=crate || bottle || p.nav.range<clearance*4 || !clear(clearance*4) ? 1 :
         this.galeAhead ? Math.min(8,this.rate) : this.rate;
     }
@@ -502,6 +511,10 @@ const PassagePilot = {
     let target=angWrap(this.heading-wind);
     // Bear away a few degrees to regain steerage before pinching into the wind.
     if(Math.abs(target)<this.helmReach) target=Math.sign(target || current || 1)*this.helmReach;
+    // A light-air turn onto the last tack can lose the rudder before
+    // the bow crosses the wind. Use the same steerage as leaving a bank.
+    if (this.bayTurn && Boat.aws<4 &&
+        Math.abs(current)<this.helmReach && current*target<0) this.turningOut=true;
     if (this.turningOut) {
       this.turningOut=Math.abs(angWrap(target-current))>.12;
       input.ahead=this.turningOut;
@@ -562,7 +575,16 @@ const PassagePilot = {
       if (S.simT-this.noWaySince>=stallWatch) this.sail=1;
     }
     // Keep steerage at a walking pace and hoist again as the crate passes.
-    const keep=this.stall?.furl ? 0 : Math.min(this.sail,safeCanvas);
+    let keep=this.stall?.furl ? 0 : Math.min(this.sail,safeCanvas);
+    if (this.finalRun!==null) {
+      // Allow time to lower the sail, then coast under drag. A longer hull
+      // carries way farther. Ease back on if a lull stops us short.
+      const speed=Math.hypot(Boat.u,Boat.v);
+      const lead=speed*(keep/keyHalyard.rate+2*Math.sqrt(Boat.ship.length));
+      const brake=smooth(lead+Boat.ship.length,lead,this.finalRun)*smooth(.12,.38,speed);
+      keep*=1-brake;
+      if (brake>.5 && (!this.turningOut || this.finalRun<Boat.ship.length)) input.spill=true;
+    }
     if (this.pickup) {
       const speed=Math.hypot(Boat.u,Boat.v);
       if (speed>1.5) {

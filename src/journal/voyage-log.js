@@ -23,6 +23,20 @@ import { crossedMidnight, recordDay } from './daily-log.js';
 import { sightInView } from './sea-sights.js';
 import { recordedShip, savedJournalLabel, savedWaterName } from './text.js';
 
+// Keep the latest reading in an uninterrupted run before thinning isolated
+// readings. The first entry and a new landfall or casualty stay at the ends.
+const reading=e=>e.id.startsWith('leg:') || e.id.startsWith('weather:');
+function fitWatch(events) {
+  while (events.length>voyageLogRecord.eventLimit) {
+    let i=events.findIndex((e,n)=>n+1<events.length && reading(e) && reading(events[n+1]));
+    if (i<0) i=events.findIndex(reading);
+    // With an entire book of encounters, retire repeatable records first.
+    if (i<0) i=events.findIndex((e,n)=>n>0 && n+1<events.length && /^(fish|photo|port):/.test(e.id));
+    events.splice(i<0 ? 1 : i,1);
+  }
+  return events;
+}
+
 /* One local history entry per continuous sail. IndexedDB writes are batched. */
 const VoyageLog = {
   ...voyageLogRecord,
@@ -64,7 +78,7 @@ const VoyageLog = {
   },
   add(id,label,position=this.position()) {
     this.pending.push({id,label,x:position.x,z:position.z,water:position.water,clock:position.clock});
-    if (this.pending.length>this.eventLimit) this.pending.splice(1,1);
+    fitWatch(this.pending);
   },
   // A sight counts once it has held for ten minutes on the ship's clock, with the
   // boat under way and clear of port.
@@ -129,7 +143,7 @@ const VoyageLog = {
     this.flush(force || midnight || learned);
   },
   snapshot(events=[]) {
-    return {id:this.id,started:this.started,...recordedShip(Boat.ship,Shipyard.fit(Boat.ship.id).name),distance:Math.floor(S.dist),events};
+    return {id:this.id,started:this.started,...recordedShip(Boat.ship,Shipyard.fit(Boat.ship.id).name),distance:Math.floor(S.dist),events:fitWatch(events)};
   },
   merge(book,data) {
     let entry=book.voyages.find(v=>v.id===data.id);
@@ -144,7 +158,7 @@ const VoyageLog = {
     for (const event of data.events) {
       if (entry.events.some(e=>e.id===event.id)) continue;
       entry.events.push(event);
-      if (entry.events.length>this.eventLimit) entry.events.splice(1,1);
+      fitWatch(entry.events);
     }
   },
   flush(force=false) {
@@ -161,7 +175,7 @@ const VoyageLog = {
       if (this.id===record.id) this.savedDistance=Math.max(this.savedDistance,record.distance);
     }).catch(error=>{
       this.samples=samples.concat(this.samples);
-      this.pending=batch.concat(this.pending).slice(-this.eventLimit);
+      this.pending=fitWatch(batch.concat(this.pending));
       console.warn('Voyage log',error);
       return false;
     }).finally(()=>{this.writing=null;});
