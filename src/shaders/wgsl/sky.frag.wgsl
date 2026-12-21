@@ -98,42 +98,28 @@ var uShowerDepth_image: texture_2d_array<f32>;
 //!include sky-layers.wgsl
 //!include sky-eclipse.wgsl
 
+// The meteor streak (night-meteors.js). uMeteorTail.w: 0 a meteor, 1 a fireball, 2 to 3 the smoke train a fireball
+// leaves, by its age.
 fn meteorLight(ray_4: ptr<function, vec3<f32>>) -> vec3<f32> {
-    var path_1: vec3<f32>;
-    var phase_2: f32;
-    var nearest: vec3<f32>;
-    var separation: f32;
-    var fire: f32;
-    var pixel: f32;
-    var intrinsic: f32;
-    var width: f32;
-    var core_2: f32;
-    var wake: f32;
-    var head_1: vec3<f32>;
-    var tail: vec3<f32>;
-    var outsideMeteorGlow: bool;
-    let uMeteorHeadValue = (unnamed.uMeteorHead.w < 0.001f);
-    outsideMeteorGlow = uMeteorHeadValue;
-    if !(uMeteorHeadValue) {
-        outsideMeteorGlow = (dot(*ray_4, unnamed.uMeteorHead.xyz) < 0.98f);
+    let ray = *ray_4;
+    if (unnamed.uMeteorHead.w < 0.001f || dot(ray, unnamed.uMeteorHead.xyz) < 0.92f) {
+        return vec3<f32>(0f);
     }
-    if outsideMeteorGlow {
-        return vec3<f32>(0f, 0f, 0f);
-    }
-    path_1 = unnamed.uMeteorHead.xyz - unnamed.uMeteorTail.xyz;
-    phase_2 = clamp(dot(*ray_4 - unnamed.uMeteorTail.xyz, path_1) / max(0.000001f, dot(path_1, path_1)), 0f, 1f);
-    nearest = mix(unnamed.uMeteorTail.xyz, unnamed.uMeteorHead.xyz, vec3(phase_2));
-    separation = length(*ray_4 - normalize(nearest));
-    fire = unnamed.uMeteorTail.w;
-    pixel = max(unnamed.uPixAngle, 0.00008f);
-    intrinsic = mix(0.00042f, 0.00096f, fire);
-    width = sqrt(intrinsic * intrinsic + pixel * pixel * 0.35f);
-    core_2 = exp(-pow(separation / width, 2f)) * intrinsic / width;
-    wake = exp(-pow(separation / (width * 3.2f), 2f));
-    head_1 = mix(vec3<f32>(0.52f, 0.77f, 1f), vec3<f32>(0.96f, 0.91f, 0.64f), vec3(fire));
-    tail = mix(vec3<f32>(0.2f, 0.37f, 0.61f), vec3<f32>(0.95f, 0.36f, 0.091f), vec3(fire));
-    return ((((head_1*(core_2*pow(phase_2, 1.05f)))+(tail*(((0.13f*wake)*phase_2)*phase_2)))*unnamed.uMeteorHead.w)*mix(0.68f, 2.1f,
-        fire));
+    let kind = unnamed.uMeteorTail.w;
+    let path = unnamed.uMeteorHead.xyz - unnamed.uMeteorTail.xyz;
+    let phase = saturate(dot(ray - unnamed.uMeteorTail.xyz, path) / max(0.000001f, dot(path, path)));
+    let separation = length(ray - normalize(unnamed.uMeteorTail.xyz + path * phase));
+    let train = step(1.5f, kind);
+    let fire = min(kind, 1f);
+    let intrinsic = mix(mix(0.00042f, 0.0006f, fire), 0.0012f + 0.0024f * (kind - 2f), train);
+    let width = sqrt(intrinsic * intrinsic + unnamed.uPixAngle * unnamed.uPixAngle * 0.35f);
+    let core = exp(-pow(separation / width, 2f)) * intrinsic / width;
+    let wake = exp(-pow(separation / (width * 3.2f), 2f));
+    // A fireball's head burns white with a touch of green; its glow is green and its long thin tail fades fast behind it.
+    let head = mix(vec3<f32>(0.52f, 0.77f, 1f), vec3<f32>(0.85f, 1f, 0.86f), fire);
+    let tail = mix(vec3<f32>(0.2f, 0.37f, 0.61f), vec3<f32>(0.4f, 0.9f, 0.55f), fire);
+    let streak = head * core * pow(phase, mix(1.05f, 2.4f, fire)) + tail * mix(0.13f, 0.04f, fire) * wake * phase * phase;
+    return mix(streak * mix(0.68f, 2.1f, fire), vec3<f32>(0.022f, 0.03f, 0.028f) * wake, train) * unnamed.uMeteorHead.w;
 }
 
 fn skyCol(d_11: ptr<function, vec3<f32>>, withClouds: ptr<function, bool>) -> vec3<f32> {
