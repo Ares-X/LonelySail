@@ -3,6 +3,7 @@ import {harbourCrew} from './port/crew.js';
 import {bench,handcart,shipwright,timberStack} from './port/joinery.js';
 import {churchyard} from './port/churchyard.js';
 import {fitHall} from './shore-hall.js';
+import {portLightPool} from '../../voyage/aboard.js';
 import {house} from './port/houses.js';
 import {createParts,seeded,V} from './port/kit.js';
 import {bollard,cargo,lantern,winch} from './port/fittings.js';
@@ -71,6 +72,19 @@ function collectRunoff(K,look) {
   };
 }
 
+// The light is just outside the glass, so the sill and the wall around
+// it catch the spill. One emitter per lit opening, not per glass panel.
+function addHouse(kit,root,look) {
+  kit.include(root);
+  if(!look.lightSources)return;
+  root.traverse(bay=>{
+    if(bay.name!==sceneLabels['latticed-window'] ||
+       !bay.children.some(c=>c.geometry?.attributes.opening))return;
+    const p=V(0,0,.64).applyMatrix4(bay.matrixWorld);
+    look.lightSources.push([p.x,p.y,p.z,1.85]);
+  });
+}
+
 export function building(kit,lot,i,detail,look) {
   const {place,box}=kit;
   const {at:[x,y,z],width:w,depth:d,eaves:h,kind,yaw,name}=lot;
@@ -87,7 +101,7 @@ export function building(kit,lot,i,detail,look) {
     if(look.hall && (lot.hall || name===sceneLabels['shore-tavern'] || name===sceneLabels['shore-sail-dyer'])) {
       const hall=K.group(root,name,x,y,z,yaw);
       fitHall(K,hall,lot,look.hall.scene,rise);
-      kit.include(root);
+      addHouse(kit,root,look);
       if(kind!=='home')look.flues.push(...K.anchors[0].getWorldPosition(V()).toArray());
       return;
     }
@@ -106,10 +120,10 @@ export function building(kit,lot,i,detail,look) {
       shipwright(K,front);
       timberStack(K,root);
     }
-    kit.include(root);
+    addHouse(kit,root,look);
     const stack=K.anchors.find(a=>a.name===sceneLabels['flue']);
     if(stack && (kind!=='home'||i%3===0))look.flues.push(...stack.getWorldPosition(V()).toArray());
-    if(name===sceneLabels["shipwrights-workshop"])look.workLamp=lampPoints(K)[0];
+    if(name===sceneLabels["shipwrights-workshop"])look.lightSources.push(...lampPoints(K));
   } else silhouette(kit,lot,rise,i%3===1?0x5b4840:slate);
   if(name===sceneLabels["harbor-office"])watch(kit,d,detail);
   if(!detail)return;
@@ -164,8 +178,8 @@ function terrace(K,g,{at:[x,y,z],width,yaw}) {
   cargo(K,sill,side*(w*.42),.06,.8,x*.17,'code',yaw>0?'barrel':'crate');
 }
 
-function lampPoints(K) {
-  return K.lightPoints.filter(({energy})=>energy>2).map(({at,energy})=>{
+function lampPoints(K,threshold=2) {
+  return K.lightPoints.filter(({energy})=>energy>threshold).map(({at,energy})=>{
     at.updateWorldMatrix(true,false);
     const e=at.matrixWorld.elements;
     return [e[12],e[13],e[14],energy];
@@ -205,18 +219,16 @@ export function* hillside(kit,plan,look) {
     thrift(K,g,-27+side*K.rand(3.68,5.08),6.42,K.rand(-107.9,-107.17),K.rand(.18,.41),j+286);
   }
   kit.include(g);
-  const street=lampPoints(K);
+  const street=lampPoints(K,0);
+  look.lightSources.push(...street);
   yield;
   const ridge=K.group(null,sceneLabels["hilltop"]);
   K.lightPoints=[];
   churchyard(K,ridge);
   kit.include(ridge);
-  // Keep the first eight quay lights. Only swap the distant stair lamps
-  // for lights at the visitor's feet. Use the actual wick positions.
-  look.ridgeLights=[...look.lights,...lampPoints(K).flat()];
-  look.lights.push(...street.flat());
-  look.streetLights=look.lights;
-  look.workLights=[...look.lights.slice(0,-4),...look.workLamp];
+  look.lightSources.push(...lampPoints(K));
+  look.lights.push(...street.filter(p=>p[3]>2).flat());
+  look.seaLights=look.lights;
 }
 
 export function quayDetails(kit,plan,look) {
@@ -303,8 +315,9 @@ export function quayDetails(kit,plan,look) {
     const [tieX,tieY,tieZ]=plan.dory.ties[1];
     bollard(K,g,tieX,tieZ,tieY+.22);
     lantern(K,g,tieX,tieY+.38,tieZ,.7);
-    // Reuse the uphill light slots while looking across the quay.
-    look.quayLights=[...look.streetLights.slice(0,-12),...stallLights.flat(),tieX,tieY+.38,tieZ,3.1];
+    // Berth cargo retains its nearest physical wick when the visitor turns.
+    look.quayLights=[...look.lights.slice(0,32),...stallLights.flat(),tieX,tieY+.38,tieZ,3.1];
+    if(portLightPool)look.lightPool=portLightPool(look.quayLights,look.lightSources);
     look.dory=mooredDory(K,g,plan.dory);
   }
   kit.include(g);

@@ -50,7 +50,7 @@ function road(kit,{points,width,flight,posts},timber,detail,cape) {
   place();
 }
 
-function waterfront(kit,detail) {
+function waterfront(kit,detail,sources) {
   const {box,post}=kit;
   box(0x69645d,0,-.5,-56,120,4.94,2.34);
   for(let j=0;j<(detail?60:1);j++) {
@@ -61,7 +61,10 @@ function waterfront(kit,detail) {
     post(tar,x,2.44,-55.91,.43,1.1,.43);
     post(oak,x,2.86,-55.91,.48,.17,.48);
   }
-  for(const x of [-54,-39,-21,-4,12,37,46,56])lamp(kit,x,2,-61);
+  for(const x of [-54,-39,-21,-4,12,37,46,56]) {
+    lamp(kit,x,2,-61);
+    if(detail)sources.push([x,4.68,-60.39,3.6]);
+  }
   if(!detail)return;
   // Raised rough-set apron. Its upper face meets the stair and bridge lips.
   box(0x605a52,0,1.93,-62.4,116,.24,12.4);
@@ -78,6 +81,7 @@ export function* buildTown(plan,look,detail) {
   const kit=shoreKit();
   look.gutters=[];
   look.flues=[];
+  if(detail && !plan.tower)look.lightSources=[];
   look.deckY=plan.walks[0].points[1][1]+(plan.tower?.035:.025);
   for(const [i,lot] of plan.lots.entries()) {
     building(kit,lot,i,detail,look);
@@ -107,7 +111,7 @@ export function* buildTown(plan,look,detail) {
     }
     kit.box(oak,-48,1.62,19,2.58,.31,6.1);
     kit.box(0x716c60,-82.3,19.31,61.5,18,.24,7.5);
-  } else waterfront(kit,detail);
+  } else waterfront(kit,detail,look.lightSources);
   if(detail) {
     yield;
     if(!cape) {

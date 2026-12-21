@@ -72,7 +72,7 @@ export function createHarbourProps() {
       setTimeout(advance,0);
     }).catch(error=>haltVoyage(startupText('voyageResourcesFault'),error));
   }
-  function prepareTowns({pos:eye,shoreTime},sky,mirrored) {
+  function prepareTowns({pos:eye,dir,shoreTime},sky,mirrored) {
     visited=null;
     let visible=false;
     for (const town of towns) {
@@ -107,14 +107,7 @@ export function createHarbourProps() {
         look.island=townIsland(town);
         look.eye=[eye[0]-x,eye[1],eye[2]-z];
       }
-      if(look.streetLights) {
-        look.lights=look.streetLights;
-        if(visited===look) {
-          if(eye[1]>24)look.lights=look.ridgeLights;
-          else if(Math.hypot(look.eye[0]-look.workLamp[0],look.eye[2]-look.workLamp[2])<12)look.lights=look.workLights;
-          else if(look.eye[2]>-65)look.lights=look.quayLights;
-        }
-      }
+      if(look.lightPool)look.lights=visited===look?look.lightPool(look.eye,dir,shoreTime):look.seaLights;
       look.time=shoreTime??S.simT;
       look.walkTime=shoreTime??0;
       look.offset=[x,z];
@@ -137,7 +130,9 @@ export function createHarbourProps() {
       look.upland=[plan.tower?19.38:26,dawn*calm*(1-look.wet),town.damp*calm];
       // Quayside lamps also burn under a dark rain deck before sunset.
       // This only affects shore emitters, never the navigation lights or clock.
-      look.lamp=look.night+(1-look.night)*look.wet*.78;
+      const dusk=1-smooth(-.13,.14,sky.sunDir[1]);
+      const flame=Math.max(look.night,dusk*.86);
+      look.lamp=flame+(1-flame)*look.wet*.74;
       look.moonDir=norm3(mix3(sky.moonDir,rainDirection,look.night*look.wet));
       look.keyDir=sky.sunDir[1]>0?sky.sunDir:look.moonDir;
       look.fog=Weather.cur.fog;

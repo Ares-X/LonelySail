@@ -181,7 +181,7 @@ fn wetDeck(light:vec3f,p:vec3f,n:vec3f,eye:vec3f,cut:vec4f,screen:vec3f,albedo:f
         let lobe=1.0+422.0*across*across+12.0*dot(halfV.xz,halfV.xz);
         amber+=lamp.w*select(1.0,visibility,i==0)/(lobe*lobe*(2.0+dot(delta,delta)));
     }
-    let glint=vec3f(1,.32,.066)*amber*(18.8*broken)*unnamed.uLamp+vec3f(.045,.064,.081)*(f*.42*pool+.32*ring);
+    let glint=vec3f(1,.32,.066)*amber*(21.8*broken)*unnamed.uLamp+vec3f(.045,.064,.081)*(f*.42*pool+.32*ring);
     let sky=vec3f(.024,.041,.063)*f*(pool*.48+.026+.76*weathered);
     colour=colour*(1.0-wet*(.54-.16*pool))+top*(r*ref+wet*((.13+pool)*glint+sky));
     colour*=mix(.52,1.0,top)*(1.0-.84*crack)*(1.0-.82*seam*top)*(1.0-.84*nail);
@@ -226,7 +226,11 @@ fn glazing(p:vec3f,n:vec3f,v:vec3f,surface:vec4f)->vec3f {
     let grime=smoothstep(.0,.075,min(frame.x,frame.y)+.054*(drop-.5));
     let glass=(.44+.56*grime)*(.74+.33*salt+.11*drop);
     let sky=(1.0-facing)*(1.0-facing)+.07;
-    return vec3f(1.0,.316,.066)*flame*glass*unnamed.uLamp+
+    // Different hearths catch at different stages of twilight. Seed from
+    // the wall plane, never the camera or the individual pane.
+    let hearth=hashCell(vec2f(seed,round(size.x*4.0)));
+    let glow=smoothstep(.01+.28*hearth,.8,unnamed.uLamp)*(.71+.55*hearth+.25*wet);
+    return mix(vec3f(1,.29,.066),vec3f(1,.399,.116),hearth)*flame*glass*glow+
            vec3f(.036,.072,.1)*sky*(.42+salt*.7+wet*.34*drop);
 }
 
@@ -404,8 +408,13 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
         n=timberNormal(n,p,rockUV,bump,.51*detail);
     }
     let skylight=mix(unnamed.uGround,unnamed.uSky,0.48+0.49*n.y);
-    let ambient=skylight*.318+vec3f(.042,.071,.114)*night*(1.0-wet)
-               +vec3f(.16,.19,.21)*(1.0-night)*(1.0-max(0.0,n.y));
+    // Open air above the lane catches blue skylight. Lower walls return
+    // a softer bounce at sunset, without brightening downward-facing eaves.
+    let openAir=smoothstep(-.55,.86,n.y);
+    let horizon=1.0-smoothstep(.0,.32,abs(unnamed.uSunDir.y));
+    let ambient=skylight*.318+vec3f(.082,.142,.227)*night*(1.0-wet)
+               +vec3f(.215,.266,.321)*(1.0-night)*(1.0-abs(n.y))
+               +openAir*(vec3f(.045,.079,.121)*wet+vec3f(.144,.101,.083)*horizon*(1.0-wet));
     let sun=unnamed.uSun*max(0.0,dot(n,unnamed.uSunDir));
     let moon=unnamed.uMoon*max(0.0,dot(n,unnamed.uMoonDir));
     // The rain key grazes the roofs. Sheltered boards pick up the cool
@@ -441,7 +450,7 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
     let key=keyVisibility(p,n);
     let visibility=lampVisibility(p,n);
     var result=base*(ambient*(.72+.28*key)+.318*(sun+moon)*key)*fill*(1.0-.29*wet);
-    let gold=vec3f(1.0,.324,.076);
+    let gold=mix(vec3f(.79,.344,.13),vec3f(1.07,.359,.086),wet);
     let hard=material==1.0;
     let pool=select((.04+wet)*smoothstep(.52,.94,n.y)*(.36+.67*patch),0.0,board || timber || gritty || hall);
     let fresnel=pow(1.0-clamp(dot(n,v),0.0,1.0),4.0);
@@ -466,7 +475,13 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
             let delta=lamp.xyz-p;
             let d2=dot(delta,delta);
             let light=delta*inverseSqrt(d2+0.0001);
-            let diffuse=(0.08+max(dot(light,n),0.0))/(1.0+1.6*d2);
+            let diffuse=(.065+max(dot(light,n),0.0))/(1.0+1.34*d2);
+            // Wet stone catches the lantern down the outer lip of each tread.
+            if(material==2.0 && n.y>.55 && wet>0.0) {
+                let halfDir=normalize(light+v);
+                let glisten=wet*.35*pow(max(0.0,dot(n,halfDir)),25.0);
+                result+=gold*fade*lamp.w*glisten/(1.0+d2*.72);
+            }
             let glint=pow(max(0.0,dot(light,reflected)),mix(106.0,14.0,rough))*select(1.0,.13,material==2.0);
             result+=gold*fade*lamp.w*select(1.0,visibility,i==0)*(base*diffuse*select(.52,1.45,wood)+(pool+select(0.0,.092*(1.0-rough),timber)+select(0.0,.31*(1.0-rough),hard))*glint*(0.36+wear*0.8)/(1.0+d2*0.26));
         }
@@ -505,9 +520,10 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
         // Soot under the cap, a bright wick at centre, cooler glass at the sides.
         let height=uv.y-.45;
         let core=exp(-26.0*height*height)*pow(face,14.0);
+        let wick=1.0+.024*sin(unnamed.uTime*4.7+p.x*1.3)+.013*sin(unnamed.uTime*11.1);
         let film=.72+.37*wear+.16*fibreNoise(uv*vec2f(82,13));
-        result+=lit*film*(vec3f(1.72,.29,.019)*(.16+.55*face)*(.91-2.33*height*height)
-                        +vec3f(8.6,3.34,.67)*core);
+        result+=lit*wick*film*(vec3f(1.72,.29,.019)*(.16+.55*face)*(.91-2.33*height*height)
+                        +vec3f(10.2,4.6,1.34)*core);
     }
     if(board) {
         result=wetDeck(result,p,n,v,surface,screen,albedo.r,rough,visibility);
@@ -531,6 +547,6 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
     // rather than extrapolating the squared falloff to the entire headland.
     let localHaze=haze/(1.0+.7*haze);
     let shelter=1.0-.73*night*wet*(1.0-smoothstep(23.0,64.0,range));
-    let fog=1.0-exp(-shelter*(unnamed.sceneFog*range+localHaze*localHaze*night*wet));
+    let fog=1.0-exp(-shelter*(unnamed.sceneFog*range+localHaze*localHaze*(night*wet+.09*wet+.11*horizon)));
     return vec4f(mix(result,unnamed.sceneFogColor,fog)*unnamed.sceneStorage,1.0);
 }

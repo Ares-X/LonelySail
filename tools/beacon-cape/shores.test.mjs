@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createParts, seeded } from '../../src/render/scene/port/kit.js';
 import { stairStreet } from '../../src/render/scene/port/upper-street.js';
 import { first, run, treads } from '../../src/world/port-steps.js';
+import { portLightPool } from '../../src/render/scene/port/light-pool.js';
 import { buildTown } from '../../src/render/scene/shore-town.js';
 import { Matrix4, PerspectiveCamera, Vector3 } from 'three';
 import { placePoint } from '../../src/world/layout.js';
@@ -146,6 +147,27 @@ test('两条弯巷保留上街晾布的固定边、自由边和四盏杆灯',()=
   for(const cloth of sheets)assert.ok(cloth.has(0) && cloth.has(1));
   const pin=shores.home.sites.lane.inspect.find(([name])=>name==='路灯');
   assert.ok(new Vector3(...pin.slice(1)).distanceTo(new Vector3().fromArray(lights,32))<.01);
+});
+
+test('turning away fades a lamp out before its slot moves, without moving the shadow caster',()=>{
+  const bracket=[1,3,4,5], eye=[0,2,0];
+  const row=z=>Array.from({length:11},(_,i)=>[i-5,3,z,4]);
+  const pool=portLightPool(bracket,[...row(-10),...row(10)]);
+  const view=(z,time)=>pool(eye,[0,0,z],time).slice();
+  const first=view(-1,0);
+  assert.equal(first.length,48);
+  assert.deepEqual(view(1,0),first);
+  const fading=view(1,.12);
+  assert.deepEqual(view(1,.12),fading,'the mirror does not advance the fade');
+  const dark=view(1,.24), rising=view(1,.36), settled=view(1,.48);
+  for(const frame of [fading,dark,rising,settled])assert.deepEqual(frame.slice(0,4),bracket);
+  for(let i=4;i<48;i+=4){
+    assert.deepEqual(fading.slice(i+2,i+4),[-10,2]);
+    assert.equal(dark[i+3],0);
+    assert.deepEqual(rising.slice(i+2,i+4),[10,2]);
+    assert.deepEqual(settled.slice(i+2,i+4),[10,4]);
+  }
+  assert.deepEqual(view(-1,0),first,'a new visit starts fully lit');
 });
 
 test('两港近景合批保留 V6 板长、横坐标与木纹种子',()=>{
