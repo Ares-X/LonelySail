@@ -14,11 +14,11 @@
 </p>
 
 <p align="center">
-  <a href="https://lonelysail.app/">
+  <a href="https://lonelysail.app/?practice&amp;scene=06&amp;weather-practice=0&amp;seed=43">
     <picture>
       <source media="(prefers-reduced-motion: reduce)" srcset="./docs/media/sunset.webp">
-      <img src="./docs/media/voyage.webp" width="100%" alt="A sailboat passes Moon Gate Arch at sunset, then climbs a wave in Storm Strait as lightning strikes">
-    </picture>
+      <img src="./docs/media/moon-gate.gif" width="100%" alt="Sunset at Moon Gate Arch">
+    </picture><br>Sunset at Moon Gate Arch
   </a>
 </p>
 
@@ -28,42 +28,36 @@
   <a href="./docs/media/LonelySail-Voyage.mp4?raw=true">↓ A day at sea · 24 s</a>
 </p>
 
-## Take the helm
-
-Hold **W** to leave port. Steer with **A / D** and shorten sail with **S**. On a touchscreen, drag the tiller on the left and open the sail controls on the right.
-
-For a first destination, open **Letter from Beacon Cape** on the title screen. Ruth has a crate of pilot lamps waiting on the barge. Follow the gold marker to the pier below the red-and-white lighthouse. Deliver the lamps in at least 60% condition and come back after dark to see two green lights on the pier.
-
-## Twelve glimpses of life at sea
+## Nine views from the helm
 
 Each clip opens a practice voyage in the same waters. Try a [thunderstorm in Storm Strait](https://lonelysail.app/?practice&scene=squall-passage&weather-practice=9&seed=132). When the orange wave marker appears, shorten sail and turn the bow into the waves.
 
 <table>
   <tr>
-    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=glass-lagoon&amp;weather-practice=0&amp;seed=12"><img src="./docs/media/glass-lagoon.gif" width="100%" alt="Glass Lagoon"><br>Glass Lagoon</a></td>
-    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=04&amp;weather-practice=9&amp;seed=132"><img src="./docs/media/lightning-at-sea.gif" width="100%" alt="Thunder at Beacon Cape"><br>Thunder at Beacon Cape</a></td>
-  </tr>
-  <tr>
-    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=16&amp;weather-practice=0&amp;seed=42"><img src="./docs/media/seabirds.gif" width="100%" alt="Seabirds at dawn"><br>Seabirds at dawn</a></td>
+    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=verdant-atoll&amp;weather-practice=0&amp;seed=123"><img src="./docs/media/jadefloat.gif" width="100%" alt="Jadefloat Atoll"><br>Jadefloat Atoll</a></td>
     <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=lantern-gyre&amp;weather-practice=0&amp;seed=212"><img src="./docs/media/whale-breach.gif" width="100%" alt="A breach in Capricorn Basin"><br>A breach in Capricorn Basin</a></td>
   </tr>
   <tr>
     <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=04&amp;weather-practice=2&amp;seed=18"><img src="./docs/media/downpour.gif" width="100%" alt="Rain off the cape"><br>Rain off the cape</a></td>
+    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=04&amp;weather-practice=9&amp;seed=132"><img src="./docs/media/lightning-at-sea.gif" width="100%" alt="Thunder at Beacon Cape"><br>Thunder at Beacon Cape</a></td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2"><a href="https://lonelysail.app/?practice&amp;scene=squall-passage&amp;weather-practice=10&amp;seed=9848"><img src="./docs/media/storm-strait.gif" width="100%" alt="Storm Strait"><br>Storm Strait</a></td>
+  </tr>
+  <tr>
     <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=squall-passage&amp;weather-practice=10&amp;seed=132"><img src="./docs/media/over-the-bow.gif" width="100%" alt="Over the bow"><br>Over the bow</a></td>
-  </tr>
-  <tr>
-    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=squall-passage&amp;weather-practice=10&amp;seed=9848"><img src="./docs/media/storm-strait.gif" width="100%" alt="Storm Strait"><br>Storm Strait</a></td>
-    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=rose-swell&amp;weather-practice=0&amp;seed=57"><img src="./docs/media/sunset.gif" width="100%" alt="Sunset in Turnsail Basin"><br>Sunset in Turnsail Basin</a></td>
-  </tr>
-  <tr>
-    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=verdant-atoll&amp;weather-practice=0&amp;seed=123"><img src="./docs/media/jadefloat.gif" width="100%" alt="Jadefloat Atoll"><br>Jadefloat Atoll</a></td>
-    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=glacier-approach&amp;weather-practice=0&amp;seed=425"><img src="./docs/media/glacier.gif" width="100%" alt="Ice off Twin Ridge"><br>Ice off Twin Ridge</a></td>
-  </tr>
-  <tr>
     <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=star-tide&amp;weather-practice=0&amp;seed=142"><img src="./docs/media/glowing-wake.gif" width="100%" alt="A wake in Startide Sea"><br>A wake in Startide Sea</a></td>
-    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=polar-night&amp;weather-practice=0&amp;seed=85"><img src="./docs/media/aurora.gif" width="100%" alt="Northern lights"><br>Northern lights</a></td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2"><a href="https://lonelysail.app/?practice&amp;scene=polar-night&amp;weather-practice=0&amp;seed=85"><img src="./docs/media/aurora.gif" width="100%" alt="Aurora over Twin Ridge Glacier"><br>Aurora over Twin Ridge Glacier</a></td>
   </tr>
 </table>
+
+## Take the helm
+
+Hold **W** to leave port. Steer with **A / D** and shorten sail with **S**. On a touchscreen, drag the tiller on the left and open the sail controls on the right.
+
+For a first destination, open **Letter from Beacon Cape** on the title screen. Ruth has a crate of pilot lamps waiting on the barge. Follow the gold marker to the pier below the red-and-white lighthouse. Deliver the lamps in at least 60% condition and come back after dark to see two green lights on the pier.
 
 ## Life between ports
 
@@ -90,15 +84,6 @@ Some islands on the old charts can no longer be found. The sailors who come home
 Download [lonelysail.html](https://lonelysail.app/download/lonelysail.html) and open it in a WebGL 2 browser. The game and its assets are in that one file. Saves stay in your browser. Use **Handbook → Save backups** to move a voyage between devices or editions.
 
 If graphics keep cutting out, try [low-memory mode](https://lonelysail.app/?graphics=safe).
-
-</details>
-
-<details>
-<summary>Earlier trailers and sailing clips</summary>
-
-[Landscape trailer (23.5 s)](https://github.com/user-attachments/assets/05f35fdc-7ba2-427f-865a-b233de7eb930) · [Vertical trailer](https://github.com/user-attachments/assets/345afa6b-2a5b-463e-b525-d0b2d2f3295c)
-
-[Glass Lagoon](https://github.com/user-attachments/assets/4f8d676e-9afe-4d75-8051-9498d1a1e3e1) · [Cape thunderstorm](https://github.com/user-attachments/assets/13e58762-3c6b-42bd-8bca-6bffed53cb7b) · [Moon Gate Arch at dusk](https://github.com/user-attachments/assets/bb41845e-173e-4866-b183-7e7f36ffb113) · [A whale breaches in the Capricorn Basin](https://github.com/user-attachments/assets/bb9ada3a-6ca4-4ba3-abab-5ee94aee50c3) · [Aurora over Twin Ridge Glacier](https://github.com/user-attachments/assets/a26b0150-5def-48d7-ab0f-61311efc3e4b) · [Cape downpour](https://github.com/user-attachments/assets/a743b974-3a74-4b84-9729-c2c637ad1e2a) · [Storm Strait](https://github.com/user-attachments/assets/5666b65e-12ca-4f73-8656-df2da3a42b53)
 
 </details>
 

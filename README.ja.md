@@ -14,11 +14,11 @@
 </p>
 
 <p align="center">
-  <a href="https://lonelysail.app/">
+  <a href="https://lonelysail.app/?practice&amp;scene=06&amp;weather-practice=0&amp;seed=43">
     <picture>
       <source media="(prefers-reduced-motion: reduce)" srcset="./docs/media/sunset.webp">
-      <img src="./docs/media/voyage.webp" width="100%" alt="夕暮れの月門岩を過ぎる帆船と、稲妻に照らされた嵐の海峡の大波">
-    </picture>
+      <img src="./docs/media/moon-gate.gif" width="100%" alt="夕暮れの月門岩">
+    </picture><br>夕暮れの月門岩
   </a>
 </p>
 
@@ -28,42 +28,36 @@
   <a href="./docs/media/LonelySail-Voyage.mp4?raw=true">↓ 海の一日 · 24秒</a>
 </p>
 
-## はじめての航海
-
-**W** を押し続けて出港し、**A / D** で舵を取り、**S** で帆を縮めて減速します。タッチ操作では左手で舵を動かし、右下の帆のメニューで前進します。ゲーム内の表示は英語と簡体字中国語に対応しています。
-
-行き先に迷ったら、タイトル画面で **Letter from Beacon Cape** を開いてみてください。はしけに積んであるのは、港に帰る船の目印になる灯りです。金色の印を頼りに、赤と白の灯台の下にある桟橋へ。積み荷の状態を60%以上に保って届けると、日が暮れてから桟橋に緑の灯りが二つともります。
-
-## 海の十二景
+## 海の九景
 
 映像を選ぶと、その海で試しに船を操れます。[雷雨の海峡](https://lonelysail.app/?practice&scene=squall-passage&weather-practice=9&seed=132)にも出られます。画面上部の方位帯にオレンジ色の波の印が出たら、帆を縮めて船首を波に向けてください。
 
 <table>
   <tr>
-    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=glass-lagoon&amp;weather-practice=0&amp;seed=12"><img src="./docs/media/glass-lagoon.gif" width="100%" alt="白砂の入り江"><br>白砂の入り江</a></td>
-    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=04&amp;weather-practice=9&amp;seed=132"><img src="./docs/media/lightning-at-sea.gif" width="100%" alt="灯台の岬の雷雨"><br>灯台の岬の雷雨</a></td>
-  </tr>
-  <tr>
-    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=16&amp;weather-practice=0&amp;seed=42"><img src="./docs/media/seabirds.gif" width="100%" alt="朝焼けと海鳥"><br>朝焼けと海鳥</a></td>
+    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=verdant-atoll&amp;weather-practice=0&amp;seed=123"><img src="./docs/media/jadefloat.gif" width="100%" alt="浮翠環礁の浅瀬"><br>浮翠環礁の浅瀬</a></td>
     <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=lantern-gyre&amp;weather-practice=0&amp;seed=212"><img src="./docs/media/whale-breach.gif" width="100%" alt="南回海盆のクジラ"><br>南回海盆のクジラ</a></td>
   </tr>
   <tr>
     <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=04&amp;weather-practice=2&amp;seed=18"><img src="./docs/media/downpour.gif" width="100%" alt="岬沖の豪雨"><br>岬沖の豪雨</a></td>
+    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=04&amp;weather-practice=9&amp;seed=132"><img src="./docs/media/lightning-at-sea.gif" width="100%" alt="灯台の岬の雷雨"><br>灯台の岬の雷雨</a></td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2"><a href="https://lonelysail.app/?practice&amp;scene=squall-passage&amp;weather-practice=10&amp;seed=9848"><img src="./docs/media/storm-strait.gif" width="100%" alt="嵐の海峡の大波"><br>嵐の海峡の大波</a></td>
+  </tr>
+  <tr>
     <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=squall-passage&amp;weather-practice=10&amp;seed=132"><img src="./docs/media/over-the-bow.gif" width="100%" alt="船首を洗う波"><br>船首を洗う波</a></td>
-  </tr>
-  <tr>
-    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=squall-passage&amp;weather-practice=10&amp;seed=9848"><img src="./docs/media/storm-strait.gif" width="100%" alt="嵐の海峡の大波"><br>嵐の海峡の大波</a></td>
-    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=rose-swell&amp;weather-practice=0&amp;seed=57"><img src="./docs/media/sunset.gif" width="100%" alt="回帆海盆の夕日"><br>回帆海盆の夕日</a></td>
-  </tr>
-  <tr>
-    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=verdant-atoll&amp;weather-practice=0&amp;seed=123"><img src="./docs/media/jadefloat.gif" width="100%" alt="浮翠環礁の浅瀬"><br>浮翠環礁の浅瀬</a></td>
-    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=glacier-approach&amp;weather-practice=0&amp;seed=425"><img src="./docs/media/glacier.gif" width="100%" alt="双脊氷河の流氷"><br>双脊氷河の流氷</a></td>
-  </tr>
-  <tr>
     <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=star-tide&amp;weather-practice=0&amp;seed=142"><img src="./docs/media/glowing-wake.gif" width="100%" alt="星潮海の光る航跡"><br>星潮海の光る航跡</a></td>
-    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=polar-night&amp;weather-practice=0&amp;seed=85"><img src="./docs/media/aurora.gif" width="100%" alt="北冕外海のオーロラ"><br>北冕外海のオーロラ</a></td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2"><a href="https://lonelysail.app/?practice&amp;scene=polar-night&amp;weather-practice=0&amp;seed=85"><img src="./docs/media/aurora.gif" width="100%" alt="双脊氷河のオーロラ"><br>双脊氷河のオーロラ</a></td>
   </tr>
 </table>
+
+## はじめての航海
+
+**W** を押し続けて出港し、**A / D** で舵を取り、**S** で帆を縮めて減速します。タッチ操作では左手で舵を動かし、右下の帆のメニューで前進します。ゲーム内の表示は英語と簡体字中国語に対応しています。
+
+行き先に迷ったら、タイトル画面で **Letter from Beacon Cape** を開いてみてください。はしけに積んであるのは、港に帰る船の目印になる灯りです。金色の印を頼りに、赤と白の灯台の下にある桟橋へ。積み荷の状態を60%以上に保って届けると、日が暮れてから桟橋に緑の灯りが二つともります。
 
 ## 港から港へ
 
@@ -90,15 +84,6 @@
 [lonelysail.html](https://lonelysail.app/download/lonelysail.html) をダウンロードし、WebGL 2 対応のブラウザーで開きます。ゲーム本体と素材はこの1ファイルに収録されています。進行状況はブラウザーに保存されます。端末やプレイ環境を変えるときは、**Handbook → Save backups** からセーブデータを書き出し、移行先で読み込んでください。
 
 画面が繰り返し止まる場合は、[低メモリーモード](https://lonelysail.app/?graphics=safe)をお試しください。
-
-</details>
-
-<details>
-<summary>これまでの予告編と航海映像</summary>
-
-[横長トレーラー（23.5 秒）](https://github.com/user-attachments/assets/05f35fdc-7ba2-427f-865a-b233de7eb930) · [縦長トレーラー](https://github.com/user-attachments/assets/345afa6b-2a5b-463e-b525-d0b2d2f3295c)
-
-[白砂の入り江](https://github.com/user-attachments/assets/4f8d676e-9afe-4d75-8051-9498d1a1e3e1) · [岬沖の雷雨](https://github.com/user-attachments/assets/13e58762-3c6b-42bd-8bca-6bffed53cb7b) · [夕暮れの月門岩](https://github.com/user-attachments/assets/bb41845e-173e-4866-b183-7e7f36ffb113) · [南回海盆で跳ねるクジラ](https://github.com/user-attachments/assets/bb9ada3a-6ca4-4ba3-abab-5ee94aee50c3) · [双脊氷河のオーロラ](https://github.com/user-attachments/assets/a26b0150-5def-48d7-ab0f-61311efc3e4b) · [岬沖の豪雨](https://github.com/user-attachments/assets/a743b974-3a74-4b84-9729-c2c637ad1e2a) · [嵐の海峡](https://github.com/user-attachments/assets/5666b65e-12ca-4f73-8656-df2da3a42b53)
 
 </details>
 
