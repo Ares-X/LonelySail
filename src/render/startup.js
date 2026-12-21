@@ -72,25 +72,28 @@ function startupPipelines(multisampled) {
     [PR.glow,scene,fullscreen,State.additiveTested],
     // Wave lips and the sea spray: in the scene pass, and the spray also after a resolve.
     [PR.breakerLips,sceneSamples,lip,State.blended],
-    [PR.spindrift,sceneSamples,fullscreen,State.blended], [PR.breakerSpray,sceneSamples,fullscreen,State.blended],
-    [PR.spindrift,scene,fullscreen,State.blended], [PR.breakerSpray,scene,fullscreen,State.blended],
     // The dock preview cards: the boat and its rig on an 8-bit sRGB card (its shadow pass is the vessel shadow's).
     ...[...vessels,rig].map(mesh=>[PR.boat,targetFormat([DOCK_COLOR_FORMAT],DOCK_DEPTH_FORMAT),mesh,State.opaque]),
     // The reef apparition, the drifting floes, the fishing gear, the flying fish with their rings, the whale's blow, and the temple's water column and snow.
     [PR.deepOne,sceneSamples,fullscreen,State.blendedCullFrontWritten], [PR.deepOne,scene,fullscreen,State.blendedCullFrontWritten], [PR.deepOne,scene,fullscreen,State.blendedCullBackWritten],
     [PR.driftIce,sceneSamples,floe,State.opaque], [PR.driftIce,sceneSamples,floe,State.submerged], [PR.driftIce,scene,floe,State.opaque], [PR.driftIce,scene,floe,State.submerged],
-    [PR.tackle,sceneSamples,vessels[0],State.opaque], [PR.tackle,scene,vessels[0],State.opaque],
-    [PR.flyingFish,sceneSamples,flyingFish,State.opaque], [PR.flyingFish,scene,flyingFish,State.opaque],
-    [PR.flyingRings,sceneSamples,rings,State.blended], [PR.flyingRings,scene,rings,State.blended],
-    [PR.waterspout,sceneSamples,stripQuad,State.blended], [PR.waterspout,scene,stripQuad,State.blended],
-    [PR.whaleBreath,sceneSamples,fullscreen,State.blended], [PR.whaleBreath,scene,fullscreen,State.blended],
-    [PR.undersea,sceneSamples,fullscreen,State.opaque], [PR.undersea,scene,fullscreen,State.opaque],
-    [PR.plankton,sceneSamples,fullscreen,State.additiveTested], [PR.plankton,scene,fullscreen,State.additiveTested],
-    // The lantern jellies (a bell grid with one pose each, as a ripple's), the star tide's swimmer map, and the reef swimmers: their skin (also in the mirror) and wake grid.
-    [PR.jellies,sceneSamples,rings,State.blended], [PR.jellies,scene,rings,State.blended],
-    [PR.nightSwimmers,targetFormat(['rgba8unorm']),vertexLayout([],[{loc:0,size:4},{loc:1,size:4}]),State.additive],
-    [PR.reefSkin,sceneSamples,vessels[0],State.opaque], [PR.reefSkin,scene,vessels[0],State.opaque],
-    [PR.reefWake,sceneSamples,lip,State.blended], [PR.reefWake,scene,lip,State.blended]
+    // Spray and wildlife can draw either side of the sea-mist resolve.
+    ...[sceneSamples,scene].flatMap(target=>[
+      [PR.tackle,target,vessels[0],State.opaque],
+      [PR.flyingFish,target,flyingFish,State.opaque],
+      [PR.flyingRings,target,rings,State.blended],
+      [PR.spindrift,target,fullscreen,State.blended],
+      [PR.breakerSpray,target,fullscreen,State.blended],
+      [PR.whaleBreath,target,fullscreen,State.blended],
+      [PR.ridge,target,stripQuad,State.blended],
+      [PR.waterspout,target,stripQuad,State.blended],
+      [PR.undersea,target,fullscreen,State.opaque],
+      [PR.plankton,target,fullscreen,State.additiveTested],
+      [PR.jellies,target,rings,State.blended],
+      [PR.reefSkin,target,vessels[0],State.opaque],
+      [PR.reefWake,target,lip,State.blended]
+    ]),
+    [PR.nightSwimmers,targetFormat(['rgba8unorm']),vertexLayout([],[{loc:0,size:4},{loc:1,size:4}]),State.additive]
   ];
   return pipelines.filter(([program])=>!program.absent);
 }

@@ -24,12 +24,15 @@ import { Storm } from '../../world/storm.js';
 import { Cam } from '../../voyage/camera.js';
 import { BIO, common } from '../voyage-uniforms.js';
 import { S } from '../../voyage/state.js';
-import { CampLife, Cabin, drawWaterspout } from '../../voyage/aboard.js';
+import { CampLife, Cabin, drawFrontSpray } from '../../voyage/aboard.js';
 import { beamHeading, nearestBeacon } from '../lighthouse-beacons.js';
 
 let pineShadowSun=[0,0,0];
 // Render the sky radiance field independently of display resolution or camera rotation.
 const skyCapture = { time: -Infinity, x: 0, z: 0, sun: new Float64Array(3), cloud: 0 };
+const showerFade=.32;
+const capturedCells=new Float32Array(Weather.showers.length);
+
 function updateShowerAtlas(){
   const cache=showerCapture;
   if(Weather.nearestShower>=32000 || Weather.skyMix[2]>.998 || Sky.squall>.999){
@@ -39,7 +42,11 @@ function updateShowerAtlas(){
   const x=Cam.pos[0]+Waves.originX,z=Cam.pos[2]+Waves.originZ;
   const age=S.t-cache.time;
   const relocated=Math.hypot(Globe.dx(x-cache.x),z-cache.z,Cam.pos[1]-cache.y)>48;
-  const refresh=!cache.ready || S.t<cache.presentedAt || age>1.2 || relocated || dot3(Sky.sunDir,cache.sun)<.9995;
+  // Radius seeds the cell's noise. A slot swap, a new weather window
+  // or a whole fade elapsed between captures invalidates ALL bearings.
+  const changed=Weather.showers.some((v,i)=>i%4===2 ? v!==capturedCells[i] :
+    i%4<2 && Math.abs(v-capturedCells[i])>100);
+  const refresh=!cache.ready || changed || S.t<cache.presentedAt || age>=showerFade || relocated || dot3(Sky.sunDir,cache.sun)<.9995;
   cache.presentedAt=S.t;
   // Natural motion is a few metres between strips. A new voyage, a jump in
   // the clock, or a changed eye position rebuilds all bearings immediately.
@@ -52,6 +59,7 @@ function updateShowerAtlas(){
     beginPass(showerFBO[layer],{label:'shower atlas',scissor:refresh?undefined:[strip*width,0,width,showerLight.height]}); drawFullscreen(P); endPass();
     if(refresh){
       skyCapture.time=-Infinity;
+      capturedCells.set(Weather.showers);
       cache.layer.fill(0);
       cache.changed.fill(-Infinity);
     } else {
@@ -63,7 +71,7 @@ function updateShowerAtlas(){
   // The fade finishes before the strip's shortest possible refresh cycle
   // (at least .045 s × 16). Presentation reads the two captures directly.
   for(let strip=0;strip<SHOWER_STRIPS;strip++){
-    const progress=smooth(0,.32,S.t-cache.changed[strip]);
+    const progress=smooth(0,showerFade,S.t-cache.changed[strip]);
     cache.blend[strip]=cache.layer[strip]?progress:1-progress;
   }
 }
@@ -287,7 +295,7 @@ function drawRainAndSpray(W, omit, lanternPos, shore) {
     draw(P,railOverflowMesh,State.blended,0,20 * 7 * 6,sheets,{data:DeckWash.overflow,length:sheets * 16});
   }
   Fish.drawRings(sprayLight);
-  drawWaterspout(W,sprayAmbient);
+  drawFrontSpray(W,sprayAmbient);
   Whales.drawBreaths(omit);
   if (Spray.pointSpan) {
     const P = PR.pts; setU(P, 'uVP', Cam.vp); setU(P, 'uCamPos', Cam.pos); setU(P, 'uPixH', RT.h / (2 * Math.tan(Cam.fov / 2)));
