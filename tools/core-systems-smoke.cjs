@@ -36,27 +36,28 @@ async function main() {
     for (const tab of [page,other]) tab.on('pageerror',e=>errors.push(e.message));
     await boot(page);
 
-    // 1. Legacy v3 account without new fields migrates cleanly.
+    await assert.rejects(page.evaluate(()=>{
+      const partial=sailQA.AccountSchema.fresh();
+      delete partial.fleet.salvage;
+      sailQA.AccountSchema.readAccount(partial);
+    }),/fleet\.salvage/);
+    // 1. Current accounts must round-trip through the ledger. Missing required
+    // fields are rejected by AccountSchema, never filled in during load.
     await page.evaluate(async()=>{
-      const legacy=sailQA.AccountSchema.fresh();
-      delete legacy.fleet.salvage;
-      delete legacy.navigation.wrecks;
-      delete legacy.freight.tradeSeason;
-      delete legacy.finance.noClaimStreak;
-      delete legacy.finance.claimPenalty;
-      legacy.coins=420;
+      const account=sailQA.AccountSchema.fresh();
+      account.coins=420;
       const id='squall-observation-v1/'+'a'.repeat(32), site=sailQA.WeatherSurvey.sites[0];
-      legacy.weatherSurvey.receipt={id,port:'cape',gross:150,net:150,reading:{id:id+'/reading',site:site.id,
+      account.weatherSurvey.receipt={id,port:'cape',gross:150,net:150,reading:{id:id+'/reading',site:site.id,
         x:site.x,z:site.z,hour:12,time:30,wind:8,from:90,waves:1.5,rain:.2,fog:.1}};
-      legacy.shipyard.sloop={helm:1,rig:0,hull:0,condition:92,dye:'original',wardrobe:[]};
+      account.shipyard.sloop={helm:1,rig:0,hull:0,condition:92,dye:'original',wardrobe:[]};
       await new Promise((resolve,reject)=>{
         const tx=sailQA.Ledger.db.transaction('accounts','readwrite');
-        tx.objectStore('accounts').put(legacy,'captain');
+        tx.objectStore('accounts').put(account,'captain');
         tx.oncomplete=resolve; tx.onabort=()=>reject(tx.error);
       });
     });
     await boot(page); await boot(other);
-    const migrated=await page.evaluate(()=>({
+    const restoredAccount=await page.evaluate(()=>({
       coins:sailQA.Ledger.state.coins,
       surveyGross:sailQA.Ledger.state.weatherSurvey.receipt.gross,
       salvage:sailQA.Ledger.state.fleet.salvage,
@@ -66,9 +67,9 @@ async function main() {
       tradeSeason:sailQA.Ledger.state.freight.tradeSeason,
       policy:sailQA.Shipyard.fit('sloop').policy
     }));
-    assert.deepEqual(migrated,{
+    assert.deepEqual(restoredAccount,{
       coins:420, surveyGross:150, salvage:{}, wrecks:[], ncd:0, penalty:0,
-      tradeSeason:{index:0,small:0,large:0}, policy:null
+      tradeSeason:{index:0,small:0,large:0,offshore:0}, policy:null
     });
     // A cashed survey counts toward the lore track; later steps start without it.
     await page.evaluate(()=>sailQA.Ledger.change(draft=>{draft.weatherSurvey.receipt=null;}));
@@ -225,8 +226,8 @@ async function main() {
     await page.evaluate(()=>sailQA.Chart.draw());
     await page.keyboard.press('Escape');
 
-    // 9. Seasonal trade quota (small cap = 2 per 4-turn season, resets at turn 4).
-    await page.evaluate(()=>sailQA.Ledger.change(d=>{d.coins=400; d.finance.turn=0; d.freight.tradeSeason={index:0,small:0,large:0};}));
+    // 9. Seasonal trade quota (small cap = 2 per four trips, resets at trip four).
+    await page.evaluate(()=>sailQA.Ledger.change(d=>{d.coins=400; d.navigation.tradeTrip={count:0,origin:'home',away:false}; d.freight.tradeSeason=sailQA.AccountSchema.fresh().freight.tradeSeason;}));
     for (let i=0;i<2;i++) {
       await page.evaluate(async()=>{
         await sailQA.Freight.start('trade',{size:'small',insured:false,origin:'home'});
@@ -239,7 +240,7 @@ async function main() {
     if (!await page.locator('[data-office-key=buy-glass]').isVisible()) await page.locator('.freight-counter summary').click();
     assert.ok(await page.locator('[data-office-key=buy-glass]').isDisabled());
     assert.match(await page.locator('[data-office-key=buy-glass]').innerText(),/售罄/);
-    await page.evaluate(()=>sailQA.Ledger.change(d=>{d.finance.turn=4;}));
+    await page.evaluate(()=>sailQA.Ledger.change(d=>{d.navigation.tradeTrip.count=4;}));
     await page.waitForFunction(()=>!document.querySelector('[data-office-key=buy-glass]').disabled);
 
     // 10. Mobile viewport (390x844 touch) overflow & 44px tap target check on #fleet.
@@ -270,7 +271,7 @@ async function main() {
     await mobileCtx.close();
 
     assert.deepEqual(errors,[]);
-    console.log('Core systems smoke passed: migration, dual-track unlocks, scaled refits, per-ship insurance + NCD/penalty, 30% total-value salvage + emergency loan, forfeit + chart wreck pin, seasonal quota, wave ratings, and mobile 44px targets.');
+    console.log('Core systems smoke passed: required fields and account reload, dual-track unlocks, scaled refits, per-ship insurance + NCD/penalty, 30% total-value salvage + emergency loan, forfeit + chart wreck pin, seasonal quota, wave ratings, and mobile 44px targets.');
   } finally { await browser.close(); }
 }
 

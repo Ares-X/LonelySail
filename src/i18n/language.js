@@ -58,6 +58,11 @@ export function languageName(language) {
   return language==='zh' && locale==='en' ? t('page','simplifiedChinese') : names[language];
 }
 
+// A reader who cannot read the current language still knows this name.
+export function nativeLanguageName(language) {
+  return names[language];
+}
+
 export function setLanguage(language) {
   locale = language;
 }

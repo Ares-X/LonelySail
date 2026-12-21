@@ -27,6 +27,13 @@ runBrowserSmoke(async browser=>{
     assert.ok(first.pipelinesMs < 8000, 'the first frame waited for ' + first.pipelinesMs + ' ms of pipelines');
     // Then the background compile finishes and the sleeper is drawn, still without a synchronous compile.
     await page.waitForFunction(() => window.sailQA.sleeperReady, null, {timeout:240000});
+    // The depth query completes asynchronously. The silent prelude then runs on
+    // the audio wall clock, which warm() does not advance.
+    await page.waitForFunction(() => {
+      sailQA.step(1/30);
+      sailQA.render();
+      return sailQA.Snd.quietLatched && !sailQA.ElderGaze.quiet;
+    });
     const drawn = await page.evaluate(() => {
       for (let i = 0; i < 50; i++) { sailQA.warm(.2); sailQA.render(); }
       return {seen:sailQA.ElderGaze.visible === sailQA.sleeperBank, level:sailQA.ElderGaze.level,

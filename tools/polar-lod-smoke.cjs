@@ -99,6 +99,9 @@ async function probe({kind,save}){
   }
   const faces=[];
   try{
+    // Let the rest of the scene settle while the fallback is the only
+    // available mesh. No event-loop yield for publishing an ice tier here.
+    for(let i=0;i<6;i++)frame();
     if(frame('cold')!==3)throw Error('Missing horizon fallback');
     let parent=island.iceHorizon;
     for(const [level,pixels] of [[2,22],[1,64],[0,260]]){

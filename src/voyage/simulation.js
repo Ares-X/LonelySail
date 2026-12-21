@@ -24,7 +24,7 @@ import { Cam } from './camera.js';
 import { S, underway } from './state.js';
 import { advanceSeaState } from './sea-state.js';
 import { ElderGaze } from '../render/passes/apparitions.js';
-import { Anchorage, SeaWatch, HelmAssist, UI, Snd, TempleView, Fishing, FishingStation, Freight, crossPolarFrame, advanceWorldCircuit, CampShore, SailTrial, VoyageSurvival, HomeBay, keyHalyard, ChartSurvey, isDeparturePreview, DeckWalk, PassagePilot, advanceDepartureLight, departureSailArea, modalPaused, Keys, input, keyHelm, VoyageLog, FishingRodMotion, FishingHUD, HarbourContracts, StoryCutscene, StoryPlaces } from './aboard.js';
+import { Anchorage, SeaWatch, HelmAssist, UI, Snd, TempleView, Fishing, FishingStation, Freight, crossPolarFrame, advanceWorldCircuit, CampShore, SailTrial, VoyageSurvival, HomeBay, keyHalyard, ChartSurvey, isDeparturePreview, DeckWalk, PassagePilot, departureSailArea, modalPaused, Keys, input, keyHelm, VoyageLog, FishingRodMotion, FishingHUD, HarbourContracts, StoryCutscene, StoryPlaces } from './aboard.js';
 
 function step(dt, presentDt=dt, helmDt=dt, viewDt=helmDt) {
   if (modalPaused(PassagePilot.target) || (CampShore.active && Anchorage.advanceNight(viewDt))) return;
@@ -36,16 +36,12 @@ function advanceVoyageSea(dt) {
   S.t += dt; S.simT += dt;
   S.wt += dt * Weather.timeFlow * 60 * (Weather.paused ? 0 : 1);
   const harbourCircuit=isDeparturePreview();
-  // Each harbour sky lasts a few seconds. Bring the same cloud and wave spectra
-  // to their new equilibrium over that interval while the hull keeps sailing in real time.
-  const weatherDt=harbourCircuit ? dt*12 : dt;
-  Weather.update(dt,weatherDt);
-  if (harbourCircuit) advanceDepartureLight(dt);
+  Weather.update(dt);
   const W = Weather.cur;
   if (harbourCircuit) Boat.area=lerp(Boat.area,departureSailArea(W.wind),-Math.expm1(-dt/1.3));
   Sky.sampleSun(W, Weather.hour);
   SleeperPassage.update(dt,W);
-  return advanceSeaState(dt, W, Weather.windBearing(W.storm), Weather.absX(), Weather.absZ(), weatherDt);
+  return advanceSeaState(dt, W, Weather.windBearing(W.storm), Weather.absX(), Weather.absZ());
 }
 const crestWatch={fast:false,closing:0};
 function advanceVoyageHull(dt,helmDt,W,controls,observer=false,fast=false) {

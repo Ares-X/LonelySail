@@ -16,10 +16,8 @@
   const loadingLines=['load1','load2','load3','load4','load5','load6','load7','load8','load9','load10'];
   function copyRotation(lines, element) {
     let remaining=[], last;
-    return ()=>{
-      if (!remaining.length) remaining=lines.slice();
-      last=pick(remaining.filter(line=>line!==last));
-      remaining=remaining.filter(line=>line!==last);
+    document.addEventListener('startuplanguagechange',write);
+    function write() {
       const span=document.createElement('span');
       span.lang=languageTag();
       for (const [index,line] of startupText(last).split('\n').entries()) {
@@ -27,6 +25,12 @@
         span.append(line);
       }
       element.replaceChildren(span);
+    }
+    return ()=>{
+      if (!remaining.length) remaining=lines.slice();
+      last=pick(remaining.filter(line=>line!==last));
+      remaining=remaining.filter(line=>line!==last);
+      write();
     };
   }
   const showIntro=copyRotation(departureLines,document.getElementById('departure-intro'));
@@ -68,7 +72,7 @@
   const seed=bootQuery.get('seed'), seeded=seed!==null && /^\d{1,10}$/.test(seed) && Number(seed)<=0xffffffff;
   const key=voyageStoragePrefix+'departure-scenes';
   // A shared origin remembers openings across tabs. If storage is unavailable,
-  // the history entry still remembers this tab's last scene on reload.
+  // the history entry still remembers this tab's openings on reload.
   function readHistory() {
     if (seeded) return {};
     for (const name of ['localStorage','sessionStorage']) {
@@ -77,9 +81,9 @@
     }
     return history.state?.[key] || {};
   }
-  function remember(openings,shown) {
+  function remember(openings) {
     if (seeded) return;
-    const value={openings,shown};
+    const value={openings};
     for (const name of ['localStorage','sessionStorage']) {
       if (browserCall(()=>{ window[name].setItem(key,JSON.stringify(value)); return true; },false)) return;
     }
@@ -88,33 +92,30 @@
   const saved=readHistory();
   let openings=Array.isArray(saved.openings) ? saved.openings.filter(i=>all.includes(i)) : [];
   const lastOpening=openings.at(-1);
-  let choices=all.filter(i=>!openings.includes(i) && i!==saved.shown);
+  let choices=all.filter(i=>!openings.includes(i));
   if (!choices.length) {
     openings=[];
-    choices=all.filter(i=>i!==lastOpening && i!==saved.shown);
+    choices=all.filter(i=>i!==lastOpening);
   }
-  let current=seeded ? Number(seed)%all.length : pick(choices);
-  remember([...openings,current],current);
+  const current=seeded ? Number(seed)%all.length : pick(choices);
+  remember([...openings,current]);
   const label=document.getElementById('departure-weather');
+  // The start page opens in the harbour, then the game names each distant sea it cuts to.
+  let sea=null;
   function show() {
-    label.textContent=formatDeparturePassage(departurePassages[current]);
+    label.textContent=sea ? startupText(sea) : formatDeparturePassage(departurePassages[current]);
     label.lang=languageTag();
-    label.hidden=false;
   }
   show();
-  let remaining=all.filter(i=>i!==current), timer;
+  label.hidden=false;
+  document.addEventListener('startuplanguagechange',show);
+  let timer;
   function schedule() {
     clearTimeout(timer);
     if (!document.hidden && bootRoot.hasAttribute('data-scene-presented')) timer=setTimeout(advance,11000);
   }
   function advance() {
     if (document.hidden) return;
-    // At the start of a new round the previous closing scene can appear later.
-    if (!remaining.length) remaining=all.slice();
-    current=pick(remaining.filter(i=>i!==current));
-    remaining=remaining.filter(i=>i!==current);
-    remember(readHistory().openings,current);
-    show();
     showIntro();
     document.dispatchEvent(new Event('departurepassagechange'));
     schedule();
@@ -136,6 +137,6 @@
   document.addEventListener('visibilitychange',schedule);
   window.addEventListener('pagehide',pause);
   window.addEventListener('pageshow',restore);
-  installDeparturePassages({current:()=>departurePassages[current],stop});
+  installDeparturePassages({current:()=>departurePassages[current],caption(key) { sea=key; show(); },stop});
   if (isDepartureQueued()) stop();
 })();

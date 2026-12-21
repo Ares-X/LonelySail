@@ -38,6 +38,7 @@ function applyStartupLanguage(language=startupLanguage) {
     node.lang=languageTag();
   }
   document.getElementById('departure-subtitle').hidden=language==='en';
+  document.dispatchEvent(new Event('startuplanguagechange'));
 }
 graphicsRecoveryMode ||= browserCall(()=>sessionStorage.getItem(graphicsRecoveryKey))==='1';
 // The device is opened here, before the game script runs, so its modules can create GPU resources as they load. WebGPU
@@ -283,6 +284,7 @@ return Object.freeze({
   installDeparturePassages(rotation) { passageRotation=rotation; },
   getDeparturePassage:()=>passageRotation?.current() || null,
   stopDeparturePassages:()=>passageRotation?.stop(),
+  captionDeparture:key=>passageRotation?.caption(key),
   bootWork,
   installAssets(assets) { voyageAssets=assets; },
   getAssetsReady:()=>voyageAssets.ready,

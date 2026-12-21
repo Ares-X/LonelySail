@@ -115,6 +115,33 @@ async function freshAndRestore(browser,file,language,locale) {
   } finally {await context.close();}
 }
 
+// The opening page as a player meets it, on the live clock: no voyage tools, the other
+// language one click away by its own name, and settings that return the focus.
+async function openingLinks(browser,file) {
+  const page=await browser.newPage({offline:true,locale:'en-US',viewport:{width:1280,height:720}});
+  const read=()=>page.evaluate(()=>[document.documentElement.lang,document.querySelector('#departure-language').textContent,
+    document.querySelector('#departure-weather').textContent]);
+  const tools=['#chart-open','#fish-open','#port-open','#deck-tools-toggle'];
+  try {
+    await page.goto(file);
+    await page.locator('html[data-boot=ready]').waitFor();
+    for (const tool of tools) assert.ok(await page.locator(tool).isHidden(),tool+' belongs to the voyage');
+    assert.deepEqual(await read(),['en','简体中文',text.en.weather]);
+    await page.locator('#departure-language').click();
+    assert.deepEqual(await read(),['zh-Hans','English',text.zh.weather]);
+    assert.match(await page.locator('#departure-intro').innerText(),/\p{Script=Han}/u);
+    assert.equal(await buttonLabel(page.locator('#launch')),text.zh.newGame);
+    await page.locator('#departure-settings').click();
+    assert.equal(await page.locator('#game-language').inputValue(),'zh');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'departure-settings');
+    await page.locator('#launch').click();
+    await page.locator('html[data-underway]').waitFor();
+    for (const tool of tools) assert.ok(await page.locator(tool).isVisible(),tool+' returns with the voyage');
+    assert.ok(await page.locator('#departure-language').isHidden());
+  } finally {await page.close();}
+}
+
 async function earlyFailure(browser,file,language) {
   const words=text[language],page=await browser.newPage({offline:true,locale:language==='en'?'zh-CN':'en-US'});
   try {
@@ -171,6 +198,7 @@ async function earlyFailure(browser,file,language) {
       await freshAndRestore(browser,file,language,locale);
       await earlyFailure(browser,file,language);
     }
+    await openingLinks(browser,file.replace('?test&','?'));
     console.log('Offline opening and three viewport sizes in both languages, real continue and new game, and early GPU failure with intact diagnostic reports.');
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

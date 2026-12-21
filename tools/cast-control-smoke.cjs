@@ -6,8 +6,8 @@ const assert=require('node:assert/strict');
 const {runBrowserSmoke} = require('./browser.cjs');
 
 const game=qaGameURL(process.argv[2]);
-async function enter(page) {
-  await page.goto(game+'?test&scene=flying-fish');
+async function enter(page,scene='flying-fish') {
+  await page.goto(game+'?test&scene='+scene);
   await waitForVoyageFrame(page);
   await page.locator('#fish-open').click();
   await page.evaluate(()=>sailQA.Ledger.ready);
@@ -91,7 +91,7 @@ async function checkRodAction(page) {
 // Use the same local shoal on each visit. Select a reachable mark with the
 // ordinary aiming increments, then hit it through the game's actual controls.
 async function schoolEntry(page,edge) {
-  await enter(page);
+  await enter(page,'fishing-ledge');
   await page.locator('#fish-kit').click();
   await page.locator('#fish-method-lure').click();
   await page.locator('#fish-bait').selectOption('jig');
@@ -100,13 +100,13 @@ async function schoolEntry(page,edge) {
     sailQA.Weather.paused=true; sailQA.Weather.hour=12; sailQA.Weather.init(sailQA.OVR.find(w=>w.name==='无风'));
     Math.random=sailQA.mulberry32(41);
     sailQA.Fishing.findSchool(); sailQA.warm(.15);
-    const school=sailQA.Fishing.shoals[0], origin=sailQA.FishingStation.origin, heading=sailQA.FishingStation.bearing;
+    const origin=sailQA.FishingStation.origin, heading=sailQA.FishingStation.bearing;
     let best=null;
-    for(let steps=-7;steps<=7;steps++) for(let range=5;range<=sailQA.Fishing.rod.range;range++) {
+    for(const school of sailQA.Fishing.shoals) for(let steps=-7;steps<=7;steps++) for(let range=5;range<=sailQA.Fishing.rod.range;range++) {
       const p=sailQA.Fishing.castPoint(origin,heading-steps*Math.PI/24,range);
       const fraction=Math.hypot(p.x-school.x,p.z-school.z)/school.radius;
       const score=Math.abs(fraction-(edge?1.45:0));
-      if ((!best || score<best.score) && sailQA.Fishing.closestSchool(p.x,p.z)===school && sailQA.Fishing.overWater(p)) best={steps,range,score};
+      if ((!best || score<best.score) && sailQA.Fishing.closestSchool(p.x,p.z)===school && sailQA.Fishing.overWater(p)) best={steps,range,score,id:school.schoolId};
     }
     return best;
   },edge);
@@ -117,10 +117,10 @@ async function schoolEntry(page,edge) {
   for(let r=5;r<plan.range;r++) await slider.press('ArrowRight');
   await page.locator('#fish-action').focus(); await page.keyboard.press('Space');
   await finishCast(page);
-  const sample=()=>page.evaluate(()=>{
-    const s=sailQA.Fishing.shoals[0], delta=Math.hypot(s.x-sailQA.Fishing.target.x,s.z-sailQA.Fishing.target.z);
+  const sample=()=>page.evaluate(id=>{
+    const s=sailQA.Fishing.shoals.find(s=>s.schoolId===id), delta=Math.hypot(s.x-sailQA.Fishing.target.x,s.z-sailQA.Fishing.target.z);
     return {schoolId:s.schoolId,pressure:s.pressure,alarm:s.alarm || 0,delta};
-  });
+  },plan.id);
   const landed=await sample(); await advance(page,2); const startled=await sample();
   await advance(page,12); const settled=await sample();
   return {landed,startled,settled};

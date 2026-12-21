@@ -31,6 +31,13 @@ async function check(page, ship, rate, touch, scene) {
     // The first 360 frames cover only departure. Keep checking the hull
     // projection until the pilot actually slows on the approach.
     const frames=waitForApproach ? 12000 : 360;
+    // Only the mooring turn orbits the hull. Keep the full sailing sample
+    // and reject a stalled turn instead of counting it as passage time.
+    const turn=sailQA.PassagePilot.warp;
+    for(let i=0;sailQA.PassagePilot.warp;i++){
+      if(i>Math.ceil(turn.duration*240)) throw Error('Mooring turn stalled');
+      sailQA.advanceFrame(1/240);
+    }
     for (let i=0;i<frames;i++) {
       sailQA.advanceFrame(1/240);
       const view = Math.atan2(sailQA.Cam.dir[0],sailQA.Cam.dir[2]);
@@ -49,7 +56,7 @@ async function check(page, ship, rate, touch, scene) {
     return {maxAngle,maxOffset,mode:sailQA.Cam.mode,rates:[...rates],turn:sailQA.angWrap(sailQA.Boat.heading-h),
       metres:Math.hypot(sailQA.Boat.x-x,sailQA.Boat.z-z),ground:sailQA.Boat.ground,error:document.querySelector('#err').textContent};
   },waitForApproach);
-  assert.ok(result.rates.includes(rate) && result.metres>1,result);
+  assert.ok(result.rates.includes(rate) && result.metres>1,JSON.stringify(result));
   assert.ok(result.maxAngle<.0001 && result.maxOffset<.001,JSON.stringify(result));
   assert.equal(result.mode,0); assert.equal(result.ground,0); assert.equal(result.error,'');
   if (waitForApproach) assert.ok(result.rates.includes(1),'keeps the stern view when the pilot slows near land');

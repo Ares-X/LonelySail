@@ -4,7 +4,7 @@ const {qaGameURL} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {runBrowserSmoke} = require('./browser.cjs');
-const file=qaGameURL()+'?test&scene=flying-fish&seed=6';
+const file=qaGameURL()+'?test&scene=flying-fish&seed=12';
 
 runBrowserSmoke(async browser=>{
     const context=await browser.newContext({viewport:{width:1024,height:640},offline:true,reducedMotion:'reduce'});
@@ -81,9 +81,14 @@ runBrowserSmoke(async browser=>{
     const approach=await page.evaluate(()=>{
       const target=window.watchedSchool;
       for (let i=0;i<650;i++) {
+        // Steer to pass the feeding flock on the fishing side of the boat.
+        const {Boat,TouchHelm,angWrap}=sailQA;
+        const course=Math.atan2(target.x-Boat.x,target.z-Boat.z)-.42;
+        TouchHelm.set(2.4*Boat.yawRate-2.8*angWrap(course-Boat.heading));
         sailQA.step(1/24);
         const school=sailQA.Fishing.passingSchool(sailQA.FishingStation.origin,sailQA.FishingStation.bearing,sailQA.fishingConditions());
         if (school!==target) continue;
+        TouchHelm.release();
         return {id:school.schoolId,range:Math.hypot(school.x-sailQA.Boat.x,school.z-sailQA.Boat.z),at:sailQA.S.simT};
       }
     });
