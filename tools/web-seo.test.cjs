@@ -37,9 +37,16 @@ test('game advertises its canonical share image and host-specific sitemap', () =
   assert.ok(files.get('index.html').includes('id="discover-link" href="' + wiki + '"'));
   assert.ok(![...files.keys()].some(name => name.startsWith('discover/')));
   assert.doesNotMatch(files.get('index.html'), /data-track-audio|assets\.lonelysail\.app\/ost\/audio/);
-  const {game, image} = checkSharing(files,'index.html',homepage);
+  const {game, image, graph, head} = checkSharing(files,'index.html',homepage);
   assert.match(image.pathname, /^\/assets\/ui\/harbour-cover\./);
   assert.equal(game.image, image.href);
+  const title = head.match(/<title>([^<]+)<\/title>/)[1];
+  const description = head.match(/<meta name="description" content="([^"]+)">/)[1];
+  assert.ok(head.includes('<meta property="og:title" content="' + title + '">'));
+  assert.equal(game.description, description);
+  assert.equal(game.alternateName, '孤帆');
+  assert.equal(game.subjectOf['@id'], wiki + '#webpage');
+  assert.equal(graph.find(entity => entity['@type'] === 'WebSite').mainEntity['@id'], game['@id']);
   assert.deepEqual(Array.from(files.get('sitemap.xml').matchAll(/<loc>([^<]+)<\/loc>/g), match => match[1]), [homepage]);
   assert.match(files.get('robots.txt'), /^Sitemap: https:\/\/lonelysail\.app\/sitemap\.xml$/m);
 });
@@ -61,6 +68,12 @@ test('all public and preview language pages share canonical localized cards and 
         assert.equal(page.inLanguage,lang);
         assert.equal(page.image,image.href);
         assert.equal(page.about['@id'],game['@id']);
+        if (slug) {
+          const breadcrumb = graph.find(entity => entity['@type'] === 'BreadcrumbList');
+          assert.equal(breadcrumb['@id'], page.breadcrumb['@id']);
+          assert.deepEqual(breadcrumb.itemListElement.map(item => item.item), [wiki + prefix, canonical]);
+          assert.deepEqual(breadcrumb.itemListElement.map(item => item.position), [1, 2]);
+        }
       }
     }
     if (!preview) {

@@ -234,13 +234,22 @@ function websiteFiles(preview = false, observerBundle = bundleObserver()) {
       '" data-error="' + escapeText(locale.filmError) + '" data-direct="' + escapeText(locale.filmDirect) + '"' : '';
     const imageURL = album && covers ? covers.hero : new URL(mediaURL(images[slug]), official).href;
     const imageAlt = home ? stillText.alt : album && covers ? page.album.coverAlt : page.alt;
+    const webpage = {'@type':home ? 'AboutPage' : 'WebPage', '@id':publicURL + '#webpage', url:publicURL,
+      inLanguage:locale.lang, name:page.title, description:page.description, image:imageURL,
+      isPartOf:{'@id':official + '#website'}, about:{'@id':game + '#game'}};
     const graph = [
-      {'@type':'WebSite', '@id':official + '#website', url:official, name:'LonelySail', inLanguage:locales.map(item => item.lang)},
-      {'@type':'VideoGame', '@id':game + '#game', url:game, name:'LonelySail', gamePlatform:'Web browser'},
-      {'@type':home ? 'AboutPage' : 'WebPage', '@id':publicURL + '#webpage', url:publicURL,
-        inLanguage:locale.lang, name:page.title, description:page.description, image:imageURL,
-        isPartOf:{'@id':official + '#website'}, about:{'@id':game + '#game'}}
+      {'@type':'WebSite', '@id':official + '#website', url:official, name:'LonelySail', alternateName:'孤帆', inLanguage:locales.map(item => item.lang)},
+      {'@type':'VideoGame', '@id':game + '#game', url:game, name:'LonelySail', alternateName:'孤帆', gamePlatform:'Web browser'},
+      webpage,
     ];
+    if (!home) {
+      const breadcrumb = publicURL + '#breadcrumb';
+      webpage.breadcrumb = {'@id':breadcrumb};
+      graph.push({'@type':'BreadcrumbList', '@id':breadcrumb, itemListElement:[
+        {'@type':'ListItem', position:1, name:locale.pages[''].name, item:official + locale.prefix},
+        {'@type':'ListItem', position:2, name:page.name, item:publicURL},
+      ]});
+    }
     const tokens = {
       LANG:locale.lang, OG_LOCALE:locale.ogLocale, BRAND:escapeText(locale.brand), SKIP:escapeText(locale.skipLink),
       HOME_LABEL:escapeText(locale.homeLabel), MAIN_NAV:escapeText(locale.mainNav), GAME_CTA:escapeText(locale.gameCTA),
