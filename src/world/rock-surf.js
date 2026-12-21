@@ -1,14 +1,18 @@
 // Seas striking rock: reefs, headlands and harbour stone throw white water up the face (#260).
 // Rays from the camera find the nearest waterline in each direction. Where it is steep, the
 // shoaled sea a few metres off the face is watched, and each crest that arrives throws spray
-// sized by that local wave. The newest strikes go to the island shader for runoff and backwash.
+// sized by that local wave. The strongest recent strikes go to the island shader for runoff and backwash.
 import { TAU, clamp } from '../core/math.js';
 import { Spray } from '../vessels/sailing.js';
 import { Islands } from './coastlines.js';
 import { Waves } from './waves.js';
 
-const RAYS = 64, RAYS_PER_FRAME = 8, REACH = 260, STEP = 2;
-const SPLASHES = 8;
+const RAYS = 64, RAYS_PER_SURVEY = 8, SURVEY_EVERY = 1 / 30, REACH = 260, STEP = 2;
+const SPLASHES = 8, SPLASH_LIFE = 7;
+// Rock spray shares the drop buffer with whales, birds and the fishing line.
+const DROP_SHARE = 900;
+// Wave records are kept per 4 m of coast, so a face that slides along the shore as the camera moves keeps its history.
+const CELL = 4;
 const random = (() => { let s = 0x2f6e2b1; return () => (s = Math.imul(s ^ s >>> 15, 0x2c1b3c6d) + 0x9e3779b9 >>> 0) / 4294967296; })();
 
 // Where the ray from (cx, cz) along (ux, uz) first crosses the waterline, or null.
@@ -32,7 +36,10 @@ function waterline(cx, cz, ux, uz) {
 // A rock shore at the waterline, its seaward normal, and a point off it in water deep enough
 // to carry the shoaled sea (Waves.height already shrinks it there). Sand climbs a few
 // centimetres a metre; a ledge or quay climbs a third of a metre or more within a few metres.
+// Ice fronts calve and grind rather than throw spray.
 function rockFace(x, z, spacing) {
+  const coast = Islands.nearestShore(x, z).I;
+  if (coast?.iceCap || coast?.glacier) return null;
   const e = 3, gx = (Islands.heightAt(x + e, z) - Islands.heightAt(x - e, z)) / (2 * e);
   const gz = (Islands.heightAt(x, z + e) - Islands.heightAt(x, z - e)) / (2 * e), g = Math.hypot(gx, gz);
   if (g < 1e-3) return null;
@@ -42,60 +49,79 @@ function rockFace(x, z, spacing) {
   if (climb < .3) return null;
   let off = 1;
   while (off < 8 && Islands.heightAt(x + nx * off, z + nz * off) > -1.5) off += 1;
-  return {x: x + Waves.originX, z: z + Waves.originZ, nx, nz, off, steep: clamp((climb - .3) / 1.2, 0, 1),
-    span: Math.min(8, .5 * spacing + .5), h: 0, env: 0, armed: false};
+  const ax = x + Waves.originX, az = z + Waves.originZ;
+  return {x: ax, z: az, key: Math.floor(ax / CELL) + ',' + Math.floor(az / CELL), nx, nz, off,
+    steep: clamp((climb - .3) / 1.2, 0, 1), span: Math.min(8, .5 * spacing + .5)};
 }
 
 const RockSurf = {
   faces: new Array(RAYS).fill(null),
-  next: 0,
+  waves: new Map(),
+  next: 0, clock: 0,
+  drops: [],
   splash: new Float32Array(SPLASHES * 4),
   face: new Float32Array(SPLASHES * 4),
   local: new Float32Array(SPLASHES * 4),
-  slot: 0,
-  clear() { this.faces.fill(null); this.splash.fill(0); this.face.fill(0); },
-  survey(cx, cz) {
-    for (let n = 0; n < RAYS_PER_FRAME; n++) {
+  clear() { this.faces.fill(null); this.waves.clear(); this.drops.length = 0; this.splash.fill(0); this.face.fill(0); },
+  survey(cx, cz, t) {
+    if (Islands.nearestShore(cx, cz).d > REACH) { this.faces.fill(null); this.waves.clear(); return; }
+    for (let n = 0; n < RAYS_PER_SURVEY; n++) {
       const k = this.next; this.next = (this.next + 1) % RAYS;
       const a = (k + .5) / RAYS * TAU, ux = Math.sin(a), uz = Math.cos(a), r = waterline(cx, cz, ux, uz);
-      const old = this.faces[k];
       const face = r === null ? null : rockFace(cx + ux * r, cz + uz * r, r * TAU / RAYS);
-      // Keep the wave record of a face that has hardly moved.
-      if (face && old && Math.hypot(face.x - old.x, face.z - old.z) < 3) { face.h = old.h; face.env = old.env; face.armed = old.armed; }
+      if (face) {
+        face.wave = this.waves.get(face.key) ?? {h: 0, env: 0, armed: false};
+        this.waves.set(face.key, face.wave);
+        face.wave.seen = t;
+      }
       this.faces[k] = face;
     }
+    if (this.next === 0) for (const [key, wave] of this.waves) if (t - wave.seen > 5) this.waves.delete(key);
   },
   update(dt, cx, cz, t) {
     if (!dt) return;
-    this.survey(cx, cz);
+    this.clock += dt;
+    if (this.clock >= SURVEY_EVERY) { this.clock %= SURVEY_EVERY; this.survey(cx, cz, t); }
     for (const f of this.faces) {
       if (!f) continue;
-      const x = f.x - Waves.originX, z = f.z - Waves.originZ;
-      const h = Waves.height(x + f.nx * f.off, z + f.nz * f.off), rise = (h - f.h) / dt;
-      f.h = h; f.env = Math.max(Math.abs(h), f.env * (1 - .12 * dt));
-      if (h < 0) f.armed = true;
+      const w = f.wave, x = f.x - Waves.originX, z = f.z - Waves.originZ;
+      const h = Waves.height(x + f.nx * f.off, z + f.nz * f.off), rise = (h - w.h) / dt;
+      w.h = h; w.env = Math.max(Math.abs(h), w.env * (1 - .12 * dt));
+      if (h < 0) w.armed = true;
       // A local wave under a quarter metre only laps at the stone.
-      const wave = 2 * f.env;
-      if (!f.armed || h < .3 * f.env || rise <= 0 || wave < .25) continue;
-      f.armed = false;
-      this.strike(x, z, f, wave, rise, t);
+      const wave = 2 * w.env;
+      if (!w.armed || h < .3 * w.env || rise <= 0 || wave < .25) continue;
+      w.armed = false;
+      this.strike(x, z, f, h, wave, rise, t, cx, cz);
     }
   },
-  strike(x, z, f, wave, rise, t) {
+  strike(x, z, f, h, wave, rise, t, cx, cz) {
     // A bore runs up a wall to about twice its height; a steep face turns it into a jet a few times higher.
     const lift = wave * (1 + 3 * f.steep) * (.6 + .8 * random()) * clamp(.5 + .25 * rise, .5, 1.3);
     const v0 = Math.sqrt(2 * 9.81 * lift), tx = -f.nz, tz = f.nx;
-    // About twenty drops a metre of face for a one-metre sea.
-    const count = Math.min(200, Math.round(20 * Math.pow(wave, 1.3) * 2 * f.span));
     const life = 2 * v0 / 9.81 + .5, drop = .6 + .4 * Math.min(wave, 3);
+    while (this.drops.length && this.drops[0].until <= t) this.drops.shift();
+    const live = this.drops.reduce((sum, b) => sum + b.n, 0);
+    // About twenty drops a metre of face for a one-metre sea, thinned when the bay is already white.
+    const count = Math.min(200, DROP_SHARE - live, Math.round(20 * Math.pow(wave, 1.3) * 2 * f.span));
+    if (count > 0) this.drops.push({until: t + 1.4 * life, n: count});
     for (let i = 0; i < count; i++) {
       // Half the throw is heavy water, half a soft burst of mist the wind carries off.
       const mist = i % 2 === 0, along = (random() - .5) * 2 * f.span, up = v0 * (.45 + .55 * random()), out = up * (.12 + .3 * random());
-      Spray.emit([x + tx * along + f.nx * .4, f.h + .2 * random(), z + tz * along + f.nz * .4],
+      Spray.emit([x + tx * along + f.nx * .4, h + .2 * random(), z + tz * along + f.nz * .4],
         [f.nx * out, up, f.nz * out], .3 + .25 * wave, mist ? life * 1.4 : life, mist ? .4 : 1,
         (mist ? .6 + .8 * random() : .25 + .25 * random()) * drop, random);
     }
-    const n = this.slot * 4; this.slot = (this.slot + 1) % SPLASHES;
+    // The shader keeps the eight strikes that matter most: strong, recent and near the camera.
+    const weight = (strength, age, dx, dz) => strength * Math.max(0, 1 - age / SPLASH_LIFE) / (1 + Math.hypot(dx, dz) / 30);
+    let slot = 0, least = Infinity;
+    for (let k = 0; k < SPLASHES; k++) {
+      const n = k * 4, w = weight(this.splash[n + 3], t - this.splash[n + 2],
+        this.splash[n] - Waves.originX - cx, this.splash[n + 1] - Waves.originZ - cz);
+      if (w < least) { least = w; slot = k; }
+    }
+    if (weight(lift, 0, x - cx, z - cz) <= least) return;
+    const n = slot * 4;
     this.splash[n] = x + Waves.originX; this.splash[n + 1] = z + Waves.originZ; this.splash[n + 2] = t; this.splash[n + 3] = lift;
     this.face[n] = f.nx; this.face[n + 1] = f.nz; this.face[n + 2] = f.span + 1.5; this.face[n + 3] = wave;
   },
