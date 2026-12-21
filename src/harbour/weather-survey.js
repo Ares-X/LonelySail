@@ -93,6 +93,9 @@ const WeatherSurvey = {
       book.receipt={id:job.id,port:this.portId,reading:job.reading,gross,net};
       book.active=null;
       return survey('paid',{net});
+    }).then(message=>{
+      globalThis.recordLonelySailProgress?.('contract');
+      return message;
     });
   },
   abandon() {
