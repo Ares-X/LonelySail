@@ -1,6 +1,9 @@
 export default {
   backupPhotoUnreadable:"An original album photo could not be read from the backup.",
   lookForWildlife:"Drag to look around for surfacing whales or low-flying seabirds.",
+  seaFront:"The glass fell. A wall of rain swept over the bow and the wind veered sharply.",
+  seaGroup:"A great sea lifted us high. Before we settled, another rose behind it.",
+  seaFunnel:"A pale funnel hung from the cloud base. A ring of spray swirled at its foot.",
   whaleFeeding:"Several blows rose one after another. The birds kept circling the same patch of water.",
   whaleCoast:"Whales passed along the coast. Each blow spread low and wide and was gone in a moment.",
   whaleCalf:"A calf kept close to its mother. It came up twice for every breath she took.",

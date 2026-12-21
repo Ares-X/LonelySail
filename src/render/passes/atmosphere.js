@@ -24,7 +24,7 @@ import { Storm } from '../../world/storm.js';
 import { Cam } from '../../voyage/camera.js';
 import { BIO, common } from '../voyage-uniforms.js';
 import { S } from '../../voyage/state.js';
-import { CampLife, Cabin } from '../../voyage/aboard.js';
+import { CampLife, Cabin, drawWaterspout } from '../../voyage/aboard.js';
 import { beamHeading, nearestBeacon } from '../lighthouse-beacons.js';
 
 let pineShadowSun=[0,0,0];
@@ -287,6 +287,7 @@ function drawRainAndSpray(W, omit, lanternPos, shore) {
     draw(P,railOverflowMesh,State.blended,0,20 * 7 * 6,sheets,{data:DeckWash.overflow,length:sheets * 16});
   }
   Fish.drawRings(sprayLight);
+  drawWaterspout(W,sprayAmbient);
   Whales.drawBreaths(omit);
   if (Spray.pointSpan) {
     const P = PR.pts; setU(P, 'uVP', Cam.vp); setU(P, 'uCamPos', Cam.pos); setU(P, 'uPixH', RT.h / (2 * Math.tan(Cam.fov / 2)));
