@@ -55,7 +55,7 @@ export function passageRateText(rate) {
   return navigationText(rate===1?'pilotRateNormal':'pilotRateMaximum',{rate});
 }
 
-export function chartSteeringText(aim, heading, backing, windFrom=null, stalled=false) {
+export function chartSteeringText(aim, heading, windFrom=null, stalled=false) {
   let error=angWrap((aim-heading)*radiansPerDegree)/radiansPerDegree;
   if (Math.abs(error)<4) return navigationText('chartHoldCourse');
   // A long turn through the eye of the wind stops the boat there, and one already stopped
@@ -63,8 +63,6 @@ export function chartSteeringText(aim, heading, backing, windFrom=null, stalled=
   const toWind=windFrom===null ? 0 : angWrap((windFrom-heading)*radiansPerDegree)/radiansPerDegree;
   const wear=toWind*error>0 && Math.abs(toWind)<Math.abs(error) && (stalled || Math.abs(error)>90);
   if (wear) error-=Math.sign(error)*360;
-  // When making sternway, the helm goes the opposite way from the desired turn.
-  if (backing) return navigationText(error>0?'chartBackPort':'chartBackStarboard');
   const turn=wear ? (error>0?'chartWearStarboard':'chartWearPort') : error>0?'chartTurnStarboard':'chartTurnPort';
   return navigationText(turn,{degrees:Math.round(Math.abs(error))});
 }
