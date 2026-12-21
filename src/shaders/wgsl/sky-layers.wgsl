@@ -9,56 +9,9 @@ fn sunAndAureole(d: vec3<f32>) -> vec3<f32> {
     let aureole = mix(0.34f, 0.15f, smoothstep(0.15f, 0.45f, unnamed.uSunDir.y)) * pow(1f + off / 0.00011f, -1.1f);
     let abeam = 1f - dot(normalize(d.xz + vec2(0.00001f)), normalize(unnamed.uSunDir.xz + vec2(0.00001f)));
     let band = 0.045f * (1f - smoothstep(0.03f, 0.2f, unnamed.uSunDir.y)) * exp(-abeam * 70f - max(d.y, 0f) * 22f);
-    if (unnamed.uEclipse.z >= 1f || off > 0.03f) {
-        return unnamed.uSunDisk * (disk + aureole + band);
-    }
-    return unnamed.uSunDisk * (aureole + band) + eclipsedSun(d, disk);
+    return unnamed.uSunDisk * (aureole + band) + coveredSun(d, disk);
 }
 
-// In an eclipse of the sun (uEclipse, sky.js) the moon's dark disk covers part of the sun's. uSunDisk carries only the
-// light left, so the uncovered part is drawn at the disk's own brightness. When the sun is covered whole the corona stands
-// round the moon in pearly streamers, and a thin pink rim shows where the sun's edge is just uncovered.
-fn eclipsedSun(d: vec3<f32>, disk: f32) -> vec3<f32> {
-    let east = normalize(cross(unnamed.uSunDir, vec3<f32>(0f, 1f, 0f)) + vec3<f32>(0.00001f, 0f, 0f));
-    let up = cross(east, unnamed.uSunDir);
-    // In sun radii: the disk's edge is where off reaches 0.00011.
-    let q = vec2<f32>(dot(d, east), dot(d, up)) / 0.01483f;
-    let aa = clamp(unnamed.uPixAngle / 0.01483f, 0.02f, 0.3f);
-    let moon = length(q - unnamed.uEclipse.xy);
-    let open = smoothstep(1.03f - aa, 1.03f + aa, moon);
-    var col = unnamed.uSunDisk * (disk * open / max(unnamed.uEclipse.z, 0.0005f));
-    let corona = unnamed.uEclipse.w;
-    if (corona > 0f) {
-        let r = length(q);
-        let angle = atan2(q.y, q.x);
-        let streamers = 0.55f + 0.45f * sin(7f * angle + 2.1f * sin(3f * angle + 1.3f)) * sin(4f * angle + 0.7f);
-        let reach = mix(2.2f, 4.2f, streamers);
-        let glow = pow(max(r, 1f), -2.6f) * exp(-max(r - 1f, 0f) / reach) * (0.6f + 0.4f * streamers);
-        let rim = exp(-pow((r - 1.015f) / 0.014f, 2f));
-        col += corona * open * (vec3<f32>(1f, 0.97f, 0.93f) * 1.4f * glow + vec3<f32>(1f, 0.32f, 0.42f) * 0.9f * rim);
-    }
-    return col;
-}
-
-// Under the moon's shadow the sunlit air beyond it rings the whole horizon in amber (uEclipse, sky.js). Only the sky
-// shows it: the clouds and the haze take the darkened horizon.
-fn eclipseRing(height: f32) -> vec3<f32> {
-    return vec3<f32>(0.085f, 0.05f, 0.024f) * smoothstep(0.4f, 0f, unnamed.uEclipse.z) * exp(-max(height, 0f) * 9f);
-}
-
-// The earth's shadow across the moon's disk in an eclipse of the moon (uMoonShadow, sky.js); mp is on the disk in moon
-// radii. In the dark core the moon keeps a dim copper light, darkest toward the middle, with a faint blue-green edge;
-// the half shadow about it only dims it. uMoonDisk carries the moonlight left, so this divides it back out.
-fn moonInShadow(mp: vec2<f32>) -> vec3<f32> {
-    let shadow = unnamed.uMoonShadow;
-    let c = length(mp - shadow.xy);
-    let core = smoothstep(2.72f, 2.48f, c);
-    let lit = 1f - 0.55f * smoothstep(4.6f, 2.6f, c);
-    let copper = mix(vec3<f32>(0.42f, 0.13f, 0.06f), vec3<f32>(0.9f, 0.42f, 0.18f), clamp((shadow.w - 1f) / 2.5f, 0f, 1f))
-        * (0.012f * shadow.w) * (0.5f + 0.8f * smoothstep(0f, 2.6f, c));
-    let fringe = vec3<f32>(0.25f, 0.55f, 0.5f) * 0.04f * exp(-pow((c - 2.62f) / 0.08f, 2f));
-    return (mix(vec3<f32>(lit), copper, core) + fringe) / max(shadow.z, 0.0005f);
-}
 
 fn mythCloudMass(p: ptr<function, vec3<f32>>) -> f32 {
     var lump: vec4<f32>;
@@ -1806,8 +1759,7 @@ fn mirrorCumulus(ray_2: ptr<function, vec3<f32>>) -> vec4<f32> {
             let fbm3Sample4 = fbm3(&fbm3P4);
             curlLight = fray4Value - fbm3Sample4;
             rim_5 = (1f - smoothstep(0f, 0.44f, outer)) * (0.28f + 0.72f * upper_2);
-            dark = (unnamed.uAmbTop * 0.34f + unnamed.uZenith * 0.22f + vec3<f32>(0.035f, 0.031f, 0.028f) * mix(0.2f, 1f, unnamed.uEclipse.z))
-                * (0.73f + 0.27f * upper_2);
+            dark = (unnamed.uAmbTop * 0.34f + unnamed.uZenith * 0.22f + vec3<f32>(0.035f, 0.031f, 0.028f)) * (0.73f + 0.27f * upper_2);
             daylight_1 = unnamed.uSunCol * (0.018f + 0.46f * volume * volume * (0.12f + 0.88f * upper_2) * clamp(1f + 1.65f
                 * curlLight, 0.48f, 1.48f) + 0.035f * upper_2 + 0.14f * rim_5);
             face_1 = mix(dark + daylight_1, unnamed.uHorizon, vec3(0.14f + 0.1f * seed_1));

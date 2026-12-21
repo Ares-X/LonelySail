@@ -58,7 +58,7 @@ struct gl_DefaultUniformBlock {
     uShower: array<vec4<f32>, 6>,
     uShowerStorm: array<vec4<f32>, 6>,
     uEclipse: vec4<f32>,
-    uMoonShadow: vec4<f32>,
+    uUmbra: vec4<f32>,
     uWeatherEye: vec3<f32>,
     uShowerBlend: array<Padded_f32, 16>,
     uShowerReady: f32,
@@ -96,6 +96,7 @@ var uShowerDepth_sampler: sampler;
 var uShowerDepth_image: texture_2d_array<f32>;
 
 //!include sky-layers.wgsl
+//!include sky-eclipse.wgsl
 
 fn meteorLight(ray_4: ptr<function, vec3<f32>>) -> vec3<f32> {
     var path_1: vec3<f32>;
@@ -381,7 +382,7 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withClouds: ptr<function, bool>) -> ve
     side_3 = clamp(dot(hz2_, sz2_) * 0.5f + 0.5f, 0f, 1f);
     hor = mix(unnamed.uHorAnti, unnamed.uHorizon, vec3(pow(side_3, 1.6f)));
     col_3 = mix(unnamed.uZenith, hor, vec3(exp(-yc * mix(6.2f, 8f, 1f - side_3))));
-    col_3 = col_3 + hor * 0.12f * exp(-yc * 25f) + eclipseRing(yc);
+    col_3 = col_3 + hor * 0.12f * exp(-yc * 25f);
     hb = 0.55f + 0.45f * exp(-yc * 3f);
     col_3 = col_3 + unnamed.uGlowCol * (0.024f * sdp * sdp + 0.18f * pow(sdp, 9f) + 1.1f * pow(sdp, 95f)) * hb;
     regionalWeather = (1f - unnamed.uSquall.x) * (1f - unnamed.uStratus) * (1f - smoothstep(0.18f, 0.69f, unnamed.uSkyFog));
@@ -930,7 +931,7 @@ fn sharpSky(d: vec3<f32>) -> vec3<f32> {
         p = mp * 12f + vec2(face * 1.7f);
         let rocks = fbm3(&p);
         let surface = (0.86f - 0.49f * seas + 0.17f * (rocks - 0.45f)) * (0.54f + 0.46f * face);
-        col = col + unnamed.uMoonDisk * surface * disc * moonInShadow(mp);
+        col = col + unnamed.uMoonDisk * surface * disc * moonShade(mp);
     }
     col = col + sunAndAureole(d);
     if (unnamed.uStars > 0.001f && y > 0f && md < 0.99984f) {

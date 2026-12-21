@@ -1,3 +1,4 @@
+import { smooth } from '../core/math.js';
 import { DEPARTURE, Globe } from './geography.js';
 
 // Eclipses of the sun and the moon (#94). Nothing announces them at sea; the sky (sky.js) shows them.
@@ -5,13 +6,17 @@ import { DEPARTURE, Globe } from './geography.js';
 // ship's clock: the sun's from late morning to early afternoon, the moon's around midnight. The moon's shadow runs along a
 // band of latitude: inside it the sun is covered whole, farther off less of it, and beyond some thirty degrees none. The
 // earth's shadow falls on the moon wherever it is night. Bands fall within forty-five degrees of the home waters.
-// Lengths are in the radii of the disk covered, times in hours of the ship's clock. The moon's disk is a little larger than
-// the sun's, so the sun can be covered whole. Its pace is slowed about the middle so totality lasts some twenty-five minutes
-// of the clock, not the three of a real one, and the partial phases an hour and a half each side.
+// Lengths are in the radii of the disk covered, times in hours of the ship's clock (a minute of play each). The moon's disk
+// is a little larger than the sun's, so the sun can be covered whole. These are the game's pace, not the earth's: the
+// moon is slowed about the middle so totality on the band's middle lasts some seventy-five seconds of play, with the
+// partial phases about three hours of the clock each side; the moon's own totality lasts up to a hundred seconds.
 const SEASON_DAYS=24, MOON=1.03, SUN_CONTACT=1+MOON;
 const BAND=3.5, REACH=35, HOME_LATITUDE=90*Globe.latitude(DEPARTURE.z);
 // The earth's shadow, in moon radii: the dark core and the half shadow about it.
 const UMBRA=2.6, PENUMBRA=4.6, MOON_PACE=2;
+// The sky in totality: the deep blue of half an hour after sunset overhead, and all round the horizon amber light from the
+// sunlit air beyond the shadow, which the low clouds and the sea catch too.
+const DUSK_ZENITH=[.006,.015,.05], DUSK_HORIZON=[.06,.042,.03];
 
 // MurmurHash3's finaliser over the season and what is drawn for it.
 const hash=(k,salt)=>{
@@ -27,7 +32,7 @@ function covered(c,r) {
   return (a+r*r*b-.5*Math.sqrt((-c+1+r)*(c+1-r)*(c-1+r)*(c+1+r)))/Math.PI;
 }
 // How far the moon has passed the middle of the sun's eclipse, slowed about it.
-const solarTrack=hours=>.128*hours+.5445*hours**3;
+const solarTrack=hours=>.03198*hours+.04104*hours**3, SOLAR_HALF=3.6;
 
 const Eclipse={
   // The k-th season's two eclipses: the hour of the ship's clock each is deepest at (counted from day 0), the latitude the
@@ -37,21 +42,35 @@ const Eclipse={
     const day=k*SEASON_DAYS+3+Math.floor(16*hash(k,1));
     const moonDay=day+(hash(k,2)<.5 ? -1 : 1)*(3+Math.floor(5*hash(k,3)));
     return {
-      sun:{peak:24*day+10.5+3*hash(k,4),band:HOME_LATITUDE+90*(hash(k,5)-.5)},
+      sun:{peak:24*day+11.5+hash(k,4),band:HOME_LATITUDE+90*(hash(k,5)-.5)},
       moon:{peak:24*moonDay+23.2+1.6*hash(k,6),miss:3.2*hash(k,7),danjon:1+2.5*hash(k,8)}
     };
   },
   // sun: [along, across] the moon's centre from the sun's in sun radii, the sunlight left, the corona's strength.
   // moon: [along, across] the earth's shadow from the moon's centre in moon radii, the moonlight left, Danjon's scale.
   sun:[0,0,1,0], moon:[0,9,1,2],
-  // hours: the ship's clock counted from day 0; latitude: the vessel's, from -1 to 1.
-  update(hours,latitude) {
+  // Under the moon's shadow the sky darkens with the sunlight left, toward late dusk in totality. zen, hor and glow are
+  // changed in place.
+  // daylight: the sun above the horizon; clear: the sky's clearness toward the sun, which the corona shows through.
+  // Returns how deep in the shadow the sky is, for the stars and the exposure.
+  dim(zen,hor,glow,daylight,clear) {
+    const left=this.sun[2];
+    this.sun[3]*=daylight*clear;
+    if (left>=1) return 0;
+    const deep=smooth(.6,1,1-left)*daylight;
+    for (let i=0;i<3;i++) { zen[i]=zen[i]*left+DUSK_ZENITH[i]*deep; hor[i]=hor[i]*left+DUSK_HORIZON[i]*deep; glow[i]*=left; }
+    return deep;
+  },
+  // time: the weather clock (60 a ship hour); hour: the local ship's clock; latitude: the vessel's, from -1 to 1.
+  update(time,hour,latitude) {
+    // The weather clock counts the days, the local clock the hour.
+    const hours=24*Math.round((time/60-hour)/24)+hour;
     this.sun=[0,0,1,0]; this.moon=[0,9,1,2];
     const k=Math.floor(hours/24/SEASON_DAYS);
     for (let i=k-1;i<=k+1;i++) {
       const {sun,moon}=this.season(i);
       const p=hours-sun.peak;
-      if (Math.abs(p)<1.5) {
+      if (Math.abs(p)<SOLAR_HALF) {
         const off=Math.abs(90*latitude-sun.band);
         const across=off<BAND ? (MOON-1)*off/BAND : MOON-1+(off-BAND)/(REACH-BAND)*(SUN_CONTACT-(MOON-1));
         const along=solarTrack(p), light=1-covered(Math.hypot(along,across),MOON);
