@@ -93,7 +93,7 @@ git push -u origin release/<日期>         # 再向 main 提发布 PR
 
 它占 4 个显卡名额，按 `.github/ci/select-gameplay.cjs` 的完整清单 4 并行运行，并把结果写成该提交的 `Release matrix (local)` 状态；必过的 `Release from staging` 核对这个状态。先写状态再把发布 PR 转为待审；顺序反了就在状态写入后重跑该检查。不带提交号只运行、不记录。帧时间仍通过本机 GPU 性能评估。
 
-只改文档或官网时不需要发布分支、矩阵和九页发布说明。`.github/ci/change-kind.cjs` 按改动文件分三类：`docs`（`website/` 以外的 Markdown 和 `docs/` 里的图片视频）、`site`（另含 `website/`）、其余都是 `game`。前两类先合入 `release/next`，再把同样的内容向 `main` 提 PR，CI 只核对这些文件与 `release/next` 一致，合并后也不重新部署正式版。`release/next` 上还有未发布的玩法时，从 `main` 切分支，用 `git checkout origin/release/next -- <文件>` 带过去。
+只改文档或官网时不需要发布分支、矩阵和九页发布说明。`.github/ci/change-kind.cjs` 按改动文件分三类：`docs`（`website/` 以外的 Markdown 和 `docs/` 里的图片视频）、`site`（另含 `website/`、`.github/ci/`、`.github/workflows/` 和 `tools/*.test.*`）、其余都是 `game`。前两类先合入 `release/next`，再把同样的内容向 `main` 提 PR，CI 只核对这些文件与 `release/next` 一致，合并后也不重新部署正式版。`release/next` 上还有未发布的玩法时，从 `main` 切分支，用 `git checkout origin/release/next -- <文件>` 带过去。
 
 需要单独调用工具时，先运行 `npm run build` 并设置 Playwright 的包路径，再运行对应命令。
 

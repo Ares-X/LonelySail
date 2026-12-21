@@ -210,7 +210,8 @@ test('documents and the website are told apart from anything that can change the
   const {changeKind}=require('../.github/ci/change-kind.cjs');
   assert.equal(changeKind(['README.md','README.ja.md','AGENTS.md','docs/media/aurora.gif','docs/media/LonelySail-Storm.mp4']),'docs');
   assert.equal(changeKind(['README.md','website/changelog.html','website/ost-maintenance.md']),'site');
-  for (const file of ['src/game-entry.js','tools/build-website.cjs','assets.lock.json','.github/workflows/check.yml',
+  assert.equal(changeKind(['.github/workflows/check.yml','.github/ci/change-kind.cjs','tools/gameplay-selection.test.cjs']),'site');
+  for (const file of ['src/game-entry.js','tools/build-website.cjs','assets.lock.json','.github/cloudflare/_headers',
     'docs/webgpu/shader-inventory.json','docs/sea-encounter-copy.md','website-passages.cjs'])
     assert.equal(changeKind(['README.md','website/home.html',file]),'game',file);
   assert.equal(changeKind([]),'game');
