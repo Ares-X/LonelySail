@@ -65,7 +65,10 @@ async function playEncounter(page) {
       throw Error('The open-water starting route must offer a crossing.');
     };
     sailQA.Boat.area=1;
+    sailQA.Boat.u=3;
     makeEligible();
+    const e=sailQA.VoyageEncounters.active;
+    sailQA.Boat.heading=Math.atan2(e.x-sailQA.Weather.absX(),e.z-sailQA.Weather.absZ());
     sailQA.step(1/30);
     if (sailQA.VoyageEncounters.active?.whale) throw Error('Whale appeared before the cue');
   });

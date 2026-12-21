@@ -14,7 +14,7 @@ async function run() {
     const page = await browser.newPage();
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    await page.goto(pathToFileURL(file).href + '?test');
+    await page.goto(pathToFileURL(file).href + '?test&seed=154&scene=flying-fish');
     await page.locator('#launch').click();
     await grantFixtureHull(page,ship);
     await page.keyboard.press('b');
