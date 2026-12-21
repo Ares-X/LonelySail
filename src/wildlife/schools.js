@@ -332,7 +332,9 @@ const Schools = {
         const speed=Math.abs(gap-prev.gap)/dt, entry=gap<0;
         const since=gap/(gap-prev.gap);
         const hitX=x-since*Globe.dx(gx-prev.x),hitZ=z-since*(gz-prev.z);
-        Fish.surfaceRing(hitX,hitZ,dx,dz,entry,s.seed+i,clamp(.34+.66*length,.40,.91),s.schoolId);
+        const mark=angling && !ambient && (!s.rise || S.simT-s.rise.at>2.4);
+        if (mark) s.rise={x:hitX+Waves.originX,z:hitZ+Waves.originZ,at:S.simT,length,entry};
+        Fish.surfaceRing(hitX,hitZ,dx,dz,entry,s.seed+i,mark?1.45:clamp(.34+.66*length,.40,.91),s.schoolId);
         contacts|=1<<i;
         if(entry && speed>.12) {
           const effort=clamp(speed,.12,1.4);

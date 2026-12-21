@@ -18,6 +18,9 @@ import {
 import { fishingBaits, fishingSpecies } from './species.js';
 import { journalText as j, fishName, habitatNote, baitName, baitNote, journalChoice } from '../i18n/fishing-journal.js';
 import { Fishing, specimenVisualSeed } from './angling.js';
+import { MeshGeometry } from '../vessels/mesh-geometry.js';
+import { buildLandedCoastalSilver, landedSilverProfiles } from './sand-whiting-visual.js';
+import { buildSparidSurface, landedSparidProfiles } from './landed-sparid-visual.js';
 import { buildTunaSurface } from './landed-tuna-visual.js';
 import { FirstBiteLesson } from './first-bite-lesson.js';
 import { buildFlatfishSurface, flatfishInk, landedFlatfishProfiles } from './landed-flatfish-visual.js';
@@ -44,9 +47,17 @@ function drawFishPlate(canvas, fish, unlocked, visualSeed, pixels) {
   if (canvas.dataset.plate===key) return;
   const flat=unlocked && Object.hasOwn(landedFlatfishProfiles,fish.id);
   const tuna=unlocked && fish.id==='bluefin';
-  const mesh=flat ? buildFlatfishSurface(fish.id,true) :
+  const sparid=unlocked && Object.hasOwn(landedSparidProfiles,fish.id);
+  const silver=unlocked && Object.hasOwn(landedSilverProfiles,fish.id);
+  const mesh=sparid ? buildSparidSurface(fish.id,true) :
+    silver ? buildLandedCoastalSilver(new MeshGeometry(),fish.id,true) :
+    flat ? buildFlatfishSurface(fish.id,true) :
     tuna ? buildTunaSurface(fish.id,true) : FishingVisual.buildFish(fish);
-  const {p:pos,index}=mesh, pattern=FishingVisual.skinPattern(fish), chartRGB=[0,0,0];
+  // Use the same authored coat as the net view. A stock pattern would
+  // paint a second set of bars across a fish with its own markings.
+  const profile=sparid ? landedSparidProfiles[fish.id] : silver ? landedSilverProfiles[fish.id] : null;
+  const pattern=profile && !profile.flankPattern ? 0 : FishingVisual.skinPattern(fish);
+  const {p:pos,index}=mesh, chartRGB=[0,0,0];
   const marking=FishingVisual.skinMarking(visualSeed);
   const xyz=new Float32Array(pos.length), tone=new Float32Array(pos.length);
   const tilt=fish.shape==='flatfish'?1.40:fish.shape==='eel'?.96:fish.shape==='flying'?.54:.19;
@@ -224,7 +235,7 @@ const FishGuide = {
     };
     byId('fish-save-catch').onclick=()=>{
       const fish=Fishing.catchFish;
-      if (Activity.fishing==='landed' && fish.note) this.exportCard(fish.species,fish.note);
+      if (Activity.fishing==='landed' && fish.note) this.exportCard(fish.species,fish.note,fish.discovery);
     };
     list.onclick=e=>{
       const row=e.target.closest('[data-species]'); if (!row) return;
@@ -435,7 +446,16 @@ const FishGuide = {
     this.specimen=choice?.note;
     return choice;
   },
-  exportCard(fish=this.selected,note=this.specimen) {
+  fightNote(response) {
+    const key={'clear-cover':'steeredClear','low-jump':'keptJump','gather-slack':'gatheredSlack',
+      'lift-reel':'liftedDive','turn-in':'turnedAcross'}[response];
+    return key ? j(key) : '';
+  },
+  recordTitle(d) {
+    if (!d.lengthRecord && !d.weightRecord) return '';
+    return j('newRecord')+[d.lengthRecord?j('longest'):'',d.weightRecord?j('heaviestMark'):''].filter(Boolean).join(j('listSep'));
+  },
+  exportCard(fish=this.selected,note=this.specimen,discovery=null) {
     if (!fish || !note) return;
     const seed=specimenVisualSeed(note), plate=document.createElement('canvas'), card=document.createElement('canvas');
     drawFishPlate(plate,fish,true,seed,{width:1064,height:384});
@@ -450,8 +470,17 @@ const FishGuide = {
       Number.isFinite(note.fightSeconds) && anglingText('playedFor',{seconds:note.fightSeconds}),
       note.tow && j('towRecord',{distance:note.tow})].filter(Boolean);
     ctx.textAlign='right'; ctx.fillText(memory.join(' · '),1132,86,720); ctx.textAlign='left';
-    ctx.fillStyle=ink; ctx.font='600 56px '+serif; ctx.fillText(fishName(fish),66,157,1064);
-    ctx.drawImage(plate,68,174);
+    ctx.fillStyle=ink; ctx.font='600 56px '+serif; ctx.fillText(fishName(fish),66,157,650);
+    const record=Fishing.records[fish.id];
+    const title=discovery ? (discovery.isNew ? j('first') : this.recordTitle(discovery)) :
+      note.at===record?.first?.at ? j('first') : note.at===record?.heaviest?.at ? j('record') : '';
+    if (title) {
+      ctx.textAlign='right'; ctx.fillStyle='#8b542b'; ctx.font='600 27px '+serif;
+      ctx.fillText(title,1132,151,394); ctx.textAlign='left';
+    }
+    const moment=this.fightNote(note.response);
+    if (moment) ctx.drawImage(plate,118,168,964,348);
+    else ctx.drawImage(plate,68,174);
     ctx.fillStyle='#a49069'; ctx.fillRect(68,566,1064,2);
     const columns=[[68,j('length'),Math.round(note.length*100)+j('cm')],[334,j('weight'),FishingHUD.weight(note.weight)],
       [608,j('ground'),groundName(note.ground)],[895,j('shipClock'),shipClock(note.hour)]];
@@ -463,6 +492,10 @@ const FishGuide = {
     const conditions=[weatherName(note.weather),rod&&rodName(rod),bait&&baitName(bait),
       Number.isFinite(note.depth) && note.depth>=0 ? j('biteDepth')+note.depth.toFixed(1)+j('m') : j('noDepth')].filter(Boolean);
     ctx.fillStyle=muted; ctx.font='25px '+sans; ctx.fillText(conditions.join('　·　'),68,730,1064);
+    if (moment) {
+      ctx.textAlign='center'; ctx.font='italic 23px '+serif;
+      ctx.fillText(moment,600,546,1030);
+    }
     card.toBlob(blob=>{
       if (!blob) {toast(j('cardFailed')); return;}
       const href=URL.createObjectURL(blob), link=document.createElement('a');
@@ -538,7 +571,7 @@ const FishGuide = {
   },
   specimenNote(n) {
     const take=fishBehaviourNotes[n.takeKind] && j('takeName.'+n.takeKind);
-    const response={'clear-cover':j('steeredClear'),'low-jump':j('keptJump'),'gather-slack':j('gatheredSlack')}[n.response];
+    const response=this.fightNote(n.response);
     const actions=[take && Number.isFinite(n.strikeDelay) ? j('strikeRecord',{take,seconds:n.strikeDelay.toFixed(1)}) : take,
       response,Number.isFinite(n.tow) && n.tow>=1 ? j('towRecord',{distance:n.tow}) : ''].filter(Boolean);
     const method=n.trolling?j('troll'):{float:j('float'),lure:j('lure'),bottom:j('bottom')}[n.method];
@@ -677,14 +710,15 @@ const FishGuide = {
     let text='';
     if (phase==='landed' && d) {
       const target=d.pursuit && this.target===Fishing.catchFish.species && this.goalMet;
-      text=[target?j('targetCaught'):'',d.isNew?j('firstUnlock'):d.lengthRecord || d.weightRecord?
-        j('newRecord')+[d.lengthRecord?j('longest'):'',d.weightRecord?j('heaviestMark'):''].filter(Boolean).join(j('listSep')):''].filter(Boolean).join('　');
+      text=[target?j('targetCaught'):'',d.isNew?j('firstUnlock'):this.recordTitle(d)].filter(Boolean).join('　');
       const fish=Fishing.catchFish, bite=fish.bite;
       const extras=[];
+      const former=[];
+      if (d.lengthRecord && Math.round(fish.length*100)>Math.round(d.previousLength*100))
+        former.push(Math.round(d.previousLength*100)+j('cm'));
       if (d.weightRecord && FishingHUD.weight(fish.weight)!==FishingHUD.weight(d.previousWeight))
-        extras.push(anglingText('formerBest',{value:FishingHUD.weight(d.previousWeight)}));
-      else if (d.lengthRecord && Math.round(fish.length*100)>Math.round(d.previousLength*100))
-        extras.push(anglingText('formerBest',{value:Math.round(d.previousLength*100)+j('cm')}));
+        former.push(FishingHUD.weight(d.previousWeight));
+      if (former.length) extras.push(anglingText('formerBest',{value:former.join(' / ')}));
       if (Fishing.alongside(fish)) {
         extras.push(anglingText('playedFor',{seconds:bite.fightSeconds}));
         if (Fishing.towedMetres>=1) extras.push(j('towRecord',{distance:Math.round(Fishing.towedMetres)}));
@@ -693,6 +727,8 @@ const FishGuide = {
         if (Number.isFinite(bite.depth)) extras.push(j('biteDepth')+bite.depth.toFixed(1)+j('m'));
         if (bite.takeKind) extras.push(j('takeName.'+bite.takeKind));
       }
+      const moment=this.fightNote(fish.note?.response);
+      if (moment && !Fishing.alongside(fish)) extras.push(moment);
       text=[text,...extras].filter(Boolean).join(' · ');
     } else if (phase==='lost' && Fishing.missedTake) {
       text=j('takeName.'+Fishing.missedTake)+' · '+anglingText(Fishing.method==='float'?'lateFloat':'lateBottom');
@@ -868,6 +904,7 @@ function fishingWaterMessage() {
   if (Fishing.waterGearHint) return anglingReadout(Fishing.waterGearHint);
   if (Fishing.currentFeed?.pool.length===0) return j('noFish');
   if (Fishing.take?.elapsed<0) return anglingReadout(Fishing.take.retryMessage);
+  if (Fishing.method==='lure' && Fishing.lureMotionHint) return anglingReadout(Fishing.lureMotionHint);
   if (FirstBiteLesson.needsReminder) return Fishing.method==='float' ?
     j('floatLesson') : j('tipLesson');
   return Fishing.method==='float' ? j('watchFloat') : Fishing.method==='bottom' ? j('watchTip') : j('watchLine');

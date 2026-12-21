@@ -76,6 +76,8 @@ export default {
   "cardFailed": "鱼获纪念卡未能生成。",
   "steeredClear": "反向侧牵，把鱼带离了礁坡",
   "keptJump": "压低竿尖，接住了跃回水里的鱼",
+  "liftedDive": "趁鱼停冲抬竿，落竿收回了线",
+  "turnedAcross": "反带竿尖，让横走的鱼掉头",
   "gatheredSlack": "鱼折回时收住了松线",
   "troll": "拖钓",
   "float": "浮漂",
