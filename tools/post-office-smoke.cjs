@@ -20,7 +20,7 @@ runBrowserSmoke(async browser=>{
     const context=await browser.newContext({viewport:{width:1100,height:760}});
     const first=await context.newPage(),second=await context.newPage();
     const errors=[]; for (const p of [first,second]) p.on('pageerror',e=>errors.push(e.message));
-    await first.goto(game); await first.evaluate(()=>sailQA.Ledger.ready.then(()=>sailQA.render()));
+    await first.goto(game); await first.waitForFunction(()=>window.sailQA?.Ledger); await first.evaluate(()=>sailQA.Ledger.ready.then(()=>sailQA.render()));
     await post(first); await shoot(first,'邮栈寻艇信');
     // A saved second voyage, with the crew aboard at the pier. Sea trials cover acquiring that state.
     await first.evaluate(async()=>{
@@ -35,7 +35,7 @@ runBrowserSmoke(async browser=>{
       sailQA.OffshoreMail.trip=trip; sailQA.PortOffice.refresh();
     });
     assert.ok(await first.locator('[data-mail-office=land]').isEnabled());
-    await second.goto(game); await second.evaluate(()=>sailQA.Ledger.ready.then(()=>true)); await post(second);
+    await second.goto(game); await second.waitForFunction(()=>window.sailQA?.Ledger); await second.evaluate(()=>sailQA.Ledger.ready.then(()=>true)); await post(second);
     await second.locator('[data-mail-office=resume]').click();
     await second.waitForFunction(()=>sailQA.OffshoreMail.live?.stage==='tow');
     const stale=await first.evaluate(async()=>{
