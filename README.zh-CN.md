@@ -2,7 +2,7 @@
 
 [English](./README.md) · **简体中文** · [日本語](./README.ja.md) &nbsp; <a href="https://github.com/sponsors/Ares-X"><img align="absmiddle" src="https://img.shields.io/badge/Sponsor-444c56?style=flat&amp;logo=githubsponsors&amp;logoColor=ff80b5" alt="Sponsor"></a>
 
-**《孤帆》（LonelySail）是一款可以在浏览器中免费游玩的 3D 航海游戏。** 驾驶帆船穿行于八片相连的海域，垂钓、送信、运送货物，或在岛上靠岸露营。你也可以循着旧海图留下的线索，寻找海上的遗迹，了解那些流传已久的异闻。
+**《孤帆》（LonelySail）是一款可以在浏览器中免费游玩的 3D 航海游戏。** 驾驶帆船穿行于十二片相连的海域，垂钓、送信、运送货物，或在岛上靠岸露营。你也可以循着旧海图留下的线索，寻找海上的遗迹，了解那些流传已久的异闻。
 
 [**启航 · 在浏览器游玩**](https://lonelysail.app/) ｜ [游戏介绍](https://wiki.lonelysail.app/) ｜ [单文件离线版](https://lonelysail.app/download/lonelysail.html) ｜ [航海手册](https://wiki.lonelysail.app/guide/)
 
@@ -31,7 +31,7 @@ https://github.com/user-attachments/assets/05f35fdc-7ba2-427f-865a-b233de7eb930
 - **帆船航行** — 掌舵、升降帆、调整帆索，随风向变化调整航向。也可以开启循标远航，欣赏沿途的海岸与天色。
 - **昼夜与天气** — 从清晨到深夜，海面的光线与风浪随天气变化。驶过浓雾与雷雨，夜里还可能遇见泛着蓝光的海面，或北方的极光。
 - **十二片相连的海域** — 海图东西跨度 67.2 公里、南北跨度 61.2 公里，实际航程随航线而变。从热带环礁驶向浮冰与火山水道。
-- **垂钓与鱼谱** — 选择浮漂钓、路亚钓或沉底钓，到不同渔场抛竿、遛鱼、收线，将钓到的鱼记入鱼谱。海中生活着 125 种鱼。
+- **垂钓与鱼谱** — 选择浮漂钓、路亚钓或沉底钓，到不同渔场抛竿、遛鱼、收线，将钓到的鱼记入鱼谱。海中生活着 128 种鱼。
 - **港口与岛屿** — 在港口接取邮运、货运委托，打捞失物、售卖鱼获，赚取银币买船、改装。也可以在风剪松岛靠岸，生起营火，烤一条刚钓到的鱼。
 - **船只与航海手记** — 解锁不同的帆船，用望远镜观察海上的鲸与海鸟，将沿途见闻记入手记。也可以循着旧日的传闻驶入迷雾，寻找海上的遗迹。
 
@@ -54,7 +54,7 @@ https://github.com/user-attachments/assets/05f35fdc-7ba2-427f-865a-b233de7eb930
 
 ### 在线启航
 
-打开 [lonelysail.app](https://lonelysail.app/)，点击「启航」即可开始。支持键盘和触屏操作，无需安装。
+打开 [lonelysail.app](https://lonelysail.app/)，点击「开始新游戏」即可开始。支持键盘和触屏操作，无需安装。
 
 | 操作 | 按键 |
 | --- | --- |
