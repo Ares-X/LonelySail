@@ -1,7 +1,7 @@
 import { Activity } from '../../voyage/activity.js';
 import { Boat } from '../../vessels/boat-state.js';
 import { Globe, SeaRegions, distantSeaBounds, inkSeaMark, nearSeaBounds, templeSite } from '../../world/geography.js';
-import { clamp, lerp, scale3, smooth } from '../../core/math.js';
+import { clamp, lerp, mix3, scale3, smooth } from '../../core/math.js';
 import { State, bindTexture, setU } from '../gpu.js';
 import { Waves } from '../../world/waves.js';
 import { Sky } from '../../world/sky.js';
@@ -32,6 +32,12 @@ function daySeaLight(W) {
 }
 // Mip levels by which the water blurs every sample of the mirrored scene.
 function mirrorBlurLevels(W) { return lerp(1+6*seaRoughness(W), .18+.6*smooth(.55,6.9,W.wind), daySeaLight(W)); }
+
+// Bubbles stirred under a gale scatter every colour alike: the water keeps its brightness and turns slate.
+function galeGrey(color, gale) {
+  const light=.21*color[0]+.72*color[1]+.07*color[2];
+  return mix3(color,[light*.82,light*1.03,light*1.18],.75*gale);
+}
 
 const oceanGridCenter=[0,0], galeSea=[0,0], gustWater=[0,0,0,0];
 // Everything that moves a vertex of the sea, shared by its multisampled copy.
@@ -91,7 +97,7 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, ima
   setU(P, 'uLightVP', lightVP); setU(P,'uWorksLightVP',worksLightVP); setU(P,'uWorksReady',worksReady); setU(P,'uWorksTexel',worksTexel); setU(P,'uWorksDepth',worksDepth);
   setU(P, 'uWindDir', [Math.sin(Waves.windAng),Math.cos(Waves.windAng)]);
   oceanGridCenter[0]=Math.round(Cam.pos[0]/.4)*.4; oceanGridCenter[1]=Math.round(Cam.pos[2]/.4)*.4;
-  setU(P, 'uWaterCol', W.water); setU(P, 'uSSSCol', W.sss); setU(P, 'uBioCol', BIO); setU(P, 'uShallow', W.shallow);
+  setU(P, 'uBioCol', BIO); setU(P, 'uShallow', W.shallow);
   setU(P, 'uLanternPos', lanternPos); setU(P, 'uLanternCol', scale3([1.0, 0.6, 0.26], 1.3 * S.lanternOn));
   const beacon=nearestBeacon(Cam.pos), turn=beamHeading();
   setU(P,'uBeacon',beacon ? [beacon[0],beacon[1],beacon[2],beacon[3]] : [0,0,0,0]); setU(P,'uBeaconTurn',[Math.sin(turn),Math.cos(turn)]);
@@ -100,14 +106,18 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, ima
   const spilling=smooth(7.0,13.8,breakingWind)*smooth(1.3,3.1,Waves.Hs)*smooth(.20,.78,W.storm);
   const shoalBreak=Sky.mythBank*smooth(.60,1.75,Waves.Hs)*smooth(1.5,6.4,breakingWind);
   galeSea[0]=Math.max(smooth(8,16.5,breakingWind),fogSea*.92,spilling,shoalBreak*.90);
-  galeSea[1]=Math.max(smooth(.20,.90,W.storm),fogSea*.83,shoalBreak*.66);
+  // Wind alone makes a gale sea, rain or not: from force 6 a developed sea turns rough and grey and loses its
+  // clarity, and from force 7 the foam lies in streaks along the wind, as in the westerlies. Force 8 has it all.
+  const galeWind=smooth(9.5,17.5,W.wind)*smooth(.8,2.2,Waves.windSeaHeight);
+  galeSea[1]=Math.max(smooth(.20,.90,W.storm),fogSea*.83,shoalBreak*.66,galeWind);
+  setU(P, 'uWaterCol', galeGrey(W.water,galeWind)); setU(P, 'uSSSCol', galeGrey(W.sss,galeWind));
   // Interpolate between adjacent wind bearings. Integer cycles per
   // 256 m keep the combed foam in place through floating-origin shifts.
   const storm=smooth(.27,.63,W.storm)*smooth(2.3,5.3,Waves.Hs);
   const sector=Waves.windAng*8/Math.PI, first=Math.floor(sector);
   const bearing=i=>[Math.round(13*Math.sin(i*Math.PI/8))/256,Math.round(13*Math.cos(i*Math.PI/8))/256];
   setU(P,'uCombAxes',[...bearing(first),...bearing(first+1)]);
-  setU(P,'uWesterly',W.westerly*smooth(3.5,8.2,breakingWind));
+  setU(P,'uWesterly',Math.max(W.westerly*smooth(3.5,8.2,breakingWind),smooth(.4,.95,galeWind)));
   setU(P,'uCombSea',[storm,smooth(0,1,sector-first)]);
   const daySea=daySeaLight(W);
   setU(P,'uDaySea',[daySea,smooth(.55,6.9,W.wind),smooth(.43,.92,W.cloud)]);
