@@ -21,7 +21,7 @@ const stubs={
   'render/mirror-target.js':'MirrorView', 'vessels/tiller-sleeve.js':'poseSeatedCrew uploadTillerSleeve',
   'vessels/shipyard.js':'Shipyard shipFit sailArea', 'vessels/deck-wash.js':'DeckWash', 'vessels/rig-strain.js':'RigStrain',
   'world/landmarks.js':'harbourContact addShoreBoulder buildDagonTablet placeShoreRocks',
-  'world/sky.js':'Sky', 'world/coastlines.js': 'export const Islands={}, SleeperPassage={strength:0}, islHeightJ=()=>0;',
+  'world/sky.js':'Sky', 'world/coastlines.js': 'export const Islands={shoalDepth:()=>999}, SleeperPassage={strength:0}, islHeightJ=()=>0;',
   'world/shore-propagation.js':'export const ShorePropagation={correction:()=>0};',
   'wildlife/schools.js':'export const Schools={list:[]};', 'startup/cover-state.js':'export const bootQuery=new URLSearchParams();',
   'core/voyage-seed.js':`import {mulberry32} from './math.js'; export const sideRandom=mulberry32, voyageRandom=()=>{
