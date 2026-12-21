@@ -24,6 +24,28 @@ function state() {
     area:sailQA.Boat.area,ship:sailQA.Boat.ship.id,sim:sailQA.S.simT,air:sailQA.S.wt,clock:sailQA.Weather.hour,
     target:sailQA.Weather.hourTgt,cargo:sailQA.Freight.current()?.elapsed,toast:sailQA.byId('toast').textContent};
 }
+async function continueAtAnchor(page) {
+  await boot(page,scene+'&voyage=free');
+  await drop(page);
+  const saved=await page.evaluate(async()=>{
+    await sailQA.VoyageSurvival.checkpoint(true);
+    return sailQA.Anchorage.point;
+  });
+  assert.ok(saved);
+  // Continue in another history entry, as when leaving via the start page.
+  await boot(page,'?test&seed=154');
+  await Promise.all([page.waitForEvent('load'),page.locator('#free-mode').click()]);
+  await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded);
+  await page.evaluate(()=>sailQA.render());
+  await page.locator('#anchor-raise').waitFor({timeout:10000});
+  await page.evaluate(()=>{sailQA.warm(1);sailQA.render();});
+  const restored=await page.evaluate(state);
+  assert.deepEqual(restored.point,saved);
+  assert.equal(restored.area,0);
+  assert.ok(await page.evaluate(()=>sailQA.Ledger.state.navigation.position.anchorage));
+  await page.locator('#anchor-raise').click();
+  await page.waitForFunction(()=>!sailQA.Ledger.state.navigation.position?.anchorage);
+}
 async function upwindDeparture(page) {
   for (const preset of ['standard','casual','pro']) for (const side of ['a','d']) {
     await boot(page,scene+'&voyage=free');
@@ -496,7 +518,7 @@ runBrowserSmoke(async browser=>{
       const errors=[];page.on('pageerror',e=>errors.push(e.message));
       try {
         if (mobile) await waterAndHeavyHull(page);
-        else { await driftingAngler(page); await desktop(page); await fishingRode(page); await woodlandBerth(page,true); await woodlandBerth(page); await upwindDeparture(page); }
+        else { await driftingAngler(page); await desktop(page); await fishingRode(page); await woodlandBerth(page,true); await woodlandBerth(page); await upwindDeparture(page); await continueAtAnchor(page); }
         assert.deepEqual(errors,[]);
       } finally {await page.close();}
     }
