@@ -24,7 +24,32 @@ jobs:
       contents: read
       statuses: read
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0 # The merge commit, both parents and release/next.
+          persist-credentials: false
+      - name: Find what the change can affect
+        id: scope
+        run: |
+          set -euo pipefail
+          kind=$(git diff --name-only --no-renames -z HEAD^1 HEAD | node .github/ci/change-kind.cjs)
+          echo "Change kind: $kind"
+          echo "kind=$kind" >> "$GITHUB_OUTPUT"
+      # Documents and the website leave the live game as it is, so they need no release branch, matrix or release notes.
+      # They only have to match release/next, or the next release would undo them.
+      - name: Verify documents match release/next
+        if: steps.scope.outputs.kind != 'game'
+        run: |
+          set -euo pipefail
+          differing=$(comm -12 <(git diff --name-only --no-renames HEAD^1 HEAD | sort) \
+            <(git diff --name-only --no-renames origin/release/next HEAD | sort))
+          if [[ -n "$differing" ]]; then
+            echo "$differing"
+            echo '::error::以上文件与 release/next 不一致。先合入 release/next，再把同样的内容带到 main。'
+            exit 1
+          fi
       - name: Verify release branch
+        if: steps.scope.outputs.kind == 'game'
         env:
           SOURCE_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         run: |
@@ -35,6 +60,7 @@ jobs:
 
       # `npm run release:verify <sha>` runs the browser matrix on a real GPU and records it.
       - name: Require the local release matrix
+        if: steps.scope.outputs.kind == 'game'
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -46,13 +72,10 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          fetch-depth: 0 # The merge commit, both parents and release/next.
-          persist-credentials: false
       # A release is a commit that staging has already seen, frozen on its own branch
       # so release/next can keep moving.
       - name: Verify the candidate came through staging
+        if: steps.scope.outputs.kind == 'game'
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
@@ -61,6 +84,7 @@ jobs:
             exit 1
           fi
       - name: Verify localized release documentation
+        if: steps.scope.outputs.kind == 'game'
         env:
           PRODUCTION_BASE: ${{ github.event.pull_request.base.sha }}
         run: node tools/check-release-docs.cjs "$PRODUCTION_BASE" "$GITHUB_SHA"
@@ -74,9 +98,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 2
-      # No build or check reads Markdown outside website/, so a change of only those files has nothing to build.
+      # No build or check reads the documents, so a change of only those files has nothing to build.
       # PR checkout is a merge commit. A push can include multiple commits after its previous tip.
-      - name: Find whether only Markdown changed
+      - name: Find what the change can affect
         id: scope
         if: github.event_name != 'workflow_dispatch'
         env:
@@ -97,33 +121,35 @@ jobs:
               fi
             fi
           fi
-          changed=$(git diff --name-only --no-renames "$base" HEAD)
           echo "base=$base" >> "$GITHUB_OUTPUT"
-          if [ -n "$changed" ] && ! grep -qv '\.md$' <<< "$changed" && ! grep -q '^website/' <<< "$changed"; then
-            echo 'Only Markdown changed:'; echo "$changed"; echo markdown=true >> "$GITHUB_OUTPUT"
+          kind=$(git diff --name-only --no-renames -z "$base" HEAD | node .github/ci/change-kind.cjs)
+          echo "Change kind: $kind"
+          # The website was checked on release/next, and a PR to main must match it.
+          if [[ "$kind" == docs || ( "$kind" == site && "$GITHUB_BASE_REF" == main ) ]]; then
+            echo 'light=true' >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: steps.scope.outputs.markdown != 'true'
+        if: steps.scope.outputs.light != 'true'
         with:
           node-version: '24'
           cache: npm
-      - if: steps.scope.outputs.markdown != 'true'
+      - if: steps.scope.outputs.light != 'true'
         run: npm ci --ignore-scripts --no-audit --no-fund
-      - if: steps.scope.outputs.markdown != 'true'
+      - if: steps.scope.outputs.light != 'true'
         uses: ./.github/actions/naga
-      - if: steps.scope.outputs.markdown != 'true'
+      - if: steps.scope.outputs.light != 'true'
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: .git/lonelysail-assets
           key: formal-assets-${{ hashFiles('assets.lock.json') }}
           restore-keys: formal-assets-
       # On a pull request, the WebGL2 compile check runs only when one of its inputs changed; pushes run it always.
-      - if: steps.scope.outputs.markdown != 'true'
+      - if: steps.scope.outputs.light != 'true'
         env:
           CHECK_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
         run: npm run check
       - name: Self-test changed Golden Scenes diagnostics
-        if: github.event_name != 'workflow_dispatch' && steps.scope.outputs.markdown != 'true'
+        if: github.event_name != 'workflow_dispatch' && steps.scope.outputs.light != 'true'
         env:
           GOLDEN_BASE: ${{ steps.scope.outputs.base }}
         run: |
@@ -138,7 +164,7 @@ jobs:
             node tools/webgpu/golden-scenes.cjs --self-test
           fi
       - name: Smoke the affected standalone Wiki
-        if: github.event_name == 'pull_request' && steps.scope.outputs.markdown != 'true'
+        if: github.event_name == 'pull_request' && steps.scope.outputs.light != 'true'
         # The checkout is GitHub's merge commit; its first parent is the base it was merged onto.
         # pull_request.base.sha can be an older release/next commit that fetch-depth 2 does not have.
         env:
@@ -159,19 +185,37 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 2
+      - name: Find what the change can affect
+        id: scope
+        run: |
+          set -euo pipefail
+          kind=game
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            kind=$(git diff --name-only --no-renames -z HEAD^1 HEAD | node .github/ci/change-kind.cjs)
+          fi
+          echo "Change kind: $kind"
+          echo "kind=$kind" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.scope.outputs.kind == 'game'
         with:
           node-version: '24'
           cache: npm
-      - run: npm ci --ignore-scripts --no-audit --no-fund
-      - uses: ./.github/actions/naga
+      - if: steps.scope.outputs.kind == 'game'
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - if: steps.scope.outputs.kind == 'game'
+        uses: ./.github/actions/naga
       - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        if: steps.scope.outputs.kind == 'game'
         with:
           path: .git/lonelysail-assets
           key: formal-assets-${{ hashFiles('assets.lock.json') }}
           restore-keys: formal-assets-
-      - run: npm run build
+      - if: steps.scope.outputs.kind == 'game'
+        run: npm run build
       - name: Start the web and offline editions
+        if: steps.scope.outputs.kind == 'game'
         env:
           PLAYWRIGHT_PATH: ${{ github.workspace }}/.github/ci/chromium.cjs
         run: |
