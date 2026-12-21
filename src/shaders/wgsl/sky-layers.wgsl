@@ -1762,10 +1762,15 @@ fn highCloud(d: vec3<f32>, sdp: f32) -> vec4<f32> {
         return vec4<f32>(0f);
     }
     var cp = (d.xz * (5200f / (d.y + 0.12f)) - unnamed.uAirFlow.zw) / 5200f;
-    cp = mat2x2<f32>(vec2<f32>(0.8f, 0.6f), vec2<f32>(-0.6f, 0.8f)) * cp * vec2<f32>(0.25f, 1.8f);
-    var p = cp * 0.5f + vec2<f32>(7f, 7f);
+    cp = mat2x2<f32>(vec2<f32>(0.8f, 0.6f), vec2<f32>(-0.6f, 0.8f)) * cp;
+    var p = cp * vec2<f32>(0.25f, 1.8f) * 0.5f + vec2<f32>(7f, 7f);
     let cn = fbm(&p);
-    let streak = smoothstep(mix(0.48f, 0.4f, front), mix(0.85f, 0.7f, front), cn) * amount;
+    // Cirrus is a sheaf of thin fibres a few hundred metres wide. Patches several kilometres wide, converging in
+    // perspective, would read as beams fanning out of the sun.
+    // The fibres bend with the larger pattern and thin out unevenly along their length.
+    var q = cp * vec2<f32>(0.9f, 5f) + vec2<f32>(3f, 11f + 2.5f * cn);
+    let fibres = 1.6f * smoothstep(0.36f, 0.72f, fbm(&q));
+    let streak = smoothstep(mix(0.48f, 0.4f, front), mix(0.85f, 0.7f, front), cn) * fibres * amount;
     let veil = frontStage(t, 80f, 1f) * (0.1f + 0.1f * cn);
     let alpha = (streak * smoothstep(0f, 0.15f, d.y) + veil * (1f - streak) * smoothstep(0.02f, 0.3f, d.y)) * 0.6f;
     // Under a low sun only the streaks around it are gilded.
