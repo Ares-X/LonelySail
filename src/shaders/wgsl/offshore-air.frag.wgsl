@@ -53,7 +53,14 @@ fn thunderhead(p: vec3<f32>, charge: f32, heading: vec2<f32>, bulk: vec4<f32>, l
     let q = (p.xz - vec2<f32>(0.6f * rise * rise, 0f)) * vec2<f32>(1f, 1.12f);
     // Rising bubbles swell the sides of the column into lobes.
     let swell = 1.3f * (bulk.y - 0.5f) + 0.9f * (bulk.z - 0.4f) + 0.35f * (lobes.y - 0.5f);
-    let tower = min(1.5f + 0.35f * rise + swell - length(q), (top - 0.35f - p.y) * 1.4f + 0.5f * (lobes.x - 0.5f));
+    // The main column narrows as it climbs; two younger ones stand against its foot and stop short, so the outline
+    // steps in from a broad base instead of rising as a straight-sided block.
+    let column = min(1.55f - 0.6f * rise + 0.45f * rise * rise + swell - length(q), (top - 0.35f - p.y) * 1.4f + 0.5f * (lobes.x - 0.5f));
+    let left = p - vec3<f32>(-0.95f, 0f, 0.85f);
+    let right = p - vec3<f32>(0.75f, 0f, -1.05f);
+    let shoulder = 1.05f + swell - length(vec3<f32>(left.x, max(0f, p.y - 0.42f * top), left.z));
+    let foot = 0.95f + swell - length(vec3<f32>(right.x, max(0f, p.y - 0.22f * top), right.z));
+    let tower = max(column, max(shoulder, foot));
     // Below the tropopause the column flares; at it the outflow spreads into a slab with a level underside.
     let sheet = smoothstep(top - 1.8f, top - 0.5f, p.y);
     let reach = vec2<f32>(1.6f + 3f * sheet, 1.3f + 1.2f * sheet);
@@ -88,7 +95,9 @@ fn sampleShowerCloud(position: ptr<function, vec3<f32>>, cellSeed: ptr<function,
     var crown: f32;
     var depth: f32;
 
-    noiseUV = (((*position) * vec3<f32>(0.53f, 0.78f, 0.58f)) + (*cellSeed));
+    // The volume repeats every unit of these coordinates. A thunderhead is several repeats tall: its billows are as high
+    // as they are wide, and the path up through the volume leans, so that no row of them stands above its own copy.
+    noiseUV = (*position) * vec3<f32>(0.53f, 0f, 0.58f) + (*position).y * mix(vec3<f32>(0f, 0.78f, 0f), vec3<f32>(0.21f, 0.52f, 0.17f), charge) + (*cellSeed);
     bulk = textureSampleLevel(uCloudNoise_image, uCloudNoise_sampler, noiseUV, 0f);
     lobes = textureSampleLevel(uCloudNoise_image, uCloudNoise_sampler, ((noiseUV * 2.9f) + (bulk.wzy * 0.22f)), 0f);
     erosion = (1.04f * (lobes.z - 0.5f));
@@ -243,7 +252,7 @@ fn integrateRainCell(rayDirection: ptr<function, vec3<f32>>, showerCell: ptr<fun
     // Under a thunderhead the rain is heavy and dark enough to hide the horizon behind it.
     rainLight = rainLight * (1f - 0.65f * charge);
     surfaceWind = min(length(unnamed.uCloudWind), 1.4f);
-    // Fixed cell-local steps keep optical thickness independent of the cell radius.
+    // Steps are in cell-local units, so optical thickness does not depend on the cell radius.
     let evenStep = (farT - nearT) / f32(unnamed.uMarchSteps);
     let entryPlane = basis * eye.xz;
     let entry = vec3<f32>(entryPlane.x, eye.y, entryPlane.y);
