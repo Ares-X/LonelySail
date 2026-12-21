@@ -20,14 +20,16 @@ var<uniform> unnamed: gl_DefaultUniformBlock;
 fn main(@location(0) vUv: vec2<f32>, @builtin(position) pixel: vec4<f32>) -> @location(0) vec4<f32> {
     // Interleaved gradient noise staggers the samples between neighbouring pixels; the composite's filter smooths it.
     let jitter = fract(52.982918f * fract(dot(pixel.xy, vec2<f32>(0.06711056f, 0.00583715f))));
-    let toSun = unnamed.uSunUV - vUv;
+    // With the sun outside the frame the path ends at the frame's edge, so every sample reads the sky.
+    let whole = unnamed.uSunUV - vUv;
+    let room = select(vUv, 1f - vUv, whole > vec2<f32>(0f)) / max(abs(whole), vec2<f32>(0.00001f));
+    let toSun = whole * min(1f, min(room.x, room.y));
     var lit = 0f;
     var weight = 0f;
     for (var i = 0; i < 32; i++) {
         let uv = vUv + toSun * ((f32(i) + jitter) / 32f);
-        let inside = step(0f, uv.x) * step(uv.x, 1f) * step(0f, uv.y) * step(uv.y, 1f);
         let off = (uv - unnamed.uSunUV) * vec2<f32>(unnamed.uAspect, 1f);
-        let glow = exp(-6f * dot(off, off)) * inside;
+        let glow = exp(-6f * dot(off, off));
         lit += glow * clamp(textureSampleLevel(uSky_image, uSky_sampler, uv, 0f).a, 0f, 1f);
         weight += glow;
     }

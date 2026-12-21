@@ -1514,8 +1514,11 @@ fn midCloud(d: vec3<f32>, sdp: f32) -> vec4<f32> {
     let R = vec2<f32>(dot(Q, across), dot(Q, unnamed.uAirFlow.xy) * 1.6f);
     let small = textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(R / 600f, 0.37f)).z;
     let large = textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(R / 1500f, 0.83f)).z;
-    let soft = textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(Q / 2400f, 0.19f)).y;
-    let wide = textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(Q / 6553.6f, 0.61f)).y;
+    let broad = textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(Q / 6553.6f, 0.61f));
+    let wide = broad.y;
+    // The patches repeat every 2400 m; the broad field moves them through the volume, or the same gap recurs in a
+    // straight row to the horizon.
+    let soft = textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(Q / 2400f, 0.19f + 1.5f * broad.w)).y;
     // Low in the sky one pixel spans a hundred metres or more of the layer, and the noise volume has no mipmaps.
     // Cloudlets smaller than a few pixels fade to their mean before they can alias into specks; the distant field
     // merges into a soft sheet, as it does when seen at a slant.
