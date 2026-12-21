@@ -2063,15 +2063,9 @@ fn shadeLand() {
     var rTy: vec3<f32>;
     var rDet: f32;
     var rGrad: vec3<f32>;
-    var strike_3: f32;
-    var split_4: f32;
-    var outcrop_1: f32;
-    var heather: f32;
-    var litter: vec3<f32>;
-    var granite: vec3<f32>;
-    var bedding_1: vec2<f32>;
-    var crust: f32;
-    var fbm3P11: vec2<f32>;
+    var pineRock: f32;
+    var pineSand: f32;
+    var bedding: vec2<f32>;
     var shelf: f32;
     var marl_1: f32;
     var fbm3P12: vec2<f32>;
@@ -2138,8 +2132,6 @@ fn shadeLand() {
     var campRoof: f32;
     var campShadow: f32;
     var campPuddle: f32;
-    var delta_4: vec2<f32>;
-    var uv_10: vec2<f32>;
     var a_7: vec2<f32>;
     var line: vec2<f32>;
     var path_1: f32;
@@ -2157,7 +2149,6 @@ fn shadeLand() {
     var wet_2: f32;
     var grit_3: f32;
     var vnoiseP10: vec2<f32>;
-    var earth: vec3<f32>;
     var campSoot: f32;
     var tiled: vec2<f32>;
     var id_3: vec2<f32>;
@@ -2628,21 +2619,23 @@ fn shadeLand() {
             }
         }
     }
-    if (unnamed.uPineCoast > 0.5f) {
-        strike_3 = 0.18f * vLP_1.x + 0.35f * vLP_1.y + 0.14f * vH_1 + 2.6f * n3_;
-        split_4 = abs(fract(strike_3 * 0.31f + 0.11f * n1_) - 0.47f);
-        outcrop_1 = smoothstep(0.5f, 0.8f, 0.51f * n1_ + 0.31f * n3_ + 0.48f * slope_6 + 0.18f * (1f - split_4));
-        heather = smoothstep(0.36f, 0.7f, n1_ + 0.24f * n2_ - 0.18f * n3_);
-        litter = mix(vec3<f32>(0.05f, 0.044f, 0.026f), vec3<f32>(0.2f, 0.15f, 0.078f), vec3(heather)) * (0.6f + 0.6f * n2_);
-        granite = mix(vec3<f32>(0.15f, 0.143f, 0.124f), vec3<f32>(0.34f, 0.318f, 0.262f), vec3(0.62f * n1_ + 0.38f * n2_));
-        granite = granite * (0.73f + 0.27f * smoothstep(0.018f, 0.1f + fwidth(split_4), split_4));
-        bedding_1 = vec2<f32>(dot(vLP_1, vec2<f32>(0.85f, 0.53f)), 0.44f * vH_1 + dot(vLP_1, vec2<f32>(-0.53f, 0.85f)));
-        fbm3P11 = bedding_1 * vec2<f32>(0.68f, 1.45f);
-        let fbm3Sample11 = fbm3(&fbm3P11);
-        crust = fbm3Sample11;
-        sand_1 = vec3<f32>(0.4f, 0.365f, 0.29f) * (0.8f + 0.35f * crust) * (0.92f + 0.16f * n2_);
-        alb_2 = mix(sand_1, mix(litter, granite, vec3(outcrop_1)) * (0.78f + 0.4f * crust), vec3(smoothstep(0.45f, 2.15f, vH_1 + 0.52f
-            * n1_)));
+    let pines = unnamed.uPineCoast > .5f;
+    if pines {
+        // The low, sheltered strand collects sand. Granite breaks through
+        // the humus along the steeper faces and the raised sheet edges.
+        bedding = vec2(dot(vLP_1,vec2(.85f,.53f)),dot(vLP_1,vec2(-.53f,.85f))+.44f*vH_1);
+        var weathering = bedding*vec2(.68f,1.45f);
+        let resolved = 1f-smoothstep(.19f,.88f,length(fwidth(weathering)));
+        let crust = mix(.4375f,fbm3(&weathering),resolved);
+        let grade = length(normalize(vN_1).xz);
+        let rise = vH_1 + .54f*(n1_-.5f) + .85f*(crust-.44f);
+        pineSand = (1f-smoothstep(1.18f,2.48f,rise))*(1f-smoothstep(.3f,.62f,grade));
+        let outcrop = smoothstep(.63f,.91f,.41f*n1_+.24f*n3_+.57f*grade+.36f*crust+.18f*n2_);
+        pineRock = outcrop*(1f-pineSand);
+        let humus = mix(vec3(.017f,.011f,.007f),vec3(.066f,.043f,.022f),n2_);
+        let granite = vec3(.078f,.07f,.058f)*(.64f+.69f*crust);
+        let strand = vec3(.214f,.152f,.095f)*(.82f+.24f*crust+.14f*n2_);
+        alb_2 = mix(mix(humus,granite,outcrop),strand,pineSand);
     }
     if richLand {
         if (unnamed.uWorldCoast > 0.5f) {
@@ -2869,34 +2862,25 @@ fn shadeLand() {
     campRoof = 0f;
     campShadow = 0f;
     campPuddle = 0f;
-    let uPineCoastValue = (unnamed.uPineCoast > 0.5f);
-    let condition_pineCampPresent = uPineCoastValue && unnamed.uCampSite.w > .5f;
-    uv_10 = vLP_1;
-    if uPineCoastValue && dot(unnamed.uCampAxes.xy,unnamed.uCampAxes.xy) > 0f {
-        delta_4 = vW_1.xz - unnamed.uCampSite.xz;
-        uv_10 = vec2<f32>(dot(delta_4, unnamed.uCampAxes.xy), dot(delta_4, unnamed.uCampAxes.zw));
-        // Between the wash line and the first pines the sand gradually
-        // gives way to humus. Keep this colour as the small geometry recedes.
-        let extent = 1f-smoothstep(11f,16f,length(uv_10*vec2(1f,.86f)));
-        let slope = smoothstep(1.52f,2.41f,vW_1.y);
-        let inland = smoothstep(-4.8f,7f,uv_10.y+2.1f*(n2_-.5f));
-        let verge = smoothstep(4f,10f,abs(uv_10.x)+1.3f*n1_);
-        let duff = slope * extent * max(inland,verge) * smoothstep(-6f,-2f,uv_10.y);
-        var needleUV = uv_10*vec2(2.5f,3.1f);
-        let patch = vnoise(&needleUV);
-        let litter = mix(vec3(.012f,.011f,.009f),vec3(.056f,.044f,.032f),vec3(patch));
-        alb_2 = mix(alb_2,litter,vec3(duff*(.9f+.1f*n2_)));
+    let pineCamp = pines && unnamed.uCampSite.w > .5f;
+    if pines {
+        // Match the dry edge where the grass and fallen needles take root.
+        let duff = campGround*smoothstep(-6.6f,-3.1f,campUV.y+1.4f*(n2_-.5f));
+        pineRock *= 1f-duff;
+        pineSand *= 1f-duff;
+        alb_2 = mix(alb_2,vec3(.042f,.025f,.014f)*(.5f+n2_),duff);
+        alb_2 *= 1f-.32f*pineSand*swash*(1f-foam);
     }
     if richLand {
-        if condition_pineCampPresent {
-            campArea = 1f - smoothstep(6f, 10f, length(uv_10));
+        if pineCamp {
+            campArea = 1f - smoothstep(6f, 10f, length(campUV));
             if (campArea > 0f) {
-                a_7 = uv_10 - vec2<f32>(2.4f, -7f);
+                a_7 = campUV - vec2<f32>(2.4f, -7f);
                 line = vec2<f32>(-2.65f, 7.2f);
                 path_1 = length(a_7 - line * clamp(dot(a_7, line) / dot(line, line), 0f, 1f));
-                traffic = 1f - smoothstep(0.36f, 0.82f + 0.18f * n2_, min(path_1, abs(length(uv_10) - 1f)));
-                inside = min(min(uv_10.x - unnamed.uCampRoof.x, unnamed.uCampRoof.y - uv_10.x), min(uv_10.y
-                    - unnamed.uCampRoof.z, unnamed.uCampRoof.w - uv_10.y));
+                traffic = 1f - smoothstep(0.36f, 0.82f + 0.18f * n2_, min(path_1, abs(length(campUV) - 1f)));
+                inside = min(min(campUV.x - unnamed.uCampRoof.x, unnamed.uCampRoof.y - campUV.x), min(campUV.y
+                    - unnamed.uCampRoof.z, unnamed.uCampRoof.w - campUV.y));
                 campRoof = smoothstep(-0.18f, 0.17f, inside);
                 if (unnamed.uSunDir.y > 0f) {
                     local_campLightDirection = unnamed.uSunDir;
@@ -2907,9 +2891,9 @@ fn shadeLand() {
                 sunUV = vec2<f32>(dot(sun_7.xz, unnamed.uCampAxes.xy), dot(sun_7.xz, unnamed.uCampAxes.zw));
                 span_5 = unnamed.uCampRoof.w - unnamed.uCampRoof.z;
                 slope_7 = (unnamed.uCampRoofY.y - unnamed.uCampRoofY.x) / span_5;
-                roofLine = unnamed.uCampRoofY.x + slope_7 * (uv_10.y - unnamed.uCampRoof.z);
+                roofLine = unnamed.uCampRoofY.x + slope_7 * (campUV.y - unnamed.uCampRoof.z);
                 t_3 = (roofLine - vW_1.y) / max(0.04f, sun_7.y - slope_7 * sunUV.y);
-                hit_1 = uv_10 + sunUV * t_3;
+                hit_1 = campUV + sunUV * t_3;
                 roofEdge = min(min(hit_1.x - unnamed.uCampRoof.x, unnamed.uCampRoof.y - hit_1.x), min(hit_1.y
                     - unnamed.uCampRoof.z, unnamed.uCampRoof.w - hit_1.y));
                 campShadow = smoothstep(-0.16f, 0.14f, roofEdge) * step(0f, t_3) * campArea;
@@ -2917,14 +2901,14 @@ fn shadeLand() {
                 vnoiseP10 = vLP_1 * 14.2f + vec2(0.35f * n2_);
                 let vnoiseSample10 = vnoise(&vnoiseP10);
                 grit_3 = vnoiseSample10;
-                earth = mix(vec3<f32>(0.075f, 0.049f, 0.027f), vec3<f32>(0.29f, 0.221f, 0.126f), vec3(0.3f + 0.34f * n2_ + 0.3f * grit_3));
-                alb_2 = mix(alb_2, earth, vec3(campArea * (0.2f + 0.6f * traffic + 0.15f * campRoof)));
+                let earth = vec3(.146f,.089f,.046f)*(.61f+.32f*n2_+.46f*grit_3);
+                alb_2 = mix(alb_2,earth,campArea*(.76f*traffic+.15f*campRoof));
                 alb_2 = alb_2 * (1f - campArea * (0.24f * wet_2 + 0.2f * campRoof));
-                campSoot = (1f - smoothstep(0.52f, 1.03f + 0.08f * n2_, length(uv_10))) * campArea;
+                campSoot = (1f - smoothstep(0.52f, 1.03f + 0.08f * n2_, length(campUV))) * campArea;
                 alb_2 = mix(alb_2, vec3<f32>(0.035f, 0.025f, 0.019f) * (0.64f + 0.6f * grit_3), vec3(0.82f * campSoot));
                 campPuddle = wet_2 * wet_2 * campArea * (1f - campRoof) * smoothstep(0.52f, 0.72f, n2_) * smoothstep(0.8f, 0.985f, N_2.y);
                 if (campPuddle > 0.005f) {
-                    tiled = uv_10 * 2.7f;
+                    tiled = campUV * 2.7f;
                     id_3 = floor(tiled);
                     hash12P2 = id_3;
                     let hash12Sample2 = hash12(&hash12P2);
@@ -2943,27 +2927,32 @@ fn shadeLand() {
             }
         }
     }
-    // The clearing's ground scan continues uphill, with the coastal rock
-    // scan on exposed sheets. Both modulate the existing pine albedos.
-    if richLand && uPineCoastValue && unnamed.uSurfaceReady != 0u {
-        let tex = mat2x2(vec2(.88f,.47f),vec2(-.47f,.88f))*uv_10/3.3f + vec2(.1f*n2_,.11f*n1_);
-        let soil = textureSample(uCoastSurface_image,uCoastSurface_sampler,tex,2).xyz;
-        let tilt = textureSample(uCoastSurface_image,uCoastSurface_sampler,tex,5).xy*2f-vec2(1f);
-        var rockUV = bedding_1/20.002f;
+    if richLand && pines && unnamed.uSurfaceReady != 0u {
+        // The cliff and ground scans average .55 and .27 in green (unorm).
+        // Remap them separately to keep the material albedos at distance.
+        var rockUV = bedding/8.6f;
         var layer = 0f;
         var stone: vec3<f32>;
         var stoneTilt: vec2<f32>;
         outcropScan(&rockUV,&layer,&stone,&stoneTilt);
-        let exposed = outcrop_1*smoothstep(1f,3f,vH_1)*(1f-campArea);
-        let surface = mix(soil,stone,exposed);
-        let grain = dot(surface,vec3(.21f,.72f,.07f));
-        let fissure = smoothstep(.20f,.46f,grain);
-        alb_2 *= mix(1f,.57f+.43f*fissure,exposed);
-        let cover = mix(.83f*smoothstep(.55f,1.6f,vH_1),.43f+.5f*(1f-traffic),campArea);
-        alb_2 *= mix(1f,clamp(.47f+1.5f*grain,.44f,1.47f),cover);
-        alb_2 *= mix(vec3(1f),vec3(.75f,.88f,.62f),cover*smoothstep(.03f,.18f,surface.y-surface.x));
-        let slope = mix(tilt,mat2x2(vec2(.85f,.53f),vec2(-.53f,.85f))*stoneTilt,exposed);
-        N_2 = normalize(N_2 + vec3(slope.x,0f,slope.y)*cover*mix(.27f,.68f,exposed));
+        let uv = vLP_1/3.3f + vec2(.1f*n2_,.11f*n1_);
+        let soil = textureSample(uCoastSurface_image,uCoastSurface_sampler,uv,2).xyz;
+        let tilt = textureSample(uCoastSurface_image,uCoastSurface_sampler,uv,5).xy*2f-vec2(1f);
+        let lichen = smoothstep(-.013f,.038f,soil.y-soil.x)*smoothstep(.22f,.56f,n2_);
+        let seam = smoothstep(.4f,.63f,stone.y);
+        let mineral = mix(vec3(.18f+1.18f*seam),vec3(.66f,.81f,.39f),lichen);
+        let chips = mix(.48f,1.63f,smoothstep(.17f,.39f,soil.y));
+        let detail = mix(chips,1f,max(.82f*pineSand,.32f*traffic*campArea));
+        alb_2 *= mix(vec3(1f),mix(vec3(detail),mineral,pineRock),1f-foam);
+        let rockSlope = mat2x2(vec2(.85f,.53f),vec2(-.53f,.85f))*stoneTilt;
+        let slope = mix(tilt*(.69f-.46f*pineSand),rockSlope*1.18f,pineRock);
+        // A second, centimetre-scale sample resolves grit between chips.
+        // Fade it as one pixel spans the grains, including at grazing angles.
+        let fineCover = 1f-smoothstep(.006f,.048f,length(fwidth(vLP_1)));
+        let grit = textureSample(uCoastSurface_image,uCoastSurface_sampler,vLP_1/.84f,5).xy*2f-vec2(1f);
+        alb_2 *= 1f+grit.x*.76f*fineCover*(1f-foam);
+        let relief = (slope+grit*.32f*fineCover)*(1f-swash);
+        N_2 = normalize(N_2+vec3(relief.x,0f,relief.y));
     }
     ndl_1 = max(dot(N_2, unnamed.uSunDir), 0f);
     let vW1Value = vW_1;
@@ -3014,7 +3003,7 @@ fn shadeLand() {
         let strikeSurfaceLightSample = strikeSurfaceLight(&strikeSurfaceLightN, &strikeSurfaceLightPoint);
         lit_6 = lit_6 + strikeSurfaceLightSample;
     }
-    if condition_pineCampPresent {
+    if pineCamp {
         let beach = 1f-smoothstep(1.25f,2.44f,vW_1.y);
         let clearing = (.24f+.18f*traffic+.14f*n2_)*campArea*(1f-.85f*campRoof);
         let openSand = max(beach,clearing)*max(0f,N_2.y);
@@ -3036,7 +3025,7 @@ fn shadeLand() {
         d2_ = dot(toFire, toFire);
         fireLight = unnamed.uCampGlow.xyz * (unnamed.uCampFire.w + 0.14f * unnamed.uCampGlow.w) * campArea / vec3(1f + d2_);
         // The stone rim breaks up grazing light. Contact occlusion follows the resolved scene.
-        let bearing = normalize(uv_10 + vec2f(0.0001));
+        let bearing = normalize(campUV + vec2f(0.0001));
         let breaks = 0.5 + 0.5 * sin(dot(bearing, vec2f(9.0, 6.0)) + 3.0 * n2_);
         let bounce = mix(0.38, 0.69, breaks);
         col_4 = col_4 + alb_2 * fireLight * bounce * (0.11f + 0.64f * max(dot(N_2, toFire * inverseSqrt(max(0.01f, d2_))), 0f));
