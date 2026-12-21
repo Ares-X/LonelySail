@@ -62,6 +62,11 @@ function common(P, eye=Cam.pos) {
     setU(P,'uMythBearing',reef>.5?[.32335,-.94628]:[-.55273,-.83336]);
   }
   const drift = Field.drift(S.wt);
+  // High and middle cloud ride with the air mass: where the front comes from, and how far the air has moved, wrapped
+  // where the middle-cloud noise repeats (409.6 m) so it never jumps. The cirrus pattern shifts once a day of sailing.
+  const [toShield,sinceShield,closing,ux,uz]=WMap.front, wrap=1331200;
+  setU(P,'uAirFlow',[ux,uz,drift[0]%wrap,drift[1]%wrap]);
+  setU(P,'uFront',[Math.min(toShield,1e4),Math.min(sinceShield,1e4),closing,0]);
   setU(P, 'uCoastalBank', [Globe.dx(sleeperBank.x-ax),sleeperBank.z-az,Sky.bankCloud,Sky.fogReach]);
   setU(P, 'uCamMap', [ax-drift[0]-WMap.cx, az-drift[1]-WMap.cz]); setU(P, 'uMapSize', WMap.size);
   setU(P, 'uWeatherMix', Weather.skyMix); setU(P, 'uWeatherEye', [eye[0]-Boat.x, eye[1], eye[2]-Boat.z]);
