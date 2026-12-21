@@ -17,8 +17,8 @@ function lot(name, x, z, y, width, depth, eaves, paint, kind = 'home', yaw = 0) 
 const waterfront = [
   lot(sceneLabels['shore-fish-market'], -36, -68, 2, 11, 6, 3.4, 0x827354, 'market'),
   lot(sceneLabels['harbor-office'], -8, -69, 2, 9, 7, 6.3, 0xd1cbb1),
-  lot(sceneLabels['shore-inn'], 17.9, -66, 2, 6.6, 6.4, 5.46, 0x59a5a2, 'shop', -.06),
-  lot(sceneLabels['shore-chandler'], 30.4, -66.8, 2, 5.7, 6.1, 3.63, 0xb1987c, 'shed', .23),
+  lot(sceneLabels['shore-inn'], 17.9, -66, 2, 7.5, 6.4, 5.83, 0x59a5a2, 'shop', -.06),
+  lot(sceneLabels['shore-chandler'], 30.4, -66.8, 2, 7.2, 6.1, 4.1, 0x968f83, 'shed', .36),
   lot(sceneLabels['shipwrights-workshop'], 51, -68, 2, 8, 10, 4, 0x9a8266, 'shed'),
 ];
 // Front sills follow the turns of the two stairs. The five trade buildings
@@ -31,7 +31,7 @@ const trades = [
   [sceneLabels['shore-timber'], -42, -90, 5.6, 8.4, 6.3, 4.3, 0x876550, .38],
 ].map(([name,x,z,y,w,d,h,paint,yaw,stone])=>({...lot(name,x,z,y,w,d,h,paint,'work',yaw),stone}));
 const homes = [
-  // x, z, sill, yaw, width, eaves, masonry
+  // x, z, sill, yaw, width, eaves, masonry, timber hall
   [16.8,-78,4.6,.39,6.8,6.25],
   [31.2,-78,4.6,-.52,7.1,5.35,true],
   [33.1,-89.4,7.9,-.71,6.2,8.1],
@@ -41,15 +41,15 @@ const homes = [
   [41.2,-127,14,-.3,6.7,5.4,true],
   [-34.7,-104,5.6,.28,6.8,7.1],
   [-19.6,-106,5.6,-.44,6.4,6.2,true],
-  [-34.2,-117,8.9,.52,6.3,5.15],
+  [-34.2,-117,8.9,.52,6.3,5.15,true,true],
   [-19.1,-118,8.9,-.42,6.8,7.4],
   [-35.4,-131,12.5,.3,6.8,6.7,true],
   [-21.4,-131,12.5,-.41,7,5.2],
   [-4,-128,14,-.32,7.3,6.7],
   [-53,-132,14,.39,7.4,6.1,true],
   [4,-164,25,-.1,6.7,5.3],
-].map(([x,z,y,yaw,w,h,stone],i)=>({
-  ...lot(sceneLabels['shore-home']+(i+1),x,z,y,w,5.1+.53*(i%3),h,colour[i%5],'home',yaw),stone
+].map(([x,z,y,yaw,w,h,stone,hall],i)=>({
+  ...lot(sceneLabels['shore-home']+(i+1),x,z,y,w,5.1+.53*(i%3),h,colour[i%5],'home',yaw),stone,hall
 }));
 const east=stairFlight(-27,5.6,-107,14,-139,1.19);
 const west=stairFlight(24,2,-67,11.4,-106,1.4);
@@ -141,6 +141,7 @@ export const shores = {
   home: {
     origin: placePoint('home'),
     title: authoredPort('home'),
+    dory: {x:28.67,z:-53.33,yaw:.40,ties:[[25.44,2.835,-53.1],[30.38,2.83,-55.75]]},
     overview: [
       [37, 177, 125],
       [3, 4, -77],
@@ -151,7 +152,7 @@ export const shores = {
       canopy:[sceneLabels['harbor-office'],sceneLabels['shore-tavern'],sceneLabels['shore-net-shop'],sceneLabels['shore-sail-dyer']].includes(lot.name),
     })),
     walks: [
-      walk(
+      {...walk(
         sceneLabels['shore-barge-bridge'],
         [
           [24, 1.1, 10.8],
@@ -159,7 +160,7 @@ export const shores = {
           [24, 2, -59],
         ],
         3,
-      ),
+      ),posts:[-43.52,-47.65,-50.34,-53.1,-55.67,-58.16,-60.5]},
       walk(
         sceneLabels['shore-seawall-street'],
         [
@@ -191,15 +192,15 @@ export const shores = {
     sites: {
       pier: site(
         sceneLabels['shore-pier'],
-        [24, 3.51, -48.65],
-        [24, 4.09, -66],
+        [24.45, 3.21, -42.7],
+        [24.36, 3.46, -66],
         [
           [sceneLabels['shore-third-post'], 20, 3, -56],
           [sceneLabels['shore-galley'], 17.9, 6, -66],
         ],
         ['office', 'inn', 'yard'],
         {inn:[19.98,3.25,-65.78]},
-        47,
+        40,
       ),
       office: site(
         sceneLabels['harbor-office'],
@@ -218,7 +219,7 @@ export const shores = {
         [16.7, 3.64, -57.9],
         [17.9, 4.58, -66],
         [
-          [sceneLabels['shore-fish-sign'], 21.5, 5.6, -65],
+          [sceneLabels['shore-fish-sign'], 21.95, 5.6, -65],
           [sceneLabels['shore-bench'], 18.3, 2.5, -64],
         ],
         ['office', 'pier', 'yard'],

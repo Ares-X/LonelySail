@@ -12,7 +12,7 @@ function lamp({post,box},x,y,z) {
   post(tar,x,y+2.39,z+.61,.36,.11,.36);
 }
 
-function road(kit,{points,width,flight},timber,detail,cape) {
+function road(kit,{points,width,flight,posts},timber,detail,cape) {
   const {place,box,post}=kit;
   for(let i=1;i<points.length;i++) {
     if(detail && points[i]===flight?.end)continue;
@@ -37,7 +37,7 @@ function road(kit,{points,width,flight},timber,detail,cape) {
       if(timber)box(tar,rail,rise/2-.32,length/2,.22,.39,Math.hypot(length,rise),0,0,-Math.atan2(rise,length));
       if(!detail || (!rise&&!timber))continue;
       // The last bays have wrapped bollards and sagging lines instead.
-      const railed=timber && i===2?41.65:length;
+      const railed=posts && i===2?Math.abs(posts[0]-z):length;
       const count=Math.ceil(railed/(timber?3.9:2.3));
       for(let j=0;j<count;j++) {
         const h=timber?4.88:1.45;
@@ -50,7 +50,7 @@ function road(kit,{points,width,flight},timber,detail,cape) {
   place();
 }
 
-function waterfront(kit,detail) {
+function waterfront(kit,detail,sources) {
   const {box,post}=kit;
   box(0x69645d,0,-.5,-56,120,4.94,2.34);
   for(let j=0;j<(detail?60:1);j++) {
@@ -61,7 +61,10 @@ function waterfront(kit,detail) {
     post(tar,x,2.44,-55.91,.43,1.1,.43);
     post(oak,x,2.86,-55.91,.48,.17,.48);
   }
-  for(const x of [-54,-39,-21,-4,12,37,46,56])lamp(kit,x,2,-61);
+  for(const x of [-54,-39,-21,-4,12,37,46,56]) {
+    lamp(kit,x,2,-61);
+    if(detail)sources.push([x,4.68,-60.39,3.6]);
+  }
   if(!detail)return;
   // Raised rough-set apron. Its upper face meets the stair and bridge lips.
   box(0x605a52,0,1.93,-62.4,116,.24,12.4);
@@ -76,6 +79,9 @@ function waterfront(kit,detail) {
 // without building the entire settlement during one sailing frame.
 export function* buildTown(plan,look,detail) {
   const kit=shoreKit();
+  look.gutters=[];
+  look.flues=[];
+  if(detail && !plan.tower)look.lightSources=[];
   look.deckY=plan.walks[0].points[1][1]+(plan.tower?.035:.025);
   for(const [i,lot] of plan.lots.entries()) {
     building(kit,lot,i,detail,look);
@@ -86,11 +92,11 @@ export function* buildTown(plan,look,detail) {
   // XYZ in berth space, W in relative lamp power. Static pools cost no
   // extra render pass. They share the voyage's dusk and rainfall.
   look.lights=cape ? [
-    -28,4.33,15.403,2, -48,3.75,22,3, -87.4,20.9,64,4, -84,21.6,64,2,
+    -28,4.33,15.403,2, -48,3.75,22,3, -87.4,20.9,64,4, -85.32,21.32,64.08,3.1,
     -76.773,21.303,62.081,3.2, -97,21,66,1, -56,3,17,1, -50,4,20,1
   ] : [
-    23.03,4.12,-51.16,4.25, 25.18,2.39,-53.98,2.31, 17.2,3.5,-65,8, 20.9,4,-65.6,6,
-    30.4,4,-66.6,7, 27.7,4.1,-65,6, -8.81,4.02,-67.44,5.2, 51,4,-67,5
+    23.09,3.705,-46.50,4.65, 25.18,2.39,-46.95,2.31, 17.2,3.5,-65,8, 21.4,4.09,-65.4,6,
+    30.4,4,-66.6,7, 27.16,4.1,-65,6, -8.81,4.02,-67.44,5.2, 51,4,-67,5
   ];
   for(const [i,path] of plan.walks.entries()) {
     if(cape&&i===0)continue; // The working pier follows the surveyed tidal bed.
@@ -105,7 +111,7 @@ export function* buildTown(plan,look,detail) {
     }
     kit.box(oak,-48,1.62,19,2.58,.31,6.1);
     kit.box(0x716c60,-82.3,19.31,61.5,18,.24,7.5);
-  } else waterfront(kit,detail);
+  } else waterfront(kit,detail,look.lightSources);
   if(detail) {
     yield;
     if(!cape) {
@@ -116,7 +122,7 @@ export function* buildTown(plan,look,detail) {
       dockWorkers(kit,look);
       yield;
     } else look.localFirst=0;
-    quayDetails(kit,plan);
+    quayDetails(kit,plan,look);
     yield;
   }
   if (cape && detail) {
