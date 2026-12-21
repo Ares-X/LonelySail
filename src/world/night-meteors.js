@@ -1,33 +1,51 @@
 import { Cam } from '../voyage/camera.js';
 import { Activity } from '../voyage/activity.js';
 import { TAU, lerp, mix3, mulberry32, norm3, smooth } from '../core/math.js';
+import { seasonLength } from './climate.js';
 import { Sky } from './sky.js';
 import { Weather } from './weather.js';
 import { S, underway } from '../voyage/state.js';
 import { voyageRate } from '../voyage/aboard.js';
 
 /* ---------- meteors ---------- */
+// One weather year is 48 days. Sporadic meteors come all year, more in the
+// local late summer and autumn and more toward dawn. One shower a year peaks on
+// day 16.5: about ten a clear night at the peak, half that a night either side. Each slot's
+// meteor is fixed by the clock; how many of them a sailor sees depends on how
+// clear and dark the night is.
+const DAY=1440, YEAR_DAYS=seasonLength/DAY, SHOWER_PEAK=16.5, SHOWER_SPREAD=1.2;
+const SPORADIC=.06, SHOWER=.42, DAWN_MAX=1.4;
 const NightMeteors = {
-  // The weather clock advances in local-sky minutes at normal sailing speed.
-  // Every 24-day cycle starts with six nights of a seasonal radiant.
   seed:79019, interval:24, window:-1, time:-Infinity, next:null, active:null,
   head:new Float32Array(4), tail:new Float32Array(4),
-  encounter(slot) {
-    const day=Math.floor(slot*this.interval/1440);
-    const shower=(day%24+24)%24<6;
+  // Meteors per slot from the shower, by time on the weather clock.
+  shower(time) {
+    const off=((time/DAY-SHOWER_PEAK)%YEAR_DAYS+1.5*YEAR_DAYS)%YEAR_DAYS-YEAR_DAYS/2;
+    return SHOWER*Math.exp(-((off/SHOWER_SPREAD)**2));
+  },
+  // Sporadic meteors per slot: about 40% more in the local late summer and autumn.
+  sporadic(time,latitude) {
+    return SPORADIC*(1+.4*Math.sign(latitude)*Math.cos(TAU*(time/DAY-19)/YEAR_DAYS));
+  },
+  encounter(slot,latitude=Sky.lightSample.latitude) {
     const random=mulberry32(this.seed^Math.imul(slot,1013904223));
     const when=slot*this.interval+lerp(4,20,random());
-    if(random()>=(shower ? .34 : .075)) return null;
+    const shower=this.shower(when), sporadic=this.sporadic(when,latitude)*DAWN_MAX;
+    const roll=random();
+    if(roll>=shower+sporadic) return null;
+    const showerTrack=roll<shower;
+    // How clear and dark the night must be for this one to be seen.
+    const odds=showerTrack ? roll/shower : (roll-shower)/sporadic;
     const fireball=random()<.095;
-    // Nearby shower paths share a radiant. Sporadic fireballs can cross from
-    // another bearing. Bearings are fixed in the world, independent of aim.
-    const showerTrack=shower && !fireball;
-    const bearing=showerTrack ? lerp(.29,1.43,random()) : TAU*random();
+    // Nearby shower paths share a radiant. Sporadic meteors and fireballs can
+    // cross from any bearing. Bearings are fixed in the world, independent of aim.
+    const radiant=showerTrack && !fireball;
+    const bearing=radiant ? lerp(.29,1.43,random()) : TAU*random();
     const altitude=lerp(.28,.94,random());
     const span=fireball ? lerp(.22,.37,random()) : lerp(.09,.21,random());
-    const side=showerTrack || random()>=.5 ? 1 : -1;
+    const side=radiant || random()>=.5 ? 1 : -1;
     const cross=span*lerp(.65,1.08,random())*side;
-    return {when,fireball,from:this.direction(bearing,altitude),
+    return {when,fireball,shower:showerTrack,odds,from:this.direction(bearing,altitude),
       to:this.direction(bearing+cross,Math.max(.065,altitude-span)),duration:fireball ? 1.24 : .82};
   },
   direction(bearing,altitude) {
@@ -39,9 +57,16 @@ const NightMeteors = {
       underway && !document.hidden && !Activity.temple && !Weather.paused &&
       Weather.hourTgt===null && Weather.timeFlow<=1/60;
   },
+  // Faint ones need a dark, clear sky: haze, cloud and moonlight hide most of them.
+  seen(event,W) {
+    const clarity=smooth(.075,.6,Sky.stars)*(1-smooth(.45,.78,W.cloud));
+    const hour=Weather.hour<12 ? Weather.hour+24 : Weather.hour;
+    const dawn=event.shower ? 1 : lerp(.6,DAWN_MAX,smooth(19,29,hour))/DAWN_MAX;
+    return this.clearSky(W) && event.odds<clarity*dawn;
+  },
   approaching(W,framed) {
     const n=this.next;
-    if(!n || !this.clearSky(W) || n.when<=S.wt || n.when-S.wt>3*Weather.timeFlow*60)return false;
+    if(!n || !this.seen(n,W) || n.when<=S.wt || n.when-S.wt>3*Weather.timeFlow*60)return false;
     return [n.from,n.to].every(dir=>framed(...dir.map((v,i)=>Cam.pos[i]+100*v)));
   },
   update(W) {
@@ -58,7 +83,7 @@ const NightMeteors = {
     if(next && time>=next.when) {
       // Never replay missed sky events after a preview jump, loading, fast
       // travel or a change in local sky conditions.
-      if(continuous && this.time<next.when && eligible) {
+      if(continuous && this.time<next.when && eligible && this.seen(next,W)) {
         next.startedAt=S.simT-(time-next.when)/(Weather.timeFlow*60);
         this.active=next;
       }
