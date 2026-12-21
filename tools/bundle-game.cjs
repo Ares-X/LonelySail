@@ -33,6 +33,8 @@ module.exports = function bundleGame(root, {diagnostics = false, entry, programs
         'export default new Proxy(Object.create(null),{get:(_,key)=>key});\n'+
         'const keyOf=key=>key; export {keyOf as authoredPlace,keyOf as authoredPort,keyOf as authoredFish,keyOf as authoredShip,keyOf as authoredNavigation,keyOf as originalBoatyard,keyOf as originalFitting};\n'+
         'const weatherNames='+weatherNames+'; export const authoredWeather=key=>weatherNames[key];\n');
+      // Its shots never meet an eclipse, so it leaves out their schedule. Its shaders stay the game's own (web-entry-smoke).
+      fs.writeFileSync(path.join(copy,'src/world/eclipse.js'),'export const Eclipse={sun:[0,0,1,0],moon:[0,9,1,2],update(){},dim:()=>0};\n');
     }
     stageShaders(path.join(root, 'src/shaders/wgsl'), path.join(copy, 'src/shaders/wgsl'), programs);
     let developerEntry;

@@ -6,6 +6,7 @@ import { smooth } from '../core/math.js';
 import { bindBlock, bindTexture, makeBuffer, setU } from './gpu.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
+import { Eclipse } from '../world/eclipse.js';
 import { Field, WMap, Weather } from '../world/weather.js';
 import { PR } from './programs.js';
 import { cloudNoise, reflectionTex, showerCapture, showerDepth, showerLight } from './static-targets.js';
@@ -48,7 +49,7 @@ function common(P, eye=Cam.pos) {
   setU(P, 'uAurora', Sky.aurora);
   setU(P, 'uCloudBase', Sky.cloudBase); setU(P, 'uCloudWind', [Math.sin(Waves.windAng)*W.wind/16,Math.cos(Waves.windAng)*W.wind/16]);
   setU(P, 'uTime', S.t); setU(P, 'uSunDir', Sky.sunDir); setU(P, 'uMoonDir', Sky.moonDir); setU(P, 'uSunCol', Sky.sunCol); setU(P, 'uSunDisk', Sky.sunDisk);
-  setU(P, 'uMoonCol', Sky.moonCol); setU(P, 'uMoonDisk', Sky.moonDisk); setU(P, 'uZenith', Sky.zen); setU(P, 'uHorizon', Sky.hor); setU(P, 'uHorAnti', Sky.horAnti); setU(P, 'uGlowCol', Sky.glow);
+  setU(P, 'uMoonCol', Sky.moonCol); setU(P, 'uMoonDisk', Sky.moonDisk); setU(P, 'uEclipse', Eclipse.sun); setU(P, 'uUmbra', Eclipse.moon); setU(P, 'uZenith', Sky.zen); setU(P, 'uHorizon', Sky.hor); setU(P, 'uHorAnti', Sky.horAnti); setU(P, 'uGlowCol', Sky.glow);
   setU(P, 'uFogCol', Sky.fogCol); setU(P, 'uAmbTop', Sky.ambTop); setU(P, 'uAmbBot', Sky.ambBot);
   setU(P, 'uCirrus', W.cirrus); setU(P, 'uStars', Sky.stars); setU(P,'uStarFrame',Sky.starFrame); setU(P, 'uFogDen', W.fog); setU(P, 'uSkyFog', W.skyFog);
   setU(P, 'uRainbow', W.rainbow * smooth(-0.02, 0.1, Sky.sunDir[1]) * smooth(0.75, 0.4, Sky.sunDir[1])); setU(P, 'uFlash', P===PR.reflection ? 0 : Storm.flash); setU(P, 'uPixAngle', 2 * Math.tan(Cam.fov / 2) / RT.h);

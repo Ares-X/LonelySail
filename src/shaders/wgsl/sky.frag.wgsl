@@ -57,6 +57,8 @@ struct gl_DefaultUniformBlock {
     // The distant shower cells (offset from the boat, width, strength) and their charge and heading.
     uShower: array<vec4<f32>, 6>,
     uShowerStorm: array<vec4<f32>, 6>,
+    uEclipse: vec4<f32>,
+    uUmbra: vec4<f32>,
     uWeatherEye: vec3<f32>,
     uShowerBlend: array<Padded_f32, 16>,
     uShowerReady: f32,
@@ -94,6 +96,7 @@ var uShowerDepth_sampler: sampler;
 var uShowerDepth_image: texture_2d_array<f32>;
 
 //!include sky-layers.wgsl
+//!include sky-eclipse.wgsl
 
 fn meteorLight(ray_4: ptr<function, vec3<f32>>) -> vec3<f32> {
     var path_1: vec3<f32>;
@@ -928,7 +931,7 @@ fn sharpSky(d: vec3<f32>) -> vec3<f32> {
         p = mp * 12f + vec2(face * 1.7f);
         let rocks = fbm3(&p);
         let surface = (0.86f - 0.49f * seas + 0.17f * (rocks - 0.45f)) * (0.54f + 0.46f * face);
-        col = col + unnamed.uMoonDisk * surface * disc;
+        col = col + unnamed.uMoonDisk * surface * disc * moonShade(mp);
     }
     col = col + sunAndAureole(d);
     if (unnamed.uStars > 0.001f && y > 0f && md < 0.99984f) {
