@@ -89,7 +89,7 @@ export default {
   livingFishReadyKey: "按 ",
   livingFishReadyAim: " 备竿，不会自动收帆。点「钓具」换竿、换饵或改钓法。",
   livingFishAimDistance: " 瞄准，",
-  livingFishCast: " 调抛距，轻点空格按预设抛投，按住蓄力松手出手。",
+  livingFishCast: " 调抛距，轻点空格按预设抛投，按住再松手可以抛得更近。",
   livingFishFloatHeading: "浮漂",
   livingFishFloatSign: "：设好钓棚深浅，等漂尖沉下去不再回浮再扬竿，刚点一下就提多半会空钩。",
   tackleOpen: "钓具",

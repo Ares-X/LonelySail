@@ -120,9 +120,9 @@ test('provisions defaults, weight/slots, and damaged-record rejection',async()=>
 
   for (const [damage,message] of [
     [a=>{a.shipyard.sloop={leakSealed:'yes'};},/堵漏/],
-    [a=>{a.provisions.repairKit=13;},/补给库存/],
-    [a=>{a.provisions.repairKit=-1;},/补给库存/],
-    [a=>{a.provisions.firestarter=1.5;},/补给库存/],
+    [a=>{a.provisions.repairKit=13;},/库存记录无效/],
+    [a=>{a.provisions.repairKit=-1;},/库存记录无效/],
+    [a=>{a.provisions.firestarter=1.5;},/库存记录无效/],
     [a=>{a.provisions.meals=Array.from({length:4},()=>({fish:'scad',kg:1,kind:'camp-roast'}));},/热食/],
     [a=>{a.provisions.meals=[{fish:'scad',kg:-1,kind:'camp-roast'}];},/热食/],
   ]) {
@@ -146,7 +146,7 @@ test('switching save language affects validation wording, not record acceptance 
   const before=structuredClone(damaged), oldBefore=structuredClone(old);
   const details='quota {native detail}';
   const localeCases=[
-    ['zh','补给库存无效：repairKit','这个版本读不了旧存档。','账本打不开 · '+details],
+    ['zh','堵漏修补包的库存记录无效。','这个版本读不了旧存档。','账本打不开 · '+details],
     ['en','The leak repair kit stock record is invalid.','This version cannot read older saves.','Could not open the harbor ledger: '+details]
   ];
   for(const [locale,damageMessage,oldMessage,diagnostic] of localeCases){
