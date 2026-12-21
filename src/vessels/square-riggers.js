@@ -1375,10 +1375,11 @@ function buildBlackPearl(ship) {
   return {hull:hull.build(),sails,flexMasts,
     sprayPlatform:[half(-10.0),quarterLevel,-13,-6.50],
     attach:{
-      eye:{at:[.82,quarterLevel+1.64,-9.26]}, 'lamp.stern':{at:lantern}, 'cargo.bed':{at:[1.23,quarterLevel-.003,-7.37]},
-      'crew.bow.feet':deckStation(1.24,deck(9.37)+forecastleRise,9.37,.17),
-      'crew.mast.feet':deckStation(-1.37,hullData(ship).walkable(-1.37,.22),.22,-1.07),
-      'crew.stern.feet':deckStation(-1.09,quarterLevel,-11.31,-Math.PI+.16),
+      // Keep both eye heights outside the sheets' sweep as the staysails reef.
+      eye:{at:[1.72,quarterLevel+1.64,-8.90]}, 'lamp.stern':{at:lantern}, 'cargo.bed':{at:[1.23,quarterLevel-.003,-7.37]},
+      'crew.bow.feet':deckStation(1.68,deck(7.72)+forecastleRise,7.72,.17),
+      'crew.mast.feet':deckStation(-.68,hullData(ship).walkable(-.68,-1.60),-1.60,-1.07),
+      'crew.stern.feet':deckStation(-1.47,quarterLevel,-12.45,-Math.PI+.97),
       // Forward of the raised quarterdeck, with the hand at the higher rail.
       'fishing.hand':fishingHand(ship,-.186,1.39,1.42)
     },
