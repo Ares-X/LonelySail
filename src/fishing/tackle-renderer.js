@@ -1544,6 +1544,7 @@ const FishingVisual = {
       draw(mesh,pos,yaw,pitch,roll,1,0,[0,0,1,0],0,m==='ready' && f.outOfBait?mesh.hookCount:mesh.count);
     };
     const segment=(mesh,start,end)=>{
+      setU(P,'uKind',0);
       const d=end.map((v,i)=>v-start[i]),length=Math.hypot(...d);
       const yaw=Math.atan2(d[0],d[2]), pitch=-Math.atan2(d[1],Math.hypot(d[0],d[2]));
       const model=M4.trs(start,yaw,pitch,0);
@@ -1767,8 +1768,12 @@ const FishingVisual = {
       for(let i=0;arms && i<2;i++){
         const [shoulder,elbow,wrist]=[arms.shoulders[i],arms.elbows[i],arms.wrists[i]].map(p=>M4.xform(Boat.model,p));
         segment(this.netSleeve,shoulder,elbow);segment(this.netSleeve,elbow,wrist);
-        const glove=M4.trs(i?[.23,-.081,.15]:[0,0,0],i?Math.PI*.5:0,0,0);
-        drawModel(this.netHand,M4.mul(matrix,glove),0,[0,0,1,0]);
+        // Use the same crank-pin transform as the regular reeling glove.
+        // This mesh contains only the glove, with no reel vertices or sleeve.
+        if(i){
+          setU(P,'uWheelParts',[0,0,0,0]);setU(P,'uPalm',[0,1]);
+        }
+        drawModel(this.netHand,matrix,i?2:0,[0,0,1,0]);
       }
       drawLiftFish();
       if(!lift.bottom)drawModel(this.float,M4.mul(Boat.model,lift.tackle.floatFrame),0,[0,0,1,0]);

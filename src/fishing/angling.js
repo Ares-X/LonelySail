@@ -698,7 +698,10 @@ const Fishing = {
     FishingStation.fightBearing=this.angle;
     this.lineOut=Math.max(.2,Math.hypot(x-grip[0],z-grip[2],water-this.strikeDepth-grip[1])-.25);
     this.fightRandom=null;
-    this.runSide=voyageRandom()<.5?-1:1;
+    // newRun reverses the previous shoulder. Carry a visible sliding take
+    // into the first run, while keeping the voyage draw for undirected bites.
+    const shoulder=voyageRandom()<.5?-1:1;
+    this.runSide=this.method!=='bottom' && Math.abs(this.take?.lastSide)>.5 ? Math.sign(this.take.lastSide) : shoulder;
     const species=this.catchFish.species;
     // A trevally still chases the bait like a pelagic fish. Only once hooked
     // does it break for the reef, so its take window and diet stay intact.
@@ -912,7 +915,7 @@ const Fishing = {
     const {kind}=take, ready=this.phase==='bite', floating=this.method==='float';
     if (ready) {
       const grip=smooth(0,.27,this.age);
-      return {kind,ready,strength:.68+.32*grip,side:take.lastSide*(1-.45*grip),text:this.message};
+      return {kind,ready,strength:.68+.32*grip,side:take.lastSide*(1+(1-Math.abs(take.lastSide))*grip),text:this.message};
     }
     if (take.elapsed<0) return null;
     const t=take.elapsed/take.duration;
@@ -1308,7 +1311,9 @@ const Fishing = {
       // A fish sounding for cover bears down and holds through the middle of its run.
       drive=smooth(0,.30,cycle)*(1-smooth(.63,1,cycle));
     } else if (this.circling) drive=(.20+.80*drive)*smooth(0,.22,this.stamina);
-    this.burst=Math.min(1,drive*this.runPower*(.20+.80*this.stamina));
+    // Fry still kick, but a few grams cannot stall the handle like a bream.
+    const lightness=1-smooth(0,.15,fish.weight);
+    this.burst=Math.min(1,drive*this.runPower*(.20+.80*this.stamina))*(1-.71*lightness);
     if (r) {
       // The kick has to stretch the line against the moving rail before any
       // force reaches the rod, clutch or hull.
@@ -1482,7 +1487,7 @@ const Fishing = {
     const towLift=towing && !r && !winding ? Math.max(0,sweep)*smooth(0,.26,stretch)*brace : 0;
     this.leadSpeed+=towLift*5;
     this.leadSpeed=r ? 0 : this.leadSpeed*Math.exp(-dt*(1.4+8*this.burst));
-    const give=this.leadSpeed+stretch*(2.4+.65*(1-this.stamina)-.86*bulk*this.burst+
+    const give=this.leadSpeed+stretch*(2.4+3.6*lightness+.65*(1-this.stamina)-.86*bulk*this.burst+
       2.4*turn+(towing ? Math.max(0,this.liftTarget-this.rodLift) : raising)*2.6*(1-this.burst)*yielding);
     if (offBed) {
       // The vertical component of the same tight line brings a deep fish up.
@@ -1573,7 +1578,7 @@ const Fishing = {
     const reserve=towing ? this.reserve : 0;
     const recovery=towing && !working && !r && !this.burst && stretch<.12 ?
       .012*(1-smooth(150,210,this.age)) : 0;
-    this.stamina=clamp(this.stamina+dt*recovery-(dt*fatigue+pumpWork+towLift*.38)/(endurance*(1+2*bulk)+reserve),0,1);
+    this.stamina=clamp(this.stamina+dt*recovery-(dt*fatigue+pumpWork+towLift*.38)/(endurance*(1-.58*lightness+2*bulk)+reserve),0,1);
     // Advance the visible tail stroke continuously across a change of run. One lateral
     // sweep can break the surface; a diving or airborne fish cannot keep slapping it.
     const lastStroke=this.tailPhase;
@@ -1638,7 +1643,7 @@ const Fishing = {
   get landingCue() {
     const r=this.rail;
     // Only the roll is scripted. Reach, depth and line still have to hold at contact.
-    return this.canLand && !Number.isFinite(r.netAge) && flankOpen(r,railRoll(r,r.age+NET_ENTRY));
+    return !this.rodLanding && this.canLand && !Number.isFinite(r.netAge) && flankOpen(r,railRoll(r,r.age+NET_ENTRY));
   },
   updateRail(dt,reach) {
     let r=this.rail;
@@ -1721,9 +1726,17 @@ const Fishing = {
     const goingBack=lift.netRequested || this.liftTarget<.5 || !calmForRodLift(Boat,Waves.Hs,Weather.cur.wind) || Boat.area>.05 ||
       Math.abs(Boat.rudder-lift.rudder)>.05;
     lift.returning ||= !lift.rest && goingBack;
-    this.message=t('fish-sales',lift.returning?'rodLiftLower':'rodLiftHaul');
+    this.message=t('fish-sales',lift.returning?'rodLiftLower':lift.time>=lift.moments[1]?'rodLiftSwing':'rodLiftHaul');
+    const paid=lift.paid, resting=lift.rest;
     const result=lift.returning?lowerRodLift(lift,dt):stepRodLift(lift,dt,this.held);
+    // Once the fish is clear, the swing continues with a stationary handle.
+    // Do not loop the last wet winding sound through the transfer to deck.
+    this.windRate=dt>0 ? Math.max(0,paid-lift.paid)/dt : 0;
+    this.payoutRate=0;
+    if (dt>0) FishingSound.spool(this.windRate,lift.rig.load/13);
+    if (!resting && lift.rest) FishingSound.play('deck-touch');
     if(result==='deck') {
+      FishingSound.play('deck-flank');
       this.finishLanding();
       return true;
     }
@@ -1792,8 +1805,9 @@ const Fishing = {
     if (r.stage==='run') return cues.tailKick;
     if (this.distance>this.landingReach || this.fishDepth>=.48) return cues.guideToRail;
     if (this.looseLine>=1.05 || this.tension>=.82) return this.looseLine>=1.05?cues.railSlack:cues.railTight;
-    if (this.landingCue) return inWater?cues.holdAlongside:cues.netTiming;
-    if (!this.rodLiftRetry && this.canLiftAboard()) return t('fish-sales','rodLiftOffer');
+    const lift=!this.rodLiftRetry && this.canLiftAboard();
+    if (this.landingCue && !(lift && this.catchFish.weight<.15)) return inWater?cues.holdAlongside:cues.netTiming;
+    if (lift) return t('fish-sales','rodLiftOffer');
     if (this.canLand) return cues.missedTurn;
     return cues.railWaiting;
   },

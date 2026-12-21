@@ -214,7 +214,7 @@ const FishingStation = {
       // the flank after a missed scoop, especially when the boat drifts in.
       const watchFlank=r.stage==='settle' ? smooth(0,.36,r.age) :
         r.stage==='scoop' ? 1-smooth(0,.52,r.age) : 0;
-      const leanOut=!lift && Activity.fishing==='fight' ? watchFlank*(1-smooth(.50,1.18,span)) : 0;
+      const leanOut=Activity.fishing==='fight' ? watchFlank*(1-smooth(.50,1.18,span)) : 0;
       const close=add3(add3(grip,scale3(side,-.47+1.42*leanOut)),scale3(along,-reach*(1+.35*narrow-.41*leanOut)));
       close[1]=Math.max(grip[1]+.54+.29*reach*(1+narrow)-.55*leanOut,Waves.height(close[0],close[2])+1.10);
       if(lift) {
@@ -497,7 +497,9 @@ const FishingSound = {
   },
   play(event, touchGain=1) {
     if (!Snd.ready || Snd.ctx.state!=='running' || document.hidden) return;
-    const t=Snd.ctx.currentTime, [dist,pan]=Snd.location(...FishingStation.grip);
+    const deck=event==='deck-touch' || event==='deck-flank';
+    const source=deck?M4.xform(Boat.model,Fishing.rodLanding.rest.contact):FishingStation.grip;
+    const t=Snd.ctx.currentTime, [dist,pan]=Snd.location(...source);
     const level=1/(1+Math.max(0,dist-1.5)*.032), pitch=timbres[Fishing.rodId].blank;
     const gear=Snd.fxPan(pan*.80,0,Snd.fishingBus);
     if (event==='flex' || event==='bearing' || event==='rebound') {
@@ -509,6 +511,14 @@ const FishingSound = {
       Snd.burst(Snd.brown,t+.007,length,root,2,.45*strength,'bandpass',gear,.009,root*(release?1.32:.8));
       const creak=Snd.burst(Snd.pink,t+.018,length,root*1.13,12,.43*strength,'bandpass',gear,.018,root*(release?1.76:.85));
       creak.s.onended=()=>gear.disconnect();
+    } else if (deck) {
+      // First contact is a small wet tick. The board sounds as the flank settles.
+      const flank=event==='deck-flank', mass=Math.sqrt(Fishing.catchFish.weight);
+      const force=level*(.37+.78*mass), root=flank?245-100*mass:410;
+      Snd.burst(Snd.white,t,.042,flank?1790:2860,1.1,.29*force,'bandpass',gear,.002,940);
+      Snd.burst(Snd.brown,t,.095,root*2,.82,(flank?.62:.29)*force,'lowpass',gear,.004,root);
+      const wood=Snd.burst(Snd.pink,t+.006,.15,root,4,(flank?.47:.18)*force,'bandpass',gear,.004,root*.78);
+      wood.s.onended=()=>gear.disconnect();
     } else if (event==='kit') {
       // The latch releases before the tackle in its tray settles against the lid.
       const open=Snd.handTempo();
