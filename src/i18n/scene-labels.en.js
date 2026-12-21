@@ -115,6 +115,7 @@ export default {
   "low-resolution-sea-mist": "Low-resolution sea mist",
   "reflection-draw-target": "Reflection draw target",
   "half-resolution-sky": "Half-resolution sky",
+  "sun-beams": "Sun beams",
   "half-resolution-water-reflection": "Half-resolution water reflection",
   "half-resolution-water-reflection-depth": "Half-resolution water reflection depth",
   "scene-4": "Scene ×4",

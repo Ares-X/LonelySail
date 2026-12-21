@@ -17,6 +17,23 @@ function sceneAir(W) {
   return !Activity.temple && sun[1]>.018
       ? .00029*humidAir*smooth(.018,.085,sun[1])*(1-smooth(.30,.85,W.rain)) : 0;
 }
+// Beams through gaps in the clouds, gathered from the half-resolution sky toward the sun's place on screen. Returns
+// their strength for the composite: strongest with a low sun, faint at noon, fading as the sun leaves the frame. The
+// low tier draws the sky whole and has none.
+const sunUV=[0,0];
+function drawSunBeams(sun) {
+  if (!RT.sunBeams || sun[1] <= 0) return 0;
+  const m=Cam.vp, w=m[3]*sun[0]+m[7]*sun[1]+m[11]*sun[2];
+  if (w <= 0) return 0;
+  const u=.5+.5*(m[0]*sun[0]+m[4]*sun[1]+m[8]*sun[2])/w, v=.5+.5*(m[1]*sun[0]+m[5]*sun[1]+m[9]*sun[2])/w;
+  const framed=(1-smooth(.15,.6,Math.max(-u,u-1,0)))*(1-smooth(.15,.6,Math.max(-v,v-1,0)));
+  if (framed <= 0) return 0;
+  const P=PR.sunBeams;
+  sunUV[0]=u; sunUV[1]=v;
+  bindTexture(P,'uSky',RT.skyHalf); setU(P,'uSunUV',sunUV); setU(P,'uAspect',RT.w/RT.h);
+  beginPass(RT.sunBeamsFBO,{label:'sun beams'}); drawFullscreen(P); endPass();
+  return 24*framed*(.25+.75*(1-smooth(.12,.6,sun[1])));
+}
 // WebGL resolved with a blit. A WebGPU colour resolve belongs to the pass that draws it, so the multisampled scene colour is
 // resolved as that pass ends and is never stored; depth has no resolve, so it is stored only when a later pass reads it.
 // The sea's copy samples the shaded image, a texture of its own, because the composite texture is the resolve target.
@@ -42,12 +59,14 @@ function finishScene(W,shore) {
     bindTexture(P,'uTex',B[i].t); setU(P, 'uW', 0.85);
     beginPass(B[i - 1].f,{label:'bloom up'}); drawFullscreen(P,State.additive); endPass();
   }
+  const beams=air>0 ? drawSunBeams(sun) : 0;
   P = PR.comp;
   bindTexture(P,'uScene',RT.sceneTex); bindTexture(P,'uBloom',B[0].t);
   ElderGaze.bind(P);
   setU(P,'uAir',air);
   // Both are only read when uAir is positive.
   bindTexture(P,'uDepth',RT.sceneDepth); bindTexture(P,'uSkyReflection',reflectionTex);
+  bindTexture(P,'uSunBeams',RT.sunBeams || reflectionTex); setU(P,'uBeams',beams); setU(P,'uSunUV',sunUV);
   if(air>0){
     setU(P,'uInvRotationVP',Cam.invVProt); setU(P,'uForward',Cam.dir);
     setU(P,'uProjZ',[Cam.proj[10],Cam.proj[14]]); setU(P,'uCloudBase',Sky.cloudBase);

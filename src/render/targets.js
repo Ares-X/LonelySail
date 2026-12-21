@@ -224,13 +224,13 @@ function releaseSceneTargets() {
   RT.deckTex=RT.deckFBO=null;
   RT.mirrorTex?.mirrorSource?.texture.destroy();
   RT.mirrorHalf?.tex.mirrorSource?.texture.destroy();
-  for (const key of ['sceneTex','sceneDepth','mirrorTex','mirrorDepth','msC','msD','shadedTex','seaTex','seaDepth','mistTex','skyHalf']) {
+  for (const key of ['sceneTex','sceneDepth','mirrorTex','mirrorDepth','msC','msD','shadedTex','seaTex','seaDepth','mistTex','skyHalf','sunBeams']) {
     RT[key]?.texture.destroy();
     RT[key]=null;
   }
   if (RT.mirrorHalf) { RT.mirrorHalf.tex.texture.destroy(); RT.mirrorHalf.depth.texture.destroy(); }
   for (const b of RT.bl) b.t.texture.destroy();
-  for (const key of ['sceneFBO','shadedFBO','seaFBO','ms','mistComposite','mistFBO','mirrorFBO','mistTex','mirrorHalf','skyHalfFBO']) RT[key]=null;
+  for (const key of ['sceneFBO','shadedFBO','seaFBO','ms','mistComposite','mistFBO','mirrorFBO','mistTex','mirrorHalf','skyHalfFBO','sunBeamsFBO']) RT[key]=null;
   RT.bl=[];
   RT.w=RT.h=0;
 }
@@ -290,6 +290,9 @@ function allocateSceneTargets(w,h,profile) {
   if (profile.halfSky) {
     RT.skyHalf = makeTexture({label:sceneLabels["half-resolution-sky"],size:[Math.ceil(w/2),Math.ceil(h/2)],format:COLOR_FORMAT,target:true,filter:linear});
     RT.skyHalfFBO = makeTarget({color:[RT.skyHalf]});
+    // Beams of sunlight through gaps in the clouds, gathered from the half-resolution sky (composite.js).
+    RT.sunBeams = makeTexture({label:sceneLabels["sun-beams"],size:[Math.ceil(w/2),Math.ceil(h/2)],format:COLOR_FORMAT,target:true,filter:linear});
+    RT.sunBeamsFBO = makeTarget({color:[RT.sunBeams]});
   }
   for (let i=0;i<profile.bloomLevels;i++) {
     const bw=Math.max(2,w>>(i+profile.bloomShift)), bh=Math.max(2,h>>(i+profile.bloomShift));
