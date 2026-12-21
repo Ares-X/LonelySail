@@ -309,6 +309,9 @@ function main() {
   // The sleeper's fragment stage routes its distance-field queries through loops (one inlined copy per call site).
   handwritten.add('sleeper-in-fog.frag.wgsl');
   for (const file of ['lightning-channel.vert.wgsl', 'lightning-channel.frag.wgsl', 'camp-flame-and-smoke.frag.wgsl', 'camp-fire-composite.frag.wgsl']) handwritten.add(file);
+  // Physical materials share the voyage's directional sky fill.
+  for (const id of ['three', 'three-4', 'three-5', 'three-turtle', 'three-cargo-ma', 'three-cargo-manc',
+    'three-cargo-manrx', 'three-cargo-manrxc', 'three-cargo-mnrx', 'three-cargo-mt']) handwritten.add(id + '.frag.wgsl');
   for (const file of handwritten) if (!fs.existsSync(path.join(dir, file))) throw Error('Missing handwritten WGSL: ' + file);
   const outputs = new Set();
   for (const [id, options] of Object.entries(ported)) {

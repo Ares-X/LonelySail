@@ -45,7 +45,7 @@ struct PointLight {
 }
 
 struct HemisphereLight {
-    direction: vec3<f32>,
+    horizonBias: vec3<f32>,
     skyColor: vec3<f32>,
     groundColor: vec3<f32>,
 }
@@ -286,19 +286,7 @@ fn transformDirectionByInverseViewMatrix_u0028_vf3_u003b_mf44_u003b(dir: ptr<fun
     return normalize((vec4<f32>(_e3.x, _e3.y, _e3.z, 0f) * _e8).xyz);
 }
 
-fn getHemisphereLightIrradiance_u0028_struct_u002d_HemisphereLight_u002d_vf3_u002d_vf3_u002d_vf31_u003b_vf3_u003b(hemiLight: HemisphereLight, normal: vec3<f32>) -> vec3<f32> {
-    var dotNL: f32;
-    var hemiDiffuseWeight: f32;
-    var irradiance_2: vec3<f32>;
-
-    dotNL = dot(normal, hemiLight.direction);
-    let _e8 = dotNL;
-    hemiDiffuseWeight = ((0.5f * _e8) + 0.5f);
-    let _e13 = hemiDiffuseWeight;
-    irradiance_2 = mix(hemiLight.groundColor, hemiLight.skyColor, vec3(_e13));
-    let _e16 = irradiance_2;
-    return _e16;
-}
+//!include prop-sky.wgsl
 
 fn getAmbientLightIrradiance_u0028_vf3_u003b(ambientLightColor: vec3<f32>) -> vec3<f32> {
     var irradiance_3: vec3<f32>;
@@ -590,7 +578,6 @@ fn main_1() {
     var param_22: ReflectedLight;
     var iblIrradiance: vec3<f32>;
     var irradiance_5: vec3<f32>;
-    var arg: HemisphereLight;
     var radiance_2: vec3<f32>;
     var clearcoatRadiance_1: vec3<f32>;
     var skyRay: vec3<f32>;
@@ -864,13 +851,7 @@ fn main_1() {
     let _e497 = unnamed.ambientLightColor;
     let _e498 = getAmbientLightIrradiance_u0028_vf3_u003b(_e497);
     irradiance_5 = _e498;
-    let _e501 = unnamed.hemisphereLights[0i];
-    let _e502 = geometryNormal_3;
-    arg.direction = _e501.direction;
-    arg.skyColor = _e501.skyColor;
-    arg.groundColor = _e501.groundColor;
-    let _e509 = arg;
-    let _e510 = getHemisphereLightIrradiance_u0028_struct_u002d_HemisphereLight_u002d_vf3_u002d_vf3_u002d_vf31_u003b_vf3_u003b(_e509, _e502);
+    let _e510 = propSkyIrradiance(geometryNormal_3);
     let _e511 = irradiance_5;
     irradiance_5 = (_e511 + _e510);
     radiance_2 = vec3<f32>(0f, 0f, 0f);

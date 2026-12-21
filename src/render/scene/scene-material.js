@@ -25,6 +25,7 @@ export function createVoyageSkyRig(scene) {
     update(sky,flash=0) {
       fill.color.fromArray(sky.ambTop).addScalar(flash*.44);
       fill.groundColor.fromArray(sky.ambBot);
+      fill.userData.horizonBias=sky.horizonBias;
       sun.color.fromArray(sky.sunCol); sun.position.fromArray(sky.sunDir);
       moon.color.fromArray(sky.moonCol); moon.position.fromArray(sky.moonDir);
       fill.visible=sun.visible=moon.visible=true;

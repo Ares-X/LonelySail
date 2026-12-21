@@ -532,12 +532,7 @@ fn strikeSurfaceLight(n_2: ptr<function, vec3<f32>>, point: ptr<function, vec3<f
 
 }
 
-fn diffuseSky(n_3: ptr<function, vec3<f32>>, sun_1: ptr<function, vec3<f32>>, lower_1: ptr<function, vec3<f32>>, upper_5: ptr<function, vec3<f32>>) -> vec3<f32> {
-    var base_4: vec3<f32>;
-    base_4 = mix(*lower_1, *upper_5, vec3(0.5f + 0.5f * (*n_3).y));
-    return max(base_4 * 0.53f, base_4 + unnamed.uHorizonBias * dot((*n_3).xz, (*sun_1).xz));
-
-}
+//!include diffuse-sky.wgsl
 
 fn islandReliefHeight(lp: ptr<function, vec2<f32>>) -> f32 {
     var encoded: vec2<f32>;
@@ -2168,10 +2163,6 @@ fn shadeLand() {
     var sunlight: vec3<f32>;
     var moonlight: vec3<f32>;
     var lit_6: vec3<f32>;
-    var diffuseSkyN: vec3<f32>;
-    var diffuseSkySun: vec3<f32>;
-    var diffuseSkyLower: vec3<f32>;
-    var diffuseSkyUpper: vec3<f32>;
     var strikeSurfaceLightN: vec3<f32>;
     var strikeSurfaceLightPoint: vec3<f32>;
     var col_4: vec3<f32>;
@@ -2897,18 +2888,8 @@ fn shadeLand() {
     }
     sunlight = unnamed.uSunCol * clouds.x * (1f - 0.84f * campShadow);
     moonlight = unnamed.uMoonCol * clouds.y * (1f - 0.84f * campShadow);
-    let sunlightValue = sunlight;
-    let ndl1Value = ndl_1;
-    let moonlightValue = moonlight;
-    let n2Value = N_2;
-    let uMoonDirValue = unnamed.uMoonDir;
-    diffuseSkyN = N_2;
-    diffuseSkySun = unnamed.uSunDir;
-    diffuseSkyLower = unnamed.uAmbBot;
-    diffuseSkyUpper = unnamed.uAmbTop;
-    let diffuseSkySample = diffuseSky(&diffuseSkyN, &diffuseSkySun, &diffuseSkyLower, &diffuseSkyUpper);
-    lit_6 = sunlightValue * ndl1Value * 0.9f + moonlightValue * max(dot(n2Value, uMoonDirValue), 0f) + diffuseSkySample * (0.9f
-        * skyVisibility);
+    let fill = diffuseSky(N_2, unnamed.uSunDir, unnamed.uAmbBot, unnamed.uAmbTop, unnamed.uHorizonBias);
+    lit_6 = sunlight * ndl_1 + moonlight * max(dot(N_2, unnamed.uMoonDir), 0f) + fill * skyVisibility;
     if (unnamed.uStrike.w > 0.001f) {
         strikeSurfaceLightN = N_2;
         strikeSurfaceLightPoint = vW_1;
