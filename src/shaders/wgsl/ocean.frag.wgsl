@@ -3671,6 +3671,19 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     col *= mix(1f, 0.82f + 0.24f * crestDepth, movingSea * (1f - foam) * resolvedCrests);
     warmFaces = warmBand * (0.16f + 0.84f * openSky) * (0.32f + 0.68f * exposure_3);
     col = col + unnamed.uGlowCol * lowSun * warmFaces * (0.06f + 0.37f * F) * (0.3f + 0.7f * nearSun) * direct.x * (1f - cover);
+    // Through broken cloud the sun lights the sea in patches. Near the eye the glints show it; far off the facets merge
+    // and the whole patch shines, past the Fresnel mix that hides the water's body there. Compare this spot's own gap with
+    // the mean opening around the sun: a clear sky and a closed deck have no patches. cloudLightAt already has the shade.
+    // The merged facets shine only where a likely slope turns the sun to the eye, so the patches gather around its bearing
+    // and pale under a high sun.
+    let sheenHalf = L + V;
+    let sheenSlope = dot(sheenHalf.xz, sheenHalf.xz) / pow(max(sheenHalf.y, 0.35f), 2f);
+    let patchReach = smoothstep(80f, 600f, dist) * (1f - cover) * exp(-0.35f * sheenSlope) * mix(1f, 0.2f, smoothstep(0.55f, 0.85f, L.y));
+    if (unnamed.uSunCol.x > 0f && patchReach > 0.004f) {
+        let meanGap = textureSampleLevel(uSkyReflection_image, uSkyReflection_sampler, skyProbeUV(L), 4.5f).w;
+        let patchGap = max(0f, deckTransmission(cloudLightAtRel, L, 0.8f) - meanGap);
+        col += unnamed.uSunCol * (4f * meanGap * (1f - meanGap) * patchGap * 1.2f * patchReach);
+    }
     // sun / moon specular (GGX)
     rough = clamp(.26f * wakeFoam + 0.035f + unnamed.uRough + fp * 0.016f + min(dist * 0.00004f, 0.065f), 0.02f, 0.5f);
     rough = mix(rough, max(0.047f, rough * 0.61f) + min(fp * 0.02f, 0.036f), unnamed.uGaleSea.y * 0.86f);
