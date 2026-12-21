@@ -34,18 +34,34 @@
 
 行き先に迷ったら、タイトル画面で **Letter from Beacon Cape** を開いてみてください。はしけに積んであるのは、港に帰る船の目印になる灯りです。金色の印を頼りに、赤と白の灯台の下にある桟橋へ。積み荷の状態を60%以上に保って届けると、日が暮れてから桟橋に緑の灯りが二つともります。
 
-## 試しに海へ出る
+## 海の十二景
 
-画像を選ぶとその海で試せます。大きなうねりに挑むなら[嵐の海峡へ](https://lonelysail.app/?practice&scene=squall-passage&weather-practice=10&seed=9848)。画面上部の方位帯にオレンジ色の波の印が出たら、帆を縮めて船首を波に向けてください。
+映像を選ぶと、その海で試しに船を操れます。[雷雨の海峡](https://lonelysail.app/?practice&scene=squall-passage&weather-practice=9&seed=132)にも出られます。画面上部の方位帯にオレンジ色の波の印が出たら、帆を縮めて船首を波に向けてください。
 
 <table>
   <tr>
-    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=04"><img src="./docs/media/downpour.webp" alt="灯台の岬の豪雨"><br>灯台の岬の豪雨</a></td>
-    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=squall-passage&amp;weather-practice=9&amp;seed=132"><img src="./docs/media/lightning.webp" alt="嵐の海峡の稲妻"><br>嵐の海峡の稲妻</a></td>
+    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=glass-lagoon&amp;weather-practice=0&amp;seed=12"><img src="./docs/media/glass-lagoon.gif" width="100%" alt="白砂の入り江"><br>白砂の入り江</a></td>
+    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=04&amp;weather-practice=9&amp;seed=132"><img src="./docs/media/lightning-at-sea.gif" width="100%" alt="灯台の岬の雷雨"><br>灯台の岬の雷雨</a></td>
   </tr>
   <tr>
-    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=verdant-atoll"><img src="./docs/media/lagoon.webp" alt="浮翠環礁の浅瀬"><br>浮翠環礁の浅瀬</a></td>
-    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=polar-night"><img src="./docs/media/aurora.webp" alt="双脊氷河のオーロラ"><br>双脊氷河のオーロラ</a></td>
+    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=16&amp;weather-practice=0&amp;seed=42"><img src="./docs/media/seabirds.gif" width="100%" alt="朝焼けと海鳥"><br>朝焼けと海鳥</a></td>
+    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=lantern-gyre&amp;weather-practice=0&amp;seed=212"><img src="./docs/media/whale-breach.gif" width="100%" alt="南回海盆のクジラ"><br>南回海盆のクジラ</a></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=04&amp;weather-practice=2&amp;seed=18"><img src="./docs/media/downpour.gif" width="100%" alt="岬沖の豪雨"><br>岬沖の豪雨</a></td>
+    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=squall-passage&amp;weather-practice=10&amp;seed=132"><img src="./docs/media/over-the-bow.gif" width="100%" alt="船首を洗う波"><br>船首を洗う波</a></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=squall-passage&amp;weather-practice=10&amp;seed=9848"><img src="./docs/media/storm-strait.gif" width="100%" alt="嵐の海峡の大波"><br>嵐の海峡の大波</a></td>
+    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=rose-swell&amp;weather-practice=0&amp;seed=57"><img src="./docs/media/sunset.gif" width="100%" alt="回帆海盆の夕日"><br>回帆海盆の夕日</a></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=verdant-atoll&amp;weather-practice=0&amp;seed=123"><img src="./docs/media/jadefloat.gif" width="100%" alt="浮翠環礁の浅瀬"><br>浮翠環礁の浅瀬</a></td>
+    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=glacier-approach&amp;weather-practice=0&amp;seed=425"><img src="./docs/media/glacier.gif" width="100%" alt="双脊氷河の流氷"><br>双脊氷河の流氷</a></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=star-tide&amp;weather-practice=0&amp;seed=142"><img src="./docs/media/glowing-wake.gif" width="100%" alt="星潮海の光る航跡"><br>星潮海の光る航跡</a></td>
+    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=polar-night&amp;weather-practice=0&amp;seed=85"><img src="./docs/media/aurora.gif" width="100%" alt="北冕外海のオーロラ"><br>北冕外海のオーロラ</a></td>
   </tr>
 </table>
 

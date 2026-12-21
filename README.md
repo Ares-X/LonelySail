@@ -34,18 +34,34 @@ Hold **W** to leave port. Steer with **A / D** and shorten sail with **S**. On a
 
 For a first destination, open **Letter from Beacon Cape** on the title screen. Ruth has a crate of pilot lamps waiting on the barge. Follow the gold marker to the pier below the red-and-white lighthouse. Deliver the lamps in at least 60% condition and come back after dark to see two green lights on the pier.
 
-## Choose a sea
+## Twelve glimpses of life at sea
 
-Select a scene to start a practice voyage. For bigger swells, try the [gale in Storm Strait](https://lonelysail.app/?practice&scene=squall-passage&weather-practice=10&seed=9848). Watch for the orange wave marker, shorten sail and turn the bow into the waves.
+Each clip opens a practice voyage in the same waters. Try a [thunderstorm in Storm Strait](https://lonelysail.app/?practice&scene=squall-passage&weather-practice=9&seed=132). When the orange wave marker appears, shorten sail and turn the bow into the waves.
 
 <table>
   <tr>
-    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=04"><img src="./docs/media/downpour.webp" alt="Beacon Cape · Downpour"><br>Beacon Cape · Downpour</a></td>
-    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=squall-passage&amp;weather-practice=9&amp;seed=132"><img src="./docs/media/lightning.webp" alt="Storm Strait · Lightning"><br>Storm Strait · Lightning</a></td>
+    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=glass-lagoon&amp;weather-practice=0&amp;seed=12"><img src="./docs/media/glass-lagoon.gif" width="100%" alt="Glass Lagoon"><br>Glass Lagoon</a></td>
+    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=04&amp;weather-practice=9&amp;seed=132"><img src="./docs/media/lightning-at-sea.gif" width="100%" alt="Thunder at Beacon Cape"><br>Thunder at Beacon Cape</a></td>
   </tr>
   <tr>
-    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=verdant-atoll"><img src="./docs/media/lagoon.webp" alt="Jadefloat Atoll · Shallows"><br>Jadefloat Atoll · Shallows</a></td>
-    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=polar-night"><img src="./docs/media/aurora.webp" alt="Twin Ridge Glacier · Aurora"><br>Twin Ridge Glacier · Aurora</a></td>
+    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=16&amp;weather-practice=0&amp;seed=42"><img src="./docs/media/seabirds.gif" width="100%" alt="Seabirds at dawn"><br>Seabirds at dawn</a></td>
+    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=lantern-gyre&amp;weather-practice=0&amp;seed=212"><img src="./docs/media/whale-breach.gif" width="100%" alt="A breach in Capricorn Basin"><br>A breach in Capricorn Basin</a></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=04&amp;weather-practice=2&amp;seed=18"><img src="./docs/media/downpour.gif" width="100%" alt="Rain off the cape"><br>Rain off the cape</a></td>
+    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=squall-passage&amp;weather-practice=10&amp;seed=132"><img src="./docs/media/over-the-bow.gif" width="100%" alt="Over the bow"><br>Over the bow</a></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=squall-passage&amp;weather-practice=10&amp;seed=9848"><img src="./docs/media/storm-strait.gif" width="100%" alt="Storm Strait"><br>Storm Strait</a></td>
+    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=rose-swell&amp;weather-practice=0&amp;seed=57"><img src="./docs/media/sunset.gif" width="100%" alt="Sunset in Turnsail Basin"><br>Sunset in Turnsail Basin</a></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=verdant-atoll&amp;weather-practice=0&amp;seed=123"><img src="./docs/media/jadefloat.gif" width="100%" alt="Jadefloat Atoll"><br>Jadefloat Atoll</a></td>
+    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=glacier-approach&amp;weather-practice=0&amp;seed=425"><img src="./docs/media/glacier.gif" width="100%" alt="Ice off Twin Ridge"><br>Ice off Twin Ridge</a></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=star-tide&amp;weather-practice=0&amp;seed=142"><img src="./docs/media/glowing-wake.gif" width="100%" alt="A wake in Startide Sea"><br>A wake in Startide Sea</a></td>
+    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=polar-night&amp;weather-practice=0&amp;seed=85"><img src="./docs/media/aurora.gif" width="100%" alt="Northern lights"><br>Northern lights</a></td>
   </tr>
 </table>
 
