@@ -294,8 +294,12 @@ const VoyageSurvival = {
   // tiller through sternway and the final countersteer, until the crest passes.
   waveHelm(steer) {
     const a=this.lookout;
-    if (!a?.turn || a.seconds<=0 || Math.sign(steer)!==a.turn) return null;
+    if (!a) return null;
     let error=angWrap(a.bearing-Boat.heading);
+    // Letting go with the bow near the crest completes the order. The next press
+    // is an ordinary turn, even with more crests of the same train behind this one.
+    if (!steer && Math.abs(error)<.35) a.met=true;
+    if (a.met || !a.turn || a.seconds<=0 || Math.sign(steer)!==a.turn) return null;
     if (Math.abs(error)>Math.PI*.9 && error*a.turn<0) error+=a.turn*Math.PI*2;
     const limit=Math.abs(steer);
     return clamp(3.3*(error-.9*Boat.yawRate),-limit,limit);
@@ -320,7 +324,7 @@ const VoyageSurvival = {
       const error=angWrap(crest.bearing-Boat.heading-.9*Boat.yawRate);
       const sameTrain=this.lookout?.bearing===crest.bearing;
       const turn=prior?.turn || (sameTrain && this.lookout.turn) || (Math.abs(error)<.14 ? 0 : Math.sign(error));
-      if (!crest.impact || !this.lookout || this.lookout.id===crest.id) this.lookout={...crest,fromFast,turn};
+      if (!crest.impact || !this.lookout || this.lookout.id===crest.id) this.lookout={...crest,fromFast,turn,met:sameTrain && this.lookout.met};
       if (!this.danger) {
         const pilot=PassagePilot.target;
         PassagePilot.stop(rescueText('waveHelmReturned'));
