@@ -76,6 +76,8 @@ export default {
   "cardFailed": "Could not make the catch card.",
   "steeredClear": "Drew the rod to the opposite side to steer the fish clear of the reef",
   "keptJump": "Lowered the rod tip and kept contact as the fish came down",
+  "liftedDive": "Lifted as the run eased and reeled on the drop",
+  "turnedAcross": "Turned a crossing fish back towards the boat",
   "gatheredSlack": "Reeled in the slack as the fish turned back",
   "troll": "Trolling",
   "float": "Float fishing",
