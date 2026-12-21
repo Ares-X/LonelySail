@@ -172,7 +172,7 @@ async function stormRun(page, id, seconds=100, closeHauled=false) {
       // Aim 45° off the incoming wind and reverse the helm when making sternway.
       if(closeHauled && i%15===0){
         const aim=Math.atan2(-Boat.tw[0],-Boat.tw[1])-Math.PI/4;
-        const turn=(angWrap(aim-Boat.heading)-.9*Boat.yawRate)*(Boat.u-Boat.waterFlow[5]<0?-1:1);
+        const turn=angWrap(aim-Boat.heading)-.9*Boat.yawRate;
         Keys.KeyA=turn>.055; Keys.KeyD=turn<-.055;
       }
       sailQA.step(dt,0);

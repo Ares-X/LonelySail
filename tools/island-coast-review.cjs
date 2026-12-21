@@ -103,7 +103,7 @@ function setUp(route) {
       const relative=sailQA.angWrap(wanted-windFrom);
       const target=Math.abs(relative)<.85 ? windFrom+.85*(relative<0?-1:1) : wanted;
       const slip=sailQA.clamp(Math.atan2(sailQA.Boat.v,Math.max(1,sailQA.Boat.u)),-.14,.14);
-      const steer=(sailQA.angWrap(target-sailQA.Boat.heading)-slip-.88*sailQA.Boat.yawRate)*(sailQA.Boat.u-sailQA.Boat.waterFlow[5]<-.06?-1:1);
+      const steer=sailQA.angWrap(target-sailQA.Boat.heading)-slip-.88*sailQA.Boat.yawRate;
       sailQA.Keys.KeyA=steer>.045; sailQA.Keys.KeyD=steer<-.045;
       sailQA.step(.12,0,.12,.12); steps++;
       if(sailQA.Boat.ground) throw Error('Grounded on '+route.id+' at step '+steps);

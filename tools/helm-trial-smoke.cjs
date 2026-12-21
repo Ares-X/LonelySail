@@ -53,7 +53,7 @@ async function run() {
         }
         const drift = sailQA.clamp(Math.atan2(sailQA.Boat.v,Math.max(1.1,sailQA.Boat.u)), -.16,.16);
         const error = wrap(target-sailQA.Boat.heading) - sailQA.Boat.yawRate*(squareRig?4.2:1.9) - drift;
-        const helm = error*(sailQA.Boat.u-sailQA.Boat.waterFlow[5]<-.07 ? -1 : 1);
+        const helm = error;
         steer(Math.abs(helm)<.035 ? '' : helm>0 ? 'A' : 'D');
         sailQA.advanceFrame(1/30); // one displayed frame at the normal hand-sailing pace
         grounded ||= sailQA.Boat.ground>0;
