@@ -223,6 +223,16 @@ runBrowserSmoke(async browser=>{
       for (let i=0;i<30;i++) sailQA.VoyageLog.merge(capped,{...data,id:'17-19-'+i,started:data.started+i,
         events:Array.from({length:42},(_,j)=>({...data.events[0],id:'test:'+j}))});
       sailQA.VoyageLog.validate(capped);
+      const passage={voyages:[]};
+      const record=(...ids)=>sailQA.VoyageLog.merge(passage,{...data,events:ids.map(id=>({...data.events[0],id}))});
+      record('departure');
+      for (let i=1;i<=70;i++) {
+        record('leg:'+i,'weather:'+i);
+        if(i===42) record('sea:seaGroup','whale:breath','sea:solarTotality','shore:camp','contract:mail');
+      }
+      record('port:home','wreck:1');
+      sailQA.VoyageLog.validate(passage);
+      const kept=passage.voyages[0].events.map(e=>e.id).filter(id=>!/^(leg|weather):/.test(id));
       const here=sailQA.VoyageLog.position();
       sailQA.Waves.originX+=sailQA.Globe.width;
       const there=sailQA.VoyageLog.position();
@@ -232,12 +242,13 @@ runBrowserSmoke(async browser=>{
       return {note:parsed.account.logbook.voyages[0].note,
         restored:sailQA.Ledger.state.logbook.voyages[0].note, voyages:capped.voyages.length,events:capped.voyages[0].events.length,
         originals:parsed.account.journal.photos[0].image.startsWith('data:image/jpeg;base64,'),
-        dedup,wrapped:here.x===there.x && here.z===there.z};
+        dedup,kept,wrapped:here.x===there.x && here.z===there.z};
     });
     assert.match(persistence.note,/清晨遇见鲸/);
     assert.equal(persistence.restored,persistence.note);
     assert.equal(persistence.voyages,24);
     assert.equal(persistence.events,36);
+    assert.deepEqual(persistence.kept,['departure','sea:seaGroup','whale:breath','sea:solarTotality','shore:camp','contract:mail','port:home','wreck:1']);
     assert.ok(persistence.originals && persistence.dedup && persistence.wrapped);
     await page.evaluate(()=>localStorage.setItem('lone-sail.language','en'));
     await page.reload();

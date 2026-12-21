@@ -156,6 +156,8 @@ export default {
   chartAnchorRoute:"已锚泊 · 起锚后升帆",
   chartAnchorAdvice:"船已停在林边锚地。要继续航行，先起锚，再升帆。",
   chartNearRoute:"已到近处",
+  coastPast:"已过标，先收帆，等船慢下来。",
+  coastStopped:"先看水深，选好锚位再抛锚，或慢慢驶回标旁。",
   chartArrivedRoute:"已抵近 · {distance}",
   chartWaypointArrived:"已抵达共享航点。",
   chartAreaArrived:"已驶入{place}近处。{description}",

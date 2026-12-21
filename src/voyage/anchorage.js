@@ -290,7 +290,12 @@ const Anchorage = {
   drop(waiting=false) {
     const survey=this.dropSurvey(false,waiting);
     if (!survey) return;
-    if (typeof survey==='string') { this.adviceUntil=S.simT+20; toast(survey); return; }
+    if (typeof survey==='string') {
+      this.adviceUntil=S.simT+20;
+      // The standing card follows the halyard all the way down.
+      if (survey!==campText('anchorFurlSail')) toast(survey);
+      return;
+    }
     this.adviceUntil=0;
     PassagePilot.stop(); PassagePilot.departureHeading=null;
     resetInput();
