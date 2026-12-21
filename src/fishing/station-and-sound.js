@@ -16,7 +16,7 @@ import { TempleView } from '../voyage/temple-view.js';
 import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import { resetInput } from '../input/helm.js';
 import { Naturalist } from '../journal/naturalist.js';
-import { fishingBedAt } from './grounds-and-gear.js';
+import { fishingBedAt, fishingConditions } from './grounds-and-gear.js';
 import { Fishing } from './angling.js';
 import { FishingRodMotion, FishingVisual } from './tackle-renderer.js';
 import { FishingHUD } from './catch-journal.js';
@@ -53,9 +53,9 @@ const FishingStation = {
   adjustAim(delta) {
     if (Activity.fishing === 'ready' && !Fishing.trollSelected) this.aim = clamp(this.aim + delta, -this.aimLimit, this.aimLimit);
   },
-  riseBearing(school,origin) {
+  riseBearing(school,origin,age=3.5) {
     const mark=school.rise;
-    if (!mark || S.simT-mark.at>3.5) return null;
+    if (!mark || S.simT-mark.at>age) return null;
     const dx=mark.x-origin.x, dz=mark.z-origin.z;
     const range=Math.hypot(dx,dz), side=angWrap(Math.atan2(dx,dz)-this.bearing);
     if (range<4 || range>Fishing.rod.range || Math.abs(angWrap(side-this.aim))>this.aimLimit+Math.atan2(school.radius,range)) return null;
@@ -72,7 +72,7 @@ const FishingStation = {
     if (!Fishing.overWater(Fishing.castPoint())) return anglingText('castOnRocks');
     if (Fishing.method==='bottom') return anglingText('soundFirst');
     const origin=this.origin, point=Fishing.castPoint();
-    const school=Fishing.closestSchool(point.x,point.z,s=>this.riseBearing(s,origin));
+    const school=Fishing.closestSchool(point.x,point.z,s=>this.riseBearing(s,origin) && !(s.dip>.35));
     if (school) {
       if (school.scatter) return anglingText('scattered');
       const {side}=this.riseBearing(school,origin);
@@ -84,7 +84,12 @@ const FishingStation = {
         return anglingText('riseBait');
       return anglingText('breakingWater');
     }
-    return anglingText('lookForBirds');
+    // Only suggest a deeper presentation after the player could see
+    // a real surface break here. Never locate an unseen school.
+    if (Fishing.method==='float' && Fishing.floatSetting<1 && Fishing.shoals.some(s=>
+        this.riseBearing(s,origin,16) && !s.scatter && s.dip>.70 && Fishing.nearness(s,point)>.35))
+      return anglingText('shoalSounds');
+    return anglingText(fishingConditions().period==='night'?'listenAtNight':'lookForBirds');
   },
   pierInSight:false,
   pierBetween(eye) {
@@ -174,7 +179,7 @@ const FishingStation = {
         // Share the frame between the rod and a drifting fish. Keep the eye
         // at the rail: orbiting around the grip can put the boom over the tip.
         const span=Math.hypot(x-eye[0],z-eye[2]), brace=smooth(0,.30,Fishing.age);
-        const share=.39*brace*smooth(3,8,span)*(1-.6*narrow);
+        const share=(this.heavyFight?.26:.39)*brace*smooth(3,8,span)*(1-.6*narrow);
         focus[0]=lerp(x,eye[0]+fore[0]*span,share);
         focus[2]=lerp(z,eye[2]+fore[2]*span,share);
         fov+=brace*(.12+.15*raised);
@@ -205,8 +210,13 @@ const FishingStation = {
       aim[1]=lerp(pose.p[1],grip[1],.20)-reach*(.015+.10*narrow);
       // Look over the working shoulder: the near hand stays against the rim of
       // the frame and the angler can see the head pass the lip of the hoop.
-      const close=add3(add3(grip,scale3(side,-.47)),scale3(along,-reach*(1+.35*narrow)));
-      close[1]=Math.max(grip[1]+.54+.29*reach*(1+narrow),Waves.height(close[0],close[2])+1.10);
+      // Lean out over a short line. Looking through the working arm hides
+      // the flank after a missed scoop, especially when the boat drifts in.
+      const watchFlank=r.stage==='settle' ? smooth(0,.36,r.age) :
+        r.stage==='scoop' ? 1-smooth(0,.52,r.age) : 0;
+      const leanOut=!lift && Activity.fishing==='fight' ? watchFlank*(1-smooth(.50,1.18,span)) : 0;
+      const close=add3(add3(grip,scale3(side,-.47+1.42*leanOut)),scale3(along,-reach*(1+.35*narrow-.41*leanOut)));
+      close[1]=Math.max(grip[1]+.54+.29*reach*(1+narrow)-.55*leanOut,Waves.height(close[0],close[2])+1.10);
       if(lift) {
         // Step around the working hand before the fish crosses the rail.
         const swing=smooth(-.72,.85,lift.warm+lift.time);
@@ -229,7 +239,7 @@ const FishingStation = {
       if(alongside)atRail*=1-smooth(1.05,2.15,Fishing.age);
       desiredEye=mix3(desiredEye,close,atRail); focus=mix3(focus,aim,atRail);
       up=norm3(mix3(up,[0,1,0],atRail));
-      fov=lerp(fov,2*Math.atan(Math.max(.46,(.36+.115*narrow)/aspect)),atRail);
+      fov=lerp(fov,2*Math.atan(Math.max(.46-.15*leanOut,(.36+.115*narrow-.12*leanOut)/aspect)),atRail);
       if(lift)fov=lerp(fov,2*Math.atan(Math.max(.30,.32/aspect)),smooth(-.64,.65,lift.warm+lift.time));
       // Let the fish settle in the net before easing back to the working rail.
       const inspecting=Activity.fishing==='landed' && this.catchView;
@@ -258,6 +268,10 @@ const FishingStation = {
             const ahead=norm3(ray),right=norm3(cross3(ahead,up)),above=cross3(right,ahead);
             subject=add3(subject,add3(scale3(right,-.13*height*aspect),scale3(above,-.23*height)));
           }
+        }
+        if(alongside && !inspecting && innerWidth>680 && aspect>1) {
+          const right=norm3(cross3(add3(pose.p,scale3(viewEye,-1)),up));
+          subject=add3(subject,scale3(right,-.26*fish.length));
         }
         focus=mix3(focus,subject,show);
         fov=lerp(fov,2*Math.atan(halfAngle),show);

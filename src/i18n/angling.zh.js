@@ -1,4 +1,12 @@
 export default {
+  "listenAtNight": "夜里听鱼翻水，往水响旁边抛。",
+  "followShoal": "翻水时钓半米，水纹散后试 1.5 米。",
+  "huntEdge": "大鱼常在小鱼群外缘巡游，把饵放在鱼群下方。",
+  "bestBite": "最重一尾在 {time} 咬{bait}，水深 {depth} 米。",
+  "shoalSounds": "水纹散了，鱼群往下游。试试把钩调到 1.5 米。",
+  "reuseRecord": "照最重一尾配饵 · {setup}",
+  "shortRecord": "离追钓目标还差 {gap}",
+  "levelRecord": "与目标相近，尚未超过",
   "castRipples": "朝水纹抛竿，落在鱼群外缘也有机会。",
   "boatOutrunsLure": "船正把线拉远。降帆再收，或换船尾拖钓。",
   "formerBest": "原纪录 {value}",
