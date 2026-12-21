@@ -903,10 +903,11 @@ fn stoneNoise(p_20: ptr<function, vec2<f32>>) -> f32 {
     return mix(mix(h.x, h.y, u.x), mix(h.z, h.w, u.x), u.y);
 }
 
-// White water a sea threw up a rock face (RockSurf): the sheet climbs to most of the throw,
-// drains down in streaks, and as the sea falls back the cracks near the waterline run white.
-// Streaks and cracks fade to their mean once finer than a pixel (px is the footprint in metres).
-// Returns (white, wet).
+// White water a sea threw up a rock face (RockSurf). The strike is a burst of broken white low on
+// the face; it drains as a holed net of foam that thins as it falls, then as fine rills down the
+// slope, narrowing upward and broken. White is brightest in a band at the foot. Each net and rill
+// edge closes within a pixel or two, and each octave fades to its mean once finer than a pixel
+// (px is the footprint in metres). Returns (white, wet).
 fn rockRunoff(p: vec3<f32>, px: f32) -> vec2<f32> {
     var white = 0f;
     var wet = 0f;
@@ -918,24 +919,37 @@ fn rockRunoff(p: vec3<f32>, px: f32) -> vec2<f32> {
         let rel = p.xz - splash.xy;
         let along = dot(rel, vec2<f32>(-face.y, face.x));
         let inland = -dot(rel, face.xy);
-        let reach = (1f - smoothstep(0.4f * face.z, face.z + 1.5f, abs(along))) * (1f - smoothstep(1f + 1.5f * splash.w, 2.5f + 2.5f * splash.w, inland))
+        let reach = (1f - smoothstep(0.4f * face.z, face.z + 1.5f, abs(along))) * (1f - smoothstep(1f + 1.5f * face.w, 2.5f + 2.5f * face.w, inland))
             * step(-3f, inland) * (1f - smoothstep(5f, 7f, age));
-        if (reach <= 0f) { continue; }
-        // The throw is highest mid-strike and its edge is ragged.
+        // The sheet climbs about as high as the sea that struck, highest mid-strike, with a ragged top.
         var edgeP = vec2<f32>(along * 0.9f, splash.z);
-        let arch = max(0f, 1f - 0.7f * (along / face.z) * (along / face.z)) * (0.7f + 0.6f * stoneNoise(&edgeP));
-        let climb = sqrt(2f * splash.w / 9.81f);
-        let top = arch * 0.7f * splash.w * min(1f, age / climb) - 1.3f * max(0f, age - climb);
-        var streakP = vec2<f32>(along * 2.3f, (p.y + 1.6f * age) * 0.32f);
-        let streaks = mix(0.5f, smoothstep(0.2f, 0.8f, stoneNoise(&streakP)), 1f - smoothstep(0.15f, 0.45f, px * 2.3f));
-        let sheet = (1f - smoothstep(top - 0.35f, top + 0.1f, p.y)) * exp(-0.55f * age) * streaks;
-        var backwash = smoothstep(climb, climb + 0.6f, age) * exp(-0.6f * (age - climb)) * (1f - smoothstep(0.1f, 0.25f + 0.4f * face.w, p.y));
-        if (backwash > 0.01f) {
-            var crackP = p.xz * 1.3f + vec2<f32>(2.1f, -0.7f);
-            backwash = backwash * mix(0.3f, 1f - smoothstep(0.28f, 0.42f, stoneNoise(&crackP)), 1f - smoothstep(0.2f, 0.5f, px * 1.3f));
-        }
-        white = max(white, 0.85f * reach * max(sheet, backwash));
-        wet = max(wet, reach * (1f - smoothstep(0.7f * arch * splash.w - 0.2f, 0.7f * arch * splash.w + 0.2f, p.y)) * exp(-0.12f * age));
+        let crest = max(0f, 1f - 0.7f * (along / face.z) * (along / face.z)) * (0.7f + 0.6f * stoneNoise(&edgeP)) * min(0.7f * splash.w, 1.3f * face.w);
+        if (reach <= 0f || p.y > crest + 0.3f) { continue; }
+        let rise = sqrt(2f * crest / 9.81f) + 0.05f;
+        let top = crest * min(1f, age / rise) - 1.1f * max(0f, age - rise);
+        let fall = max(0f, age - rise);
+        var laceP = vec2<f32>(along, p.y + 0.8f * fall) * 3.7f + vec2<f32>(7.1f * splash.z, 0f);
+        var laceQ = laceP * 2.3f + vec2<f32>(1.7f, 0.4f);
+        var laceR = laceQ * 2.2f + vec2<f32>(0.3f, 2.2f);
+        let laceN = 0.55f * stoneNoise(&laceP) + 0.3f * mix(0.5f, stoneNoise(&laceQ), 1f - smoothstep(0.2f, 0.6f, px * 8.5f))
+            + 0.15f * mix(0.5f, stoneNoise(&laceR), 1f - smoothstep(0.2f, 0.6f, px * 18.7f));
+        // Strands thin as the sheet drains.
+        let strand = mix(0.03f, 0.2f, exp(-1.6f * age));
+        let net = mix(min(1f, 2f * strand), 1f - smoothstep(strand, strand + max(4f * px, 0.012f), abs(laceN - 0.5f)), 1f - smoothstep(0.2f, 0.6f, px * 3.7f));
+        let sheet = (1f - smoothstep(top - 0.25f, top + 0.05f, p.y)) * exp(-1.2f * age) * net;
+        // Rills follow the slope down, thinner high on the face, broken into beads.
+        var rillP = vec2<f32>(along * 1.7f + 0.25f * sin(p.y * 0.9f + splash.z), (p.y + 1.2f * age) * 0.18f);
+        var beadP = vec2<f32>(along * 1.7f, p.y * 1.1f - 1.5f * age);
+        let low = 1f - smoothstep(0f, crest + 0.01f, p.y);
+        let width = mix(0.025f, 0.1f, low);
+        let rill = mix(2f * width, (1f - smoothstep(width, width + max(2f * px, 0.01f), abs(stoneNoise(&rillP) - 0.5f))) * smoothstep(0.3f, 0.55f, stoneNoise(&beadP)),
+            1f - smoothstep(0.2f, 0.6f, px * 1.7f)) * smoothstep(rise, rise + 0.6f, age) * exp(-0.5f * fall) * (1f - smoothstep(crest - 0.1f, crest + 0.1f, p.y));
+        // Near-solid only for the first half second and within a metre of the waterline.
+        let ragged = top + 0.6f * (laceN - 0.5f);
+        let burst = (1f - smoothstep(0.3f, 0.7f, age)) * (1f - smoothstep(0.4f, 1f, p.y)) * (1f - smoothstep(ragged - 0.15f, ragged + 0.05f, p.y)) * mix(0.25f, 1f, net);
+        let foot = exp(-max(0f, p.y) / (0.25f + 0.35f * face.w));
+        white = max(white, reach * max(0.9f * burst, max(sheet * mix(0.2f, 0.65f, foot), 0.6f * rill * mix(0.35f, 1f, foot))));
+        wet = max(wet, reach * (1f - smoothstep(crest - 0.2f, crest + 0.2f, p.y)) * exp(-0.12f * age));
     }
     return vec2<f32>(white, wet);
 }
