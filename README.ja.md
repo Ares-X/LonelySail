@@ -4,13 +4,13 @@
   <a href="./README.md">English</a> &nbsp;·&nbsp; <a href="./README.zh-CN.md">简体中文</a> &nbsp;·&nbsp; <strong>日本語</strong> &nbsp; <a href="https://github.com/sponsors/Ares-X"><img align="absmiddle" src="https://img.shields.io/badge/Sponsor-444c56?style=flat&amp;logo=githubsponsors&amp;logoColor=ff80b5" alt="Sponsor"></a>
 </p>
 
-<p align="center">ブラウザーで遊べる無料のオープンワールド 3D セーリングゲーム。<br>小さな帆船と十二の海、そして灯台の岬から届いた一通の手紙。</p>
+<p align="center">無料の 3D セーリングゲーム。<br>一隻の帆船、十二の海、岬からの手紙。</p>
 
 <p align="center">
-  <a href="https://lonelysail.app/"><strong>ブラウザーで遊ぶ →</strong></a> &nbsp;·&nbsp;
-  <a href="https://wiki.lonelysail.app/ja/guide/">航海ガイド</a> &nbsp;·&nbsp;
+  <a href="https://lonelysail.app/"><strong>出航する →</strong></a> &nbsp;·&nbsp;
+  <a href="https://wiki.lonelysail.app/ja/guide/">遊び方</a> &nbsp;·&nbsp;
   <a href="https://lonelysail.app/download/lonelysail.html">オフライン版</a> &nbsp;·&nbsp;
-  <a href="https://wiki.lonelysail.app/ja/">公式サイト</a>
+  <a href="https://wiki.lonelysail.app/ja/">公式</a>
 </p>
 
 <p align="center">
@@ -25,7 +25,7 @@
 <p align="center">
   <strong>プレイ映像をダウンロード</strong> · MP4<br>
   <a href="./docs/media/LonelySail-Storm.mp4?raw=true">↓ 嵐の海峡 · 20秒</a> &nbsp;·&nbsp;
-  <a href="./docs/media/LonelySail-Voyage.mp4?raw=true">↓ 夜明けからオーロラまで · 24秒</a>
+  <a href="./docs/media/LonelySail-Voyage.mp4?raw=true">↓ 海の一日 · 24秒</a>
 </p>
 
 ## はじめての航海

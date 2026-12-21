@@ -4,12 +4,12 @@
   <strong>English</strong> &nbsp;·&nbsp; <a href="./README.zh-CN.md">简体中文</a> &nbsp;·&nbsp; <a href="./README.ja.md">日本語</a> &nbsp; <a href="https://github.com/sponsors/Ares-X"><img align="absmiddle" src="https://img.shields.io/badge/Sponsor-444c56?style=flat&amp;logo=githubsponsors&amp;logoColor=ff80b5" alt="Sponsor"></a>
 </p>
 
-<p align="center">A free, open-world 3D sailing game.<br>One boat, twelve seas, and a letter from Beacon Cape.</p>
+<p align="center">A free 3D sailing game for your browser.<br>One boat, twelve seas, a letter from the cape.</p>
 
 <p align="center">
-  <a href="https://lonelysail.app/"><strong>Play in your browser →</strong></a> &nbsp;·&nbsp;
-  <a href="https://wiki.lonelysail.app/en/guide/">Sailing guide</a> &nbsp;·&nbsp;
-  <a href="https://lonelysail.app/download/lonelysail.html">Offline HTML</a> &nbsp;·&nbsp;
+  <a href="https://lonelysail.app/"><strong>Play online →</strong></a> &nbsp;·&nbsp;
+  <a href="https://wiki.lonelysail.app/en/guide/">Guide</a> &nbsp;·&nbsp;
+  <a href="https://lonelysail.app/download/lonelysail.html">Offline</a> &nbsp;·&nbsp;
   <a href="https://wiki.lonelysail.app/en/">Website</a>
 </p>
 
@@ -25,7 +25,7 @@
 <p align="center">
   <strong>Download gameplay videos</strong> · MP4<br>
   <a href="./docs/media/LonelySail-Storm.mp4?raw=true">↓ Storm Strait · 20 s</a> &nbsp;·&nbsp;
-  <a href="./docs/media/LonelySail-Voyage.mp4?raw=true">↓ Dawn to aurora · 24 s</a>
+  <a href="./docs/media/LonelySail-Voyage.mp4?raw=true">↓ A day at sea · 24 s</a>
 </p>
 
 ## Take the helm

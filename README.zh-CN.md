@@ -4,13 +4,13 @@
   <a href="./README.md">English</a> &nbsp;·&nbsp; <strong>简体中文</strong> &nbsp;·&nbsp; <a href="./README.ja.md">日本語</a> &nbsp; <a href="https://github.com/sponsors/Ares-X"><img align="absmiddle" src="https://img.shields.io/badge/Sponsor-444c56?style=flat&amp;logo=githubsponsors&amp;logoColor=ff80b5" alt="Sponsor"></a>
 </p>
 
-<p align="center">一款免费的开放世界 3D 航海游戏。<br>一艘小船，十二片海，还有一封从灯岬寄来的信。</p>
+<p align="center">一款免费的开放世界 3D 航海游戏。<br>一艘小船，十二片海，一封灯岬来信。</p>
 
 <p align="center">
   <a href="https://lonelysail.app/"><strong>在线启航 →</strong></a> &nbsp;·&nbsp;
   <a href="https://wiki.lonelysail.app/guide/">航海手册</a> &nbsp;·&nbsp;
-  <a href="https://lonelysail.app/download/lonelysail.html">单文件离线版</a> &nbsp;·&nbsp;
-  <a href="https://wiki.lonelysail.app/">游戏官网</a>
+  <a href="https://lonelysail.app/download/lonelysail.html">离线版</a> &nbsp;·&nbsp;
+  <a href="https://wiki.lonelysail.app/">官网</a>
 </p>
 
 <p align="center">
@@ -32,7 +32,7 @@
 
 按住 **W** 出港，**A / D** 掌舵，**S** 收帆减速。用触屏时，左手拖动舵柄，右手打开「帆装」，按住「前进」。
 
-不知往哪儿去，就拆开启动页上的「**灯岬来信**」。阿岚托你从驳船上捎一箱引航灯。跟着金色航标，驶向红白灯塔下的栈桥。只要交货时引航灯的完好度不低于 60%，入夜后，栈桥上就会亮起两盏绿灯。
+不知往哪儿去，就拆开启动页上的「**灯岬来信**」。阿岚托你从驳船上捎一箱引航灯。跟着金色航标，驶向红白灯塔下的栈桥。交货时引航灯的完好度达到 60%，入夜后栈桥上就会亮起两盏绿灯。
 
 ## 选一片海试航
 
