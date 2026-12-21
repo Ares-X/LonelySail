@@ -15,8 +15,8 @@ const script = fs.readFileSync(path.join(__dirname, '../src/startup/web-analytic
 function run(href, providers = {measurementId, cloudflareToken}, extraDataset = {}) {
   const root = {
     dataset: {boot: 'loading', ...extraDataset},
-    underway: false,
-    hasAttribute(name) { return name === 'data-underway' && this.underway; },
+    underway: false, direct: false,
+    hasAttribute(name) { return name === 'data-underway' && this.underway || name === 'data-direct-voyage' && this.direct; },
   };
   let listener;
   class MutationObserver {
@@ -77,6 +77,41 @@ test('ready, entering a voyage, and elapsed sailing milestones emit once', () =>
   assert.deepEqual(page.events().filter(([, name]) => name === 'play_milestone').map(([, , data]) => data.threshold_seconds), [60, 300, 600]);
 });
 
+test('voyage mode, entry route and first gameplay milestones only report low-cardinality values after entry', () => {
+  for (const [slot, mode, direct] of [['story','story',false], ['free','free',true],
+    ['hardcore','hardcore',false], ['preview','practice',true], ['captain:private','unknown',true]]) {
+    const page = run('https://lonelysail.app/');
+    const {recordLonelySailMode: setMode, recordLonelySailProgress: progress, recordLonelySailTime: time} = page.window;
+    setMode(slot);
+    progress('moor');
+    page.root.dataset.boot='ready';
+    page.notify();
+    progress('catch');
+    page.root.direct=direct;
+    page.root.underway=true;
+    page.notify();
+    const route=direct?'direct':'launch';
+    setMode('hardcore'); // Once underway the classification belongs to this document's first voyage.
+    for (const action of ['moor','catch','camp','contract','moor','catch','constructor','private-text','contract','camp']) {
+      progress(action, {coordinate:123, save:'private'});
+    }
+    for (let i=0;i<14408;i++) time(.25, 4, .25, true);
+    const events=page.events();
+    assert.equal(events.find(([, name])=>name==='game_ready')[2].voyage_mode,mode);
+    for (const name of ['voyage_start','first_harbour_arrival','first_fish_caught','first_camp_landing','first_contract_completed']) {
+      const matches=events.filter(([, eventName])=>eventName===name);
+      assert.equal(matches.length,1,name);
+      const {voyage_mode,entry_route,...rest}=matches[0][2];
+      assert.equal(voyage_mode,mode);
+      assert.equal(entry_route,route);
+      assert.deepEqual(Object.keys(rest).sort(),['page_location','page_referrer','page_title','send_to']);
+    }
+    const times=events.filter(([,name])=>name==='play_milestone').map(([, , data])=>data.threshold_seconds);
+    assert.deepEqual(times,[60,300,600,1800,3600]);
+    assert.equal(events.length,13); // Page, ready, voyage, four actions, five thresholds and frame rate.
+  }
+});
+
 test('performance and stability events carry only coarse classes', () => {
   const page = run('https://lonelysail.app/');
   page.window.recordLonelySailDevice('intel Intel(R) UHD Graphics 630', true);
@@ -91,7 +126,7 @@ test('performance and stability events carry only coarse classes', () => {
   assert.deepEqual([sent.frame_rate.fps_bucket, sent.frame_rate.quality_level], ['20-30', 4]);
   assert.equal(sent.gpu_device_lost.count, 1);
   const allowed = new Set(['page_location', 'page_referrer', 'page_title', 'send_to', 'gpu_vendor', 'safe_mode',
-    'fps_bucket', 'quality_level', 'count', 'stage', 'threshold_seconds']);
+    'fps_bucket', 'quality_level', 'count', 'stage', 'threshold_seconds', 'voyage_mode', 'entry_route']);
   for (const [, , data] of page.events()) {
     for (const [key, value] of Object.entries(data)) {
       assert.ok(allowed.has(key), key);
@@ -131,7 +166,9 @@ test('analytics does not run on preview, offline, QA, private invitations, or un
     'https://lonelysail.app/404.html', 'https://lonelysail.app/?test',
     'https://lonelysail.app/?practice=companion', 'https://lonelysail.app/#sail-with=1,example',
   ]) {
-    assert.equal(run(url).scripts.length, 0, url);
+    const page=run(url);
+    assert.equal(page.scripts.length, 0, url);
+    assert.equal(page.window.recordLonelySailProgress, undefined, url);
   }
   const wiki = {measurementId, cloudflareToken, website:'wiki'};
   for (const url of ['https://lonelysail.app/', 'https://wiki.lonelysail.app/ja/guide/',

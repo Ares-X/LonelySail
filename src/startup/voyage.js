@@ -126,6 +126,7 @@ function setSail(manual=false) {
 }
 
 function startVoyage() {
+  window.recordLonelySailMode?.(voyageSlot);
   installHelmInput();
   // The berth cargo is in the first frame. The camp, turtle, cabin and wreck models
   // parse when their scene first asks for them, from the file this document retained.
