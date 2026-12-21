@@ -97,6 +97,7 @@ function updateVoyageLantern(W) {
 function simulateVoyage(dt, helmDt, viewDt, travelDt=dt, watchDt=travelDt) {
   if (underway) Weather.firstWatch+=travelDt;
   let wind=advanceVoyageSea(dt); const W=Weather.cur;
+  if(underway)Weather.events?.sail(dt);
   input.steer = keyHelm.sample(helmDt);
   input.sail = keyHalyard.sample(helmDt);
   // Only sails drive the hull. The harbour departure turn alone asks for steerage (PassagePilot.steer).
@@ -172,6 +173,7 @@ function presentVoyage(presentDt, wallDt=presentDt) {
   VoyageEncounters.cue();
   VoyageLog.update();
   WhalePassages.observe();
+  if(underway)Weather.events?.observe();
   Storm.update(presentDt,W,wallDt,isDeparturePreview());
   NightMeteors.update(W);
   ReefSwimmers.update();

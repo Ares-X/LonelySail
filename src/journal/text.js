@@ -68,8 +68,8 @@ function savedField(text,key) {
 }
 
 export function voyageEventText({id,label}) {
-  if (id.startsWith('whale:')) {
-    const key=id.slice(6);
+  if (id.startsWith('whale:') || id.startsWith('sea:')) {
+    const key=id.slice(id.indexOf(':')+1);
     if (Object.hasOwn(zhJournal,key) && label===zhJournal[key]) return journalText(key);
   } else if (id.startsWith('photo:')) {
     const recorded=savedField(label,'oldPhoto') ?? savedField(label,'olderPhoto');
