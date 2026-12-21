@@ -350,8 +350,9 @@ fn integrateRainCell(rayDirection: ptr<function, vec3<f32>>, showerCell: ptr<fun
         }
     }
     // Fade distant cells into aerial perspective before accumulating them front to back. Air ahead of a thunderstorm
-    // is clearer than the haze of a fair day.
-    air = exp((-(cellDepth) * (0.000042f + (0.000072f * unnamed.uSkyFog)) * (1f - 0.4f * charge)));
+    // is clearer than the haze of a fair day; with more haze a backlit thunderhead at dusk washes out to the colour of
+    // the glow behind it instead of standing dark against it.
+    air = exp((-(cellDepth) * (0.000042f + (0.000072f * unnamed.uSkyFog)) * (1f - 0.7f * charge)));
     cover = (1f - transmittance);
     light = mix((unnamed.uFogCol * cover), light, vec3(air));
     if (cover > 0.001f) {
