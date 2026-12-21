@@ -3,6 +3,20 @@
   if (!player) return;
 
   const audio = player.querySelector('audio');
+  const launch = document.querySelector('.album-launch');
+  const launchLabel = launch.querySelector('span');
+  const initialLabel = launchLabel.textContent;
+  const toggle = player.querySelector('[data-toggle]');
+  const number = player.querySelector('[data-number]');
+  const cover = document.querySelector('.album-cover');
+  const caption = document.querySelector('.album-caption');
+  const albumArt = cover && {src:cover.src, alt:cover.alt};
+  const art = player.querySelector('.album-art');
+  const seek = player.querySelector('[data-seek]');
+  const elapsed = player.querySelector('[data-elapsed]');
+  const duration = player.querySelector('[data-duration]');
+  const volume = player.querySelector('[data-volume]');
+  const mute = player.querySelector('[data-mute]');
   const modeButton = player.querySelector('[data-album-playback]');
   const modeMenu = document.getElementById('album-playback-choices');
   const modeChoices = [...modeMenu.querySelectorAll('[data-mode-choice]')];
@@ -49,7 +63,11 @@
   }
   cueBody.addEventListener('blur', updateCueTabStop);
   if (typeof ResizeObserver === 'function') {
-    const layout = new ResizeObserver(() => { updateCueTabStop(); positionModeMenu(); });
+    const layout = new ResizeObserver(() => {
+      document.documentElement.style.setProperty('--player-height', player.offsetHeight + 'px');
+      updateCueTabStop();
+      positionModeMenu();
+    });
     layout.observe(cueBody);
     layout.observe(player);
   }
@@ -154,11 +172,77 @@
     showCue(lines.find(cue => cue.start <= audio.currentTime && audio.currentTime < cue.end) ?? null);
   }
 
+  function showTrack(button) {
+    const index = buttons.indexOf(button);
+    number.textContent = String(index + 1).padStart(2, '0');
+    title.textContent = button.dataset.trackName;
+    if (!cover) return;
+    art.src = button.closest('li').querySelector('.album-thumb').src;
+    // Only the theme (including its instrumental) has full-size artwork.
+    const theme = art.src === buttons[0].closest('li').querySelector('.album-thumb').src;
+    cover.src = theme ? albumArt.src : art.src;
+    cover.alt = theme ? albumArt.alt : '';
+    caption.textContent = theme ? '' : button.dataset.trackName;
+    cover.parentElement.style.setProperty('--art', 'url("' + art.src + '")');
+  }
+
+  function clock(seconds) {
+    return Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0');
+  }
+
+  function fill(slider) {
+    slider.style.setProperty('--fill', 100 * slider.value / slider.max + '%');
+  }
+
+  function updateProgress() {
+    if (!active || restoreTime !== null) return;
+    const ready = Number.isFinite(audio.duration) && audio.duration > 0;
+    seek.disabled = !ready;
+    seek.max = ready ? Math.round(audio.duration) : 1;
+    seek.value = Math.floor(audio.currentTime);
+    elapsed.textContent = clock(audio.currentTime);
+    duration.textContent = ready ? clock(Math.round(audio.duration)) : '–:––';
+    seek.setAttribute('aria-valuetext', elapsed.textContent + ' / ' + duration.textContent);
+    fill(seek);
+  }
+  seek.addEventListener('input', () => {
+    if (restoreTime !== null) restoreTime = Number(seek.value);
+    else audio.currentTime = Number(seek.value);
+    updateProgress();
+  });
+  for (const event of ['timeupdate', 'durationchange', 'seeked']) audio.addEventListener(event, updateProgress);
+
+  function updateVolume() {
+    const silent = audio.muted || audio.volume === 0;
+    mute.setAttribute('aria-pressed', String(silent));
+    mute.setAttribute('aria-label', silent ? mute.dataset.unmute : mute.dataset.mute);
+    volume.value = silent ? 0 : Math.round(100 * audio.volume);
+    fill(volume);
+  }
+  mute.addEventListener('click', () => {
+    if (audio.volume === 0) {
+      audio.volume = 1;
+      audio.muted = false;
+    } else audio.muted = !audio.muted;
+  });
+  volume.addEventListener('input', () => {
+    audio.volume = volume.value / 100;
+    audio.muted = false;
+    updateVolume();
+  });
+  audio.addEventListener('volumechange', updateVolume);
+  updateVolume();
+
   function refresh() {
     if (!active) return;
     const playing = !audio.paused && !audio.ended && !failed;
     active.classList.toggle('is-playing', playing);
-    active.setAttribute('aria-label', playing ? active.dataset.pauseLabel : active.dataset.playLabel);
+    const label = playing ? active.dataset.pauseLabel : active.dataset.playLabel;
+    active.setAttribute('aria-label', label);
+    toggle.setAttribute('aria-label', label);
+    toggle.classList.toggle('is-playing', playing);
+    launch.classList.toggle('is-playing', playing);
+    launchLabel.textContent = playing ? launch.dataset.pause : launch.dataset.resume;
   }
 
   function showError() {
@@ -235,9 +319,11 @@
       audio.pause();
       refresh();
       restoreTime = null;
+      active?.removeAttribute('aria-current');
       active = button;
+      active.setAttribute('aria-current', 'true');
       setLyrics(timelines[button.dataset.trackId] ?? []);
-      title.textContent = button.dataset.trackName;
+      showTrack(button);
       player.hidden = false;
       document.body.classList.add('album-has-player');
     }
@@ -249,23 +335,35 @@
     } else {
       useCompleteTrack(false);
     }
+    refresh();
+    updateProgress();
     // Call inside the click handler, before awaiting anything, for Safari's user gesture.
     startPlayback();
     if (downloads.get(button)?.failed) downloads.delete(button);
     pumpDownloads();
   }
 
+  function stepTrack(direction) {
+    const index = buttons.indexOf(active);
+    const step = direction > 0 && playbackMode === 'shuffle' ? 1 + Math.floor(Math.random() * (buttons.length - 1)) : direction;
+    selectTrack(buttons[(index + step + buttons.length) % buttons.length]);
+  }
+  function toggleTrack(button) {
+    if (active === button && !audio.paused && !audio.ended && !failed) {
+      attempt++;
+      audio.pause();
+      refresh();
+    } else selectTrack(button);
+  }
+
+  launch.hidden = false;
+  launch.addEventListener('click', () => toggleTrack(active ?? buttons[0]));
+  toggle.addEventListener('click', () => toggleTrack(active));
+  player.querySelector('[data-previous]').addEventListener('click', () => stepTrack(-1));
+  player.querySelector('[data-next]').addEventListener('click', () => stepTrack(1));
   for (const button of buttons) {
     button.hidden = false;
-    button.addEventListener('click', () => {
-      if (active === button && !audio.paused && !audio.ended && !failed) {
-        attempt++;
-        audio.pause();
-        refresh();
-        return;
-      }
-      selectTrack(button);
-    });
+    button.addEventListener('click', () => toggleTrack(button));
   }
 
   for (const event of ['play', 'playing', 'pause']) audio.addEventListener(event, refresh);
@@ -287,9 +385,7 @@
       syncLyrics();
       return;
     }
-    const index = buttons.indexOf(active);
-    const step = playbackMode === 'shuffle' ? 1 + Math.floor(Math.random() * (buttons.length - 1)) : 1;
-    selectTrack(buttons[(index + step) % buttons.length]);
+    stepTrack(1);
   });
   audio.addEventListener('waiting', () => {
     if (!audio.paused) useCompleteTrack(true);
@@ -305,6 +401,7 @@
       audio.currentTime = restoreTime;
       restoreTime = null;
     }
+    updateProgress();
     syncLyrics();
   });
   for (const event of ['timeupdate', 'seeked', 'playing', 'pause']) audio.addEventListener(event, syncLyrics);
@@ -316,14 +413,22 @@
     attempt++;
     audio.pause();
     refresh();
+    active.removeAttribute('aria-current');
     active = null;
+    launchLabel.textContent = initialLabel;
+    if (cover) {
+      cover.src = albumArt.src;
+      cover.alt = albumArt.alt;
+      caption.textContent = '';
+    }
     setLyrics([]);
     audio.removeAttribute('src');
     audio.load();
     restoreTime = null;
     player.hidden = true;
     document.body.classList.remove('album-has-player');
-    previous.focus();
+    const target = launch.getBoundingClientRect().bottom > 0 ? launch : previous;
+    target.focus();
   });
 
   // Start the entire album automatically, without assigning a media source or autoplaying.
