@@ -393,18 +393,23 @@ const Anchorage = {
   contains(point,x,z) {
     return Math.hypot(Globe.dx(x-point.x),z-point.z)<=point.radius+1;
   },
+  checkpoint() {
+    const {x,z}=this.point;
+    return {x,z,cargoKg:Freight.cargoKg,fire:CampLife.saveFire()};
+  },
   save() {
     if (Ledger.restarting || (this.point && Activity.survival!=='aboard')) return;
     try {
       const state={...history.state}, point=this.point;
       if (point && Boat.area<=.08 && this.contains(point,Weather.absX(),Weather.absZ())) {
-        state.loneSailAnchorage={x:point.x,z:point.z,cargoKg:Freight.cargoKg,position:voyageCheckpoint(),fire:CampLife.saveFire()};
+        state.loneSailAnchorage={...this.checkpoint(),position:voyageCheckpoint()};
       } else {
         // An excursion beyond the swing circle cannot be restored. Retain the
         // last usable position for this berth until the crew weighs anchor.
         const previous=state.loneSailAnchorage;
         if (point && previous?.x===point.x && previous.z===point.z && previous.position?.ship===Boat.ship.id) return true;
-        if (!state.loneSailAnchorage) return;
+        // Weighing a resumed anchor must also clear a ledger-only berth.
+        if (!state.loneSailAnchorage && !Ledger.state.navigation.position?.anchorage) return;
         // A previous graphics checkpoint of this same anchored position
         // must not become a second source of truth after weighing anchor.
         delete state.loneSailAnchorage;
@@ -415,21 +420,24 @@ const Anchorage = {
       return true;
     } catch { return false; }
   },
+  // A continuation has no browser history entry. Recheck the same berth
+  // against the hull, loaded draft and swing circle on both restore paths.
+  recover(saved,position,ship) {
+    if (!position || position.area>.08 || ![saved.x,saved.z,saved.cargoKg].every(Number.isFinite) || saved.cargoKg<0) return null;
+    const point={x:Globe.xNear(saved.x,DEPARTURE.x),z:saved.z};
+    const survey=this.survey(point,ship,Math.max(saved.cargoKg,Freight.cargoKg),position);
+    if (typeof survey==='string' || !this.contains(survey,position.x,position.z)) return null;
+    CampLife.restoreFire(saved.fire,position.waveTime);
+    return survey;
+  },
   read() {
     try {
       const saved=history.state?.loneSailAnchorage;
       if (!saved) return null;
       const position=saved.position && readGraphicsVoyage(saved.position);
-      if (position && [saved.x,saved.z,saved.cargoKg].every(Number.isFinite) &&
-          saved.cargoKg>=0 && position.area<=.08) {
-        const ship=FLEET.find(s=>s.id===position.ship);
-        const point={x:Globe.xNear(saved.x,DEPARTURE.x),z:saved.z};
-        const survey=this.survey(point,ship,Math.max(saved.cargoKg,Freight.cargoKg),position);
-        if (typeof survey!=='string' && this.contains(survey,position.x,position.z)) {
-          CampLife.restoreFire(saved.fire,position.waveTime);
-          return {position,point:survey,ship};
-        }
-      }
+      const ship=position && FLEET.find(s=>s.id===position.ship);
+      const point=this.recover(saved,position,ship);
+      if (point) return {position,point,ship};
       this.save();
       return null;
     } catch { return null; }

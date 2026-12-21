@@ -234,6 +234,10 @@ const VoyageSurvival = {
     this.flood=position.flood;
     this.phase=position.swimmer?'overboard':'aboard';
     this.swimmer=position.swimmer && {...position.swimmer};
+    if (!moored && !this.swimmer && position.anchorage) {
+      Anchorage.point=Anchorage.recover(position.anchorage,position,ship);
+      Anchorage.sync();
+    }
     this.rescueId=this.swimmer?.id;
     if (this.swimmer) {
       this.reason='salvageStormOverboard';
@@ -261,9 +265,14 @@ const VoyageSurvival = {
     const arrived=tracking && this.settledHarbour();
     const tripChanged=tracking && !this.tripSaving && advanceHarbourTrip(trip,Weather.absX(),Weather.absZ(),arrived)!==trip;
     if (!force && !tripChanged && S.simT<this.nextSave) return;
-    if (tripChanged) this.tripSaving=true;
     this.nextSave=S.simT+Math.max(6,PassagePilot.effectiveRate*.7);
     const epoch=this.epoch, position=departing || this.position(), berth=arrived || this.berth, rescueId=this.rescueId;
+    if (tracking && Anchorage.point) {
+      // Don't overwrite a safe checkpoint during a brief surge outside the rode.
+      if (!Anchorage.contains(Anchorage.point,position.x,position.z)) return;
+      position.anchorage=Anchorage.checkpoint();
+    }
+    if (tripChanged) this.tripSaving=true;
     const live=Freight.current(), cargo=live && {id:live.id,x:live.x,z:live.z,elapsed:live.elapsed,condition:live.condition};
     return Ledger.change(draft=>{
       const nav=draft.navigation;
