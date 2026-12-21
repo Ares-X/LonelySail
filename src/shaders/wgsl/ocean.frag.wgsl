@@ -2833,10 +2833,12 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         var cap = (.19f+.81f*holes)*(.53f+.23f*grains+.24f*edge);
         combLight = .48f+.25f*grains+.16f*holes+.14f*edge;
         let close = 1f-smoothstep(.009f,.047f,fp);
-        if (close > 0f && high*broken > 0f) {
+        var torn = 1f;
+        if (close > 0f && (high*broken > 0f || fetch > .001f)) {
             let fizz = textureSampleGrad(uSeaFilm_image,uSeaFilm_sampler,parcel*5f+.24f*fleck.xy,parcelDx*5f,parcelDy*5f);
             let gaps = smoothstep(.23f,.56f,.62f*fizz.z+.38f*fleck.w);
-            cap *= mix(1f,.21f+.79f*gaps,close);
+            torn = mix(1f,.21f+.79f*gaps,close);
+            cap *= torn;
             combLight *= 1f+close*(fizz.w-.5f)*.63f;
         }
         spiller = max(spiller,storm*high*broken*(.67f+.33f*tears))*mix(1f,cap,storm);
@@ -2853,7 +2855,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         // in long windrows even after the individual cap has collapsed.
         let rows = smoothstep(.47f,.74f,mix(a.z,b.z,unnamed.uCombSea.y)+.22f*(ft-.5f));
         let lifted = smoothstep(-.08f,.39f,vH_1/(unnamed.uWaveH+.08f));
-        let lace = rows*(.16f+.55f*lifted)*(.24f+.76f*holes)*(.57f+.43f*grains);
+        let lace = rows*(.16f+.55f*lifted)*(.24f+.76f*holes)*(.57f+.43f*grains)*torn;
         streaks = max(streaks,fetch*(lace+.32f*lifted*broken*grains));
     }
     foam = mix(max(spiller,streaks),max(spiller*(.4f+.48f*storm),streaks*(.7f*storm+.84f*fetch)),frothFilm);
@@ -3304,11 +3306,14 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
                 bedLight = bedLight + unnamed.uSunCol * skyDirect.x * bedBeam.x * L.y * (0.64f * slopeLight + 1.38f * focused)
                     * exp(vec3<f32>(-0.42f, -0.146f, -0.105f) * sunPath);
             }
-            body = mix(body, substrate * bedLight, exp(vec3<f32>(-0.42f, -0.146f, -0.105f) * bedPath) * (0.9f * bedWindow));
+            // A gale stirs sand and bubbles through the shallows and hides most of the bed.
+            body = mix(body, substrate * bedLight, exp(vec3<f32>(-0.42f, -0.146f, -0.105f) * bedPath) * (0.9f * bedWindow) * (1f - 0.8f * unnamed.uGaleSea.y));
         }
     }
+    // The stirred shallows turn a milky grey-green.
+    body = mix(body, vec3<f32>(0.1f, 0.125f, 0.108f) * (amb * 0.8f + sunlight * 0.2f), vec3(0.55f * unnamed.uGaleSea.y * shallow));
     body = mix(body, vec3<f32>(0.017f, 0.062f, 0.065f) * (amb * 0.74f + sunlight * 0.16f + moonlight * 0.12f), vec3(blackSilt * 0.91f));
-    sss = sss * ((1f + shallow * (1f - 0.85f * rockBottom) * 1.5f) * (1f - blackSilt * 0.76f));
+    sss = sss * ((1f + shallow * (1f - 0.85f * rockBottom) * (1f - 0.7f * unnamed.uGaleSea.y) * 1.5f) * (1f - blackSilt * 0.76f));
     algae = 0f;
     blades = 0f;
     motes = 0f;
