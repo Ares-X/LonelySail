@@ -2685,7 +2685,7 @@ fn shadeLand() {
         pineSand = (1f-smoothstep(1.18f,2.48f,rise))*(1f-smoothstep(.3f,.62f,grade));
         let outcrop = smoothstep(.63f,.91f,.41f*n1_+.24f*n3_+.57f*grade+.36f*crust+.18f*n2_);
         pineRock = outcrop*(1f-pineSand);
-        let humus = mix(vec3(.017f,.011f,.007f),vec3(.066f,.043f,.022f),n2_);
+        let humus = mix(vec3(.0145f,.0116f,.0087f),vec3(.055f,.045f,.030f),n2_);
         let granite = vec3(.078f,.07f,.058f)*(.64f+.69f*crust);
         let strand = vec3(.214f,.152f,.095f)*(.82f+.24f*crust+.14f*n2_);
         alb_2 = mix(mix(humus,granite,outcrop),strand,pineSand);
@@ -2924,7 +2924,7 @@ fn shadeLand() {
         let duff = campGround*smoothstep(-6.6f,-3.1f,campUV.y+1.4f*(n2_-.5f));
         pineRock *= 1f-duff;
         pineSand *= 1f-duff;
-        alb_2 = mix(alb_2,vec3(.042f,.025f,.014f)*(.5f+n2_),duff);
+        alb_2 = mix(alb_2,vec3(.035f,.027f,.019f)*(.5f+n2_),duff);
         alb_2 *= 1f-.32f*pineSand*swash*(1f-foam);
     }
     if richLand {
