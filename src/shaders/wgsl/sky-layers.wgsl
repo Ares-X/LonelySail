@@ -1027,7 +1027,10 @@ fn offshoreView(d_5: ptr<function, vec3<f32>>, range_3: ptr<function, f32>, fair
     var lightningSourceOptical: f32;
     var conditionBeforeVisibleShower: bool;
     var conditionRainColumnOutOfView: bool;
-    visible = (1f - unnamed.uWeatherMix.z) * (1f - 0.66f * unnamed.uNight) * (1f - unnamed.uSquall.x);
+    // How much of the distant cells shows. Night dims their light, not their opacity: a thunderhead still hides the
+    // stars behind it.
+    visible = (1f - unnamed.uWeatherMix.z) * (1f - unnamed.uSquall.x);
+    let nightLight = 1f - 0.66f * unnamed.uNight;
     let uShowerReadyValue = unnamed.uShowerReady;
     let visibleValue = visible;
     let sample_rainColumnInvisible = ((uShowerReadyValue < 0.5f) || (visibleValue < 0.002f));
@@ -1084,13 +1087,13 @@ fn offshoreView(d_5: ptr<function, vec3<f32>>, range_3: ptr<function, f32>, fair
         cloud_1.y = cloudComponents.y;
         cloud_1.z = cloudComponents.z;
     }
-    // The night dims the atlas, so the flash is scaled back up to stand at the same brightness by day or night.
-    let flashLight = vec3<f32>(0.55f, 0.65f, 1f) * (0.12f * distantFlash(*d_5) * cloud_1.w * cloud_1.w / (1f - 0.66f * unnamed.uNight));
+    // The flash is scaled back up against the night's dimming to stand at the same brightness by day or night.
+    let flashLight = vec3<f32>(0.55f, 0.65f, 1f) * (0.12f * distantFlash(*d_5) * cloud_1.w * cloud_1.w / nightLight);
     cloud_1 = vec4<f32>(cloud_1.xyz + flashLight, cloud_1.w);
-    (*col_1) = *col_1 + (cloud_1.xyz - *col_1 * cloud_1.w) * visible;
+    (*col_1) = *col_1 + (cloud_1.xyz * nightLight - *col_1 * cloud_1.w) * visible;
     clearSun = clearSun * (1f - visible * cloud_1.w);
     skyT = skyT * (1f - visible * cloud_1.w);
-    (*water) = max(*water, visible * path.x);
+    (*water) = max(*water, visible * nightLight * path.x);
     return;
 }
 
