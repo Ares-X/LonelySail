@@ -5,7 +5,8 @@
 </p>
 
 <p align="center">
-  <strong>在浏览器里驾驶一艘帆船，环游十二片海</strong><br>免费游玩 &nbsp; · &nbsp; 键鼠与触屏 &nbsp; · &nbsp; 单文件离线版
+  <strong>世界尽头还有海。</strong><br>
+  一款拥有实时海洋模拟与动态自然生态的开放世界 3D 航海游戏。
 </p>
 
 <p align="center">
@@ -20,9 +21,29 @@
   <sub>试航 &nbsp; · &nbsp; <a href="https://lonelysail.app/?practice&amp;scene=06&amp;weather-practice=0&amp;seed=43">月门岩夕照</a></sub>
 </p>
 
+驾驶自己的帆船，穿越南北半球十二片相连的海域。从阳光穿透的珊瑚浅滩，到鲸群出没的深蓝海盆，从雷电交织的风暴海峡，到极光笼罩的冰川尽头。
+
+你可以成为一名远洋船长、一位职业渔夫、一个海上商人，也可以什么都不做，抛锚在无人岛旁，等一场日落。
+
 <p align="center">
   有声实机短片 &nbsp; · &nbsp; <a href="./docs/media/LonelySail-Storm.mp4?raw=true">穿过风暴海峡 · 20 秒</a> &nbsp; / &nbsp; <a href="./docs/media/LonelySail-Voyage.mp4?raw=true">从晨光到极光 · 24 秒</a>
 </p>
+
+## 一个自由航行的海洋世界
+
+| | 玩法与特色 |
+| --- | --- |
+| 🌊 **真实海洋** | 实时波浪、船体浮力、风帆操控、海面反射与甲板上浪 |
+| ⛈️ **动态气象** | 云层演化、暴雨雷电、巨浪风暴、昼夜交替与极地天象 |
+| 🧭 **环球航行** | 十二片相连海域，自由规划航线，穿过两极水道，环游世界 |
+| 🎣 **深度垂钓** | 128 种鱼类，浮钓、路亚、沉底钓与拖钓，收集独一无二的鱼获 |
+| ⚓ **航海生涯** | 港口贸易、货运委托、邮班运输、远洋测绘与海上打捞 |
+| ⛵ **船舶改装** | 购买船只、升级舵叶与帆装、补强船肋，给船帆染上海靛蓝或茜草红 |
+| 🏝️ **岛屿生活** | 抛锚登岸、生火烤鱼、躲避风雨，在松林与海浪声中过夜 |
+| 🐋 **海洋生态** | 鲸跃、飞鱼、海鸟、鱼群与夜海中的荧光航迹 |
+| 🦑 **深海异闻** | 探访雾海里的古老遗迹，追寻横穿浪脊的水痕与潜伏在海面之下的未知 |
+| 📨 **海上相遇** | 投放漂流瓶、分享航点、双人偶遇，邀请朋友并肩远航 |
+| 🌐 **浏览器即玩** | 免费游玩，支持 WebGPU、WebGL 2、键鼠、触屏与单文件离线游玩 |
 
 ## 第一趟航程，把灯送到灯岬
 
@@ -77,6 +98,8 @@
   <picture><img src="./docs/media/aurora.gif" width="100%" alt="双脊冰川极光"></picture><br>
   <sub>试航 &nbsp; · &nbsp; <a href="https://lonelysail.app/?practice&amp;scene=polar-night&amp;weather-practice=0&amp;seed=85">双脊冰川极光</a></sub>
 </p>
+
+<p align="center"><strong>独自远航，或与朋友同行。去谋生，去探索，去看看地平线之外还有什么。</strong></p>
 
 <details>
 <summary>常用按键、离线游玩与存档备份</summary>
