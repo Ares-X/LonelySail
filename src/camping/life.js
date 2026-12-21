@@ -63,15 +63,14 @@ const CampLife = {
     }
     this.advanceFire();
     this.illumination=createFireIllumination(site.id);
-    const origin=site.world(0,0), u=site.world(1,0), v=site.world(0,1), r=this.roof;
-    this.origin=origin;
-    this.axes=[Globe.dx(u.x-origin.x),u.z-origin.z,Globe.dx(v.x-origin.x),v.z-origin.z];
+    const r=this.roof;
+    this.origin=site.fire;
     this.floorY=site.ground(0,0);
     const canvasU=(r.uMin+r.uMax)*.5, canvasV=(r.vMin+r.vMax)*.5;
     this.canvasOrigin=site.world(canvasU,canvasV);
     this.pinesOrigin=site.world(1.5,8.5);
     this.current={visit:++this.visit,elapsed:S.simT,fire:null,light:this.illumination.state,
-      steps:new Float32Array(8*4),lantern:[0,0,0,0],firePoint:[0,0,0],weather:{wetOpen:0,wetCovered:0},listener:{},roofAxes:this.axes,
+      steps:new Float32Array(8*4),lantern:[0,0,0,0],firePoint:[0,0,0],weather:{wetOpen:0,wetCovered:0},listener:{},roofAxes:site.axes,
       canvasPoint:[0,site.ground(canvasU,canvasV)+(r.frontHeight+r.backHeight)*.5,0],
       pinesPoint:[0,site.ground(1.5,8.5)+2.6,0],
       roofHeights:[site.ground((r.uMin+r.uMax)*.5,r.vMin)+r.frontHeight,
