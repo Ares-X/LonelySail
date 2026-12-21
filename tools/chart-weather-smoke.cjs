@@ -163,7 +163,7 @@ async function checkWeatherMap(page) {
     const fresh={...WMap};
     fresh.init();
     const area=SeaRisk.regions().find(region=>region.id==='abyss');
-    const front={x:area.x,z:area.z,area,along:area.R,across:area.R,activity:1};
+    const front={x:area.x,z:area.z,area,along:area.R,across:area.R,reachX:area.R,reachZ:area.R,activity:1};
     const cell=WMap.size/WMap.N,frames=[];
     for(const [dx,dz,time,storm] of [
       [0,0,0,true],[0,0,0,false],[1,-1,0,false],[-2,3,0,true],
@@ -176,7 +176,7 @@ async function checkWeatherMap(page) {
       frames.push(WMap.data.slice());
     }
     fresh.tex.texture.destroy();
-    return {stormCleared:frames[0].some((v,i)=>i%4===1 && v>frames[1][i])};
+    return {stormCleared:frames[0].some((v,i)=>i%4===2 && v>frames[1][i])};
   });
   assert.deepEqual(result,{stormCleared:true});
 }

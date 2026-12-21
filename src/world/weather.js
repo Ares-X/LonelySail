@@ -158,8 +158,10 @@ const SeaRisk = {
     if (activity<=0) return null;
     const offset=area.R*(.44*(age/this.window-.5)+.12*(ihash(area.seed,slot,183)-.5));
     const across=area.R*area.aspect*.34*(ihash(area.seed,slot,553)-.5);
-    return {area,slot,activity,x:area.x+area.cos*offset-area.sin*across,
-      z:area.z+area.sin*offset+area.cos*across,along:.74*area.R,across:.74*area.R*area.aspect};
+    const along=.74*area.R, wide=along*area.aspect, {cos,sin}=area;
+    // How far the turned ellipse reaches east-west and north-south, for the weather map's quick bounds.
+    return {area,slot,activity,x:area.x+cos*offset-sin*across,z:area.z+sin*offset+cos*across,along,across:wide,
+      reachX:Math.hypot(along*cos,wide*sin),reachZ:Math.hypot(along*sin,wide*cos)};
   },
   strength(front,x,z) {
     if (!front) return 0;
@@ -600,7 +602,7 @@ const Weather = {
 
 /* ---------------- Weather map texture (clouds / storms over 80 km) ---------------- */
 const WMap = {
-  N: 128, size: 80000, cx: 0, cz: 0, tex: null, data: null, builtAt:-Infinity,
+  N: 128, size: 80000, cx: 0, cz: 0, tex: null, data: null, builtAt:-Infinity, builtDrift:[0,0],
   init() {
     this.data = new Uint8Array(this.N * this.N * 4);
     this.airBytes = new Uint8Array(this.N * this.N * 2);
@@ -608,8 +610,10 @@ const WMap = {
     this.tex = makeTexture({label:sceneLabels['weather-map'], size:[this.N, this.N], format:'rgba8unorm'});
   },
   build() {
-    // Snap the background in air-mass space. Regional extreme fronts remain
-    // anchored to world geography while drifting within their weather window.
+    // Snap the background in air-mass space (red: cover, green: storm). Regional fronts stay anchored to world
+    // geography and move only within their weather window, so they go in blue, laid out as the air stood at this
+    // build; the sky reads blue with the drift of this build, not the drift of now, or a front would ride the air
+    // downwind between builds and reach the boat ahead of its forecast.
     const N = this.N, D = this.data, cell = this.size / N, drift = Field.drift(S.wt);
     const fronts=SeaRisk.fronts;
     const gridX=Math.round((Weather.absX()-drift[0])/cell);
@@ -626,7 +630,7 @@ const WMap = {
       const cachedRow=hasAir && j+shiftZ>=0 && j+shiftZ<N;
       const rowOffset=((cacheZ+j)%N)*N;
       rowFronts.length=0;
-      for(const front of fronts) if(Math.abs(wz-front.z)<=front.along) rowFronts.push(front);
+      for(const front of fronts) if(Math.abs(wz-front.z)<=front.reachZ) rowFronts.push(front);
       for (let i=0;i<N;i++) {
         const x=this.cx+(i+.5-N/2)*cell, wx=x+drift[0], o=(j*N+i)*4;
         const k=(rowOffset+(cacheX+i)%N)*2;
@@ -637,21 +641,21 @@ const WMap = {
         }
         let storm=0;
         for (const front of rowFronts) {
-          if (Math.abs(Globe.dx(wx-front.x))>front.along) continue;
+          if (Math.abs(Globe.dx(wx-front.x))>front.reachX) continue;
           const strength=SeaRisk.strength(front,wx,wz);
           if (strength>storm && SeaRisk.at(wx,wz).id===front.area.id) storm=strength;
         }
-        D[o]=Math.max(this.airBytes[k],Math.round(.98*storm*255));
-        D[o+1]=Math.max(this.airBytes[k+1],Math.round(.99*storm*255));
-        D[o+3]=255;
+        D[o]=this.airBytes[k]; D[o+1]=this.airBytes[k+1]; D[o+2]=Math.round(storm*255); D[o+3]=255;
       }
     }
     writeTexture(this.tex, D, [N, N]);
-    this.builtAt=S.wt;
+    this.builtAt=S.wt; this.builtDrift=drift; this.builtFronts=frontKey(fronts);
   },
   update() {
     const d = Field.drift(S.wt);
-    if (Math.abs(S.wt-this.builtAt)>50 ||
+    // Fronts rise and fade over half a minute at the ends of their window; the map follows each step of that, so a
+    // front shows in the sky when the forecast and the deck have it, not up to 50 seconds later.
+    if (Math.abs(S.wt-this.builtAt)>50 || frontKey(SeaRisk.fronts)!==this.builtFronts ||
         Math.max(Math.abs(Weather.absX()-d[0]-this.cx),Math.abs(Weather.absZ()-d[1]-this.cz))>this.size*.085) this.build();
     this.approach(d);
   },
@@ -663,10 +667,15 @@ const WMap = {
     const N=this.N, cell=this.size/N, air=Field.drift(1), ahead=Boat.fwd();
     const vx=air[0]-ahead[0]*Boat.u, vz=air[1]-ahead[1]*Boat.u, speed=Math.max(1,Math.hypot(vx,vz));
     const ux=-vx/speed, uz=-vz/speed, x0=Weather.absX()-drift[0]-this.cx, z0=Weather.absZ()-drift[1]-this.cz;
-    const cover=s=>{
-      const fx=clamp((x0+ux*s)/cell+N/2-.5,0,N-1.001), fz=clamp((z0+uz*s)/cell+N/2-.5,0,N-1.001);
-      const i=Math.floor(fx), j=Math.floor(fz), a=fx-i, b=fz-j, D=this.data, at=(m,n)=>D[(n*N+m)*4];
+    const shiftX=drift[0]-this.builtDrift[0], shiftZ=drift[1]-this.builtDrift[1];
+    const texel=(x,z,channel)=>{
+      const fx=clamp(x/cell+N/2-.5,0,N-1.001), fz=clamp(z/cell+N/2-.5,0,N-1.001);
+      const i=Math.floor(fx), j=Math.floor(fz), a=fx-i, b=fz-j, D=this.data, at=(m,n)=>D[(n*N+m)*4+channel];
       return lerp(lerp(at(i,j),at(i+1,j),a),lerp(at(i,j+1),at(i+1,j+1),a),b)/255;
+    };
+    const cover=s=>{
+      const x=x0+ux*s, z=z0+uz*s;
+      return Math.max(texel(x,z,0),.98*texel(x+shiftX,z+shiftZ,2));
     };
     // Distance along a line to where the cover first passes the shield level, refined between the 100 m steps.
     const reach=sign=>{
@@ -683,5 +692,6 @@ const WMap = {
   }
 };
 const SHIELD=.8;
+const frontKey=fronts=>fronts.map(f=>`${f.area.seed}:${f.slot}:${Math.round(f.activity*10)}`).join();
 
 export { CALM_WIND, Field, NATURAL_PREVIEW, OVR, SeaRisk, WMap, Weather, fbmJ, ihash, rlyehFront, vnJ, elderWeather, seasonPhaseAt };

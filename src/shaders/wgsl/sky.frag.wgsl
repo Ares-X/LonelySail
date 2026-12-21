@@ -38,6 +38,7 @@ struct gl_DefaultUniformBlock {
     uCloudWind: vec2<f32>,
     uSkyEye: vec3<f32>,
     uCamMap: vec2<f32>,
+    uFrontShift: vec2<f32>,
     uCloudOrigin: vec2<f32>,
     uMapSize: f32,
     uSquall: vec2<f32>,
