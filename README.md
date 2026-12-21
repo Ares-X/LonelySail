@@ -5,7 +5,8 @@
 </p>
 
 <p align="center">
-  <strong>Open-world sailing in your browser</strong><br>Free to play &nbsp; · &nbsp; Desktop &amp; touch &nbsp; · &nbsp; One-file offline edition
+  <strong>Beyond the edge of the world, there’s still the sea.</strong><br>
+  An open-world 3D sailing game with real-time ocean simulation and a living marine ecosystem.
 </p>
 
 <p align="center">
@@ -20,9 +21,29 @@
   <sub>Sail here &nbsp; · &nbsp; <a href="https://lonelysail.app/?practice&amp;scene=06&amp;weather-practice=0&amp;seed=43">Sunset at Moon Gate Arch</a></sub>
 </p>
 
+Take the helm of your own sailboat and cross twelve connected seas spanning both hemispheres. Sail from sunlit coral shallows to deep blue waters where whales breach, through the lightning of Storm Strait to the glaciers beneath the northern lights.
+
+Make a living as a sea captain, an angler or a merchant. Or drop anchor off an uninhabited island and wait for the sun to set.
+
 <p align="center">
   Sound on &nbsp; · &nbsp; <a href="./docs/media/LonelySail-Storm.mp4?raw=true">Storm Strait · 20s</a> &nbsp; / &nbsp; <a href="./docs/media/LonelySail-Voyage.mp4?raw=true">Dawn to aurora · 24s</a>
 </p>
+
+## An ocean to explore on your own terms
+
+| | Life at sea |
+| --- | --- |
+| 🌊 **Ocean simulation** | Trim the sails, watch the hull rise with the swell and feel the bow dip as white water spills across the deck. |
+| ⛈️ **Weather and sky** | Watch clouds gather into thunderstorms, sail through driving rain and heavy seas, and follow the sky from daylight to aurora. |
+| 🧭 **Circumnavigation** | Plot a course across twelve connected seas and through polar passages, all the way back to your home port. |
+| 🎣 **Fishing** | Discover 128 species. Fish with floats, lures or bottom rigs, troll under sail and keep a record of each unique catch. |
+| ⚓ **Seafaring** | Trade between ports, carry freight and mail, chart distant reefs and recover lost cargo. |
+| ⛵ **Boats and upgrades** | Buy a boat, upgrade the rudder and rig, reinforce the hull and dye the sails indigo or madder red. |
+| 🏝️ **Island camping** | Go ashore, take shelter from the rain and grill your catch over a fire. Sleep under the pines within earshot of the surf. |
+| 🐋 **Marine life** | Look for breaching whales, flying fish, diving seabirds, shoals of fish and a glowing wake after dark. |
+| 🦑 **Maritime mysteries** | Explore ancient ruins in the fog and follow strange trails across the waves to see what lies beneath. |
+| 📨 **Sailing together** | Send a message in a bottle, share waypoints, meet another sailor by chance or invite a friend to join you. |
+| 🌐 **Play in your browser** | Play for free with a keyboard and mouse or touch controls. Supports WebGPU, WebGL 2 and a single-file offline edition. |
 
 ## Two green lights on the pier
 
@@ -77,6 +98,8 @@ Press **U** to hide the instruments. Watch for a luminous wake in the dark, or s
   <picture><img src="./docs/media/aurora.gif" width="100%" alt="Aurora over Twin Ridge Glacier"></picture><br>
   <sub>Sail here &nbsp; · &nbsp; <a href="https://lonelysail.app/?practice&amp;scene=polar-night&amp;weather-practice=0&amp;seed=85">Aurora over Twin Ridge Glacier</a></sub>
 </p>
+
+<p align="center"><strong>Sail alone or with a friend. Make a living, follow your curiosity and see what lies beyond the horizon.</strong></p>
 
 <details>
 <summary>Controls, offline play and save backups</summary>
