@@ -50,7 +50,34 @@ function herring(K, g, x, y, z, yaw, scale) {
     0,
     [0, 0, -0.36],
   );
+  return body;
 }
+
+export function fishRack(K, parent, x, y, z) {
+  const { box, group, rope, rand } = K;
+  const g = group(parent, sceneLabels["fish-drying-rack"], x, y, z);
+  for (const i of [-1, 1]) box(g, 'oak', timber, i * 0.94, 0.99, 0, 0.09, 2.05, 0.09);
+  box(g, 'oak', timber, 0, 1.83, 0, 2.15, 0.073, 0.07);
+  for (let i = -3; i <= 3; i++) {
+    const u = i * 0.24,
+      v = rand(1.14, 1.36);
+    rope(
+      g,
+      hemp,
+      [
+        [u, 1.85, -0.04],
+        [u, 1.84, 0.05],
+        [u, v + 0.215, 0.05],
+      ],
+      0.009,
+      4,
+    );
+    const fish = herring(K, g, u, v, .053, rand(-.66,.66), rand(.82,1.06));
+    fish.rotation.set(rand(-.13,.13),fish.rotation.y,-pi/2+rand(-.18,.18),'YXZ');
+  }
+  return g;
+}
+
 export function fishBox(K, parent, x, y, z, angle = 0) {
   const g = K.group(parent, sceneLabels["fish-market-todays-catch"], x, y, z, angle);
   const rng = seeded(408);

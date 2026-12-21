@@ -3,7 +3,7 @@ import * as T from 'three';
 import {pi, seeded, V} from './kit.js';
 import {lantern} from './fittings.js';
 import {bench} from './joinery.js';
-import {thrift} from './patina.js';
+import {thrift, grassTufts} from './patina.js';
 
 // The tended turf belongs to the town draw, like the dressed courts below.
 // Keep it in metre space so the island's broad heath warp stops at the walls.
@@ -29,28 +29,11 @@ function turf(K, g) {
     c.setXYZ(i, tint.r, tint.g, tint.b);
   }
   lawn.computeVertexNormals();
-  const blades = [];
-  for (let i = 0; i < 825; i++) {
+  grassTufts(K, g, 0, 26, 825, () => {
     const x = rand(-7.69, 7.69), z = rand(-6.69, 7.1);
-    if (Math.abs(x - pathX(z)) < .66) continue;
-    if (z > 4.44 && x > -.15) continue;
-    const spread = rand(.037, .22), height = rand(.07, .19);
-    for (let j = 0; j < 5; j++) {
-      const u = x + rand(-spread, spread), v = z + rand(-spread, spread);
-      const h = height * rand(.8, 1.27), w = rand(.006, .016);
-      blades.push(u-w, .03, v, u+w, .03, v, u + rand(-.058, .12), h, v + rand(-.1, .1));
-    }
-  }
-  const tufts = new T.BufferGeometry();
-  tufts.setAttribute('position', new T.Float32BufferAttribute(blades, 3));
-  tufts.setAttribute('normal', new T.BufferAttribute(new Float32Array(blades.length), 3));
-  K.mesh(g, tufts, 'plain', 0x33371e).userData.plant = [26.03,0];
-  const colours = tufts.attributes.color;
-  for (let i = 2; i < colours.count; i += 3) {
-    tint.setHex(rand() < .13 ? 0x96834a : 0x67763b).multiplyScalar(rand(.48, .96));
-    colours.setXYZ(i, tint.r, tint.g, tint.b);
-    for (let j = i - 2; j <= i; j++) tufts.attributes.normal.setXYZ(j, rand(-.37,.37), rand(.28,.68), rand(.32,.92));
-  }
+    if (Math.abs(x - pathX(z)) < .66 || (z > 4.44 && x > -.15)) return;
+    return [x,z];
+  });
   for (let i = 0; i < 8; i++) {
     const z = 6.7 - i * .71, x = pathX(z);
     K.box(g, 'rock', 0xaea591, x, .037, z, rand(.79, 1.08), .118, rand(.45, .63),

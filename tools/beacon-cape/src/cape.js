@@ -4,7 +4,8 @@ import { farWharf } from './quayside.js';
 import { harbourCrew } from '../../../src/render/scene/port/crew.js';
 import { fishBox, glassFloat, gull } from '../../../src/render/scene/port/harvest.js';
 import { island, stairStreet } from './island.js';
-import { washingLine, dory, hangingNet, canvasLoad, street } from './dressing.js';
+import { dory, mooringLine } from '../../../src/render/scene/port/dory.js';
+import { washingLine, hangingNet, canvasLoad, street } from './dressing.js';
 import { createKit, pi, V } from './kit.js';
 import { house } from '../../../src/render/scene/port/houses.js';
 import { bollard, cargo, winch, timber, dark, hemp, iron, lantern } from '../../../src/render/scene/port/fittings.js';
@@ -290,19 +291,6 @@ export function buildCape(assets, route = 'mix', isolate = 'all', populated = tr
     model(skiff, 'net_heap_a', 0.12, -0.21, 0, 0.91, 0.217);
   } else {
     dory(K, skiff);
-    for (let i = 0; i < 8; i++)
-      K.hoop(
-        skiff,
-        'plain',
-        i % 2 ? hemp : dark,
-        0.666 + i * 0.049,
-        -0.005,
-        0.12,
-        0.184 + 0.034 * Math.sin(i * 0.86),
-        0.012,
-        [0, pi * 0.5, 0.13],
-        10,
-      );
   }
   // Tie off to the two actual heads on the quay. Keep the ropes off the turntable.
   if (isolate === 'all')
@@ -311,9 +299,7 @@ export function buildCape(assets, route = 'mix', isolate = 'all', populated = tr
       const seat = V(s * (route === 'kit' ? 2.139 : 2.267), route === 'kit' ? -0.186 : 0.188, 0);
       const start = seat.clone().applyMatrix4(skiff.matrix);
       const end = V(s < 0 ? 2.12 : 6.57, 0.494, 3.02);
-      const mid = start.clone().lerp(end, 0.54);
-      mid.y -= 0.275;
-      const line = K.rope(bridge, hemp, [start.toArray(), mid.toArray(), end.toArray()], 0.023, 12);
+      const line = mooringLine(K, bridge, start, end);
       // TubeGeometry's longitudinal UV runs from the stem to the fixed bollard.
       K.onPack.set(line, (packed, offset, count) => {
         const a = packed.attributes.position,

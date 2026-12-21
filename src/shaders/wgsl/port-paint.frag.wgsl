@@ -3,6 +3,7 @@ struct gl_DefaultUniformBlock {
     uProjZ: vec2<f32>,
     uRes: vec2<f32>,
     uNight: f32,
+    uStorm: f32,
     uExposure: f32,
     uPalette: array<vec4<f32>, 13>,
 }
@@ -57,6 +58,14 @@ fn main(@location(0) v:vec2f)->@location(0) vec4f {
     c=c*(2.51*c+.03)/(c*(2.43*c+.59)+.14);
     c=pow(clamp(c,vec3f(0),vec3f(1)),vec3f(.4545));
     c=mix(vec3f(luma(c)),c,.84)*.965+.022+vec3f(-.003,.004,.009)*night;
+    // Keep depth in the blue-grey rain while preserving the hot lamp cores.
+    let shoulder=smoothstep(.16,.89,luma(c));
+    c*=mix(vec3f(1),mix(vec3f(.89,.93,.96),vec3f(1.06,.98,.9),shoulder),night);
+    // Cool the half-tones under the rain deck, leaving firelight in colour.
+    let warm=smoothstep(.11,.47,c.r-c.b);
+    let rainGrade=mix(vec3f(.64,.733,.82),vec3f(1.06,.93,.75),max(shoulder*shoulder,warm));
+    c*=mix(vec3f(1),rainGrade,unnamed.uStorm);
+    c*=1.0-unnamed.uStorm*.33*(1.0-shoulder);
     let l=luma(c);
     let q=c+dither(cell)*(.009+.013*night);
     var err=100.0;

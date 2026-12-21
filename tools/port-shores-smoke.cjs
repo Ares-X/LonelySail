@@ -61,13 +61,30 @@ async function main() {
       for(let u=125;u<=190;u++)for(let v=-225;v<=-180;v++)
         west=Math.max(west,Islands.chartDepth(x+u,z+v));
       const intrusion=Math.max(...samples.map(([u,h,v])=>Islands.chartDepth(x+u,z+v)-h));
-      return {result,lip,west,intrusion,bridge:!!harbourContact(x+24,z-24,0,1,2,1),channel:!!harbourContact(x,z-24,0,1,2,1)};
+      const {dory}=plans.home;
+      return {result,lip,west,intrusion,
+        hull:!!harbourContact(x+dory.x,z+dory.z,0,1,.08,.08),
+        water:!!harbourContact(x+dory.x,z+dory.z+2.4,0,1,.08,.08),
+        bridge:!!harbourContact(x+24,z-24,0,1,2,1),channel:!!harbourContact(x,z-24,0,1,2,1)};
     },{plans:shores,samples});
     console.log(soundings);
     assert.ok(soundings.intrusion<=0,'grass through a tread');
     assert.ok(soundings.lip<=-3,`return approach ${soundings.lip}`);
     assert.ok(soundings.west<=-3,`western bank ${soundings.west}`);
     assert.ok(soundings.bridge && !soundings.channel);
+    assert.ok(soundings.hull && !soundings.water);
+    const waitForLanding=async()=>{
+      assert.equal(await page.locator('#shore-visit').getAttribute('aria-busy'),'true');
+      await page.waitForFunction(()=>{
+        sailQA.frame(performance.now());
+        return !document.querySelector('#shore-visit').hasAttribute('aria-busy');
+      });
+      assert.ok(await page.evaluate(()=>{
+        const {harbourRenderer,coastalSurvey}=sailQA;
+        const shore=harbourRenderer.shore, survey=coastalSurvey(shore.island);
+        return shore.caster.index.count>0 && survey.active.step===1 && survey.settled;
+      }));
+    };
     const state=()=>page.evaluate(()=>[sailQA.Weather.absX(),sailQA.Weather.absZ(),sailQA.S.simT,sailQA.Cam.pos,sailQA.Cam.shoreTime]);
     for(const [id,route] of [['home',['pier','office','inn','yard','lane','cemetery','lane','office','pier']],
       ['cape',['pier','cottage','tower','cottage','pier']]]) {
@@ -84,7 +101,34 @@ async function main() {
       await page.locator('#port-open').click();
       const before=await state();
       await page.locator('#shore-open').click();
+      await waitForLanding();
+      assert.deepEqual(await state(),before,'preparing the shore must not advance the voyage');
       const plan=shores[id];
+      if(id==='home') {
+        // Run against the self-contained build. An asset path dropped by
+        // the packer can otherwise leave a playable but empty market.
+        await page.waitForFunction(()=>{
+          sailQA.frame(performance.now());
+          return sailQA.harbourRenderer.cargo.assetState!=='loading';
+        });
+        const stock=await page.evaluate(()=>{
+          const {cargo,shore}=sailQA.harbourRenderer;
+          const originals=new Map(), shared=new Set();
+          cargo.models.traverse(o=>{if(o.isMesh)originals.set(o.geometry,o.material);});
+          cargo.quay.traverse(o=>{
+            if(o.isMesh && o.material.map && originals.get(o.geometry)===o.material)
+              shared.add(o.material);
+          });
+          // Inspect the drawn batch, not just the downloaded GLB. Both
+          // fitted gables, the tavern, the dyer and the lane house contribute indices.
+          const {index,attributes:{surface}}=shore.caster;
+          let hallTriangles=0;
+          for(let i=0;i<index.count;i+=3)if(surface.getZ(index.getX(i))>=60)hallTriangles++;
+          return [cargo.assetState,cargo.quay.visible,shared.size,shore.quayLights.length,
+            hallTriangles,shore.gutters.length];
+        });
+        assert.deepEqual(stock,['ready',true,5,48,103888,48]);
+      }
       const firstStop=id==='home'?'inn':'cottage';
       if(id==='home')await page.keyboard.press('w');
       else await page.mouse.click(460,225);
@@ -163,6 +207,7 @@ async function main() {
     await configureScene(page,{file},scenario);
     const arrival=await state();
     await land.click();
+    await waitForLanding();
     assert.equal(await page.locator('#shore-location').textContent(),'灯岬港 · 栈桥');
     for(const [i,key] of ['cottage','tower','lanternRoom'].entries()) {
       await page.evaluate(i=>sailQA.frame(performance.now()+i*100),i+1);

@@ -5,12 +5,16 @@ import {norm3,mix3,smooth} from '../../core/math.js';
 import {weather} from './port/grade.js';
 import {shores} from '../../world/port-shores.js';
 import {Globe,chartedLandmarks,chartedWorldLand} from '../../world/geography.js';
+import {prepareLandingSurvey} from '../../world/coastlines.js';
 import {Waves} from '../../world/waves.js';
 import {Weather} from '../../world/weather.js';
 import {S} from '../../voyage/state.js';
 import {storageScale} from '../context.js';
 import {disposeVoyageObject} from './gltf-resource.js';
 import {quayContact} from './port/contact.js';
+import {haltVoyage, voyageStopSignal} from '../../startup/runtime-status.js';
+import {startupText} from '../../startup/cover-state.js';
+import {loadHall} from './hall-materials.js';
 import {buildTown} from './shore-town.js';
 import {Matrix4,PerspectiveCamera,Scene} from 'three';
 import {drawProps,drawPropShadows} from '../props.js';
@@ -31,28 +35,42 @@ export function createHarbourProps() {
   // Port positions use the same rebased coordinates in both views. Retain
   // only the current detail level, with a dead band for a boat in swell.
   const towns=Object.values(shores).map(plan=>({plan}));
-  let visited=null, camp=null;
+  let visited=null, camp=null, hall;
+  function townIsland(town) {
+    return town.island??=town.plan.tower?chartedLandmarks.find(i=>i.kind==='lighthouse'):chartedWorldLand.find(i=>i.kind==='setsail');
+  }
   function refine(town) {
-    const job=town.pending=buildTown(town.plan,{},true);
+    const look={}, job=town.pending=buildTown(town.plan,look,true);
     function advance() {
       if(town.pending!==job)return;
-      const step=job.next();
+      // Leave time for input, but don't make a cold landing wait one idle
+      // callback per house once the player has already left the boat.
+      const landing=town.landing;
+      const until=performance.now()+(landing?6:0);
+      let step;
+      do {step=job.next();} while(!step.done && performance.now()<until);
       if(!step.done) {
-        if(window.requestIdleCallback)window.requestIdleCallback(advance,{timeout:40});
+        if(landing)setTimeout(advance,0);
+        else if(window.requestIdleCallback)window.requestIdleCallback(advance,{timeout:40});
         else setTimeout(advance,8);
         return;
       }
       town.pending=null;
+      town.landing=false;
       town.ready=step.value;
       const look=town.ready.userData.look;
-      if(look.crew) {
-        const contact=quayContact();
-        contact.bake(town.ready,24,2.10,-59);
-        look.contact=contact.texture;
-        town.ready.children[0].material.aoMap=look.contact;
-      }
+      const contact=quayContact();
+      look.contactAt=town.plan.tower?[-86,19.43,65]:[24,2.10,-59];
+      contact.bake(town.ready,...look.contactAt);
+      look.contact=contact.texture;
+      town.ready.children[0].material.aoMap=look.contact;
     }
-    setTimeout(advance,0);
+    if(town.plan.tower)setTimeout(advance,0);
+    else (hall??=loadHall()).then(asset=>{
+      if(town.pending!==job || voyageStopSignal.aborted)return;
+      look.hall=asset;
+      setTimeout(advance,0);
+    }).catch(error=>haltVoyage(startupText('voyageResourcesFault'),error));
   }
   function prepareTowns({pos:eye,shoreTime},sky,mirrored) {
     visited=null;
@@ -64,6 +82,7 @@ export function createHarbourProps() {
       const near=distance<(town.detail || town.pending || town.ready ? 390:335);
       if(!near) {
         town.pending=null;
+        town.landing=false;
         if(town.ready)disposeVoyageObject(town.ready);
         town.ready=null;
       }
@@ -71,6 +90,7 @@ export function createHarbourProps() {
         town.group.removeFromParent();
         disposeVoyageObject(town.group);
         town.group=null;
+        town.detail=false;
       }
       if(distance>2600)continue;
       if(!town.group) {
@@ -84,7 +104,7 @@ export function createHarbourProps() {
       const look=town.group.userData.look;
       if(shoreTime!==null && distance<250) {
         visited=look;
-        look.island??=plan.tower?chartedLandmarks.find(i=>i.kind==='lighthouse'):chartedWorldLand.find(i=>i.kind==='setsail');
+        look.island=townIsland(town);
         look.eye=[eye[0]-x,eye[1],eye[2]-z];
       }
       if(look.streetLights) {
@@ -92,6 +112,7 @@ export function createHarbourProps() {
         if(visited===look) {
           if(eye[1]>24)look.lights=look.ridgeLights;
           else if(Math.hypot(look.eye[0]-look.workLamp[0],look.eye[2]-look.workLamp[2])<12)look.lights=look.workLights;
+          else if(look.eye[2]>-65)look.lights=look.quayLights;
         }
       }
       look.time=shoreTime??S.simT;
@@ -100,6 +121,7 @@ export function createHarbourProps() {
       if(mirrored)look.reflection=null;
       if(look.time!==look.lastPose) {
         look.crew?.update(look.time);
+        look.dory?.update(look.time);
         look.lastPose=look.time;
       }
       look.night=sky.night;
@@ -130,6 +152,16 @@ export function createHarbourProps() {
     get camp() {return camp ??= campScene(scene);},
     cargo, turtle,
     get shore() {return visited;},
+    // Build both parts before submitting the first frame. In particular,
+    // don't spend a slow device's frame budget rendering hidden silhouettes.
+    prepareLanding(plan) {
+      const town=towns.find(t=>t.plan===plan);
+      const survey=prepareLandingSurvey(townIsland(town));
+      if(town.detail || town.ready)return survey;
+      town.landing=true;
+      if(!town.pending)refine(town);
+      return null;
+    },
     drawDeck(source) {
       const flip=new Matrix4().makeScale(1,-1,1).setPosition(0,2*visited.deckY,0);
       camera.matrixWorldInverse.fromArray(source.view).multiply(flip);
@@ -151,9 +183,11 @@ export function createHarbourProps() {
     // voyage's view, including the wider, reflected view and off-centre framing of the water mirror.
     // skyProbe: the prefiltered sky the voyage draws each frame, [texture, storage scale, Sky].
     draw({campFrame, cargoFrame, turtleFrame, camera:source, mirrored, projectionScale, skyProbe}) {
-      const hasCamp=(campFrame || camp) && this.camp.prepare(campFrame), hasCargo=cargo.prepare(cargoFrame), hasTurtle=turtle.prepare(turtleFrame,mirrored);
+      const hasCamp=(campFrame || camp) && this.camp.prepare(campFrame), hasTurtle=turtle.prepare(turtleFrame,mirrored);
       const probe=skyProbe();
-      if (!prepareTowns(source,probe[2],mirrored) && !hasCamp && !hasCargo && !hasTurtle) return false;
+      const hasTowns=prepareTowns(source,probe[2],mirrored);
+      const hasCargo=cargo.prepare(cargoFrame,visited?.quayLights ? visited : null);
+      if (!hasTowns && !hasCamp && !hasCargo && !hasTurtle) return false;
       updateVoyageSky(...probe);
       if (hasCamp) skyRig.update(campFrame.sky,campFrame.sample.weather.flash);
       else if (hasCargo) skyRig.update(cargoFrame.sky,cargoFrame.flash);
