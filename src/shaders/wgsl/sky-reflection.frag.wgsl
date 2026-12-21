@@ -33,6 +33,8 @@ struct gl_DefaultUniformBlock {
     uNight: f32,
     uStarFrame: vec4<f32>,
     uCloudOff: vec2<f32>,
+    uAirFlow: vec4<f32>,
+    uFront: vec4<f32>,
     uCloudWind: vec2<f32>,
     uSkyEye: vec3<f32>,
     uCamMap: vec2<f32>,
@@ -140,11 +142,6 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withSun: ptr<function, bool>, withClou
     var starFieldAltitude: f32;
     var galacticLightP: vec3<f32>;
     var auroralArcRay: vec3<f32>;
-    var cp: vec2<f32>;
-    var cn: f32;
-    var fbmP: vec2<f32>;
-    var ci: f32;
-    var cc: vec3<f32>;
     var regionalDay: f32;
     var upper_4: f32;
     var high_2: vec4<f32>;
@@ -342,7 +339,6 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withSun: ptr<function, bool>, withClou
     var bankHorizonD: vec3<f32>;
     var conditionAStarsEnabled: bool;
     var conditionCAuroraEnabled: bool;
-    var conditionCirrusEnabled: bool;
     var conditionERegionalCirrusByDay: bool;
     var conditionFRegionalTowersByDay: bool;
     var conditionGSquallLeavesFairSky: bool;
@@ -458,24 +454,14 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withSun: ptr<function, bool>, withClou
     let withCloudsValue3 = *withClouds;
     let y5Value3 = y_5;
     let sampleCloudsAboveHorizon = (withCloudsValue3 && (y5Value3 > 0f));
-    conditionCirrusEnabled = sampleCloudsAboveHorizon;
-    if sampleCloudsAboveHorizon {
-        conditionCirrusEnabled = (unnamed.uCirrus > 0.001f);
-    }
     if richSky {
-        if conditionCirrusEnabled {
-            cp = (*d_11).xz / vec2(y_5 + 0.12f);
-            cp = mat2x2<f32>(vec2<f32>(0.8f, 0.6f), vec2<f32>(-0.6f, 0.8f)) * cp;
-            cp = cp * vec2<f32>(0.25f, 1.8f);
-            fbmP = cp * 0.5f - unnamed.uCloudOff * 0.35f + vec2<f32>(7f, 7f);
-            let fbmSample = fbm(&fbmP);
-            cn = fbmSample;
-            ci = smoothstep(0.48f, 0.85f, cn) * unnamed.uCirrus * smoothstep(0f, 0.15f, y_5);
-            // Under a low sun only the streaks around it are gilded.
-            cc = unnamed.uGlowCol * (mix(0.1f, 0.5f, smoothstep(0.05f, 0.4f, unnamed.uSunDir.y)) + 1.2f * pow(sdp, 5f)) + unnamed.uZenith
-                * 0.8f + unnamed.uAmbTop * 0.25f + unnamed.uSunCol * 0.15f;
-            col_3 = mix(col_3, cc, vec3(ci * 0.7f));
-            clearSun = clearSun * (1f - ci * 0.45f);
+        if sampleCloudsAboveHorizon {
+            let high = highCloud(*d_11, sdp);
+            col_3 = mix(col_3, high.xyz, vec3(high.w));
+            clearSun = clearSun * (1f - high.w * 0.64f);
+            let mid = midCloud(*d_11, sdp);
+            col_3 = mix(col_3, mid.xyz, vec3(mid.w));
+            clearSun = clearSun * (1f - mid.w * mix(0.5f, 0.85f, mid.w));
         }
     }
     regionalDay = solarDay * (1f - unnamed.uNight);
