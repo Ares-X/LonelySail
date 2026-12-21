@@ -421,7 +421,11 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
     const pounding=surface===0 && !observer && boat.shoal && !boat.shoal.struck && Waves.Hs>2.3;
     if (boat.ground <= 0 && (closing > .4 || pounding)) {
       const impact=pounding ? Math.max(closing,.45*Waves.Hs) : closing;
-      if (impact>1 && fit.condition>0 && !observer) strikeGrounding(ship.id,impact);
+      // Working off a bank bumps it more than once. Only the first touch there costs the hull.
+      const last=boat.struck, bank={x:nx+Waves.originX,z:nz+Waves.originZ,at:S.simT};
+      const again=surface===0 && last && S.simT-last.at<120 && Math.hypot(bank.x-last.x,bank.z-last.z)<80;
+      if (surface===0) boat.struck=bank;
+      if (impact>1 && !again && fit.condition>0 && !observer) strikeGrounding(ship.id,impact);
       if (surface===0 && boat.shoal) boat.shoal.struck=true;
       if (Snd.ready) Snd.thud(Math.min(impact / 3, 1), Math.abs(vx*hit.nz-vz*hit.nx),
         Snd.directionPan(hit.nx, hit.nz));

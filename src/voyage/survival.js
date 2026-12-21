@@ -1,3 +1,4 @@
+import { crestNotice } from '../world/crest-lookout.js';
 import { splitPolarCargo } from '../world/polar-passages.js';
 import { harbourAt } from '../harbour/port.js';
 import { advanceHarbourTrip, harbourTrip } from '../harbour/voyage-trips.js';
@@ -749,9 +750,10 @@ const VoyageSurvival = {
     // The urgent band carries whatever can sink the ship: an incoming crest and a
     // flooding hold. It stays up in view mode and while fishing, and clears itself.
     const a=this.lookout, notice=byId('voyage-danger'), aboard=underway && this.phase==='aboard';
-    // The pilot still needs the full turn forecast. Only the last few
-    // seconds belong on the helm display and its projected crest marker.
-    const crest=aboard && a && a.seconds>0 && a.seconds<10, condition=this.condition(), flooding=aboard && this.flood>=.05;
+    // The pilot still needs the full turn forecast. The helm display calls a crest ten seconds
+    // out, or as early as this hull needs to bring her bow round to it, and keeps it up until contact.
+    if (a && a.seconds>0 && a.seconds<Math.max(10,crestNotice(Boat,a.bearing))) this.calledCrest=a.id;
+    const crest=aboard && a && a.seconds>0 && this.calledCrest===a.id, condition=this.condition(), flooding=aboard && this.flood>=.05;
     const lines=[];
     const bucket=byId('bail');
     bucket.hidden=!flooding || Activity.fishing!=='off';

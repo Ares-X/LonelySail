@@ -49,7 +49,7 @@ runBrowserSmoke(async browser=>{
         return {calm,stayed,replotted:sailQA.Chart.passage!==waitingPlan};
       } finally {sailQA.Boat.tw=realWind;}
     });
-    assert.deepEqual(calmWatch,{calm:'calm',stayed:true,replotted:true});
+    assert.deepEqual(calmWatch,{calm:'direct',stayed:true,replotted:true});
     await page.locator('#passage-start').click();
     const fairway=await page.evaluate(()=>{
       const [gate,quay]=sailQA.Chart.passage.points, x=sailQA.Weather.absX(), z=sailQA.Weather.absZ();

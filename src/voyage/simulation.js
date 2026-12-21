@@ -108,7 +108,7 @@ function simulateVoyage(dt, helmDt, viewDt, travelDt=dt, watchDt=travelDt) {
   if (StoryCutscene.helm) { input.steer = 0; input.sail = 0; input.sheet = 0; input.spill = false; }
   input.offing=null;
   // Aground, any order to get moving sends the crew to the poles. Only Z also furls the sail.
-  const orderedOff=HelmAssist.crew && (keyHalyard.side()>0 || !!input.steer) && Math.hypot(Boat.u,Boat.v)<1.3;
+  const orderedOff=(keyHalyard.side()>0 || !!input.steer) && Math.hypot(Boat.u,Boat.v)<1.3;
   input.pole = (!!Keys.KeyZ || orderedOff) && !!Boat.shoal && Activity.fishing==='off' &&
     Activity.survival==='aboard' && !StoryCutscene.helm && !Anchorage.point;
   if (input.pole) { input.spill=true; if (Keys.KeyZ) input.sail=-1; }
