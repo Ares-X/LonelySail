@@ -54,6 +54,9 @@ struct gl_DefaultUniformBlock {
     uPineDawn: f32,
     uPassageRain: f32,
     uNearestShower: f32,
+    // The distant shower cells (offset from the boat, width, strength) and their charge and heading.
+    uShower: array<vec4<f32>, 6>,
+    uShowerStorm: array<vec4<f32>, 6>,
     uWeatherEye: vec3<f32>,
     uShowerBlend: array<Padded_f32, 16>,
     uShowerReady: f32,

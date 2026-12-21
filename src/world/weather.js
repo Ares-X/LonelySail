@@ -231,7 +231,7 @@ const mixClimate = (w, cold, temp, warm) => w < 0.5 ? mix3(cold, temp, w * 2) : 
 const NATURAL_PREVIEW = {amount:0, cover:0, storm:0, fog:0, calm:0, windOffset:0, swellOffset:0, electric:0};
 const Weather = {
   cur: null, F: null, hour: 16.4, hourTgt: null, hourRate: 0, timeFlow: 1 / 60, paused: false,
-  ovr: -1, timer: 0, mood: 'sunset', natural: null, farStorm: 0, showers: new Float32Array(24), showerCharge: new Float32Array(8),
+  ovr: -1, timer: 0, mood: 'sunset', natural: null, farStorm: 0, showers: new Float32Array(24), showerStorm: new Float32Array(24),
   // Premultiplied preset contributions let a new choice start at any point in a passing front.
   preview: {...NATURAL_PREVIEW}, lead: {}, skyMix: [0,0,0,0],
   absX() { return Waves.originX + Boat.x; }, absZ() { return Waves.originZ + Boat.z; },
@@ -325,7 +325,7 @@ const Weather = {
         if(visible && range<6500){
           const metric=SeaRegions.metric(port,x+offsetX,z+offsetZ);
           const wet=strength*passage*(1-smooth(5300,6500,range))*(1-smooth(port.inner*port.inner,port.R*port.R,metric*metric));
-          if(wet>.015) visible.push({dx:offsetX,dz:offsetZ,range,width,strength:wet,charge:0,score:wet/(1+range/5200)});
+          if(wet>.015) visible.push({dx:offsetX,dz:offsetZ,range,width,strength:wet,storm:CALM,score:wet/(1+range/5200)});
         }
       }
       local.storm=lerp(local.storm,.17+.29*local.storm+.40*rain,passage);
@@ -399,9 +399,10 @@ const Weather = {
       if (range>14500 || SeaRisk.at(front.x,front.z).id!==front.area.id) continue;
       const strength=front.activity*(1-smooth(9200,14500,range));
       const width=Math.min(front.along,front.across)*.60;
-      // The same charge that lets the front throw lightning builds its cloud into a thunderhead.
+      // The same charge that lets the front throw lightning builds its cloud into a thunderhead. The front advances
+      // along its area's axis, and the storm's shelf cloud leads it.
       const charge=smooth(.25,.70,front.activity);
-      visible.push({dx,dz,range,width,strength,charge,score:strength/(1+range/5200)});
+      visible.push({dx,dz,range,width,strength,storm:[charge,front.area.cos,front.area.sin,0],score:strength/(1+range/5200)});
     }
     for(let j=cj-3;j<=cj+3;j++) for(let i=ci-3;i<=ci+3;i++){
       const cx=unit*(i+.17+.66*ihash(i,j,161)), cz=unit*(j+.17+.66*ihash(i,j,193));
@@ -412,7 +413,7 @@ const Weather = {
       const strength=smooth(.25,.80,wet)*(1-smooth(6300,9400,range));
       if(strength<.015) continue;
       const width=680+720*ihash(i,j,207);
-      visible.push({dx,dz,range,width,strength,charge:0,score:strength/(1+range/6500)});
+      visible.push({dx,dz,range,width,strength,storm:CALM,score:strength/(1+range/6500)});
       const anti=-(dx*sd[0]+dz*sd[2])/(Math.max(1,range)*l);
       this.farStorm=Math.max(this.farStorm,strength*smooth(.62,.86,anti)*smooth(800,1900,range));
     }
@@ -422,7 +423,7 @@ const Weather = {
       cell.x+=cell.vx*dt; cell.z+=cell.vz*dt; cell.at=S.simT;
       const dx=Globe.dx(cell.x-x), dz=cell.z-z, range=Math.hypot(dx,dz), width=cell.width;
       const strength=smooth(0,5,S.simT-cell.start)*(1-smooth(117,146,S.simT-cell.start));
-      visible.push({dx,dz,range,width,strength:1.7*strength,charge:0,score:2});
+      visible.push({dx,dz,range,width,strength:1.7*strength,storm:CALM,score:2});
       // The small wet core and the broader cloud shield share the atlas position.
       const wet=strength*(1-smooth(.34,1.17,range/width));
       const shade=strength*(1-smooth(.9,1.92,range/width));
@@ -436,8 +437,8 @@ const Weather = {
     }
     visible.sort((a,b)=>b.score-a.score);
     const cores=visible.slice(0,6).sort((a,b)=>b.range-a.range);
-    this.showers.fill(0); this.showerCharge.fill(0);
-    cores.forEach((c,k)=>{this.showers.set([c.dx,c.dz,c.width,c.strength],4*k); this.showerCharge[k]=c.charge;});
+    this.showers.fill(0); this.showerStorm.fill(0);
+    cores.forEach((c,k)=>{this.showers.set([c.dx,c.dz,c.width,c.strength],4*k); this.showerStorm.set(c.storm,4*k);});
     this.nearestShower=cores.reduce((near,c)=>Math.min(near,c.range-c.width/SHOWER_INV_WIDTH),32000);
   },
   advancePreview(dt) {
@@ -694,6 +695,8 @@ const WMap = {
   }
 };
 const SHIELD=.8;
+// Showers outside a thunder front carry no charge and no heading.
+const CALM=[0,0,0,0];
 const frontKey=fronts=>fronts.map(f=>`${f.area.seed}:${f.slot}:${Math.round(f.activity*10)}`).join();
 
 export { CALM_WIND, Field, NATURAL_PREVIEW, OVR, SeaRisk, WMap, Weather, fbmJ, ihash, rlyehFront, vnJ, elderWeather, seasonPhaseAt };
