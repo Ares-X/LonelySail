@@ -79,6 +79,7 @@ async function crossPatch(page, dx, dz) {
   await page.goto(url + '&practice&scene=11');
   await waitForVoyageFrame(page);
   return page.evaluate(({dx, dz}) => {
+    sailQA.HelmAssist.crew = false; // Compare what the canvas alone draws from each patch.
     sailQA.Boat.x += dx; sailQA.Boat.z += dz;
     sailQA.Boat.heading = sailQA.Waves.windAng + Math.PI - 1.6;
     sailQA.Boat.u = 2; sailQA.Boat.sheet = .85; sailQA.Boat.autoTrim = false;
