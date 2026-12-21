@@ -18,6 +18,10 @@ struct gl_DefaultUniformBlock {
     uShaftLight: vec3<f32>,
     uForward: vec3<f32>,
     uInvRotationVP: mat4x4<f32>,
+    // Strength of the beams through gaps in the clouds: zero without them, fading as the sun leaves the frame.
+    uBeams: f32,
+    // The sun's place on screen, in the composite's texture coordinates (it may lie outside them).
+    uSunUV: vec2<f32>,
 }
 
 @group(1) @binding(1) 
@@ -42,6 +46,10 @@ var uBloom_image: texture_2d<f32>;
 var uRetina_sampler: sampler;
 @group(1) @binding(9) 
 var uRetina_image: texture_2d<f32>;
+@group(1) @binding(12) 
+var uSunBeams_sampler: sampler;
+@group(1) @binding(11) 
+var uSunBeams_image: texture_2d<f32>;
 
 // Continue the fitted film curve beyond scene white without merging hot glints and lanterns.
 fn filmResponse(input: vec3<f32>) -> vec3<f32> {
@@ -97,7 +105,41 @@ fn aerialLight(uv: vec2<f32>, colour: vec3<f32>) -> vec3<f32> {
         let phase = smoothstep(0.25f, 0.9f, mu) * (0.2f + 0.8f * pow(max(0f, mu), 7f));
         result += (unnamed.uShaftLight * ((scattered * sunlit) / 6f)) * phase;
     }
+    if (unnamed.uBeams > 0f && mu > 0f) {
+        // A sunlit beam adds light to the haze; a cloud's shadow dims what is behind it without changing its hue.
+        let beam = unnamed.uBeams * pow(mu, 3f) * cloudGapBeam(uv, ray);
+        result = result * max(0.6f, 1f + 0.5f * min(beam, 0f)) + unnamed.uShaftLight * max(beam, 0f);
+    }
     return result;
+}
+
+// Beams through gaps in the clouds (sun-beams.frag), only where the cloud about the sun is broken: none under a clear
+// sky or a closed overcast. The march's openness toward the sun is compared with the same at either side, across the
+// direction to the sun: above them the pixel looks along a sunlit beam, below them along a cloud's shadow. An even sky
+// and the broad glow about the sun cancel out. The beams are in the air in front of the clouds and change little of a
+// cloud's own colour; looking down at the sea there is little air between the eye and the water.
+fn cloudGapBeam(uv: vec2<f32>, ray: vec3<f32>) -> f32 {
+    // The mean sun transmission over a cone some twenty degrees across about the sun, from the probe's coarse mip.
+    let around = textureSampleLevel(uSkyReflection_image, uSkyReflection_sampler, skyProbeUV(unnamed.uSunDir), 4.5f).a;
+    let broken = clamp(4f * around * (1f - around), 0f, 1f);
+    if (broken < 0.01f) {
+        return 0f;
+    }
+    // A small cross filter smooths the march's staggered samples.
+    let texel = 1f / vec2<f32>(textureDimensions(uSunBeams_image));
+    let here = 0.4f * textureSampleLevel(uSunBeams_image, uSunBeams_sampler, uv, 0f).rg
+        + 0.15f * (textureSampleLevel(uSunBeams_image, uSunBeams_sampler, uv + vec2<f32>(texel.x, 0f), 0f).rg
+        + textureSampleLevel(uSunBeams_image, uSunBeams_sampler, uv - vec2<f32>(texel.x, 0f), 0f).rg
+        + textureSampleLevel(uSunBeams_image, uSunBeams_sampler, uv + vec2<f32>(0f, texel.y), 0f).rg
+        + textureSampleLevel(uSunBeams_image, uSunBeams_sampler, uv - vec2<f32>(0f, texel.y), 0f).rg);
+    let toSun = unnamed.uSunUV - uv;
+    let across = normalize(vec2<f32>(-toSun.y, toSun.x) + vec2<f32>(0.00001f, 0f)) * clamp(0.12f * length(toSun), 0.006f, 0.05f);
+    let sides = textureSampleLevel(uSunBeams_image, uSunBeams_sampler, uv + across, 0f).r
+        + textureSampleLevel(uSunBeams_image, uSunBeams_sampler, uv - across, 0f).r
+        + textureSampleLevel(uSunBeams_image, uSunBeams_sampler, uv + 2f * across, 0f).r
+        + textureSampleLevel(uSunBeams_image, uSunBeams_sampler, uv - 2f * across, 0f).r;
+    let air = mix(0.25f, 1f, here.y) * smoothstep(-0.04f, 0.03f, ray.y);
+    return broken * (here.x - 0.25f * sides) * air;
 }
 
 fn applyGaze(colour: vec3<f32>, screenUV: vec2<f32>, rim: f32, strain: f32) -> vec3<f32> {
