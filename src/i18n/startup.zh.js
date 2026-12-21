@@ -30,6 +30,7 @@ export default {
   loadProgress:"海景准备进度",
   reloadBoot:"重新加载",
   about:"关于孤帆",
+  settings:"设置",
   returnVoyage:"正式航程",
   webgpuMissing:"此浏览器没有 WebGPU。",
   noAdapter:"浏览器没有提供可用的显卡（WebGPU adapter）。",

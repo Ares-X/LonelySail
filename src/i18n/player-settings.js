@@ -7,7 +7,7 @@ import { localizeHelmReadout } from '../ui/helm-readout.js';
 import { localizeMasthead } from '../ui/masthead.js';
 import { passageRateText } from '../navigation/text.js';
 import { readLocal, readSession, writeLocal } from '../storage/keys.js';
-import { languageName, preferredLanguage, setLanguage, t } from './language.js';
+import { languageName, nativeLanguageName, preferredLanguage, setLanguage, t } from './language.js';
 import { graphicsRecoveryKey } from '../startup/cover-state.js';
 
 const key = 'lone-sail.language';
@@ -43,13 +43,16 @@ export function helmAxisValueText(percent) {
 }
 
 export function initializeLanguageSettings() {
-  const selector = byId('game-language');
+  const selector = byId('game-language'), swap = byId('departure-language');
   // The URL can request low-memory mode without an interrupted renderer.
   byId('graphics-recovery-note').dataset.pageCopy=readSession(graphicsRecoveryKey)==='1' ? 'graphicsRecovery' : 'lowMemoryGraphics';
   const apply = language => {
     setLanguage(language);
     for (const option of selector.options) option.textContent=languageName(option.value);
     selector.value = language;
+    swap.value = language==='zh' ? 'en' : 'zh';
+    swap.lang = swap.value==='zh' ? 'zh-Hans' : 'en';
+    swap.textContent = nativeLanguageName(swap.value);
     window.LoneSailCover.applyStartupLanguage(language);
     CompassTape.localize();
     localizeHelmReadout();
@@ -319,5 +322,10 @@ export function initializeLanguageSettings() {
     const language=preferredLanguage(selector.value,navigator.language);
     writeLocal(key,language);
     apply(language);
+  };
+  // The start page has no toolbar, so it offers the other language by name.
+  swap.onclick=() => {
+    selector.value=swap.value;
+    selector.dispatchEvent(new Event('change'));
   };
 }

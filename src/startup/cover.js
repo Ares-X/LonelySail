@@ -38,6 +38,7 @@ function applyStartupLanguage(language=startupLanguage) {
     node.lang=languageTag();
   }
   document.getElementById('departure-subtitle').hidden=language==='en';
+  document.dispatchEvent(new Event('startuplanguagechange'));
 }
 graphicsRecoveryMode ||= browserCall(()=>sessionStorage.getItem(graphicsRecoveryKey))==='1';
 // The device is opened here, before the game script runs, so its modules can create GPU resources as they load. WebGPU
