@@ -1208,14 +1208,13 @@ fn stormShade(fromBoat: vec2<f32>) -> vec2<f32> {
         let radius = cell.z;
         let weight = min(1f, cell.w) * mix(0.35f, 1f, charge);
         // The rain has fallen 0.75 radii from its source by the time it meets the sea.
-        let drift = vec2<f32>((0.27f + 0.76f * surfaceWind) * 0.75f, (0.39f * sin(radius * 0.0563f) + 0.135f) * 0.75f);
-        let toFoot = (fromBoat - cell.xy) / radius - (wind * drift.x + crosswind * drift.y);
-        let foot = vec2<f32>(dot(toFoot, wind), dot(toFoot, crosswind)) * vec2<f32>(0.83f, 1.07f) * (1f - 0.35f * charge);
+        let toCore = (fromBoat - cell.xy) / radius;
+        let foot = (vec2<f32>(dot(toCore, wind), dot(toCore, crosswind)) - vec2<f32>(0.2f + 0.57f * surfaceWind, 0.29f * sin(radius * 0.0563f) + 0.1f))
+            * vec2<f32>(0.83f, 1.07f) * (1f - 0.35f * charge);
         rain = max(rain, weight * (1f - smoothstep(0.28f, 1.2f, length(foot))));
         let toShadow = fromBoat - cell.xy + key.xz / max(key.y, 0.35f) * (0.62f * radius) * up;
-        let around = atan2(toShadow.y, toShadow.x);
         // A cloud's shadow is ragged, not a disc.
-        let r = length(toShadow) / radius * (1f + 0.16f * sin(3f * around + radius * 0.031f) + 0.09f * sin(5f * around + 1.7f));
+        let r = length(toShadow) / radius * (1f + 0.18f * sin(3f * atan2(toShadow.y, toShadow.x) + radius));
         shade = max(shade, weight * (1f - smoothstep(0.8f, 1.6f + 0.5f * charge, r)));
     }
     return vec2<f32>(shade, rain);
