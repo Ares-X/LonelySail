@@ -972,8 +972,9 @@ fn showerUV(d_4: ptr<function, vec3<f32>>) -> vec2<f32> {
 }
 
 // Lightning inside the distant thunderheads. Each charged cell flashes at random, a few times a minute when fully
-// charged; a flash fades within a sixth of a second and lights the cloud lying towards the cell. At night this is
-// how a sailor finds the storm.
+// charged; a flash fades within a sixth of a second. The stroke lights the cloud from inside, brightest around where
+// it runs and dimmer further out, so each flash lights a different part of the storm. At night this is how a sailor
+// finds the storm.
 fn distantFlash(d: vec3<f32>) -> f32 {
     var flash = 0f;
     for (var k = 0; k < 6; k++) {
@@ -983,18 +984,26 @@ fn distantFlash(d: vec3<f32>) -> f32 {
         }
         let cell = unnamed.uShower[k];
         let range = length(cell.xy);
-        let toward = normalize(vec3<f32>(cell.x, 2.5f * cell.z, cell.y));
-        let spread = atan(3f * cell.z / max(range, 1f));
-        let facing = smoothstep(cos(spread), cos(0.3f * spread), dot(d, toward));
         let clock = unnamed.uTime * 6f + 3.7f * f32(k);
         let slot = floor(clock);
         // An integer hash: sin-based hashes lose their randomness on large clock values.
         var h = u32(slot) * 747796405u + 2891336453u + u32(k) * 2654435769u;
         h = ((h >> ((h >> 28u) + 4u)) ^ h) * 277803737u;
-        let roll = f32((h >> 22u) ^ h) / 4294967295f;
-        let strike = step(1f - 0.07f * charge, roll);
+        h = (h >> 22u) ^ h;
+        let roll = f32(h) / 4294967295f;
+        if (roll < 1f - 0.07f * charge) {
+            continue;
+        }
+        // Where in the storm this stroke runs: anywhere across the column, from the rain foot up into the tower.
+        let across = f32((h * 1664525u + 1013904223u) >> 8u) / 16777216f - 0.5f;
+        let up = f32((h * 22695477u + 1u) >> 8u) / 16777216f;
+        let toward = normalize(vec3<f32>(cell.x, 0f, cell.y));
+        let side = vec3<f32>(-toward.z, 0f, toward.x);
+        let source = normalize(toward * range + side * (2.4f * across * cell.z) + vec3<f32>(0f, (0.5f + 4.5f * up) * cell.z, 0f));
+        let spread = 2.2f * cell.z / max(range, 1f);
+        let glow = exp(-(1f - dot(d, source)) / (0.5f * spread * spread));
         let fade = 1f - fract(clock);
-        flash = flash + strike * fade * fade * charge * facing * facing;
+        flash = flash + fade * fade * charge * glow;
     }
     return flash;
 }
@@ -1076,7 +1085,7 @@ fn offshoreView(d_5: ptr<function, vec3<f32>>, range_3: ptr<function, f32>, fair
         cloud_1.z = cloudComponents.z;
     }
     // The night dims the atlas, so the flash is scaled back up to stand at the same brightness by day or night.
-    let flashLight = vec3<f32>(0.55f, 0.65f, 1f) * (0.08f * distantFlash(*d_5) * cloud_1.w * cloud_1.w / (1f - 0.66f * unnamed.uNight));
+    let flashLight = vec3<f32>(0.55f, 0.65f, 1f) * (0.12f * distantFlash(*d_5) * cloud_1.w * cloud_1.w / (1f - 0.66f * unnamed.uNight));
     cloud_1 = vec4<f32>(cloud_1.xyz + flashLight, cloud_1.w);
     (*col_1) = *col_1 + (cloud_1.xyz - *col_1 * cloud_1.w) * visible;
     clearSun = clearSun * (1f - visible * cloud_1.w);
