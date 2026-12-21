@@ -284,6 +284,7 @@ return Object.freeze({
   installDeparturePassages(rotation) { passageRotation=rotation; },
   getDeparturePassage:()=>passageRotation?.current() || null,
   stopDeparturePassages:()=>passageRotation?.stop(),
+  captionDeparture:key=>passageRotation?.caption(key),
   bootWork,
   installAssets(assets) { voyageAssets=assets; },
   getAssetsReady:()=>voyageAssets.ready,

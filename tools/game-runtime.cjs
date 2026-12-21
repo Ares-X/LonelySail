@@ -53,11 +53,12 @@ const observerPrograms = ['woodland', 'woodland-shadow', 'three-cargo-depth', 'p
 
 function bundleObserver() {
   const shots = Object.fromEntries(passages.map(({id,shot}) => [id,shot]));
-  const {capeCourse,glassLagoon,sceneCatalog}=require('../src/world/vantage-scenes.js');
+  const {capeCourse,glassLagoon,sceneCatalog,sceneOrigin}=require('../src/world/vantage-scenes.js');
   const activeRoutes=new Set(Object.values(shots).map(shot=>shot.route));
   // The observer has no chart or journal, so a place's description would only repeat text it never shows.
   const unlabelled=(key,value)=>key==='description'?undefined:value;
-  const visibleScenes=JSON.parse(JSON.stringify(sceneCatalog.filter(scene=>activeRoutes.has(scene.id)),unlabelled));
+  const visibleScenes=JSON.parse(JSON.stringify(sceneCatalog.filter(scene=>activeRoutes.has(scene.id))
+    .map(scene=>({...scene,station:sceneOrigin({...scene,dx:0,dz:0})})),unlabelled));
   if (visibleScenes.length!==activeRoutes.size) throw Error('An observer passage names an unknown scene');
   const observerScenes={capeCourse,glassLagoon,sceneCatalog:visibleScenes};
   return bundleGame(path.dirname(source), {programs:observerPrograms, observerScenes, entry:{

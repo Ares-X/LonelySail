@@ -3,7 +3,7 @@ import { RT } from '../render/targets.js';
 import { Boat } from '../vessels/boat-state.js';
 import { Spray } from '../vessels/sailing.js';
 import { Islands } from '../world/coastlines.js';
-import { DEPARTURE } from '../world/geography.js';
+import { sceneOrigin } from '../world/vantage-scenes.js';
 import { Sky } from '../world/sky.js';
 import { Storm } from '../world/storm.js';
 import { Waves } from '../world/waves.js';
@@ -26,12 +26,12 @@ export function createObserverScene(passages) {
       if (!shot || ![hour,weather,phase].every(Number.isFinite)) throw Error('Invalid observer passage');
       this.shot=shot;
       const route=voyages.find(v=>v.id===shot.route);
-      const mark=route.waterMark || route.region || Islands.landmarks.find(island=>island.kind===route.site) || DEPARTURE;
+      const origin=sceneOrigin({...route,dx:shot.dx ?? route.dx,dz:shot.dz ?? route.dz});
       Object.assign(Boat,{x:0,z:0,y:0,vy:0,v:0,yawRate:0,pitch:0,pv:0,roll:0,rv:0,rudder:0,
         u:shot.speed ?? route.speed ?? 2.7,heading:-route.course*radiansPerDegree,area:route.area ?? 1,
         sheet:.9,autoTrim:true,spill:0,waterShip:null,airRig:null});
       // The 26 metre hull needs the deeper edge of the small lagoon chart mark.
-      Waves.originX=mark.x+(shot.dx ?? route.dx ?? 0); Waves.originZ=mark.z+(shot.dz ?? route.dz ?? 0);
+      Waves.originX=origin.x; Waves.originZ=origin.z;
       // Time only moves forward across camera cuts so cached effects can expire normally.
       S.simT+=100+phase; S.wt+=100+phase;
       this.course=Boat.heading;
