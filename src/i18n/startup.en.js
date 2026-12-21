@@ -30,6 +30,7 @@ export default {
   loadProgress:"Loading progress",
   reloadBoot:"Reload",
   about:"About LonelySail",
+  settings:"Settings",
   returnVoyage:"Return to voyage",
   webgpuMissing:"This browser does not provide WebGPU.",
   noAdapter:"The browser could not find a usable GPU (WebGPU adapter).",
