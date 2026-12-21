@@ -178,7 +178,7 @@ const MailRelay = {
       }
       throw Error(w('checkSchedule'));
     });
-    if (key==='deliver') window.recordLonelySailProgress?.('contract');
+    if (key==='deliver') globalThis.recordLonelySailProgress?.('contract');
     if (key==='exchange') {this.handAt={id:j.id,time:S.simT}; StoryEvents.emit('mailbag',j.line);}
     if (['exchange','cancel','deliver','resume'].includes(key) && /^(mail-relay-|relay-pickup$)/.test(Chart.target?.id||'')) {
       if (PassagePilot.target) PassagePilot.stop();

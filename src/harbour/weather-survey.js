@@ -94,7 +94,7 @@ const WeatherSurvey = {
       book.active=null;
       return survey('paid',{net});
     }).then(message=>{
-      window.recordLonelySailProgress?.('contract');
+      globalThis.recordLonelySailProgress?.('contract');
       return message;
     });
   },
