@@ -58,7 +58,7 @@ function sailLeg({start, width}) {
     const desired = facingCrest ? lookout.bearing : Math.abs(angle) < reach ? wind + hand.tack * reach : track;
     const slip = sailQA.clamp(Math.atan2(sailQA.Boat.v, Math.max(1, sailQA.Boat.u)), -.14, .14);
     const turn = sailQA.angWrap(desired - sailQA.Boat.heading) - slip - sailQA.Boat.yawRate * .9;
-    const helm = turn * (sailQA.Boat.u - sailQA.Boat.waterFlow[5] < -.06 ? -1 : 1);
+    const helm = turn;
     const roughChannel = sailQA.SeaRisk.current.level >= 3 && sailQA.Waves.Hs >= 2;
     const cruisingSail = .95 - .56 * sailQA.smooth(7, 17, sailQA.Boat.aws);
     const maxSail = facingCrest ? .10 : roughChannel ? .35 : 1;

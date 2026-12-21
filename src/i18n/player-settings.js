@@ -77,6 +77,7 @@ export function initializeLanguageSettings() {
       ['assist-trim-label','assistTrim'], ['assist-trim-note','assistTrimNote'],
       ['assist-reef-label','assistReef'], ['assist-reef-note','assistReefNote'],
       ['assist-hold-label','assistHold'], ['assist-hold-note','assistHoldNote'],
+      ['assist-crew-label','assistCrew'], ['assist-crew-note','assistCrewNote'],
       ['sound-graphics-title','soundGraphicsTitle'], ['music-volume-label','musicVolume'],
       ['environment-effects-label','environmentEffects'], ['music-toggle','playMusic'],
       ['camp-audio-title','campAudioTitle'], ['camp-fire-sound-label','campFireSound'], ['camp-roof-sound-label','campRoofSound'],

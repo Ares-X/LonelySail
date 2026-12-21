@@ -20,7 +20,7 @@ export function createObserverScene(passages) {
   return {
     passages,
     preset:{name:'',f:{}},
-    helm:{steer:0,sail:0,sheet:0,spill:false,ahead:false},
+    helm:{steer:0,sail:0,sheet:0,spill:false},
     present({id,hour,weather,phase}) {
       const shot=this.passages[id];
       if (!shot || ![hour,weather,phase].every(Number.isFinite)) throw Error('Invalid observer passage');

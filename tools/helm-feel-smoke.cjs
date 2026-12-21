@@ -35,6 +35,10 @@ async function measure(page, ship, left) {
   await waitForFixtureHull(page,ship);
   await page.keyboard.press('a'); // Cast off under hand steering before setting the paired runs.
   await page.evaluate(() => {
+    sailQA.HelmAssist.hold = false; // Measure the bare helm, without the course hold.
+    // Clear water off the bay, a kilometre and more from any shore.
+    sailQA.Waves.originX = sailQA.DEPARTURE.x + 2100; sailQA.Waves.originZ = sailQA.DEPARTURE.z - 380;
+    sailQA.Boat.x = sailQA.Boat.z = 0; sailQA.Islands.update(0);
     sailQA.Boat.u = 3.2;
     sailQA.Boat.heading = sailQA.Waves.windAng + Math.PI - Math.PI / 2;
   });
@@ -59,10 +63,11 @@ async function checkInterframeTap(page) {
   await resetFixtureVoyage(page,url);
   await openBreezeDeparture(page,url);
   await page.locator('#launch').click();
+  await page.evaluate(() => { sailQA.HelmAssist.hold = false; sailQA.PassagePilot.departureHeading = null; sailQA.Boat.rudder = 0; });
   // Both key transitions occur between physics frames.
   await page.keyboard.press('a');
   const tap = await advance(page, 1);
-  assert.ok(tap.rudder * deg > .25 && tap.rudder * deg < 2, 'short press reaches the blade once');
+  assert.ok(tap.rudder * deg > .25 && tap.rudder * deg < 2, 'short press reaches the blade once: ' + tap.rudder * deg);
   const release = await advance(page, 1);
   assert.ok(release.rudder < tap.rudder, 'between-frame press does not stick');
   await advance(page, 120);
@@ -140,13 +145,14 @@ async function checkSailOrders(page) {
 
 // Compare the same wind, course and displacement through the ordinary keyboard
 // handler and GAME.step. Only the controlled runs flatten the sea and hold course.
-async function sailAhead(page, windAngle, command) {
+async function sailAhead(page, windAngle, command, crew = true) {
   await resetFixtureVoyage(page,url);
   await openBreezeDeparture(page,url);
   await page.locator('#launch').click();
-  await page.evaluate(degrees => {
+  await page.evaluate(([degrees, crew]) => {
     sailQA.Islands.active = [];
     Object.assign(sailQA.Boat, {u: .05, v: 0, heading: 0, yawRate: 0, area: 1, autoTrim: true});
+    sailQA.HelmAssist.crew = crew;
     sailQA.PassagePilot.departureHeading = null;
     sailQA.Waves.A.fill(0); sailQA.Waves.Q.fill(0); sailQA.Waves.shape.fill(0);
     sailQA.Waves.surge = null; sailQA.Waves.Hs = sailQA.Waves.windSeaHeight = sailQA.Waves.setBound = 0;
@@ -156,27 +162,19 @@ async function sailAhead(page, windAngle, command) {
       sailQA.S.gust.k = 1; sailQA.S.gust.dir = 0;
       sailQA.Boat.heading = 0; sailQA.Boat.yawRate = 0;
     };
-  }, windAngle);
-  if (command === 'idle') {
-    await page.keyboard.press('h');
-    await page.keyboard.press('w');
-    await page.locator('#help .panel-close').click();
-  } else {
-    await page.keyboard.down('w');
-    if (command === 'tap') await page.keyboard.up('w');
-  }
+  }, [windAngle, crew]);
+  await page.keyboard.down('w');
   const run = frames => page.evaluate(frames => {
     const x = sailQA.Boat.x, z = sailQA.Boat.z, forward = sailQA.Boat.fwd();
     for (let i = 0; i < frames; i++) sailQA.step(1 / 60);
     return {knots: sailQA.Boat.u * 1.944, metres: (sailQA.Boat.x - x) * forward[0] + (sailQA.Boat.z - z) * forward[1],
-      area: sailQA.Boat.area, ahead: sailQA.input.ahead, wind: Math.hypot(...sailQA.Boat.tw), grounded: sailQA.Boat.ground > 0};
+      area: sailQA.Boat.area, wind: Math.hypot(...sailQA.Boat.tw), grounded: sailQA.Boat.ground > 0};
   }, frames);
   const first = await run(360);
   if (command === 'release') await page.keyboard.up('w');
   const next = await run(1), later = await run(179);
   if (command === 'hold') await page.keyboard.up('w');
   assert.ok(!first.grounded && !later.grounded && first.area > .999, 'open-water comparison at full sail');
-  assert.ok(!first.ahead && !next.ahead, 'W sets canvas; it never requests drive of its own');
   assert.ok(Math.abs(first.wind - 6) < .001, 'identical six metre per second test wind');
   return {first, next, later};
 }
@@ -187,23 +185,23 @@ async function checkForwardCommand(page) {
   const beam = await sailAhead(page, 90, 'hold');
   const following = await sailAhead(page, 0, 'hold');
   const coast = await sailAhead(page, 180, 'release');
-  const idle = await sailAhead(page, 180, 'idle');
-  for (const run of [beam, following]) {
-    assert.ok(run.first.knots > .15 && run.first.metres > .4, 'the drawing sail moves the boat from near rest: ' + JSON.stringify(run));
-  }
-  assert.ok(beam.first.knots > head.first.knots + .2 && following.first.knots > head.first.knots + .2,
-    'a sail cannot drive the boat straight into the wind');
-  assert.ok(head.later.knots < .3, 'head to wind the boat stalls instead of creeping ahead: ' + JSON.stringify(head));
-  assert.ok(Math.abs(head.later.knots - coast.later.knots) < .01 && Math.abs(head.first.knots - idle.first.knots) < .05,
-    'holding W at full sail adds no drive beyond the sail itself');
-  for (const [name, sample] of Object.entries({head, beam, following, coast, idle})) {
+  const canvasHead = await sailAhead(page, 180, 'hold', false);
+  const canvasBeam = await sailAhead(page, 90, 'hold', false);
+  // The author's rule: holding W always goes forward, slower against the wind and faster with it.
+  assert.ok(head.later.knots > 2.5, 'the crew walks the boat forward head to wind: ' + JSON.stringify(head));
+  assert.ok(beam.later.knots > head.later.knots + 1 && following.later.knots > beam.later.knots,
+    'the boat goes faster as the wind comes round behind: ' + JSON.stringify({head, beam, following}));
+  assert.ok(Math.abs(head.later.knots - coast.later.knots) < .01, 'the boat keeps going once W is released at full sail');
+  // Pro sails on canvas alone.
+  assert.ok(canvasHead.later.knots < .3 && canvasBeam.later.knots > 1, 'on canvas alone the boat stalls head to wind: ' + JSON.stringify({canvasHead, canvasBeam}));
+  for (const [name, sample] of Object.entries({head, beam, following, coast, canvasHead, canvasBeam})) {
     console.log(name + ' at 6 s:', sample.first.knots.toFixed(2) + ' kn, ' + sample.first.metres.toFixed(2)
       + ' m ahead; next 3 s:', sample.later.knots.toFixed(2) + ' kn, ' + (sample.next.metres + sample.later.metres).toFixed(2) + ' m ahead');
   }
 }
 
 // The casual preset reefs in a freshening wind and shakes out to the player's canvas,
-// and holds the bow where the tiller was let go. Standard leaves both to the player.
+// and holds the bow where the tiller was let go. Pro leaves both to the player.
 async function checkAssists(page) {
   await resetFixtureVoyage(page,url);
   await openBreezeDeparture(page,url);
@@ -212,7 +210,7 @@ async function checkAssists(page) {
   await page.locator('#help-tabs [data-manual="settings"]').click();
   await page.locator('#assist-preset').selectOption('casual');
   assert.deepEqual(await page.evaluate(() => [sailQA.HelmAssist.trim, sailQA.HelmAssist.reef, sailQA.HelmAssist.hold,
-    localStorage.getItem('lone-sail.sail-assist')]), [true, true, true, '{"trim":true,"reef":true,"hold":true}']);
+    localStorage.getItem('lone-sail.sail-assist')]), [true, true, true, '{"trim":true,"reef":true,"hold":true,"crew":true}']);
   await page.locator('#assist-hold').uncheck();
   assert.equal(await page.locator('#assist-preset').inputValue(), 'custom', 'a changed item shows the preset as custom');
   await page.locator('#assist-hold').check();
@@ -255,7 +253,7 @@ async function checkAssists(page) {
     'the bow stays where the tiller was let go: ' + JSON.stringify({letGo, held}));
   await page.keyboard.press('h');
   await page.locator('#help-tabs [data-manual="settings"]').click();
-  await page.locator('#assist-preset').selectOption('standard');
+  await page.locator('#assist-preset').selectOption('pro');
   await page.locator('#help .panel-close').click();
   assert.equal(await page.evaluate(() => sailQA.PassagePilot.departureHeading), null, 'turning the hold off hands the tiller back');
   console.log('assists', JSON.stringify({light: light.min, gale: gale.area, eased: eased.area, lowered, kept: kept.area, letGo, held: held.heading}));
@@ -265,6 +263,7 @@ async function checkPilotTakeover(page) {
   await resetFixtureVoyage(page,url);
   await openBreezeDeparture(page,url);
   await page.locator('#launch').click();
+  await page.evaluate(() => { sailQA.HelmAssist.hold = false; });
   await page.keyboard.press('r'); // leave auto-trim off before handing over
   await page.keyboard.press('g');
   await page.locator('#chart-coasts').click();

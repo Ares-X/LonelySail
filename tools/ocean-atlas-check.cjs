@@ -148,7 +148,7 @@ async function midnightAndNoon(page,id,steer,clockSteps) {
       let aim=windFrom+(angWrap(Boat.heading-windFrom)<0?-.15:.15);
       if(look && !look.impact && t-sighted.get(look.id)>=2) aim=look.bearing;
       // Going astern, the rudder turns the bow the other way.
-      const turn=(angWrap(aim-Boat.heading)-.9*Boat.yawRate)*(Boat.u-Boat.waterFlow[5]<0?-1:1);
+      const turn=angWrap(aim-Boat.heading)-.9*Boat.yawRate;
       hold('a',turn>.055); hold('d',turn<-.055); hold('s',Boat.area>.115);
     }
     function observation() {

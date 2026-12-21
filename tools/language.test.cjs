@@ -131,27 +131,23 @@ test('chart forecasting keeps the existing sky classes and does not confuse snow
   } finally {setLanguage('en');}
 });
 
-test('chart steering keeps the wrap, hold threshold, and reversed helm under sternway in both languages',async ()=>{
+test('chart steering keeps the wrap, hold threshold and downwind turn in both languages',async ()=>{
   const {setLanguage}=await import('../src/i18n/language.js');
   const {chartSteeringText}=await import('../src/navigation/text.js');
   const cases=[
-    [2,359,false,'Hold course','保持航向'],
-    [4,0,false,'Turn 4° to starboard','右转 4°'],
-    [1,355,false,'Turn 6° to starboard','右转 6°'],
-    [355,1,false,'Turn 6° to port','左转 6°'],
-    [1,355,true,'Backing · Helm to port','倒航 · 压左舵'],
-    [355,1,true,'Backing · Helm to starboard','倒航 · 压右舵'],
-    [92,90,true,'Hold course','保持航向'],
+    [2,359,'Hold course','保持航向'],
+    [4,0,'Turn 4° to starboard','右转 4°'],
+    [1,355,'Turn 6° to starboard','右转 6°'],
+    [355,1,'Turn 6° to port','左转 6°'],
     // Across the wind: a tack under way, a long turn, and a boat stopped head to wind.
-    [140,220,false,'Turn 80° to port','左转 80°',180,false],
-    [60,232,false,'Turn 188° to starboard, away from the wind','右转 188°，绕开来风',180,false],
-    [140,200,false,'Turn 300° to starboard, away from the wind','右转 300°，绕开来风',180,true],
-    [60,232,true,'Backing · Helm to port','倒航 · 压左舵',180,true]
+    [140,220,'Turn 80° to port','左转 80°',180,false],
+    [60,232,'Turn 188° to starboard, away from the wind','右转 188°，绕开来风',180,false],
+    [140,200,'Turn 300° to starboard, away from the wind','右转 300°，绕开来风',180,true]
   ];
   try {
-    for (const [language,index] of [['en',3],['zh',4]]) {
+    for (const [language,index] of [['en',2],['zh',3]]) {
       setLanguage(language);
-      for (const row of cases) assert.equal(chartSteeringText(...row.slice(0,3),...row.slice(5)),row[index]);
+      for (const row of cases) assert.equal(chartSteeringText(...row.slice(0,2),...row.slice(4)),row[index]);
     }
   } finally {setLanguage('en');}
 });

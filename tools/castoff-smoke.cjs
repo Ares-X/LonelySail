@@ -91,7 +91,7 @@ async function checkTakeover(page,touch) {
     assert.ok(!held.hasHold && held.rudder<-.35 && held.turn<-.05, 'keyboard takes the helm');
   }
   const free=await coast(page,6);
-  assert.ok(!free.hasHold && free.trim && Math.abs(free.rudder)<.01, 'released helm centres without steering back');
+  assert.ok(free.hasHold && free.trim && free.maxTurn<.25, 'released helm settles on the new heading without steering back: '+JSON.stringify(free));
 }
 
 async function main() {
@@ -116,12 +116,13 @@ async function main() {
     for (const scene of ['01','07']) {
       await page.goto(url+'&practice&scene='+scene,{waitUntil:'domcontentloaded',timeout:90000});
       await waitForVoyageFrame(page);
-      const r=await coast(page,600,30);
+      // The needles lie about two kilometres off a shore on this course.
+      const r=await coast(page,scene==='07'?300:600,30);
       // The cape scene starts in Cloud Mirror's lee, where the breeze is lighter.
       assert.ok(r.hasHold && !r.grounded && r.metres>(scene==='01'?780:900) && r.minKnots>1,scene+' '+JSON.stringify(r));
       await page.keyboard.press('a');
       assert.equal(await page.evaluate(()=>sailQA.PassagePilot.departureHeading),null,scene+' helm takeover');
-      console.log(scene,Math.round(r.metres)+' m clear in ten minutes');
+      console.log(scene,Math.round(r.metres)+' m clear');
     }
     await checkTakeover(page,false);
     await page.locator('#deck-tools-toggle').click();
