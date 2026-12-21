@@ -13,13 +13,8 @@
   if (landing && !location.search && !location.hash && !withinHandbook) {
     let preferred;
     try { preferred = localStorage.getItem(preferenceKey); } catch { /* storage is optional */ }
-    if (!options.has(preferred)) {
-      for (const tag of navigator.languages || [navigator.language]) {
-        const language = tag.toLowerCase().split('-')[0];
-        preferred = language === 'zh' ? 'zh-CN' : language;
-        if (options.has(preferred)) break;
-      }
-    }
+    // A first visit stays on the requested canonical URL. Only honor an explicit
+    // language choice made on a previous visit, so crawlers and readers can reach each locale.
     if (options.has(preferred) && preferred !== document.documentElement.lang) {
       document.documentElement.dataset.languageRedirect = 'true';
       location.replace(options.get(preferred).href);

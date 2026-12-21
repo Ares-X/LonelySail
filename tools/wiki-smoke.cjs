@@ -42,7 +42,7 @@ async function main() {
   let browser;
   try {
     browser = await launchBrowser({args:[]});
-    const context = await browser.newContext({serviceWorkers:'block', reducedMotion:'reduce'});
+    const context = await browser.newContext({serviceWorkers:'block', reducedMotion:'reduce', locale:'en-US'});
     context.setDefaultTimeout(10000);
     const page = await context.newPage(), audioRequests = [], graphics = [], errors = [];
     let releasePrefetch;
@@ -130,6 +130,18 @@ async function main() {
     assert.equal(await page.locator('html').getAttribute('lang'), 'en');
     assert.deepEqual(graphics, [], 'Independent Wiki routes do not start the game or observer');
     assert.deepEqual(errors, [], 'Wiki scripts actually run without page errors');
+    // Keep the locale regression separate from the article-only renderer check.
+    await context.route(url + 'observer/**', route => route.abort());
+    await page.evaluate(() => localStorage.removeItem('lonelysail.website.language'));
+    await page.goto(url);
+    assert.equal(page.url(), url, 'A fresh visit to the Chinese canonical URL must not redirect based on browser language');
+    assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN');
+    await page.locator('details.language summary').click();
+    await page.locator('a[data-language="en"]').click();
+    await page.waitForURL(url+'en/');
+    assert.equal(await page.locator('html').getAttribute('lang'), 'en');
+    await page.goto(url);
+    await page.waitForURL(url+'en/');
     console.log('Verified standalone Wiki: three localized OST routes, bounded album prefetch, independent native playback, close, and chapter-preserving language switch.');
   } finally {
     try { await browser?.close(); }
