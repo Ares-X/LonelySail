@@ -70,7 +70,7 @@ export const WhalePassages = {
         else if (pod.birds && pod.size>1 && pod.breathed>1) key='whaleFeeding';
         else if (!pod.pair && pod.species==='gray' && !pod.feeding && pod.phase!=='breeding') key='whaleCoast';
       }
-      if (key) { VoyageLog.whale(key); pod.noted=true; }
+      if (key) { VoyageLog.atSea(key,'whale'); pod.noted=true; }
     }
   }
 };
