@@ -69,7 +69,7 @@ fn rainDeck(d: vec3f, stopAt: f32) -> vec4f {
     let tufts = softNoise(low * vec3f(17, 17, 1) + (curls.wzy - 0.5) * 0.15);
     let scudMass = 0.36 * lump.y + 0.18 * lump.z + 0.28 * curls.y + 0.18 * tufts.y + gale * 0.22 * (windStreet(low * vec3f(0.125, 0.125, 1)) - 0.48);
     let scud = smoothstep(0.46, 0.54, scudMass) * (0.6 + 0.3 * gale);
-    let lower = core * 0.55 + silver * (0.002 + 0.022 * (1 - smoothstep(0.48, 0.58, scudMass)));
+    var lower = core * 0.55 + silver * (0.002 + 0.022 * (1 - smoothstep(0.48, 0.58, scudMass)));
     // Persistent rain saturates the lower air and fills the gaps under the cloud base. Thunderheads keep their separate shafts.
     let sheet = smoothstep(0.45, 0.94, unnamed.uCloudWeather.w) * (1 - charge) * (0.48 + 0.43 * smoothstep(0.26, 0.73, lump.y));
     if (stopAt <= 30000) {
@@ -77,7 +77,7 @@ fn rainDeck(d: vec3f, stopAt: f32) -> vec4f {
     }
     if (unnamed.uStrike.w > 0.001) {
         col += lightningSource(unnamed.uSkyEye + d * deckRange, 0.6 * mass);
-        col += scud * lightningSource(unnamed.uSkyEye + d * scudRange, 0.28 * scudMass);
+        lower += lightningSource(unnamed.uSkyEye + d * scudRange, 0.28 * scudMass);
     }
     col = mix(mix(col, lower, scud), core * 1.6 + silver * (0.06 + 0.06 * facing), sheet);
     opening *= (1 - scud) * (1 - sheet);
