@@ -20,8 +20,6 @@ const SKYKEYS = [
 const Sky = {
   fogReach: 0, sunDir: [0, 1, 0], moonDir: [0, -1, 0], zen: [0, 0, 0], hor: [0, 0, 0], glow: [0, 0, 0], sunCol: [0, 0, 0], sunDisk: [0, 0, 0],
   moonCol: [0, 0, 0], moonDisk: [0, 0, 0], fogCol: [0, 0, 0], ambTop: [0, 0, 0], solidSky: [0, 0, 0], ambBot: [0, 0, 0], night: 0, expo: 1, stars: 0, cloudBase: 1250,
-  // The moon's disk over the sun's and the earth's shadow over the moon's (eclipse.js), as the sky shaders take them.
-  eclipse: [0, 0, 1, 0], moonShadow: [0, 9, 1, 2],
   // Preserve the position at which weather was sampled, before the hull advances.
   lightSample: {},
   update(W, hour) {
@@ -53,8 +51,7 @@ const Sky = {
       this.sunDir=norm3(mix3(this.sunDir,solar,highLat));
     }
     this.night = smooth(0.0, -0.18, this.sunDir[1]);
-    // The ship's clock in hours from day 0: the weather clock counts the days, the local clock the hour.
-    Eclipse.update(24*Math.round((S.wt/60-hour)/24)+hour,latitude);
+    Eclipse.update(S.wt,hour,latitude);
     const sample=this.lightSample;
     sample.W=W; sample.hour=hour; sample.az=az; sample.latitude=latitude; sample.highLat=highLat;
     sample.vesselX=vesselX; sample.vesselZ=vesselZ; sample.simT=S.simT;
@@ -162,11 +159,10 @@ const Sky = {
     const transmission = Math.exp(-.25 * W.cloud - 1.7 * ov - 1.55 * wet - 2.6*this.bankCloud - 3.2*marineLayer);
     // In an eclipse the sunlight left is what the moon leaves of the disk; the sky draws the disk's uncovered part at full
     // brightness (sky-layers.wgsl sunAndAureole).
-    const [,,sunLeft,corona]=Eclipse.sun;
+    const sunLeft=Eclipse.sun[2];
     sunI *= transmission * (1 - .5 * W.skyFog) * (1 - .66*this.stratus) * sunLeft;
     this.sunCol = scale3(sun, sunI);
     this.sunDisk = scale3(sun, 26 * vis * transmission * (1 - .8 * W.skyFog) * sunLeft);
-    this.eclipse = [Eclipse.sun[0], Eclipse.sun[1], sunLeft, corona * vis * transmission * (1 - .8 * W.skyFog)];
     // Preserve the low full-moon arc at home, but rise at local sunset.
     // Shadows and water choose the higher light, even during polar daylight.
     const moonElevation=-.32*Math.asin(s)/HOME_SUN_ELEVATION;
@@ -174,7 +170,6 @@ const Sky = {
     this.moonDir=[moonHorizontal*Math.sin(moonAzimuth), Math.sin(moonElevation), moonHorizontal*Math.cos(moonAzimuth)];
     // In the earth's shadow the moon keeps only a dim copper light; the sky draws the shadow across its disk.
     const moonLeft=Eclipse.moon[2];
-    this.moonShadow = Eclipse.moon;
     const mvis = smooth(-0.02, 0.08, this.moonDir[1]) * smooth(0.05, -0.12, s) * moonLeft;
     const moonHeight=smooth(.025,.28,this.moonDir[1]);
     this.moonCol = scale3(mix3([.97,.86,.74],[.93,.95,1.0],moonHeight),.055*mvis*transmission);
@@ -204,14 +199,8 @@ const Sky = {
     const blink=ice*(.56+.34*overcast);
     hor=mix3(hor,mix3([.028,.056,.075],[.54,.78,.86],day),blink);
     zen=mix3(zen,mix3([.003,.008,.019],[.07,.17,.28],day),blink*.8);
-    // Under the moon's shadow the sky darkens toward a deep blue; the sky shader rings the horizon in amber light from the
-    // sunlit air beyond the shadow (sky-layers.wgsl eclipseRing). A few bright stars come out in totality.
-    const shade=1-sunLeft, deep=smooth(.6,1,shade)*vis;
-    if (shade>0) {
-      zen=add3(scale3(zen,sunLeft),scale3([.003,.0065,.024],deep));
-      hor=add3(scale3(hor,sunLeft),scale3([.006,.008,.016],deep));
-      glow=scale3(glow,sunLeft);
-    }
+    // Under the moon's shadow the sky darkens toward late dusk; a few bright stars come out in totality.
+    const deep=Eclipse.dim(zen,hor,glow,vis,transmission*(1-.8*W.skyFog));
     // anti-solar horizon: cooler, pink-violet near sunset (belt of Venus), same as horizon at midday
     const low = smooth(0.35, 0.0, Math.abs(s)) * (1 - ov) * (1-this.bankCloud);
     const lum = hor[0] * 0.3 + hor[1] * 0.55 + hor[2] * 0.15;
@@ -243,7 +232,7 @@ const Sky = {
       this.cloudBase=lerp(this.cloudBase,lerp(570,380,cold),bank);
     }
     this.zen = zen; this.hor = hor; this.glow = glow;
-    this.stars = Math.max(this.night, .3*smooth(.97,1,shade)*vis) * transmission * (1-W.skyFog) * (1-.48*mvis);
+    this.stars = (this.night + .3*deep**6) * transmission * (1-W.skyFog) * (1-.48*mvis);
     const turn=(hour-.8)*Math.PI/12, poleLat=latitude*Math.PI*.5;
     this.starFrame=[Math.cos(turn),Math.sin(turn),Math.sin(poleLat),Math.cos(poleLat)];
     // fog colour: horizon with a bit of grey
@@ -260,7 +249,7 @@ const Sky = {
     this.solidSky=this.ambTop.map((c,i)=>c*(1-[.22,.42,.54][i]*lowFill));
     const sideLight=smooth(-.18,-.045,s)*(1-smooth(.14,.58,s))*(1-.85*ov)*(1-marineLayer);
     this.horizonBias=hor.map((c,i)=>sideLight*(.36*(c-this.horAnti[i])+.12*glow[i]));
-    this.expo = W.expo * (1-.15*this.bankCloud) * lerp(1.0, 2.15, Math.max(this.night, deep)) * lerp(1, 1.1, smooth(0.15, -0.05, s) * (1 - this.night));
+    this.expo = W.expo * (1-.15*this.bankCloud) * lerp(1.0, 2.15, this.night + deep) * lerp(1, 1.1, smooth(0.15, -0.05, s) * (1 - this.night));
   }
 };
 

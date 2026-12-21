@@ -57,7 +57,7 @@ struct gl_DefaultUniformBlock {
     uShower: array<vec4<f32>, 6>,
     uShowerStorm: array<vec4<f32>, 6>,
     uEclipse: vec4<f32>,
-    uMoonShadow: vec4<f32>,
+    uUmbra: vec4<f32>,
     uWeatherEye: vec3<f32>,
     uShowerBlend: array<Padded_f32, 16>,
     uShowerReady: f32,
@@ -92,6 +92,7 @@ var<private> vUv_1: vec2<f32>;
 var<private> o_1: vec4<f32>;
 
 //!include sky-layers.wgsl
+//!include sky-eclipse.wgsl
 
 fn skyCol(d_11: ptr<function, vec3<f32>>, withSun: ptr<function, bool>, withClouds: ptr<function, bool>) -> vec3<f32> {
     var y_5: f32;
@@ -360,7 +361,7 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withSun: ptr<function, bool>, withClou
     side_3 = clamp(dot(hz2_, sz2_) * 0.5f + 0.5f, 0f, 1f);
     hor = mix(unnamed.uHorAnti, unnamed.uHorizon, vec3(pow(side_3, 1.6f)));
     col_3 = mix(unnamed.uZenith, hor, vec3(exp(-yc * mix(6.2f, 8f, 1f - side_3))));
-    col_3 = col_3 + hor * 0.12f * exp(-yc * 25f) + eclipseRing(yc);
+    col_3 = col_3 + hor * 0.12f * exp(-yc * 25f);
     hb = 0.55f + 0.45f * exp(-yc * 3f);
     col_3 = col_3 + unnamed.uGlowCol * (0.024f * sdp * sdp + 0.18f * pow(sdp, 9f) + 1.1f * pow(sdp, 95f)) * hb;
     regionalWeather = (1f - unnamed.uSquall.x) * (1f - unnamed.uStratus) * (1f - smoothstep(0.18f, 0.69f, unnamed.uSkyFog));
@@ -404,7 +405,7 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withSun: ptr<function, bool>, withClou
             let fbm3Sample2 = fbm3(&fbm3P2);
             rocks = fbm3Sample2;
             surface_2 = (0.86f - 0.49f * seas + 0.17f * (rocks - 0.45f)) * (0.54f + 0.46f * face_2);
-            col_3 = col_3 + unnamed.uMoonDisk * surface_2 * disc * moonInShadow(mpValue);
+            col_3 = col_3 + unnamed.uMoonDisk * surface_2 * disc * moonShade(mpValue);
         }
         col_3 = col_3 + unnamed.uMoonCol * (0.65f * pow(max(md, 0f), 1650f) + 0.16f * pow(max(md, 0f), 126f));
     }
