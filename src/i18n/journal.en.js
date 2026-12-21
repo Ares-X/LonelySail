@@ -1,6 +1,10 @@
 export default {
   backupPhotoUnreadable:"An original album photo could not be read from the backup.",
   lookForWildlife:"Drag to look around for surfacing whales or low-flying seabirds.",
+  whaleFeeding:"Several blows rose one after another. The birds kept circling the same patch of water.",
+  whaleCoast:"Whales passed along the coast. Each blow spread low and wide and was gone in a moment.",
+  whaleCalf:"A calf kept close to its mother. It came up twice for every breath she took.",
+  whaleNight:"The wind fell after dark. Heard a deep breath out on the water, but saw no back.",
   whaleBearing:"A whale spouted to the {from}. It’s heading {toward}.",
   watchForNextBreath:"Watch ahead for its next breath.",
   lastBearing:"{title} was last seen to the {direction} ({bearing}°).",
