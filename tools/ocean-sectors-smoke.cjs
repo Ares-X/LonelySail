@@ -27,8 +27,9 @@ async function verify(quality){
   sailQA.RenderResolution.automatic=false;sailQA.RT.quality=quality;sailQA.warm(2);
   sailQA.Waves.setSea(24,8,1,1);sailQA.Waves.startSurge();sailQA.Waves.update(sailQA.S.simT+12);
   await renderSea();
-  const w=sailQA.canvas.width,h=sailQA.canvas.height;
-  // The sea is drawn into the single-sample scene target: the same formats, so the game's own pipeline draws here.
+  const {width:w,height:h}=sailQA.RT.seaTex || sailQA.RT.shadedTex;
+  // Match the actual single-sample colour pass. Its size may differ from
+  // the canvas when water is shaded at a lower resolution.
   const make=(label,format)=>sailQA.makeTexture({label,size:[w,h],format,target:true});
   const referenceTex=make('sector reference','rgba16float'),visibleTex=make('sector visible','rgba16float'),depth=make('sector depth','depth24plus');
   const targets=[referenceTex,visibleTex].map(color=>sailQA.makeTarget({color:[color],depth}));
@@ -48,7 +49,7 @@ async function verify(quality){
         const stats=counting={calls:0,indices:0};
         try{
           sailQA.withCommands(()=>{
-            sailQA.beginPass(targets[index],{clear:[.9,0,.4,1],depth:1,label:'sector readback'});
+            sailQA.beginPass(targets[index],{clear:[.9,0,.4,0],depth:1,label:'sector readback'});
             mesh.draw(inputs[0],inputs[1],inputs[2],inputs[3],camera);
             sailQA.endPass();
           });
@@ -57,13 +58,16 @@ async function verify(quality){
       }
       const full=await read(null,0),clipped=await read(inputs[4],1);
       const reference=full.pixels,visible=clipped.pixels;
-      let changed=0,covered=0;
+      let changed=0,covered=0,coverageChanges=0;
       for(let i=0;i<visible.length;i+=4){
+        // waterColor writes distance in alpha. Log coverage separately
+        // without exempting any colour or distance mismatch.
+        if((reference[i+3]===0)!==(visible[i+3]===0))coverageChanges++;
         if(reference[i+1]!==0 || Math.abs(reference[i]-.9)>.01 || Math.abs(reference[i+2]-.4)>.01)covered++;
         if(reference[i]!==visible[i] || reference[i+1]!==visible[i+1] ||
            reference[i+2]!==visible[i+2] || reference[i+3]!==visible[i+3])changed++;
       }
-      results.push({name,full:{indices:full.indices,calls:full.calls},clipped:{indices:clipped.indices,calls:clipped.calls},changed,covered});
+      results.push({name,full:{indices:full.indices,calls:full.calls},clipped:{indices:clipped.indices,calls:clipped.calls},changed,covered,coverageChanges});
     }
     await sample('entry');
     // Cross the angular seam in one turn; vertical views can see all directions.
@@ -96,6 +100,7 @@ async function verify(quality){
         await page.goto(url.href);await page.waitForFunction(()=>!!window.sailQA?.rendererReady);
         for(const quality of [1,.85,.65]){
           const r=await page.evaluate(verify,quality);
+          console.log(JSON.stringify({viewport,quality,...r}));
           assert.equal(r.error,null);
           for(const row of r.results){
             assert.equal(row.changed,0,JSON.stringify(row));
@@ -107,7 +112,6 @@ async function verify(quality){
             assert.ok(row.clipped.calls<=18,JSON.stringify(row));
           }
           assert.ok(r.results[0].covered>1000);
-          console.log(JSON.stringify({quality,...r}));
         }
       }finally{await page.close();}
     }

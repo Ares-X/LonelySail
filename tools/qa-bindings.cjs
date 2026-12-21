@@ -54,7 +54,7 @@ module.exports = {
   "render/passes/breakers.js": "breakerLips",
   "render/passes/camp-fire.js": "CampFirePass",
   "render/passes/dock-preview.js": "showDockModels",
-  "render/passes/ocean.js": "oceanGridCenter",
+  "render/passes/ocean.js": "oceanGridCenter placeSea",
   "render/passes/surface-objects.js": "bindCampGround",
   "render/passes/vessels.js": "worksFit",
   "render/programs.js": "PR",

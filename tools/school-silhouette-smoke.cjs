@@ -32,7 +32,9 @@ function measureSchool(fishing) {
   sailQA.Cam.invVProt=sailQA.M4.inv(sailQA.M4.mul(sailQA.Cam.proj,rotation));
 
   function capture(present) {
-    sailQA.Schools.list=!fishing && present ? [school] : [];
+    // At the rail a passing shoal needs its live school as well as its survey entry.
+    const source=fishing ? school.source : school;
+    sailQA.Schools.list=present && source ? [source] : [];
     sailQA.Fishing.shoals=fishing && present ? [school] : [];
     sailQA.wildlifeFrameTime=-1; // Rebuild the scene at exactly the same simulation time.
     sailQA.render();
@@ -82,7 +84,7 @@ function passAlongside(speed) {
   const x=sailQA.Boat.x,z=sailQA.Boat.z,radius=sailQA.clamp(s.R*.40,2.6,4.5);
   s.x=x+2.8*dx+2*Math.sin(h); s.z=z+2.8*dz+2*Math.cos(h);
   s.heading=s.course=h;
-  sailQA.Boat.u=speed; sailQA.Boat.v=0;
+  sailQA.Boat.area=0; sailQA.Boat.u=speed; sailQA.Boat.v=0;
   function observe(seconds) {
     let metres=0, depth=0;
     for(let i=0;i<seconds*30;i++){
@@ -102,7 +104,7 @@ function passAlongside(speed) {
 
 function measureMovement() {
   const dt=1/30;
-  const groups=[...sailQA.Schools.list,...sailQA.Fishing.shoals].map(school=>({
+  const groups=[...sailQA.Schools.list,...sailQA.Fishing.shoals.filter(s=>!s.source)].map(school=>({
     school,previous:[],moving:0,forward:0,rollPairs:0,likeRoll:0,layered:0,maxStep:0
   }));
   // Read consecutive world positions while the school centre is also swimming.
