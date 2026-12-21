@@ -33,6 +33,9 @@ function vesselAnimationTime(seconds){
 }
 
 function boatCommon(P, W, lanternPos) {
+  // The hull and island receive the same diffuse sky. Keep the warmer local
+  // bounce for reflections, lamps and translucent details.
+  setU(P,'uDiffuseTop',Sky.ambTop);
   setU(P,'uHorizonBias',Sky.horizonBias); setU(P,'uStrike',Storm.light);
   setU(P,'uSecondLamp',[0,0,0,0]);
   setU(P, 'uWaterCol',W.water); setU(P, 'uCloudBase', Sky.cloudBase); setU(P,'uPineDawn',Sky.pineDawn);
