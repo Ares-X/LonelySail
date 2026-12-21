@@ -671,7 +671,7 @@ async function waitForSailing(page) {
 }
 
 async function checkBrand(page, online) {
-  const title = '孤帆 · LonelySail｜帆船航海游戏';
+  const title = '孤帆 · LonelySail｜免费 3D 帆船航海游戏';
   const site = 'https://lonelysail.app/';
   assert.equal(await page.title(), title);
   assert.equal(await page.locator('#departure-name [lang="en"]').textContent(), 'LonelySail');
@@ -679,7 +679,7 @@ async function checkBrand(page, online) {
   const socialTitle = page.locator('meta[property="og:title"]');
   const socialUrl = page.locator('meta[property="og:url"]');
   if (online) {
-    assert.equal(await socialTitle.getAttribute('content'), title);
+    assert.equal(await socialTitle.getAttribute('content'), 'LonelySail · 孤帆 | Free 3D sailing game');
     assert.equal(await socialUrl.getAttribute('content'), site);
   } else {
     assert.equal(await socialTitle.count(), 0);

@@ -2,14 +2,17 @@
 
 const site = 'https://lonelysail.app';
 const homepage = site + '/';
-const language = 'zh-CN';
-const name = '孤帆 · LonelySail';
-const coverAlt = '一艘红帆船迎着海上落日航行';
+const languages = ['en', 'zh-CN'];
+const name = 'LonelySail';
+const alternateName = '孤帆';
+const wiki = 'https://wiki.lonelysail.app/';
+const coverAlt = 'A sailing ship at sea in LonelySail';
 
 function socialMetadata({url, title, description, image}) {
   return [
     '<meta property="og:type" content="website">',
-    '<meta property="og:locale" content="zh_CN">',
+    '<meta property="og:locale" content="en_US">',
+    '<meta property="og:locale:alternate" content="zh_CN">',
     '<meta property="og:site_name" content="' + name + '">',
     '<meta property="og:title" content="' + title + '">',
     '<meta property="og:description" content="' + description + '">',
@@ -38,18 +41,21 @@ function withSeo(html, page, graph) {
 
 function addGameSeo(files, html, assetURL) {
   const image = homepage + assetURL('assets/ui/harbour-cover.webp');
+  const title = html.match(/<title>([^<]+)<\/title>/)?.[1];
+  const description = html.match(/<meta name="description" content="([^"]+)"\s*>/)?.[1];
+  if (!title || !description) throw new Error('Missing game title or description');
   const home = {
-    url: homepage, title: name + '｜帆船航海游戏', image,
-    description: '在浏览器中驾驶帆船，穿行于八片海域，垂钓、送信、运送货物、登岛露营，探索海上的遗迹与传闻。',
+    url: homepage, title, description, image,
   };
   const website = {
-    '@type': 'WebSite', '@id': homepage + '#website', url: homepage, name, inLanguage: language,
+    '@type': 'WebSite', '@id': homepage + '#website', url: homepage, name, alternateName, inLanguage: languages,
+    mainEntity: {'@id': homepage + '#game'},
   };
   const game = {
     '@type': 'VideoGame', '@id': homepage + '#game', url: homepage, name,
-    alternateName: 'LonelySail', description: home.description, inLanguage: language,
-    genre: '航海模拟', gamePlatform: 'Web browser', softwareRequirements: 'WebGL 2',
-    image, mainEntityOfPage: homepage,
+    alternateName, description: home.description, inLanguage: languages,
+    genre: 'Sailing simulation', gamePlatform: 'Web browser', softwareRequirements: 'WebGPU or WebGL 2',
+    image, mainEntityOfPage: homepage, subjectOf: {'@id': wiki + '#webpage'},
   };
   files.set('robots.txt', [
     'User-agent: *', 'Allow: /', 'Disallow: /api/', '', 'Sitemap: ' + site + '/sitemap.xml', '',
