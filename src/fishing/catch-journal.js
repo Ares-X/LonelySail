@@ -1307,10 +1307,11 @@ const FishingHUD = {
     const netBusy=Number.isFinite(rail?.netAge), handling=rail && Fishing.alongside(catchFish);
     land.hidden=!rail;
     if (rail) {
-      land.querySelector('span').textContent=handling?j('steady'):j('net');
-      land.title=handling?j('steadyHint'):j('netHint');
+      const lifting=Fishing.rodLanding;
+      land.querySelector('span').textContent=lifting?j('switchNet'):handling?j('steady'):j('net');
+      land.title=lifting?j('switchNetHint'):handling?j('steadyHint'):j('netHint');
       land.dataset.open=String(cue);
-      land.disabled=netBusy || rail.stage==='scoop';
+      land.disabled=netBusy || rail.stage==='scoop' || !!(lifting?.rest || lifting?.netRequested);
     }
     const stageTitle=phase==='sound'?j('sounding'):rail?j('atRail'):title;
     const stage=byId('fish-stage');
@@ -1335,7 +1336,7 @@ const FishingHUD = {
         reading+=j('hookDepth')+Fishing.hookDepth.toFixed(1)+j('m');
       }
     }
-    if (rail) reading=j('railDistance')+Fishing.distance.toFixed(1)+j('m');
+    if (rail) reading=Fishing.rodLanding?'':j('railDistance')+Fishing.distance.toFixed(1)+j('m');
     if (heavy) {
       if (!rail) reading=this.outsideLine();
       this.reelDistance=reading;

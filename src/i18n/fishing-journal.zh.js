@@ -221,6 +221,8 @@ export default {
   "steady": "稳鱼",
   "net": "抄网",
   "steadyHint": "在水中扶稳鱼身（N）",
+  "switchNet": "换抄网",
+  "switchNetHint": "先放回水里，再用抄网（N）",
   "netHint": "把网口送到鱼头前（N）",
   "sounding": "测铅探底",
   "atRail": "近舷搏鱼",
