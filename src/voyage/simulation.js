@@ -102,7 +102,7 @@ function simulateVoyage(dt, helmDt, viewDt, travelDt=dt, watchDt=travelDt) {
   if(underway)Weather.events?.sail(dt);
   input.steer = keyHelm.sample(helmDt);
   input.sail = keyHalyard.sample(helmDt);
-  // Only sails drive the hull. The harbour departure turn alone asks for steerage (PassagePilot.steer).
+  // Only sails drive the hull. Only departure and close-quarters turns ask for steerage (PassagePilot.steer).
   input.ahead = false;
   input.sheet = (Keys.KeyE ? 1 : 0) - (Keys.KeyQ ? 1 : 0);
   input.spill = !!Keys.KeyX;
