@@ -551,7 +551,6 @@ const VoyageSurvival = {
     if (!isVoyagePreview()) {
       VoyageLog.begin();
       const events=VoyageLog.pending.slice();
-      if (events.length===VoyageLog.eventLimit) events.splice(1,1);
       events.push({id:'wreck:'+casualty.id,label:savedJournalLabel('oldWreck',{reason}),...VoyageLog.position()});
       casualty.journal=VoyageLog.snapshot(events);
     }

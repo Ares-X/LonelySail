@@ -16,6 +16,28 @@ runBrowserSmoke(async browser=>{
       await page.locator('#deck-tools-toggle').click();
       await page.locator('#home-bay-open').click();
     };
+    // A fast approach from the north used to hand over with the sail still drawing.
+    await page.goto(href.replace('seed=154','seed=6629'));
+    await page.evaluate(()=>sailQA.Ledger.ready);
+    await page.evaluate(()=>{
+      const {Boat,Waves,homeBayBerth:mark}=sailQA;
+      Waves.originX=mark.x-Boat.x; Waves.originZ=mark.z+33-Boat.z;
+      Boat.heading=-Math.PI; Boat.u=2.22; Boat.area=.96;
+    });
+    await page.locator('#deck-tools-toggle').click();
+    await page.locator('#anchor-drop').click();
+    await page.evaluate(()=>sailQA.UI.update(.2,sailQA.Weather.cur));
+    assert.match(await page.locator('#anchor-retry').innerText(),/先收帆/);
+    assert.doesNotMatch(await page.locator('#toast').textContent(),/先收帆/);
+    await open();
+    await page.locator('#home-bay-mark').click();
+    await page.locator('#passage-start').click();
+    const approach=await page.evaluate(()=>{
+      const {Boat,PassagePilot,HomeBay}=sailQA;
+      for(let i=0;i<1600 && PassagePilot.target;i++) sailQA.step(.05,0);
+      return {range:HomeBay.range,speed:Math.hypot(Boat.u,Boat.v),area:Boat.area,active:!!PassagePilot.target};
+    });
+    assert.ok(!approach.active && approach.range<=12 && approach.speed<=.72 && approach.area<=.08,JSON.stringify(approach));
     await page.goto(href);
     await page.evaluate(()=>sailQA.Ledger.ready);
     const surveyed=await page.evaluate(()=>{
@@ -37,7 +59,7 @@ runBrowserSmoke(async browser=>{
       const begin=sailQA.HomeBay.range;
       // A normal pilot drives the hull through the real water from the chart marker.
       for (let i=0;i<3400 && sailQA.PassagePilot.target;i++) sailQA.step(.05,0);
-      return {begin,end:sailQA.HomeBay.range,ground:sailQA.Boat.ground,active:!!sailQA.PassagePilot.target,travel:sailQA.S.dist};
+      return {begin,speed:Math.hypot(sailQA.Boat.u,sailQA.Boat.v),area:sailQA.Boat.area,end:sailQA.HomeBay.range,ground:sailQA.Boat.ground,active:!!sailQA.PassagePilot.target,travel:sailQA.S.dist};
     });
     assert.ok(arrived.begin>100 && arrived.end<19 && arrived.travel>85 && arrived.ground===0,JSON.stringify(arrived));
     assert.equal(arrived.active,false);

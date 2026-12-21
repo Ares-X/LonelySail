@@ -156,6 +156,8 @@ export default {
   chartAnchorRoute:"At anchor · Weigh anchor, then raise sail",
   chartAnchorAdvice:"You’re at the woodland anchorage. Weigh anchor, then raise sail to get under way.",
   chartNearRoute:"Near the destination",
+  coastPast:"Past the mark. Lower sail and let the boat slow.",
+  coastStopped:"Check your depth. Anchor here or sail back to the mark.",
   chartArrivedRoute:"Arrived · {distance}",
   chartWaypointArrived:"You’ve reached the shared waypoint.",
   chartAreaArrived:"You’re near {place}. {description}",

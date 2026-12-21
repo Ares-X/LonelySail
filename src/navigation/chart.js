@@ -690,6 +690,7 @@ const Chart = {
       keepView=true;
     }
     if (this.target !== I) {
+      this.coastingUntil=0;
       this.offing=null;
       this.approachFromSea=I?.kind==='harbour' && courseTo(I).range>=harbourApproachRange;
       Snd.markChart(!I);
@@ -731,6 +732,10 @@ const Chart = {
     const list=byId('places'), bounds=list.getBoundingClientRect(), row=selected.getBoundingClientRect();
     if (row.top<bounds.top || row.height>bounds.height) list.scrollTop+=row.top-bounds.top;
     else if (row.bottom>bounds.bottom) list.scrollTop+=row.bottom-bounds.bottom;
+  },
+  get stopAtMark() {
+    const mark=this.target;
+    return mark===homeBayBerth || !!mark?.voyageId || mark?.kind==='waypoint';
   },
   pilotage() {
     const I=this.target, x=Weather.absX(), z=Weather.absZ();
@@ -997,7 +1002,13 @@ const Chart = {
     reply.toggleAttribute('hidden', !sailing || !!cargo || !Freight.reply || S.t>=Freight.reply.until);
     el.toggleAttribute('hidden', (!I && !arrived && !missed) || !reply.hidden || Activity.trial==='sailing');
     CompassTape.mark('wind-mark', p.windFrom === null ? null : p.windFrom - p.heading);
-    const compassAim = SailTrial.currentGate ? SailTrial.bearing : p.aim;
+    // A handover does not arrest the hull. Give the skipper time to take
+    // the way off before offering a course back to a mark just passed.
+    if (p.mode==='arrived' && this.stopAtMark) {
+      this.coastingUntil=S.simT+15;
+    }
+    const overshot=!PassagePilot.target && p.mode!=='arrived' && S.simT<this.coastingUntil;
+    const compassAim = overshot ? null : SailTrial.currentGate ? SailTrial.bearing : p.aim;
     CompassTape.mark('course-mark', compassAim === null ? null : compassAim - p.heading);
     const steer=p.aim===null?'':chartSteeringText(p.aim,p.heading,Boat.backing,p.windFrom,Boat.awa<drawingAngle(Boat.ship) && Boat.u<1 && Boat.drive<=0);
     let note=navigationText('chartPickDestination');
@@ -1069,6 +1080,7 @@ const Chart = {
         else if (cargo.clinkUntil>S.simT) route+=' · '+quayClinkText(cargo.clinkHint,PassagePilot.target===I);
         else route+=' · '+navigationText('quayCondition',{percent:Math.round(cargo.condition*100)})+Freight.damageNote(cargo);
       }
+      if (overshot) route=note=navigationText(Math.hypot(Boat.u,Boat.v)>.72 || Boat.area>.08 ? 'coastPast' : 'coastStopped');
       if (!arrived && !missed) setReadout(el.lastElementChild, chartedPlaceName(I) + '　' + route);
     }
     if (!fixKnown) {
