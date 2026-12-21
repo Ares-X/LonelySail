@@ -739,7 +739,7 @@ fn worksLightAt(world: ptr<function, vec3<f32>>, normal_4: ptr<function, vec3<f3
     let contrastValue = (contrast == 0f);
     conditionSkipHarbourShadow = contrastValue;
     if !(contrastValue) {
-        conditionSkipHarbourShadow = (unnamed.uWorksReady < 0.5f);
+        conditionSkipHarbourShadow = (unnamed.uWorksReady <= 0f);
     }
     if conditionSkipHarbourShadow {
         return vec2<f32>(1f, 1f);
@@ -754,7 +754,7 @@ fn worksLightAt(world: ptr<function, vec3<f32>>, normal_4: ptr<function, vec3<f3
     shadowLayerRadius = 0.9f;
     shadowLayerSlope = slope_5;
     let shadowLayerSample = shadowLayer(&shadowLayerP, &shadowLayerLayer, &shadowLayerRadius, &shadowLayerSlope);
-    beam_1 = mix(1f, shadowLayerSample, contrast);
+    beam_1 = mix(1f, shadowLayerSample, contrast * unnamed.uWorksReady);
     if ((*sun_3).y >= (*moon).y) {
         sunMoonVisibility = vec2<f32>(beam_1, 1f);
     } else {
@@ -2136,11 +2136,6 @@ fn shadeLand() {
     var grit_3: f32;
     var vnoiseP10: vec2<f32>;
     var earth: vec3<f32>;
-    var tex: vec2<f32>;
-    var surface_3: vec3<f32>;
-    var scan_2: f32;
-    var slope_8: vec2<f32>;
-    var cover_2: f32;
     var campSoot: f32;
     var tiled: vec2<f32>;
     var id_3: vec2<f32>;
@@ -2225,7 +2220,7 @@ fn shadeLand() {
     var conditionOutsidePineCoast: bool;
     var conditionOutsideSilt: bool;
     var condition_outsideLimestone: bool;
-    var condition_pineCampPresent: bool;
+
     clearSun = 1f;
     clipIslandBed();
     N_2 = normalize(vN_1);
@@ -2766,11 +2761,9 @@ fn shadeLand() {
     campShadow = 0f;
     campPuddle = 0f;
     let uPineCoastValue = (unnamed.uPineCoast > 0.5f);
-    condition_pineCampPresent = uPineCoastValue;
-    if uPineCoastValue {
-        condition_pineCampPresent = (unnamed.uCampSite.w > 0.5f);
-    }
-    if condition_pineCampPresent {
+    let condition_pineCampPresent = uPineCoastValue && unnamed.uCampSite.w > .5f;
+    uv_10 = vLP_1;
+    if uPineCoastValue && dot(unnamed.uCampAxes.xy,unnamed.uCampAxes.xy) > 0f {
         delta_4 = vW_1.xz - unnamed.uCampSite.xz;
         uv_10 = vec2<f32>(dot(delta_4, unnamed.uCampAxes.xy), dot(delta_4, unnamed.uCampAxes.zw));
         // Between the wash line and the first pines the sand gradually
@@ -2817,24 +2810,6 @@ fn shadeLand() {
                 grit_3 = vnoiseSample10;
                 earth = mix(vec3<f32>(0.075f, 0.049f, 0.027f), vec3<f32>(0.29f, 0.221f, 0.126f), vec3(0.3f + 0.34f * n2_ + 0.3f * grit_3));
                 alb_2 = mix(alb_2, earth, vec3(campArea * (0.2f + 0.6f * traffic + 0.15f * campRoof)));
-                if (unnamed.uSurfaceReady != 0u) {
-                    tex = mat2x2<f32>(vec2<f32>(0.88f, 0.47f), vec2<f32>(-0.47f, 0.88f)) * uv_10 / vec2(3.3f) + vec2<f32>(0.1f * n2_, 0.11f
-                        * n1_);
-                    let texValue = tex;
-                    let sampleCampColourCoords = vec3<f32>(texValue.x, texValue.y, 2f);
-                    surface_3 = textureSample(uCoastSurface_image, uCoastSurface_sampler, vec2<f32>(sampleCampColourCoords.x, sampleCampColourCoords.y),
-                        i32(sampleCampColourCoords.z)).xyz;
-                    scan_2 = dot(surface_3, vec3<f32>(0.21f, 0.72f, 0.07f));
-                    let texValue2 = tex;
-                    let sampleCampSlopeCoords = vec3<f32>(texValue2.x, texValue2.y, 5f);
-                    slope_8 = textureSample(uCoastSurface_image, uCoastSurface_sampler, vec2<f32>(sampleCampSlopeCoords.x, sampleCampSlopeCoords.y),
-                        i32(sampleCampSlopeCoords.z)).xy * 2f - vec2(1f);
-                    cover_2 = campArea * (0.43f + 0.5f * (1f - traffic));
-                    alb_2 = alb_2 * mix(1f, clamp(0.47f + 1.5f * scan_2, 0.44f, 1.47f), cover_2);
-                    alb_2 = mix(alb_2, alb_2 * vec3<f32>(0.75f, 0.88f, 0.62f), vec3(cover_2 * smoothstep(0.03f, 0.18f, surface_3.y
-                        - surface_3.x)));
-                    N_2 = normalize(N_2 + vec3<f32>(slope_8.x, 0f, slope_8.y) * cover_2 * 0.27f);
-                }
                 alb_2 = alb_2 * (1f - campArea * (0.24f * wet_2 + 0.2f * campRoof));
                 campSoot = (1f - smoothstep(0.52f, 1.03f + 0.08f * n2_, length(uv_10))) * campArea;
                 alb_2 = mix(alb_2, vec3<f32>(0.035f, 0.025f, 0.019f) * (0.64f + 0.6f * grit_3), vec3(0.82f * campSoot));
@@ -2858,6 +2833,28 @@ fn shadeLand() {
                 }
             }
         }
+    }
+    // The clearing's ground scan continues uphill, with the coastal rock
+    // scan on exposed sheets. Both modulate the existing pine albedos.
+    if richLand && uPineCoastValue && unnamed.uSurfaceReady != 0u {
+        let tex = mat2x2(vec2(.88f,.47f),vec2(-.47f,.88f))*uv_10/3.3f + vec2(.1f*n2_,.11f*n1_);
+        let soil = textureSample(uCoastSurface_image,uCoastSurface_sampler,tex,2).xyz;
+        let tilt = textureSample(uCoastSurface_image,uCoastSurface_sampler,tex,5).xy*2f-vec2(1f);
+        var rockUV = bedding_1/20.002f;
+        var layer = 0f;
+        var stone: vec3<f32>;
+        var stoneTilt: vec2<f32>;
+        outcropScan(&rockUV,&layer,&stone,&stoneTilt);
+        let exposed = outcrop_1*smoothstep(1f,3f,vH_1)*(1f-campArea);
+        let surface = mix(soil,stone,exposed);
+        let grain = dot(surface,vec3(.21f,.72f,.07f));
+        let fissure = smoothstep(.20f,.46f,grain);
+        alb_2 *= mix(1f,.57f+.43f*fissure,exposed);
+        let cover = mix(.83f*smoothstep(.55f,1.6f,vH_1),.43f+.5f*(1f-traffic),campArea);
+        alb_2 *= mix(1f,clamp(.47f+1.5f*grain,.44f,1.47f),cover);
+        alb_2 *= mix(vec3(1f),vec3(.75f,.88f,.62f),cover*smoothstep(.03f,.18f,surface.y-surface.x));
+        let slope = mix(tilt,mat2x2(vec2(.85f,.53f),vec2(-.53f,.85f))*stoneTilt,exposed);
+        N_2 = normalize(N_2 + vec3(slope.x,0f,slope.y)*cover*mix(.27f,.68f,exposed));
     }
     ndl_1 = max(dot(N_2, unnamed.uSunDir), 0f);
     let vW1Value = vW_1;

@@ -1,6 +1,6 @@
 import { Activity } from '../../voyage/activity.js';
 import { Boat, stayAngle, yardAngle } from '../../vessels/boat-state.js';
-import { M4, TAU, add3, cross3, dot3, norm3, scale3, smooth } from '../../core/math.js';
+import { M4, TAU, add3, cross3, dot3, mix3, norm3, scale3, smooth } from '../../core/math.js';
 import { State, beginPass, bindTexture, draw, endPass, setU } from '../gpu.js';
 import { rigSpanMesh } from '../../vessels/vessel-mesh.js';
 import { pearlFinish } from '../../shaders/vessels.js';
@@ -332,19 +332,23 @@ const worksFit={target:null,cargo:0,light:[0,0,0],centre:[0,0,0],radius:0,origin
 export { worksDepth, worksFit, worksLightVP, worksReady, worksTexel };
 function drawWorksShadow(timer, works) {
   const lightDir = Sky.sunDir[1] >= Sky.moonDir[1] ? Sky.sunDir : Sky.moonDir;
-  let wood, grove, x, z, nearest=90;
+  let wood, grove, x, z, pines, nearest=Infinity;
   for(const island of Islands.active){
     const dx=island.x-Waves.originX, dz=island.z-Waves.originZ;
     const edge=Math.hypot(dx-Cam.pos[0],dz-Cam.pos[2])-island.R;
-    if(edge>=nearest)continue;
+    if(edge>=nearest || edge>=(island.kind==='pines'?320:90))continue;
     const mesh=island.scenery??nearbyScenery.get(island.s)?.mesh;
     if(!mesh?.woodland)continue;
+    pines=island.kind==='pines';
     nearest=edge; x=dx; z=dz; wood=mesh; grove=island.groveWood;
   }
   if ((!works?.length && !wood) || lightDir[1] <= 0) { worksReady=0; return; }
   const eye=Cam.pos;
-  // In the clearing reuse the works layer, centred on the visible trees.
-  const canopy={key:'canopy',mesh:{bounds:{c:eye,r:29,h:11}},model:M4.ident()};
+  // Keep the existing foot-scale fit in the clearing. From sea, frame the
+  // trees instead of the empty water around the eye, using the same layer.
+  const offshore=pines?smooth(0,48,nearest):0;
+  const centreOfStand=offshore ? mix3(eye,[x,12,z],offshore) : eye;
+  const canopy={key:'canopy',mesh:{bounds:{c:centreOfStand,r:29+55*offshore,h:11}},model:M4.ident()};
   const focus=wood ? [canopy,...(works??[])] : works;
   const solids=focus.map(object=>{
     const {c,r,h=0}=object.mesh.bounds || {c:[0,0,0],r:0};
@@ -403,7 +407,7 @@ function drawWorksShadow(timer, works) {
   if(buildings.length)drawHarbourShadow(worksLightVP,buildings);
   endPass();
   timer?.end();
-  worksReady=1;
+  worksReady=pines ? 1-smooth(145,320,nearest) : 1;
   // Fade at the water's edge. Ashore the port or the campsite supplies
   // the ground height and moisture instead of the sea-level approximation.
   if(wood)return 1-smooth(8,64,nearest);
