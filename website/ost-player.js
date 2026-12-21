@@ -3,6 +3,7 @@
   if (!player) return;
 
   const audio = player.querySelector('audio');
+  const album = document.querySelector('.album');
   const launch = document.querySelector('.album-launch');
   const launchLabel = launch.querySelector('span');
   const initialLabel = launchLabel.textContent;
@@ -87,7 +88,9 @@
     modeMenu.style.maxWidth = Math.max(0, right - left) + 'px';
     const size = modeMenu.getBoundingClientRect();
     modeMenu.style.left = Math.max(left, Math.min(right - size.width, anchor.right - size.width)) + 'px';
-    modeMenu.style.top = Math.max(top, above >= below ? anchor.top - edge - size.height : anchor.bottom + edge) + 'px';
+    const dockTop = player.getBoundingClientRect().top;
+    const upperEdge = dockTop - top >= size.height + edge ? dockTop : anchor.top;
+    modeMenu.style.top = Math.max(top, above >= below ? upperEdge - edge - size.height : anchor.bottom + edge) + 'px';
   }
 
   function showModeMenu(choice = modeChoices.find(option => option.dataset.modeChoice === playbackMode)) {
@@ -183,7 +186,7 @@
     cover.src = theme ? albumArt.src : art.src;
     cover.alt = theme ? albumArt.alt : '';
     caption.textContent = theme ? '' : button.dataset.trackName;
-    cover.parentElement.style.setProperty('--art', 'url("' + art.src + '")');
+    album.style.setProperty('--art', 'url("' + art.src + '")');
   }
 
   function clock(seconds) {
@@ -420,6 +423,7 @@
       cover.src = albumArt.src;
       cover.alt = albumArt.alt;
       caption.textContent = '';
+      album.style.removeProperty('--art');
     }
     setLyrics([]);
     audio.removeAttribute('src');

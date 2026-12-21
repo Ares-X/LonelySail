@@ -10,7 +10,7 @@ const source = fs.readFileSync(require.resolve('../website/ost-player.js'), 'utf
 
 function fixture(random = () => .5, translate = true, ids = ['a', 'b', 'c']) {
   const node = dataset => Object.assign(new EventTarget(), {
-    dataset, style:{setProperty(){}}, classList:{add(){}, remove(){}, toggle(_, playing){this.playing = playing;}}, setAttribute(){}, focus(){},
+    dataset, style:{setProperty(){}, removeProperty(){}}, classList:{add(){}, remove(){}, toggle(_, playing){this.playing = playing;}}, setAttribute(){}, focus(){},
     click(){this.dispatchEvent(new Event('click'));},
     removeAttribute(){}, children:[], append(child){this.children.push(child);}, replaceChildren(...children){this.children = children;}
   });
@@ -19,7 +19,7 @@ function fixture(random = () => .5, translate = true, ids = ['a', 'b', 'c']) {
     button.closest = () => ({querySelector:() => ({src:(id === 'b' ? 'a' : id) + '.webp'})});
     return button;
   });
-  const cover = {src:'hero.webp', alt:'Album', parentElement:node({})}, art = {}, caption = {};
+  const cover = {src:'hero.webp', alt:'Album'}, art = {}, caption = {};
   const player = node({error:'Could not play'}), close = node({}), title = {}, status = {};
   const modes = ['sequential', 'shuffle', 'repeat-one'].map(value => Object.assign(node({modeChoice:value}), {textContent:value}));
   const modeButton = Object.assign(node({modeLabel:'Playback mode'}), {querySelectorAll:() => []});
@@ -54,7 +54,7 @@ function fixture(random = () => .5, translate = true, ids = ['a', 'b', 'c']) {
   vm.runInNewContext(source, {
     document:Object.assign(new EventTarget(), {getElementById:id => ({'album-player':player, 'album-playback-choices':modeMenu,
       'album-current-title':title})[id],
-      querySelector:key => ({'.album-launch':launch, '.album-cover':cover, '.album-caption':caption})[key],
+      querySelector:key => ({'.album':node({}), '.album-launch':launch, '.album-cover':cover, '.album-caption':caption})[key],
       querySelectorAll:() => buttons, createElement:() => node({}), body:node({})}),
     window:new EventTarget(),
     URL:{createObjectURL:blob => 'blob:' + blob, revokeObjectURL:url => released.push(url)},
