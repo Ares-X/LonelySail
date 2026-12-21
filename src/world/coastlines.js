@@ -687,7 +687,7 @@ const Islands = {
     return {d:best,I:bi&&this.imageNear(bi,ax)};
   },
   // Reuse the six nearest shoreline records through all draws in this frame.
-  waterUniforms: {A:new Float32Array(24),B:new Float32Array(24),C:new Float32Array(24),survey:new Int32Array(6),n:0},
+  waterUniforms: {A:new Float32Array(24),B:new Float32Array(24),C:new Float32Array(24),survey:new Int32Array(6),openBed:new Float32Array(8),n:0},
   waterSites: new Array(6), waterDistances: new Float64Array(6),
   uniforms(vp) {
     const ax=Weather.absX(),az=Weather.absZ(),sites=this.waterSites,distances=this.waterDistances;
@@ -707,6 +707,8 @@ const Islands = {
       const I=sites[k],i=k*4;
       u.A[i]=I.x-Waves.originX;u.A[i+1]=I.z-Waves.originZ;u.A[i+2]=I.R;u.A[i+3]=I.silt?-I.H:I.H;
       u.B.set(I.a,i);u.C.set(I.p,i);u.survey[k]=I.shoreLayer || 0;
+      // Beyond the shore a bedrock coast is surveyed and a polar shelf drawn; the rest fall away radially (legacyIslandHeight).
+      u.openBed[k]=I.bedrock || (I.iceCap && !I.glacier) ? 0 : 1;
     }
     return u;
   }

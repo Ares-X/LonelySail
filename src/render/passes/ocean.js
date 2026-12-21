@@ -6,7 +6,8 @@ import { State, bindTexture, setU } from '../gpu.js';
 import { Waves } from '../../world/waves.js';
 import { Sky } from '../../world/sky.js';
 import { Weather } from '../../world/weather.js';
-import { Islands } from '../../world/coastlines.js';
+import { Islands, bindCoastalSurvey } from '../../world/coastlines.js';
+import { noRelief } from './surface-objects.js';
 import { Schools, StarTide } from '../../wildlife/schools.js';
 import { Whales } from '../../wildlife/whales.js';
 import { PR } from '../programs.js';
@@ -43,6 +44,13 @@ function placeSea(P) {
   setU(P, 'uHullSize', [Boat.ship.beam/2.24, Boat.ship.depth, Boat.ship.length/7, Boat.ship.hullOffset]);
   setU(P, 'uBoatInv', Boat.inv); setU(P, 'uBoatPos', [Boat.x, Boat.y, Boat.z]);
   bindHullWater(P);
+  // The surveyed coasts: the vertices take their bed for breaking, the sea's colour its shallows.
+  const IU = Islands.uniforms(Cam.vp), coast = Islands.waterSites.slice(0,IU.n).find(I=>I.bedrock);
+  if (coast && bindCoastalSurvey(P,coast,2)) setU(P,'uReliefIsland',[coast.x-Waves.originX,coast.z-Waves.originZ]);
+  else { setU(P,'uReliefSurvey',[0,0,0,0]); bindTexture(P,'uIslandReliefMap',noRelief); }
+  bindTexture(P,'uShoreSurvey',shoreSurvey);
+  setU(P,'uSurveyLayer',IU.survey);
+  setU(P, 'uIslA', IU.A); setU(P, 'uIslB', IU.B); setU(P, 'uIslC', IU.C); setU(P, 'uIslN', IU.n); setU(P,'uIslOpenBed',IU.openBed);
 }
 // image: shade into the image copyOceanSurface draws into the scene. Without one (an 8-bit WebGL2 scene, targets.js) the
 // sea is drawn into the scene and cuts the hull itself.
@@ -97,10 +105,6 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, ima
   setU(P, 'uWaveH', Math.max(Waves.Hs * 0.5, 0.05)); setU(P, 'uRough', seaRoughness(W)); setU(P, 'uMirrorBlur', [mirrorBlurLevels(W), MirrorView.level]);
   setU(P, 'uMirror', smooth(0.5, 0.12, Waves.Hs) * 0.85); setU(P, 'uWorldT', S.simT); setU(P, 'uWindTravel', [S.windTravel[0]%4096,S.windTravel[1]%4096]);
   if(Boat.ship.hullOffset) setU(P,'uBridgeDeck',vessel.sprayPlatform);
-  const IU = Islands.uniforms(Cam.vp);
-  bindTexture(P,'uShoreSurvey',shoreSurvey);
-  setU(P,'uSurveyLayer',IU.survey);
-  setU(P, 'uIslA', IU.A); setU(P, 'uIslB', IU.B); setU(P, 'uIslC', IU.C); setU(P, 'uIslN', IU.n);
   setU(P, 'uSchool', Schools.u);
   const swimmer=FishingVisual.waterAnimal();
   if(swimmer){
