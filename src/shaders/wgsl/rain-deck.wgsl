@@ -46,17 +46,17 @@ fn rainDeck(d: vec3f, stopAt: f32) -> vec4f {
 
     let deckRange = layerRange(y, unnamed.uCloudBase);
     let deck = vec3f((d.xz * deckRange + unnamed.uCloudOrigin) / 2048 - unnamed.uCloudOff * 0.5, 0.37);
-    let broad = softNoise(deck);
+    // Two broad fields at unrelated scales, one turned, keep the forms from repeating with the volume.
+    let wide = softNoise(deck * vec3f(0.3125, 0.3125, 1)).y;
+    let broad = softNoise(deck.yxz * vec3f(0.6875, 0.6875, 1));
     let bend = (broad.wzy - 0.5) * 0.1;
     let folds = softNoise(deck * vec3f(3, 3, 1) + bend);
     let lit = softNoise(deck * vec3f(3, 3, 1) + bend + vec3f(light.xy * 0.05, 0));
     let fine = softNoise(deck * vec3f(8, 8, 1) + (folds.wzy - 0.5) * 0.12);
-    // A second broad field at another scale keeps the rifts from repeating with the volume.
-    let wide = softNoise(deck * vec3f(0.3125, 0.3125, 1)).y;
-    let mass = 0.18 * wide + 0.2 * broad.y + 0.34 * folds.y + 0.14 * fine.y + 0.18 * mix(broad.z, windStreet(deck), gale);
-    // Light seeps down through the thinner folds; a rift opens only where the deck is thinnest.
+    let mass = 0.2 * wide + 0.24 * broad.y + 0.28 * folds.y + 0.14 * fine.y + 0.14 * mix(broad.z, windStreet(deck * vec3f(0.25, 0.25, 1)), gale);
+    // Light seeps down through the thinner folds; a rift opens only where the whole deck is thin.
     let thin = 1 - smoothstep(0.3, 0.62, mass);
-    let rift = 1 - smoothstep(0.26, 0.37, mass);
+    let rift = 1 - smoothstep(0.27, 0.38, 0.42 * wide + 0.36 * broad.y + 0.22 * folds.y);
     let relief = clamp(0.5 + 1.6 * (folds.y - lit.y), 0, 1);
     var col = core * (1.1 - 0.35 * charge) + silver * ((0.018 + 0.09 * thin * thin + 0.03 * relief) * (1 - 0.3 * charge)
         + rift * (0.12 + 0.22 * facing));
@@ -67,7 +67,7 @@ fn rainDeck(d: vec3f, stopAt: f32) -> vec4f {
     let lump = softNoise(low * vec3f(2, 2, 1));
     let curls = softNoise(low * vec3f(6, 6, 1) + (lump.wzy - 0.5) * 0.12);
     let tufts = softNoise(low * vec3f(17, 17, 1) + (curls.wzy - 0.5) * 0.15);
-    let scudMass = 0.36 * lump.y + 0.18 * lump.z + 0.28 * curls.y + 0.18 * tufts.y + gale * 0.4 * (windStreet(low) - 0.48);
+    let scudMass = 0.36 * lump.y + 0.18 * lump.z + 0.28 * curls.y + 0.18 * tufts.y + gale * 0.22 * (windStreet(low * vec3f(0.125, 0.125, 1)) - 0.48);
     let scud = smoothstep(0.46, 0.54, scudMass) * (0.6 + 0.3 * gale);
     let lower = core * 0.55 + silver * (0.002 + 0.022 * (1 - smoothstep(0.48, 0.58, scudMass)));
     // Persistent rain saturates the lower air and fills the gaps under the cloud base. Thunderheads keep their separate shafts.
