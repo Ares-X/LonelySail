@@ -2,6 +2,9 @@ import { harbourAt, requireHarbour } from './port.js';
 import { harbourTrip, tripsPerSeason } from './voyage-trips.js';
 import { fishRecord } from '../storage/account-records.js';
 import { randomId } from '../core/voyage-random.js';
+import { nextEclipse } from '../world/eclipse.js';
+import { Weather } from '../world/weather.js';
+import { S } from '../voyage/state.js';
 import { HARBOURS } from '../world/geography.js';
 import { byId, officeIcon } from '../ui/dom.js';
 import { courseTo, distanceText } from '../navigation/chart.js';
@@ -299,6 +302,9 @@ const FishMarket = {
     if (!port) root.append(el('p',marketText('offshore'),'office-offshore'));
     if (desk==='market') {
       const recipes=group(marketText('restaurant'),'soup','menu');
+      const eclipse=port && nextEclipse(S.wt,Weather.hour);
+      if (eclipse && eclipse.days<=3 && eclipse.kind!=='partial')
+        recipes.before(el('p',marketText(eclipse.kind==='solar'?'sunTalk':'moonTalk'),'market-explain'));
       const lastDish=market.lastDish?.[portId];
       if (lastDish) recipes.before(el('p',marketText('lastDish',{dish:restaurantDishName(lastDish)}),'market-served'));
       if (market.order) {
