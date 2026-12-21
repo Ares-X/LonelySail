@@ -21,7 +21,7 @@ import { Cam } from '../voyage/camera.js';
 import { S } from '../voyage/state.js';
 import { drawFilteredRigging, drawLanternShadow, drawVesselShadow, drawWorksShadow, worksLightVP, worksReady } from './passes/vessels.js';
 import { projectShore } from './passes/shore-shadows.js';
-import { drawShoreContact, reflectQuay, drawShoreMist, drawShoreRain } from './passes/shore.js';
+import { drawShoreContact, reflectQuay, drawShoreMist, drawShoreWeather } from './passes/shore.js';
 import { harbourRenderer } from './coordinator.js';
 import { collectHarbourObjects } from './harbour-pass.js';
 import { lighthouseBeacons } from './lighthouse-beacons.js';
@@ -173,7 +173,7 @@ function drawVoyageFrame(omit, timer) {
     drawSpindrift(W, timer, shore);
     breakerLips.drawSpray(W,timer);
     drawNavigationLights(W, lights, lanternPos);
-    if(shore && W.rain>.001)drawShoreRain(shore);
+    if(shore)drawShoreWeather(shore,W.rain>.001);
     drawRainAndSpray(W, omit, lanternPos,shore);
   }
   endPass();

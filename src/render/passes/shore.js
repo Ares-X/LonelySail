@@ -30,7 +30,7 @@ export function reflectQuay(renderer,shore) {
   shore.reflection=RT.deckTex;
 }
 
-export function drawShoreRain(shore) {
+export function drawShoreWeather(shore,raining) {
   const P=PR.shoreRain;
   setU(P,'uVP',Cam.vp);
   setU(P,'uViewport',[RT.w,RT.h]);
@@ -38,7 +38,12 @@ export function drawShoreRain(shore) {
   setU(P,'uEye',shore.eye);
   setU(P,'uLights',shore.lights);
   setU(P,'uWeather',[shore.time,shore.wet,shore.lamp,shore.storage]);
-  draw(P,stripQuad,State.blended,0,4,20800+(shore.crew?352:0));
+  const smoke=14*shore.flues.length/3;
+  setU(P,'uFlues',shore.flues);
+  setU(P,'uSmokeCount',smoke);
+  setU(P,'uGutters',shore.gutters);
+  const drops=raining?20800+44*shore.gutters.length/6:0;
+  if(smoke+drops)draw(P,stripQuad,State.blended,0,4,smoke+drops);
 }
 
 export function drawShoreMist(shore) {
@@ -70,7 +75,7 @@ const day=ramp(stops.day), rain=ramp(stops.rain), palette=new Float32Array(day.l
 // independent of the active quality tier's downsample factor.
 export function paintHarbour(shore) {
   const {night,storage}=shore;
-  const exposure=(.78-.32*night*shore.wet)/storage;
+  const exposure=(.78-.466*night*shore.wet)/storage;
   const [a,b]=RT.bl;
   const glow=PR.portGlow;
   function blur(source,target,x,y,bright) {
@@ -88,6 +93,7 @@ export function paintHarbour(shore) {
   for(let i=0;i<palette.length;i++)palette[i]=day[i]+night*(rain[i]-day[i]);
   setU(P,'uPalette',palette);
   setU(P,'uNight',night);
+  setU(P,'uStorm',night*shore.wet);
   setU(P,'uExposure',exposure);
   setU(P,'uProjZ',[Cam.proj[10],Cam.proj[14]]);
   setU(P,'uRes',[RT.w,RT.h]);

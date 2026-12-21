@@ -118,6 +118,11 @@ const [startX,,startZ]=bridge.points[0], endZ=bridge.points.at(-1)[2];
 const bridgePier={...shores.home.origin};
 const bridgeWork={x:startX,z:(startZ+endZ)/2,halfWidth:bridge.width/2,halfLength:(startZ-endZ)/2,gangway:0,
   fenders:[{x:0,z:0,width:bridge.width/2,length:(startZ-endZ)/2}]};
+// The tied boat lies along the seawall. Its fender doesn't widen the
+// approach to the rest of the bridge.
+const dory=shores.home.dory;
+bridgeWork.fenders.push({x:dory.x-startX,z:dory.z-bridgeWork.z,width:2.42,length:1.24});
+bridgeWork.halfWidth=dory.x-startX+2.42;
 const contactPiers=[...collisionPiers,bridgePier];
 
 // Test the oriented waterline against each fender face. Chart soundings use

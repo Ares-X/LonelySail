@@ -1,4 +1,5 @@
 import * as T from 'three';
+import sceneLabels from '../../../core/scene-identifiers.js';
 import { pi } from './kit.js';
 import { dark, hemp, timber } from './fittings.js';
 
@@ -25,6 +26,28 @@ export function hangingNet(K, g, x, y, z, w, h) {
       0.014,
     );
 }
+// Bent ribs support a two-way willow weave. Leave the neck and gaps open.
+export function creel(K, parent, x, y, z, yaw) {
+  const basket=K.group(parent,sceneLabels['shore-creel'],x,y,z,yaw);
+  const point=(a,t)=>{
+    const r=.272-.103*t*t+.037*Math.sin(pi*t);
+    return [r*Math.cos(a),.021+.54*t,r*Math.sin(a)];
+  };
+  for(let j=0;j<12;j++) {
+    const a=j*pi/6;
+    K.rope(basket,0x634a33,Array.from({length:6},(_,i)=>point(a,i/5)),.012,6,'plain',4);
+    for(const side of [-1,1]) {
+      const path=Array.from({length:13},(_,i)=>point(a+side*i*pi/23,i/12));
+      K.rope(basket,j%2?0x664c34:0x81624a,path,.006,12,'plain',3);
+    }
+  }
+  for(const t of [0,.06,.53,.93,1]) {
+    const [r,h]=point(0,t);
+    K.hoop(basket,'plain',hemp,0,h,0,r,.015,undefined,18);
+  }
+  return basket;
+}
+
 export function canvasLoad(K, g, x, y, z) {
   const { box, mesh } = K;
   box(g, 'oak', dark, x, y + 0.32, z, 1.14, 0.621, 0.73);
@@ -35,11 +58,12 @@ export function canvasLoad(K, g, x, y, z) {
       v = p.getY(i);
     const over = Math.max(0, Math.abs(u) - 0.29) * 2.19 + Math.max(0, Math.abs(v) - 0.242) * 1.93;
     const crease = Math.sin(u * 44 + v * 3) * 0.021 + Math.cos(v * 31 + u * 7) * 0.016;
+    const fold = over * (.047*Math.sin(u*52+v*3) + .039*Math.cos(v*72+u*4));
     p.setXYZ(
       i,
-      Math.tanh(u * 4.17) * 0.694 + crease,
-      0.715 - over + crease,
-      Math.tanh(v * 5) * 0.501 + crease,
+      Math.tanh(u * 4.17) * 0.694 + crease + fold,
+      0.715 - over + crease + fold * .82,
+      -Math.tanh(v * 5) * 0.501 + crease - fold,
     );
   }
   sheet.computeVertexNormals();
@@ -71,7 +95,9 @@ export function tarpaulin(K, lamp, shift = 0) {
     );
   }
   geo.computeVertexNormals();
-  mesh(lamp, geo, 'cloth', 0x806d55);
+  const cover = mesh(lamp, geo, 'cloth', 0x806d55);
+  const edge = i => new T.Vector3().fromBufferAttribute(p,i).toArray();
+  K.runoff?.(cover, edge(p.count - 1 - geo.parameters.widthSegments), edge(p.count-1));
   rope(
     lamp,
     hemp,
