@@ -126,6 +126,8 @@ fn main(@builtin(position) pixel: vec4<f32>) -> Drop {
         let plate = (p - (unnamed.uBoatBefore*local).xyz)/dt;
         let n = normalize((unnamed.uBoat*vec4(outward, 0f)).xyz);
         let toss = (c.xyz - vec3(.5f))*2f;
+        // A bow running steadily parts the water and lifts it as a smooth wave. It is thrown when the bow comes down on it.
+        let pound = smoothstep(.35f, 1.9f, water.open.y - plate.y);
         if (a.w < .25f) {
             // The sheet on the shell tears along its top into drops, which fly on as it was thrown.
             let q = p.xz + normalize(n.xz + vec2(0f, .0001f))*(.04f + .4f*b.x*unnamed.uHullSize.z);
@@ -133,7 +135,7 @@ fn main(@builtin(position) pixel: vec4<f32>) -> Drop {
             // Only water still on its way up tears off; what slumps and runs out over the sea stays with it.
             let speed = max(0f, sheet.y);
             let tear = wavering(vec2(z*7f + 7f*side + 13f*lane, time*8f))*.6f + wavering(vec2(z*19f + 3f*side, time*17f))*.4f;
-            if (sheet.x < .04f || a.z > dt*unnamed.uShift.z*select(16000f, 2600f, clump)*sheet.x*speed*smoothstep(.42f, .66f, tear)*select(1f, smoothstep(1f, 2.2f, speed), clump)) { return free; }
+            if (sheet.x < .04f || a.z > dt*unnamed.uShift.z*select(16000f, 5200f, clump)*mix(.1f, select(1f, 4f, clump), pound)*sheet.x*speed*smoothstep(.42f, .66f, tear)*select(1f, smoothstep(1f, 2.2f, speed), clump)) { return free; }
             let away = normalize(n.xz + vec2(0f, .0001f))*speed*(.2f + .65f*b.z);
             let velocity = sheet.zyw*vec3(1f, .75f, 1f)*(.8f + .6f*b.y) + vec3(away.x, (.2f + .5f*speed)*b.z*b.z, away.y) + toss*(.15f + .22f*speed);
             return Drop(vec4(q.x, water.height + sheet.x*(.7f + .4f*c.w), q.y, 0f), vec4(velocity, select(.0005f + .0024f*pow(b.w, 9f), .0026f + .0024f*b.w, clump)));
@@ -147,14 +149,14 @@ fn main(@builtin(position) pixel: vec4<f32>) -> Drop {
         let run = min(closing*max(0f, -n.y)/max(.3f, sqrt(1f - n.y*n.y)), length(plate - water.open));
         // A section that flares sends the water up it as it falls (see hull-climb.frag.wgsl).
         let plunge = max(0f, water.open.y - plate.y)*smoothstep(0f, .3f, -n.y);
-        let force = closing*closing + .6f*run*run + .5f*plunge*plunge - select(.45f, 1.5f, clump) - .5f*(1f - gust);
+        let force = (closing*closing + .6f*run*run)*mix(.12f, 1f, pound) + .5f*plunge*plunge - select(.45f, 1.5f, clump) - .5f*(1f - gust);
         if (closing <= 0f || force <= 0f) { return free; }
-        let chance = dt*unnamed.uShift.z*select(3200f, 190f, clump)*min(force, 12f)*smoothstep(.3f, .72f, .65f*gust + .35f*fine)/.5f;
+        let chance = dt*unnamed.uShift.z*select(3200f, mix(110f, 2400f, pound), clump)*min(force, 12f)*smoothstep(.3f, .72f, .65f*gust + .35f*fine)/.5f;
         if (a.z > chance) { return free; }
         var up = vec3(0f, 1f, 0f) - n*n.y;
         up = up/max(.2f, length(up));
         // Water cannot leave faster than it was struck; flare turns more of it aside and down.
-        let jet = .65f*closing*(.25f + .6f*gust*gust + .4f*b.x*b.x) + (run + plunge)*(.15f + .5f*gust*gust + .3f*b.x*b.x);
+        let jet = .65f*closing*mix(.45f, 1.1f, pound)*(.25f + .6f*gust*gust + .4f*b.x*b.x) + (run + plunge)*(.15f + .5f*gust*gust + .3f*b.x*b.x);
         let velocity = water.flow + n*closing*(1.15f + .75f*b.y) + up*jet + (c.xyz - vec3(.5f))*(.1f + .16f*closing);
         // The harder the blow, the finer the drops it leaves, but for a few large ones.
         // A clump is a swarm of large ones.
