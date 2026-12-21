@@ -33,7 +33,7 @@ import { boatCommon, drawOverboardSailor, drawVessel, vesselAnimationTime, works
 import { drawHarbourObjects } from '../harbour-pass.js';
 import { beamHeading, lighthouseBeacons } from '../lighthouse-beacons.js';
 import { MailboatRenderer } from './mailboat.js';
-import { FreeSeaEncounters, FogWater, CampLife, FogVoyage, Cabin, FishingVisual, SailTrial, EncounterVessel, ShoreSalvage, MailRelay, Anchorage, OffshoreMail } from '../../voyage/aboard.js';
+import { FreeSeaEncounters, FogWater, CampLife, CampShore, FogVoyage, Cabin, FishingVisual, SailTrial, EncounterVessel, ShoreSalvage, MailRelay, Anchorage, OffshoreMail } from '../../voyage/aboard.js';
 
 function buildTrialBuoy(port) {
   const b = new MeshBuilder(), iron = [.105,.091,.072], oak = [.32,.193,.09];
@@ -115,16 +115,15 @@ const trialBuoys = {
 };
 
 const sceneryBatches=[], noRelief=makeTexture({label:sceneLabels["no-terrain"],size:[1,1],format:'rg8unorm'});
-let campGroundActive=false;
 function bindCampGround(P) {
+  // The clearing and its litter are visible from sea, even before a visit.
+  const site=CampShore.site;
+  if(!site)return; // The website observer has no campsite.
   const sample=CampLife.sample();
-  if(!sample) {
-    if(campGroundActive) setU(P,'uCampSite',[0,0,0,0]);
-    campGroundActive=false;return;
-  }
-  campGroundActive=true;
-  const {firePoint:p,roofAxes,weather,light}=sample,roof=CampLife.roof;
-  setU(P,'uCampSite',[p[0],p[1],p[2],1]);setU(P,'uCampAxes',roofAxes);
+  setU(P,'uCampSite',[Globe.dx(site.fire.x-Waves.originX),0,site.fire.z-Waves.originZ,sample?1:0]);
+  setU(P,'uCampAxes',site.axes);
+  if(!sample)return;
+  const {firePoint:p,weather,light}=sample,roof=CampLife.roof;
   setU(P,'uCampRoof',[roof.uMin,roof.uMax,roof.vMin,roof.vMax]); setU(P,'uCampRoofY',sample.roofHeights);
   setU(P,'uCampRain',[weather.wetOpen,weather.wetCovered,weather.rain,sample.elapsed]);
   setU(P,'uHandLamp',sample.lantern);
@@ -229,7 +228,9 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     const mainPixels=angularRadius*mainFocalPixels;
     const ice=I.iceCap && polarSceneryView(I,mainPixels,frameTime);
     setU(P,'uIceParentMix',ice?ice.parentMix:0);
-    let m=ice ? ice.mesh : I.needleHorizon ? needleSurveyMesh(I,lod,mainPixels) :
+    // The fixed pine roots and rock feet straddle the generic 210 px cut.
+    // Keep their one small island on the same surface in depth, colour and mirror.
+    let m=I.kind==='pines' ? islHi : ice ? ice.mesh : I.needleHorizon ? needleSurveyMesh(I,lod,mainPixels) :
       lod===2 ? islHorizon : lod===1 ? islLo : islHi;
     let surveyLevel=0, hasSurvey=false;
     if(I.bedrock){
@@ -328,7 +329,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
         bindScenery(program,vp,eye,lightVP,lanternPos,mirrored);
         bindShoreWind(program,Cam.shoreTime??0);
         setU(program,'uWet',W.rain*.65);
-        setU(program,'uPineClose',+campGroundActive);
+        setU(program,'uPineClose',CampLife.sample()?1:0);
         // The lantern in the sailor's hand reaches the trunks as it does their roots and the ground (hand-lamp.wgsl).
         setU(program,'uSecondLamp',CampLife.sample()?.lantern??[0,0,0,0]);
         trees=true;

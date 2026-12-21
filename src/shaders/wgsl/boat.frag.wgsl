@@ -270,7 +270,7 @@ fn worksLightAt(world: ptr<function, vec3<f32>>, normal: ptr<function, vec3<f32>
     let contrastValue = (contrast == 0f);
     conditionValue = contrastValue;
     if !(contrastValue) {
-        conditionValue = (unnamed.uWorksReady < 0.5f);
+        conditionValue = (unnamed.uWorksReady <= 0f);
     }
     if conditionValue {
         return vec2<f32>(1f, 1f);
@@ -285,7 +285,7 @@ fn worksLightAt(world: ptr<function, vec3<f32>>, normal: ptr<function, vec3<f32>
     shadowLayerRadius = 0.9f;
     shadowLayerSlope = slope_2;
     let shadowLayerSample = shadowLayer(&shadowLayerP, &shadowLayerLayer, &shadowLayerRadius, &shadowLayerSlope);
-    beam = mix(1f, shadowLayerSample, contrast);
+    beam = mix(1f, shadowLayerSample, contrast * unnamed.uWorksReady);
     if ((*sun_1).y >= (*moon).y) {
         local = vec2<f32>(beam, 1f);
     } else {
@@ -2702,11 +2702,13 @@ fn shadeVessel() {
             uv_15 = p_8 + vec2(seed_2 * 19.3f);
             stoneNoiseP74 = uv_15 * 3.7f;
             let stoneNoiseSample74 = stoneNoise(&stoneNoiseP74);
-            clusters = stoneNoiseSample74;
+            // Keep each spray's three lobes. Resolve successively finer
+            // clusters, twigs and needles only when their cells span pixels.
+            pixel_1 = max(fwidth(p_8.x), fwidth(p_8.y));
+            clusters = mix(stoneNoiseSample74, .5f, smoothstep(.12f,.42f,pixel_1));
             stoneNoiseP75 = uv_15 * 9.7f + vec2(clusters);
             let stoneNoiseSample75 = stoneNoise(&stoneNoiseP75);
-            twigs = stoneNoiseSample75;
-            pixel_1 = max(fwidth(p_8.x), fwidth(p_8.y));
+            twigs = mix(stoneNoiseSample75, .5f, smoothstep(.05f,.2f,pixel_1));
             stoneNoiseP76 = uv_15 * 25f;
             let stoneNoiseSample76 = stoneNoise(&stoneNoiseP76);
             needles = mix(stoneNoiseSample76, 0.5f, smoothstep(0.025f, 0.12f, pixel_1));
