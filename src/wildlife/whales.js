@@ -1,6 +1,6 @@
 import { Boat } from '../vessels/boat-state.js';
 import { SeaRegions } from '../world/geography.js';
-import { M4, TAU, inView, add3, angWrap, clamp, lerp, scale3, smooth } from '../core/math.js';
+import { M4, TAU, add3, angWrap, clamp, lerp, scale3, smooth } from '../core/math.js';
 import { State, drawPoints, fullscreen, setU } from '../render/gpu.js';
 import { Weather } from '../world/weather.js';
 import { Waves } from '../world/waves.js';
@@ -11,23 +11,15 @@ import { PR } from '../render/programs.js';
 import { RT } from '../render/targets.js';
 import { Cam } from '../voyage/camera.js';
 import { sideRandom, voyageRandom } from '../core/voyage-seed.js';
-import { Cabin, Snd, VoyageLog } from '../voyage/aboard.js';
-import { S } from '../voyage/state.js';
-import { voyage, fromRlyeh, isVoyagePreview } from '../voyage/catalog.js';
-import { seaClimateAt } from '../world/climate.js';
-import { whaleHabitat, whalePod } from './whale-migration.js';
-import { Birds } from './seabirds.js';
+import { Cabin, Snd } from '../voyage/aboard.js';
 
 /* ---------------- whales ---------------- */
 const whaleSongRandom=sideRandom(0x5768616c);
 const sprayRandom=sideRandom(0x94b10);
-const migrationRandom=sideRandom(0x94beef);
 function quietSea(W) {
   return (1-smooth(3,5.15,W.wind))*(1-smooth(.65,1.7,Waves.Hs))*(1-smooth(.6,1.54,Boat.speed));
 }
-const nextPassage=()=>-Math.log1p(-migrationRandom())*360;
 const Whales = {
-  migrationIn:voyage || fromRlyeh || isVoyagePreview() ? Infinity : nextPassage(),
   list: [], songT: 30, gyreIn:1.3, passes:0, nearGlow:0, impact:new Float32Array(4), impactStrength:0,
   newWhale(x,z,wp,breach,surfMax) {
     return { x,z,y:-8, heading:Math.atan2(wp[0]-x,wp[1]-z), spd:2.2, pitch:0, roll:0, bend:0, fluke:0,
@@ -52,58 +44,6 @@ const Whales = {
     w.model=M4.trs([x,w.y,z],w.heading,-w.pitch,0);
     this.startBreath(w,.55);
     this.list=this.list.filter(old=>!old.pass); this.list.push(w);
-  },
-  migrate(dt,W) {
-    if ((this.migrationIn-=dt)>0) return;
-    this.migrationIn=nextPassage();
-    if (this.list.length || W.storm>.6) return;
-    // A random patch of sea, independent of the helm and camera bearings.
-    const bearing=migrationRandom()*TAU, range=110+470*migrationRandom();
-    const x=Boat.x+Math.sin(bearing)*range, z=Boat.z+Math.cos(bearing)*range;
-    const climate=seaClimateAt(x+Waves.originX,z+Waves.originZ,S.wt);
-    const habitat=whaleHabitat({latitude:90*climate.latitude,time:S.wt,shore:Islands.nearestShore(x,z).d,
-      depth:-Islands.heightAt(x,z),current:climate.current,waterC:climate.waterC});
-    if (!habitat || migrationRandom()>=habitat.density) return;
-    const pod=whalePod(habitat,migrationRandom);
-    const fx=Math.sin(pod.heading), fz=Math.cos(pod.heading), group=[];
-    const length=pod.speed*(38+pod.blows*pod.interval);
-    for(let i=0;i<pod.size;i++){
-      const calf=pod.pair && i===1;
-      const offset=calf ? 5 : Math.ceil(i/2)*(i%2?1:-1)*(pod.species==='blue'?64:17);
-      const behind=calf ? 3 : i*9;
-      const px=x+fz*offset-fx*behind, pz=z-fx*offset-fz*behind;
-      // Reject the whole passage if a member would surface on the beach.
-      for(let s=0;s<=length+20;s+=20)
-        if(Islands.heightAt(px+fx*s,pz+fz*s)>-13) return;
-      const w=this.newWhale(px,pz,[px+fx*length,pz+fz*length],i===0 && pod.breach,calf?pod.blows*2:pod.blows);
-      const scale=calf?.48:pod.species==='blue'?1.38:pod.species==='gray'?.85:1;
-      Object.assign(w,{pod,scale,calf,spd:pod.speed,crossing:true,t:-i*.85,interval:calf?pod.interval/2:pod.interval,
-        slaps:i===0?pod.slaps:0});
-      group.push(w);
-    }
-    this.list.push(...group);
-    // One local passage per dive. A submerged pod doesn't occupy an encounter slot.
-    this.migrationIn+=pod.diveMinutes*60;
-    if (pod.feeding && Sky.sunDir[1]>.02) {
-      const whale=group[0];
-      const patch={whale,get x(){return whale.x;},get z(){return whale.z;},R:25,life:70,seed:migrationRandom()*1e6};
-      pod.birds=Birds.spawnHunters(patch,{random:migrationRandom,approach:45}).length;
-    }
-  },
-  observe() {
-    for (const w of this.list) {
-      const {pod,breath}=w;
-      if (!pod || pod.noted || !breath) continue;
-      let key;
-      if (breath.heard && Sky.sunDir[1]<-.08 && breath.age>=breath.delay) key='whaleNight';
-      else if (Sky.sunDir[1]>.02 && breath.age>.45 && breath.age<2.4 && breath.visibility>.3 &&
-               inView(Cam.vp,breath.p[0],breath.p[2],2,3,breath.p[1]+2)) {
-        if (pod.pair && w.calf) key='whaleCalf';
-        else if (pod.birds && pod.size>1 && pod.breathed>1) key='whaleFeeding';
-        else if (!pod.pair && pod.species==='gray' && !pod.feeding && pod.phase!=='breeding') key='whaleCoast';
-      }
-      if (key) { VoyageLog.whale(key); pod.noted=true; }
-    }
   },
   update(dt, W) {
     const gyre=SeaRegions.places[4], weight=SeaRegions.weights[4]||0;
