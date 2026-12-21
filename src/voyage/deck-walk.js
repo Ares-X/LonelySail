@@ -2,7 +2,8 @@ import { UI } from './aboard.js';
 import { Activity } from './activity.js';
 import { byId, closeDeckTools } from '../ui/dom.js';
 import { t } from '../i18n/language.js';
-import { lerp } from '../core/math.js';
+import { M4, clamp, lerp } from '../core/math.js';
+import { Boat } from '../vessels/boat-state.js';
 import { Snd } from '../audio/soundscape.js';
 import { vessel } from '../render/scene-resources.js';
 import { Cam } from './camera.js';
@@ -131,10 +132,20 @@ const DeckWalk = {
     this.glass.textContent=t('deck-stations',this.spyglass?'lowerGlass':'glass');
     this.light.textContent=t('deck-stations',this.lantern===null?'lightAuto':this.lantern?'lightOn':'lightOff');
   },
-  eye(dt) {
-    const point=vessel.attach[`crew.${this.station}.feet`];
-    if(!point) return vessel.attach.eye.at;
-    const foot=point.at, height=this.sitting ? .94 : 1.52;
+  // All player viewpoints on deck are resolved in the hull frame. The
+  // steering view and the helm station use the same seated pose.
+  eye(station,dt,yaw,pitch) {
+    if(station==='helm'){
+      const eye=vessel.attach.eye.at, joint=vessel.attach['crew.neck']?.at;
+      if(!joint) return eye;
+      // Turn about the nape so a downward glance clears the collar.
+      const height=eye[1]-joint[1], reach=Math.hypot(eye[0]-joint[0],eye[2]-joint[2]);
+      const bend=clamp(-.58*pitch,-.49,.75), c=Math.cos(bend), s=Math.sin(bend);
+      const offset=reach*c+height*s;
+      return M4.xform(vessel.crewPose(Boat.rudder),[joint[0]+Math.sin(yaw)*offset,
+        joint[1]+height*c-reach*s,joint[2]+Math.cos(yaw)*offset]);
+    }
+    const foot=vessel.attach[`crew.${station}.feet`].at, height=this.sitting ? .94 : 1.52;
     this.eyeHeight=this.motion.matches ? height : lerp(this.eyeHeight,height,-Math.expm1(-9*dt));
     return [foot[0],foot[1]+this.eyeHeight,foot[2]];
   }
