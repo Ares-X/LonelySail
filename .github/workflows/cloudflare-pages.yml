@@ -19,8 +19,39 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  # Documents change no build. The website ships in the staging build only, so on main it leaves the live game as it is.
+  scope:
+    name: Find what changed since the last deployment
     if: github.ref == 'refs/heads/release/next' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      kind: ${{ steps.scope.outputs.kind }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      - id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          kind=game
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            # Not the previous push: its deployment may have failed or been replaced in the queue.
+            last=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/cloudflare-pages.yml/runs" \
+              -f branch="$GITHUB_REF_NAME" -f status=success -F per_page=1 --jq '.workflow_runs[0].head_sha // empty')
+            if [[ -n "$last" ]] && git cat-file -e "$last^{commit}" 2>/dev/null; then
+              kind=$(git diff --name-only --no-renames -z "$last" HEAD | node .github/ci/change-kind.cjs)
+            fi
+          fi
+          echo "Change kind since ${last:-no deployment}: $kind"
+          echo "kind=$kind" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: scope
+    if: needs.scope.outputs.kind == 'game' || (needs.scope.outputs.kind == 'site' && github.ref == 'refs/heads/release/next')
     runs-on: ubuntu-latest
     timeout-minutes: 12
     environment:
