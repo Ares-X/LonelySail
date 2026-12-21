@@ -1,6 +1,7 @@
 // Hands the played voyage's owners to the scene, which otherwise sails empty (voyage/aboard.js).
 import { comeAboard } from '../voyage/aboard.js';
 import { Shipyard } from '../vessels/shipyard.js';
+import { installFrontEvents } from '../world/front-events.js';
 import { installStormLookout } from '../world/waves.js';
 import { Snd } from '../audio/soundscape.js';
 import { CampCooking } from '../camping/cooking.js';
@@ -54,6 +55,7 @@ import { StoryCutscene } from '../story/cutscene.js';
 
 export function boardVoyage() {
   installStormLookout();
+  installFrontEvents();
   comeAboard({
     Anchorage, Archaeology, Cabin, CampCooking, CampLife, CampShore, ChartSurvey, DeckWalk, EncounterVessel, FishMarket,
     Fishing, FishingEcology, FishingHUD, FishingRodMotion, FishingStation, FishingVisual, FogVoyage, FogWater, FreeSeaEncounters, SeaWatch,

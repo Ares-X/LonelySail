@@ -209,6 +209,9 @@ const Waves = {
   },
   updatePassage(t) {
     const source=SleeperPassage, water=this.passageWater;
+    // The six detached packets can also carry a group of crossing seas.
+    // The sleeper always has priority and never shares an active packet.
+    if(this.rogue && this.rogue.update(t))return;
     water[2]=source.strength>.001 ? source.strength : 0;
     // Keep tracking emitted fronts as the fog builds. The same positions
     // drive the forecast and, once visible, the surface displacement.
@@ -447,18 +450,30 @@ function installStormLookout() {
         found=readStormCrest(result,false,train+(index-1),dx,dz,crest+STORM_WAVE_SPACING,reach,speed,height,Boat,1.65,forecast,watch);
       }
     }
-    if (SeaRisk.current?.level!==4) return found ? result : null;
+    if (!this.rogue && SeaRisk.current?.level!==4) return found ? result : null;
     if (watch) watch.closing=PASSAGE_WAVE_SPEED+headway;
     for (let i=0;i<PASSAGE_FRONTS;i++) {
       const k=i*4, packet=this.passageFront;
       const xFrom=x-packet[k],zFrom=z-packet[k+1],distance=Math.sqrt(xFrom*xFrom+zFrom*zFrom+16);
-      const dx=xFrom/distance,dz=zFrom/distance;
+      let dx=xFrom/distance,dz=zFrom/distance;
       const spread=.5+.5*(dx*this.passageAxis[2*i]+dz*this.passageAxis[2*i+1]);
+      if(this.rogue){
+        // The two fronts focus into one crest. Hold the bisector while
+        // they overlap, and follow the first face out on the shoulders.
+        const other=k^4, u=x-packet[other], v=z-packet[other+1];
+        const gap=Math.hypot(u,v,4)-distance;
+        if(gap<0 || (!gap && i%2))continue;
+        const weight=1-smooth(0,24,gap);
+        dx+=weight*u/distance; dz+=weight*v/distance;
+        const length=Math.hypot(dx,dz)||1;
+        dx/=length; dz/=length;
+      }
       const height=1.48*packet[k+3]*(.20+.80*spread*spread);
       const crest=distance-packet[k+2],speed=PASSAGE_WAVE_SPEED-dx*vx-dz*vz;
       const reach=.39*Boat.ship.length*Math.abs(dx*fwdX+dz*fwdZ)+3;
-      const front=this.passageCrestIds[i], id='abyss:'+front;
+      const front=this.passageCrestIds[i], id=(this.rogue?'rogue:':'abyss:')+front;
       found=readStormCrest(result,found,id,dx,dz,crest,reach,speed,height,Boat,1.9,eta=>{
+        if(this.rogue)return height;
         // The mist can thicken as a ring travels. Sample it at the projected meeting point.
         const px=xFrom+vx*eta,pz=zFrom+vz*eta;
         const sx=this.originX+x+vx*eta,sz=this.originZ+z+vz*eta;
