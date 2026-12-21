@@ -49,9 +49,9 @@ const NET_ENTRY=.20;
 // Seconds the reason for a missed scoop stays on screen, counted from the judge.
 const NET_MISS_READ=2;
 
-// The tired fish repeats the same turn; a heavier fish takes longer.
+// Predict the same bank that drives the visible flank during the net sweep.
 function railRoll(r,age) {
-  const cycle=age*(r.strong?2.05:2.65);
+  const cycle=age*r.rollRate;
   return r.sign*(.14+(r.strong?.96:.56)*(.5-.5*Math.cos(cycle)))*smooth(0,.45,age);
 }
 function flankOpen(r,roll) {
@@ -76,7 +76,7 @@ function newerFishSample(candidate,previous) {
 }
 
 const Fishing = {
-  floatSetting:1.5, heavyFloat:false, wideHook:false, floatDepth:0, floatScope:null, sinkerGrams:45, sinkerY:0, bottomState:'sinking', bottomExposed:false, waterGearHint:'',
+  floatWatch:0, floatSetting:1.5, heavyFloat:false, wideHook:false, floatDepth:0, floatScope:null, sinkerGrams:45, sinkerY:0, bottomState:'sinking', bottomExposed:false, waterGearHint:'',
   get phase() { return Activity.fishing; }, set phase(value) { Activity.fishing=value; },
   method:'float', rodId:'shore', baitId:'shrimp', rigBait:'none', readyBaitChoices:{}, held:false, biteWindow:2.25, take:null, spookedUntil:0,
   castRangeSetting:null, castPressAge:0, throwRange:0, flightTime:0, age:0, distance:0, tension:0, stamina:1, burst:0, flight:0, fishDepth:0, strikeDepth:0, leap:0,
@@ -98,7 +98,7 @@ const Fishing = {
   get trollingWaterOpen() {
     return underway && Activity.survival==='aboard' && !Boat.ground && !Anchorage.point && !HomeBay.held && !FogVoyage.holding && !harbourAt();
   },
-  get towingHelm() { return !!this.troll && (this.phase==='cast' || this.phase==='retrieve'); },
+  get towingHelm() { return !!this.troll; },
   get retrievePace() { return [.62,1,1.48][this.reelGear]; },
   get winding() { return this.held ? this.lureDrive : 0; },
   get jerkStroke() {
@@ -272,7 +272,8 @@ const Fishing = {
   logCatch(fish) {
     this.readLog();
     const id=fish.species.id, previous=this.records[id];
-    fish.discovery={isNew:!previous,lengthRecord:!!previous && fish.length>previous.bestLength,
+    fish.discovery={isNew:!previous,previousWeight:previous?.bestWeight,previousLength:previous?.bestLength,
+      lengthRecord:!!previous && fish.length>previous.bestLength,
       weightRecord:!!previous && fish.weight>previous.bestWeight, pursuit:FishGuide.meetsGoal(fish)};
     const note={...fish.bite,at:Date.now(),length:fish.length,weight:fish.weight,visualSeed:specimenVisualSeed(fish)};
     if (this.fightResponse) note.response=this.fightResponse;
@@ -464,7 +465,8 @@ const Fishing = {
         s.vz=hasVelocity?(s.z-previousZ)/dt:0;
       }
       if (this.phase==='off') Schools.waterContacts(s,dt,true,s,true);
-      else if (['ready','wait','retrieve'].includes(this.phase)) Schools.waterContacts(s,dt,true);
+      else if (['ready','wait','retrieve'].includes(this.phase) && Schools.waterContacts(s,dt,true))
+        s.lastRise=S.simT;
     }
     if (this.phase==='ready') this.school=this.aimedSchool();
     else if (['wait','retrieve'].includes(this.phase) && this.target) this.school=this.closestSchool(this.target.x,this.target.z);
@@ -530,6 +532,7 @@ const Fishing = {
     const grip=FishingStation.grip, height=Math.max(.5,grip[1]-Waves.height(grip[0],grip[2])+.28*this.rod.length);
     // Time for a throw at a shallow launch angle to fall from rail height to water.
     this.flightTime=Math.sqrt(2*(height+.32*this.throwRange)/9.81);
+    this.floatWatch=0; this.lastRetrieveRange=this.throwRange;
     this.target={...this.castFrom}; this.interest=0; this.threshold=2.8+voyageRandom()*2.2;
     this.reelAge=0; this.pauseAge=0; this.flash=0; this.lureDepth=0; this.waterGearHint='';
     this.transition('cast',cues.castAway);
@@ -1055,7 +1058,12 @@ const Fishing = {
     // that swims up to a waiting hook after the initial survey.
     const feeding=this.feedingSchool(feed.pool) || this.lateFeedingSchool(feed.pool);
     const feedingNear=this.nearness(feeding);
-    const affinity=lerp(.90,1.20,feedingNear);
+    // A cast just outside a recent surface break reaches an active shoal.
+    // Do not reward splashing into the school or presenting an inedible bait.
+    const rise=feeding?.lastRise;
+    const surfaceRun=rise===undefined || this.method==='bottom' ? 0 :
+      (1-smooth(1,7,S.simT-rise))*(1-smooth(.5,2,this.hookDepth))*(1-(feeding.alarm||0));
+    const affinity=lerp(.90,1.20,feedingNear)+.48*feedingNear*surfaceRun;
     let attraction=this.method==='bottom' && this.bottomState==='rolling'?.56:1;
     const drawing=this.troll ? this.troll.waterSpeed>0 : this.held;
     if (this.method==='lure') {
@@ -1078,7 +1086,9 @@ const Fishing = {
     // A motionless float out over featureless water depends on a stray
     // feeder. Shallow banks, a worked lure and settled bottom bait offer cover
     // or movement even when the nearest shoal won't take this bait.
-    const search=floatColumn>12 ? .09+.20*near : .46;
+    // A shelf edge grades into open water. Drifting across one contour
+    // shouldn't divide the feeding rate by five in a single frame.
+    const search=floatColumn===undefined ? .46 : lerp(.46,.09+.20*near,smooth(10,16,floatColumn));
     this.interest+=dt*(search+feedingNear*.85)*affinity*attraction*(1-.32*Weather.cur.storm)*(1-.38*near*(school?.pressure||0));
     if (this.method==='lure' && !drawing && this.pauseAge>2.5 && this.jerkAge>.7)
       this.interest=Math.max(0,this.interest-.78*dt);
@@ -1120,7 +1130,7 @@ const Fishing = {
     }
     if (strength<.13) return null;
     const side=Math.sign(Math.sin(this.angle-this.runHeading));
-    if (this.fightStyle==='leap' && this.fishDepth-this.leap<.32)
+    if (this.fightStyle==='leap' && this.leap>this.fishDepth)
       return {kind:'leap',side,strength,text:cues.fishJump};
     if (this.fightStyle==='shoal' && this.inbound)
       return {kind:'return',side:0,strength,text:cues.fishReturning};
@@ -1189,11 +1199,11 @@ const Fishing = {
     this.warningAge=changed || !kind ? 0 : this.warningAge+dt;
     if (kind && (changed || this.warningBeat<dt)) FishingSound.play(kind);
   },
-  wetFightLine(grip,water) {
+  wetFightLine(grip,water,liftAngle=this.rodLiftAngle) {
     const x=grip[0]+Waves.originX,z=grip[2]+Waves.originZ;
     const dx=this.target.x-x,dz=this.target.z-z,range=Math.max(.01,Math.hypot(dx,dz));
     // The wet game measures the swing relative to the low working angle.
-    const low=.52,high=low+this.rodLiftAngle;
+    const low=.52,high=low+liftAngle;
     const sweep=this.rod.length*(Math.cos(low)-Math.cos(high));
     const rise=this.rod.length*(Math.sin(high)-Math.sin(low));
     const drop=grip[1]-water+this.fishDepth-this.leap+rise;
@@ -1202,7 +1212,7 @@ const Fishing = {
   fight(dt) {
     const fish=this.catchFish, type=fish.species.fight, bulk=1-Math.exp(-fish.weight/66);
     const towing=this.fightClass!=='small';
-    const oldLift=this.rodLift;
+    const oldLift=this.rodLift, oldAngle=this.rodLiftAngle;
     this.rodLift=lerp(oldLift,this.liftTarget,-Math.expm1(-dt*(this.liftTarget>oldLift?2.4:3.6)));
     this.sidePressure=lerp(this.sidePressure,this.sideTarget,-Math.expm1(-dt*3.7));
     const liftStep=this.rodLift-oldLift;
@@ -1275,11 +1285,24 @@ const Fishing = {
     this.appliedDrag=drag;
     // A spent fish swimming back toward the boat no longer loads the crank like a running one.
     const resistanceAtReel=towing ? bulk*lerp(this.burst,1,.22*smooth(95,220,fish.weight)) : bulk;
-    const gain=this.rod.reel*(1+.24*drag)*(1-.55*this.burst)/(1+.48*resistanceAtReel);
+    // A diving fish can hold against a low rod. Lift as it eases, then
+    // wind on the drop. A clutch already giving line cannot win that fight.
+    const digging=!r && type==='dive' && !this.cover ? this.burst*smooth(.25,.75,this.linePull) : 0;
+    // A crossing fish loads the side of the rod. Opposite pressure turns
+    // its head back towards the boat and frees the handle.
+    const crossing=!r && !this.inbound && (this.fightStyle==='shoal' || this.fightStyle==='glide');
+    const crossRun=crossing ? Math.sin(this.runHeading-this.angle)*this.burst : 0;
+    const turn=Math.max(0,crossRun*this.sidePressure)*smooth(.04,.35,this.linePull);
+    const resistanceAcross=Math.abs(crossRun)-turn;
+    // A raised rod lifts a sounding fish but leaves less leverage to crank
+    // under load. Lowering the rod restores the handle's mechanical advantage.
+    const highLoad=(type==='dive' || crossing) ? this.rodLift*smooth(.18,.55,this.linePull) : 0;
+    const purchase=(1-.78*digging)*(1-.72*resistanceAcross)*(1-.62*highLoad);
+    const gain=this.rod.reel*purchase*(1+.24*drag)*(1-.55*this.burst)/(1+.48*resistanceAtReel);
     const previousLine=this.lineOut;
-    // Turning the handle as the rod drops gathers unloaded line. Dropping
-    // without winding leaves the same slack available to the fish.
-    const gather=Math.min(Math.max(0,-liftStep)*this.rod.length*.59, Math.max(0,this.lineOut-span));
+    // On the downstroke the reel takes up the actual tip travel before the
+    // blank unloads. The clutch can still pay it straight back under strain.
+    const gather=winding && liftStep<0 ? Math.max(0,this.wetFightLine(grip,water,oldAngle).span-span) : 0;
     const netDrop=offBed?Math.max(.1,grip[1]-water+rise):drop;
     if (winding) {
       // A rising rail can bring the winding limit past the line already out.
@@ -1344,7 +1367,8 @@ const Fishing = {
     const settled=towing && !r && fish.species.id==='pacific-halibut' ?
       (1-smooth(.08,.55,bottom-this.fishDepth))*smooth(.22,.62,this.stamina)*smooth(.1,.5,this.burst) : 0;
     const swim=thrust*this.burst*speed*(1-.97*settled)*(sounding && opening?.97:1);
-    const give=stretch*(2.4+.65*(1-this.stamina)-.86*bulk*this.burst);
+    const give=stretch*(2.4+.65*(1-this.stamina)-.86*bulk*this.burst+
+      2.4*turn+(type==='dive' ? 2.6*Math.max(0,this.liftTarget-this.rodLift)*(1-this.burst) : 0));
     if (offBed) {
       // The vertical component of the same tight line brings a deep fish up.
       // A diving fish can regain depth while the reel pays out.
@@ -1357,6 +1381,10 @@ const Fishing = {
     // Right on the angler's view is counterclockwise in the chart coordinates.
     // A slack line cannot steer a fish, and a larger fish is harder to turn.
     const sideways=this.sidePressure*smooth(.025,.32,stretch)*(1.05+3.15*this.stamina)/(1+2.6*bulk);
+    if (turn>0) {
+      const inward=Math.sign(crossRun)*Math.PI;
+      this.runHeading+=(inward-angWrap(this.runHeading-this.angle))*-Math.expm1(-dt*turn*2.8);
+    }
     if (this.crossing && cycle>.25 && !r) {
       this.runHeading+=angWrap(this.angle-this.runHeading)*-Math.expm1(-dt*3);
     }
@@ -1414,10 +1442,14 @@ const Fishing = {
     } else this.reefHold=0;
     // The filtered rod load can outlast the taut line that transmits the angler's work.
     const working=stretch>0 && winding && this.tension>.26;
-    const pumpWork=stretch>0 ? Math.max(0,liftStep)*this.rod.length*.085*smooth(.12,.60,this.tension)*smooth(.88,.38,this.burst) : 0;
+    const liftGain=type==='dive' ? .145 : .085;
+    const pumpWork=stretch>0 ? Math.max(0,liftStep)*this.rod.length*liftGain*smooth(.12,.60,this.tension)*smooth(.88,.38,this.burst) : 0;
     const endurance=this.fightStyle==='shoal'?.59+.37*smooth(.12,.5,fish.length):this.fightStyle==='glide'?1.14:1;
     const counter=Math.max(0,sideways*Math.sin(this.runHeading-this.angle))*this.burst;
-    const fatigue=(working?.074:.003)+this.burst*(this.fightStyle==='shoal'?.065:.028)+counter*.017;
+    // A big fish running against the clutch sheds the crank load. The
+    // angler can also turn a crossing run with the rod instead of grinding.
+    const progress=towing && this.windRate>0 ? Math.max(0,1-this.payoutRate/this.windRate) : 1;
+    const fatigue=.003+(working?.071*progress*purchase:0)+this.burst*(this.fightStyle==='shoal'?.065:.028)+counter*.032;
     const reserve=towing ? this.reserve : 0;
     const recovery=towing && !working && !r && !this.burst && stretch<.12 ?
       .012*(1-smooth(150,210,this.age)) : 0;
@@ -1492,7 +1524,8 @@ const Fishing = {
     if (!r && this.stamina<.29 && this.distance<reach+.90 && this.fishDepth<.72 && this.leap<.10) {
       const strong=fish.length>=.8 || fish.weight>=4;
       r=this.rail={stage:strong?'turn':'settle',age:0,roll:0,sign:this.runSide,strong,
-        runTime:1.50+.45*Math.min(2,fish.length),netAge:Infinity,missed:false};
+        rollRate:(2.95-.94*smooth(.18,1.2,fish.length))*(.92+.35*this.stamina),
+        runTime:1.22+.45*Math.min(2,fish.length)+this.stamina*1.55,netAge:Infinity,missed:false};
       // The flank light can remember the last bank as the fight changes its load.
       if(strong) r.entryFlank=FishingVisual.fightAttitude().roll;
       this.inbound=this.circling=false; this.cover=null; this.reefHold=0;
@@ -1639,9 +1672,11 @@ const Fishing = {
     FishingEcology.disturb(fish.school,.16);
     if(!this.rodLanding?.settled)FishingVisual.secureAtRail(SCOOP_TAIL_RATE);
     this.held=false; this.leap=0; this.burst=0;
+    fish.bite.fightSeconds=Math.round(this.age);
     this.transition('landed',this.rodLanding?.settled?t('fish-sales','rodLiftLanded'):this.alongside(fish)?cues.canRelease:cues.savingCatch);
     StoryEvents.emit('catch',fish.species.id);
     const {key,note}=this.logCatch(fish), kept=!this.alongside(fish);
+    fish.note=note;
     fish.voyageReceipt=key;
     FishMarket.recordCatch(key,fish,note,kept).then(receipt=>{
       this.pendingNotes.delete(key); this.readLog();
@@ -1765,6 +1800,7 @@ const Fishing = {
     if (this.troll && !this.trollingWaterOpen) { this.lose(cues.trollClosed,'lift',true); return; }
     let pursuitAdvanced=false;
     this.age+=dt;
+    if (this.method==='float' && (this.phase==='wait' || this.phase==='bite')) this.floatWatch+=dt;
     if (this.phase==='ready' && this.held) this.castPressAge+=dt;
     this.updateShoals(dt);
     if (this.phase==='bite' && this.method==='lure' && this.baitId!=='popper') this.lureWater=this.sampleLureWater();
@@ -1889,6 +1925,10 @@ const Fishing = {
       else if (water.column-this.lureDepth<.13) this.message=this.waterGearHint=water.column>0?cues.lureOnBed:cues.retrieveDry;
       else if (this.lureDepth>beforeDepth) this.message=feather?cues.featherSinking:cues.metalFlutters;
       else this.message=cues.lureSettled;
+      // Compare the actual separation against the cast, not boat speed over ground.
+      if (!this.waterGearHint && !tow && this.held && this.distance>this.throwRange+.8 && this.distance>this.lastRetrieveRange)
+        this.waterGearHint=cues.boatOutrunsLure;
+      this.lastRetrieveRange=this.distance;
       if (water.column<=0 || shore) {
         // Keep reeling, but close this encounter and read the wet site afresh when it returns.
         if (shore || (this.pursuit && !this.pursuit.away)) this.interest=0;

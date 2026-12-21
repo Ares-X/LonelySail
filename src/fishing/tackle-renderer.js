@@ -1,7 +1,7 @@
 import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { Globe } from '../world/geography.js';
-import { M4, TAU, add3, angWrap, clamp, lerp, mix3, scale3, smooth } from '../core/math.js';
+import { M4, TAU, add3, angWrap, clamp, cross3, lerp, mix3, norm3, scale3, smooth } from '../core/math.js';
 import { State, bindTexture, draw as drawMesh, setU, updateBuffer } from '../render/gpu.js';
 import { PR } from '../render/programs.js';
 import { reflectionTex } from '../render/static-targets.js';
@@ -218,12 +218,14 @@ const FishingRodMotion = {
     // down into the butt; a cross-run can bend it sideways even with a low tip.
     const relative=angWrap(f.angle-this.yaw.x), pitchAngle=this.pitch.x;
     const slope=fight?f.lineSlope:0, horizontal=Math.sqrt(Math.max(0,1-slope*slope));
-    const loadScale=fight?f.linePull*(1.65+1.95*(1-Math.exp(-f.catchFish.weight/35))):0;
+    // A loaded line transmits the same tail beat seen on the fish. Slack damps it completely.
+    const pulse=fight && !f.rail && f.leap<=f.fishDepth ? f.burst*Math.sin(f.tailPhase) : 0;
+    const loadScale=fight?f.linePull*(1.65+1.95*(1-Math.exp(-f.catchFish.weight/35)))*(1+.10*pulse):0;
     const down=horizontal*Math.cos(relative)*Math.sin(pitchAngle)+slope*Math.cos(pitchAngle);
     const beat=f.warningBeat;
     const shiver=f.lineWarning && f.lineWarning!=='slack'?Math.sin(beat*37)*Math.exp(-beat*6):0;
     const pull=fight?loadScale*down+.40*shiver:lurePull+takePull;
-    const sidePull=fight?loadScale*(horizontal*Math.sin(relative)+.26*f.headShake)+.28*shiver:
+    const sidePull=fight?loadScale*(horizontal*Math.sin(relative)+.26*f.headShake+.13*pulse)+.28*shiver:
       -across*biteGain*(floating?.09:.32)+(retrieve?lurePull*.14*wobble:0);
     const vertical=clamp(-.065-flex*pull-.13*flex*this.pitch.v,-1.61,1.26);
     const lateral=clamp(sidePull-.12*flex*this.yaw.v,-1.1,1.1);
@@ -1175,6 +1177,12 @@ const FishingVisual = {
     eye[1]=Math.max(Waves.height(eye[0],eye[2])+.80,pose.p[1]+range*.56+.46);
     const target=add3(pose.p,scale3(side,-(.11*L+.20)));
     target[1]+=.12+.13*L;
+    // Frame the same animal through measuring and release. Its bill passes
+    // the port edge of the slip as it turns and the camera follows behind.
+    if (innerWidth>680 && RT.w>RT.h) {
+      const right=norm3(cross3(add3(target,scale3(eye,-1)),[0,1,0]));
+      return {eye,target:add3(target,scale3(right,-.19*L))};
+    }
     return {eye,target};
   },
   release(fish){
@@ -1269,7 +1277,9 @@ const FishingVisual = {
       if(t<duration){
         const L=last.length,yaw=last.yaw+(last.turn??.59)*smooth(.0,1.8,t),travel=L*(.28*t+.21*t*t);
         const x=last.x-Waves.originX+Math.sin(yaw)*travel,z=last.z-Waves.originZ+Math.cos(yaw)*travel;
-        const dive=smooth(0,2.5,t);
+        // A released fish rights itself at the surface before the first sounding.
+        // A fish slipping the hook is already swimming away.
+        const dive=smooth(last.phase==='lost'?0:.72,2.5,t);
         let releaseVisual=last.releaseVisual;
         const offset=lerp(last.filmOffset,-.661*L,dive);
         if(releaseVisual){
@@ -1280,7 +1290,7 @@ const FishingVisual = {
           releaseVisual={...releaseVisual,stroke:[lerp(effort,settled,smooth(0,.8,t)),swim+travelPhase,waveNumber,front]};
         }
         const pose={...last,p:[x,Waves.height(x,z)+offset,z],yaw,releaseVisual,
-          pitch:last.pitch+.30*smooth(.14,1.4,t),roll:last.roll*(1-smooth(0,1.2,t))};
+          pitch:last.pitch+.30*(last.phase==='lost'?smooth(.14,1.4,t):smooth(.65,1.75,t)),roll:last.roll*(1-smooth(0,1.2,t))};
         // A submerged escape still casts an ocean silhouette after the mesh is occluded.
         if(last.phase==='lost'){
           pose.swim=releaseVisual.stroke[1];

@@ -31,7 +31,7 @@ const FishingStation = {
   // The angler stays at the rail through a strike; the view of the whole boat is the player's to ask for.
   chaseActive() { return this.heavyFight && this.sternView; },
   toggleView() {
-    if (Activity.fishing==='landed' && !Fishing.alongside(Fishing.catchFish)) this.catchView=!this.catchView;
+    if (Activity.fishing==='landed') this.catchView=!this.catchView;
     else if (this.heavyFight) this.sternView = !this.sternView;
     else return;
     Cam.first = true; Cam.update(0); FishingHUD.update(0);
@@ -57,7 +57,11 @@ const FishingStation = {
     if (Fishing.trollSelected) return Fishing.trollingWaterOpen && Fishing.overWater(Fishing.castPoint())
       ? anglingText('trollSet') : anglingText('trollOpenWater');
     if (!Fishing.overWater(Fishing.castPoint())) return anglingText('castOnRocks');
-    return Fishing.method==='bottom' ? anglingText('soundFirst') : anglingText('lookForBirds');
+    if (Fishing.method==='bottom') return anglingText('soundFirst');
+    const school=Fishing.school;
+    if (school && S.simT-school.lastRise<4 && Fishing.nearness(school,Fishing.castPoint())>0)
+      return anglingText(school.scatter?'scattered':'breakingWater');
+    return anglingText('lookForBirds');
   },
   pierInSight:false,
   pierBetween(eye) {
@@ -125,6 +129,11 @@ const FishingStation = {
       const x = target.x - Waves.originX, z = target.z - Waves.originZ;
       // Look down with the line as the fish comes alongside.
       focus = [x, Waves.height(x, z) + .22, z];
+      // Settle onto the float after splashdown. Keep the same lens through a take.
+      if (watchingFloat && !this.landingMotion.matches) {
+        const distance=Math.hypot(x-eye[0],z-eye[2]);
+        fov*=1-.32*smooth(7,17,distance)*smooth(.05,.95,Fishing.floatWatch);
+      }
       if (watchingFloat && Boat.ship.squareRig) {
         // As the ship swings, follow the cast past the shrouds before the
         // opposite rail blocks the sightline. Keep the float in the same
@@ -199,16 +208,19 @@ const FishingStation = {
       up=norm3(mix3(up,[0,1,0],atRail));
       fov=lerp(fov,2*Math.atan(Math.max(.46,(.36+.115*narrow)/aspect)),atRail);
       if(lift)fov=lerp(fov,2*Math.atan(Math.max(.30,.32/aspect)),smooth(-.64,.65,lift.warm+lift.time));
-      // One look at the secured fish, ending with its 1.15 s pose transfer.
-      const inspecting=Activity.fishing==='landed' && !alongside && this.catchView;
+      // Let the fish settle in the net before easing back to the working rail.
+      const inspecting=Activity.fishing==='landed' && this.catchView;
       const show=inspecting ? 1 : Activity.fishing==='landed' && !this.landingMotion.matches
-        ? smooth(0,.55,Fishing.age)*(1-smooth(.61,1.15,Fishing.age)) : 0;
+        ? smooth(0,.65,Fishing.age)*(1-smooth(1.55,2.65,Fishing.age)) : 0;
       if(show>0){
         const tanY=Math.max(alongside?.57:.46,.43/aspect);
         const viewRange=Math.max(.86,(.74*fish.length+.20)/(tanY*Math.min(aspect,1.35)));
-        const viewEye=alongside ? mix3(desiredEye,trophy.eye,.75) :
+        const viewEye=alongside ? (inspecting ?
+          add3(add3(pose.p,scale3(side,.72*viewRange)),scale3(along,-.12*viewRange)) :
+          mix3(desiredEye,trophy.eye,.75)) :
           add3(add3(pose.p,scale3(side,.76*viewRange)),scale3(along,(lift?.32:-.56)*viewRange));
         if(!alongside)viewEye[1]+=.58+.40*viewRange;
+        else if(inspecting)viewEye[1]+=.60+.72*viewRange;
         viewEye[1]=Math.max(viewEye[1],Waves.height(viewEye[0],viewEye[2])+(alongside?.80:.95));
         desiredEye=mix3(desiredEye,viewEye,show);
         focus=mix3(focus,inspecting ? pose.p : mix3(pose.p,grip,alongside?.06:.13),show);
@@ -237,7 +249,7 @@ const FishingStation = {
       focus[1]=eye[1]+reach*Math.tan(looking+clamp(top-looking,0,.31)*frameTip);
     }
     if (Activity.fishing === 'ready' && !Fishing.held && !Fishing.pendingCast && FishingVisual.departing) {
-      const follow = 1 - smooth(.65, 1.9, S.t - FishingVisual.departing.at);
+      const follow = 1 - smooth(1.02, 2.1, S.t - FishingVisual.departing.at);
       if (follow > 0) {
         const release = FishingVisual.trophyCamera(FishingVisual.freeSwimmer());
         desiredEye = mix3(desiredEye, release.eye, follow);
@@ -376,7 +388,9 @@ const FishingSound = {
     }
     const [distance,pan]=Snd.location(...FishingStation.grip);
     const near=1/(1+Math.max(0,distance-1.4)/19), tension=clamp(load,0,1);
-    this.driveWheel(this.windWheel,false,windSpeed,tension,near,pan);
+    // The unloaded handle ticks behind the clutch when the fish wins line.
+    const purchase=windSpeed>0 ? smooth(0,windSpeed,windSpeed-slipSpeed) : 0;
+    this.driveWheel(this.windWheel,false,windSpeed,tension*purchase,near*(.48+.52*purchase),pan);
     this.driveWheel(this.dragWheel,true,slipSpeed,tension,near,pan);
     // Only net travel rubs the guides. Both gears can turn at a standstill.
     const speed=Math.abs(windSpeed-slipSpeed);
