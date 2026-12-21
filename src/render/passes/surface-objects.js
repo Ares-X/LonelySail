@@ -6,6 +6,7 @@ import { inView, M4, TAU, add3, clamp, lerp, mulberry32, norm3, scale3, smooth }
 import { State, bindTexture, draw, drawPoints, fullscreen, makeTexture, setU } from '../gpu.js';
 import { Waves } from '../../world/waves.js';
 import { ShorePropagation } from '../../world/shore-propagation.js';
+import { RockSurf } from '../../world/rock-surf.js';
 import { Sky } from '../../world/sky.js';
 import { MeshBuilder } from '../../vessels/geometry.js';
 import { CabinFittings } from '../../vessels/cabin-fitout.js';
@@ -160,6 +161,7 @@ function bindScenery(program,vp,eye,lightVP,lanternPos,mirrored) {
   boatCommon(program,Weather.cur,lanternPos);
   bindTexture(program,'uCoastSurface',coastMaterials.texture); setU(program,'uSurfaceReady',+coastMaterials.ready);
   setU(program,'uBreakerReach',breakingReach());
+  setU(program,'uRockSplash',RockSurf.uniforms()); setU(program,'uRockFace',RockSurf.face);
   setU(program,'uVP',vp); setU(program,'uCamPos',eye);
   // What lies under the sea leaves the mirror. The main view passes a plane that cuts nothing.
   setU(program,'uMirrorPlane',mirrored?[0,1,0,0]:[0,0,0,0]);
