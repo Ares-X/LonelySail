@@ -124,10 +124,11 @@ async function main() {
           const {index,attributes:{surface}}=shore.caster;
           let hallTriangles=0;
           for(let i=0;i<index.count;i+=3)if(surface.getZ(index.getX(i))>=60)hallTriangles++;
-          return [cargo.assetState,cargo.quay.visible,shared.size,shore.quayLights.length,
-            hallTriangles,shore.gutters.length];
+          return [cargo.assetState,cargo.quay.visible,shared.size,shore.lights.length,
+            hallTriangles,shore.gutters.length,
+            shore.lights.some((z,i)=>i%4===2 && z< -75 && shore.lights[i+1]>0)];
         });
-        assert.deepEqual(stock,['ready',true,5,48,103888,48]);
+        assert.deepEqual(stock,['ready',true,5,48,103888,48,true]);
       }
       const firstStop=id==='home'?'inn':'cottage';
       if(id==='home')await page.keyboard.press('w');
@@ -154,6 +155,14 @@ async function main() {
         }
         assert.equal(await page.locator('#shore-location').textContent(),plan.title+' · '+site.name);
         await page.evaluate(()=>{sailQA.advanceFrame(.5);sailQA.frame(performance.now());});
+        if(key==='lane') {
+          const street=await page.evaluate(()=>{
+            const {lights,quayLights}=sailQA.harbourRenderer.shore;
+            return [lights.slice(0,4).every((v,i)=>v===quayLights[i]),
+              lights.filter((z,i)=>i%4===2 && z< -100 && lights[i+1]>0).length];
+          });
+          assert.ok(street[0] && street[1]>=8,'walking uphill moves the fill lights but keeps the cached shadow');
+        }
         if(!i) {
           await page.evaluate(finishCoastWork);
           await page.evaluate(async()=>{
