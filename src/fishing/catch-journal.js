@@ -217,6 +217,10 @@ const FishGuide = {
     byId('fish-search').oninput=()=>this.fill(true);
     byId('fish-specimen').onchange=()=>this.detail();
     byId('fish-export-card').onclick=()=>this.exportCard();
+    byId('fish-save-catch').onclick=()=>{
+      const fish=Fishing.catchFish;
+      if (Activity.fishing==='landed' && fish.note) this.exportCard(fish.species,fish.note);
+    };
     list.onclick=e=>{
       const row=e.target.closest('[data-species]'); if (!row) return;
       this.showSpecies(Fishing.species.find(f=>f.id===row.dataset.species));
@@ -426,8 +430,7 @@ const FishGuide = {
     this.specimen=choice?.note;
     return choice;
   },
-  exportCard() {
-    const fish=this.selected, note=this.specimen;
+  exportCard(fish=this.selected,note=this.specimen) {
     if (!fish || !note) return;
     const seed=specimenVisualSeed(note), plate=document.createElement('canvas'), card=document.createElement('canvas');
     drawFishPlate(plate,fish,true,seed,{width:1064,height:384});
@@ -438,6 +441,10 @@ const FishGuide = {
     ctx.strokeStyle='#9b875e'; ctx.lineWidth=2; ctx.strokeRect(29,29,1142,742);
     ctx.fillStyle=muted; ctx.font='23px '+sans;
     ctx.fillText(j('journalCard'),68,86);
+    const memory=[note.takeKind && j('takeName.'+note.takeKind),
+      Number.isFinite(note.fightSeconds) && anglingText('playedFor',{seconds:note.fightSeconds}),
+      note.tow && j('towRecord',{distance:note.tow})].filter(Boolean);
+    ctx.textAlign='right'; ctx.fillText(memory.join(' · '),1132,86,720); ctx.textAlign='left';
     ctx.fillStyle=ink; ctx.font='600 56px '+serif; ctx.fillText(fishName(fish),66,157,1064);
     ctx.drawImage(plate,68,174);
     ctx.fillStyle='#a49069'; ctx.fillRect(68,566,1064,2);
@@ -641,6 +648,10 @@ const FishGuide = {
       return bed.kind===fish.substrate?(hookWarning || j('feedingNow')):
         j(aiming?'lastBed':'thisBed',{bed:bedName(bed.kind),preferred:bedName(fish.substrate)});
     }
+    if (Fishing.method==='lure' && !Fishing.trollSelected) {
+      const technique=fishRetrieveHint(fish,Fishing.baitId);
+      if (technique) return technique;
+    }
     return hookWarning || j('lookFor')+habitatNote(fish);
   },
   updateNote(phase,here,conditions,spot) {
@@ -650,6 +661,21 @@ const FishGuide = {
       const target=d.pursuit && this.target===Fishing.catchFish.species && this.goalMet;
       text=[target?j('targetCaught'):'',d.isNew?j('firstUnlock'):d.lengthRecord || d.weightRecord?
         j('newRecord')+[d.lengthRecord?j('longest'):'',d.weightRecord?j('heaviestMark'):''].filter(Boolean).join(j('listSep')):''].filter(Boolean).join('　');
+      const fish=Fishing.catchFish, bite=fish.bite;
+      const extras=[];
+      if (d.weightRecord && FishingHUD.weight(fish.weight)!==FishingHUD.weight(d.previousWeight))
+        extras.push(anglingText('formerBest',{value:FishingHUD.weight(d.previousWeight)}));
+      else if (d.lengthRecord && Math.round(fish.length*100)>Math.round(d.previousLength*100))
+        extras.push(anglingText('formerBest',{value:Math.round(d.previousLength*100)+j('cm')}));
+      if (Fishing.alongside(fish)) {
+        extras.push(anglingText('playedFor',{seconds:bite.fightSeconds}));
+        if (Fishing.towedMetres>=1) extras.push(j('towRecord',{distance:Math.round(Fishing.towedMetres)}));
+      } else if (d.isNew || target) {
+        if (bite.bedKind) extras.push(bedName(bite.bedKind));
+        if (Number.isFinite(bite.depth)) extras.push(j('biteDepth')+bite.depth.toFixed(1)+j('m'));
+        if (bite.takeKind) extras.push(j('takeName.'+bite.takeKind));
+      }
+      text=[text,...extras].filter(Boolean).join(' · ');
     } else if (this.target && ['ready','wait','retrieve'].includes(phase)) {
       text=this.goalMet ? j('recordPursuit',{fish:fishName(this.target)}) :
         j('tracking')+fishName(this.target)+(this.targetWeight?j('beatSep')+FishingHUD.weight(this.targetWeight):'')+' · '+this.targetHint(this.target,here,conditions,spot);
@@ -1014,7 +1040,10 @@ const FishingHUD = {
       j('trollNote') :
       (bait.method==='float' ? j('setUpBait',{stock:Ledger.state?.fishMarket.bait[bait.id]??'…'}) : j('reusable'))+baitNote(bait);
     const water = Fishing.location();
-    byId('fish-water-note').textContent = journalChoice('hint',water.id,water.hint);
+    const target=FishGuide.target;
+    const technique=Fishing.method==='lure' && !Fishing.trollSelected && target?.grounds[water.id] &&
+      fishRetrieveHint(target,bait.id);
+    byId('fish-water-note').textContent = technique ? fishName(target)+' · '+technique : journalChoice('hint',water.id,water.hint);
     FishingLead.fillMarks();
   },
   updateConditions(openedSpot) {
@@ -1098,7 +1127,7 @@ const FishingHUD = {
       hud.classList.toggle('fishing-tow-touch', Fishing.towingHelm);
       if (phase === 'ready') FishingStation.sternView = false;
       FishingStation.catchView=false;
-      const inspect=phase==='landed' && !Fishing.alongside(Fishing.catchFish);
+      const inspect=phase==='landed';
       const view=byId('fish-view');
       view.hidden=!(FishingStation.heavyFight || inspect);
       if (!inspect) view.removeAttribute('aria-pressed');
@@ -1136,7 +1165,11 @@ const FishingHUD = {
     const title = taught ? j('strikeNow') : landed && catchFish ? fishName(catchFish.species) : heavy
       ? (Fishing.fightClass === 'giant' ? j('giant') : j('bigRun')) : titles[display];
     byId('fish-tow').hidden = !heavy;
-    if (landed && !Fishing.alongside(catchFish)) {
+    const save=byId('fish-save-catch');
+    save.hidden=!landed || !catchFish?.note;
+    if (landed) {
+      const caption=anglingText('saveCatch');
+      if (save.textContent!==caption) save.textContent=caption;
       const view=byId('fish-view'), label=view.querySelector('.tool-label');
       const chinese=document.documentElement.dataset.gameLanguage==='zh';
       const lang=chinese?'zh-Hans':'en', text=(chinese?zhCatch:enCatch).inspect;
@@ -1176,7 +1209,7 @@ const FishingHUD = {
     if (retrieving) speedButton.textContent=j('reelSpeed')+[j('slow'),j('mediumSpeed'),j('fast')][Fishing.reelGear];
     const stock=Ledger.state?.fishMarket.bait[Fishing.baitId];
     // The camera faces astern. Show the bow bearing while the helm is live.
-    const tow = Fishing.troll && phase==='retrieve'
+    const tow = Fishing.towingHelm
       ? j('bow')+bearingText(bearingDeg(-Boat.heading))+' · '+speedReading()+j('knSail')+Math.round(Boat.area*100)+'%' : '';
     byId('fish-rig').textContent = rodName(Fishing.rod) + ' · ' + baitName(Fishing.bait) +
       (Fishing.bait.method==='float' && stock!==undefined ? ' ×'+stock : '')+(bottom?' · '+Fishing.sinkerGrams+j('sinkerGram'):'')+tow;
