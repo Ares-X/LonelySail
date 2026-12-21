@@ -1215,8 +1215,8 @@ const Snd = {
       at += dur + ((phrase === 2 ? .17 : .068) + (goose ? .05 : 0))/breath;
     }
   },
-  blow(dist, pan = 0, breathFraction = 0) {
-    const t = this.ctx.currentTime + dist/343, level = 1/(1+dist/85);
+  blow(dist, pan = 0, breathFraction = 0, audibility = 1) {
+    const t = this.ctx.currentTime + dist/343, level = audibility/(1+dist/85);
     const spout = this.fxPan(pan, .22);
     // The first breath after the dive is full; later surface breaths vent less air.
     const air = (1-.40*clamp(breathFraction, 0, 1))*(.86+.28*audioRandom());
@@ -1237,8 +1237,8 @@ const Snd = {
     this.burst(this.pink, t+.17+.18*flank, 1.92+.65*flank, 1370, .62, .78*level, 'bandpass', water, .18+.12*flank, 395);
   },
   songStart(dist) { return this.ctx.currentTime + dist/1480; },
-  song(dist, pan = 0, singer = this) {
-    const t = this.songStart(dist), level = 1/(1+dist/260);
+  song(dist, pan = 0, singer = this, audibility = 1, throughHull = false) {
+    const t = this.songStart(dist), level = audibility/(1+dist/260);
     const throat = this.fxPan(pan*.82, .72);
     singer.songRegister ??= 112+audioRandom()*56;
     const base = singer.songRegister;
@@ -1254,7 +1254,7 @@ const Snd = {
       const f = base*(phrase === 1 ? 1.13 : 1+.15*i), answering = phrase === 1 || i === count-1;
       const voice = this.ctx.createOscillator(), mod = this.ctx.createOscillator();
       const depth = this.g(f*(phrase === 2 ? .025 : .012)), gain = this.g(0);
-      const formant = this.flt('lowpass', (830-185*depthBelowSurface)*bend, .9);
+      const formant = this.flt('lowpass', (throughHull?420:830-185*depthBelowSurface)*bend, .9);
       voice.type = 'triangle'; mod.frequency.value = (phrase === 2 ? 4.1 : 2.4)/pace;
       mod.connect(depth); depth.connect(voice.frequency);
       voice.frequency.setValueAtTime(f*(answering ? 1.12 : .78), at);
