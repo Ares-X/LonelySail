@@ -3,7 +3,7 @@ import { FreeSeaEncounters, UI } from './aboard.js';
 import { Activity } from './activity.js';
 import { bootRoot } from '../startup/cover-state.js';
 import { byId } from '../ui/dom.js';
-import { finishDeparturePreview, isDeparturePreview } from '../startup/departure-preview.js';
+import { finishDeparturePreview } from '../startup/departure-preview.js';
 import { Boat } from '../vessels/boat-state.js';
 import { fromRlyeh, isVoyagePreview, voyage } from './catalog.js';
 import { validWorldCircuit } from './world-circuit.js';
@@ -88,8 +88,7 @@ function returnToVoyage(b,moored=false) {
   Anchorage.raise(true);
   if (PassagePilot.target) PassagePilot.stop();
   if (PortOffice.panel.open) PortOffice.panel.close();
-  const wasPreviewing=isDeparturePreview();
-  finishDeparturePreview(true);
+  const wasPreviewing=finishDeparturePreview(true);
   // A loaded checkpoint is already at sea. Restore its exact way and sail area
   // even when the renderer is still waiting for the last resource.
   if (!moored) {
