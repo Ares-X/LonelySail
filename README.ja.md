@@ -4,68 +4,79 @@
   <a href="./README.md">English</a> &nbsp;·&nbsp; <a href="./README.zh-CN.md">简体中文</a> &nbsp;·&nbsp; <strong>日本語</strong> &nbsp; <a href="https://github.com/sponsors/Ares-X"><img align="absmiddle" src="https://img.shields.io/badge/Sponsor-444c56?style=flat&amp;logo=githubsponsors&amp;logoColor=ff80b5" alt="Sponsor"></a>
 </p>
 
-<p align="center">無料の 3D セーリングゲーム。<br>一隻の帆船、十二の海、岬からの手紙。</p>
+<p align="center">
+  <strong>ブラウザーで十二の海を巡る、オープンワールドの帆船の旅</strong><br>無料 &nbsp; · &nbsp; キーボード・タッチ対応 &nbsp; · &nbsp; オフラインでも航海可能
+</p>
 
 <p align="center">
   <a href="https://lonelysail.app/"><strong>出航する →</strong></a> &nbsp;·&nbsp;
   <a href="https://wiki.lonelysail.app/ja/guide/">遊び方</a> &nbsp;·&nbsp;
   <a href="https://lonelysail.app/download/lonelysail.html">オフライン版</a> &nbsp;·&nbsp;
-  <a href="https://wiki.lonelysail.app/ja/">公式</a>
+  <a href="https://wiki.lonelysail.app/ja/ost/">サウンドトラック</a>
 </p>
 
 <p align="center">
-  <a href="https://lonelysail.app/?practice&amp;scene=06&amp;weather-practice=0&amp;seed=43">
-    <picture>
-      <source media="(prefers-reduced-motion: reduce)" srcset="./docs/media/sunset.webp">
-      <img src="./docs/media/moon-gate.gif" width="100%" alt="夕暮れの月門岩">
-    </picture><br>夕暮れの月門岩
-  </a>
+  <picture><source media="(prefers-reduced-motion: reduce)" srcset="./docs/media/sunset.webp"><img src="./docs/media/moon-gate.gif" width="100%" alt="夕暮れの月門岩"></picture><br>
+  <sub>練習航海 &nbsp; · &nbsp; <a href="https://lonelysail.app/?practice&amp;scene=06&amp;weather-practice=0&amp;seed=43">夕暮れの月門岩</a></sub>
 </p>
 
 <p align="center">
-  <strong>プレイ映像をダウンロード</strong> · MP4<br>
-  <a href="./docs/media/LonelySail-Storm.mp4?raw=true">↓ 嵐の海峡 · 20秒</a> &nbsp;·&nbsp;
-  <a href="./docs/media/LonelySail-Voyage.mp4?raw=true">↓ 海の一日 · 24秒</a>
+  音声付きプレイ映像 &nbsp; · &nbsp; <a href="./docs/media/LonelySail-Storm.mp4?raw=true">嵐の海峡 · 20秒</a> &nbsp; / &nbsp; <a href="./docs/media/LonelySail-Voyage.mp4?raw=true">朝焼けからオーロラまで · 24秒</a>
 </p>
 
-## 海の九景
+## 最初の航海で、岬に灯りを届ける
 
-映像を選ぶと、その海で試しに船を操れます。[雷雨の海峡](https://lonelysail.app/?practice&scene=squall-passage&weather-practice=9&seed=132)にも出られます。画面上部の方位帯にオレンジ色の波の印が出たら、帆を縮めて船首を波に向けてください。
+スタート画面で **Letter from Beacon Cape** を開くと、はしけで一箱の灯りを預かります。届け先は、2.4 km 先の赤と白の灯台の下にある桟橋。積み荷の状態を60%以上に保って届け、夜になってから戻ってみてください。二つの緑の灯りが船を迎えます。
 
-<table>
-  <tr>
-    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=verdant-atoll&amp;weather-practice=0&amp;seed=123"><img src="./docs/media/jadefloat.gif" width="100%" alt="浮翠環礁の浅瀬"><br>浮翠環礁の浅瀬</a></td>
-    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=lantern-gyre&amp;weather-practice=0&amp;seed=212"><img src="./docs/media/whale-breach.gif" width="100%" alt="南回海盆のクジラ"><br>南回海盆のクジラ</a></td>
-  </tr>
-  <tr>
-    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=04&amp;weather-practice=2&amp;seed=18"><img src="./docs/media/downpour.gif" width="100%" alt="岬沖の豪雨"><br>岬沖の豪雨</a></td>
-    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=04&amp;weather-practice=9&amp;seed=132"><img src="./docs/media/lightning-at-sea.gif" width="100%" alt="灯台の岬の雷雨"><br>灯台の岬の雷雨</a></td>
-  </tr>
-  <tr>
-    <td align="center" colspan="2"><a href="https://lonelysail.app/?practice&amp;scene=squall-passage&amp;weather-practice=10&amp;seed=9848"><img src="./docs/media/storm-strait.gif" width="100%" alt="嵐の海峡の大波"><br>嵐の海峡の大波</a></td>
-  </tr>
-  <tr>
-    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=squall-passage&amp;weather-practice=10&amp;seed=132"><img src="./docs/media/over-the-bow.gif" width="100%" alt="船首を洗う波"><br>船首を洗う波</a></td>
-    <td align="center" width="50%"><a href="https://lonelysail.app/?practice&amp;scene=star-tide&amp;weather-practice=0&amp;seed=142"><img src="./docs/media/glowing-wake.gif" width="100%" alt="星潮海の光る航跡"><br>星潮海の光る航跡</a></td>
-  </tr>
-  <tr>
-    <td align="center" colspan="2"><a href="https://lonelysail.app/?practice&amp;scene=polar-night&amp;weather-practice=0&amp;seed=85"><img src="./docs/media/aurora.gif" width="100%" alt="双脊氷河のオーロラ"><br>双脊氷河のオーロラ</a></td>
-  </tr>
-</table>
+**W** を押して出港し、**A / D** で舵を取り、**S** で帆を縮めます。タッチ操作では左手で舵を動かし、右手で帆を操作します。ゲーム内の言語は英語と簡体字中国語です。
 
-## はじめての航海
+## 一枚の海図に、十二の海
 
-**W** を押し続けて出港し、**A / D** で舵を取り、**S** で帆を縮めて減速します。タッチ操作では左手で舵を動かし、右下の帆のメニューで前進します。ゲーム内の表示は英語と簡体字中国語に対応しています。
+**G** で海図を開き、行き先を選ぶと、水深に合わせて浅瀬を避ける航路が引かれます。風上へ向かうときは、どちらの舷で風を受けるかを選んでタックを重ねます。そのまま東へ進み続ければ、やがて西から出発の港に戻れます。
 
-行き先に迷ったら、タイトル画面で **Letter from Beacon Cape** を開いてみてください。はしけに積んであるのは、港に帰る船の目印になる灯りです。金色の印を頼りに、赤と白の灯台の下にある桟橋へ。積み荷の状態を60%以上に保って届けると、日が暮れてから桟橋に緑の灯りが二つともります。
+<p align="center">
+  <picture><img src="./docs/media/jadefloat.gif" width="49%" alt="浮翠環礁の浅瀬"></picture>
+  <picture><img src="./docs/media/whale-breach.gif" width="49%" alt="南回海盆のクジラ"></picture><br>
+  <sub>練習航海 &nbsp; · &nbsp; <a href="https://lonelysail.app/?practice&amp;scene=verdant-atoll&amp;weather-practice=0&amp;seed=123">浮翠環礁の浅瀬</a> &nbsp; / &nbsp; <a href="https://lonelysail.app/?practice&amp;scene=lantern-gyre&amp;weather-practice=0&amp;seed=212">南回海盆のクジラ</a></sub>
+</p>
 
-## 港から港へ
+## 波の向こうに水平線が消える
 
-- **航路を引く**　**G** で海図を開き、ひと続きの十二の海から目的地を選びます。航路に沿って自動で進んでいる間も、舵を動かせばすぐに自分で操船できます。
-- **夕食を釣る**　**F** で竿を出し、ウキ釣り、ルアー釣り、底釣りから選びます。図鑑に載る魚は128種。港で売ることも、[風に吹かれる松の島](https://lonelysail.app/?practice&scene=pine-camp)に上陸してたき火で焼くこともできます。
-- **船で生計を立てる**　最初の船は白鷺（Egret）、手持ちの銀貨は120枚。郵便や荷物を運び、落とし物を引き揚げ、稼いだ銀貨で船を買い替えたり、装備を整えたりできます。
+船尾から見ると、次の波が水平線を覆います。**C** で甲板に視点を移すと、船首が沈むたびに波が舷を越えてきます。方位帯にオレンジ色の波の印が出たら、帆を縮めて船首を波に向けてください。
 
-古い海図には、今では見つからない島がいくつか描かれている。遠い航海から帰った船が、ときおり見慣れない品を持ち帰る。どこで手に入れたのか、船乗りたちはあまり話したがらない。
+<p align="center">
+  <picture><img src="./docs/media/downpour.gif" width="49%" alt="岬沖の豪雨"></picture>
+  <picture><img src="./docs/media/lightning-at-sea.gif" width="49%" alt="灯台の岬の雷雨"></picture><br>
+  <sub>練習航海 &nbsp; · &nbsp; <a href="https://lonelysail.app/?practice&amp;scene=04&amp;weather-practice=2&amp;seed=18">岬沖の豪雨</a> &nbsp; / &nbsp; <a href="https://lonelysail.app/?practice&amp;scene=04&amp;weather-practice=9&amp;seed=132">灯台の岬の雷雨</a></sub>
+</p>
+
+<p align="center">
+  <picture><img src="./docs/media/storm-strait.gif" width="100%" alt="嵐の海峡の大波"></picture><br>
+  <sub>練習航海 &nbsp; · &nbsp; <a href="https://lonelysail.app/?practice&amp;scene=squall-passage&amp;weather-practice=10&amp;seed=9848">嵐の海峡の大波</a></sub>
+</p>
+
+<p align="center">
+  <picture><img src="./docs/media/over-the-bow.gif" width="49%" alt="船首を洗う波"></picture>
+  <picture><img src="./docs/media/glowing-wake.gif" width="49%" alt="星潮海の光る航跡"></picture><br>
+  <sub>練習航海 &nbsp; · &nbsp; <a href="https://lonelysail.app/?practice&amp;scene=squall-passage&amp;weather-practice=10&amp;seed=132">船首を洗う波</a> &nbsp; / &nbsp; <a href="https://lonelysail.app/?practice&amp;scene=star-tide&amp;weather-practice=0&amp;seed=142">星潮海の光る航跡</a></sub>
+</p>
+
+## 今夜はどこに錨を下ろすか
+
+**港で仕事を探す**　最初の船は白鷺（Egret）、手持ちは銀貨120枚。急ぎの郵便を運び、積み荷を引き揚げ、沖合で天候を観測します。稼いだ銀貨で船体を補強したり、帆を替えたり、次の船を買ったりできます。
+
+**アジサシを追う**　海に飛び込む姿を見かけたら、速度を落として **F** で釣り支度を。浮き釣り、ルアー、底釣りで出会える魚は128種。模様は一尾ずつ違い、自己記録の一尾を記念カードにできます。
+
+**松林のそばで一泊する**　[風剪松島の停泊地](https://lonelysail.app/?practice&scene=pine-camp)で錨を下ろし、浜から上陸します。雨をしのげる場所で火をおこし、釣った魚を焼いて一晩過ごすと、朝も船は同じ場所で待っています。
+
+## 氷河の上にオーロラが昇るまで
+
+**U** で計器を隠します。星潮海の夜、振り返ると船尾に青い光が伸びています。さらに北へ進み、双脊氷河の沖で空が緑に染まるのを待ってみてください。
+
+<p align="center">
+  <picture><img src="./docs/media/aurora.gif" width="100%" alt="双脊氷河のオーロラ"></picture><br>
+  <sub>練習航海 &nbsp; · &nbsp; <a href="https://lonelysail.app/?practice&amp;scene=polar-night&amp;weather-practice=0&amp;seed=85">双脊氷河のオーロラ</a></sub>
+</p>
 
 <details>
 <summary>キー操作、オフラインプレイ、セーブデータのバックアップ</summary>
@@ -88,6 +99,8 @@
 </details>
 
 ## プロジェクトについて
+
+風や波、浮力、船の位置とカメラは同じシミュレーションで動きます。船首を持ち上げる波を、甲板からそのまま眺められます。描画には WebGPU または WebGL 2 を使い、オフライン版では素材も含めて一つの HTML ファイルに収めています。
 
 JavaScript、Three.js、WebGPU、WebGL 2 を使用しています。[ソースコードと構成](./docs/architecture.md) · [ビルド、テスト、素材クレジット](./docs/development.md) · [航海ガイド（中国語）](./docs/player-guide.md) · [Issues](https://github.com/Ares-X/LonelySail/issues)
 
