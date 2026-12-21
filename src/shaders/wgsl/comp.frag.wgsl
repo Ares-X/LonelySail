@@ -107,7 +107,8 @@ fn aerialLight(uv: vec2<f32>, colour: vec3<f32>) -> vec3<f32> {
     }
     if (unnamed.uBeams > 0f && mu > 0f) {
         // A sunlit beam adds light to the haze; a cloud's shadow dims what is behind it without changing its hue.
-        let beam = unnamed.uBeams * pow(mu, 3f) * cloudGapBeam(uv, ray);
+        // Beams gather about the sun: full within some twenty-five degrees of it, half at forty, gone by fifty: none toward the zenith.
+        let beam = unnamed.uBeams * smoothstep(0.64f, 0.9f, mu) * cloudGapBeam(uv, ray);
         result = result * max(0.6f, 1f + 0.5f * min(beam, 0f)) + unnamed.uShaftLight * max(beam, 0f);
     }
     return result;
@@ -138,8 +139,12 @@ fn cloudGapBeam(uv: vec2<f32>, ray: vec3<f32>) -> f32 {
         + textureSampleLevel(uSunBeams_image, uSunBeams_sampler, uv - across, 0f).r
         + textureSampleLevel(uSunBeams_image, uSunBeams_sampler, uv + 2f * across, 0f).r
         + textureSampleLevel(uSunBeams_image, uSunBeams_sampler, uv - 2f * across, 0f).r;
-    let air = mix(0.25f, 1f, here.y) * smoothstep(-0.04f, 0.03f, ray.y);
-    return broken * (here.x - 0.25f * sides) * air;
+    let contrast = here.x - 0.25f * sides;
+    // A sunlit beam is seen through the gaps rather than drawn across the cloud, so it comes and goes along its length.
+    // A cloud's shadow dims the haze below the deck as well and keeps its full length.
+    let lit = 0.67f * max(contrast, 0f) * mix(0.2f, 1f, smoothstep(0.1f, 0.8f, here.y));
+    let shade = min(contrast, 0f) * mix(0.25f, 1f, here.y);
+    return broken * (lit + shade) * smoothstep(-0.04f, 0.03f, ray.y);
 }
 
 fn applyGaze(colour: vec3<f32>, screenUV: vec2<f32>, rim: f32, strain: f32) -> vec3<f32> {
