@@ -69,6 +69,7 @@ function common(P, eye=Cam.pos) {
   setU(P,'uFront',[Math.min(toShield,1e4),Math.min(sinceShield,1e4),closing,0]);
   setU(P, 'uCoastalBank', [Globe.dx(sleeperBank.x-ax),sleeperBank.z-az,Sky.bankCloud,Sky.fogReach]);
   setU(P, 'uCamMap', [ax-drift[0]-WMap.cx, az-drift[1]-WMap.cz]); setU(P, 'uMapSize', WMap.size);
+  setU(P, 'uFrontShift', [drift[0]-WMap.builtDrift[0], drift[1]-WMap.builtDrift[1]]);
   setU(P, 'uWeatherMix', Weather.skyMix); setU(P, 'uWeatherEye', [eye[0]-Boat.x, eye[1], eye[2]-Boat.z]);
   const PER = 32 * 1024; setU(P, 'uCloudOrigin', [((ax % PER) + PER) % PER, ((az % PER) + PER) % PER]);
   bindTexture(P,'uWMap',WMap.tex); bindTexture(P,'uSkyReflection',reflectionTex); bindTexture(P,'uCloudNoise',cloudNoise);
