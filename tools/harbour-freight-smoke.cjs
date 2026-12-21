@@ -303,6 +303,12 @@ runBrowserSmoke(async browser=>{
     await mixedIceReceipt(browser);
 
     const context=await browser.newContext({viewport:{width:1080,height:720}});
+    // The QA host cannot send to GA4. Capture the real game owners' notifications instead.
+    await context.addInitScript(()=>{
+      window.analyticsProgress=[];
+      window.recordLonelySailProgress=action=>window.analyticsProgress.push(action);
+      window.recordLonelySailMode=mode=>{window.analyticsMode=mode;};
+    });
     const page=await context.newPage(), other=await context.newPage(), errors=[];
     for (const tab of [page,other]) {
       tab.on('pageerror',e=>errors.push(e.message));
@@ -328,6 +334,9 @@ runBrowserSmoke(async browser=>{
     const id=await page.evaluate(()=>sailQA.Ledger.state.freight.cargo.id);
     await sail(page,'cape');
     await page.evaluate(()=>sailQA.warm(.7));
+    assert.equal(await page.evaluate(()=>window.analyticsMode),'story');
+    assert.ok(await page.evaluate(()=>window.analyticsProgress.includes('moor')),'A real arrival reaches the progress hook');
+    assert.ok(await page.evaluate(()=>!window.analyticsProgress.includes('contract')),'Arrival alone is not a paid contract');
     await page.locator('#quay-deliver').waitFor();
     assert.match(await page.locator('#quay-deliver').innerText(),/递上引航灯/);
     assert.ok(await page.locator('#passage-helm').isHidden(),'到栈桥时引水员交还了船舵');
@@ -363,6 +372,8 @@ runBrowserSmoke(async browser=>{
     }
     const rejected=await other.evaluate(async id=>{try {await sailQA.Freight.deliver(id);return false;} catch {return true;}},id);
     assert.ok(rejected,'已结清的运单不会重复入账');
+    assert.equal(await page.evaluate(()=>window.analyticsProgress.filter(type=>type==='contract').length),1,'The successful payer records the completion after commit');
+    assert.equal(await other.evaluate(()=>window.analyticsProgress.filter(type=>type==='contract').length),0,'Reloading another tab or a rejected delivery does not record completion');
     await office(page);
     await loadCargo(page,'mail');
     await sail(page,'home');

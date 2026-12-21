@@ -58,6 +58,8 @@ import { StoryCutscene } from '../story/cutscene.js';
 export function boardVoyage() {
   installStormLookout();
   installFrontEvents();
+  const recordProgress=window.recordLonelySailProgress;
+  if (recordProgress) StoryEvents.listen(type=>recordProgress(type));
   comeAboard({
     Anchorage, Archaeology, Cabin, CampCooking, CampLife, CampShore, ChartSurvey, DeckWalk, EncounterVessel, FishMarket,
     Fishing, FishingEcology, FishingHUD, FishingRodMotion, FishingStation, FishingVisual, FogVoyage, FogWater, FreeSeaEncounters, SeaWatch,
