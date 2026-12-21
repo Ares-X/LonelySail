@@ -110,6 +110,10 @@
 #bail{pointer-events:auto;touch-action:none;user-select:none;margin-left:8px;background:var(--hud-brass);color:#13262c;border:0;border-radius:3px;padding:4px 9px;font:inherit}
 #bail:active{background:#fff0c5}
 body:has(>#voyage-danger[data-lines="2"]:not([hidden])){--band-drop:60px}
+/* Only the approaching crest gives helm and sail orders. Keep actual
+   rudder, sail area, flood controls and any active quay or pilot button. */
+body:has(>#voyage-danger[data-crest]:not([hidden])) :is(#course-mark,#trim-read){visibility:hidden}
+body:has(>#voyage-danger[data-crest]:not([hidden])) :is(#first-steps,#route>span,#route:not(:has(button:not([hidden])))){display:none}
 /* The wider English crest orders need to clear the corner switch and the cards. */
 @media(max-width:620px){
   [data-game-language=en] body:has(>#voyage-danger[data-crest]:not([hidden])){
