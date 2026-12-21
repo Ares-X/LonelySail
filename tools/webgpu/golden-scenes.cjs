@@ -7,7 +7,7 @@ const {captureSeed, scenarios} = require('../performance-scenes.cjs');
 const root = path.resolve(__dirname, '../..'), size = [1280, 720];
 const quality = {high:1, low:.7};
 // Frames whose weather is set by name with the game's own initializer: the route has no such preset of its own.
-const namedWeather = new Set(['working-harbour', 'prologue-fog', 'prologue-dawn']);
+const namedWeather = new Set(['working-harbour', 'prologue-fog', 'prologue-dawn', 'storm-lightning', 'rain-lantern']);
 // The names and predicates here describe the frame we compare, not just a route URL.
 const matrix = [
   ['offshore-day',     '11',              14.3,  'high', '晴朗'],
@@ -41,6 +41,15 @@ const motionRows=[['dawn-transition-start',0],['dawn-transition-mid',150]].map((
   ...matrix.find(row=>row.id==='offshore-moon'), id, hour:dawnStart, motion:{target:dawnTarget,steps}
 }));
 
+const clips=[
+  ['storm-lightning','rainstorm-night',16,'雷暴'],
+  ['rain-lantern','pine-island',21,'大雨'],
+  ['breaking-crests','rainstorm-night',16,'暴雨']
+].map(([id,base,hour,weather])=>({
+  ...matrix.find(row=>row.id===base),id,hour,weather,clipFrames:180,
+  witnesses:['comp','sky','ocean','rain']
+}));
+
 function cli(args) {
   const values = {}, allowed = new Set(['base','candidate','scenes','size']);
   for (const arg of args) {
@@ -55,7 +64,7 @@ function cli(args) {
   const [width, height] = values.size ? values.size.split('x').map(Number) : size;
   if (!(width > 0 && height > 0)) throw Error('--size must be <width>x<height>');
   return {...values, rows:selected.map(id => {
-    const row = [...matrix,...motionRows].find(item => item.id === id);
+    const row = [...matrix,...motionRows,...clips].find(item => item.id === id);
     if (!row) throw Error('Unknown Golden Scene: ' + id);
     return {...row, width, height};
   })};
@@ -170,10 +179,12 @@ function verifyFrame(row,state,programs) {
   // A nonblank frame can still be the wrong effect. Check submissions made by this frame only.
   for (const name of row.witnesses) if (!programs[name]) throw Error('Captured frame did not submit '+name);
 }
-async function frame() {
+async function frame(clip) {
+  if (clip?.advance) sailQA.step(1/30);
   const {canvas, device} = sailQA;
   const prototype=GPURenderPassEncoder.prototype, methods=['draw','drawIndexed'];
   const initial=Object.fromEntries(['setPipeline',...methods].map(k=>[k,prototype[k]]));
+  let jpeg;
   const bound=new WeakMap(), programs=Object.create(null);
   prototype.setPipeline=function(pipeline) {
     bound.set(this,pipeline.label);return initial.setPipeline.apply(this,arguments);
@@ -186,18 +197,68 @@ async function frame() {
   try {
     if (sailQA.rendererInfo.actual !== 'webgpu' || !sailQA.render()) throw Error('No native WebGPU game frame');
     window.__grabs = {canvas:{width:canvas.width,height:canvas.height,format:'rgba8unorm',data:window.__canvasPixels()}};
+    if (clip?.save) jpeg=canvas.toDataURL('image/jpeg',.98).split(',')[1];
   } finally {
     for (const [name,method] of Object.entries(initial)) prototype[name]=method;
   }
   await device.queue.onSubmittedWorkDone();
   if (window.__faults.length) throw Error(window.__faults.join('\\n'));
+  if (clip) {
+    const {S,Storm,Weather,Cam,BreakerEvents}=sailQA;
+    const digest=await crypto.subtle.digest('SHA-256',window.__grabs.canvas.data);
+    const sha=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('');
+    return {jpeg,sha,simT:S.simT,clock:Weather.hour,eye:Cam.pos,dir:Cam.dir,
+      flash:Storm.flash,bolt:programs['lightning channel'] || 0,seed:Storm.strike?.seed,
+      rain:Weather.cur.rain,lamp:S.lanternOn,crests:BreakerEvents.count,lips:programs['breaking wave lips'] || 0,
+      valid:programs.sky && programs.ocean && programs.comp && programs.rain};
+  }
   return {adapter:{vendor:device.adapterInfo.vendor, architecture:device.adapterInfo.architecture}, programs};
 }
 function capturedState(setup,actual,programs) {
   // The preset label and mirror-presence flag must not hide the sampled inputs and dimensions.
   return {...setup, ...actual, weatherInputs:setup.weather, mirrorTarget:setup.mirror, programs};
 }
-async function capture(browser, file, row) {
+function verifyClip(row,start,ticks) {
+  if (ticks.length!==row.clipFrames || ticks.some((t,i)=>!t.valid || !nearly(t.clock,row.hour) ||
+      !nearly(t.simT,start+(i+1)/30) || t.sha===ticks[i-1]?.sha))
+    throw Error('Missing, stale or mistimed clip frame');
+  if (row.id==='storm-lightning' && !ticks.some(t=>t.bolt && t.flash>0 && Number.isInteger(t.seed)))
+    throw Error('No lightning channel during the clip');
+  if (row.id==='rain-lantern' && !ticks.every(t=>t.rain>.001 && t.lamp>.001))
+    throw Error('Rain or lantern went out');
+  if (row.id==='breaking-crests' && !ticks.some(t=>t.crests && t.lips))
+    throw Error('No breaking crests drawn');
+}
+async function recordClip(page,row,output) {
+  const ticks=[], start=await page.evaluate(()=>sailQA.S.simT);
+  const redraws=[];
+  const dir=output && fs.mkdtempSync(path.join(os.tmpdir(),'golden-clip-'));
+  try {
+    for (let i=0;i<row.clipFrames;i++) {
+      // Hold simulation time while the GPU settles. Never consult the other
+      // take to choose a frame. Preserve transient reads for investigation.
+      let previous=await page.evaluate(frame,{advance:true});
+      for (let draw=2; ;draw++) {
+        const {jpeg,...tick}=await page.evaluate(frame,{save:!!dir});
+        if (tick.sha===previous.sha) {
+          if (dir) fs.writeFileSync(path.join(dir,i+'.jpg'),Buffer.from(jpeg,'base64'));
+          ticks.push(tick);
+          break;
+        }
+        redraws.push({frame:i+1,draw,sha:previous.sha});
+        if (draw>=5) throw Error('Unstable held frame '+(i+1));
+        previous=tick;
+      }
+    }
+    verifyClip(row,start,ticks);
+    if (dir) execFileSync('ffmpeg',['-loglevel','error','-framerate','30','-i',path.join(dir,'%d.jpg'),
+      '-c:v','libx264','-crf','14','-pix_fmt','yuv420p','-movflags','+faststart',output]);
+    return {ticks,redraws};
+  } finally {
+    if (dir) fs.rmSync(dir,{recursive:true,force:true});
+  }
+}
+async function capture(browser, file, row, output) {
   const {context, page, errors} = await open(browser,file,row.route,quality[row.tier],row.width,row.height,installMigration,undefined,{offline:true});
   try {
     const motionStart=await freeze(page,row);
@@ -208,11 +269,13 @@ async function capture(browser, file, row) {
     verifyFrame(row,state,programs);
     const grab = await fetchGrab(page,'canvas');
     if (state.coastWork !== 0) throw Error('Coast work was not settled before capture');
+    const clip=row.clipFrames && await recordClip(page,row,output);
+    if (clip) state.clip=clip.ticks;
     if (errors.length) throw Error(errors.join('\n'));
     if (grab.width !== row.width || grab.height !== row.height || grab.data.length !== row.width * row.height * 4) throw Error('Invalid canvas readback');
     const pixel = grab.data;
     if (!pixel.some((value,i) => i%4 !== 3 && value !== pixel[i%4])) throw Error('Blank or constant frame');
-    return {grab, state, adapter};
+    return {grab, state, adapter, redraws:clip?.redraws};
   } finally { await context.close(); }
 }
 const hash = data => crypto.createHash('sha256').update(data).digest('hex');
@@ -275,6 +338,8 @@ function report(out,status) {
     }
     if (!check) return '| '+id+' | '+route+' / '+tier+' | '+(row.error ? '失败，见 results.json' : '未执行')+' | 不适用 |';
     const files=['before','after','diff'].map(tag=>'['+tag+']('+id+'-'+tag+(tag==='diff'?'-canvas':'')+'.png)').join(' · ');
+    if (row.clipFrames) return '| '+id+' | '+route+' / '+tier+' | 起点差异 '+check.differingRGBA+
+      ' 像素，录像差异 '+row.changedFrames+' 帧 | '+files+' · [前]('+id+'-before.mp4) · [后]('+id+'-after.mp4) |';
     return '| '+id+' | '+route+' / '+tier+' | '+(check.exact?'逐字节一致':check.percent.toFixed(6)+'% ('+check.differingRGBA+')')+' | '+files+' |';
   });
   fs.writeFileSync(path.join(out,'report.md'),[
@@ -310,17 +375,25 @@ async function main(args) {
     for (const row of status.rows) {
       lock.touch();
       try {
-        const aa=await capture(browser,a,row), ab=await capture(browser,a,row);
+        const clip=side=>path.join(out,row.id+'-'+side+'.mp4');
+        const aa=await capture(browser,a,row,clip('before')), ab=await capture(browser,a,row,clip(base===candidate?'after':'base-repeat'));
+        if (row.clipFrames) row.redraws=[aa.redraws,ab.redraws];
         const beforeSHA=repeated(aa,ab,(...args)=>preserveRepeatFailure(out,row,'base',base,...args));
-        const ba=base===candidate?ab:await capture(browser,b,row);
-        const afterSHA=base===candidate?beforeSHA:repeated(ba,await capture(browser,b,row),
+        const ba=base===candidate?ab:await capture(browser,b,row,clip('after'));
+        const bb=base===candidate?ba:await capture(browser,b,row);
+        if (row.clipFrames && base!==candidate) row.redraws.push(ba.redraws,bb.redraws);
+        const afterSHA=base===candidate?beforeSHA:repeated(ba,bb,
           (...args)=>preserveRepeatFailure(out,row,'candidate',candidate,...args));
+        if (row.clipFrames) {
+          row.changedFrames=aa.state.clip.filter((tick,i)=>tick.sha!==ba.state.clip[i].sha).length;
+          console.log(row.id+': '+row.changedFrames+' different frames of '+row.clipFrames);
+        }
         const check=screens(aa.grab,ba.grab,path.join(out,row.id+'-diff-canvas.png'));
         show(out,row.id+'-before.png',aa.grab); show(out,row.id+'-after.png',ba.grab);
         row.check=check; row.repeat={beforeSHA,afterSHA}; row.state={before:aa.state,after:ba.state}; row.adapter={before:aa.adapter,after:ba.adapter};
         if (recordsMotion && row.motion) endpoints.set(row.id,{before:aa.grab,after:base===candidate?aa.grab:ba.grab});
         console.log(row.id + ': ' + check.differingRGBA + ' different pixels (' + check.percent.toFixed(6) + '%)');
-        if (!check.exact && !config['report-only']) process.exitCode=1;
+        if ((!check.exact || row.changedFrames) && !config['report-only']) process.exitCode=1;
       } catch (error) {
         row.error=error.message; process.exitCode=1;
         console.error(row.id+': '+error.message+'; remaining scenes not run');
@@ -346,6 +419,18 @@ async function main(args) {
   }
 }
 function selfTest() {
+  const clipRows=cli(['--scenes=storm-lightning,rain-lantern,breaking-crests']).rows;
+  for (const row of clipRows) {
+    const samples=Array.from({length:row.clipFrames},(_,i)=>({
+      simT:5+(i+1)/30, clock:row.hour, sha:String(i),valid:true
+    }));
+    assert.throws(()=>verifyClip(row,5,samples),/lightning|lantern|crests/);
+    for (const t of samples) Object.assign(t,{bolt:1,flash:.4,seed:0,crests:1,lips:1,rain:1,lamp:1});
+    verifyClip(row,5,samples);
+    assert.throws(()=>verifyClip(row,5,samples.slice(1)),/Missing/);
+    samples[1].sha=samples[0].sha;
+    assert.throws(()=>verifyClip(row,5,samples),/stale/);
+  }
   assert(matrix.length>=12&&matrix.length<=18);
   assert.equal(new Set(matrix.map(row=>row.id)).size,matrix.length);
   assert(matrix.every(row=>scenarios[row.route.replace(/-night$/,'')]&&!row.id.includes('/')));
@@ -457,6 +542,6 @@ function selfTest() {
   } finally { fs.rmSync(dst,{recursive:true,force:true}); }
   assert.throws(()=>verifyMotionFrame(late,{...late.state.before,motionStart:{...late.state.before.motionStart,submitted:149}}),/submission schedule/);
   assert.throws(()=>verifyMotionFrame(late,{...late.state.before,dawnTick:{...late.state.before.dawnTick,simT:15}}),/submission schedule/);
-  console.log('Golden Scenes CPU self-test passed ('+matrix.length+' static scenes; opt-in dawn and exact RGBA gates). No GPU frames claimed.');
+  console.log('Golden Scenes CPU self-test passed ('+matrix.length+' static scenes; opt-in clips, dawn and exact RGBA gates). No GPU frames claimed.');
 }
 main(process.argv.slice(2)).catch(error=>{console.error(error);process.exitCode=1;});
