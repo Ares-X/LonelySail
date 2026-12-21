@@ -10,13 +10,14 @@ import { voyageRate } from '../voyage/aboard.js';
 /* ---------- meteors ---------- */
 // One weather year is 48 days. Sporadic meteors come all year, more in the
 // local late summer and autumn and more toward dawn. One shower a year peaks on
-// day 16.5: about ten a clear night at the peak, half that a night either side. Each slot's
-// meteor is fixed by the clock; how many of them a sailor sees depends on how
-// clear and dark the night is.
+// day 16.5: some 25-30 a clear night at the peak (one every 20-odd seconds of
+// play, mostly faint), half that a night either side. Each slot's meteor is
+// fixed by the clock; how many of them a sailor sees depends on how clear and
+// dark the night is.
 const DAY=1440, YEAR_DAYS=seasonLength/DAY, SHOWER_PEAK=16.5, SHOWER_SPREAD=1.2;
-const SPORADIC=.06, SHOWER=.42, DAWN_MAX=1.4;
+const SPORADIC=.02, SHOWER=.38, DAWN_MAX=1.4, TRAIN=1.8;
 const NightMeteors = {
-  seed:79019, interval:24, window:-1, time:-Infinity, next:null, active:null,
+  seed:79019, interval:8, window:-1, time:-Infinity, next:null, active:null,
   head:new Float32Array(4), tail:new Float32Array(4),
   // Meteors per slot from the shower, by time on the weather clock.
   shower(time) {
@@ -29,7 +30,7 @@ const NightMeteors = {
   },
   encounter(slot,latitude=Sky.lightSample.latitude) {
     const random=mulberry32(this.seed^Math.imul(slot,1013904223));
-    const when=slot*this.interval+lerp(4,20,random());
+    const when=slot*this.interval+lerp(1,7,random());
     const shower=this.shower(when), sporadic=this.sporadic(when,latitude)*DAWN_MAX;
     const roll=random();
     if(roll>=shower+sporadic) return null;
@@ -37,6 +38,9 @@ const NightMeteors = {
     // How clear and dark the night must be for this one to be seen.
     const odds=showerTrack ? roll/shower : (roll-shower)/sporadic;
     const fireball=random()<.095;
+    // Few bright ones, many faint. A fireball flares once or twice on its way.
+    const bright=fireball ? 1 : .25+.75*random()**2.5;
+    const flares=[lerp(.3,.6,random()),random()<.5 ? lerp(.65,.92,random()) : 2];
     // Nearby shower paths share a radiant. Sporadic meteors and fireballs can
     // cross from any bearing. Bearings are fixed in the world, independent of aim.
     const radiant=showerTrack && !fireball;
@@ -45,7 +49,7 @@ const NightMeteors = {
     const span=fireball ? lerp(.22,.37,random()) : lerp(.09,.21,random());
     const side=radiant || random()>=.5 ? 1 : -1;
     const cross=span*lerp(.65,1.08,random())*side;
-    return {when,fireball,shower:showerTrack,odds,from:this.direction(bearing,altitude),
+    return {when,fireball,shower:showerTrack,odds,bright,flares,from:this.direction(bearing,altitude),
       to:this.direction(bearing+cross,Math.max(.065,altitude-span)),duration:fireball ? 1.24 : .82};
   },
   direction(bearing,altitude) {
@@ -100,11 +104,22 @@ const NightMeteors = {
       this.head[3]=1.25*(1-fade*fade);
       return;
     }
+    // A fireball leaves a faint smoke train along its whole path that widens and fades.
+    if(event.fireball && eligible && elapsed>=event.duration && elapsed<event.duration+TRAIN){
+      const age=(elapsed-event.duration)/TRAIN;
+      this.head.set(event.to);
+      this.tail.set(event.from);
+      this.head[3]=(1-age)*(1-age);
+      this.tail[3]=2+age;
+      return;
+    }
     if(!eligible || elapsed>=event.duration) {this.active=null;return;}
     const progress=elapsed/event.duration;
+    const flare=event.flares.reduce((sum,at)=>sum+1.8*Math.exp(-(((progress-at)/.045)**2)),1);
     this.head.set(norm3(mix3(event.from,event.to,progress)));
-    this.tail.set(norm3(mix3(event.from,event.to,Math.max(0,progress-.35))));
-    this.head[3]=smooth(0,.09,progress)*(event.trail ? 2.4-1.15*smooth(.45,1,progress) : 1-smooth(.64,1,progress));
+    this.tail.set(norm3(mix3(event.from,event.to,Math.max(0,progress-(event.fireball ? .6 : .35)))));
+    this.head[3]=smooth(0,.09,progress)*event.bright*(event.fireball ? flare : 1)*
+      (event.trail ? 2.4-1.15*smooth(.45,1,progress) : 1-smooth(.64,1,progress));
     this.tail[3]=Number(event.fireball);
   }
 };
