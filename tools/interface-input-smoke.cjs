@@ -16,14 +16,19 @@ async function elapsed(page) {
     return sailQA.S.simT-t;
   });
 }
-async function checkPausedResize(browser) {
+async function checkPausedResize(browser,onDeck=false) {
   const page=await browser.newPage({viewport:{width:1200,height:800}});
   const read=()=>page.evaluate(()=>({time:sailQA.S.simT,view:Array.from(sailQA.Cam.view),
     pos:sailQA.Cam.pos.slice(),lens:[sailQA.Cam.proj[5],sailQA.Cam.proj[8],sailQA.Cam.proj[9]],
     ratio:sailQA.Cam.proj[0]*sailQA.RT.w/(sailQA.Cam.proj[5]*sailQA.RT.h)}));
   try {
-    await page.goto(url+'?test&scene=fishing-ledge&seed=154');
+    await page.goto(url+(onDeck?'?test&practice&scene=04&seed=9848':'?test&scene=fishing-ledge&seed=154'));
     await waitForVoyageFrame(page);
+    if(onDeck){
+      await page.keyboard.press('l');
+      await page.locator('[data-deck-station=bow]').click();
+      await page.waitForFunction(()=>sailQA.DeckWalk.station==='bow' && !sailQA.DeckWalk.cut);
+    }
     await page.evaluate(()=>{sailQA.warm(.1);sailQA.render();});
     await page.keyboard.press('h');
     const frozen=await read();
@@ -390,7 +395,10 @@ runBrowserSmoke(async browser=>{
     await page.keyboard.press('Escape');
     await page.waitForFunction(time=>sailQA.S.simT>time,paused);
     assert.deepEqual(errors,[]);
-    await page.close(); await checkPausedResize(browser); await checkLegacyDeckTools(browser);
+    await page.close();
+    await checkPausedResize(browser);
+    await checkPausedResize(browser,true);
+    await checkLegacyDeckTools(browser);
     await checkFreePanelHelm(browser);
     console.log('Manual panels pause, pilot chart sails, shortcuts and focus hold, pinch zoom works in sailing, fishing and diving.');
 });

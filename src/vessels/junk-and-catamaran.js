@@ -409,8 +409,10 @@ function buildCatamaran(ship) {
     sprayPlatform:[1.26,beamY+.23,aftBeam-.095,forwardBeam+.095],
     attach:{
       eye:{at:[-.69,beamY+1.38,-2.10]}, 'lamp.stern':{at:lantern}, 'cargo.bed':{at:[.62,cargoY-.008,-1.03]},
-      'crew.bow.feet':deckStation(-.81,beamY+.24,1.95,-.21),
-      'crew.mast.feet':deckStation(-.49,beamY+.24,.30,-1.1),
+      // The claw sweeps over the forward crossbeam. Stand ahead of it
+      // on the port canoe, or behind the sheets on the bamboo platform.
+      'crew.bow.feet':deckStation(-width,hullData(ship).deckSurface(3.26),3.26,-.21),
+      'crew.mast.feet':deckStation(.65,beamY+.24,-1.36,-1.1),
       'crew.stern.feet':deckStation(.42,beamY+.24,-2.73,Math.PI-.33),
       'fishing.hand':fishingHand(ship,-.32,1.06,1.42)
     },
