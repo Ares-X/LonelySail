@@ -26,6 +26,7 @@ import oceanResolveFrag from './ocean-resolve.frag.wgsl';
 import skyFrag from './sky.frag.wgsl';
 import skyReflectionFrag from './sky-reflection.frag.wgsl';
 import skyUpsampleFrag from './sky-upsample.frag.wgsl';
+import sunBeamsFrag from './sun-beams.frag.wgsl';
 import waterFftFrag from './water-fft.frag.wgsl';
 import hullImprintFrag from './hull-imprint.frag.wgsl';
 import hullEvolveFrag from './hull-evolve.frag.wgsl';
@@ -143,6 +144,7 @@ export const WGSL = {
   "sky": {vert:seaSurfaceFilmVert, frag:skyFrag},
   "sky-reflection": {vert:seaSurfaceFilmVert, frag:skyReflectionFrag},
   "sky-upsample": {vert:seaSurfaceFilmVert, frag:skyUpsampleFrag},
+  "sun-beams": {vert:seaSurfaceFilmVert, frag:sunBeamsFrag},
   "water-fft": {vert:seaSurfaceFilmVert, frag:waterFftFrag},
   "hull-imprint": {vert:seaSurfaceFilmVert, frag:hullImprintFrag},
   "hull-evolve": {vert:seaSurfaceFilmVert, frag:hullEvolveFrag},
