@@ -36,6 +36,7 @@ async function cast(browser,{scene,id,bait,fall=0}) {
       try { return begin.call(this); } finally { sailQA.pickFeedingFish=draw; }
     };
   },id);
+  if (fall) for(let i=0;i<5;i++) await page.locator('#fish-right').click();
   await page.locator('#fish-action').click();
   await page.evaluate(()=>{for(let i=0;i<150 && sailQA.Fishing.phase==='cast';i++)sailQA.step(1/30);});
   assert.equal(await page.evaluate(()=>sailQA.Fishing.phase),'retrieve');

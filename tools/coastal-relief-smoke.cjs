@@ -13,8 +13,9 @@ async function probe() {
   const {Islands} = sailQA, ROW = 2048;
   Islands.prepareChart();
   const sites = [Islands.landmarks.find(i=>i.kind==='lighthouse'),
-    ...['-87,18','-89,19','-92,13'].map(id=>Islands.allSites.find(i=>i.id===id)),
+    ...Islands.allSites.filter(i=>i.id?.includes(',')).slice(0,3),
     ...['north-reach','west-fells'].map(id=>Islands.worldLand.find(i=>i.landGroup===id))];
+  if (sites.length!==6 || sites.some(site=>!site)) throw Error('Expected a lighthouse, three generated islands and two continents');
   // The island vertex stage's own height sampler (the translated islandReliefHeight, which reads both survey tiles and
   // blends them) and nothing else of it: its entry point is replaced by one that evaluates the triangle the GPU rasterizes
   // at a sounding position, including interpolation between its three displaced vertices, and writes the result to the

@@ -35,14 +35,14 @@ async function voyage(browser,touch) {
         return {range,gap};
       }
       const tests=[];
-      for(const kind of ['pines','lighthouse','needles','east-cape-2']){
+      for(const kind of ['pines','lighthouse','needles','east-cape-3']){
         const island=[...sailQA.Islands.landmarks,...sailQA.Islands.worldLand].find(s=>s.kind===kind);
         let placed=false;
         for(let step=0;step<24 && !placed;step++){
           const a=step*Math.PI/12, co=Math.cos(a), si=Math.sin(a);
           const r=kind==='pines'?128:island.R*sailQA.islShapeJ(island,a)+20;
           // Repeat the cape one full chart-width farther east to exercise the seam.
-          sailQA.Waves.originX=island.x+(kind==='east-cape-2'?sailQA.Globe.width:0);
+          sailQA.Waves.originX=island.x+(kind==='east-cape-3'?sailQA.Globe.width:0);
           sailQA.Waves.originZ=island.z;
           sailQA.Boat.x=r*co; sailQA.Boat.z=r*si;
           if(sailQA.Islands.heightAt(sailQA.Boat.x,sailQA.Boat.z)>-2)continue;
