@@ -2,6 +2,7 @@ import { Boat } from '../vessels/boat-state.js';
 import { SeaRegions } from '../world/geography.js';
 import { M4, TAU, add3, angWrap, clamp, lerp, scale3, smooth } from '../core/math.js';
 import { State, drawPoints, fullscreen, setU } from '../render/gpu.js';
+import { Weather } from '../world/weather.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
 import { Islands } from '../world/coastlines.js';
@@ -10,10 +11,14 @@ import { PR } from '../render/programs.js';
 import { RT } from '../render/targets.js';
 import { Cam } from '../voyage/camera.js';
 import { sideRandom, voyageRandom } from '../core/voyage-seed.js';
-import { Snd } from '../voyage/aboard.js';
+import { Cabin, Snd } from '../voyage/aboard.js';
 
 /* ---------------- whales ---------------- */
 const whaleSongRandom=sideRandom(0x5768616c);
+const sprayRandom=sideRandom(0x94b10);
+function quietSea(W) {
+  return (1-smooth(3,5.15,W.wind))*(1-smooth(.65,1.7,Waves.Hs))*(1-smooth(.6,1.54,Boat.speed));
+}
 const Whales = {
   list: [], songT: 30, gyreIn:1.3, passes:0, nearGlow:0, impact:new Float32Array(4), impactStrength:0,
   newWhale(x,z,wp,breach,surfMax) {
@@ -64,6 +69,13 @@ const Whales = {
       const range=SeaRegions.metric(gyre,w.x+Waves.originX,w.z+Waves.originZ);
       w.glow=dark*(1-smooth(gyre.inner*gyre.inner,gyre.R*gyre.R,range*range));
       if (w.breath && (w.breath.age+=dt)>5.05) w.breath=null;
+      if (w.pod && w.state!=='deep' && w.state!=='breach' && Boat.u>1.5) {
+        const dx=w.x-Boat.x,dz=w.z-Boat.z,[fx,fz]=Boat.fwd();
+        if (dx*fx+dz*fz>0 && Math.hypot(dx,dz)<85 && Math.abs(dx*fz-dz*fx)<23) {
+          w.state='deep'; w.t=0;
+        }
+      }
+      const random=w.pod?sprayRandom:voyageRandom;
       const sw = Math.sin(w.life * 1.1);
       let yT = w.y, pT = 0, k = 1.2;
       w.fluke = sw * 0.25; w.bend = sw * 0.12;
@@ -71,7 +83,8 @@ const Whales = {
         yT = w.state === 'approach' ? -8 : (w.breach && w.surf >= 1 ? -9.5 : -4.5);
         const tgtH = Math.atan2(w.wp[0] - w.x, w.wp[1] - w.z);
         w.heading += clamp(angWrap(tgtH - w.heading), -0.15 * dt, 0.15 * dt);
-        if (w.life >= (w.diveUntil ?? 0) && (w.t > (w.state === 'approach' ? 14 : 11) || Math.hypot(w.x - Boat.x, w.z - Boat.z) < 90)) {
+        const wait=w.state==='approach'?14:w.pod?w.interval-11:11;
+        if (w.life >= (w.diveUntil ?? 0) && (w.t > wait || (!w.pod && Math.hypot(w.x - Boat.x, w.z - Boat.z) < 90))) {
           if (w.breach && w.surf >= 1 && w.y < -8) { w.state = 'breach'; w.t = 0; w.vy = 15.5; w.splashed = false; w.roll = 0; }
           else if (!(w.breach && w.surf >= 1)) { w.state = 'surface'; w.t = 0; w.blown = false; }
         }
@@ -80,14 +93,16 @@ const Whales = {
         const fore=Waves.height(w.x+fx,w.z+fz), aft=Waves.height(w.x-fx,w.z-fz), sea=.5*(fore+aft);
         if (w.t < 8.5) {
           const rollOver=smooth(2.5,7.8,w.t), arch=Math.sin(Math.PI*clamp((w.t-1.5)/7,0,1));
-          yT=sea-.55+.14*arch; pT=.11-.19*rollOver+.5*Math.atan2(fore-aft,6.2); k=1.35;
+          yT=sea+(-.55+.14*arch)*(w.scale??1); pT=.11-.19*rollOver+.5*Math.atan2(fore-aft,6.2); k=1.35;
           w.bend-=.24*arch;
         }
         else { yT = -3; pT = -0.32; k = 0.8; }
         if (w.t > 2.4 && !w.blown) { w.blown=true; this.startBreath(w,0); }
         if (w.t > 11) {
           w.surf++;
-          if (w.surf >= w.surfMax) { w.state = 'fluke'; w.t = 0; }
+          if (w.surf >= w.surfMax) {
+            w.state=w.slaps?'slap':w.pod?.species==='blue'?'deep':'fluke'; w.t=0;
+          }
           else {
             w.state = 'shallow'; w.t = 0;
             if (!w.crossing) {
@@ -96,10 +111,20 @@ const Whales = {
             }
           }
         }
+      } else if (w.state==='slap') {
+        // Lift the flukes clear, then drive them back through the surface.
+        const lift=Math.sin(Math.PI*Math.min(1,w.t/1.75));
+        w.pitch=-.12-.53*lift; w.y=Waves.height(w.x,w.z)-1.6; w.fluke=-.25*lift;
+        if(w.t>=1.64 && w.t-dt<1.64) {
+          const [x,,z]=M4.xform(w.model,[0,0,-8.5]);
+          splash(x,z,95,4,4,1.3,.43,null,random);
+          if (Snd.ready) Snd.breach(...Snd.location(x,0,z),4);
+        }
+        if(w.t>=2.2){w.t=0; if(--w.slaps===0)w.state='deep';}
       } else if (w.state === 'fluke') {
         const e = smooth(0, 5, w.t);
         w.pitch = lerp(-0.25, -1.28, e); w.y = lerp(-1.4, -6.5, e * e); w.fluke = -0.2 * e; w.bend = 0.15 * e;
-        if (w.t > 3.2 && w.t - dt <= 3.2) { const m = M4.xform(w.model, [0, 0, -8.5]); splash(m[0], m[2], 60, 3, 3, 1.4, 0.5); }
+        if (w.t > 3.2 && w.t - dt <= 3.2) { const m = M4.xform(w.model, [0, 0, -8.5]); splash(m[0], m[2], 60, 3, 3, 1.4, 0.5,null,random); }
         if (w.t > 7) { w.state = 'deep'; w.t = 0; }
       } else if (w.state === 'deep') {
         yT = -30; pT = -0.3; k = 0.5; if (w.t > 25) { this.list.splice(i, 1); continue; }
@@ -109,22 +134,23 @@ const Whales = {
         if (w.y > -6) w.roll = Math.min(w.roll + dt * 0.5, 0.55);
         w.fluke = Math.sin(w.t * 3) * 0.3;
         if (w.vy > 0 && w.y > -3 && !w.splashed) {
-          w.splashed = true; splash(w.x, w.z, 320, 5, 4, 1.6, 0.35);
+          w.splashed = true; splash(w.x, w.z, 320, 5, 4, 1.6, 0.35,null,random);
           if(w.glow>.01){this.impactStrength=.65*w.glow/dark;impact.set([w.x,w.z,0,.65*w.glow]);}
         }
         if (w.vy < 0 && w.y < -1 && w.splashed !== 2) {
           w.splashed = 2; const m = M4.xform(w.model, [0, 0, 2]);
           if(w.glow>.01){this.impactStrength=w.glow/dark;impact.set([m[0],m[2],0,w.glow]);}
-          for (let j = 0; j < 900; j++) { const a = voyageRandom() * TAU, r = voyageRandom() * 7; Spray.emit([m[0] + Math.cos(a) * r, Waves.height(m[0], m[2]), m[2] + Math.sin(a) * r], [Math.cos(a) * 3.5, 4 + voyageRandom() * 11, Math.sin(a) * 3.5], 3, 2.4, j % 3 ? 0.9 : 0.35, 0.2 + voyageRandom() * 0.45); }
+          for (let j = 0; j < 900; j++) { const a = random() * TAU, r = random() * 7; Spray.emit([m[0] + Math.cos(a) * r, Waves.height(m[0], m[2]), m[2] + Math.sin(a) * r], [Math.cos(a) * 3.5, 4 + random() * 11, Math.sin(a) * 3.5], 3, 2.4, j % 3 ? 0.9 : 0.35, 0.2 + random() * 0.45,random); }
           if (Snd.ready) Snd.breach(...Snd.location(...m), -w.vy, w.roll);
         }
-        if (w.y < -12) { w.state = 'deep'; w.t = 0; w.roll = 0; w.breach = false; }
+        if (w.y < -12) { w.state = w.pod?'shallow':'deep'; w.t = 0; w.roll = 0; w.breach = false; }
       }
-      if (w.state !== 'fluke' && w.state !== 'breach') { w.y += (yT - w.y) * (1 - Math.exp(-dt * k)); w.pitch += (pT - w.pitch) * (1 - Math.exp(-dt * 1.5)); w.roll *= Math.exp(-dt); }
+      if (w.state !== 'fluke' && w.state !== 'breach' && w.state!=='slap') { w.y += (yT - w.y) * (1 - Math.exp(-dt * k)); w.pitch += (pT - w.pitch) * (1 - Math.exp(-dt * 1.5)); w.roll *= Math.exp(-dt); }
       const spd = w.state === 'breach' ? 3.5 : w.spd;
       const ch = Math.cos(w.pitch);
       w.x += Math.sin(w.heading) * spd * ch * dt; w.z += Math.cos(w.heading) * spd * ch * dt;
       w.model = M4.trs([w.x, w.y, w.z], w.heading, -w.pitch, w.roll);
+      if(w.scale && w.scale!==1) for(let j=0;j<12;j++)w.model[j]*=w.scale;
       if (Math.hypot(w.x - Boat.x, w.z - Boat.z) > 3000) this.list.splice(i, 1);
     }
     // song
@@ -132,6 +158,8 @@ const Whales = {
     if (this.songT <= 0) {
       this.songT = 9 + whaleSongRandom() * 16;
       const singer = this.list[0];
+      const quiet=quietSea(W);
+      if(singer?.pod && (singer.pod.species!=='humpback' || singer.pod.feeding || !quiet)) return;
       if (Snd.ready && singer && (Sky.sunDir[1] < 0 || whaleSongRandom() < 0.5)) {
         const location=Snd.location(singer.x, singer.y, singer.z);
         if (this.songBusy(singer,location[0])) return;
@@ -139,7 +167,8 @@ const Whales = {
           // Give the presenter one chance to resume its deferred cue, even after catch-up steps.
           singer.reserveEncounterSong=false;
         } else {
-          const stop=Snd.song(...location, singer);
+          const below=!!singer.pod && Cabin.interior;
+          const stop=Snd.song(...location, singer, singer.pod?quiet*(below?1.25:.55):1, below);
           if (singer.awaitingEncounterSong) singer.songBusyUntil=stop;
         }
       }
@@ -153,12 +182,39 @@ const Whales = {
     p[0]-=course[0]*w.spd*age; p[2]-=course[1]*w.spd*age;
     p[1]=Math.max(p[1],Waves.height(p[0],p[2])+.08);
     w.breath={p,course,age};
-    if (Snd.ready) Snd.blow(...Snd.location(...p), w.surf / w.surfMax);
+    if(!w.pod) {
+      w.breath.visibility=1;
+      if(Snd.ready) Snd.blow(...Snd.location(...p),w.surf/w.surfMax);
+      return;
+    }
+    w.pod.breathed=(w.pod.breathed??0)+1;
+    const distance=Math.hypot(p[0]-Cam.pos[0],p[1]-Cam.pos[1],p[2]-Cam.pos[2]);
+    const W=Weather.cur, gale=smooth(6,10,W.wind);
+    const range=lerp(w.pod?.species==='blue'?1700:960,190,gale)*(1-.94*W.fogA);
+    const b=w.breath;
+    const light=lerp(.08,1,smooth(-.13,.08,Sky.sunDir[1]));
+    b.visibility=light*(1-smooth(.52*range,range,distance));
+    const quiet=quietSea(W);
+    const reach=lerp(140,900,quiet);
+    const gain=(1-smooth(.55*reach,reach,distance))*(.45+quiet);
+    if (Snd.ready && gain>0) {
+      Snd.blow(...Snd.location(...p),w.surf/w.surfMax,gain);
+      b.heard=quiet>.4 && gain>.2; b.delay=distance/343;
+    }
   },
   drawBreaths(omit) {
     const P=PR.whaleBreath;
     for (const w of this.list) {
       const b=w.breath; if (!b || b===omit) continue;
+      const spout=w.pod?.species;
+      const speed=spout?w.spd:2.2;
+      const size=w.calf?.57:1;
+      const height=spout==='blue'?2.35:spout==='gray'?.81:1;
+      const spread=spout==='blue'?.28:spout==='gray'?1.38:spout==='humpback'?.84:1;
+      const fade=spout ? smooth(6,10,Weather.cur.wind) : 0;
+      const opacity=b.visibility*(1-smooth(1.15,spout==='gray'?3.2:4.85,b.age*(1+fade*1.65)));
+      if (opacity<=0) continue;
+      setU(P,'uSpout',[height*size,spread*size,speed,spout?opacity:1]);
       setU(P,'uVP',Cam.vp); setU(P,'uOrigin',b.p); setU(P,'uCourse',b.course);
       setU(P,'uAge',b.age); setU(P,'uFocal',RT.h/(2*Math.tan(.5*Cam.fov))); setU(P,'uWind',Boat.tw);
       const tint=add3(scale3(Sky.ambTop,1.24),scale3(add3(Sky.sunCol,Sky.moonCol),.32));

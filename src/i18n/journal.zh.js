@@ -1,6 +1,10 @@
 export default {
   backupPhotoUnreadable:"备份的图册原图无法读取。",
   lookForWildlife:"拖动环视，寻找上浮的鲸或低飞的海鸟。",
+  whaleFeeding:"几道水汽先后升起来。海鸟绕着那片水面，久久不散。",
+  whaleCoast:"鲸沿岸游去。喷出的水汽低而宽，一出水就散了。",
+  whaleCalf:"幼鲸贴在母鲸身旁。大的换一回气，小的要换上两回。",
+  whaleNight:"夜里风小了。暗处传来一声沉沉的换气声，没看见鲸背。",
   whaleBearing:"{from}面传来鲸息，鲸正向{toward}游。",
   watchForNextBreath:"留意前方下一次浮头。",
   lastBearing:"{title}最后出现在{direction}方（{bearing}°）。",

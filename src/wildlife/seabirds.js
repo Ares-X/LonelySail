@@ -152,14 +152,14 @@ const Birds = {
   },
   spawnHunters(sc,encounter) {
     const {random=voyageRandom,approach=165}=encounter || {};
-    const n=3+Math.floor(random()*4);
+    const n=sc.whale ? 20 : 3+Math.floor(random()*4);
     if(encounter)this.makeRoom(n,true);
     const first=this.list.length;
     for (let i = 0; i < n; i++) {
       const a=random()*TAU;
-      this.add({kind:'tern',mode:'hunt',school:sc,rad:10+random()*15,alt:10+random()*10,ang:a,dirn:random()<.5?1:-1,
-        p:[sc.x+Math.cos(a)*approach,30,sc.z+Math.sin(a)*approach],v:[0,0,0],span:.95,spd:9,life:sc.life,
-        leadHunter:i===0,dive:0,divePoint:null,cBody:[.85,.85,.85],cWing:[.7,.7,.72]},random);
+      this.add({kind:'tern',mode:'hunt',school:sc,rad:10+random()*15,alt:(sc.whale?5:10)+random()*10,ang:a,dirn:random()<.5?1:-1,
+        p:[sc.x+Math.cos(a)*approach,30,sc.z+Math.sin(a)*approach],v:[0,0,0],span:sc.whale?1.34:.95,spd:9,life:sc.life,
+        leadHunter:i===0,dive:0,divePoint:null,cBody:[.85,.85,.85],cWing:sc.whale?[.21,.24,.27]:[.7,.7,.72]},random);
     }
     return this.list.slice(first);
   },
@@ -219,7 +219,7 @@ const Birds = {
         if (b.life < 0) { this.list.splice(i, 1); continue; }
       } else if (b.mode === 'hunt') {
         const sc = b.school;
-        if (b.life < 0 || !Schools.list.includes(sc)) { b.mode='leave'; b.life=0; b.school=null; continue; }
+        if (b.life < 0 || (sc.whale ? sc.whale.state==='deep' : !Schools.list.includes(sc))) { b.mode='leave'; b.life=0; b.school=null; continue; }
         if (b.dive > 0) {
           const offset=b.divePoint;
           b.dive-=dt; spd=16;

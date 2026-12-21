@@ -13,6 +13,7 @@ import { Fish } from '../wildlife/flying-fish.js';
 import { DriftIce, ReefSwimmers } from '../wildlife/ice-and-reef.js';
 import { Schools, StarTide } from '../wildlife/schools.js';
 import { Birds } from '../wildlife/seabirds.js';
+import { WhalePassages } from '../wildlife/whale-passages.js';
 import { Whales } from '../wildlife/whales.js';
 import { updateResidentTurtle } from '../wildlife/sea-turtle.js';
 import { VoyageEncounters } from '../world/voyage-encounters.js';
@@ -161,6 +162,8 @@ function simulateVoyage(dt, helmDt, viewDt, travelDt=dt, watchDt=travelDt) {
   if (CampShore.active) CampShore.update(dt,viewDt);
   Cam.update(dt,viewDt);
   VoyageEncounters.update(W,watchDt);
+  if (live && !VoyageEncounters.active && !CampShore.active && !Activity.temple && !SailTrial.currentGate)
+    WhalePassages.migrate(dt,W);
   SeaWatch.update(watchDt,W,VoyageEncounters.active);
   updateVoyageLantern(W);
 }
@@ -168,6 +171,7 @@ function presentVoyage(presentDt, wallDt=presentDt) {
   const W=Weather.cur;
   VoyageEncounters.cue();
   VoyageLog.update();
+  WhalePassages.observe();
   Storm.update(presentDt,W,wallDt,isDeparturePreview());
   NightMeteors.update(W);
   ReefSwimmers.update();

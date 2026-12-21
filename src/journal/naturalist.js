@@ -93,7 +93,7 @@ const Naturalist = {
     if (Fishing.phase!=='off' || TempleView.active) { this.close(); return; }
     byId('nature-water').textContent=voyageWaterText(SeaRegions.at(Weather.absX(),Weather.absZ())?.name || savedWaterName);
     byId('nature-clock').textContent=shipClock();
-    const nearby=Whales.list.find(w=>w.breath && w.breath.age<2.4 && Math.hypot(w.x-Boat.x,w.z-Boat.z)<220);
+    const nearby=Whales.list.find(w=>!w.pod && w.breath && w.breath.age<2.4 && Math.hypot(w.x-Boat.x,w.z-Boat.z)<220);
     if (nearby) {
       const from=bearingDeg(Math.atan2(Boat.x-nearby.x,nearby.z-Boat.z));
       const toward=bearingDeg(-nearby.heading);
