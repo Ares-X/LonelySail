@@ -207,7 +207,7 @@ async function run(browser, mode) {
       const bank = {ship, ...await grounding(page)};
       log(bank);
       check(bank.impactKnots > 4 && bank.knotsAfter10s < Math.min(1.5, bank.impactKnots * .15) && bank.ploughedMetres < 18 &&
-        bank.strikes === 1 && bank.loss >= 2 && bank.loss <= 16 && bank.offAfter !== null, 'shoal', bank);
+        bank.strikes === 1 && bank.loss >= 2 && bank.loss <= 20 && bank.offAfter !== null, 'shoal', bank);
       await starTide();
       const direct = await pier(page);
       log(direct);

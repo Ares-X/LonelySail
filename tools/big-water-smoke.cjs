@@ -155,7 +155,7 @@ async function main() {
     assert.equal(await page.evaluate(()=>sailQA.Ledger.state.fishMarket.hold['black-marlin']),undefined,'放流的黑枪鱼不入舱贩卖');
     await page.keyboard.press('Escape');
     await page.keyboard.down('a'); await page.evaluate(()=>sailQA.warm(.5)); await page.keyboard.up('a');
-    assert.ok(await page.evaluate(()=>sailQA.Fishing.phase==='off' && sailQA.Boat.rudder>.08),'收竿后恢复舵效');
+    assert.ok(await page.evaluate(()=>sailQA.Fishing.phase==='off' && Math.abs(sailQA.Boat.rudder)>.08),'收竿后恢复舵效');
     const heavy=await trial('black-pearl','giant',1,240,'play');
     assert.equal(heavy.phase,'landed',JSON.stringify(heavy));
     assert.equal(heavy.kg,light.kg);
@@ -235,7 +235,8 @@ async function checkPump(browser) {
       await page.keyboard.down('Space'); await page.evaluate(()=>sailQA.warm(1.2));
       const load=await page.evaluate(()=>sailQA.Fishing.tension);
       if (!high) {await page.keyboard.up('Space'); await page.keyboard.press('ArrowDown');}
-      await page.evaluate(()=>sailQA.warm(1.3));
+      // How soon it parts depends on which way the fish tows her.
+      await page.evaluate(time=>sailQA.warm(time),high ? 2.5 : 1.3);
       await page.keyboard.up('Space');
       if (!high) {
         const halfStroke=await page.locator('#c').evaluate(c=>Math.min(150,Math.max(72,c.clientHeight*.22))*.5);

@@ -25,6 +25,8 @@ async function contact(page,scene,id,bait,nextFish,floatWeight,free=false) {
   await page.locator('#fish-kit-done').click();
   await page.evaluate(targets=>{
     sailQA.Weather.paused=true; sailQA.Weather.hour=12.3; sailQA.Weather.init(sailQA.OVR.find(w=>w.name==='无风'));
+    // She still carries way when the rod comes out. A cast from a running boat drags the bait off.
+    sailQA.warm(8);
     sailQA.Fishing.findSchool();
     const begin=sailQA.Fishing.beginBite;
     sailQA.Fishing.beginBite=function(){

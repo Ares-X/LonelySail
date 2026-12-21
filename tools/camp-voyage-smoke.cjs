@@ -161,27 +161,24 @@ async function approach(page, session) {
   await pressControl(page,'#anchor-drop',session);
   assert.equal(await page.evaluate(()=>sailQA.Anchorage.point),null,'The approaching ship is too fast to anchor');
   if (session) await pressControl(page,'#rig-toggle',session);
-  // With the swell aligned to the departure wind, release the helm later
-  // to compensate for northward drift. Keep the same 16 s to sail-down.
-  await hold(page,session,'d',9.6);
-  await tick(page,6.4);
-  await hold(page,session,'s',5.5);
-  // Sail down; allow hydrodynamic drag to carry the boat into the sandy berth.
-  const leg = await page.evaluate(() => {
-    let range,speed,grounded=false;
-    for(let i=0;i<1400;i++) {
-      const x=sailQA.Weather.absX()+Math.sin(sailQA.Boat.heading)*sailQA.Anchorage.bow;
-      const z=sailQA.Weather.absZ()+Math.cos(sailQA.Boat.heading)*sailQA.Anchorage.bow;
-      const water=sailQA.PineCampSite.landingWater;
-      range=Math.hypot(sailQA.Globe.dx(x-water.x),z-water.z);
-      speed=Math.hypot(sailQA.Boat.u,sailQA.Boat.v);
-      grounded ||= sailQA.Boat.ground>0;
-      if(range<4 && speed<=.72 && sailQA.Boat.area<=.08) break;
-      sailQA.step(.05,0);
-    }
-    sailQA.step(.001);
-    return {range,speed,grounded,sailed:sailQA.S.dist,area:sailQA.Boat.area};
+  // Steer for the berth as a player would: turn towards it, drop the sail on the way in,
+  // and give a touch of sail only if she stops short.
+  const read=()=>page.evaluate(()=>{
+    const {Boat,Weather,Globe,Anchorage,S}=sailQA, water=sailQA.PineCampSite.landingWater;
+    const x=Globe.dx(water.x-Weather.absX()-Math.sin(Boat.heading)*Anchorage.bow), z=water.z-Weather.absZ()-Math.cos(Boat.heading)*Anchorage.bow;
+    const off=Math.atan2(x,z)-Boat.heading;
+    return {range:Math.hypot(x,z),off:Math.atan2(Math.sin(off),Math.cos(off)),speed:Math.hypot(Boat.u,Boat.v),
+      grounded:Boat.ground>0,sailed:S.dist,area:Boat.area};
   });
+  let leg=await read(), grounded=leg.grounded;
+  for (let i=0;i<240 && !(leg.range<4 && leg.speed<=.72 && leg.area<=.08);i++) {
+    if (leg.range<31 && leg.area>.08) await hold(page,session,'s',.5);
+    else if (Math.abs(leg.off)>.12 && leg.range>4) await hold(page,session,leg.off<0 ? 'd' : 'a',.3);
+    else if (leg.range>4 && leg.speed<.35 && leg.area<.02) await hold(page,session,'w',.2);
+    else await tick(page,.3);
+    leg=await read(); grounded ||= leg.grounded;
+  }
+  leg={...leg,grounded};
   assert.ok(!leg.grounded && leg.range<4 && leg.speed<=.72 && leg.sailed-start.sailed>40,JSON.stringify({start,leg}));
   if (session) await pressControl(page,'#rig-toggle',session);
   else {
