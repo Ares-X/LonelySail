@@ -31,6 +31,13 @@ struct gl_DefaultUniformBlock {
     uFoamLag: array<vec4<f32>, 17>,
     uGaleSea: vec2<f32>,
     uGustWater: vec4<f32>,
+    uReliefSurvey: vec4<f32>,
+    uReliefIsland: vec2<f32>,
+    uIslA: array<vec4<f32>, 6>,
+    uIslB: array<vec4<f32>, 6>,
+    uIslC: array<vec4<f32>, 6>,
+    uIslN: f32,
+    uIslOpenBed: array<vec4<f32>, 2>,
 }
 
 struct WindPatches {
@@ -79,6 +86,10 @@ var uBubbleRaft_sampler: sampler;
 var uFrothDrift_image: texture_2d<f32>;
 @group(0) @binding(10)
 var uFrothDrift_sampler: sampler;
+@group(0) @binding(11)
+var uIslandReliefMap_image: texture_2d<f32>;
+@group(0) @binding(12)
+var uIslandReliefMap_sampler: sampler;
 var<private> aPos_1: vec3<f32>;
 var<private> unnamed_2: gl_PerVertex = gl_PerVertex(vec4<f32>(0f, 0f, 0f, 1f), 1f);
 var<private> vPastCompression: vec2<f32>;
@@ -177,6 +188,40 @@ fn frothLift(xz: vec2<f32>, laid: vec2<f32>) -> f32 {
     return unnamed.uNearTile.w*heap*(.35f + 1.3f*lumps);
 }
 
+// The depth under a point near the nearest coasts. A bedrock coast reads the
+// elevation survey its land is drawn from (islandReliefHeight in island.frag);
+// the others fall away from their shoreline as islHeight draws them.
+fn coastDepth(xz: vec2<f32>) -> f32 {
+    var depth = 999f;
+    let survey = unnamed.uReliefSurvey;
+    let uv = vec2(.5f) + (xz - unnamed.uReliefIsland) * survey.x;
+    if (survey.x != 0f && all(abs(uv - vec2(.5f)) < vec2(.495f))) {
+        let encoded = textureSampleLevel(uIslandReliefMap_image, uIslandReliefMap_sampler, uv, 0f).xy;
+        depth = -(survey.z + survey.w * dot(encoded, vec2<f32>(0.99610895f, 0.0038910506f)));
+    }
+    for (var i = 0; i < i32(unnamed.uIslN); i++) {
+        if (unnamed.uIslOpenBed[i / 4][i % 4] == 0f) { continue; }
+        let I = unnamed.uIslA[i];
+        let d = xz - I.xy;
+        let r = length(d);
+        if (r > 1.7f * I.z + 25f) { continue; }
+        let th = atan2(d.y, d.x);
+        let a = unnamed.uIslB[i];
+        let p = unnamed.uIslC[i];
+        let shape = 1f + a.x * sin(2f * th + p.x) + a.y * sin(3f * th + p.y) + a.z * sin(5f * th + p.z) + a.w * sin(7f * th + p.w);
+        depth = min(depth, (r / (I.z * shape) - 1f) * I.z * .18f + .3f);
+    }
+    return depth;
+}
+
+// A wave stands no higher than about 0.4 of the depth beneath it; nearer the
+// beach it has broken and runs up the sand as swash (island.frag). Same as
+// shoalKeep in shoaling.js (tools/shoaling.test.mjs).
+fn shoalKeep(y: f32, depth: f32) -> f32 {
+    let over = y / (.4f * max(depth, 0f) + .015f);
+    return inverseSqrt(sqrt(1f + over * over * over * over));
+}
+
 fn displaceOceanVertex() {
     let xz: vec2<f32> = aPos_1.xy + unnamed.uCenter;
     let fromEye = xz - unnamed.uSeaCentre.xy;
@@ -236,6 +281,8 @@ fn displaceOceanVertex() {
     let passage: vec4<f32> = passageSwell(P.xz, 0f);
     vPassageFace = passage.yzw;
     P.y = P.y + (boundSet(packet) + passage.x);
+    let keep = shoalKeep(P.y, coastDepth(xz));
+    P = vec3<f32>(xz.x, 0f, xz.y) + (P - vec3<f32>(xz.x, 0f, xz.y)) * keep;
     let partials: vec2<f32> = (vec2<f32>(packet.x, -packet.y) * 1.64f - packet.yx * 1.36f) * unnamed.uSetBound;
     vSetSlope = gradSin * partials.x + gradCos * partials.y;
     vH = P.y;

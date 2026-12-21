@@ -11,6 +11,7 @@ import { SeaRisk, Weather, elderWeather, ihash } from './weather.js';
 import { crestNotice, readStormCrest } from './crest-lookout.js';
 import { Islands, SleeperPassage } from './coastlines.js';
 import { ShorePropagation } from './shore-propagation.js';
+import { shoalKeep } from './shoaling.js';
 import { S } from '../voyage/state.js';
 
 function rollSlot(id) {
@@ -384,8 +385,8 @@ const Waves = {
     }
     if(materialXZ){ materialXZ[0]=x0; materialXZ[1]=z0; }
     y+=ShorePropagation.correction(x0,z0);
-    return y + this.setBound*(.82*(setSin*setSin-setCos*setCos) - 1.36*setSin*setCos) +
-      this.passageHeight(x,z)+this.stormHeight(x,z);
+    y+=this.setBound*(.82*(setSin*setSin-setCos*setCos) - 1.36*setSin*setCos) + this.passageHeight(x,z)+this.stormHeight(x,z);
+    return y*shoalKeep(y,-Islands.heightAt(x0,z0));
   }
 };
 
