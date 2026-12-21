@@ -1,4 +1,3 @@
-html:has(.album) { --player-gap: max(18px, env(safe-area-inset-bottom)); }
 .album { --brass: #ffd49e; }
 .album-hero {
   position: relative; isolation: isolate; overflow: hidden; color: var(--foam);
@@ -144,12 +143,11 @@ html:has(.album) { --player-gap: max(18px, env(safe-area-inset-bottom)); }
 .album-lyrics div p:last-child { margin: 0; }
 .album-lyrics-missing { margin: 6px 0 0; }
 
-:root:has(.album-has-player) { scroll-padding-bottom: calc(var(--player-height) + var(--player-gap) + 12px); }
-.album-has-player .album { padding-bottom: calc(var(--player-height, 12rem) + var(--player-gap)); }
+:root:has(.album-has-player) { scroll-padding-bottom: calc(var(--player-height) + 12px); }
+.album-has-player .album { padding-bottom: var(--player-height, 10rem); }
 .album-player, .album-mode-menu {
   color: var(--foam); background: #143039;
-  border: 1px solid #ffffff36; border-top-color: #ffffff70;
-  box-shadow: inset 0 1px 0 #ffffff1a, inset 0 -1px 0 #0002, 0 12px 36px #05192038, 0 2px 8px #05192021;
+  border-top: 1px solid #ffffff70;
 }
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .album-player, .album-mode-menu {
@@ -161,10 +159,10 @@ html:has(.album) { --player-gap: max(18px, env(safe-area-inset-bottom)); }
   }
 }
 .album-player {
-  position: fixed; z-index: 8; inset: auto 0 var(--player-gap); margin-inline: auto;
-  width: min(94vw, 1232px); border-radius: 26px;
-  max-block-size: calc(100vh - var(--player-gap) - 8px);
-  max-block-size: calc(100dvh - var(--player-gap) - 8px); overflow-y: auto;
+  position: fixed; z-index: 8; inset: auto 0 0;
+  max-block-size: 100vh; max-block-size: 100dvh; overflow-y: auto;
+  padding-bottom: env(safe-area-inset-bottom);
+  box-shadow: 0 -5px 20px #05192026;
 }
 .album-player::before {
   content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
@@ -177,15 +175,18 @@ html:has(.album) { --player-gap: max(18px, env(safe-area-inset-bottom)); }
   .album-player::before { display: none; }
 }
 .album-player-inner {
-  width: calc(100% - 44px); display: grid; align-items: center;
-  grid-template-columns: 30% 40% minmax(0, 1fr) 44px 44px;
-  grid-template-areas: "lyrics lyrics lyrics lyrics lyrics" "title transport volume mode close" "title progress volume mode close";
-  padding-block: 15px 11px;
+  width: min(96%, 1440px); display: grid; align-items: center; align-content: center;
+  grid-template-columns: 21% auto minmax(0, 1fr) minmax(0, var(--lyrics-width, 1.45fr)) auto 44px 44px;
+  grid-template-areas: "title transport progress lyrics volume mode close";
+  min-height: 63px; padding-block: 4px;
 }
-.album-player-heading { grid-area: title; display: flex; align-items: center; gap: 15px; padding-right: 8px; }
-.album-art { flex: none; border-radius: 10px; box-shadow: 0 4px 14px #03151b66, 0 0 0 1px #fff5dc55; }
-.album-player-heading p { margin: 0 0 4px; color: #ffe2b8; font-size: .75rem; letter-spacing: .08em; text-transform: uppercase; }
-.album-player h2 { margin: 0; font: 600 1.15rem/1.18 var(--latin); overflow-wrap: anywhere; }
+.album-player-inner:has(.album-current-lyrics[hidden]) {
+  --lyrics-width: 0px;
+}
+.album-player-heading { grid-area: title; display: flex; align-items: center; gap: 12px; padding-right: 8px; }
+.album-art { flex: none; width: 44px; height: 44px; border-radius: 6px; box-shadow: 0 2px 8px #03151b55, 0 0 0 1px #fff5dc55; }
+.album-player-heading p { margin: 0 0 2px; color: #ffe2b8; font-size: .75rem; letter-spacing: .06em; text-transform: uppercase; }
+.album-player h2 { margin: 0; font: 600 1.02rem/1.1 var(--latin); overflow-wrap: anywhere; }
 .album-player button {
   display: grid; place-items: center; inline-size: 44px; block-size: 44px; padding: 0;
   color: var(--foam); background: transparent; border: none; border-radius: 50%;
@@ -194,7 +195,7 @@ html:has(.album) { --player-gap: max(18px, env(safe-area-inset-bottom)); }
 .album-player button:focus-visible, .album-player input:focus-visible, .album-mode-menu button:focus-visible {
   outline: 2px solid var(--brass); outline-offset: -2px;
 }
-.album-transport { grid-area: transport; display: flex; gap: 8px; justify-content: center; }
+.album-transport { grid-area: transport; display: flex; align-items: center; justify-content: center; }
 .album-transport svg { fill: currentColor; }
 .album-transport [data-toggle] { color: var(--night); }
 .album-transport [data-toggle]:hover { background: #ffdaae; color: var(--night); }
@@ -202,7 +203,7 @@ html:has(.album) { --player-gap: max(18px, env(safe-area-inset-bottom)); }
 .album-transport [data-toggle] svg { width: 23px; height: 23px; }
 .album-progress {
   grid-area: progress; display: grid; align-items: center; grid-template-columns: 4ch minmax(0, 1fr) 4ch;
-  gap: 12px; font-size: .76rem; font-variant-numeric: tabular-nums; color: #f6f7ef;
+  gap: 9px; padding-inline: 10px; font-size: .76rem; font-variant-numeric: tabular-nums; color: #f6f7ef;
 }
 .album-player input {
   appearance: none; margin: 0; height: 28px; width: 100%; cursor: pointer;
@@ -223,6 +224,7 @@ html:has(.album) { --player-gap: max(18px, env(safe-area-inset-bottom)); }
 .album-mode-menu[hidden] { display: none; }
 .album-mode-menu {
   position: fixed; z-index: 9; width: min(12rem, calc(100vw - 16px)); margin: 0; padding: 4px;
+  border: 1px solid #ffffff36; box-shadow: 0 8px 24px #05192038;
   border-radius: 18px; overflow: auto; overscroll-behavior: contain;
 }
 .album-mode-menu button {
@@ -238,19 +240,20 @@ html:has(.album) { --player-gap: max(18px, env(safe-area-inset-bottom)); }
 .album-player-status { grid-column: 1 / -1; font-size: .85rem; margin: 0; color: #ffd2ab; }
 .album-player-status:not(:empty) { margin-top: 4px; }
 .album-current-lyrics {
-  grid-area: lyrics; margin-bottom: 10px; border-bottom: 1px solid #ffffff21;
+  grid-area: lyrics;
   --album-cue-cap: min(6rem, 25vh);
   display: grid; grid-template-rows: minmax(0, auto); align-content: center;
-  min-width: 0; min-block-size: min(3.2rem, var(--album-cue-cap));
-  overflow: hidden; text-align: center; padding-block: .22rem;
+  min-width: 0;
+  overflow: hidden; text-align: center; padding-inline: 6px;
 }
 @supports (height: 1dvh) {
   .album-current-lyrics { --album-cue-cap: min(6rem, 25dvh); }
 }
-.album-current-lyrics[hidden], .album-current-lyrics:has(.album-cue-active:empty) { display: none; }
+/* Keep the reserved lines in the layout through intros and rests. */
+.album-current-lyrics[hidden] { display: none; }
 .album-current-lyrics p {
-  margin: 0; line-height: 1.32; font-size: .9rem; overflow-wrap: anywhere;
-  text-wrap: balance; overflow: clip; padding-block: 3px;
+  margin: 0; line-height: 1.22; font-size: .86rem; overflow-wrap: anywhere;
+  text-wrap: balance; overflow: clip; padding-block: 1px;
 }
 .album-cue-active, .album-cue-reserve {
   grid-area: 1 / 1; align-self: center; min-block-size: 0; max-block-size: var(--album-cue-cap);
@@ -270,21 +273,25 @@ html:has(.album) { --player-gap: max(18px, env(safe-area-inset-bottom)); }
   .album-cue-active span { animation: none; }
   .album button { transition: none; }
 }
-@media (max-width: 960px) {
-  .album-player-inner { width: calc(100% - 28px); grid-template-columns: minmax(0, 1fr) minmax(200px, 1.1fr) 44px 44px 44px; }
+@media (max-width: 1080px) {
   .album-volume input { display: none; }
-  .album-player-heading { gap: 10px; }
-  .album-art { width: 48px; height: 48px; }
+  .album-player-heading { gap: 8px; }
+}
+@media (max-width: 899px) {
+  .album-player-inner {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) 44px 44px 44px;
+    grid-template-areas: "lyrics lyrics lyrics lyrics lyrics lyrics" "title transport progress volume mode close";
+  }
+  .album-current-lyrics { margin-bottom: 4px; }
 }
 @media (max-width: 690px) {
-  html:has(.album) { --player-gap: max(9px, env(safe-area-inset-bottom)); }
-  .album-player { width: calc(100% - 18px); border-radius: 23px; }
   .album-track-control { padding-inline-end: 0; }
   .album-player-inner {
-    grid-template-columns: 44px minmax(0, 1fr) 44px; padding-block: 13px 11px; column-gap: 4px;
-    grid-template-areas: "title title close" "lyrics lyrics lyrics" "progress progress progress" "volume transport mode";
+    grid-template-columns: 132px minmax(0, 1fr) 44px 44px 44px;
+    grid-template-areas: "lyrics lyrics lyrics lyrics lyrics" "title title volume mode close" "transport progress progress progress progress";
   }
-  .album-current-lyrics { margin-block: 6px 0; border: none; padding: 0; }
-  .album-player h2 { font-size: 1.06rem; }
+  .album-player-heading { padding-left: 5px; }
+  .album-art { width: 38px; height: 38px; }
+  .album-player h2 { font-size: .98rem; }
   .album-player input { height: 44px; }
 }
