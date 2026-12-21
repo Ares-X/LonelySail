@@ -2,7 +2,7 @@
 
 **English** · [简体中文](./README.zh-CN.md) · [日本語](./README.ja.md) &nbsp; <a href="https://github.com/sponsors/Ares-X"><img align="absmiddle" src="https://img.shields.io/badge/Sponsor-444c56?style=flat&amp;logo=githubsponsors&amp;logoColor=ff80b5" alt="Sponsor"></a>
 
-**LonelySail (孤帆) is a free 3D sailing game you can play in your browser.** Sail across eight connected seas, fish, carry mail and cargo, or go ashore to camp. Follow the clues on old charts to look for ruins and learn the stories told along the coast.
+**LonelySail (孤帆) is a free 3D sailing game you can play in your browser.** Sail across twelve connected seas, fish, carry mail and cargo, or go ashore to camp. Follow the clues on old charts to look for ruins and learn the stories told along the coast.
 
 [**Play LonelySail in your browser**](https://lonelysail.app/) · [Game overview](https://wiki.lonelysail.app/en/) · [Offline HTML edition](https://lonelysail.app/download/lonelysail.html) · [Sailing guide](https://wiki.lonelysail.app/en/guide/)
 
@@ -31,7 +31,7 @@ https://github.com/user-attachments/assets/05f35fdc-7ba2-427f-865a-b233de7eb930
 - **Sailing** — Take the helm, raise or lower the sails, trim the sheets, and adjust your course as the wind changes. Or follow a charted route and watch the coast go by.
 - **Day, night, and weather** — From dawn to nightfall, the light, wind, and waves change. Sail through fog and thunderstorms; at night you may find glowing waters or the northern lights.
 - **Twelve connected seas** — The chart spans 67.2 km east–west and 61.2 km north–south; your sailing distance depends on the route. Explore tropical atolls, drifting ice, and volcanic waters.
-- **Fishing and the fish almanac** — Choose float, lure, or bottom fishing, cast in different waters, and record your catch. There are 125 fish species to find.
+- **Fishing and the fish almanac** — Choose float, lure, or bottom fishing, cast in different waters, and record your catch. There are 128 fish species to find.
 - **Harbors and islands** — Deliver mail and cargo, recover lost objects, and sell your catch. Earn silver to buy and outfit boats, or go ashore on Windswept Pine Island, light a fire, and grill a fish.
 - **Boats and the voyage journal** — Unlock different boats, observe whales and seabirds through a spyglass, and keep a record of your voyage. Or follow old rumors into the fog in search of ruins.
 
@@ -54,7 +54,7 @@ https://github.com/user-attachments/assets/05f35fdc-7ba2-427f-865a-b233de7eb930
 
 ### Play online
 
-Open [lonelysail.app](https://lonelysail.app/) and select **启航** (Set sail). No installation is required. Keyboard and touch controls are supported.
+Open [lonelysail.app](https://lonelysail.app/) and select **New game**. No installation is required. Keyboard and touch controls are supported.
 
 The following controls will help you navigate the current Chinese-language game interface. The Chinese names of the sea regions above also correspond to the in-game chart.
 
