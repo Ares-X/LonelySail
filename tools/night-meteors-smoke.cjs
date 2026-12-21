@@ -33,9 +33,15 @@ async function verify(browser){
         sailQA.S.wt=seconds; sailQA.S.simT=sim;
         meteor.update(weather);
       }
-      const first=Array.from({length:60},(_,i)=>meteor.encounter(i)).find(event=>event && !event.fireball);
-      const rare=Array.from({length:180},(_,i)=>meteor.encounter(i)).find(event=>event?.fireball);
-      const count=start=>Array.from({length:360},(_,i)=>meteor.encounter(start+i)).filter(Boolean).length;
+      // Slot 990 is the shower's peak (day 16.5); slot 1800 is day 30, with sporadic meteors only.
+      const first=Array.from({length:60},(_,i)=>meteor.encounter(990+i)).find(event=>event?.shower && !event.fireball && event.odds<.5);
+      const rare=Array.from({length:600},(_,i)=>meteor.encounter(990+i)).find(event=>event?.fireball);
+      const count=start=>Array.from({length:60},(_,i)=>meteor.encounter(start+i)).filter(Boolean).length;
+      const faint={...first,odds:.99};
+      sky();
+      const clearNight=meteor.seen(first,sailQA.Weather.cur);
+      sailQA.Weather.cur.cloud=.7;
+      const hazy=!meteor.seen(faint,sailQA.Weather.cur);
       const expected=JSON.stringify(meteor.encounter(Math.floor(first.when/24)));
       const reproducible=Array.from({length:10},()=>JSON.stringify(meteor.encounter(Math.floor(first.when/24)))).every(event=>event===expected);
       function begin(event=first, hour=22.5) {
@@ -96,11 +102,11 @@ async function verify(browser){
       sailQA.Cam.mode=3; sailQA.Cam.dbgPos=[sailQA.Boat.x,2.6,sailQA.Boat.z];
       sailQA.Cam.dbgTgt=sailQA.add3(sailQA.Cam.dbgPos,sailQA.norm3(sailQA.mix3(meteor.head,meteor.tail,.48)));
       sailQA.Cam.dbgFov=52; sailQA.Cam.update(0);
-      return {hour:sailQA.Weather.hour,reproducible,warm:count(0),rest:count(360),moved,ended,paused,fast,
+      return {hour:sailQA.Weather.hour,reproducible,peak:count(960),rest:count(1800),clearNight,hazy,moved,ended,paused,fast,
         noBackfill,daylight,jumping,raining,skipped,shortInSlowClock,exposure:sailQA.Sky.expo};
       function assertBrowser(condition,message) {if(!condition) throw Error(message);}
     });
-    assert.ok(state.reproducible && state.warm>state.rest*2);
+    assert.ok(state.reproducible && state.peak>state.rest*3 && state.clearNight && state.hazy,JSON.stringify(state));
     assert.ok(state.moved>.015);
     for(const key of ['ended','paused','fast','noBackfill','daylight','jumping','raining','skipped','shortInSlowClock']) {
       assert.equal(state[key],true,key);
