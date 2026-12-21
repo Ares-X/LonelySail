@@ -1,11 +1,13 @@
+import sceneLabels from '../../../core/scene-identifiers.js';
 import * as T from 'three';
 import {first,run,treads,lane} from '../../../world/port-steps.js';
 import {seeded} from './kit.js';
+import {thrift} from './patina.js';
 import {hemp,dark,timber,lantern} from './fittings.js';
 
 export function pine(K, g, x, d, h, rand, y) {
   const lean = h * rand(0.09, 0.22);
-  const trunk = K.group(g, '海松', x, y - 0.24, -d, rand(-0.43, 0.48));
+  const trunk = K.group(g, sceneLabels["coastal-pine"], x, y - 0.24, -d, rand(-0.43, 0.48));
   K.beam(trunk, 0x574534, [0, 0, 0], [lean, h, 0], 0.047 * h, 0.039 * h);
   for (let i = 0; i < 10; i++) {
     const t = 0.49 + 0.054 * i,
@@ -31,7 +33,7 @@ export function pine(K, g, x, d, h, rand, y) {
 // Share the edges of neighbouring wedge-shaped treads. Paths can turn
 // without opening triangular cracks between the steps.
 export function stairStreet(K, g, thickness = 0.842) {
-  const rand = seeded(73),
+  const rand = seeded(73), growth = seeded(183),
     rail = [null, null];
   const point = (d, t) => lane(d).x + lane(d).width * t;
   for (const [i, y] of treads.entries()) {
@@ -44,24 +46,27 @@ export function stairStreet(K, g, thickness = 0.842) {
         : [-1, rand(-0.34, 0.33), 1];
     for (let j = 1; j < cuts.length; j++) {
       const top = y + rand(-0.006, 0.006);
-      const stone = K.box(
-        g,
-        'rock',
-        0xc5bcac,
-        0,
-        top - thickness/2,
-        -mid,
-        1,
-        thickness,
-        run + 0.004,
-        null,
-        rand(0.68, 1.18),
-      );
-      const geo = stone.geometry,
-        p = geo.attributes.position;
+      // Keep the courses interlocked below the surface. At the lip, years
+      // of foot traffic round the corners and hollow out the centre.
+      const geo = new T.BoxGeometry(1, thickness, run + .004, 3, 2, 1);
+      const stone = K.mesh(g, geo, 'rock', 0xb8b09f, 0, top - thickness/2, -mid, null, rand(.78, 1.14));
+      stone.userData.slab = true;
+      const {position: p, color} = geo.attributes;
+      const tilt = growth(-.013, .013), chip = growth(.013, .037);
       for (let v = 0; v < p.count; v++) {
-        const d = p.getZ(v) > 0 ? a : b;
-        p.setX(v, point(d, p.getX(v) > 0 ? cuts[j] - 0.003 : cuts[j - 1] + 0.003));
+        const u = p.getX(v), front = p.getZ(v) > 0, cap = p.getY(v) > 0;
+        const inset = cap ? chip : .002;
+        const t = cuts[j-1] + (u+.5)*(cuts[j]-cuts[j-1]) - 2*u*inset;
+        const wear = front ? .013 * (1-t*t) : 0;
+        p.setX(v, point(front ? a : b, t));
+        if (cap) {
+          p.setY(v, thickness/2 + tilt*u - wear);
+          p.setZ(v, p.getZ(v) - (front ? chip+wear : -.008));
+        } else {
+          if (p.getY(v) === 0) p.setY(v, thickness/2 - chip - wear);
+          const shade = p.getY(v) < 0 ? .31 : .81;
+          color.setXYZ(v, color.getX(v)*shade, color.getY(v)*shade, color.getZ(v)*shade);
+        }
       }
       geo.computeVertexNormals();
     }
@@ -82,9 +87,18 @@ export function stairStreet(K, g, thickness = 0.842) {
           null,
           rand(0.75, 1.21),
         );
+        curb.userData.slab = true;
+        curb.rotation.z = growth(-.063, .063);
         const p = curb.geometry.attributes.position;
         for (let j = 0; j < p.count; j++) p.setX(j, p.getX(j) + point(p.getZ(j) > 0 ? a : b, s) - x);
         curb.geometry.computeVertexNormals();
+      }
+      if (growth() < .35) {
+        const r = growth(.12, .31), offset = x + s * (.12 + r*.42);
+        const stone = new T.DodecahedronGeometry(1).scale(r, r*.68, r*1.16);
+        K.mesh(g, stone, 'rock', 0x817969, offset, y-.04, -mid, [0,i,.18*s]).userData.slab = true;
+        thrift(K, g, offset, y+r*.44, -mid, r*.75, 113*i+side);
+        thrift(K, g, x-s*.13, y+.009, -mid, r*.51, 71*i+side);
       }
       if ((i === 1 && s === 1) || (i === 14 && s === -1))
         lantern(K, g, x, y + 0.346, -mid, 0.663, i === 1 ? 1.69 : 1.26);
@@ -161,7 +175,7 @@ export function washingLine(K, g) {
 }
 
 export function upperStreet(K,parent,{origin,scale}) {
-  const row=K.group(parent,'上街',...origin);
+  const row=K.group(parent,sceneLabels["upper-street"],...origin);
   row.scale.set(...scale);
   // A deeper skirt closes the risers against the game's 1.4 m terrain grid.
   stairStreet(K,row,1.68);

@@ -80,7 +80,6 @@ module.exports=async function checkCrewReturn(page,route,action,snap,ready) {
           want=eye+board*.99;
         }
         let e=angWrap(want-Boat.heading)-1.8*Boat.yawRate;
-        if (Boat.u-Boat.waterFlow[5]<0) e=-e;
         for (const [key,pressed] of [['KeyA',e>.055],['KeyD',e<-.055],['KeyW',sailQA.Boat.area<.9 && gap>25],['KeyS',sailQA.Boat.area>.32 && gap<18]]) {
           if (!!sailQA.Keys[key]!==pressed) dispatchEvent(new KeyboardEvent(pressed?'keydown':'keyup',{code:key,key:key[3].toLowerCase()}));
         }

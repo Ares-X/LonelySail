@@ -50,7 +50,7 @@ node tools/webgpu/inventory.cjs             # 只在 output/webgpu/glsl 不存�
 
 - `output/webgpu/glsl/`：基线实际链接的最终 GLSL，翻译脚本的输入。`output/webgpu/baseline/`：基线的工作树，对照工具用，缺了会自动重建。两者都不入库。
 - `docs/webgpu/shader-inventory.json`：每个程序的 id、名字、uniform、采样器、顶点属性及位置、uniform 块、在哪些场景画过、画到什么目标、用什么混合与深度状态、是不是点精灵。**移植一个通道前先在这里查它用到的程序。**
-- 占 GPU 的命令（`run.cjs`、`compare.cjs`、`checkpoint.cjs`）一次只跑一个，不要和别的重活并行；`compare.cjs` 自己会拿 `tools/gpu-lock.cjs` 的锁。
+- 比较耗时的命令（`compare.cjs` 等）自己会用 `tools/gpu-lock.cjs` 独占显卡；只看画面的命令可以和别的活同时跑，见[开发说明](../development.md)。
 
 ## 3. 一个通道的步骤
 
@@ -234,10 +234,9 @@ WebGPU 的两条硬约束决定了结构：一个通道不能采样自己的附�
 
 ### 手写钓具、上浪飞溅和雨丝
 
-`fishing-tackle.{vert,frag}.wgsl`、`foredeck-spray.{vert,frag}.wgsl`、`released-crest-droplets.{vert,frag}.wgsl` 与 `rain.frag.wgsl` 直接维护，翻译脚本不覆盖。以改写前同一 WebGPU 分支为对照，不拿 WebGL2 当像素基线。
+`fishing-tackle.{vert,frag}.wgsl`、`released-crest-droplets.{vert,frag}.wgsl` 与 `rain.frag.wgsl` 直接维护，翻译脚本不覆盖。以改写前同一 WebGPU 分支为对照，不拿 WebGL2 当像素基线。
 
 - 钓具：用 `fishing` 入口实际拿起鱼竿。17 个采样点确定 16 段竿身的弯曲形状，轮柄与手套保留各自枢轴，鱼线按屏幕像素展开。鱼体、网孔与倒影中的水面裁切仍走原有材质路径。
-- 上浪：`foredeck-spray` 是船头漫上甲板的水片和飞出的水滴，不是由船灯染暖的 `bow-sheets`。用真实 `Spray.overBow` 接触事件验证。序章夜间检查原有船首灯暖色，同时确认上浪管线确实画出水片和飞滴。
 - 浪脊：保持点精灵的六个顶点、实例次序和 WebGPU 裁剪坐标映射。其片元亦供 `windblown-sea-spray` 使用；暴雨测试应验证二者都实际改动画面，而非两个没有绘制的帧恰好相同。
 - 雨丝：`rain.vert.wgsl` 的 #531 船灯/灯塔与闪电分支不变。用 `?practice=prologue&scene=rain-lighthouse` 定帧，分别关闭船灯与灯塔雨丝照明做阳性对照；只测白天无法验证这两个光源。
 
@@ -318,9 +317,9 @@ WebGPU 的两条硬约束决定了结构：一个通道不能采样自己的附�
 
 本批先整理函数名、分区注释和只读别名，保留原来的指针调用、循环及计算次序。更激进的改写在 Apple Metal 的两条神殿路线改变了最终画布，最大分别 7/255 和 5/255，故未采用。这里交付的保真稿经过现有压缩器后的 WGSL 与改前逐字节相同；改变追踪结构的后续改动须重新测这两条路线。
 
-### 手写船首水幕
+### 船舷漫水
 
-`bow-sheets.vert.wgsl`、`bow-sheets.frag.wgsl` 直接维护 WGSL，不再从冻结 GLSL 生成。顶点从 20 × 7 格逐步抛出水幕，片元控制卷边、破孔与预乘颜色；程序名是 bow sheets。
+`rail-overflow.{vert,frag}.wgsl` 直接维护 WGSL。每段漫水的船舷画一条 20 × 7 格的水带，跟着船舷和甲板积水走。船头和船侧的水花不在这里，见 `hull-spray.js`。
 
 ### 共用的离屏全屏顶点
 

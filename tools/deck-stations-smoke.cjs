@@ -1,12 +1,11 @@
 // Drive deck stations through the same controls a desktop or touch player uses.
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
-const {pathToFileURL}=require('node:url');
 const {launchBrowser} = require('./browser.cjs');
-const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
+const game=qaGameURL(process.argv[2]);
 const captureDir=process.env.DECK_CAPTURE_DIR;
 
 function station(page, name) {
@@ -57,7 +56,9 @@ async function desktop(browser) {
     await page.locator('#deck-seat').click();
     await page.waitForFunction(()=>sailQA.DeckWalk.eyeHeight<1);
     const before=await page.evaluate(()=>sailQA.Cam.yawOff);
-    await page.mouse.move(300,253); await page.mouse.down(); await page.mouse.move(400,273); await page.mouse.up();
+    // The left half of this viewport carries the seat and glass controls.
+    assert.ok(await page.evaluate(()=>document.elementFromPoint(500,253)===sailQA.canvas));
+    await page.mouse.move(500,253); await page.mouse.down(); await page.mouse.move(600,273); await page.mouse.up();
     assert.ok(Math.abs(await page.evaluate(()=>sailQA.Cam.yawOff)-before)>.3);
     await page.evaluate(()=>{sailQA.Boat.wet=.95;});
     await page.keyboard.press('d');
@@ -100,6 +101,7 @@ async function environments(browser) {
             const distances=[];
             for(let i=0;i<30;i++){
               sailQA.step(1/30);
+              if(sailQA.Cam.near!==.075) throw Error(hull.id+' '+station+' deck near plane');
               distances.push(sailQA.Cam.pos[1]-sailQA.Waves.height(sailQA.Cam.pos[0],sailQA.Cam.pos[2]));
             }
             if(station!=='helm'){
@@ -107,6 +109,8 @@ async function environments(browser) {
               sailQA.step(1/30);
               const point=sailQA.vessel.attach[`crew.${station}.feet`].at;
               const [,deckY]=sailQA.M4.xform(sailQA.Boat.model,point);
+              const eye=sailQA.M4.xform(sailQA.Boat.model,[point[0],point[1]+.94,point[2]]);
+              if(eye.some((n,i)=>Math.abs(sailQA.Cam.pos[i]-n)>1e-5)) throw Error(hull.id+' '+station+' left the seat');
               if(sailQA.Cam.pos[1]<deckY+.60) throw Error(hull.id+' '+station+' submerged');
             }
             output.push({ship:hull.id,station,clearance:Math.min(...distances),up:sailQA.Cam.up[1]});
@@ -123,6 +127,35 @@ async function environments(browser) {
       }
       console.log(scene,measurements.output.length+' deck views',Math.min(...measurements.output.map(row=>row.clearance)).toFixed(2)+' m above water');
     }
+  } finally {await page.close();}
+}
+
+// At this crest the old sea-height floor lifted the view away from the stern lamp.
+async function sternInStorm(browser) {
+  const page=await browser.newPage({viewport:{width:960,height:540}});
+  try {
+    await page.goto(game+'?seed=9848&test&practice&scene=04');
+    await waitForVoyageFrame(page);
+    await page.evaluate(()=>{sailQA.Weather.init(sailQA.OVR.find(w=>w.name==='雷暴'));});
+    await page.keyboard.press('l');
+    await station(page,'stern').click();
+    await page.waitForFunction(()=>sailQA.DeckWalk.station==='stern' && !sailQA.DeckWalk.cut);
+    await page.locator('#deck-seat').click();
+    const {rise,error}=await page.evaluate(()=>{
+      const {Boat,Cam,M4,Waves,vessel}=sailQA;
+      const [x,y,z]=vessel.attach['crew.stern.feet'].at;
+      let rise=-Infinity,error=0;
+      for(let i=0;i<180;i++){
+        sailQA.step(1/30);
+        if(i<60) continue; // let the sit-down finish
+        const eye=M4.xform(Boat.model,[x,y+.94,z]);
+        rise=Math.max(rise,Waves.height(eye[0],eye[2])-eye[1]);
+        error=Math.max(error,Math.hypot(...eye.map((n,j)=>Cam.pos[j]-n)));
+      }
+      return {rise,error};
+    });
+    assert.ok(rise>0,'the crest must reach seated eye level');
+    assert.ok(error<1e-5,'the lamp and the seated viewpoint must stay on the same hull');
   } finally {await page.close();}
 }
 
@@ -162,6 +195,6 @@ async function touch(browser){
 
 (async()=>{
   const browser=await launchBrowser();
-  try {await desktop(browser); await touch(browser); await environments(browser);}
+  try {await desktop(browser); await touch(browser); await environments(browser); await sternInStorm(browser);}
   finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

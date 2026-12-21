@@ -133,7 +133,7 @@ async function move(page,leg) {
         let turn=sailQA.angWrap(target-current-slip);
         // A free hull can gybe around the lee. A boat under tow takes the short turn.
         if (trip.stage!=='tow' && current*target<0 && Math.abs(current-target)<Math.PI) turn-=Math.sign(turn)*sailQA.TAU;
-        const error=(turn-1.5*sailQA.Boat.yawRate)*(sailQA.Boat.u-sailQA.Boat.waterFlow[5]<-.07?-1:1);
+        const error=turn-1.5*sailQA.Boat.yawRate;
         press('A',error>.04); press('D',error<-.04);
         press('W',sailQA.Boat.area<keep-.03); press('S',sailQA.Boat.area>keep+.03);
         const towLoad=trip.stage==='tow' && (fix.strain>.55 || Math.hypot(sailQA.Boat.u,sailQA.Boat.v)>3.2);
@@ -212,11 +212,6 @@ async function play(browser,towing) {
     }
     assert.equal(await page.evaluate(()=>sailQA.Boat.ship.id),towing?'sloop':'junk');
     await visitOffice(page);
-    const migrated=await page.evaluate(()=>{
-      const old=sailQA.AccountSchema.fresh(); old.coins=137; delete old.offshoreMail;
-      const read=sailQA.AccountSchema.readAccount(old); return {active:read.offshoreMail.active,coins:read.coins};
-    });
-    assert.deepEqual(migrated,{active:null,coins:137});
     await office(page,'start-mirror').click(); await stage('search');
     await showMap(page); await startPilot(page);
     const outward=await move(page,{kind:'out',limit:3000});
@@ -250,6 +245,23 @@ async function play(browser,towing) {
     assert.ok(Math.hypot(bearings[1].x-bearings[0].x,bearings[1].z-bearings[0].z)>35);
     await deck(page,'paper').click();
     await page.locator('#mail-plot').waitFor();
+    // Two bearings only ten degrees apart did not give a reliable fix,
+    // but the deck urged the player to mark one anyway (seed 17).
+    const uncertain=await page.evaluate(()=>{
+      const {OffshoreMail,Mailwatch,byId}=sailQA;
+      const notes=OffshoreMail.live.bearings, second=notes[1].bearing;
+      try {
+        notes[1].bearing=(notes[0].bearing+10)%360;
+        Mailwatch.update();
+        return [byId('mail-cue').textContent,byId('mail-paper-hint').textContent];
+      } finally {notes[1].bearing=second;Mailwatch.update();}
+    });
+    for (const hint of uncertain) {
+      assert.match(hint,/再听一次/);
+      assert.doesNotMatch(hint,/圈/);
+    }
+    assert.match(await page.locator('#mail-cue').textContent(),/圈出搜索区/);
+    assert.match(await page.locator('#mail-paper-hint').innerText(),/圈出搜索区/);
     const pencil=await page.evaluate(()=>{
       // Mark the intersection measured from the two compass readings, without using the boat position.
       const [a,b]=sailQA.OffshoreMail.live.bearings;

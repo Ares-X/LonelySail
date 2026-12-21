@@ -4,7 +4,7 @@ const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
+const {runBrowserSmoke} = require('./browser.cjs');
 const {waitForVoyageFrame} = require('./game-ready.cjs');
 
 async function checkSloopNailChest(browser) {
@@ -75,9 +75,7 @@ async function checkSloopNailChest(browser) {
   }
 }
 
-async function main() {
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     let page=await browser.newPage({viewport:{width:1000,height:760}});
     const errors=[]; page.on('pageerror',e=>errors.push(e.message));
     const visit=async()=>{
@@ -195,12 +193,10 @@ async function main() {
     const saved=await page.evaluate(async()=>{
       let rejected=false;try {await sailQA.ShoreSalvage.land(0,'home',false);}catch {rejected=true;}
       return {coins:sailQA.Ledger.state.coins,rack:sailQA.Ledger.state.salvage.returned.home,rejected,
-        legacy:sailQA.AccountSchema.readAccount({coins:120,freight:{completed:0}}).salvage,
         safe:sailQA.ShoreSalvage.waters.every(([x,z])=>[-5,0,5].every(a=>[-5,0,5].every(b=>
           sailQA.Islands.chartDepth(sailQA.DEPARTURE.x+x+a,sailQA.DEPARTURE.z+z+b)<=-4 && !sailQA.harbourContact(sailQA.DEPARTURE.x+x+a,sailQA.DEPARTURE.z+z+b,0,1,3.5,1.2))))};
     });
     assert.equal(saved.coins,120); assert.deepEqual(saved.rack,['keepsake']); assert.ok(saved.rejected && saved.safe);
-    assert.equal(saved.legacy.landed,0);
     await visit(); await page.locator('#port-open').click();
     await action('listen').click(); await page.waitForFunction(()=>sailQA.Ledger.state.salvage.tipped);
     assert.ok(await page.evaluate(()=>sailQA.Ledger.state.salvage.returned.home.includes('keepsake') && sailQA.ShoreSalvage.find(1).kind==='reel' &&
@@ -220,6 +216,4 @@ async function main() {
     }
     await checkSloopNailChest(browser);
     assert.deepEqual(errors,[]); console.log({first,other,saved});
-  } finally {await browser.close();}
-}
-main().catch(e=>{console.error(e);process.exitCode=1;});
+});

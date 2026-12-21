@@ -1,16 +1,14 @@
 import { TAU, scale3 } from '../core/math.js';
 import { destroyVesselMesh, vesselMesh } from './vessel-mesh.js';
 import { pearlHemp, wheelWood } from '../shaders/vessels.js';
-import { Waves } from '../world/waves.js';
-import { solveHullWaterline } from './waterline.js';
 import { pearlCordMaterial } from './materials.js';
 import { MeshGeometry } from './mesh-geometry.js';
 import { batchSloopGeometry, buildSloopGeometry } from './sloop-geometry.js';
-import { uploadTillerSleeve } from './tiller-sleeve.js';
+import { poseSeatedCrew, uploadTillerSleeve } from './tiller-sleeve.js';
 
 // Four-sided ropes in boat space. The same moving geometry serves the sea,
 // shadow, reflection and boatyard passes.
-const RIG_SPANS = 7, RIG_SIDES = 4;
+const RIG_SPANS = 12, RIG_SIDES = 4;
 const sheetColor = [.24, .17, .102];
 function runningRigLayout(parts) {
   const leads = [];
@@ -47,7 +45,8 @@ function uploadVesselGeometry(geometry, rigLayout) {
   }
   const attributes = [{ loc: 0, size: 3, data: new Float32Array(geometry.p) }, { loc: 1, size: 3, data: new Float32Array(geometry.n) },
   { loc: 2, size: 3, data: new Float32Array(geometry.c) }, { loc: 3, size: 1, data: new Float32Array(geometry.m) }];
-  if (geometry.battens) attributes.push({ loc: 5, size: 2, data: geometry.battens });
+  const flex=geometry.battens ?? geometry.limbs;
+  if (flex) attributes.push({ loc: 5, size: 2, data: flex });
   const m = {...vesselMesh(attributes), count:geometry.p.length / 3, solidCount};
   if (rigLayout) m.rigStart=rigStart;
   // A sphere round the rest pose, in the mesh's own metres, lets the sun
@@ -70,12 +69,18 @@ function uploadVesselGeometry(geometry, rigLayout) {
   return m;
 }
 
+function uploadHull(vessel,rigLayout) {
+  const mesh=uploadVesselGeometry(vessel.hull,rigLayout);
+  if(vessel.crewPose) mesh.pose=poseSeatedCrew(vessel,mesh);
+  return mesh;
+}
+
 function uploadVessel(vessel) {
   if (vessel.partContract) {
     batchSloopGeometry(vessel);
     vessel.rigLayout=runningRigLayout(vessel);
   }
-  vessel.hull = uploadVesselGeometry(vessel.hull,vessel.rigLayout);
+  vessel.hull = uploadHull(vessel,vessel.rigLayout);
   for (const sail of vessel.sails) sail.mesh = uploadVesselGeometry(sail.mesh);
   for (const part of vessel.helmParts) {
     part.mesh = part.sleeve ? uploadTillerSleeve(part.sleeve, part.mesh) : uploadVesselGeometry(part.mesh);
@@ -103,7 +108,7 @@ function replaceVesselPart(vessel, partId, mode = 'placeholder') {
   const slot = vessel.attach[vessel.partContract[partId].mountId];
   const replace = mode === 'placeholder';
   if (slot.range.replaced !== replace) {
-    // Regenerate only at a refit. No CPU copy of the vertex arrays stays in a
+    // Regenerate only at a refit. Only the animated crew keeps rest vertices during a
     // voyage. Re-upload the edited frame, preserving the live sail and crew.
     const changes = new Set(Object.values(vessel.partContract)
       .filter(spec => vessel.attach[spec.mountId].range.replaced).map(spec => spec.id));
@@ -119,7 +124,7 @@ function replaceVesselPart(vessel, partId, mode = 'placeholder') {
       destroyVesselMesh(old);
     } else {
       const old = vessel.hull;
-      vessel.hull = uploadVesselGeometry(next.hull,vessel.rigLayout);
+      vessel.hull = uploadHull(next,vessel.rigLayout);
       vessel.runningRig = null;
       vessel.lanternCover = next.lanternCover;
       for (const [i, part] of vessel.staticParts.entries()) {
@@ -136,11 +141,6 @@ class MeshBuilder extends MeshGeometry {
   build() { return uploadVesselGeometry(this); }
 }
 
-// Intersect a vertical line in the tilted hull frame with the travelling sea.
-// The previous local height can seed a second sample near a heeled shoulder.
-function hullWaterlineAt(m,x,z,guessY=0,materialXZ) {
-  return solveHullWaterline(m,x,z,guessY,(wx,wz,parcel)=>Waves.height(wx,wz,parcel),materialXZ);
-}
 function buildShipsWheel(oak, brass) {
   const wheel = new MeshBuilder();
   // Eight felloe pieces, each with a scarf and rounded, hand-worn arrises.
@@ -226,4 +226,4 @@ function addCapstan(B, capstanZ, capstanY, oak, tar, brass) {
     [.57, capstanY + .70, capstanZ + .46 * dx], .037, .037, 8, oak,15,true);
 }
 
-export { RIG_SIDES, RIG_SPANS, runningRigLayout, sheetColor, MeshBuilder, addCapstan, addWheelBitts, buildShipsWheel, hullWaterlineAt, replaceVesselPart, rigSpans, uploadVessel, vesselPartSnapshot };
+export { RIG_SIDES, RIG_SPANS, runningRigLayout, sheetColor, MeshBuilder, addCapstan, addWheelBitts, buildShipsWheel, replaceVesselPart, rigSpans, uploadVessel, vesselPartSnapshot };

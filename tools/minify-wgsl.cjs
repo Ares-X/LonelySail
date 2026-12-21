@@ -329,8 +329,8 @@ function plan(source) {
 function renameAndStrip(source) {
   const {tokens, text, functions} = plan(source);
   const renamed = tokens.map((token, i) => ({...token, text:text[i]}));
-  // Outside the functions the text keeps its lines, minus comments, trailing blanks and empty lines.
-  const outside = (from, to) => source.slice(from, to).replace(/\/\/[^\n]*/g, '').replace(/[ \t]+$/gm, '').replace(/\n{2,}/g, '\n').replace(/^\n+/, '');
+  // Outside the functions the text keeps its lines, minus comments, indentation, trailing blanks and empty lines.
+  const outside = (from, to) => source.slice(from, to).replace(/\/\/[^\n]*/g, '').replace(/^[ \t]+|[ \t]+$/gm, '').replace(/\n{2,}/g, '\n').replace(/^\n+/, '');
   const parts = [];
   let end = 0;
   for (const f of functions) {

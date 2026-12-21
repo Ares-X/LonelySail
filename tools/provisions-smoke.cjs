@@ -6,19 +6,17 @@
 // 5) At-sea repair kit: rejected >1.5 m/s, interrupted if accelerating, succeeds in 8s (+22% capped at 75%), stops ongoing flooding even below floodThreshold.
 // 6) Rainy camp fire: fails without firestarter, succeeds and consumes 1 firestarter in rain; dry weather needs none.
 // 7) Camp roast packed to boat (#camp-pack): respects galley reservation, allows full-hold conversion (net 0 kg delta), enforces 3-meal cap, eatMeal consumes 1.
-// 8) Old-save migration via real IndexedDB reload.
 // 9) Shipwreck single-transaction settlement clears repairKit, firestarter, and meals alongside cargo/fish.
 'use strict';
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const {pathToFileURL} = require('node:url');
 const {launchBrowser} = require('./browser.cjs');
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 const {waitForVoyageFrame} = require('./game-ready.cjs');
 
-const url = pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
+const url = qaGameURL(process.argv[2]);
 const shotDir = process.env.PROVISIONS_SHOT_DIR || '';
 
 async function bootAtPort(page, query = '?test') {
@@ -307,25 +305,6 @@ async function main() {
       return {ok, state, left: sailQA.Ledger.state.provisions.firestarter};
     });
     assert.deepEqual(dryIgnite, {ok: true, state: 'small', left: 0});
-
-    // 8) Old-save migration via real IndexedDB reload (remove provisions key directly).
-    const migrated = await page.evaluate(async () => {
-      await new Promise((resolve, reject) => {
-        const tx = sailQA.Ledger.db.transaction('accounts', 'readwrite');
-        const store = tx.objectStore('accounts');
-        store.get('captain').onsuccess = e => {
-          const account = e.target.result;
-          delete account.provisions;
-          account.revision++;
-          store.put(account, 'captain');
-        };
-        tx.oncomplete = resolve;
-        tx.onabort = () => reject(tx.error);
-      });
-      await sailQA.Ledger.reload();
-      return sailQA.Ledger.state.provisions;
-    });
-    assert.deepEqual(migrated, {repairKit: 0, firestarter: 0, meals: []});
 
     // 9) Shipwreck clears provisions (repairKit, firestarter, meals) in the SAME single-transaction Ledger.change!
     const wreckResult = await page.evaluate(async () => {

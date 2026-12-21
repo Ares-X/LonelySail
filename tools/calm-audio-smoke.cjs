@@ -79,6 +79,7 @@ async function main() {
       // The scene takes the helm only once its resources are ready; keys sent before are queued as a departure.
       await waitForVoyageFrame(page);
       await page.keyboard.press('h');
+      await page.locator('#help-tabs [data-manual=trial]').click();
       await page.locator('#sailing-view').selectOption('2');
       await page.waitForFunction(() => window.sailQA?.rendererReady && sailQA.Snd.ready && sailQA.Snd.ctx.state === 'running');
       assert.ok(await page.evaluate(async () => await sailQA.Snd.foleyReady && !sailQA.Snd.foley.wind), 'wind has no recorded loop');
@@ -107,7 +108,7 @@ async function main() {
         window.readSea = async (glide = false) => {
           if (glide) sailQA.Boat.u = 4;
           const energy = Object.fromEntries(Object.keys(meters).map(key => [key, 0]));
-          let samples = 0, wakeFrames = 0, last = sailQA.Snd.ctx.currentTime;
+          let samples = 0, last = sailQA.Snd.ctx.currentTime;
           const start = last, deadline = performance.now() + 8000;
           while (sailQA.Snd.ctx.currentTime - start < 2.3) {
             const now = sailQA.Snd.ctx.currentTime;
@@ -120,20 +121,20 @@ async function main() {
                 meter.getFloatTimeDomainData(buffer);
                 for (const x of buffer) energy[key] += x*x;
               }
-              if (sailQA.Trail.head?.t === sailQA.S.simT) wakeFrames++;
               samples += buffer.length;
             }
             await new Promise(resolve => setTimeout(resolve, 32));
           }
           const db = n => n ? 10*Math.log10(n/samples) : -Infinity;
           return {wind: sailQA.Weather.cur.wind, wave: sailQA.Waves.windSeaHeight, swell: sailQA.Waves.Hs, speed: sailQA.Boat.u,
-            coast: sailQA.Islands.nearestShore(sailQA.Cam.pos[0], sailQA.Cam.pos[2]).d, wakeFrames,
+            coast: sailQA.Islands.nearestShore(sailQA.Cam.pos[0], sailQA.Cam.pos[2]).d,
             ...Object.fromEntries(Object.entries(energy).map(([key, n]) => [key, db(n)]))};
         };
       });
     }
     async function weather(label) {
       await page.keyboard.press('h');
+      await page.locator('#help-tabs [data-manual=trial]').click();
       await page.locator('#weather-mode').selectOption({label});
     }
     async function read(seconds, glide = false) {
@@ -143,6 +144,16 @@ async function main() {
       }, [seconds, glide]);
     }
     await open('13');
+    // The scene starts within earshot of land. Put the boat down on the nearest open water instead.
+    assert.ok(await page.evaluate(() => {
+      const {Waves, Islands, Boat} = sailQA;
+      for (let reach = 1000; reach < 20000; reach += 500) for (let turn = 0; turn < 2*Math.PI; turn += Math.PI/12) {
+        const dx = reach*Math.sin(turn), dz = reach*Math.cos(turn);
+        if (Islands.nearestShore(Boat.x + dx, Boat.z + dz).d < 1500) continue;
+        Waves.originX += dx; Waves.originZ += dz;
+        return true;
+      }
+    }), 'open water within reach of the scene');
     await weather('无风');
     const calm = await read(240), glide = await read(0, true);
     await weather('微风');
@@ -163,7 +174,7 @@ async function main() {
     assert.ok(calm.air < -90 && calm.wash < -90 && calm.wake < -90 && calm.shore < -90,
       'no wind, whitewater, wake or distant surf in a calm offshore scene');
     assert.ok(calm.ocean < -50 && calm.ocean > -85, 'a quiet unbroken swell remains audible');
-    assert.ok(glide.speed > 1 && glide.wakeFrames > 0 && calm.wakeFrames === 0, 'visible wake from coasting hull');
+    assert.ok(glide.speed > 1, 'a coasting hull');
     assert.ok(glide.wake > -50 && glide.air < -90 && glide.wash < -90 && glide.ambience > -52,
       'coasting wakes the water while the calm air stays quiet');
     assert.ok(breeze.air > -75 && gale.air > breeze.air + 15 && gale.wash > -55, 'breeze and breaking gale');

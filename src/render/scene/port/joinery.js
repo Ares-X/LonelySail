@@ -1,9 +1,10 @@
-import {dark, hemp, iron, lantern, tar, timber} from './fittings.js';
+import sceneLabels from '../../../core/scene-identifiers.js';
+import {cargo, dark, hemp, iron, lantern, tar, timber} from './fittings.js';
 import {pi} from './kit.js';
 
 // Each worn board keeps its own cut coordinates when packed into the town.
 export function bench(K, parent, x, y, z) {
-  const g = K.group(parent, '长凳', x, y, z);
+  const g = K.group(parent, sceneLabels["bench"], x, y, z);
   for (const s of [-1, 1]) {
     const u = .73 * s;
     K.box(g, 'oak', dark, u, .18, .15, .103, .38, .111, [-.08, 0, 0]);
@@ -24,7 +25,7 @@ export function bench(K, parent, x, y, z) {
 }
 
 export function shipwright(K, parent) {
-  const g = K.group(parent, '木工架', 2.6, .05, 3.2);
+  const g = K.group(parent, sceneLabels["carpenters-rack"], 2.6, .05, 3.2);
   for (const v of [-1, 1]) {
     K.box(g, 'oak', 0xafa08c, 0, .105, v, 3.14, .194, .26);
     for (const s of [-1, 1]) {
@@ -51,7 +52,7 @@ export function shipwright(K, parent) {
   }
   lantern(K, g, -.48, 1.422, 1.28, .8, 3.2);
   // Hand plane, wedge and iron on the working face.
-  const plane = K.group(g, '木刨', .39, 1.228, 1.23, -.31);
+  const plane = K.group(g, sceneLabels["hand-plane"], .39, 1.228, 1.23, -.31);
   K.box(plane, 'oak', timber, 0, .047, 0, .42, .094, .112);
   K.box(plane, 'iron', iron, -.04, .142, 0, .021, .156, .072, [0, 0, .62]);
   K.box(plane, 'oak', dark, .006, .121, 0, .044, .108, .078, [0, 0, .56]);
@@ -59,10 +60,28 @@ export function shipwright(K, parent) {
 }
 
 export function timberStack(K, parent) {
-  const g = K.group(parent, '木料垛', 44.41, 2.05, -66);
+  const g = K.group(parent, sceneLabels["timber-stack"], 44.41, 2.05, -66);
   for (const v of [-1.84, 1.84]) K.box(g, 'oak', dark, 0, .07, v, 1.49, .14, .14);
   for (let row = 0; row < 4; row++) for (let col = -1; col <= 1; col++) {
     K.box(g, 'oak', timber, .424 * col, .227 + .177 * row, K.rand(-.14, .14),
       .391, .172, K.rand(4.72, 5.12), [0, K.rand(-.005, .005), 0], K.rand(.75, 1.12));
   }
+}
+
+export function handcart(K, parent, x, y, z) {
+  const g = K.group(parent, sceneLabels["loaded-cart"], x, y, z, .51);
+  K.cyl(g, 'iron', iron, 0, .32, -.13, .033, .033, 1.27, 9, [0, 0, pi/2]);
+  for (const side of [-1, 1]) {
+    const wheel = K.group(g, sceneLabels["cartwheel"], .546 * side, .32, -.13, pi/2);
+    K.hoop(wheel, 'iron', iron, 0, 0, 0, .297, .025, [0, 0, 0], 20);
+    K.hoop(wheel, 'plain', 0x80583a, 0, 0, 0, .276, .024, [0, 0, 0], 20);
+    for (let i = 0; i < 5; i++) K.box(wheel, 'oak', timber, 0, 0, 0, .535, .027, .031, [0, 0, i*pi/5]);
+    K.cyl(wheel, 'iron', tar, 0, 0, 0, .075, .071, .148, 10, [pi/2, 0, 0]);
+    K.box(g, 'oak', dark, side * .371, .39, -.034, .078, .095, 1.42);
+    K.box(g, 'oak', dark, side * .371, .18, .52, .071, .38, .082);
+    K.beam(g, timber, [side * .371, .39, .41], [side * .321, .736, 1.32], .071);
+  }
+  for (let i = -3; i <= 3; i++) K.box(g, 'oak', timber, 0, .47, i * .172, .94, .071, .163);
+  cargo(K, g, 0, .506, -.19, 0, 'code', 'crate');
+  cargo(K, g, .046, .512, .36, -.1, 'code', 'coil');
 }

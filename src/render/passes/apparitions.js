@@ -1,3 +1,5 @@
+import sceneLabels from '../../core/scene-identifiers.js';
+import { Snd } from '../../voyage/aboard.js';
 import { Activity } from '../../voyage/activity.js';
 import { Globe, devilReef, elderBanks, sleeperBank, tabletSite } from '../../world/geography.js';
 import { inView, clamp, dot3, smooth } from '../../core/math.js';
@@ -12,13 +14,13 @@ import { ReefSwimmers } from '../../wildlife/ice-and-reef.js';
 import { PR } from '../programs.js';
 import { RT } from '../targets.js';
 import { sleeperReady } from '../startup.js';
-import { Storm } from '../../world/trail-and-storm.js';
+import { Storm } from '../../world/storm.js';
 import { Cam } from '../../voyage/camera.js';
 import { S, underway } from '../../voyage/state.js';
 
 // What the screen looked like when the gaze last held: a small copy with a mip chain, which the composite samples
 // by blur radius. It is black until the first capture.
-const retinaTexture=makeTexture({label:'凝视残像',size:[192,128],format:'rgba8unorm',mips:true,target:true,filter:trilinear});
+const retinaTexture=makeTexture({label:sceneLabels["gaze-afterimage"],size:[192,128],format:'rgba8unorm',mips:true,target:true,filter:trilinear});
 const retinaTarget=makeTarget({color:[textureView(retinaTexture)]});
 
 
@@ -33,6 +35,7 @@ const sleeperFixations=[[-.49,.68,.27],[-.10,.64,.24],[-.35,.42,.29]];
 const dagonFixations=[[-.48,.61,.19],[.14,.48,.28],[.67,.49,.17]];
 const ElderGaze={
   reducedMotion:matchMedia('(prefers-reduced-motion: reduce)'), level:0, time:0,
+  quiet:false,
   site:null, samples:[], visible:null, pressure:0, watch:0, steady:0, dir:[0,0,1],
   focus:[.5,.5], field:[.5,.5,.3,.25], lastField:[.5,.5,.3,.25],
   query:null, pending:null, testedAt:-Infinity, capturedAt:-Infinity, aspect:0,
@@ -102,12 +105,16 @@ const ElderGaze={
         this.consider(devilReef,presence,points,2.4,1.2);
       }
     }
-    if(this.site && document.querySelector('dialog[open]')) this.site=null;
+    const blocked=document.hidden || !underway || Activity.temple || document.querySelector('dialog[open]');
+    if(blocked)this.site=null;
     if(this.site!==prior) this.visible=null;
     const seen=this.site && this.visible===this.site;
-    const meeting=seen && this.site===sleeperBank ? SleeperPassage.eyeContact*this.pressure : 0;
+    const sleeperSeen=seen && this.site===sleeperBank && sleeperReady;
+    this.quiet=Snd.apparitionPrelude(sleeperSeen,this.pressure,blocked);
+    const reveal=seen && (this.site!==sleeperBank || (Snd.quietLatched && !this.quiet));
+    const meeting=reveal && this.site===sleeperBank ? SleeperPassage.eyeContact*this.pressure : 0;
     this.watch+=(meeting-this.watch)*-Math.expm1(-dt/(meeting>this.watch?1.8:2.6));
-    const target=seen?this.pressure:0;
+    const target=reveal?this.pressure:0;
     this.level+=(target-this.level)*-Math.expm1(-dt/(target>this.level?3.2:2.25));
     if(!target && this.level<.003) this.level=0;
     const follow=-Math.expm1(-dt/(seen ? .30 : 1.25));

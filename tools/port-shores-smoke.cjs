@@ -26,7 +26,7 @@ async function main() {
   }
   const browser=await launchBrowser();
   try {
-    const page=await browser.newPage({viewport:{width:1280,height:720},offline:true});
+    const page=await browser.newPage({viewport:{width:1280,height:720},offline:true,locale:'zh-CN'});
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
     const file=process.argv[2] || qaGamePath();
@@ -61,13 +61,30 @@ async function main() {
       for(let u=125;u<=190;u++)for(let v=-225;v<=-180;v++)
         west=Math.max(west,Islands.chartDepth(x+u,z+v));
       const intrusion=Math.max(...samples.map(([u,h,v])=>Islands.chartDepth(x+u,z+v)-h));
-      return {result,lip,west,intrusion,bridge:!!harbourContact(x+24,z-24,0,1,2,1),channel:!!harbourContact(x,z-24,0,1,2,1)};
+      const {dory}=plans.home;
+      return {result,lip,west,intrusion,
+        hull:!!harbourContact(x+dory.x,z+dory.z,0,1,.08,.08),
+        water:!!harbourContact(x+dory.x,z+dory.z+2.4,0,1,.08,.08),
+        bridge:!!harbourContact(x+24,z-24,0,1,2,1),channel:!!harbourContact(x,z-24,0,1,2,1)};
     },{plans:shores,samples});
     console.log(soundings);
     assert.ok(soundings.intrusion<=0,'grass through a tread');
     assert.ok(soundings.lip<=-3,`return approach ${soundings.lip}`);
     assert.ok(soundings.west<=-3,`western bank ${soundings.west}`);
     assert.ok(soundings.bridge && !soundings.channel);
+    assert.ok(soundings.hull && !soundings.water);
+    const waitForLanding=async()=>{
+      assert.equal(await page.locator('#shore-visit').getAttribute('aria-busy'),'true');
+      await page.waitForFunction(()=>{
+        sailQA.frame(performance.now());
+        return !document.querySelector('#shore-visit').hasAttribute('aria-busy');
+      });
+      assert.ok(await page.evaluate(()=>{
+        const {harbourRenderer,coastalSurvey}=sailQA;
+        const shore=harbourRenderer.shore, survey=coastalSurvey(shore.island);
+        return shore.caster.index.count>0 && survey.active.step===1 && survey.settled;
+      }));
+    };
     const state=()=>page.evaluate(()=>[sailQA.Weather.absX(),sailQA.Weather.absZ(),sailQA.S.simT,sailQA.Cam.pos,sailQA.Cam.shoreTime]);
     for(const [id,route] of [['home',['pier','office','inn','yard','lane','cemetery','lane','office','pier']],
       ['cape',['pier','cottage','tower','cottage','pier']]]) {
@@ -84,12 +101,68 @@ async function main() {
       await page.locator('#port-open').click();
       const before=await state();
       await page.locator('#shore-open').click();
+      await waitForLanding();
+      assert.deepEqual(await state(),before,'preparing the shore must not advance the voyage');
       const plan=shores[id];
+      if(id==='home') {
+        // Run against the self-contained build. An asset path dropped by
+        // the packer can otherwise leave a playable but empty market.
+        await page.waitForFunction(()=>{
+          sailQA.frame(performance.now());
+          return sailQA.harbourRenderer.cargo.assetState!=='loading';
+        });
+        const stock=await page.evaluate(()=>{
+          const {cargo,shore}=sailQA.harbourRenderer;
+          const originals=new Map(), shared=new Set();
+          cargo.models.traverse(o=>{if(o.isMesh)originals.set(o.geometry,o.material);});
+          cargo.quay.traverse(o=>{
+            if(o.isMesh && o.material.map && originals.get(o.geometry)===o.material)
+              shared.add(o.material);
+          });
+          // Inspect the drawn batch, not just the downloaded GLB. Both
+          // fitted gables, the tavern, the dyer and the lane house contribute indices.
+          const {index,attributes:{surface}}=shore.caster;
+          let hallTriangles=0;
+          for(let i=0;i<index.count;i+=3)if(surface.getZ(index.getX(i))>=60)hallTriangles++;
+          return [cargo.assetState,cargo.quay.visible,shared.size,shore.lights.length,
+            hallTriangles,shore.gutters.length,
+            shore.lights.some((z,i)=>i%4===2 && z< -75 && shore.lights[i+1]>0)];
+        });
+        assert.deepEqual(stock,['ready',true,5,48,103888,48,true]);
+      }
+      const firstStop=id==='home'?'inn':'cottage';
+      if(id==='home')await page.keyboard.press('w');
+      else await page.mouse.click(460,225);
+      await page.locator('#shore-skip').waitFor();
+      const moving=await page.evaluate(()=>{
+        const {ShoreVisit,Cam}=sailQA, {walk}=ShoreVisit;
+        const sample=t=>ShoreVisit.draw(Cam,16/9,()=>Cam.pos,walk.started+t*walk.duration);
+        return {to:walk.to,duration:walk.duration,origin:sample(0),middle:sample(.5),arrival:sample(1)};
+      });
+      assert.equal(moving.to,firstStop);
+      assert.ok(moving.duration>=2000 && moving.duration<=3000);
+      assert.notDeepEqual(moving.middle,moving.origin);
+      assert.notDeepEqual(moving.middle,moving.arrival);
+      assert.equal(await page.locator('#shore-location').textContent(),plan.title+' · '+plan.sites[firstStop].name);
+      assert.deepEqual(await state(),before);
+      await page.locator('#shore-ways').getByText(plan.sites.pier.name,{exact:true}).click();
+      await page.keyboard.press('Space');
       for(const [i,key] of route.entries()) {
         const site=plan.sites[key];
-        if(i) await page.locator('#shore-ways').getByText(site.name,{exact:true}).click();
+        if(i) {
+          await page.locator('#shore-ways').getByText(site.name,{exact:true}).click();
+          await page.locator('#shore-skip').click();
+        }
         assert.equal(await page.locator('#shore-location').textContent(),plan.title+' · '+site.name);
         await page.evaluate(()=>{sailQA.advanceFrame(.5);sailQA.frame(performance.now());});
+        if(key==='lane') {
+          const street=await page.evaluate(()=>{
+            const {lights,quayLights}=sailQA.harbourRenderer.shore;
+            return [lights.slice(0,4).every((v,i)=>v===quayLights[i]),
+              lights.filter((z,i)=>i%4===2 && z< -100 && lights[i+1]>0).length];
+          });
+          assert.ok(street[0] && street[1]>=8,'walking uphill moves the fill lights but keeps the cached shadow');
+        }
         if(!i) {
           await page.evaluate(finishCoastWork);
           await page.evaluate(async()=>{
@@ -115,6 +188,7 @@ async function main() {
         for(const [key,tab] of [['inn','market'],['office','freight'],['yard','shipyard']]) {
           if(key==='inn')await page.locator('.shore-door').click();
           else await page.locator('#shore-ways').getByText(plan.sites[key].name).click();
+          await page.locator('#shore-skip').click();
           assert.equal(await page.locator('#shore-location').textContent(),plan.title+' · '+plan.sites[key].name);
           await page.evaluate(()=>sailQA.frame(performance.now()+100));
           await page.locator('.shore-door').click();
@@ -142,10 +216,17 @@ async function main() {
     await configureScene(page,{file},scenario);
     const arrival=await state();
     await land.click();
+    await waitForLanding();
     assert.equal(await page.locator('#shore-location').textContent(),'灯岬港 · 栈桥');
-    for(const [i,key] of ['cottage','tower','cottage'].entries()) {
+    for(const [i,key] of ['cottage','tower','lanternRoom'].entries()) {
       await page.evaluate(i=>sailQA.frame(performance.now()+i*100),i+1);
       await page.locator('.shore-door').click();
+      await page.locator('#shore-skip').click();
+      assert.equal(await page.locator('#shore-location').textContent(),'灯岬港 · '+shores.cape.sites[key].name);
+    }
+    for(const key of ['tower','cottage']) {
+      await page.locator('#shore-ways').getByText(shores.cape.sites[key].name,{exact:true}).click();
+      await page.locator('#shore-skip').click();
       assert.equal(await page.locator('#shore-location').textContent(),'灯岬港 · '+shores.cape.sites[key].name);
     }
     await page.locator('#shore-back').click();

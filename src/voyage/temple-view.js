@@ -3,6 +3,7 @@ import { clamp, smooth } from '../core/math.js';
 import { SailTrial } from '../navigation/pilotage.js';
 import { RenderResolution } from '../render/targets.js';
 import { byId } from '../ui/dom.js';
+import { t } from '../i18n/language.js';
 import { Globe, templeSite } from '../world/geography.js';
 import { Waves } from '../world/waves.js';
 import { Weather } from '../world/weather.js';
@@ -34,11 +35,16 @@ const TempleView = {
     this.active = !this.active;
     if (this.active) { SailTrial.stop(); this.yaw = .16; this.distance = 29; }
     Cam.first = true;
-    const toggle=byId('temple-look'), label=this.active ? '返回海面' : '潜入海底';
-    toggle.querySelector('.tool-label').textContent=label;
+    const toggle=byId('temple-look');
     toggle.querySelector('use').setAttribute('href',this.active?'#pi-back':'#pi-eye');
-    toggle.title=label+'（V）';
     toggle.setAttribute('aria-pressed', String(this.active));
+    this.localize();
+  },
+  localize() {
+    const toggle=byId('temple-look'), label=t('settings',this.active?'templeSurface':'templeLook');
+    toggle.querySelector('.tool-label').textContent=label;
+    toggle.title=t('settings','templeViewShortcut',{label});
+    toggle.lang=document.documentElement.dataset.gameLanguage==='zh'?'zh-Hans':'en';
   },
   zoom(metres) {
     this.distance = clamp(this.distance+metres, 11, 39);
@@ -55,7 +61,11 @@ const TempleView = {
     cam.tgt = [x-2.15+7.4*narrow, -8.65, z-13]; cam.up = [0,1,0];
     cam.fov=2*Math.atan(Math.max(Math.tan(27.5*Math.PI/180),.40/aspect));
   },
-  init() { byId('temple-look').onclick=()=>this.toggle(); }
+  init() {
+    byId('temple-look').onclick=()=>this.toggle();
+    this.localize();
+    byId('game-language').addEventListener('change',()=>queueMicrotask(()=>this.localize()));
+  }
 };
 
 export { TempleView };

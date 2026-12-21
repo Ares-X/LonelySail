@@ -1,6 +1,6 @@
 import { COLOR_FORMAT, DEPTH_FORMAT, DOCK_COLOR_FORMAT, DOCK_DEPTH_FORMAT, graphics } from './context.js';
 import { haltVoyage, runtimeHalted } from '../startup/runtime-status.js';
-import { bootWork, retryOnWebGL2 } from '../startup/cover-state.js';
+import { bootWork, retryOnWebGL2, startupText } from '../startup/cover-state.js';
 import { RT, RenderResolution, rememberRenderLevel, tierPipelines } from './targets.js';
 import { State, canvasTarget, fullscreen, preparePipelines, setU, stripQuad, targetFormat, utilitiesReady, variant, vertexLayout } from './gpu.js';
 import { NW } from '../shaders/sky.js';
@@ -10,9 +10,11 @@ import { PR } from './programs.js';
 import { propPipelines } from './props.js';
 import { bindMantleSculpt, bindSleeperRelief } from '../world/sleeper-relief.js';
 import { bakeOceanTextures, oceanBakePipelines } from './static-targets.js';
+import { hullWaterPipelines } from './passes/hull-water.js';
+import { sprayPipelines } from './passes/hull-spray.js';
 import { ripplePipelines } from './passes/ripples.js';
 import { bindWindPatches } from './voyage-uniforms.js';
-import { bowSheetMesh, rigSpanMesh, sprayPointMesh, vesselLayout } from '../vessels/vessel-mesh.js';
+import { railOverflowMesh, rigSpanMesh, sprayPointMesh, vesselLayout } from '../vessels/vessel-mesh.js';
 import { islandAttributes, reliefInstances } from '../world/coastlines.js';
 
 let pipelinesReady=false, sleeperReady=false, templeReady=false;
@@ -39,6 +41,9 @@ function startupPipelines(multisampled) {
     [PR.harbour,scene,vessels[0],State.opaque],
     [PR.harbour,sceneSamples,vessels[0],State.opaque],
     [PR.worksShadow,shadow,vessels[0],State.caster],
+    [PR.woodland,scene,vessels[2],State.opaque],
+    [PR.woodland,sceneSamples,vessels[2],State.opaque],
+    [PR.woodShadow,shadow,vessels[2],State.caster],
     ...propPipelines(scene,sceneSamples),
     [PR.isl,scene,lattice,State.opaque], [PR.islDepth,scene,lattice,State.depthOnly],
     // The running rig is drawn solid only into single-sample targets; the main ×4 view draws it filtered.
@@ -46,7 +51,7 @@ function startupPipelines(multisampled) {
     ...terrain.flatMap(([mesh,shade,depth])=>[[PR.isl,scene,mesh,shade],[PR.islDepth,scene,mesh,depth],[PR.islResolve,sceneSamples,mesh,shade]]),
     // The sea's depth alone goes into the shaded image beneath a smaller sea image.
     ...(multisampled && PR.oceanDepth ? [[PR.oceanDepth,scene,sea,State.depthOnly]] : []), [PR.ocean,scene,sea,State.opaque],
-    [PR.oceanResolve,sceneSamples,sea,State.opaque], [PR.sky,sceneSamples,fullscreen,State.behind], [PR.sky,image,fullscreen,State.overlay], [PR.skyUpsample,sceneSamples,fullscreen,State.behind], [PR.sky,sceneSamples,fullscreen,State.skySharp],
+    [PR.oceanResolve,sceneSamples,sea,State.opaque], [PR.sky,sceneSamples,fullscreen,State.behind], [PR.sky,image,fullscreen,State.overlay], [PR.skyUpsample,sceneSamples,fullscreen,State.behind], [PR.sunBeams,image,fullscreen,State.overlay], [PR.sky,sceneSamples,fullscreen,State.skySharp],
     [PR.reflection,image,fullscreen,State.overlay], [PR.bright,image,fullscreen,State.overlay], [PR.down,image,fullscreen,State.overlay],
     [PR.portGlow,image,fullscreen,State.overlay], [PR.portPaint,canvasTarget,fullscreen,State.overlay],
     [PR.up,image,fullscreen,State.additive], [PR.comp,canvasTarget,fullscreen,State.overlay],
@@ -54,37 +59,41 @@ function startupPipelines(multisampled) {
     ...[...vessels,rig].map(mesh=>[PR.shadow,shadow,mesh,State.caster]),
     [PR.shower,targetFormat([COLOR_FORMAT,COLOR_FORMAT]),fullscreen,State.overlay], [PR.retina,targetFormat(['rgba8unorm']),fullscreen,State.overlay],
     [PR.rigging,sceneSamples,rigSpanMesh,State.blended], [PR.pts,sceneSamples,sprayPointMesh,State.blended],
-    [PR.rain,sceneSamples,stripQuad,State.blended], [PR.bowSheets,sceneSamples,bowSheetMesh,State.blended], [PR.overBow,sceneSamples,fullscreen,State.blended],
+    [PR.rain,sceneSamples,stripQuad,State.blended], [PR.railOverflow,sceneSamples,railOverflowMesh,State.blended],
     [PR.glow,sceneSamples,fullscreen,State.additiveTested], [PR.glow,sceneSamples,fullscreen,State.probe],
     [PR.lightning,sceneSamples,stripQuad,State.lightning], [PR.lightning,scene,stripQuad,State.blended],
     // The sea mist and camp fire: their own targets, and the composite onto the colour of the resolved scene.
     [PR.pineShadow,targetFormat(['rgba8unorm']),fullscreen,State.overlay], [PR.mist,image,fullscreen,State.overlay],
     [PR.shoreMist,image,fullscreen,State.blended],
-    [PR.mistUp,image,fullscreen,State.blended], [PR.lanternFog,image,fullscreen,State.additive], [PR.campFlame,image,fullscreen,State.overlay], [PR.campFire,image,fullscreen,State.blended],
+    [PR.shoreContact,image,fullscreen,State.blended], [PR.mistUp,image,fullscreen,State.blended], [PR.lanternFog,image,fullscreen,State.additive], [PR.campFlame,image,fullscreen,State.overlay], [PR.campFire,image,fullscreen,State.blended],
     // The particles drawn after a mist or fire has resolved the scene go on the single-sample target; the low tier draws them there always.
     [PR.pts,scene,sprayPointMesh,State.blended],
-    [PR.shoreRain,scene,stripQuad,State.blended], [PR.rain,scene,stripQuad,State.blended], [PR.bowSheets,scene,bowSheetMesh,State.blended], [PR.overBow,scene,fullscreen,State.blended],
+    [PR.shoreRain,scene,stripQuad,State.blended], [PR.rain,scene,stripQuad,State.blended], [PR.railOverflow,scene,railOverflowMesh,State.blended],
     [PR.glow,scene,fullscreen,State.additiveTested],
     // Wave lips and the sea spray: in the scene pass, and the spray also after a resolve.
     [PR.breakerLips,sceneSamples,lip,State.blended],
-    [PR.spindrift,sceneSamples,fullscreen,State.blended], [PR.breakerSpray,sceneSamples,fullscreen,State.blended],
-    [PR.spindrift,scene,fullscreen,State.blended], [PR.breakerSpray,scene,fullscreen,State.blended],
     // The dock preview cards: the boat and its rig on an 8-bit sRGB card (its shadow pass is the vessel shadow's).
     ...[...vessels,rig].map(mesh=>[PR.boat,targetFormat([DOCK_COLOR_FORMAT],DOCK_DEPTH_FORMAT),mesh,State.opaque]),
     // The reef apparition, the drifting floes, the fishing gear, the flying fish with their rings, the whale's blow, and the temple's water column and snow.
     [PR.deepOne,sceneSamples,fullscreen,State.blendedCullFrontWritten], [PR.deepOne,scene,fullscreen,State.blendedCullFrontWritten], [PR.deepOne,scene,fullscreen,State.blendedCullBackWritten],
     [PR.driftIce,sceneSamples,floe,State.opaque], [PR.driftIce,sceneSamples,floe,State.submerged], [PR.driftIce,scene,floe,State.opaque], [PR.driftIce,scene,floe,State.submerged],
-    [PR.tackle,sceneSamples,vessels[0],State.opaque], [PR.tackle,scene,vessels[0],State.opaque],
-    [PR.flyingFish,sceneSamples,flyingFish,State.opaque], [PR.flyingFish,scene,flyingFish,State.opaque],
-    [PR.flyingRings,sceneSamples,rings,State.blended], [PR.flyingRings,scene,rings,State.blended],
-    [PR.whaleBreath,sceneSamples,fullscreen,State.blended], [PR.whaleBreath,scene,fullscreen,State.blended],
-    [PR.undersea,sceneSamples,fullscreen,State.opaque], [PR.undersea,scene,fullscreen,State.opaque],
-    [PR.plankton,sceneSamples,fullscreen,State.additiveTested], [PR.plankton,scene,fullscreen,State.additiveTested],
-    // The lantern jellies (a bell grid with one pose each, as a ripple's), the star tide's swimmer map, and the reef swimmers: their skin (also in the mirror) and wake grid.
-    [PR.jellies,sceneSamples,rings,State.blended], [PR.jellies,scene,rings,State.blended],
-    [PR.nightSwimmers,targetFormat(['rgba8unorm']),vertexLayout([],[{loc:0,size:4},{loc:1,size:4}]),State.additive],
-    [PR.reefSkin,sceneSamples,vessels[0],State.opaque], [PR.reefSkin,scene,vessels[0],State.opaque],
-    [PR.reefWake,sceneSamples,lip,State.blended], [PR.reefWake,scene,lip,State.blended]
+    // Spray and wildlife can draw either side of the sea-mist resolve.
+    ...[sceneSamples,scene].flatMap(target=>[
+      [PR.tackle,target,vessels[0],State.opaque],
+      [PR.flyingFish,target,flyingFish,State.opaque],
+      [PR.flyingRings,target,rings,State.blended],
+      [PR.spindrift,target,fullscreen,State.blended],
+      [PR.breakerSpray,target,fullscreen,State.blended],
+      [PR.whaleBreath,target,fullscreen,State.blended],
+      [PR.ridge,target,stripQuad,State.blended],
+      [PR.waterspout,target,stripQuad,State.blended],
+      [PR.undersea,target,fullscreen,State.opaque],
+      [PR.plankton,target,fullscreen,State.additiveTested],
+      [PR.jellies,target,rings,State.blended],
+      [PR.reefSkin,target,vessels[0],State.opaque],
+      [PR.reefWake,target,lip,State.blended]
+    ]),
+    [PR.nightSwimmers,targetFormat(['rgba8unorm']),vertexLayout([],[{loc:0,size:4},{loc:1,size:4}]),State.additive]
   ];
   return pipelines.filter(([program])=>!program.absent);
 }
@@ -132,7 +141,7 @@ function finishLeanStart(stands,started,later) {
   });
 }
 function finishStartupPrograms() {
-  bindWindPatches([PR.ocean, PR.oceanResolve]);
+  bindWindPatches([PR.ocean, PR.oceanResolve, PR.woodland, PR.woodShadow, PR.pineEdge, PR.shore, PR.portShadow].filter(p=>!p.absent));
   // Water parcels use the same dispersion as boat physics at both foam ages.
   const foamLag=new Float32Array(NW*4);
   for(let i=0;i<NW;i++){
@@ -169,7 +178,7 @@ function startRenderer(onReady, templeView) {
       if (deferWater && use[0]===PR.undersea) water.push(use);
       else uses.push(use);
     }
-    uses.push(...oceanBakePipelines(),...ripplePipelines());
+    uses.push(...oceanBakePipelines(),...ripplePipelines(),...hullWaterPipelines(),...sprayPipelines(targetFormat([COLOR_FORMAT],DEPTH_FORMAT)));
     bootWork('renderer',0,uses.length);
     return Promise.all([preparePipelines(uses,(done,total,fraction)=>bootWork('renderer',done,total,fraction)),utilitiesReady]);
   });
@@ -199,7 +208,7 @@ function startRenderer(onReady, templeView) {
   }).catch(error=>{
     // A bad module or a lost device is reported before the pipelines reject, and names the cause. WebGPU that cannot
     // compile them hands the tab to WebGL2.
-    if (!runtimeHalted && !retryOnWebGL2(error)) haltVoyage('海面未能启动。请刷新页面重试。',error);
+    if (!runtimeHalted && !retryOnWebGL2(error)) haltVoyage(startupText('renderStartupFault'),error);
     console.error(error);
   });
 }

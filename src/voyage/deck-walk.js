@@ -1,7 +1,9 @@
 import { UI } from './aboard.js';
 import { Activity } from './activity.js';
 import { byId, closeDeckTools } from '../ui/dom.js';
-import { lerp } from '../core/math.js';
+import { t } from '../i18n/language.js';
+import { M4, clamp, lerp } from '../core/math.js';
+import { Boat } from '../vessels/boat-state.js';
 import { Snd } from '../audio/soundscape.js';
 import { vessel } from '../render/scene-resources.js';
 import { Cam } from './camera.js';
@@ -35,6 +37,7 @@ const DeckWalk = {
       this.lantern=this.lantern===null ? 1 : this.lantern===1 ? 0 : null;
       this.sync();
     };
+    byId('game-language').addEventListener('change',()=>queueMicrotask(()=>this.syncActionCopy()));
     this.sync();
   },
   toggle() {
@@ -121,15 +124,28 @@ const DeckWalk = {
     for(const button of this.stations) button.setAttribute('aria-pressed',String(button.dataset.deckStation===this.station));
     this.seat.disabled=this.station==='helm';
     this.seat.setAttribute('aria-pressed',String(this.sitting));
-    this.seat.textContent=this.sitting?'站起':'坐下';
     this.glass.setAttribute('aria-pressed',String(this.spyglass));
-    this.glass.textContent=this.spyglass?'收起望远镜':'望远镜';
-    this.light.textContent='船灯 · '+(this.lantern===null?'自动':this.lantern?'亮':'灭');
+    this.syncActionCopy();
   },
-  eye(dt) {
-    const point=vessel.attach[`crew.${this.station}.feet`];
-    if(!point) return vessel.attach.eye.at;
-    const foot=point.at, height=this.sitting ? .94 : 1.52;
+  syncActionCopy() {
+    this.seat.textContent=t('deck-stations',this.sitting?'stand':'sit');
+    this.glass.textContent=t('deck-stations',this.spyglass?'lowerGlass':'glass');
+    this.light.textContent=t('deck-stations',this.lantern===null?'lightAuto':this.lantern?'lightOn':'lightOff');
+  },
+  // All player viewpoints on deck are resolved in the hull frame. The
+  // steering view and the helm station use the same seated pose.
+  eye(station,dt,yaw,pitch) {
+    if(station==='helm'){
+      const eye=vessel.attach.eye.at, joint=vessel.attach['crew.neck']?.at;
+      if(!joint) return eye;
+      // Turn about the nape so a downward glance clears the collar.
+      const height=eye[1]-joint[1], reach=Math.hypot(eye[0]-joint[0],eye[2]-joint[2]);
+      const bend=clamp(-.58*pitch,-.49,.75), c=Math.cos(bend), s=Math.sin(bend);
+      const offset=reach*c+height*s;
+      return M4.xform(vessel.crewPose(Boat.rudder),[joint[0]+Math.sin(yaw)*offset,
+        joint[1]+height*c-reach*s,joint[2]+Math.cos(yaw)*offset]);
+    }
+    const foot=vessel.attach[`crew.${station}.feet`].at, height=this.sitting ? .94 : 1.52;
     this.eyeHeight=this.motion.matches ? height : lerp(this.eyeHeight,height,-Math.expm1(-9*dt));
     return [foot[0],foot[1]+this.eyeHeight,foot[2]];
   }

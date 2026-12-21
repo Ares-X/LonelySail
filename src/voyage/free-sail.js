@@ -1,7 +1,9 @@
 // Free sailing: any hull, any weather and hour, and a passage straight to a mark on the chart.
 import { byId, toast } from '../ui/dom.js';
+import { t } from '../i18n/language.js';
 import { voyageSlot } from '../storage/keys.js';
 import { Chart } from '../navigation/chart.js';
+import { ChartSurvey } from '../navigation/chart-survey.js';
 import { Globe } from '../world/geography.js';
 import { Islands } from '../world/coastlines.js';
 import { OVR, Weather } from '../world/weather.js';
@@ -19,8 +21,8 @@ function openWater({x,z}) {
 }
 async function teleport() {
   const mark=Chart.target, spot=mark && openWater(mark);
-  if (!spot) { toast('这附近没有可以停船的深水'); return; }
-  try { await VoyageSurvival.relocate(spot); toast('已抵达'+mark.name+'附近'); }
+  if (!spot) { toast(t('settings','freeTeleportNoWater')); return; }
+  try { await VoyageSurvival.relocate(spot); toast(t('settings','freeTeleportArrived',{place:ChartSurvey.name(mark)})); }
   catch (error) { toast(error.message); }
 }
 
@@ -29,7 +31,11 @@ const clock=hour=>String(Math.floor(hour)).padStart(2,'0')+':'+String(Math.floor
 export function initFreeSail() {
   if (voyageSlot!=='free') return;
   const panel=byId('free-sail'), weather=byId('free-weather'), hour=byId('free-hour'), pause=byId('free-pause');
-  OVR.forEach((preset,i)=>weather.add(new Option(preset.name,i)));
+  OVR.forEach(({labelKey},i)=>{
+    const option=new Option(t('settings',labelKey),i);
+    option.dataset.weatherLabel=labelKey;
+    weather.add(option);
+  });
   const showHour=()=>{byId('free-clock').textContent=clock(Number(hour.value));};
   byId('free-open').hidden=false;
   byId('free-open').onclick=()=>{

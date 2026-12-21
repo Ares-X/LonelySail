@@ -1,6 +1,6 @@
 # Golden Scenes：固定画面回归
 
-此处是 [#275] 的静态画面部分。它复用 `performance-scenes.cjs` 的真实入口和机位、`webgpu/compare.cjs` 的诊断启动和画布读回、`gpu-lock.cjs` 的独占 GPU 锁。正式网页或下载版不增加测试入口。只对比原生 WebGPU；不是旧 WebGL2 的迁移报告，也不能用来宣称画质好坏或性能提升。
+[#275] 包括静态画面、黎明取样和三段动态复拍。它复用 `performance-scenes.cjs` 的真实入口和机位、`webgpu/compare.cjs` 的诊断启动和画布读回、`gpu-lock.cjs` 的显卡名额。正式网页或下载版不增加测试入口。只对比原生 WebGPU；不是旧 WebGL2 的迁移报告，也不能用来宣称画质好坏或性能提升。
 
 [#275]: https://github.com/Ares-X/LonelySail/issues/275
 
@@ -76,4 +76,24 @@ node tools/webgpu/golden-scenes.cjs --base=HEAD --candidate=HEAD --scenes=dawn-t
 
 报告逐行比较基准和候选在同一时刻的 RGBA。每个版本另有一张图比较两个时刻，基准和候选相同时共用这张图。仅 alpha 变化会标绿。两个时刻必须有 RGB 差异，每个时刻在独立浏览器上下文复拍两次的 RGBA 必须逐字节一致，`--report-only` 也保留这两项检查。
 
-这两张图只验证黎明的两个时刻。完整昼夜视频、闪电、雨灯和破浪仍需分别验证。
+## 固定时间复拍三段航行
+
+需要原生 WebGPU 和带 libx264 的 ffmpeg。录像按需运行，保留原来 17 个静态场景的默认命令。
+
+~~~sh
+# 同一提交，各用两个独立上下文录制
+node tools/webgpu/golden-scenes.cjs --base=HEAD --candidate=HEAD --scenes=storm-lightning,rain-lantern,breaking-crests
+
+# 比较两次提交，允许预期中的跨版本变化
+node tools/webgpu/golden-scenes.cjs --base=origin/release/next --candidate=HEAD --scenes=storm-lightning,rain-lantern,breaking-crests --report-only
+~~~
+
+| 场景 | 航线、船钟、天气 | 录像里看什么 |
+| --- | --- | --- |
+| `storm-lightning` | 04，16:00，雷暴 | 灯塔旁的闪电通道、帆和海面随闪光亮起。让雷暴自然放电，不手动触发。 |
+| `rain-lantern` | 08，21:00，大雨 | 风剪松岛岸边，船尾灯、斜雨、索具和岸上树影。 |
+| `breaking-crests` | 04，16:00，暴雨 | 浪尖卷起、翻白和消散，核对真实破浪事件和浪唇绘制。 |
+
+沿用各航线的跟船视角、种子 9848、高档 1280×720。固定船钟和预设天气，船、浪与镜头照常运动。预跑 90 步，等海岸就绪，再用诊断构建的 `step(1/30)` 连续推进 180 步。每段 6 秒，不含声音和界面。起点图、两次录像和逐帧记录都在本次运行目录。跨版本时每个版本也独立复拍，报告里的前后录像各取对应提交的第一遍。
+
+同一模拟时刻重复绘制，连续两次原始 RGBA 的 SHA-256 相同才取样。最多绘制五次，仍不一致就失败。`results.json` 的 `redraws` 列出各遍出现不同读数的帧号和摘要。两遍之间逐帧严格核对摘要、模拟时间、机位、闪电种子和绘制状态，不用有损 MP4 作像素判据。首帧编号为 1。缺帧、重复画面、缺少对应效果或同提交差异都会失败。此复拍用于相同时间点的对比，单次绘制抖动还需另看连续实录。

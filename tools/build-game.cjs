@@ -8,6 +8,7 @@ const bundleGame = require('./bundle-game.cjs');
 const {bundleObserver, isOnDemand, mediaReference, pageTemplate, runtimeAssets} = require('./game-runtime.cjs');
 const {addGameSeo} = require('./web-seo.cjs');
 const {webAnalytics} = require('./web-analytics.cjs');
+const {assertPlayerRelease} = require('./dev-panel-core.cjs');
 const {websiteFiles} = require('./build-website.cjs');
 const {addLocalCache} = require('./local-cache.cjs');
 const {sceneCatalog, sceneOrigin} = require('../src/world/vantage-scenes.js');
@@ -41,7 +42,12 @@ function assemble() {
     if (template.split('<!-- ' + slot + ' -->').length !== 2) throw Error('Missing or repeated template slot: ' + slot);
   }
   const page = template.replace('<!-- styles -->', () => '<style>\n' + css.outputFiles[0].text + '</style>');
-  return {page, startup: read('startup/cover.js'), styles: Object.keys(css.metafile.inputs)};
+  const startup = buildSync({
+    absWorkingDir: root, entryPoints: ['src/startup/cover.js'], bundle: true, format: 'iife', charset: 'utf8',
+    target: 'es2022', metafile: true, write: false
+  });
+  return {page, startup: startup.outputFiles[0].text, sources: Object.keys(startup.metafile.inputs),
+    styles: Object.keys(css.metafile.inputs)};
 }
 
 function renderEdition(online, code, glsl, {page, startup, readAsset}, previewSite, cacheRelease = false) {
@@ -60,14 +66,26 @@ function renderEdition(online, code, glsl, {page, startup, readAsset}, previewSi
   }
 
   const {runtime, modelFiles} = runtimeAssets(code, assetURL);
+  // Keep the first chart complete even if the on-demand queue stalls. Only
+  // web needs the small impressions. Offline already carries both originals.
+  if (online) {
+    const {Transformer}=require('@napi-rs/image');
+    const proofs=[['paper',800,38],['landmarks',720,50]].map(([name,width,quality])=>{
+      const image=new Transformer(readAsset('assets/ui/chart-'+name+'.webp')).resize(width).webpSync(quality);
+      return '<img id="chart-'+name+'-proof" hidden alt="" src="data:image/webp;base64,'+image.toString('base64')+'">';
+    });
+    page=page.replace('<!-- chart proofs -->',()=>proofs.join(''));
+  }
   const backgrounds = [];
+  const weather=require('../src/i18n/settings.zh.js').default;
+  const departureWeather=Object.fromEntries(Object.entries(weather).filter(([key])=>/^freeWeather[A-Z]/.test(key)));
   let html = page.replace(/url\((["']?)(assets\/[\w/-]+\.(?:webp|png|jpg))\1\)/g, (_, quote, file) => {
     const url = assetURL(file);
     if (!backgrounds.includes(url)) backgrounds.push(url);
     return 'var(--voyage-image-' + backgrounds.indexOf(url) + ')';
   }).replace(mediaReference, assetURL)
     .replace('<!-- startup -->', () => '<script>\n' + startup + '</script>')
-    .replace('<!-- departure-passages -->', () => '<script>\n' + read('startup/departure-passages.js') + '</script>');
+    .replace('<!-- departure-passages -->', () => "<script data-departure-weather='" + JSON.stringify(departureWeather).replace(/[&']/g,c=>c==='&'?'&amp;':'&#39;') + "'>\n" + read('startup/departure-passages.js') + '</script>');
   const gameScript = 'window.LoneSailCover.startGraphics(()=>{\n' + runtime + '\n});';
   // The shell retains only game resources, before adding social images or the preview website.
   const assets = online ? [...files.keys()].filter(url=>!detail.has(url)) : [];
@@ -82,7 +100,7 @@ function renderEdition(online, code, glsl, {page, startup, readAsset}, previewSi
     }
     html = addGameSeo(files, html, assetURL).replace('</head>', () => webAnalytics() + '</head>');
     const websiteURL = previewSite ? '/discover/' : 'https://wiki.lonelysail.app/';
-    html = html.replace('<!-- discover-link -->', '<a id="discover-link" href="' + websiteURL + '">关于孤帆 <span aria-hidden="true">↗</span></a>');
+    html = html.replace('<!-- discover-link -->', '<a id="discover-link" href="' + websiteURL + '"><span data-startup-text="about">About LonelySail</span> <span aria-hidden="true">↗</span></a>');
     const configuredApi = process.env.LONELYSAIL_COMMUNITY_API;
     if (configuredApi) {
       const api = new URL(configuredApi);
@@ -111,6 +129,8 @@ function renderEdition(online, code, glsl, {page, startup, readAsset}, previewSi
 }
 
 function renderBuild(online, options = {}) {
+  if(options.developerPlayer && (online || options.checkSources))
+    throw Error('Developer player is an offline-only private artifact');
   const game = bundleGame(root, options);
   const shell = assemble();
   shell.readAsset = readChestAssets(assetReader(root));
@@ -121,7 +141,7 @@ function renderBuild(online, options = {}) {
       throw Error('The observer and player bundles must use separate entry points');
     }
     const included = new Set([...game.sources, ...observer.sources, ...shell.styles, 'src/startup/spectator-cover.js',
-      'src/startup/cover.js', 'src/startup/web-entry.js', 'src/startup/web-analytics.js', 'src/startup/departure-passages.js',
+      ...shell.sources, 'src/startup/web-entry.js', 'src/startup/web-analytics.js', 'src/startup/departure-passages.js',
       'src/story/preview.js' /* diagnostic builds only, see tools/qa-bundle.cjs */]);
     for (const name of fs.readdirSync(src, {recursive: true})) {
       const relative = 'src/' + name.split(path.sep).join('/');
@@ -157,10 +177,8 @@ async function main() {
   }
   await prepareAssets(root);
   const files = renderBuild(true, {checkSources: true});
-  if (command === '--check') {
-    require('./check-source.cjs')(files);
-    return;
-  }
+  assertPlayerRelease(files);
+  if (command === '--check') return require('./check-source.cjs')(files);
   const record = path.join(root, '.pages-files.json');
   if (fs.existsSync(record)) {
     // Remove only preview pages and fingerprinted assets recorded by the previous build.

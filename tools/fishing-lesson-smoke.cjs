@@ -104,20 +104,6 @@ async function swallow(page,duplicate=false,exitBeforeWrite=false) {
   assert.equal(bite.phase,'bite',JSON.stringify(bite));
   return bite;
 }
-async function oldSave(page) {
-  await page.evaluate(async()=>{
-    const {Ledger}=sailQA;
-    await Ledger.change(draft=>{draft.coins=137;});
-    const saved=structuredClone(Ledger.state);
-    delete saved.story;
-    await new Promise((done,reject)=>{
-      const tx=Ledger.transaction('readwrite');
-      tx.objectStore('accounts').put(saved,'captain');
-      tx.oncomplete=done;tx.onabort=()=>reject(tx.error);
-    });
-  });
-}
-
 async function capture(page,name) {
   if (!process.env.BITE_CAPTURE) return;
   await page.evaluate(()=>sailQA.render());
@@ -128,21 +114,7 @@ async function settings(page) {
   await page.locator('#help-tabs [data-manual=settings]').click();
   return page.locator('#fish-bite-reminder');
 }
-async function missTwice(page) {
-  for (let i=1;i<=2;i++) {
-    await page.locator('#fish-action').click();
-    await page.waitForFunction(()=>sailQA.Fishing.phase==='cast' && !sailQA.Fishing.pendingCast);
-    await page.evaluate(()=>{
-      for(let n=0;n<120 && sailQA.Fishing.phase==='cast';n++) sailQA.step(1/30);
-    });
-    assert.equal(await page.evaluate(()=>sailQA.Fishing.phase),'wait');
-    assert.equal(await page.locator(hint).isVisible(),false);
-    await page.locator('#fish-action').click();
-    assert.equal(await page.evaluate(()=>sailQA.Fishing.phase),'ready');
-  }
-}
-async function emptyPair(page,enabled) {
-  await missTwice(page);
+async function firstBite(page,enabled) {
   await contact(page,'float');
   assert.equal((await page.locator('#fish-message').textContent()).includes('漂尖轻点'),enabled);
   if (enabled) await capture(page,'waiting');
@@ -163,13 +135,40 @@ async function reminders(page) {
   await page.locator('#fish-kit').click();
   await page.locator('#fish-line-assist').selectOption('on');
   await page.locator('#fish-kit-done').click();
-  await emptyPair(page,true);
-  await page.evaluate(()=>sailQA.warm(4));
-  assert.equal(await page.locator(hint).isVisible(),false);
-  await page.locator('#fish-action').click();
-  await contact(page,'float');
+  await firstBite(page,true);
+  const expiry=await page.evaluate(()=>{
+    const {Fishing:f,FishingHUD:h,S}=sailQA, dt=1/30, take=f.take;
+    const state=()=>({phase:f.phase,hud:h.phase,age:f.age,window:f.biteWindow,kind:f.take?.kind??null,sim:S.simT});
+    const before=state(), budget=Math.ceil((before.window-before.age)/dt)+2;
+    let steps=0, lastAge=before.age;
+    // Step the ordinary voyage through this fish's own strike window. A stuck clock is a failure.
+    if (budget<=150) for (;steps<budget && f.phase==='bite';steps++) {
+      const now=S.simT;
+      lastAge=f.age;
+      sailQA.step(dt);
+      if (S.simT===now) break;
+    }
+    return {before,after:state(),steps,lastAge,dt,
+      retaking:!!take && f.take===take && take.elapsed<0 && !!take.retryMessage};
+  });
+  const expiryLog=JSON.stringify(expiry);
+  assert.equal(expiry.before.phase,'bite',expiryLog);
+  assert.ok(expiry.steps>0 && expiry.lastAge+expiry.dt>expiry.before.window,expiryLog);
+  assert.equal(expiry.after.hud,expiry.after.phase,expiryLog);
+  assert.equal(await page.locator(hint).isVisible(),false,expiryLog);
+  if (expiry.after.phase==='wait') {
+    assert.ok(expiry.retaking,expiryLog);
+    // The line is still in the water; the action button does not cast during the retry.
+    const cue=await sampleContact(page,1800);
+    assert.ok(cue && !cue.ready,'同饵再咬前须真的触饵');
+    assert.equal(await page.locator(hint).isVisible(),false,'试饵不会显示教学提示');
+  } else {
+    assert.equal(expiry.after.phase,'lost',expiryLog);
+    await page.locator('#fish-action').click();
+    await contact(page,'float');
+  }
   const bite=await swallow(page);
-  assert.equal(await page.locator(hint).isVisible(),false,'仍未中鱼时不反复提醒');
+  assert.equal(await page.locator(hint).isVisible(),true,'钓到第一条鱼之前每次吞饵都提醒');
   await page.keyboard.down('Space');
   await page.evaluate(()=>{
     for (let i=0;i<1800 && sailQA.Fishing.phase==='fight' && !sailQA.Fishing.canLand;i++) sailQA.step(1/60);
@@ -181,6 +180,10 @@ async function reminders(page) {
   assert.equal(await page.evaluate(()=>sailQA.Fishing.phase),'landed');
   await page.waitForFunction(()=>!sailQA.Fishing.pendingNotes.size);
   await capture(page,'landed');
+  await page.locator('#fish-action').click();
+  await contact(page,'float');
+  await swallow(page);
+  assert.equal(await page.locator(hint).isVisible(),false,'钓到过鱼就不再提醒');
   await page.keyboard.press('Escape');
   const toggle=await settings(page);
   assert.equal(await toggle.isChecked(),true);
@@ -207,7 +210,7 @@ async function restore(page) {
       if (!await page.evaluate(()=>sailQA.underway)) await page.locator('#launch').click();
       await page.evaluate(()=>{sailQA.running=false;return sailQA.Ledger.ready;});
       await rig(page,'float',false);
-      await emptyPair(page,false);
+      await firstBite(page,false);
       await capture(page,'silent');
       await page.keyboard.press('Escape');
     }
@@ -232,14 +235,14 @@ async function restore(page) {
       const page=await newPage();
       await open(page,method);
       if(method==='float'){
-        await oldSave(page);
+        await page.evaluate(()=>sailQA.Ledger.change(draft=>{draft.coins=137;}));
         await open(page,method,'&lang=en');
         assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),137);
       }
       await rig(page,method,false);
       await contact(page,method);
       const ordinary=await swallow(page);
-      assert.equal(await page.locator(hint).isVisible(),false);
+      assert.equal(await page.locator(hint).isVisible(),true);
       assert.equal(await learned(page),false);
       if(method==='lure') await page.keyboard.up('Space');
       await open(page,method);
@@ -263,9 +266,6 @@ async function restore(page) {
         await page.evaluate(()=>sailQA.warm(4));
         await page.locator('#fish-action').click();
         await contact(page,method,true);
-        await swallow(page);
-        assert.equal(await page.locator(hint).isVisible(),false);
-        assert.equal(await page.evaluate(()=>window.lessonDisplays),1,'同次教学再次吞饵也不展示');
       }
       await page.keyboard.press('Escape');
       if(method==='lure') await page.keyboard.up('Space');
@@ -277,7 +277,6 @@ async function restore(page) {
       if (method==='lure') {
         await page.keyboard.press('Escape');
         await rig(page,'float',false);
-        await missTwice(page);
         await fit(page,'lure');
         await contact(page,'lure',true);
         await page.keyboard.down('Space');

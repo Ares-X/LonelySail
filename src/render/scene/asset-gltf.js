@@ -13,7 +13,7 @@ async function parseModel(url,signal) {
     bytes=await file.arrayBuffer();
   } else {
     const response=await fetch(url,{signal});
-    if (!response.ok) throw Error('模型读取失败 ('+response.status+')');
+    if (!response.ok) throw Error("Model download failed ("+response.status+')');
     bytes=await response.arrayBuffer();
   }
   return parseGLTF(bytes);

@@ -1,7 +1,8 @@
+import { anglingText } from '../i18n/angling.js';
 import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId } from '../ui/dom.js';
-import { M4, TAU, add3, clamp, lerp, mix3, mulberry32, norm3, scale3, smooth } from '../core/math.js';
+import { M4, TAU, add3, clamp, cross3, lerp, mix3, mulberry32, norm3, scale3, smooth } from '../core/math.js';
 import { Waves } from '../world/waves.js';
 import { harbourContact } from '../world/landmarks.js';
 import { vessel } from '../render/scene-resources.js';
@@ -24,20 +25,26 @@ import { setSail, UI } from '../voyage/aboard.js';
 
 /* ---------- fishing from the port rail ---------- */
 const FishingStation = {
-  aim: 0, fightView: null, lensScale:1,
+  aim: 0, sternView:false, catchView:false, lensScale:1,
+  landingMotion:globalThis.matchMedia?.('(prefers-reduced-motion: reduce)') ?? {matches:true},
   get heavyFight() { return Activity.fishing === 'fight' && Fishing.fightClass !== 'small'; },
-  chaseActive() { return this.heavyFight && (this.fightView ?? Fishing.fightClass === 'giant'); },
+  // The angler stays at the rail through a strike; the view of the whole boat is the player's to ask for.
+  chaseActive() { return this.heavyFight && this.sternView; },
   toggleView() {
-    if (!this.heavyFight) return;
-    this.fightView = !this.chaseActive();
+    if (Activity.fishing==='landed' && !Fishing.alongside(Fishing.catchFish)) this.catchView=!this.catchView;
+    else if (this.heavyFight) this.sternView = !this.sternView;
+    else return;
     Cam.first = true; Cam.update(0); FishingHUD.update(0);
   },
+  get astern() { return Fishing.trollSelected || (Activity.fishing==='fight' && Fishing.catchFish?.bite?.trolling); },
   get bearing() {
     // The strike releases the helm, but the rod must still face the line off the stern.
-    const astern=Fishing.trollSelected || (Activity.fishing==='fight' && Fishing.catchFish?.bite?.trolling);
-    return Boat.heading + (astern ? Math.PI : vessel.attach['fishing.hand'].yaw - this.aim);
+    return Boat.heading + (this.astern ? Math.PI : vessel.attach['fishing.hand'].yaw - this.aim);
   },
-  get grip() { return M4.xform(Boat.model, vessel.attach['fishing.hand'].at); },
+  get grip() {
+    const station=(this.astern && vessel.attach['fishing.troll']) || vessel.attach['fishing.hand'];
+    return M4.xform(Boat.model,station.at);
+  },
   get origin() {
     const p = this.grip;
     return {x: p[0] + Waves.originX, z: p[2] + Waves.originZ};
@@ -48,9 +55,9 @@ const FishingStation = {
   },
   aimHint() {
     if (Fishing.trollSelected) return Fishing.trollingWaterOpen && Fishing.overWater(Fishing.castPoint())
-      ? '向船尾放线，缓行带动米诺。' : '先起锚驶出港湾，在船尾开阔水面放线。';
-    if (!Fishing.overWater(Fishing.castPoint())) return '落点在岸礁上，转向开阔水面或调整抛距。';
-    return Fishing.method==='bottom' ? '看水色找礁坡，先测深再下钩。' : '留意俯冲的海鸟，往水花外缘抛竿。';
+      ? anglingText('trollSet') : anglingText('trollOpenWater');
+    if (!Fishing.overWater(Fishing.castPoint())) return anglingText('castOnRocks');
+    return Fishing.method==='bottom' ? anglingText('soundFirst') : anglingText('lookForBirds');
   },
   pierInSight:false,
   pierBetween(eye) {
@@ -71,7 +78,7 @@ const FishingStation = {
     const eye = add3(add3(grip,scale3(fore,-.90-.13*narrow-.42*raised)),scale3(right,-.31+.18*narrow));
     eye[1] = grip[1] + .34+.06*raised;
     const watchingFloat=Fishing.method==='float' && (Activity.fishing==='wait' || Activity.fishing==='bite');
-    if (watchingFloat) {
+    if (!this.chaseActive() && Activity.fishing!=='landed') {
       // Duck under the moving boom on the rod side. Work in the hull frame
       // and follow the actual clew, so the swell cannot switch shoulders.
       const sail=vessel.sails.find(s=>s.rig==='gaff');
@@ -79,7 +86,7 @@ const FishingStation = {
         const local=M4.xform(Boat.inv,eye), foot=sail.foot[3];
         const across=foot*Math.sin(Boat.boom), aft=sail.z+foot*Math.cos(Boat.boom);
         const lean=smooth(-.35,.35,across-local[0])*(1-smooth(1.4,2.9,Math.abs(aft-local[2])));
-        const shift=M4.xdir(Boat.model,[0,-.30*lean,-.52*lean]);
+        const shift=M4.xdir(Boat.model,[-.26*lean,-.30*lean,-.18*lean]);
         eye[0]+=shift[0]; eye[1]+=shift[1]; eye[2]+=shift[2];
       }
     }
@@ -91,8 +98,8 @@ const FishingStation = {
     const overhead=smooth(.82,1.24,FishingRodMotion.pitch.x);
     let up = [0,1,0], fov = 2*Math.atan(Math.max(.45,.315/aspect))+.055*raised+.18*narrow*overhead;
     const alongside = Activity.fishing === 'landed' && Fishing.alongside(Fishing.catchFish);
-    if (alongside) {
-      const trophy = FishingVisual.trophyCamera();
+    const trophy = alongside && FishingVisual.trophyCamera();
+    if (trophy) {
       desiredEye = trophy.eye; focus = trophy.target;
     } else if (this.chaseActive()) {
       // Look across the line from the stern quarter. Keep fish and gunwale on opposite
@@ -118,6 +125,19 @@ const FishingStation = {
       const x = target.x - Waves.originX, z = target.z - Waves.originZ;
       // Look down with the line as the fish comes alongside.
       focus = [x, Waves.height(x, z) + .22, z];
+      if (watchingFloat && Boat.ship.squareRig) {
+        // As the ship swings, follow the cast past the shrouds before the
+        // opposite rail blocks the sightline. Keep the float in the same
+        // direction and stay clear of the water on the near side of a swell.
+        const dx=x-eye[0], dz=z-eye[2], span=Math.hypot(dx,dz);
+        const outboard=dx*Math.cos(Boat.heading)-dz*Math.sin(Boat.heading);
+        const follow=1-smooth(.25,.72,outboard/Math.max(.1,span));
+        if (follow>0) {
+          const along=follow*clamp(1-4/Math.max(1,span),0,.8);
+          desiredEye=mix3(eye,focus,along);
+          desiredEye[1]=Math.max(eye[1],Waves.height(desiredEye[0],desiredEye[2])+1.2);
+        }
+      }
       if (Activity.fishing==='fight') {
         // Share the frame between the rod and a drifting fish. Keep the eye
         // at the rail: orbiting around the grip can put the boom over the tip.
@@ -138,17 +158,36 @@ const FishingStation = {
       // Settle against the working quarter. The fish and the tool share a frame;
       // backing out on the last run preserves the direction it broke away.
       const fish=Fishing.catchFish,r=Fishing.rail;
-      const pose=Activity.fishing==='fight'?FishingVisual.fightPose():alongside?FishingVisual.specimenPose():FishingVisual.nettedPose();
+      // Track the fish centre through the swing and into the cockpit. The
+      // ordinary net's resting point is outside the boat.
+      const lift=Fishing.rodLanding;
+      const pose=lift ? {p:M4.xform(Boat.model,add3(lift.rig.mouth,scale3(lift.up,-.48*fish.length)))} :
+        Activity.fishing==='fight'?FishingVisual.fightPose():alongside?FishingVisual.specimenPose():FishingVisual.nettedPose();
       const side=[Math.cos(Boat.heading),0,-Math.sin(Boat.heading)];
       const along=[Math.sin(Boat.heading),0,Math.cos(Boat.heading)];
       const span=Math.hypot(grip[0]-pose.p[0],grip[2]-pose.p[2]);
       const reach=Math.max(1.20,.46*fish.length+.35*span);
-      const aim=mix3(pose.p,grip,.29+.07*narrow);
+      // Keep the net and gloved hand in shot from behind the upper arm.
+      // The short net is nearest to the working shoulder after the scoop.
+      const aim=mix3(pose.p,grip,lift || alongside ? .29+.07*narrow : .11+.08*narrow);
       aim[1]=lerp(pose.p[1],grip[1],.20)-reach*(.015+.10*narrow);
       // Look over the working shoulder: the near hand stays against the rim of
       // the frame and the angler can see the head pass the lip of the hoop.
       const close=add3(add3(grip,scale3(side,-.47)),scale3(along,-reach*(1+.35*narrow)));
       close[1]=Math.max(grip[1]+.54+.29*reach*(1+narrow),Waves.height(close[0],close[2])+1.10);
+      if(lift) {
+        // Step around the working hand before the fish crosses the rail.
+        const swing=smooth(-.72,.85,lift.warm+lift.time);
+        const {camera,drop}=lift.station;
+        // As the fish clears the rail, lean inboard to keep the landing
+        // spot in view behind high rails and their uprights.
+        const lean=smooth(lift.moments[1],lift.moments[2],lift.time);
+        const out=M4.xform(Boat.model,[lerp(camera[0],drop[0]-.08,lean),camera[1],camera[2]]);
+        for(let i=0;i<3;i++){
+          close[i]=lerp(close[i],out[i],swing);
+          aim[i]=lerp(aim[i],pose.p[i],swing);
+        }
+      }
       atRail=1-smooth(3.5+fish.length,7+fish.length,span);
       if(r.stage==='turn')atRail*=smooth(0,.48,r.age);
       if(Activity.fishing==='fight' && r.stage==='settle' && !r.strong && r.age<.20){
@@ -159,6 +198,33 @@ const FishingStation = {
       desiredEye=mix3(desiredEye,close,atRail); focus=mix3(focus,aim,atRail);
       up=norm3(mix3(up,[0,1,0],atRail));
       fov=lerp(fov,2*Math.atan(Math.max(.46,(.36+.115*narrow)/aspect)),atRail);
+      if(lift)fov=lerp(fov,2*Math.atan(Math.max(.30,.32/aspect)),smooth(-.64,.65,lift.warm+lift.time));
+      // One look at the secured fish, ending with its 1.15 s pose transfer.
+      const inspecting=Activity.fishing==='landed' && !alongside && this.catchView;
+      const show=inspecting ? 1 : Activity.fishing==='landed' && !this.landingMotion.matches
+        ? smooth(0,.55,Fishing.age)*(1-smooth(.61,1.15,Fishing.age)) : 0;
+      if(show>0){
+        const tanY=Math.max(alongside?.57:.46,.43/aspect);
+        const viewRange=Math.max(.86,(.74*fish.length+.20)/(tanY*Math.min(aspect,1.35)));
+        const viewEye=alongside ? mix3(desiredEye,trophy.eye,.75) :
+          add3(add3(pose.p,scale3(side,.76*viewRange)),scale3(along,(lift?.32:-.56)*viewRange));
+        if(!alongside)viewEye[1]+=.58+.40*viewRange;
+        viewEye[1]=Math.max(viewEye[1],Waves.height(viewEye[0],viewEye[2])+(alongside?.80:.95));
+        desiredEye=mix3(desiredEye,viewEye,show);
+        focus=mix3(focus,inspecting ? pose.p : mix3(pose.p,grip,alongside?.06:.13),show);
+        // Frame this fish without moving the eye through the net on short catches.
+        let halfAngle=tanY;
+        if(inspecting){
+          const ray=add3(pose.p,scale3(viewEye,-1)), height=(.80*fish.length+.055)/Math.min(aspect,1.25);
+          halfAngle=height/Math.hypot(...ray);
+          // Leave the lower-left catch slip its own space on a wide screen.
+          if(innerWidth>680 && aspect>1){
+            const ahead=norm3(ray),right=norm3(cross3(ahead,up)),above=cross3(right,ahead);
+            focus=add3(focus,add3(scale3(right,-.13*height*aspect),scale3(above,-.23*height)));
+          }
+        }
+        fov=lerp(fov,2*Math.atan(halfAngle),show);
+      }
     }
     const frameTip=atRail<.01?raised:tipBlend<1?raised*tipBlend:0;
     if (!this.chaseActive() && frameTip>0 && Activity.fishing!=='landed') {
@@ -187,6 +253,7 @@ const FishingStation = {
 };
 
 const fishingSprayRandom = mulberry32(0x641bf85a);
+const fishingSpraySpreadRandom = mulberry32(0x4653504a);
 const fishingSoundRandom = mulberry32(0x506c6f70);
 function fishingSplash(worldX, worldZ, strength, contact, heading=Fishing.angle, ringAt) {
   const x = worldX - Waves.originX, z = worldZ - Waves.originZ;
@@ -201,14 +268,39 @@ function fishingSplash(worldX, worldZ, strength, contact, heading=Fishing.angle,
   for (let i = 0; i < count; i++) {
     const ray = fishingSprayRandom() * TAU, speed = (.3 + fishingSprayRandom()) * size;
     Spray.emit(source,[Math.cos(ray)*speed+dx*sweep,(soft?.16:.42)+(.55+fishingSprayRandom())*size,Math.sin(ray)*speed+dz*sweep],
-      .16, .29 + size * .21, 1, (.024 + .046 * fishingSprayRandom()) * size);
+      .16, .29 + size * .21, 1, (.024 + .046 * fishingSprayRandom()) * size, fishingSpraySpreadRandom);
   }
   if (contact) FishingSound.contact(contact,x,y,z,size,Fishing.catchFish);
   else if (Snd.ready) Snd.ripple(x,y,z,size);
   return ring;
 }
 
+// Resonance of the blank and the reel casing are independent of spool RPM.
+const timbres={
+  shore:   {blank:1,   shell:1,   ring:.85},
+  spinning:{blank:1.12,shell:1.16,ring:.61},
+  boat:    {blank:.83, shell:.79, ring:1.45},
+  surf:    {blank:.90, shell:1.03,ring:.72},
+  deep:    {blank:.75, shell:.66, ring:1.12}
+};
 const FishingSound = {
+  bendPeak:0, bendRest:0,
+  flex(bend,side,fresh) {
+    if (fresh) this.bendPeak=0;
+    if (!Snd.ready || Snd.ctx.state!=='running' || document.hidden || !document.hasFocus()) return;
+    // Hysteresis follows the bent tip, not each vibration of the spring.
+    const arc=Math.hypot(bend+.065,side), t=Snd.ctx.currentTime;
+    if (this.bendPeak && arc<.28) {
+      this.bendPeak=0;
+      if (t>this.bendRest) this.play('rebound');
+    } else if (Fishing.linePull>.18 && arc>.55 && !this.bendPeak) {
+      this.bendPeak=arc;
+      if (t>this.bendRest) this.play('flex',Math.min(1,arc));
+    } else if (this.bendPeak && this.bendPeak<1 && arc>=1 && Fishing.linePull>.4) {
+      this.bendPeak=arc;
+      if (t>this.bendRest) this.play('bearing');
+    }
+  },
   contact(kind,x,y,z,strength,fish) {
     if (!Snd.ready || Snd.ctx.state!=='running' || document.hidden) return;
     const [distance,pan]=Snd.location(x,y,z);
@@ -253,39 +345,31 @@ const FishingSound = {
     // One turn of the handle drives many finer gear contacts. The drag pawl
     // instead strikes exposed teeth on the spool as line runs out.
     const key = payout ? 'dragTeeth' : 'windGears';
-    if (this[key]) return this[key];
+    const material=timbres[Fishing.rodId];
+    if (this[key]?.material===material) return this[key].buffer;
     const rate = Math.min(Snd.ctx.sampleRate, 32000), seconds = payout ? .91 : 1.92;
     const buffer = Snd.ctx.createBuffer(1, Math.round(rate*seconds), rate);
     const samples = buffer.getChannelData(0), random = mulberry32(payout ? 31077 : 15149);
     const teeth = payout ? 48 : 39, perTurn = payout ? 16 : 13;
-    let low = 0, previous = 0;
-    for (let i=0; i<samples.length; i++) {
-      // Line and guides hiss lightly over the quieter, greased winding gears.
-      const white = 2*random()-1, turn = 3*TAU*i/samples.length;
-      low += .16*(white-low);
-      samples[i] = (payout ? .027 : .014)*(white-previous) +
-        (payout ? .055 : .10)*low*(.70+.30*Math.cos(turn));
-      previous = white;
-    }
     for (let tooth=0; tooth<teeth; tooth++) {
       const strike = Math.floor((tooth+.06*random())/teeth*samples.length);
       const handle = tooth%perTurn===0;
       const force = (.70+.30*random()) * (payout ? .75 : handle ? .75 : .40);
-      const metal = (payout ? 2020 : 970)*(.91+.18*random());
-      const shell = payout ? 810 : handle ? 325 : 530;
-      const decay = payout ? .0056 : handle ? .012 : .007;
+      const metal = material.shell*(payout ? 2020 : 970)*(.91+.18*random());
+      const shell = material.shell*(payout ? 810 : handle ? 325 : 530);
+      const decay = material.ring*(payout ? .0056 : handle ? .012 : .007);
       for (let j=0; j<rate*decay*5; j++) {
         const t=j/rate, noise=2*random()-1;
         const edge=noise*Math.exp(-t/.0018)*(payout ? .86 : .42);
         const ring=Math.sin(TAU*metal*t)*Math.exp(-t/(payout ? .0038 : .0025));
         const body=Math.sin(TAU*shell*t)*Math.exp(-t/decay);
-        samples[(strike+j)%samples.length] += force*(edge+.35*ring+.34*body)*Math.min(1,j/3);
+        samples[(strike+j)%samples.length] += force*(edge+.35*ring+.32*body)*Math.min(1,j/3);
       }
     }
-    this[key] = buffer;
+    this[key] = {buffer,material};
     return buffer;
   },
-  windWheel:{}, dragWheel:{},
+  windWheel:{}, dragWheel:{}, guides:{},
   spool(windSpeed,load,slipSpeed=0) {
     if ((!windSpeed && !slipSpeed) || !Snd.ready || Snd.ctx.state!=='running' || document.hidden || !document.hasFocus()) {
       this.stopSpool(); return;
@@ -294,6 +378,29 @@ const FishingSound = {
     const near=1/(1+Math.max(0,distance-1.4)/19), tension=clamp(load,0,1);
     this.driveWheel(this.windWheel,false,windSpeed,tension,near,pan);
     this.driveWheel(this.dragWheel,true,slipSpeed,tension,near,pan);
+    // Only net travel rubs the guides. Both gears can turn at a standstill.
+    const speed=Math.abs(windSpeed-slipSpeed);
+    if (speed<.04) { this.quietWheel(this.guides); return; }
+    let rub=this.guides.voice;
+    if (!rub) {
+      rub=this.loop(this.guides,Snd.pink,1,'bandpass',1800,pan);
+      rub.source.start();
+    }
+    Snd.P(rub.shell.frequency,(1240+740*Math.min(3,speed)+1720*tension)*timbres[Fishing.rodId].blank,.055);
+    Snd.P(rub.pan.pan,pan*.8,.06);
+    Snd.P(rub.gain.gain,near*smooth(.04,1,speed)*(.008+.050*tension),.025);
+  },
+  loop(part,buffer,playback,filter,cutoff,pan) {
+    const ctx=Snd.ctx, source=ctx.createBufferSource(), gain=Snd.g(0);
+    const shell=Snd.flt(filter,cutoff,filter==='bandpass'?1.55:.78), position=Snd.fxPan(pan*.8,0,Snd.fishingBus);
+    source.buffer=buffer; source.loop=true; source.playbackRate.value=playback;
+    source.connect(shell); shell.connect(gain); gain.connect(position);
+    const wheel=part.voice={source,gain,shell,pan:position};
+    source.onended=()=>{
+      source.disconnect(); shell.disconnect(); gain.disconnect(); position.disconnect();
+      if (part.retiring===wheel) part.retiring=null;
+    };
+    return wheel;
   },
   driveWheel(part,payout,pace,tension,near,pan) {
     // The rotor can gather line while the fish slips the clutch. Each mechanism
@@ -304,21 +411,13 @@ const FishingSound = {
     if (wheel && t-wheel.lastMix<.012) return;
     const turns=pace*(payout ? 1/(TAU*FishingRodMotion.spoolRadius) : FishingRodMotion.handleTurnsPerMetre);
     const buffer=this.spoolBuffer(payout), playback=turns*buffer.duration/3;
-    const gear=Fishing.rodId==='boat'?.79:Fishing.rodId==='spinning'?1.10:1;
+    const gear=timbres[Fishing.rodId].shell;
     const cutoff=gear*(payout?1500+3900*tension+720*Math.min(3,pace):1020+1500*tension+350*Math.min(3,pace));
     if (!wheel) {
-      const ctx=Snd.ctx, source=ctx.createBufferSource(), gain=Snd.g(0);
-      const shell=Snd.flt('lowpass',cutoff,.78), position=Snd.fxPan(pan*.8,0,Snd.fishingBus);
-      source.buffer=buffer; source.loop=true; source.playbackRate.value=playback;
-      source.connect(shell); shell.connect(gain); gain.connect(position);
-      wheel=part.voice={source,gain,shell,pan:position};
-      source.onended=()=>{
-        source.disconnect(); shell.disconnect(); gain.disconnect(); position.disconnect();
-        if (part.retiring===wheel) part.retiring=null;
-      };
+      wheel=this.loop(part,buffer,playback,'lowpass',cutoff,pan);
       // A slipping pawl starts on contact. The crank may resume midway through a turn.
       const turn=payout ? 0 : FishingRodMotion.crank/TAU;
-      source.start(t,turn*buffer.duration/3);
+      wheel.source.start(t,turn*buffer.duration/3);
     }
     wheel.lastMix=t;
     const volume=near*smooth(.015,.38,pace)*(payout ? .36+.38*tension : .29+.20*tension);
@@ -338,14 +437,23 @@ const FishingSound = {
     wheel.source.stop(t+.055);
   },
   stopSpool() {
-    this.quietWheel(this.windWheel); this.quietWheel(this.dragWheel);
+    this.quietWheel(this.windWheel); this.quietWheel(this.dragWheel); this.quietWheel(this.guides);
   },
   play(event, touchGain=1) {
     if (!Snd.ready || Snd.ctx.state!=='running' || document.hidden) return;
     const t=Snd.ctx.currentTime, [dist,pan]=Snd.location(...FishingStation.grip);
-    const level=1/(1+Math.max(0,dist-1.5)*.032), pitch=Fishing.rodId==='boat' ? .83 : Fishing.rodId==='spinning' ? 1.12 : 1;
+    const level=1/(1+Math.max(0,dist-1.5)*.032), pitch=timbres[Fishing.rodId].blank;
     const gear=Snd.fxPan(pan*.80,0,Snd.fishingBus);
-    if (event==='kit') {
+    if (event==='flex' || event==='bearing' || event==='rebound') {
+      this.bendRest=t+.26;
+      const release=event==='rebound', heavy=event==='bearing';
+      const root=(heavy?302:440)*pitch, strength=level*(release?.66:heavy?1.32:.72+.32*touchGain);
+      const length=(release?.085:heavy?.19:.132)*Fishing.rod.flex;
+      Snd.burst(Snd.pink,t,length,root*2.3,3,.32*strength,'bandpass',gear,.013,root*(release?3.9:1.45));
+      Snd.burst(Snd.brown,t+.007,length,root,2,.45*strength,'bandpass',gear,.009,root*(release?1.32:.8));
+      const creak=Snd.burst(Snd.pink,t+.018,length,root*1.13,12,.43*strength,'bandpass',gear,.018,root*(release?1.76:.85));
+      creak.s.onended=()=>gear.disconnect();
+    } else if (event==='kit') {
       // The latch releases before the tackle in its tray settles against the lid.
       const open=Snd.handTempo();
       Snd.burst(Snd.white,t,.023,2850,1.7,.22*level,'bandpass',gear,.0015,1510);
@@ -356,13 +464,14 @@ const FishingSound = {
       const cast=event==='cast', loaded=event==='hook';
       const travel=cast ? clamp(Fishing.throwRange/Fishing.rod.range,0,1) : 0;
       const flex=loaded ? smooth(.1,2.3,Fishing.catchFish?.length || 0) : travel;
-      // A loaded blank cuts the air sharply; line leaving the guides hisses for longer.
-      Snd.burst(Snd.pink,t,cast?.12+.10*travel:.11+.045*flex,(loaded?550-120*flex:690)*pitch,.88,
-        (loaded?.27+.09*flex:.16+.06*travel)*level,'bandpass',gear,.024,(cast?1900+1280*travel:2230)*pitch);
+      // Let the line load reach the hand before the blank rings back.
+      const swing=Snd.burst(Snd.pink,t,cast?.12+.10*travel:.11+.045*flex,(loaded?550-120*flex:690)*pitch,.88,
+        (loaded?.27+.09*flex:.16+.06*travel)*level,'bandpass',gear,loaded?.009:.024,(cast?1900+1280*travel:2230)*pitch);
       if (cast) Snd.burst(Snd.white,t+.044+.034*travel,.11+.14*travel,3150*pitch,.82,.12*level,'bandpass',gear,.035,1470*pitch);
       else if (loaded) {
-        Snd.burst(Snd.brown,t+.039+.028*flex,.062+.03*flex,760*pitch,.71,.37*level,'lowpass',gear,.004,250*pitch);
+        Snd.burst(Snd.brown,t+.015+.016*flex,.054+.025*flex,760*pitch,.71,.25*level,'lowpass',gear,.003,250*pitch);
         Snd.tone(t+.018,.073+.048*flex,690*pitch,410*pitch,(.029+.021*flex)*level,gear,'triangle',.003);
+        swing.s.onended=()=>gear.disconnect();
       } else {
         Snd.burst(Snd.white,t+.055,.09,1970*pitch,.85,.13*level,'bandpass',gear,.015,930*pitch);
       }
@@ -404,12 +513,17 @@ const FishingSound = {
       Snd.tone(t,sharp?.033:.057,(sharp?1010:540)*pitch,290*pitch,.035*knock,gear,'triangle',sharp?.0015:.009);
       const body=Snd.tone(t+.003,sharp?.050:.075,283*pitch,158*pitch,.034*knock,gear,'sine',.004);
       body.onended=()=>gear.disconnect();
+    } else if (event==='spit') {
+      // The guides ring upward as the tip unloads, above the low note of a take.
+      Snd.burst(Snd.pink,t,.065,970*pitch,.85,.10*level,'bandpass',gear,.002,410);
+      const slack=Snd.tone(t,.17,255*pitch,690*pitch,.074*level,gear,'triangle',.004);
+      slack.onended=()=>gear.disconnect();
     } else if (event==='bite' || event==='lost') {
       const take=event==='bite', draw=Fishing.take?.kind==='run' || Fishing.take?.kind==='glide';
       const pull=smooth(.12,2.2,Fishing.catchFish?.length || 0);
       Snd.burst(Snd.pink,t,take?.034+.043*pull:.085,(take?1780-350*pull:970)*pitch,.85,
         (take?.15+.09*pull:.11)*level,'bandpass',gear,draw?.009:.002,take?830:410);
-      if (take && Fishing.method!=='float') {
+      if (take) {
         // The guides load abruptly on a committed bite. A larger jaw produces a
         // lower rebound in the blank; the long draw of a runner builds more slowly.
         const root=(410-119*pull)*pitch, attack=draw?.015:.003;
@@ -429,7 +543,7 @@ function toggleFishing() {
   if (Activity.fishing !== 'off') {
     Fishing.exit();
   } else {
-    SailTrial.stop(); PassagePilot.stop('已结束循标远航'); setSail();
+    SailTrial.stop(); PassagePilot.stop(anglingText('waypointSailingEnded')); setSail();
     if (Activity.naturalist) Naturalist.close();
     if (Activity.temple) TempleView.toggle();
     UI.hidden = false;

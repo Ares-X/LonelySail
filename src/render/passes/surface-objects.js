@@ -1,9 +1,12 @@
+import sceneLabels from '../../core/scene-identifiers.js';
 import { Activity } from '../../voyage/activity.js';
 import { Boat } from '../../vessels/boat-state.js';
 import { Globe, tabletSite } from '../../world/geography.js';
-import { inView, M4, TAU, add3, clamp, lerp, norm3, scale3 } from '../../core/math.js';
+import { inView, M4, TAU, add3, clamp, lerp, mulberry32, norm3, scale3, smooth } from '../../core/math.js';
 import { State, bindTexture, draw, drawPoints, fullscreen, makeTexture, setU } from '../gpu.js';
 import { Waves } from '../../world/waves.js';
+import { ShorePropagation } from '../../world/shore-propagation.js';
+import { RockSurf } from '../../world/rock-surf.js';
 import { Sky } from '../../world/sky.js';
 import { MeshBuilder } from '../../vessels/geometry.js';
 import { CabinFittings } from '../../vessels/cabin-fitout.js';
@@ -26,13 +29,13 @@ import { coastMaterials, reflectionTex, shadowTex } from '../static-targets.js';
 import { RT } from '../targets.js';
 import { MirrorView } from '../mirror-target.js';
 import { Cam } from '../../voyage/camera.js';
-import { common } from '../voyage-uniforms.js';
+import { bindShoreWind, common } from '../voyage-uniforms.js';
 import { S } from '../../voyage/state.js';
 import { boatCommon, drawOverboardSailor, drawVessel, vesselAnimationTime, worksDepth, worksLightVP, worksReady, worksTexel } from './vessels.js';
 import { drawHarbourObjects } from '../harbour-pass.js';
 import { beamHeading, lighthouseBeacons } from '../lighthouse-beacons.js';
 import { MailboatRenderer } from './mailboat.js';
-import { FogWater, CampLife, FogVoyage, Cabin, FishingVisual, SailTrial, EncounterVessel, ShoreSalvage, MailRelay, Anchorage, OffshoreMail } from '../../voyage/aboard.js';
+import { FreeSeaEncounters, FogWater, CampLife, CampShore, FogVoyage, Cabin, FishingVisual, SailTrial, EncounterVessel, ShoreSalvage, MailRelay, Anchorage, OffshoreMail } from '../../voyage/aboard.js';
 
 function buildTrialBuoy(port) {
   const b = new MeshBuilder(), iron = [.105,.091,.072], oak = [.32,.193,.09];
@@ -113,19 +116,19 @@ const trialBuoys = {
   }
 };
 
-const sceneryBatches=[], noRelief=makeTexture({label:'无地形',size:[1,1],format:'rg8unorm'});
-let campGroundActive=false;
+const sceneryBatches=[], noRelief=makeTexture({label:sceneLabels["no-terrain"],size:[1,1],format:'rg8unorm'});
 function bindCampGround(P) {
+  // The clearing and its litter are visible from sea, even before a visit.
+  const site=CampShore.site;
+  if(!site)return; // The website observer has no campsite.
   const sample=CampLife.sample();
-  if(!sample) {
-    if(campGroundActive) setU(P,'uCampSite',[0,0,0,0]);
-    campGroundActive=false;return;
-  }
-  campGroundActive=true;
-  const {firePoint:p,roofAxes,weather,light}=sample,roof=CampLife.roof;
-  setU(P,'uCampSite',[p[0],p[1],p[2],1]);setU(P,'uCampAxes',roofAxes);
+  setU(P,'uCampSite',[Globe.dx(site.fire.x-Waves.originX),0,site.fire.z-Waves.originZ,sample?1:0]);
+  setU(P,'uCampAxes',site.axes);
+  if(!sample)return;
+  const {firePoint:p,weather,light}=sample,roof=CampLife.roof;
   setU(P,'uCampRoof',[roof.uMin,roof.uMax,roof.vMin,roof.vMax]); setU(P,'uCampRoofY',sample.roofHeights);
   setU(P,'uCampRain',[weather.wetOpen,weather.wetCovered,weather.rain,sample.elapsed]);
+  setU(P,'uHandLamp',sample.lantern);
   setU(P,'uCampFire',[p[0]+light.localX,p[1]+light.localY,p[2]+light.localZ,light.intensity]);
   setU(P,'uCampGlow',[light.red,light.green,light.blue,light.coalHeat]);
 }
@@ -135,6 +138,47 @@ function bindCampGround(P) {
 //   'shade'    shaded land only, with its distance from the eye in alpha
 //   'resolve'  land only, copying the pixels shaded by 'shade'
 //   'objects'  the objects alone, over land already in the target
+function drawPlayerShip(P,mirrored){
+  const shelter=Boat.ship.id==='junk';
+  if(shelter) {
+    const wick=M4.xform(Boat.model,CabinFittings.wick);
+    setU(P,'uShelterLight',[...wick,1]);
+    if(Cabin.lit){
+      const flame=1+.055*Math.sin(S.t*7.1)+.029*Math.sin(S.t*14.6);
+      setU(P,'uSecondLamp',[...wick,flame*lerp(.35,.36,Sky.night)]);
+    }
+  }
+  drawVessel(P,vessel,Boat,!mirrored);
+  if(shelter){
+    setU(P,'uSecondLamp',[0,0,0,0]);
+    setU(P,'uShelterLight',[0,0,0,0]);
+  }
+}
+
+function breakingReach(){return .36+.65*Math.min(Waves.Hs,3.8);}
+
+function bindScenery(program,vp,eye,lightVP,lanternPos,mirrored) {
+  boatCommon(program,Weather.cur,lanternPos);
+  bindTexture(program,'uCoastSurface',coastMaterials.texture); setU(program,'uSurfaceReady',+coastMaterials.ready);
+  setU(program,'uBreakerReach',breakingReach());
+  setU(program,'uVP',vp); setU(program,'uCamPos',eye);
+  // What lies under the sea leaves the mirror. The main view passes a plane that cuts nothing.
+  setU(program,'uMirrorPlane',mirrored?[0,1,0,0]:[0,0,0,0]);
+  bindTexture(program,'uBoatShadow',shadowTex); bindTexture(program,'uSkyReflection',reflectionTex); setU(program,'uLightVP',lightVP);
+  // Read only where a coast has a survey, which binds its own tiles.
+  bindTexture(program,'uIslandReliefMap',noRelief); bindTexture(program,'uLastReliefMap',noRelief);
+}
+
+export function drawPlayerMirror(vp,eye,lightVP,lanternPos){
+  const P=PR.boat;
+  bindScenery(P,vp,eye,lightVP,lanternPos,true);
+  // The ship rides the swell, so she is cut a little below her own waterline. Cut at
+  // the mean sea level, her lower strakes vanished in a trough and she seemed to hover.
+  const M=Boat.model, up=[M[4],M[5],M[6]];
+  setU(P,'uMirrorPlane',[...up,.12-up[0]*M[12]-up[1]*M[13]-up[2]*M[14]]);
+  drawPlayerShip(P,true);
+}
+
 function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, omit, terrain) {
   const W = Weather.cur, lights = [];
   let batchCount=0;
@@ -146,11 +190,13 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
   const sloped=mirrored ? flat : terrain==='depth' ? State.depthOnlyCulled : State.opaqueCulled;
   // Read only where a coast has a survey, which binds its own tiles.
   bindTexture(P,'uIslandReliefMap',noRelief); bindTexture(P,'uLastReliefMap',noRelief);
-  const breakerReach=.36+.65*Math.min(Waves.Hs,3.8);
+  const breakerReach=breakingReach();
   if(!depthOnly){
     common(P,eye); setU(P,'uCamPos',eye); bindCampGround(P);
     bindTexture(P,'uCoastSurface',coastMaterials.texture); setU(P,'uSurfaceReady',+coastMaterials.ready);
     setU(P,'uHorizonBias',Sky.horizonBias); setU(P,'uBreakerReach',breakerReach); setU(P,'uWet',W.rain);
+    setU(P,'uSwash',Waves.swash); setU(P,'uSurf',Math.sqrt(Waves.Hs*TAU/Waves.k[0])); ShorePropagation.bind(P);
+    setU(P,'uRockSplash',RockSurf.uniforms()); setU(P,'uRockFace',RockSurf.face);
     // The shore under the vessel, a lighthouse or a pier takes their shadow from the same depth array.
     bindTexture(P,'uBoatShadow',shadowTex); setU(P,'uLightVP',lightVP);
     setU(P,'uWorksLightVP',worksLightVP); setU(P,'uWorksReady',worksReady); setU(P,'uWorksTexel',worksTexel); setU(P,'uWorksDepth',worksDepth);
@@ -163,7 +209,12 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
   const mainFocalPixels=RT.h*viewScale, focalPixels=mirrored?MirrorView.h*.84*viewScale:mainFocalPixels;
   for (const I of Islands.active) {
     const lx=I.x-Waves.originX, lz=I.z-Waves.originZ;
-    if (!inView(vp,lx,lz,I.R*1.65+5,I.H*1.9+100)) continue;
+    // For a polar shelf, bound the radial mesh rather than the empty corners
+    // of a kilometre-wide box. Even the coarsest grid has a ring at 1.18 R.
+    // Beyond it polarShelfHeight is below the -2.5 m cut in all land passes.
+    const shelf=I.iceCap && !I.glacier;
+    const radius=shelf ? 1.18*I.R*(1+I.a.reduce((sum,a)=>sum+Math.abs(a),0)) : I.R*1.65;
+    if (!inView(vp,lx,lz,radius+5,I.H*1.9+100,0,shelf)) continue;
     const d=Math.hypot(lx-eye[0],lz-eye[2]);
     setU(P,'uSilt',I.silt ? 1 : 0);
     setU(P,'uSandCay',I.sandCay ? 1 : 0);
@@ -181,7 +232,9 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     const mainPixels=angularRadius*mainFocalPixels;
     const ice=I.iceCap && polarSceneryView(I,mainPixels,frameTime);
     setU(P,'uIceParentMix',ice?ice.parentMix:0);
-    let m=ice ? ice.mesh : I.needleHorizon ? needleSurveyMesh(I,lod,mainPixels) :
+    // The fixed pine roots and rock feet straddle the generic 210 px cut.
+    // Keep their one small island on the same surface in depth, colour and mirror.
+    let m=I.kind==='pines' ? islHi : ice ? ice.mesh : I.needleHorizon ? needleSurveyMesh(I,lod,mainPixels) :
       lod===2 ? islHorizon : lod===1 ? islLo : islHi;
     let surveyLevel=0, hasSurvey=false;
     if(I.bedrock){
@@ -232,27 +285,8 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
   }
   if(landOnly)return;
   lights.push(...lighthouseBeacons(eye,vp));
-  P=PR.boat; boatCommon(P,W,lanternPos);
-  bindTexture(P,'uCoastSurface',coastMaterials.texture); setU(P,'uSurfaceReady',+coastMaterials.ready);
-  setU(P,'uBreakerReach',breakerReach);
-  setU(P,'uVP',vp); setU(P,'uCamPos',eye); setU(P,'uReflectionPass',+mirrored);
-  bindTexture(P,'uBoatShadow',shadowTex); bindTexture(P,'uSkyReflection',reflectionTex); setU(P,'uLightVP',lightVP);
-  // Read only where a coast has a survey, which binds its own tiles.
-  bindTexture(P,'uIslandReliefMap',noRelief); bindTexture(P,'uLastReliefMap',noRelief);
-  const shelter=Boat.ship.id==='junk';
-  if(shelter) {
-    const wick=M4.xform(Boat.model,CabinFittings.wick);
-    setU(P,'uShelterLight',[...wick,1]);
-    if(Cabin.lit){
-      const flame=1+.055*Math.sin(S.t*7.1)+.029*Math.sin(S.t*14.6);
-      setU(P,'uSecondLamp',[...wick,flame*lerp(.35,.36,Sky.night)]);
-    }
-  }
-  drawVessel(P,vessel,Boat,!mirrored);
-  if(shelter){
-    setU(P,'uSecondLamp',[0,0,0,0]);
-    setU(P,'uShelterLight',[0,0,0,0]);
-  }
+  P=PR.boat; bindScenery(P,vp,eye,lightVP,lanternPos,mirrored);
+  if(!mirrored)drawPlayerShip(P,false);
   Anchorage.draw(P);
   drawOverboardSailor(P);
   const convoyLamp=FogWater.draw(P,vp,eye,FogVoyage.companion,!mirrored);
@@ -266,18 +300,21 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     setU(P,'uLanternPos',lanternPos); setU(P,'uLanternOn',S.lanternOn); setU(P,'uLanternCol',[1,.6,.26]);
   }
   trialBuoys.draw(P,SailTrial.currentGate,lanternPos);
-  const packetLamp=MailRelay.draw(P,vp,eye);
+  const passing=FreeSeaEncounters.active?.packet;
+  const packetLamp=passing ? MailboatRenderer.drawPacket(P,vp,eye,passing) : MailRelay.draw(P,vp,eye);
   if (packetLamp) {
     if (!mirrored && packetLamp.intensity>.05) lights.push(packetLamp);
     setU(P,'uLanternPos',lanternPos); setU(P,'uLanternOn',S.lanternOn); setU(P,'uLanternCol',[1,.6,.26]);
   }
+  drawKelp(P,vp);
   ShoreSalvage.draw(P);
+  FreeSeaEncounters.active?.pod?.draw(P,omit);
   EncounterVessel.draw(P,vp,eye,frameTime,mirrored);
   setU(P,'uModel',M4.ident()); setU(P,'uWet',W.rain*.55);
   if (Birds.soup.count && omit!==Birds) draw(P,Birds.soup.mesh,State.opaque,0,Birds.soup.count);
   setU(P,'uWet',1);
   if (Activity.fishing !== 'off' || Schools.surfacing.length) FishingVisual.draw(mirrored,vp,eye);
-  if(Fish.count)Fish.draw(vp,eye,mirrored);
+  if(Fish.count && omit!==Fish)Fish.draw(vp,eye,mirrored);
   if(ReefSwimmers.bodies.length)ReefSwimmers.draw(vp,eye,mirrored);
   for (const whale of Whales.list) {
     if (whale===omit) continue;
@@ -286,12 +323,27 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     draw(P,whaleMesh,State.opaque);
   }
   setU(P,'uBend',0); setU(P,'uFluke',0); setU(P,'uWet',W.rain*.65);
+  let trees=false;
   for(let i=0;i<batchCount;i++){
     const batch=sceneryBatches[i];
-    bindCoastalSurvey(P,batch.island,batch.surveyLevel,frameTime);
-    setU(P,'uModel',batch.model);
+    let bound;
     for(const mesh of batch.meshes){
-      draw(P,mesh,State.opaque);
+      const program=mesh.woodland ? PR.woodland : P;
+      if(mesh.woodland && !trees){
+        bindScenery(program,vp,eye,lightVP,lanternPos,mirrored);
+        bindShoreWind(program,Cam.shoreTime??0);
+        setU(program,'uWet',W.rain*.65);
+        setU(program,'uPineClose',CampLife.sample()?1:0);
+        // The lantern in the sailor's hand reaches the trunks as it does their roots and the ground (hand-lamp.wgsl).
+        setU(program,'uSecondLamp',CampLife.sample()?.lantern??[0,0,0,0]);
+        trees=true;
+      }
+      if(bound!==program){
+        bindCoastalSurvey(program,batch.island,batch.surveyLevel,frameTime);
+        setU(program,'uModel',batch.model);
+        bound=program;
+      }
+      draw(program,mesh,State.opaque);
     }
     batch.meshes.length=0;
   }
@@ -302,7 +354,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
 
 function drawNavigationLights(W, lights, lanternPos) {
   const beacon = S.lanternOn;
-  if (beacon > .05 || lights.some(light=>light.harbour || light.vessel)) {
+  if (beacon > .05 || lights.some(light=>light.harbour || light.vessel || light.power>.05)) {
     const P = PR.glow; setU(P, 'uVP', Cam.vp); setU(P, 'uEye',Cam.pos);
     const haze=Math.max(W.fogA,.7*W.rain), focal=.5*RT.h/Math.tan(Cam.fov*.5);
     setU(P,'uHaze',haze); setU(P,'uFocal',focal); setU(P,'uBeam',[0,0,0]);
@@ -321,18 +373,19 @@ function drawNavigationLights(W, lights, lanternPos) {
         drawPoints(P,fullscreen,State.additiveTested,0,1);
         continue;
       }
+      if (L.mesh && !L.power) continue;
       const gp=[L.p[0],L.p[1]+lighthouseLensY,L.p[2]];
       const towardEye=norm3([Cam.pos[0]-gp[0],Cam.pos[1]-gp[1],Cam.pos[2]-gp[2]]);
       setU(P,'uP',add3(gp,scale3(towardEye,1.4)));
       const wickPixels=RT.h*.45/(Math.tan(Cam.fov*.5)*Math.max(20,L.d));
       setU(P,'uSize',Math.max(2,Math.min(10,wickPixels)+(8.+9.*haze)*RT.h/900));
-      setU(P,'uCol',scale3([1,.79,.48],1.65*beacon*L.flame*Math.exp(-L.d*W.fog*.8)));
+      setU(P,'uCol',scale3([1,.79,.48],1.65*L.power*L.flame*Math.exp(-L.d*W.fog*.8)));
       drawPoints(P,fullscreen,State.additiveTested,0,1);
       // Two opposed beams (beamHeading), dipping to meet the sea about 1.6 km out.
       // Only rain and haze scatter them into view; the glow shader spreads each into 160 widening puffs (BEAM_PUFFS).
       if (haze>.02) {
         setU(P,'uP',gp);
-        setU(P,'uCol',scale3([1,.86,.66],.6*beacon*haze*Math.exp(-L.d*W.fog*.5)));
+        setU(P,'uCol',scale3([1,.86,.66],.6*L.power*haze*Math.exp(-L.d*W.fog*.5)));
         for (const side of [0,Math.PI]) {
           const turn=beamHeading()+side;
           setU(P,'uBeam',[Math.sin(turn)*900,-11,Math.cos(turn)*900]);
@@ -345,3 +398,54 @@ function drawNavigationLights(W, lights, lanternPos) {
 }
 
 export { drawNavigationLights, drawSurfaceObjects, noRelief, trialBuoys };
+
+// Torn bull kelp rides the long swell in loose rafts. Share one mesh per
+// frond shape, but sample the wave separately at each floating holdfast.
+const kelpMeshes=[];
+function kelpMesh(index){
+  if(kelpMeshes[index])return kelpMeshes[index];
+  const b=new MeshBuilder(), random=mulberry32(3197+index);
+  for(let blade=0;blade<14;blade++){
+    const angle=2.8*(random()-.5),length=.6+random()*1.5,phase=TAU*random();
+    const tint=[.45+.21*random(),.205+.12*random(),.043];
+    const rows=[],inks=[];
+    for(let i=0;i<=12;i++){
+      const t=i/12, bend=phase+7*t, width=.017+.074*Math.sin(Math.PI*t);
+      const y=.051+.065*Math.sin(bend)+.053*Math.sin(t*19+phase)-t**6*.2;
+      const u=t*length,v=.13*Math.sin(bend);
+      rows.push([-1,0,1].map(k=>[Math.cos(angle)*(v+k*width)+Math.sin(angle)*u,
+        y+(k===0?.033:.026*k*Math.sin(t*23)),Math.cos(angle)*u-Math.sin(angle)*(v+k*width)]));
+      inks.push([.69,1,.78].map(l=>scale3(tint,l*(1-.28*t))));
+    }
+    b.grid(rows,inks,0,true);
+  }
+  b.cyl([0,.08,-.33],[0,.09,.16],.04,.12,8,[.58,.34,.07],0,true);
+  b.cyl([0,.09,.16],[0,.04,.29],.12,.035,8,[.48,.28,.05],0,true);
+  kelpMeshes[index]=b.build();
+  return kelpMeshes[index];
+}
+function drawKelp(P,vp){
+  const coast=Weather.cur.westerly;
+  if(!(coast>.05))return;
+  const ax=Weather.absX()-S.simT*.26,az=Weather.absZ()+S.simT*.09;
+  const pitchMetres=12, cx=Math.floor(ax/pitchMetres),cz=Math.floor(az/pitchMetres);
+  for(let i=cx-3;i<=cx+3;i++)for(let j=cz-3;j<=cz+3;j++){
+    const r=mulberry32(Math.imul(i,73856093)^Math.imul(j,19349663));
+    if(r()>.64)continue;
+    const dx=(i+r())*pitchMetres-ax,dz=(j+r())*pitchMetres-az;
+    if(!inView(vp,Boat.x+dx,Boat.z+dz,9,6))continue;
+    const n=2+Math.floor(r()*4);
+    for(let k=0;k<n;k++){
+      const x=Boat.x+dx+k*1.86,z=Boat.z+dz+r()*2.3-k*.6;
+      const range=Math.hypot(x-Boat.x,z-Boat.z);
+      const size=smooth(.05,.86,coast)*(1-smooth(21,31,range))*smooth(Boat.ship.beam*.6,Boat.ship.length*.65,range);
+      if(size<.04)continue;
+      const pitch=-Math.atan(Waves.height(x,z+.5)-Waves.height(x,z-.5));
+      const roll=Math.atan(Waves.height(x+.5,z)-Waves.height(x-.5,z));
+      const pose=M4.mul(M4.trs([x,Waves.height(x,z),z],0,pitch,roll),M4.trs([0,0,0],1.8+.4*Math.sin(k+i),0,0));
+      for(let a=0;a<12;a++)pose[a]*=size;
+      setU(P,'uModel',pose);
+      draw(P,kelpMesh(k%3),State.opaque);
+    }
+  }
+}

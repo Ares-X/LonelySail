@@ -1,3 +1,4 @@
+import { swayDory } from '../../../src/render/scene/port/dory.js';
 import { weatherDeck } from './wet-deck.js';
 import { glazing } from './glazing.js';
 import { weatherTimber } from './timber.js';
@@ -367,9 +368,7 @@ export function atmosphere(scene, renderer, camera) {
     time.value = t;
     lensBeam.rotation.y = -0.29 + 0.51 * Math.sin(t * 0.31);
     const boat = cape.sectors.skiff;
-    boat.position.y = -0.184 + 0.026 * Math.sin(1.37 * t);
-    boat.rotation.z = 0.011 * Math.cos(t * 1.36);
-    boat.rotation.x = 0.027 * Math.sin(t * 1.88);
+    boat.position.y = -0.184 + swayDory(t, boat.rotation);
     boat.updateMatrix();
     for (const update of cape.K.animated) update(t);
   }

@@ -1,6 +1,6 @@
 // Impact decay (s), brightness and excitation at each surface.
 const materials = {
-  sea: [.002, .72, .11], roof: [.008, .12, .18], deck: [.004, .35, .18],
+  sea: [.002, .72, .11], roof: [.006, .20, .16], deck: [.004, .35, .18],
   sand: [.0016, .32, .15], leaves: [.004, .55, .23]
 };
 
@@ -25,11 +25,14 @@ export function rainSheet(ctx, random, density, surface) {
     const level = strength*(.18+.82*size);
     const spill = surface === 'leaves' && size>.50 ? Math.floor(rate*(.042+.23*random())) : 0;
     const bend = spill ? 2*Math.PI*(880-560*size+250*random())/rate : 0;
+    // A heavy drop flexes the panel and leaves a short, pitched wooden knock.
+    const wood = roof ? 2*Math.PI*(170+185*(1-size)+100*random())/rate : 0;
     let low = 0, slow = 0, amp = level;
     for (let j = 0; j < rate*release*5; j++) {
       low += colour * (2*random()-1-low);
       slow += .052*(low-slow);
-      const sample = amp * (low-slow) * Math.min(1, j/5);
+      const panel = wood ? (.10+.52*size)*(Math.sin(wood*j)+.33*Math.sin(2.37*wood*j)) : 0;
+      const sample = amp * (low-slow+panel) * Math.min(1, j/(roof ? 18 : 5));
       const k = (at+j)%left.length;
       left[k] += l*sample; right[k] += r*sample;
       if (spill) {

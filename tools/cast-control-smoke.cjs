@@ -1,13 +1,11 @@
 // Charge, cancel and release through the player's keyboard, touchscreen and button.
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert=require('node:assert/strict');
-const path=require('node:path');
-const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
+const {runBrowserSmoke} = require('./browser.cjs');
 
-const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
+const game=qaGameURL(process.argv[2]);
 async function enter(page) {
   await page.goto(game+'?test&scene=flying-fish');
   await waitForVoyageFrame(page);
@@ -128,9 +126,7 @@ async function schoolEntry(page,edge) {
   return {landed,startled,settled};
 }
 
-async function main() {
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const page=await browser.newPage(), errors=[];
     page.on('pageerror',e=>errors.push(e.message));
     await enter(page);
@@ -221,6 +217,4 @@ async function main() {
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify({metres:results.map(r=>+r.range.toFixed(2)),flight:results.map(r=>+r.seconds.toFixed(2)),
       windMetres:wind,shoalMetres:[centre.landed.delta,centre.startled.delta],touch:'取消保饵、松手单次出手、Enter 点投通过'}));
-  } finally {await browser.close();}
-}
-main().catch(e=>{console.error(e);process.exitCode=1});
+});

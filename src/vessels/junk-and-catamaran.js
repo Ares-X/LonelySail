@@ -23,11 +23,11 @@ function buildCatamaran(ship) {
   const heartwood = [.112,.063,.033], rubbed = [.198,.121,.061], coir = [.248,.157,.075], tar = [.049,.034,.021];
   const palette = {bottom:[.043,.028,.019], side:[.092,.051,.028],
     sideAlt:[.123,.071,.037], deck:[.106,.062,.033], deckAlt:[.087,.050,.029]};
-  const rim = z => hullData(ship).deck(z) + .24 + .34 * Math.pow(Math.abs(z/halfLength),3);
+  const rim = hullData(ship).canoeRim;
   const spar = (a,b,r,tip,color) => hull.cyl(a,b,r,tip,8,color,15,true);
   // A bamboo cut shows a fibrous annulus around a recessed hollow septum.
-  const culm=(a,b,base,tip,color)=>{
-    hull.cyl(a,b,base,tip,10,color,0);
+  const culm=(a,b,base,tip,color,material=0)=>{
+    hull.cyl(a,b,base,tip,10,color,material);
     const axis=norm3(add3(b,scale3(a,-1))), u=norm3(cross3(axis,[0,1,0])), v=cross3(axis,u);
     for(const [end,r,sign] of [[a,base,1],[b,tip,-1]]){
       const inset=add3(end,scale3(axis,r*sign*.85));
@@ -115,7 +115,7 @@ function buildCatamaran(ship) {
     const start=aftBeam-.15+.043*Math.sin(3.1*i), end=forwardBeam+.14+.057*Math.cos(i*2.6);
     const tint=scale3([.243,.137,.055],.80+.22*Math.sin(1.92*i)+.08*Math.cos(3.17*i));
     const pt=z=>[x,y,z];
-    culm(pt(start),pt(end),.066,.060,tint);
+    culm(pt(start),pt(end),.066,.060,tint,vesselMaterial.washDeck);
     for (let z=start+.32+.23*Math.sin(i);z<end-.10;z+=.86+.06*Math.sin(i+z)) {
       hull.cyl(pt(z),pt(z+.035),.069,.069,8,scale3(tint,.77),0);
     }
@@ -409,8 +409,10 @@ function buildCatamaran(ship) {
     sprayPlatform:[1.26,beamY+.23,aftBeam-.095,forwardBeam+.095],
     attach:{
       eye:{at:[-.69,beamY+1.38,-2.10]}, 'lamp.stern':{at:lantern}, 'cargo.bed':{at:[.62,cargoY-.008,-1.03]},
-      'crew.bow.feet':deckStation(-.81,beamY+.24,1.95,-.21),
-      'crew.mast.feet':deckStation(-.49,beamY+.24,.30,-1.1),
+      // The claw sweeps over the forward crossbeam. Stand ahead of it
+      // on the port canoe, or behind the sheets on the bamboo platform.
+      'crew.bow.feet':deckStation(-width,hullData(ship).deckSurface(3.26),3.26,-.21),
+      'crew.mast.feet':deckStation(.65,beamY+.24,-1.36,-1.1),
       'crew.stern.feet':deckStation(.42,beamY+.24,-2.73,Math.PI-.33),
       'fishing.hand':fishingHand(ship,-.32,1.06,1.42)
     },

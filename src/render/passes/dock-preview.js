@@ -1,3 +1,4 @@
+import sceneLabels from '../../core/scene-identifiers.js';
 import { DEPTH_FORMAT, DOCK_COLOR_FORMAT, DOCK_DEPTH_FORMAT } from '../context.js';
 import { runtimeHalted } from '../../startup/runtime-status.js';
 import { byId } from '../../ui/dom.js';
@@ -49,9 +50,9 @@ function drawDockedShip(ship, color, shadowLayers, shadowTex, width, height) {
   setU(P, 'uAmbTop', [.57, .60, .62]); setU(P, 'uAmbBot', [.24, .26, .28]);
   setU(P, 'uLightVP', lightVP); setU(P, 'uLanternPos', parts.attach['lamp.stern'].at);
   setU(P, 'uHorizonBias', [0,0,0]); setU(P,'uSecondLamp',[0,0,0,0]);
-  setU(P,'uStrike',inactiveStrike);
+  setU(P,'uStrike',inactiveStrike); setU(P,'uMirrorPlane',[0,0,0,0]);
   setU(P, 'uCloudBase', 950); setU(P, 'uT', 1.7);
-  for (const u of ['uReflectionPass', 'uFogDen', 'uFlash', 'uLanternOn', 'uWet', 'uBend', 'uFluke']) setU(P, u, 0);
+  for (const u of ['uFogDen', 'uFlash', 'uLanternOn', 'uWet', 'uBend', 'uFluke']) setU(P, u, 0);
   bindTexture(P, 'uSkyReflection', reflectionTex);
   bindTexture(P, 'uBoatShadow', shadowTex);
   setU(P,'uWorksReady',0);
@@ -82,9 +83,9 @@ async function showDockModels() {
   if (!plateCtx) return;
   const pixels = plateCtx.createImageData(width, height);
   const bytes = new Uint8Array(pixels.data.buffer);
-  const color = makeTexture({label: '船坞预览', size: [width, height], format: DOCK_COLOR_FORMAT, target: true});
-  const depth = makeTexture({label: '船坞预览深度', size: [width, height], format: DOCK_DEPTH_FORMAT, target: true});
-  const shadow = makeTexture({label: '船坞日影', size: [shadowSize, shadowSize, 2], format: DEPTH_FORMAT, view: '2d-array', target: true,
+  const color = makeTexture({label: sceneLabels["boatyard-preview"], size: [width, height], format: DOCK_COLOR_FORMAT, target: true});
+  const depth = makeTexture({label: sceneLabels["boatyard-preview-depth"], size: [width, height], format: DOCK_DEPTH_FORMAT, target: true});
+  const shadow = makeTexture({label: sceneLabels["boatyard-sun-shadow"], size: [shadowSize, shadowSize, 2], format: DEPTH_FORMAT, view: '2d-array', target: true,
     filter: {...linear, compare: 'less-equal'}});
   const shadowLayers = [0, 1].map(layer => makeTarget({depth: textureView(shadow, {layer})}));
   const target = makeTarget({color: [color], depth});
@@ -105,12 +106,12 @@ async function showDockModels() {
       left = Math.min(left, first); right = Math.max(right, last);
       top = Math.min(top, y); bottom = y;
     }
-    if (right < left) throw Error('船坞预览未收到船模像素');
+    if (right < left) throw Error("The boatyard preview rendered no vessel pixels");
     plateCtx.putImageData(pixels, 0, 0);
     const cropW = right - left + 1, cropH = bottom - top + 1;
     const scale = Math.min(card.width * .89 / cropW, card.height * .86 / cropH);
     const w = cropW * scale, h = cropH * scale, ctx = card.getContext('2d');
-    if (!ctx) throw Error('船坞预览无法绘制卡片');
+    if (!ctx) throw Error("The boatyard preview could not draw the card");
     ctx.clearRect(0, 0, card.width, card.height); ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(plate, left, top, cropW, cropH, (card.width - w) / 2, (card.height - h) / 2, w, h);
   }
@@ -132,7 +133,7 @@ async function showDockModels() {
       }
     }
   } catch (error) {
-    console.error('船坞预览', error);
+    console.error(sceneLabels["boatyard-preview"], error);
   } finally {
     if (cancelDockModels === cancel) cancelDockModels = undefined;
     color.texture.destroy(); depth.texture.destroy(); shadow.texture.destroy();

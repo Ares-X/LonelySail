@@ -1,14 +1,23 @@
 // Exercise the optional route forecast and compare its samples with on-water weather.
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert=require('node:assert/strict');
-const path=require('node:path');
-const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
-const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?test&nostart';
+const {runBrowserSmoke} = require('./browser.cjs');
+const url=qaGameURL(process.argv[2])+'?test&nostart';
 
-async function checkControls(page) {
+const forecastWords={
+  en:{title:'Short-term forecast',label:'Weather estimates by ship time',time:'Ship time',here:'Here',route:'Along route',
+    offsets:['+1 h','+3 h'],stationary:/^Forecast for this spot\./,routed:/^Route estimate at \d+ kn\./,
+    breeze:/Light air|Wind from (?:N|NE|E|SE|S|SW|W|NW), \d+ kn/,
+    preview:/^Weather preview: Very heavy rain\./,clearing:/^Natural weather is returning\./,clock:/^The forecast returns when the ship’s clock runs normally again\.$/},
+  zh:{title:'短期天气预报',label:'未来船时天气估计',time:'船时',here:'留在原地',route:'沿领航线',
+    offsets:['+1 小时','+3 小时'],stationary:/原地天气/,routed:/沿图上航线/,
+    breeze:/风微|来风/,preview:/天气预览 · 暴雨/,clearing:/正在恢复自然天气/,clock:/船钟恢复正常/}
+};
+
+async function checkControls(page,language) {
+  const words=forecastWords[language];
   await page.goto(url);
   await waitForVoyageFrame(page);
   await page.evaluate(()=>sailQA.Ledger.ready.then(()=>true));
@@ -17,27 +26,55 @@ async function checkControls(page) {
   assert.ok(await readings.isHidden());
   await page.locator('#chart-weather summary').click();
   await readings.waitFor();
-  assert.match(await page.locator('#chart-weather-note').innerText(),/原地天气/);
+  assert.equal(await page.locator('#chart-weather').getAttribute('lang'),language==='en'?'en':'zh-Hans');
+  assert.equal(await page.locator('#chart-weather-title').innerText(),words.title);
+  assert.equal(await readings.getAttribute('aria-label'),words.label);
+  assert.deepEqual(await readings.locator('th[scope=col]').allTextContents(),[words.time,words.here,words.route]);
+  assert.deepEqual(await readings.locator('th[scope=row]').allTextContents(),words.offsets);
+  assert.match(await page.locator('#chart-weather-note').innerText(),words.stationary);
   assert.ok(await ahead.isHidden());
+  for (const hours of [1,3]) {
+    const row=await page.locator('#chart-weather-stay-'+hours).innerText();
+    assert.match(row,words.breeze);
+    if (language==='en') assert.doesNotMatch(row,/\p{Script=Han}/u);
+  }
   await page.locator('#chart-coasts').click();
-  await page.getByRole('button',{name:/灯岬港/}).click();
-  assert.match(await page.locator('#chart-weather-note').innerText(),/沿图上航线/);
-  assert.match(await ahead.innerText(),/风微|来风/);
-  assert.equal(await page.evaluate(()=>sailQA.Chart.weatherMarks.length),2);
+  // The harbour and its light both read “Beacon Cape” in English.
+  const port=await page.evaluateHandle(()=>sailQA.Chart.rows.get('cape'));
+  await port.click();
+  assert.match(await page.locator('#chart-weather-note').innerText(),words.routed);
+  assert.match(await ahead.innerText(),words.breeze);
+  assert.deepEqual(await page.evaluate(()=>sailQA.Chart.weatherMarks.map(mark=>mark.hours)),[1,3]);
+  const markLabels=await page.evaluate(()=>{
+    const {Chart}=sailQA, labels=[], ctx=Chart.ctx, fillText=ctx.fillText;
+    ctx.fillText=function(label,...args){
+      if (/^\+[13] /.test(label)) labels.push(label);
+      return fillText.call(this,label,...args);
+    };
+    try {Chart.draw();} finally {ctx.fillText=fillText;}
+    return labels;
+  });
+  assert.ok(markLabels.length>0,'Expected a real forecast marker on the chart');
+  for(const label of markLabels) assert.match(label,language==='en'?/^\+[13] h$/:/^\+[13] 时$/);
   assert.equal(await page.evaluate(()=>sailQA.PassagePilot.target),null);
   await page.keyboard.press('Escape');
   await page.keyboard.press('3');
   await page.keyboard.press('g');
   assert.ok(await readings.isHidden());
-  assert.match(await page.locator('#chart-weather-note').innerText(),/天气预览 · 暴雨/);
+  assert.match(await page.locator('#chart-weather-note').innerText(),words.preview);
+  // Exercise the real weather transition while the game frame loop is held for testing.
+  await page.evaluate(()=>sailQA.Weather.advancePreview(30));
   await page.keyboard.press('Escape');
   await page.keyboard.press('0');
-  // Exercise the real weather transition while the game frame loop is held for testing.
+  await page.keyboard.press('g');
+  assert.ok(await readings.isHidden());
+  assert.match(await page.locator('#chart-weather-note').innerText(),words.clearing);
+  await page.keyboard.press('Escape');
   await page.evaluate(()=>sailQA.Weather.advancePreview(150));
   await page.keyboard.press('t');
   await page.keyboard.press('g');
   assert.ok(await readings.isHidden());
-  assert.match(await page.locator('#chart-weather-note').innerText(),/船钟恢复正常/);
+  assert.match(await page.locator('#chart-weather-note').innerText(),words.clock);
   await page.keyboard.press('Escape');
   await page.keyboard.press('t');
   await page.keyboard.press('g');
@@ -51,6 +88,7 @@ async function checkControls(page) {
 async function checkLampMist(page) {
   await page.goto(url+'&practice&scene=09');
   await waitForVoyageFrame(page);
+  assert.equal(await page.evaluate(()=>sailQA.Weather.cur.bio),0,'Ordinary night sailing at the cape');
   const mist=()=>page.evaluate(()=>sailQA.Weather.cur.mist);
   const clear=await mist();
   for (const key of ['4','1']) {
@@ -64,6 +102,26 @@ async function checkLampMist(page) {
     assert.ok(key==='4' ? clear<mid && mid<end : before>mid && mid>end,
       'Lamp scattering must follow both the arrival and retreat of fog');
   }
+}
+
+async function checkNightWater(page) {
+  await page.goto(url+'&practice&scene=14');
+  await waitForVoyageFrame(page);
+  const readings=await page.evaluate(()=>{
+    const {Weather,Boat,Waves,DEPARTURE,Sky}=sailQA;
+    function read() {
+      Weather.hour=23;
+      Sky.update(Weather.cur,Weather.hour);
+      Weather.update(0);
+      return [Weather.cur.bio,Weather.mood];
+    }
+    const tide=read();
+    // The former glow preview was on a random bright patch outside the star tide.
+    Boat.x=DEPARTURE.x-200-Waves.originX; Boat.z=DEPARTURE.z+1400-Waves.originZ;
+    Weather.init();
+    return [tide,read()];
+  });
+  assert.deepEqual(readings,[[1,'night'],[0,'starry']]);
 }
 
 async function checkForecast(page) {
@@ -105,7 +163,7 @@ async function checkWeatherMap(page) {
     const fresh={...WMap};
     fresh.init();
     const area=SeaRisk.regions().find(region=>region.id==='abyss');
-    const front={x:area.x,z:area.z,area,along:area.R,across:area.R,activity:1};
+    const front={x:area.x,z:area.z,area,along:area.R,across:area.R,reachX:area.R,reachZ:area.R,activity:1};
     const cell=WMap.size/WMap.N,frames=[];
     for(const [dx,dz,time,storm] of [
       [0,0,0,true],[0,0,0,false],[1,-1,0,false],[-2,3,0,true],
@@ -118,23 +176,20 @@ async function checkWeatherMap(page) {
       frames.push(WMap.data.slice());
     }
     fresh.tex.texture.destroy();
-    return {stormCleared:frames[0].some((v,i)=>i%4===1 && v>frames[1][i])};
+    return {stormCleared:frames[0].some((v,i)=>i%4===2 && v>frames[1][i])};
   });
   assert.deepEqual(result,{stormCleared:true});
 }
 
-(async()=>{
-  const browser=await launchBrowser();
-  try {
-    for (const viewport of [{width:1120,height:760},{width:390,height:844}]) {
-      const page=await browser.newPage({viewport,hasTouch:viewport.width<400});
+runBrowserSmoke(async browser=>{
+    for (const [width,height,language] of [[1120,760,'zh'],[390,844,'zh'],[390,844,'en']]) {
+      const page=await browser.newPage({viewport:{width,height},hasTouch:width<400,locale:language==='en'?'en-US':'zh-CN'});
       const errors=[];page.on('pageerror',error=>errors.push(error.message));
       try {
-        await checkControls(page);
-        if (viewport.width>400) {await checkForecast(page); await checkWeatherMap(page); await checkLampMist(page);}
+        await checkControls(page,language);
+        if (width>400) {await checkForecast(page); await checkWeatherMap(page); await checkLampMist(page); await checkNightWater(page);}
         assert.deepEqual(errors,[]);
       } finally {await page.close();}
     }
     console.log('Optional chart forecasts, routed and stationary estimates, weather preview, ship clock, natural showers, and longitude wrap passed.');
-  } finally {await browser.close();}
-})().catch(error=>{console.error(error);process.exitCode=1;});
+});

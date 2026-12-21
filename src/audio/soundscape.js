@@ -1,4 +1,6 @@
 import { sampleCanopy } from '../world/coastlines.js';
+import { shapeFoley } from './foley.js';
+import { grillSizzle } from './scene-effects.js';
 import { rainSheet, rustle } from './weather-texture.js';
 import { Activity } from '../voyage/activity.js';
 import { Cabin, CampLife, EncounterVessel, input } from '../voyage/aboard.js';
@@ -20,7 +22,7 @@ import { seaDensity } from '../vessels/hull-dynamics.js';
 import { VOYAGE_FOLEY_CUES, VOYAGE_FOLEY_MP3 } from './voyage-foley.js';
 import { CAMP_AND_DECK_FOLEY_CUES, CAMP_AND_DECK_FOLEY_MP3 } from './camp-and-deck-foley.js';
 import { CampAudio } from './camp-ambience.js';
-import { Trail, lightningStrokes } from '../world/trail-and-storm.js';
+import { lightningStrokes } from '../world/storm.js';
 import { Cam } from '../voyage/camera.js';
 
 import { S, underway } from '../voyage/state.js';
@@ -56,7 +58,18 @@ const RHY = {
 
 // Sound synthesis and the score must not advance the gameplay random stream.
 const rainRandom = sideRandom(0x5241494e);
+const kitchenRandom = sideRandom(0x4b495443);
+const cabinRainRandom = sideRandom(0x524f4f46);
+const waterRandom = sideRandom(0x57415452);
 const audioRandom = sideRandom(0x534f554e);
+
+// A wave may hit twice in quick succession. Keep the last take out
+// of the next draw, independently for the hull and the pier.
+function waterTake(bank, takes, last) {
+  const other=takes.filter(name=>bank[name] && name!==last);
+  // While the other banks load the first take is the original recording.
+  return other.length ? other[Math.floor(waterRandom()*other.length)] : takes[0];
+}
 
 const Snd = {
   ctx: null, ready: false, musicOn: true,
@@ -80,7 +93,9 @@ const Snd = {
       const x = (i / 1024 - 1) * 2, a = Math.abs(x);
       return Math.sign(x) * (a <= .68 ? a : .68 - .24 * Math.expm1(-((a - .68) / .24)));
     });
-    comp.connect(headroom); headroom.connect(ceiling); ceiling.connect(C.destination);
+    this.apparitionGate = this.g(1); this.apparitionQuiet = false;
+    comp.connect(headroom); headroom.connect(ceiling);
+    ceiling.connect(this.apparitionGate); this.apparitionGate.connect(C.destination);
     this.mus = this.g(0); this.mus.connect(this.master);
     this.amb = this.g(0); this.medium = this.flt('lowpass', Math.min(18000, sr * .45), .64);
     this.amb.connect(this.medium); this.medium.connect(this.master);
@@ -207,7 +222,7 @@ const Snd = {
     this.weatherBed = this.g(1); this.weatherBed.connect(this.thunderSpace);
     this.seaRainLight = rainBed(rainSheet(C, rainRandom, 105, 'sea'), 'lowpass', 4400, .65, this.weatherBed);
     this.seaRainHeavy = rainBed(rainSheet(C, rainRandom, 680, 'sea'), 'lowpass', 5300, .65, this.weatherBed);
-    this.cabinRain = rainBed(rainSheet(C, rainRandom, 245, 'roof'), 'lowpass', 2900, .65, this.amb);
+    this.cabinRain = rainBed(rainSheet(C, cabinRainRandom, 152, 'roof'), 'lowpass', 2900, .65, this.amb);
     // Three very short reflections soften the roof patter as the listener sits
     // under the shelter. The original weather sources never restart.
     this.cabinSend=this.g(0);
@@ -261,7 +276,12 @@ const Snd = {
     this.deckWater = null;
     this.harbourLaps = null;
     this.harbourCreakAt = 0;
-    this.harbourCreakIndex = 0;
+    this.nextLap = 0;
+    this.lastLap = '';
+    this.lastBreaker = '';
+    this.lastRipple = '';
+    this.harbourLoaded = false;
+    this.harbourKitchenAt = 0;
     // Activating the device only connects clips already prepared for this voyage.
     this.prepareFoley();
     this.foleyReady = this.voyageBank.then(foley => {
@@ -270,17 +290,18 @@ const Snd = {
     }).catch(() => false);
     this.actionFoleyReady = this.actionBank.then(foley => {
       this.deckWaterPan = this.fxPan(0, 0, this.weatherBed);
-      this.deckWater = bed(foley.deckWater, 'lowpass', 3200, .72, this.deckWaterPan, 1, 0);
+      this.deckWater = texture(foley.deckWater, 'lowpass', 3200, .72, this.deckWaterPan);
       Object.assign(this.foley, foley);
       return true;
     }).catch(() => false);
     this.detailFoleyReady = this.detailBank.then(foley => {
       this.harbourPan = this.fxPan(0, .08, this.exterior);
-      this.harbourLaps = bed(foley.quayWater, 'lowpass', 2350, .72, this.harbourPan, 1, .15);
+      this.harbourLaps = texture(foley.quayWater, 'lowpass', 2350, .72, this.harbourPan);
       Object.assign(this.foley, foley);
       return true;
     }).catch(() => false);
     const quietLocalVoices = () => {
+      this.stopGrill();
       CampAudio.leave(true);
       DeckFoley.cancelSteps();
     };
@@ -312,7 +333,7 @@ const Snd = {
     if (file) bytes=await (await file).arrayBuffer();
     else {
       const response=await fetch(url);
-      if (!response.ok) throw Error('航行录音读取失败 ('+response.status+')');
+      if (!response.ok) throw Error('Voyage recording unavailable ('+response.status+')');
       bytes=await response.arrayBuffer();
     }
     const bank=await ctx.decodeAudioData(bytes);
@@ -326,6 +347,7 @@ const Snd = {
       }
       clips[name] = clip;
     }
+    shapeFoley(ctx,clips);
     return clips;
   },
   playFoley(name, when, rate, level, destination) {
@@ -345,6 +367,7 @@ const Snd = {
     const wasMuted=!this.ambientLevel;
     this.ambientLevel=a;
     if(!a) {
+      this.stopGrill();
       CampAudio.leave(true);
       DeckFoley.cancelSteps();
     }
@@ -353,6 +376,29 @@ const Snd = {
     for (const [param, value] of [[this.mus.gain, this.musicOn ? m : 0], [this.amb.gain, a]]) {
       param.cancelScheduledValues(t); param.setTargetAtTime(value, t, .035);
     }
+  },
+  quietUntil:0, quietLatched:false, lastSleeperAt:-Infinity,
+  apparitionPrelude(sleeperSeen,pressure,blocked) {
+    const now=performance.now()/1000;
+    if (sleeperSeen) {
+      this.lastSleeperAt=now;
+      if (!this.quietLatched && pressure>=.20) {
+        this.quietLatched=true;
+        // Leave a short, click-free cut before the three seconds at zero.
+        this.quietUntil=now+3.018;
+      }
+    } else if (now-this.lastSleeperAt>12) this.quietLatched=false;
+    if (blocked) this.quietUntil=0;
+    const quiet=now<this.quietUntil;
+    if(this.ready)this.setApparitionQuiet(quiet);
+    return quiet;
+  },
+  setApparitionQuiet(quiet) {
+    if (this.apparitionQuiet===quiet) return;
+    const gain=this.apparitionGate.gain, now=this.ctx.currentTime;
+    this.apparitionQuiet=quiet;
+    gain.cancelAndHoldAtTime(now);
+    gain.linearRampToValueAtTime(quiet ? 0 : 1, now+(quiet ? .012 : .32));
   },
   P(param, value, tc = .12) { param.setTargetAtTime(value, this.ctx.currentTime, tc); },
   directionPan(dx, dz) {
@@ -484,12 +530,9 @@ const Snd = {
   mixDeckWater(ashore) {
     const bed = this.deckWater;
     if (!bed) return;
-    if (ashore || Activity.temple || Boat.ship.id !== 'junk' || !DeckWash.rails) {
-      this.P(bed.gain, 0, .16);
-      return;
-    }
+    const aboard = !ashore && !Activity.temple && DeckWash.ship === Boat.ship;
     let water = 0, inflow = 0, weighted = 0, x = 0, y = 0, z = 0;
-    for (let i = 0; i < DeckWash.water.length; i++) {
+    for (let i = 0; aboard && i < DeckWash.water.length; i++) {
       const weight = DeckWash.water[i] + 6*DeckWash.influx[i];
       const [railX, railY, railZ] = DeckWash.rails[i];
       water += DeckWash.water[i];
@@ -498,7 +541,7 @@ const Snd = {
       x += weight*railX; y += weight*railY; z += weight*railZ;
     }
     if (weighted < .004) {
-      this.P(bed.gain, 0, .16);
+      this.groundTexture(bed, 0);
       return;
     }
     // Use the water that is actually moving over the deck. The wood can
@@ -509,9 +552,8 @@ const Snd = {
     const entry = smooth(.001, .050, inflow);
     const tilt = clamp(3*Math.abs(Boat.roll) + 2*Math.abs(Boat.pitch), 0, 1);
     const reach = 1 / (1 + (distance/8)**2);
-    this.P(bed.gain, reach*(.55*flow*(.51+.49*tilt) + .32*entry), entry > .1 ? .06 : .18);
-    this.P(bed.filter.frequency, 1300 + 1900*reach + 550*entry, .20);
-    this.P(bed.rate, .80 + .17*tilt + .19*entry, .23);
+    this.groundTexture(bed, reach*(.55*flow*(.51+.49*tilt) + .32*entry),
+      780 + 1040*reach + 880*entry, .62 + .12*tilt + .26*entry);
     this.P(this.deckWaterPan.pan, pan, .10);
   },
   mixPeerWake(ashore) {
@@ -532,11 +574,10 @@ const Snd = {
     this.P(bed.rate, .82 + .041*wake.speed, .26);
     this.P(this.peerWakePan.pan, pan, .15);
   },
-  mixHarbour(waveH) {
+  mixHarbour(waveH, sunHeight) {
     const bed = this.harbourLaps;
-    if (!bed) return;
     const [x, y, z] = Cam.pos;
-    let nearest = null, distance = 72;
+    let nearest = null, nearestPort = null, distance = 72;
     if (!Activity.temple) for (const port of collisionPiers) {
       const pier = port === homeBayBerth ? homeBayPier : harbourWorks[port.id];
       const cx = Globe.dx(port.x - Waves.originX - x) + x + pier.x;
@@ -545,25 +586,53 @@ const Snd = {
       const pz = clamp(z, cz-pier.halfLength, cz+pier.halfLength);
       const d = Math.hypot(px-x, pz-z, y);
       if (d < distance) {
-        nearest = [px, pz];
+        nearest = [px, pz]; nearestPort = port;
         distance = d;
       }
     }
     if (!nearest) {
-      this.P(bed.gain, 0, .28);
+      this.harbourLoaded=false;
+      this.harbourKitchenAt=0;
+      if (bed) this.groundTexture(bed,0);
       return;
     }
     const [px, pz] = nearest, reach = 1-smooth(4, 72, distance);
     const lap = smooth(-.22, .36, Waves.height(px, pz)/(.23+waveH));
     const swell = smooth(.08, 2.2, waveH), now = this.ctx.currentTime;
+    // A working harbour carries a little crockery from the shore end of its pier at dusk.
+    if (nearestPort!==homeBayBerth && sunHeight<-.02 && distance<43 && this.ambientLevel) {
+      const pier=harbourWorks[nearestPort.id];
+      const xShore=Globe.dx(nearestPort.x-Waves.originX-x)+pier.x-pier.gangway;
+      const zShore=nearestPort.z-Waves.originZ-z+pier.z;
+      const level=.32*(1-smooth(4,50,Math.hypot(xShore,zShore,y)))*smooth(-.02,-.19,sunHeight);
+      if (level>0) {
+        if (!this.harbourKitchenAt) this.harbourKitchenAt=now+1.3+4*kitchenRandom();
+        if (now>=this.harbourKitchenAt) {
+          this.cookware(level,.78*this.directionPan(xShore,zShore),this.exterior);
+          this.harbourKitchenAt=now+8+17*kitchenRandom();
+        }
+      } else this.harbourKitchenAt=0;
+    } else this.harbourKitchenAt=0;
+    if (!bed) return;
     this.P(this.harbourPan.pan, .82*this.directionPan(px-x, pz-z), .19);
-    this.P(bed.gain, .53*reach**2 * (.38+.38*lap+.24*swell), .18);
-    this.P(bed.filter.frequency, 950+2600*reach, .25);
-    this.P(bed.rate, .85+.16*swell+.05*lap, .35);
-    if (reach > .47 && swell > .10 && lap > .64 && this.ambientLevel && now > this.harbourCreakAt) {
-      const a = this.harbourCreakIndex++ % 2 === 0;
-      this.playFoley(a ? 'quayWoodA' : 'quayWoodB', now, .91+.12*swell, .48*reach*(.55+.45*swell), this.harbourPan);
-      this.harbourCreakAt = now + (a ? 5.8 : 8.3);
+    this.groundTexture(bed, .244*reach**2 * (.43+.37*lap+.20*swell),
+      570+1080*reach, .74+.15*swell+.09*lap);
+    // A plank takes the load once. Wait for the pier to settle between crests.
+    if (lap < .36) this.harbourLoaded=false;
+    if (lap > .72 && !this.harbourLoaded) {
+      this.harbourLoaded=true;
+      if (this.ambientLevel && now>=this.nextLap) {
+        const cue=waterTake(this.foley,['pileLap','pileSlosh','pileSwirl'],this.lastLap);
+        this.lastLap=cue;
+        this.playFoley(cue,now,.79+.19*swell+.24*waterRandom(),
+          reach**2*(.15+.19*swell)*(.78+.44*waterRandom()),this.harbourPan);
+        this.nextLap=now+1.35+.80*waterRandom();
+      }
+      if (reach > .47 && swell > .10 && this.ambientLevel && now > this.harbourCreakAt) {
+        this.playFoley(swell > .45 ? 'quayWoodB' : 'quayWoodA', now, .91+.12*swell,
+          .39*reach*(.55+.45*swell), this.harbourPan);
+        this.harbourCreakAt=now+6+5*audioRandom();
+      }
     }
   },
   trackThunderHeads() {
@@ -586,7 +655,7 @@ const Snd = {
       CampAudio.update(camp);
       this.mixDeckWater(Boolean(camp));
       this.mixPeerWake(Boolean(camp));
-      this.mixHarbour(H);
+      this.mixHarbour(H,s.sunHeight);
       const roof = camp?.listener.roof || 0;
       const cabin = this.cabinCover(M4.xform(Boat.inv, Cam.pos));
       const cover = Math.max(cabin, .38*roof);
@@ -615,12 +684,11 @@ const Snd = {
       this.P(this.wash.gain, waterNear * Waves.foamAmount * (.073 + .35*swell) * (.085 + .94*crest**1.6) * (1-.74*quiet), .16);
       this.P(this.wash.filter.frequency, 340 + 1180*crest + 230*swell);
       this.P(this.wash.rate, .86 + .25*crest, .24);
-      // Sound the parcel the transom just shed. Its on-screen track can linger after the ship stops.
-      const stern = Trail.head, emitting = stern && stern.t === S.simT;
-      const speed = emitting ? stern.s : 0, bubbles = smooth(.72, 3, speed);
-      const wake = emitting ? near * stern.load * smooth(.11, 1.75, speed) : 0;
-      this.P(this.wake.gain, wake * (.025 + .17*bubbles) * (.74 + .26*crest));
-      this.P(this.wake.filter.frequency, 330 + 2700*bubbles);
+      // The water the transom sheds sounds only while the wet stern moves through it.
+      const speed = Boat.waterborne ? Math.max(0, Boat.u-Boat.waterFlow[5]) : 0, bubbles = smooth(.72, 3, speed);
+      const wake = near * Boat.sectionWet[2] * smooth(.11, 1.75, speed);
+      this.P(this.wake.gain, wake * (.025 + .135*bubbles) * (.54 + .46*crest));
+      this.P(this.wake.filter.frequency, 330 + (1240 + 750*crest)*bubbles);
       this.P(this.wake.rate, .74 + .31*bubbles + .10*crest);
       const air = s.wind < CALM_WIND ? 0 : s.wind*s.gust;
       const breeze = smooth(CALM_WIND, 8, air), gale = smooth(9, 26, air);
@@ -731,7 +799,7 @@ const Snd = {
     if (s.gybe) this.gybeSnd();
     this.updateCanvas(dt);
     this.updateRigStrain();
-    this.soundDeckMotion(near, s.rv);
+    if (CampAudio.visit===null) this.soundDeckMotion(near, s.rv);
     this.music();
   },
   updateRigStrain() {
@@ -755,6 +823,58 @@ const Snd = {
     this.burst(this.pink,t,.093,750*pitch,1.4,level,'bandpass',out,.008,410*pitch,strain.random());
     const ring=this.tone(t+.011,.126,284*pitch,196*pitch,.22*level,out,'triangle',.004);
     ring.onended=()=>out.disconnect();
+  },
+  updateGrill(round, heat, reach, pan, contact=false) {
+    if(contact)this.stopGrill();
+    if(!this.ready || !this.ambientLevel || document.hidden || this.ctx.state!=='running')return;
+    const ctx=this.ctx, now=ctx.currentTime;
+    const wet=1/(1+1.35*round.faces[round.side]);
+    let grill=this.grill;
+    if(!grill){
+      const gain=this.g(0), spatial=this.fxPan(pan);
+      gain.connect(spatial);
+      grill=this.grill={gain,spatial,next:now,sources:new Set()};
+    }
+    this.P(grill.spatial.pan,pan,.06);
+    this.P(grill.gain.gain,reach*(.13+.57*heat)*(.38+.62*wet),contact ? .009 : .10);
+    if(now+.30<grill.next)return;
+    // Only schedule the next overlap. A stalled frame never replays missed pops.
+    const source=ctx.createBufferSource();
+    const {buffer,stride}=grillSizzle(ctx,this.foley,heat,wet,contact);
+    source.buffer=buffer;
+    source.connect(grill.gain);
+    grill.sources.add(source);
+    source.onended=()=>{
+      source.disconnect(); grill.sources.delete(source);
+      if(!grill.sources.size){
+        grill.gain.disconnect(); grill.spatial.disconnect();
+        if(this.grill===grill)this.grill=null;
+      }
+    };
+    const start=Math.max(now,grill.next);
+    source.start(start);
+    grill.next=start+stride;
+  },
+  stopGrill() {
+    const grill=this.grill;
+    if(!grill)return;
+    this.grill=null;
+    const now=this.ctx.currentTime;
+    grill.gain.gain.cancelAndHoldAtTime(now);
+    grill.gain.gain.linearRampToValueAtTime(0,now+.045);
+    for(const source of grill.sources)source.stop(now+.05);
+  },
+  cookware(level, pan=0, dest=this.amb) {
+    if (!this.ready || this.ctx.state!=='running' || !this.ambientLevel) return;
+    const t=this.ctx.currentTime, out=this.fxPan(pan,0,dest);
+    const metal=kitchenRandom()>.48;
+    const pitch=.88+.25*kitchenRandom(), gap=.062+.12*kitchenRandom();
+    this.burst(this.pink,t,.067,metal?1540:920,1.3,.21*level,'bandpass',out,.002);
+    this.tone(t+.003,metal?.34:.14,(metal?604:1210)*pitch,(metal?599:1208)*pitch,
+      .18*level,out,'sine',.001);
+    this.tone(t+.007,.15,(metal?1905:2470)*pitch,(metal?1890:2460)*pitch,.085*level,out,'sine',.002);
+    this.burst(this.brown,t+gap,.078,488,.9,.32*level,'lowpass',out,.003,220);
+    this.tone(t+gap,.30,800*pitch,791*pitch,.107*level,out,'sine',.002).onended=()=>out.disconnect();
   },
   resetDeckMotion() {
     this.deckShip = Boat.ship;
@@ -827,8 +947,14 @@ const Snd = {
     bed.setTargetAtTime(1, t+.095, .17);
     const out = this.fxPan(pan, 0, this.exterior);
     const heavy = hardHit > .30;
-    const recording = this.playFoley(heavy ? 'heavySplash' : 'lightSplash', t,
-      clamp((.96+.20*speed)*Math.sqrt(pitch), .76, 1.30), weight*(.80+.34*hardHit), out);
+    const cue=heavy
+      ? waterTake(this.foley,['heavySplash','brokenWater','deepWash'],this.lastBreaker)
+      : waterTake(this.foley,['lightSplash','bowSpray','hullRipple'],this.lastRipple);
+    if (heavy) this.lastBreaker=cue;
+    else this.lastRipple=cue;
+    // A fast entry sends spray clear. A landing leaves a slower, heavier wash.
+    const rate=(.91+.24*speed+.14*waterRandom()-(landing ? .13 : 0))*Math.sqrt(pitch);
+    const recording=this.playFoley(cue,t,clamp(rate,.76,1.30),weight*(.80+.34*hardHit),out);
     if (!recording) {
       const strike = this.burst(this.white, t, .13 + .14*weight, 1700 + 2300*speed, .78,
         (.58 + .52*hardHit)*weight, 'lowpass', out, .024 - .020*hardHit);
@@ -960,26 +1086,25 @@ const Snd = {
     const fold = .5+.5*Math.sin(panel.twist*3 + panel.phase*.47);
     const pitch = clamp(1.75 / Math.sqrt(Math.max(.65, span)), .52, 1.75) * (.90+.18*pressure);
     const recording = this.playFoley(fill ? 'sailFill' : 'sailFlutter', t,
-      clamp(Math.sqrt(pitch)*(.94+.12*fold), .87, 1.40),
-      level*(fill ? .90 : .64)*(.82+.18*pressure), out);
+      clamp(Math.sqrt(pitch)*(.94+.12*fold), .87, 1.40), level*.64*(.82+.18*pressure), out);
     if (recording) {
-      if (fill && Boat.ship.id === 'junk') {
-        this.tone(t+.05, .043, 540*pitch, 405*pitch, .046*level*pressure, out, 'triangle', .009);
-      }
       recording.onended = () => out.disconnect();
       return;
     }
-    const duration = (fill ? .34-.055*pressure : .18+.09*fold) / Math.sqrt(pitch);
-    const body = this.burst(this.pink, t, duration, (fill ? 800 : 970)*pitch, .79,
-      level*(fill ? .89 : .57), 'bandpass', out, fill ? .033 : .029, (fill ? 225 : 1870)*pitch);
-    const flick = t + duration * (fill ? .14 : .36+.15*fold);
-    this.burst(this.white, flick, .069 / Math.sqrt(pitch), (fill ? 1380 : 2540)*pitch, .72,
-      level*(fill ? .16 : .23), 'bandpass', out, .013, 760*pitch);
+    const duration = (fill ? .21-.035*pressure : .18+.09*fold) / Math.sqrt(pitch);
+    const body = this.burst(this.pink, t, duration, (fill ? 690 : 970)*pitch, .79,
+      level*(fill ? .66 : .57), 'bandpass', out, fill ? .009 : .029, (fill ? 225 : 1870)*pitch);
     if (fill) {
-      this.burst(this.brown, t+.015, .16 / Math.sqrt(pitch), 192*pitch, .8,
-        .32*level, 'lowpass', out, .022, 83*pitch);
-      if (Boat.ship.id === 'junk') this.tone(flick, .043, 540*pitch, 405*pitch,
+      // The sheet checks the moving cloth in a single pressure stroke.
+      this.burst(this.brown, t, .046/Math.sqrt(pitch), 610*pitch, .79,
+        level*(.80+.22*pressure), 'lowpass', out, .002, 225*pitch);
+      this.burst(this.white, t+.005, .054/Math.sqrt(pitch), 1870*pitch, 1.25,
+        level*(.38+.24*pressure), 'bandpass', out, .002, 610*pitch);
+      if (Boat.ship.id === 'junk') this.tone(t+.03, .043, 540*pitch, 405*pitch,
         .046*level*pressure, out, 'triangle', .009);
+    } else {
+      this.burst(this.white, t+duration*(.36+.15*fold), .069/Math.sqrt(pitch), 2540*pitch, .72,
+        level*.23, 'bandpass', out, .013, 760*pitch);
     }
     body.s.onended = () => out.disconnect();
   },
@@ -1046,9 +1171,11 @@ const Snd = {
   },
   gull(level, pan, kind, bird, random) {
     const t = this.ctx.currentTime, tern = kind === 'tern', goose = kind === 'goose';
+    // At the hearth the birds remain out over the water.
+    if (CampAudio.visit!==null) level*=.32;
     const throat = this.fxPan(pan, .16);
     bird.callRegister ??= .91+.18*random();
-    const f = (goose ? 360 : tern ? 1910 : 1090)*bird.callRegister;
+    const f = (goose ? 330 : tern ? 1590 : 825)*bird.callRegister;
     // Each bird keeps its register, but can answer with either of its other calls.
     const phrase = bird.callPhrase === undefined ? Math.floor(random()*3)
       : (bird.callPhrase + 1 + Math.floor(random()*2))%3;
@@ -1060,25 +1187,36 @@ const Snd = {
     let at = t;
     for (let i = 0; i < count; i++) {
       const last = i === count-1;
-      const dur = (tern ? .13 : goose ? .23 : .31)*(last && !diving && phrase !== 1 ? 1.32 : .73)*breath;
-      const accent = f*(1+.08*i-.07*phrase), peak = accent*(tern ? 1.14 : goose ? 1.12 : 1.34)*inflection;
+      const dur = (tern ? .13 : goose ? .26 : .36)*(last && !diving && phrase !== 1 ? 1.32 : .73)*breath;
+      // A rasp starts with the rush of air. As the bill opens the
+      // upper partials carry, then the call breaks up on the way down.
+      const accent = f*(1+.044*i-.048*phrase)*inflection;
       const voice = this.ctx.createOscillator(), gain = this.g(0);
-      const formant = this.flt('bandpass', accent*(goose ? 2.4 : 1.6), 1.12);
-      voice.type = goose ? 'sawtooth' : 'triangle';
-      voice.frequency.setValueAtTime(accent*(phrase === 2 ? 1.06 : .81), at);
-      voice.frequency.exponentialRampToValueAtTime(peak, at+dur*(last ? .38 : .20));
-      voice.frequency.exponentialRampToValueAtTime(accent*(tern ? .98 : last ? .65 : .91), at+dur);
-      formant.frequency.setTargetAtTime(accent*(goose ? 1.65 : 1.24), at+dur*.42, dur*.21);
-      gain.gain.setValueAtTime(0, at); gain.gain.linearRampToValueAtTime(.15*level, at+dur*.17);
-      gain.gain.linearRampToValueAtTime(.10*level, at+dur*.62); gain.gain.linearRampToValueAtTime(0, at+dur);
+      const formant = this.flt('bandpass', accent*(goose ? 2.8 : 1.85), 1.45);
+      voice.type = 'sawtooth';
+      // Use the original breath offset as the local seed so that vocal
+      // texture does not change the next caller or the gap between calls.
+      const offset=random(), rasp=mulberry32(offset*0x100000000);
+      const pulses = Math.ceil(dur*(goose ? 72 : tern ? 106 : 86));
+      const fall = last && !diving ? .36 : .13;
+      for (let j=0;j<=pulses;j++) {
+        const u=j/pulses, time=at+dur*u;
+        const lift = smooth(0,.19,u)*(goose ? .19 : .29);
+        const pitch = .80+lift-fall*smooth(.34,1,u);
+        const rough = (.014+.046*u)*Math.sin(2.41*j) + (rasp()-.5)*(tern ? .13 : .12);
+        voice.frequency.linearRampToValueAtTime(accent*(pitch+rough), time);
+        const pressure = smooth(0,.14,u)*(1-smooth(.49,1,u));
+        gain.gain.linearRampToValueAtTime(.091*level*pressure*(.54+.66*rasp()),time);
+      }
+      formant.frequency.setTargetAtTime(accent*(goose ? 1.75 : 1.22), at+dur*.32, dur*.22);
       voice.connect(formant); formant.connect(gain); gain.connect(throat);
       voice.start(at); voice.stop(at+dur+.005);
-      this.burst(this.pink, at+.012, dur*.75, f*2.3, 1.6, .08*level, 'bandpass', throat, .012, f*2.3, random());
+      this.burst(this.pink, at, dur, accent*2.1, 1.85, .42*level, 'bandpass', throat, dur*.21, accent*1.4, offset);
       at += dur + ((phrase === 2 ? .17 : .068) + (goose ? .05 : 0))/breath;
     }
   },
-  blow(dist, pan = 0, breathFraction = 0) {
-    const t = this.ctx.currentTime + dist/343, level = 1/(1+dist/85);
+  blow(dist, pan = 0, breathFraction = 0, audibility = 1) {
+    const t = this.ctx.currentTime + dist/343, level = audibility/(1+dist/85);
     const spout = this.fxPan(pan, .22);
     // The first breath after the dive is full; later surface breaths vent less air.
     const air = (1-.40*clamp(breathFraction, 0, 1))*(.86+.28*audioRandom());
@@ -1098,8 +1236,9 @@ const Snd = {
     this.burst(this.white, t+.034+.024*flank, .68+.34*entry, 1380+810*entry, .66, .52*level, 'bandpass', water, .033+.028*flank, 640);
     this.burst(this.pink, t+.17+.18*flank, 1.92+.65*flank, 1370, .62, .78*level, 'bandpass', water, .18+.12*flank, 395);
   },
-  song(dist, pan = 0, singer = this) {
-    const t = this.ctx.currentTime + dist/1480, level = 1/(1+dist/260);
+  songStart(dist) { return this.ctx.currentTime + dist/1480; },
+  song(dist, pan = 0, singer = this, audibility = 1, throughHull = false) {
+    const t = this.songStart(dist), level = audibility/(1+dist/260);
     const throat = this.fxPan(pan*.82, .72);
     singer.songRegister ??= 112+audioRandom()*56;
     const base = singer.songRegister;
@@ -1109,13 +1248,13 @@ const Snd = {
     const pace = .82+.33*audioRandom(), bend = .87+.28*audioRandom();
     const count = [2, 1, 3][phrase];
     const depthBelowSurface = smooth(1, 16, -(singer.y ?? -6));
-    let at = t;
+    let at = t, stop = t;
     for (let i = 0; i < count; i++) {
       const d = (phrase === 1 ? 3.05 : phrase === 2 ? 1.26+.20*i : 2+.36*i)*(.91+.16*depthBelowSurface)*pace;
       const f = base*(phrase === 1 ? 1.13 : 1+.15*i), answering = phrase === 1 || i === count-1;
       const voice = this.ctx.createOscillator(), mod = this.ctx.createOscillator();
       const depth = this.g(f*(phrase === 2 ? .025 : .012)), gain = this.g(0);
-      const formant = this.flt('lowpass', (830-185*depthBelowSurface)*bend, .9);
+      const formant = this.flt('lowpass', (throughHull?420:830-185*depthBelowSurface)*bend, .9);
       voice.type = 'triangle'; mod.frequency.value = (phrase === 2 ? 4.1 : 2.4)/pace;
       mod.connect(depth); depth.connect(voice.frequency);
       voice.frequency.setValueAtTime(f*(answering ? 1.12 : .78), at);
@@ -1124,9 +1263,11 @@ const Snd = {
       gain.gain.setValueAtTime(0, at); gain.gain.linearRampToValueAtTime(.16*level, at+.31*d);
       gain.gain.linearRampToValueAtTime(.09*level, at+.72*d); gain.gain.linearRampToValueAtTime(0, at+d);
       voice.connect(formant); formant.connect(gain); gain.connect(throat);
-      voice.start(at); mod.start(at); voice.stop(at+d+.01); mod.stop(at+d+.01);
+      stop = at+d+.01;
+      voice.start(at); mod.start(at); voice.stop(stop); mod.stop(stop);
       at += d + (phrase === 2 ? .24+.09*i : .58)*pace;
     }
+    return stop;
   },
   thunder(delay, level, direction, wait = delay, kind, strokes) {
     if (!this.ready) return;

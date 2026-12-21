@@ -1,11 +1,10 @@
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const {pathToFileURL} = require('node:url');
-const {launchBrowser} = require('./browser.cjs');
-const file = pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
+const {runBrowserSmoke} = require('./browser.cjs');
+const file = qaGameURL(process.argv[2]);
 
 async function album(page) {
   await page.locator('#port-open').click();
@@ -41,9 +40,7 @@ async function capture(page, scene, expected, touch) {
   assert.ok(await image.evaluate(async img=>{await img.decode();return Math.max(img.naturalWidth,img.naturalHeight)<=720;}));
   return {scene,title:shot.title,clock:shot.clock,water:shot.water,bytes:Buffer.byteLength(shot.image.split(',')[1],'base64')};
 }
-(async()=>{
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const context=await browser.newContext({viewport:{width:1024,height:640}}), page=await context.newPage(), errors=[];
     page.on('pageerror',error=>errors.push(error.message));
     const whale=await capture(page,'15',/鲸/,false);
@@ -90,5 +87,4 @@ async function capture(page, scene, expected, touch) {
     await phone.waitForFunction(()=>sailQA.Ledger.state.journal.photos.length===0);
     assert.equal(await phone.locator('#err').textContent(),'');
     console.log(JSON.stringify({whale,bird,gyre,breach}));
-  } finally {await browser.close();}
-})().catch(e=>{console.error(e);process.exitCode=1;});
+});

@@ -43,7 +43,6 @@ var<private> gl_VertexIndex_1: i32;
 var<private> vPointCoord: vec2<f32>;
 
 fn preparePoint() {
-    var localParticleMode: f32;
     var localPhosphor: f32;
     var clipPosition: vec4<f32>;
     var d_eye: f32;
@@ -51,24 +50,15 @@ fn preparePoint() {
     var deltaClip: vec4<f32>;
     var velocity: vec2<f32>;
     var pixelMotion: f32;
-    var localStretch: f32;
     var passesAffectsShape: bool;
     var passesLifeCheck: bool;
     var passesNearClip: bool;
 
-    // Life and signed size choose round spray, the bow ligament, or a softer cluster.
+    // Size chooses round spray or a softer cluster.
     let _e53 = aP_1.w;
     vL = _e53;
     let _e54 = aS_1;
-    if (_e54 < 0f) {
-        let _e56 = aS_1;
-        localParticleMode = select(-1f, -2f, (_e56 < -0.17f));
-    } else {
-        let _e59 = aS_1;
-        localParticleMode = step(0.3f, _e59);
-    }
-    let _e61 = localParticleMode;
-    vBig = _e61;
+    vBig = step(0.3f, _e54);
     // Whale-impact phosphor decays with horizontal distance, impact age and height.
     let _e64 = unnamed.uWhaleImpact.w;
     if (_e64 > 0f) {
@@ -97,16 +87,10 @@ fn preparePoint() {
     d_eye = length((_e109.xyz - _e112));
     let _e115 = aS_1;
     let _e118 = aP_1.w;
-    spriteDiameter = (abs(_e115) * (0.6f + (0.9f * (1f - _e118))));
+    spriteDiameter = (_e115 * (0.6f + (0.9f * (1f - _e118))));
     vEllipse = vec3<f32>(1f, 0f, 1f);
-    // Only live bow or phosphorescent droplets in front of the near clip stretch.
-    let _e123 = aS_1;
-    let _e124 = (_e123 < 0f);
-    passesAffectsShape = _e124;
-    if !(_e124) {
-        let _e126 = vPhosphor;
-        passesAffectsShape = (_e126 > 0.002f);
-    }
+    // Only live phosphorescent droplets in front of the near clip stretch.
+    passesAffectsShape = vPhosphor > 0.002f;
     let _e129 = passesAffectsShape;
     passesLifeCheck = _e129;
     if _e129 {
@@ -142,24 +126,11 @@ fn preparePoint() {
             vEllipse.x = _e175.x;
             vEllipse.y = _e175.y;
         }
-        let _e180 = vBig;
-        if (_e180 < -1.5f) {
-            localStretch = 1.36f;
-        } else {
-            let _e182 = pixelMotion;
-            let _e185 = unnamed.uPixH;
-            let _e186 = spriteDiameter;
-            let _e188 = d_eye;
-            localStretch = (1.35f + min(2f, ((_e182 * 0.012f) / max(1f, ((_e185 * _e186) / _e188)))));
-        }
-        let _e194 = localStretch;
-        vEllipse.z = _e194;
-        let _e196 = aS_1;
-        if (_e196 < 0f) {
-            let _e199 = vEllipse.z;
-            let _e200 = spriteDiameter;
-            spriteDiameter = (_e200 * _e199);
-        }
+        let _e182 = pixelMotion;
+        let _e185 = unnamed.uPixH;
+        let _e186 = spriteDiameter;
+        let _e188 = d_eye;
+        vEllipse.z = (1.35f + min(2f, ((_e182 * 0.012f) / max(1f, ((_e185 * _e186) / _e188)))));
     }
     // Legacy point diameter in pixels. The quad wrapper applies the separate 1..511 clamp.
     let _e203 = unnamed.uPixH;

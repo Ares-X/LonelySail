@@ -1,3 +1,4 @@
+import sceneLabels from '../core/scene-identifiers.js';
 import { Boat } from '../vessels/boat-state.js';
 import { Globe, SeaRegions } from '../world/geography.js';
 import { State, beginPass, bindBlock, draw, endPass, generateMips, makeBuffer, makeMesh, makeTarget, makeTexture, setU, textureView, trilinear, updateBuffer as writeBuffer } from '../render/gpu.js';
@@ -91,7 +92,7 @@ const StarTide = {
     }
   },
   init(){
-    this.tex=makeTexture({label:'星潮航迹',size:[this.size,this.size],format:'rgba8unorm',mips:true,target:true,filter:trilinear});
+    this.tex=makeTexture({label:sceneLabels['star-trail'],size:[this.size,this.size],format:'rgba8unorm',mips:true,target:true,filter:trilinear});
     this.target=makeTarget({color:[textureView(this.tex)]});
   },
   mark(ax,az,bx,bz,width,energy,kind,phase){
@@ -156,11 +157,11 @@ const StarTide = {
     this.cx=Math.round(x/step)*step;this.cz=Math.round(z/step)*step;
     const gx=Math.floor(x/this.spacing-.5),gz=Math.floor(z/this.spacing-.5);
     for(let iz=gz-3;iz<=gz+3;iz++) for(let ix=gx-3;ix<=gx+3;ix++) this.school(ix,iz,t);
-    beginPass(this.target,{clear:[0,0,0,0],label:'星潮航迹'});
+    beginPass(this.target,{clear:[0,0,0,0],label:sceneLabels['star-trail']});
     setU(PR.nightSwimmers,'uScale',2/this.span);
     draw(PR.nightSwimmers,swimmerMesh,State.additive,0,6,this.count,{data:this.positions,length:this.count*8});
     endPass();
-    generateMips(this.tex,'星潮航迹 mips');
+    generateMips(this.tex,sceneLabels['star-trail-mips']);
   }
 };
 
@@ -190,6 +191,12 @@ const Schools = {
     }
     return {...s,source,x:angling?x:x-ox,z:angling?z:z-oz,heading:source.heading,vx,vz,scatter:{...track,age}};
   },
+  roamingProfile(x,z,random) {
+    const gx=x+Waves.originX,gz=z+Waves.originZ;
+    const ground=fishingGroundAt({x:gx,z:gz}).id;
+    const profile=schoolProfile(ground,feedingCell(Math.floor(gx),Math.floor(gz)),random()<.43);
+    return {...profile,course:profile.heading,schoolId:FishingEcology.roamingId(gx,gz)};
+  },
   update(dt, W) {
     this.timer -= dt;
     const day = Sky.sunDir[1] > 0.02;
@@ -201,12 +208,7 @@ const Schools = {
         const dir = [f[0] * ca - f[1] * sa, f[1] * ca + f[0] * sa];
         const sc = { x: Boat.x + dir[0] * d, z: Boat.z + dir[1] * d, R: 9 + voyageRandom() * 14,
           cruise:.28+.35*voyageRandom(), weave:.18+.27*voyageRandom(), vx:0, vz:0, life:140+voyageRandom()*120, t:0, k:0 };
-        if (Islands.heightAt(sc.x,sc.z)<-.38) {
-          const gx=sc.x+Waves.originX,gz=sc.z+Waves.originZ;
-          const ground=fishingGroundAt({x:gx,z:gz}).id;
-          Object.assign(sc,schoolProfile(ground,feedingCell(Math.floor(gx),Math.floor(gz)),voyageRandom()<.43));
-          sc.schoolId=FishingEcology.roamingId(gx,gz);
-          sc.course=sc.heading;
+        if (Islands.heightAt(sc.x,sc.z)<-.38 && Object.assign(sc,this.roamingProfile(sc.x,sc.z,voyageRandom)).species) {
           this.list.push(sc);
           if (day && voyageRandom()<.7) Birds.spawnHunters(sc);
         }

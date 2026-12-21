@@ -1,3 +1,4 @@
+import { t } from '../i18n/language.js';
 /* global STORY_CONTENT */
 import { byId, settle } from '../ui/dom.js';
 import { StoryEvents } from './events.js';
@@ -29,7 +30,7 @@ export const StoryDialogue={
       const button=document.createElement('button');
       const label=document.createElement('span');
       button.type='button'; button.className='hud-button'; button.dataset.person=id;
-      label.className='tool-label'; label.textContent='交谈 · '+person.name; button.append(label);
+      label.className='tool-label'; label.textContent=t('page','storyTalk',{person:person.name}); button.append(label);
       button.onclick=()=>StoryEvents.emit('talk',id);
       return button;
     }));

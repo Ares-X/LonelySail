@@ -1,3 +1,4 @@
+import { t } from '../i18n/language.js';
 import { Activity } from '../voyage/activity.js';
 import { bootRoot, requestDeparture } from '../startup/cover-state.js';
 import { Boat } from '../vessels/boat-state.js';
@@ -6,6 +7,7 @@ import { QS, isVoyagePreview } from '../voyage/catalog.js';
 import { underway } from '../voyage/state.js';
 import { canvas } from '../render/context.js';
 import { clamp, smooth } from '../core/math.js';
+import { helmAxisValueText } from '../i18n/player-settings.js';
 import { Weather } from '../world/weather.js';
 import { Birds } from '../wildlife/seabirds.js';
 import { Whales } from '../wildlife/whales.js';
@@ -25,8 +27,8 @@ import { setSail, UI } from '../voyage/aboard.js';
 
 /* ---------- input ---------- */
 const Keys = {};
-const helmKeys=new Set(['KeyA','KeyD','KeyW','KeyS','KeyQ','KeyE','KeyX','ArrowLeft','ArrowRight','ArrowUp','ArrowDown']);
-const input = { steer: 0, sail: 0, sheet: 0, spill: false, ahead: false };
+const helmKeys=new Set(['KeyA','KeyD','KeyW','KeyS','KeyQ','KeyE','KeyX','KeyZ','KeyO','ArrowLeft','ArrowRight','ArrowUp','ArrowDown']);
+const input = { steer: 0, sail: 0, sheet: 0, spill: false, crew: false };
 // The helm command builds with a sustained press. The blade and the hull
 // still answer through the same rudder actuator and stern water flow.
 const keyHelm = {
@@ -68,6 +70,12 @@ const keyHalyard = {
     const held=this.side();
     if (this.target===null || dt<=0) return held;
     const gap=this.target-Boat.area, travel=this.rate*dt;
+    // At an end stop let the hull's existing clamp finish the stroke.
+    // A fractional last haul can otherwise leave a sliver of sail set.
+    if (this.target===0 || this.target===1) {
+      if (Math.abs(gap)<=travel) this.target=null;
+      return held || Math.sign(gap);
+    }
     if (Math.abs(gap)<=travel+1e-8) this.target=null;
     return held || clamp(gap/travel,-1,1);
   }
@@ -130,6 +138,11 @@ function releaseSailingKey(code, source='shortcut', cancelled=false) {
   if (cancelled && before && !after) keyHalyard.target=null;
   if (cancelled && rudderBefore!==keyHelm.pressedSide()) keyHelm.pending=keyHelm.pressedSide();
 }
+function releaseSailingShortcut(code) {
+  if (trollingShortcuts.delete(code)) releaseSailingKey(code,trollingShortcut);
+  retiredTrollingKeys.delete(code);
+  releaseSailingKey(code);
+}
 function cancelButtonOrder(code, keepPointers=false) {
   for (const source of sailingKeySources.get(code) || []) {
     if (source==='shortcut' || source===trollingShortcut || (keepPointers && typeof source==='number')) continue;
@@ -144,7 +157,7 @@ function bindSailingButton(button) {
   const code=button.dataset.steer;
   let pulseTimer;
   const press=source=>{
-    PassagePilot.stop('已接管船舵'); setSail(true);
+    PassagePilot.stop(t('navigation','helmTaken')); setSail(true);
     pressSailingKey(code,source);
   };
   button.onpointerdown=e=>{
@@ -189,7 +202,7 @@ const TouchHelm = {
     this.axis=-value; // Screen left is positive in the boat's steering frame.
     thumb.style.setProperty('--grip',(50+50*value)+'%');
     thumb.setAttribute('aria-valuenow',String(percent));
-    thumb.setAttribute('aria-valuetext',percent===0 ? '中舵' : (percent<0?'左舵 ':'右舵 ')+Math.abs(percent)+'%');
+    thumb.setAttribute('aria-valuetext',helmAxisValueText(percent));
   },
   release() {
     if(this.axis===null) return;
@@ -207,7 +220,7 @@ const TouchHelm = {
     };
     thumb.onpointerdown=e=>{
       if(this.pointer!==null || e.button!==0) return;
-      e.preventDefault(); PassagePilot.stop('已接管船舵'); setSail(true);
+      e.preventDefault(); PassagePilot.stop(t('navigation','helmTaken')); setSail(true);
       DeckWalk.takeHelm();
       this.pointer=e.pointerId; this.trolling=towingTouch();
       thumb.setPointerCapture(e.pointerId); move(e);
@@ -220,13 +233,15 @@ const TouchHelm = {
       if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
       e.preventDefault(); e.stopPropagation();
       if(this.pointer!==null) return;
-      if(!e.repeat){PassagePilot.stop('已接管船舵'); setSail(true); DeckWalk.takeHelm();}
+      if(!e.repeat){PassagePilot.stop(t('navigation','helmTaken')); setSail(true); DeckWalk.takeHelm();}
       if(e.key==='Home' || e.key==='End') this.set(e.key==='Home'?-1:1);
       else this.set(-(this.axis??0)+(e.key==='ArrowLeft'?-.1:.1));
     };
     thumb.onkeyup=e=>{
       if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
       e.preventDefault(); e.stopPropagation();
+      // Focus may have moved here after the global shortcut received keydown.
+      releaseSailingShortcut(e.code);
       if(this.pointer===null) this.release();
     };
     thumb.onblur=()=>{if(this.pointer===null) this.release();};
@@ -321,7 +336,16 @@ function onHelmKeyDown(e) {
     if (!e.repeat) UI.togglePanel(k === 'g' ? 'chart' : k === 'b' ? 'fleet' : 'help');
     e.preventDefault(); return;
   }
-  if (document.querySelector('dialog[open]')) return;
+  if (document.querySelector('dialog[open]:not(#free-sail)') || e.target.closest?.('#free-sail')) return;
+  const free=byId('free-sail');
+  if (free.open) {
+    // The Free sheet is nonmodal. Outside its controls, the boat still answers the helm.
+    if (e.target.closest?.('input,[role="slider"]')) return;
+    if (k==='Escape' && !Cabin.active && !Activity.naturalist && !Activity.temple && !DeckWalk.previousView) {
+      e.preventDefault(); free.close(); byId('free-open').focus(); return;
+    }
+    if (!helmKeys.has(e.code)) return;
+  }
   if (k==='Escape' && Cabin.active){e.preventDefault(); Cabin.close(false); return;}
   if (k==='j' && !UI.hidden && !byId('quay-deliver').hidden) {
     if (!e.repeat) byId('quay-deliver').click();
@@ -329,7 +353,7 @@ function onHelmKeyDown(e) {
   }
   if (e.code.startsWith('Arrow')) e.preventDefault();
   if (helmKeys.has(e.code)) {
-    PassagePilot.stop('已接管船舵'); setSail(true);
+    PassagePilot.stop(t('navigation','helmTaken')); setSail(true);
   }
   if (towing) trollingShortcuts.add(e.code);
   pressSailingKey(e.code,towing?trollingShortcut:'shortcut');
@@ -340,18 +364,18 @@ function onHelmKeyDown(e) {
     if (k >= '1' && k <= '4') UI.previewWeather(+k - 1);
     if (k === 'y') UI.previewWeather(4);
     if (k === '0') UI.previewWeather(-1);
-    if (k === '5') { Weather.jumpHour(17.55); toast('时间 → 黄昏'); }
-    if (k === '6') { Weather.jumpHour(23); toast('时间 → 深夜'); }
-    if (k === '7') { Weather.jumpHour(6.1); toast('时间 → 清晨'); }
-    if (k === '8') { Whales.spawn(true); toast('附近出现了鲸鱼'); }
-    if (k === '9') { Birds.spawnAlbatross(); Birds.spawnV(); toast('海鸟飞来'); }
+    if (k === '5') { Weather.jumpHour(17.55); toast(t('page','practiceDusk')); }
+    if (k === '6') { Weather.jumpHour(23); toast(t('page','practiceNight')); }
+    if (k === '7') { Weather.jumpHour(6.1); toast(t('page','practiceDawn')); }
+    if (k === '8') { Whales.spawn(true); toast(t('page','practiceWhale')); }
+    if (k === '9') { Birds.spawnAlbatross(); Birds.spawnV(); toast(t('page','practiceSeabirds')); }
   }
   if (k === 'r') UI.toggleTrim();
   if (k === 'v' || ((k === 'c' || k === 'Escape') && Activity.temple)) { TempleView.toggle(); return; }
   if (k === 'c') Cam.selectView(Cam.encounter ? 0 : (Cam.mode+1)%3);
-  if ((isVoyagePreview() || QS.has('test')) && k === 't') { Weather.paused = !Weather.paused; toast(Weather.paused ? '时间暂停' : '时间流动'); }
-  if ((isVoyagePreview() || QS.has('test')) && k === 'BracketRight') { Weather.timeFlow = Math.min(Weather.timeFlow * 2, 32 / 60); Weather.paused = false; toast('时间流速 ×' + +(Weather.timeFlow * 60).toFixed(2)); }
-  if ((isVoyagePreview() || QS.has('test')) && k === 'BracketLeft') { Weather.timeFlow = Math.max(Weather.timeFlow / 2, 1 / 60 / 16); toast('时间流速 ×' + +(Weather.timeFlow * 60).toFixed(3)); }
+  if ((isVoyagePreview() || QS.has('test')) && k === 't') { Weather.paused = !Weather.paused; toast(Weather.paused ? t('page','practiceTimePaused') : t('page','practiceTimeResumed')); }
+  if ((isVoyagePreview() || QS.has('test')) && k === 'BracketRight') { Weather.timeFlow = Math.min(Weather.timeFlow * 2, 32 / 60); Weather.paused = false; toast(t('page','practiceTimeSpeed',{speed:+(Weather.timeFlow * 60).toFixed(2)})); }
+  if ((isVoyagePreview() || QS.has('test')) && k === 'BracketLeft') { Weather.timeFlow = Math.max(Weather.timeFlow / 2, 1 / 60 / 16); toast(t('page','practiceTimeSpeed',{speed:+(Weather.timeFlow * 60).toFixed(3)})); }
   if (k === 'm') UI.toggleMusic();
   if (k === 'l' || (k === 'Escape' && DeckWalk.previousView && !Activity.naturalist && !Activity.temple)) {
     DeckWalk.toggle();
@@ -362,9 +386,7 @@ function onHelmKeyDown(e) {
 function onHelmKeyUp(e) {
   CampShore.releaseKey(e.code);
   if (VoyageSurvival.keyboard(e,false)) return;
-  if (trollingShortcuts.delete(e.code)) releaseSailingKey(e.code,trollingShortcut);
-  retiredTrollingKeys.delete(e.code);
-  releaseSailingKey(e.code);
+  releaseSailingShortcut(e.code);
   if (FishingHUD.sideKeys.has(e.code)) FishingHUD.sideKey(e.code,false);
   if (e.code === 'Space' && Activity.fishing !== 'off' && !document.querySelector('dialog[open]')) {
     if (FishingHUD.pointer === null) Fishing.actionUp(true);

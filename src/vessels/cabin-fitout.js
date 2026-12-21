@@ -28,7 +28,7 @@ function buildCabinLampFallback() {
   return hull.build();
 }
 
-// Only the occupied 丹霞 shelter requests the close-up fits. Their native
+// Only the occupied Danxia shelter requests the close-up fits. Their native
 // buffers stay with the cached fleet geometry, and the decoded glTF is released.
 const CabinFittings={
   lantern:{url:'assets/vessels/cabin-lantern.glb',position:junkShelter.tableLamp,yaw:-.19},
@@ -56,7 +56,7 @@ const CabinFittings={
         prop.mesh={...mesh,count:indices.length};
       }).catch(error=>{
         if(prop.pending===pending) prop.pending=null;
-        console.warn('船舱道具未能载入',error);
+        console.warn('Could not load the cabin props',error);
       });
       prop.pending=pending;
     }

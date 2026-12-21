@@ -1,41 +1,43 @@
+import { anglingText } from '../i18n/angling.js';
+import { journalText, baitName } from '../i18n/fishing-journal.js';
+import journalZh from '../i18n/fishing-journal.zh.js';
 import { DEPARTURE, Globe, SeaRegions } from '../world/geography.js';
+import { fishingGroundHints, genericFishingGrounds, places } from '../world/layout.js';
+import { seaClimateAt } from '../world/climate.js';
 import { TAU, angWrap, clamp, lerp, mulberry32, smooth } from '../core/math.js';
 import { Waves } from '../world/waves.js';
 import { Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
 import { fishingBaits, fishingSpecies } from './species.js';
+import { southernFishingGrounds } from './southern-grounds.js';
 import { S } from '../voyage/state.js';
 
-/* ---------- 船钓 · feeding grounds, tackle and line ---------- */
-// Cloud Mirror takes in the departure quay (#732); the open tide line begins just south of it.
-const tideLine={kind:'sounding',id:'tide-line',symbol:'fish-rod',name:'近海潮线',x:DEPARTURE.x-50,z:DEPARTURE.z-300,R:8,radius:40,
-  description:'出港往南几百米，云镜海的静水到此为止，外海的潮线带着浮沫贴过来。'};
-const fishingGrounds = {
-  coast: {name:'近岸礁缘', berth:'cape', forage:['scad','sardine'], hunters:['giant-grouper'],
-    hint:'礁边的沙蚕招牙鲆，石隙常藏菖鲉。活竹荚鱼守在散群外，可能引出龙趸。'},
-  offshore: {name:'近海潮线', berth:'tide-line', reefEdge:'coast', forage:['mackerel','scad','sardine'], hunters:['bluefin'],
-    hint:'浮沫下面有青花鲭和长鳍金枪鱼。把活竹荚鱼抛在挤紧的小鱼群外，留意蓝鳍金枪鱼。'},
-  'cloud-mirror': {name:'云镜海', reefEdge:'coast', forage:['halfbeak','scad','sardine'], hunters:['greater-amberjack'],
-    hint:'晨光下针鱼排成长列，米诺贴外缘容易招花鲈。活竹荚鱼还会引来巡游的高体鰤。'},
-  'rose-swell': {name:'回帆海盆', forage:['mackerel','yellowtail','scad'], hunters:['greater-amberjack','swordfish'],
-    hint:'夕涌下铁板能探到真鲷和红娘鱼。黄昏在受惊的鱼群外放活竹荚鱼，等高体鰤或剑鱼。'},
-  'star-tide': {name:'星潮海', forage:['star-trevally','scad','cutlassfish'], hunters:['bigeye-tuna','swordfish'],
-    hint:'夜间带鱼沿亮潮排开，星点鲹追亮片。把活竹荚鱼挂在外缘，深水里有大眼金枪鱼和剑鱼。'},
-  'lantern-gyre': {name:'南回海盆', forage:['lanternbelly','star-trevally','sardine'], hunters:['oilfish','swordfish'],
-    hint:'夜间发光鲷沿水母暖涡上浮，星点鲹在光暗交界巡游。把活竹荚鱼放在紧缩鱼群的外侧，可等蛇鲭或剑鱼。'},
-  'squall-passage': {name:'风暴海峡', forage:['atlantic-herring','mackerel','scad'], hunters:['yellowfin'],
-    hint:'风墙间的鲱群和青花鲭随浪列队。晴隙中若有鲣鱼和黄鳍金枪鱼逼群，把活竹荚鱼抛在鱼群前方。'},
-  'verdant-atoll': {name:'浮翠环礁', forage:['fusilier','rainbow-runner','scad'], hunters:['giant-trevally'],
-    hint:'蓝黄梅鲷在藻带和深湾间成群，虾与铁板适合探石斑、真鲷。猎食的浪人鲹会沿外礁扑向活竹荚鱼。'},
-  'polar-drift': {name:'北冕外海', forage:['capelin','mackerel','sardine'], hunters:['pacific-halibut'],
-    hint:'冰带外侧可见毛鳞鱼与青花鲭。冰下深槽藏大比目鱼，活竹荚鱼或停沉的铁板能引它离底。'},
-  'flying-fish': {name:'长屿水道', forage:['flying-fish','rainbow-runner','sardine'], hunters:['black-marlin'],
-    hint:'暖流托起飞鱼和纺锤鰤，鬼头刀紧随其后。黑枪鱼围群时，将活竹荚鱼投在长浪外侧。'}
-};
-const fishingRarities = {common:'常见', uncommon:'少见', rare:'稀有'};
-const fishingPeriods = {dawn:'清晨', day:'白昼', dusk:'黄昏', night:'夜间'};
-const fishingHours = {dawn:'05–08时', day:'08–17时', dusk:'17–20时', night:'20–05时'};
-const fishingWeathers = {clear:'普通海况', cloud:'阴云', wind:'大风', rain:'降雨', fog:'海雾', storm:'风暴'};
+/* ---------- Boat fishing: feeding grounds, tackle and line ---------- */
+// Clear the harbour shore and the 170 m reef edge through the whole arrival circle.
+const tideLine={kind:'sounding',id:'tide-line',symbol:'fish-rod',name:genericFishingGrounds.offshore.name,x:DEPARTURE.x-550,z:DEPARTURE.z-300,R:8,radius:40,
+  get description(){return anglingText('tideLine');}};
+// Guide order is independent of the sea order used by weather and the renderer.
+const seaFishingGrounds=places.filter(place=>place.kind==='sea')
+  .map(({id,name,ecology})=>[id,{name,...(ecology??southernFishingGrounds[id])}])
+  .sort(([,a],[,b])=>Number(Boolean(a.guideLast))-Number(Boolean(b.guideLast)));
+const groundDefinitions=[...Object.entries(genericFishingGrounds),...seaFishingGrounds];
+const reefEdges=Object.fromEntries(groundDefinitions.map(([id,{reefEdge}])=>[id,reefEdge]));
+// Keep the exported catalogue shape for current chart, fish-book and save users.
+const fishingGrounds=Object.fromEntries(groundDefinitions.map(([id,{name,berth,reefEdge,forage,hunters,hint}])=>[
+  id,{name,...(berth?{berth}:{}),...(reefEdge?{reefEdge:reefEdge.groundId}:{}),forage,hunters,hint:fishingGroundHints[id]??hint}
+]));
+const southCrown='south-polar-drift', southCrownOpen='south-polar-open-water';
+const iceFishingMaxC=3.8; // Game habitat cutoff for the first ice-edge fish, not a physiological limit.
+// Keep one chart/fish-book sea and store cold catches in that original ground.
+// Warm open water has no northern fallback and is not a separate chart entry.
+Object.defineProperty(fishingGrounds,southCrownOpen,{value:{
+  name:fishingGrounds[southCrown].name,berth:southCrown,forage:[],hunters:[],
+  hint:journalZh['hint.south-polar-open-water']
+}});
+const fishingRarities = {common:journalZh['rarity.common'], uncommon:journalZh['rarity.uncommon'], rare:journalZh['rarity.rare']};
+const fishingPeriods = {dawn:journalZh['period.dawn'], day:journalZh['period.day'], dusk:journalZh['period.dusk'], night:journalZh['period.night']};
+const fishingHours = {dawn:journalZh['hours.dawn'], day:journalZh['hours.day'], dusk:journalZh['hours.dusk'], night:journalZh['hours.night']};
+const fishingWeathers = {clear:journalZh['weather.clear'], cloud:journalZh['weather.cloud'], wind:journalZh['weather.wind'], rain:journalZh['weather.rain'], fog:journalZh['weather.fog'], storm:journalZh['weather.storm']};
 const FLOAT_TRIM=.038, FLOAT_HOOK_DROP=.347; // Float centre above water and hook below the flying float, in metres.
 export const WIDE_HOOK_OPENING=.018; // Clear gap from hook point to shank, in metres.
 // Body motion drives the swim animation. A species can feed and escape differently
@@ -43,19 +45,12 @@ export const WIDE_HOOK_OPENING=.018; // Clear gap from hook point to shank, in m
 const defaultFishBehaviour={school:'shoal',dash:'run',dive:'bottom',jump:'leap'};
 function fishBehaviour(fish) { return fish.behaviour || defaultFishBehaviour[fish.fight]; }
 const fishBehaviourNotes={
-  shoal:{takeName:'连续点饵',takeTime:1.65,strikeWindow:2.52,tip:'漂尖连续轻点时让它吃稳。鱼折回船边，及时卷走松线。',rodTip:'竿尖细碎连点时先等一等。遛鱼时它一折回，及时卷走松线。'},
-  glide:{takeName:'衔饵横走',takeTime:1.30,strikeWindow:2.35,tip:'留意漂尖横着走、钓线偏向一边。中鱼后顺着线看它换向。',rodTip:'钓线横移时留意竿尖，等鱼持续带线再扬竿。'},
-  reef:{takeName:'向下重顿',takeTime:1.56,strikeWindow:2.00,tip:'竿尖往下拗时留意礁坡。它贴向哪边，就把竿低低带向另一边。'},
-  leap:{takeName:'掠饵回咬',takeTime:.95,strikeWindow:1.88,tip:'鱼往上冲时压低竿尖，给它跃水的余地。落水后收起松线。'},
-  run:{takeName:'追饵拉线',takeTime:1.10,strikeWindow:2.08,tip:'吃饵会把钓线迅速拉直。第一阵冲势强时让线，缓下来再收。'},
-  bottom:{takeName:'衔饵上托',takeTime:1.80,strikeWindow:2.65,tip:'衔饵上抬时漂尖会升起来。鱼往深处扎时稳住竿，趁它歇劲再牵。',rodTip:'鱼托起钩饵时，压弯的竿尖会回直。等竿梢重新持续吃重再扬竿。'}
-};
-// Feeding layers describe where the fish intercepts a bait, independent of how it fights.
-const fishingLayers={
-  surface:'贴浪觅食，先试水面至水下半米。',
-  midwater:'在水层中巡游，先从漂下 1.5 至 3 米试起。',
-  deep:'守在饵鱼群下方，先探水下 3 至 6 米。',
-  bottom:'多在近底觅食，先把饵送近海底。'
+  shoal:{takeName:journalZh['takeName.shoal'],takeTime:1.65,strikeWindow:2.52,tip:journalZh['tip.shoal'],rodTip:journalZh['rodTip.shoal']},
+  glide:{takeName:journalZh['takeName.glide'],takeTime:1.30,strikeWindow:2.35,tip:journalZh['tip.glide'],rodTip:journalZh['rodTip.glide']},
+  reef:{takeName:journalZh['takeName.reef'],takeTime:1.56,strikeWindow:2.00,tip:journalZh['tip.reef']},
+  leap:{takeName:journalZh['takeName.leap'],takeTime:.95,strikeWindow:1.88,tip:journalZh['tip.leap']},
+  run:{takeName:journalZh['takeName.run'],takeTime:1.10,strikeWindow:2.08,tip:journalZh['tip.run']},
+  bottom:{takeName:journalZh['takeName.bottom'],takeTime:1.80,strikeWindow:2.65,tip:journalZh['tip.bottom'],rodTip:journalZh['rodTip.bottom']}
 };
 function fishingLayerWeight(species,depth,column) {
   const upper=1-smooth(.5,1.5,depth), lower=smooth(1.5,5,depth);
@@ -66,7 +61,7 @@ function fishingLayerWeight(species,depth,column) {
     default: return 1-.32*upper-.40*smooth(3,6,depth);
   }
 }
-const fishingBedNames={sand:'砂砾底',rock:'岩礁底',silt:'软泥底',deep:'未触底',dry:'岸石'};
+const fishingBedNames={sand:journalZh['bed.sand'],rock:journalZh['bed.rock'],silt:journalZh['bed.silt'],deep:journalZh['bed.deep'],dry:journalZh['bed.dry']};
 function fishingBedAt(point, surface=Waves.height(point.x-Waves.originX,point.z-Waves.originZ), bed={}) {
   // The highest overlapping terrain surface carries both the seabed and the sounding lead.
   const y=Islands.chartDepth(point.x,point.z,bed);
@@ -90,8 +85,12 @@ function fishingBottomWeight(fish,kind) {
 }
 // The sea sets the catch. Within reach of a shore, a sea with a reef edge fishes as that edge.
 function fishingGroundAt(point) {
-  const sea=SeaRegions.at(point.x,point.z)?.id || 'offshore', reef=fishingGrounds[sea].reefEdge;
-  const id=reef && Islands.nearestShore(point.x-Waves.originX,point.z-Waves.originZ).d < 170 ? reef : sea;
+  const sea=SeaRegions.at(point.x,point.z)?.id || 'offshore', reef=reefEdges[sea];
+  // FeedingWindow already keys on the ground at the hook, so a change of
+  // habitat invalidates a cached pool without reading the boat's weather.
+  const openSouth=sea===southCrown && seaClimateAt(point.x,point.z,S.wt).waterC>iceFishingMaxC;
+  const id=openSouth ? southCrownOpen : reef && Islands.nearestShore(point.x-Waves.originX,point.z-Waves.originZ).d < reef.maxShoreDistanceMExclusive
+    ? reef.groundId : sea;
   return {id, ...fishingGrounds[id]};
 }
 // The ship clock already follows longitude. Read the water's current weather even
@@ -132,11 +131,10 @@ const lurePresentations={
 function fishRetrieveHint(fish,baitId) {
   const motion=lurePresentations[baitId]?.[fish.fight];
   if (!motion || !fish.food.includes(baitId)) return '';
-  const bait=fishingBaits.find(b=>b.id===baitId).name;
-  if (motion==='swim') return bait+'连续匀收，让它追上移动的饵。';
-  if (motion==='twitch') return bait+'停半拍再短收，它爱追突然蹿动的饵。';
-  if (baitId==='popper' || baitId==='minnow') return bait+'收一截再停半拍，它常趁拟饵停游时下口。';
-  return bait+'收一截再松手，它常在拟饵飘落时截口。';
+  const bait=fishingBaits.find(b=>b.id===baitId);
+  const description=motion==='swim' || motion==='twitch' ? motion :
+    baitId==='popper' || baitId==='minnow' ? 'pause' : 'fall';
+  return journalText('retrieve.'+description,{bait:baitName(bait)});
 }
 function pickFeedingFish(weight, random, pool=fishingSpecies) {
   const weights=pool.map(weight), total=weights.reduce((sum,n)=>sum+n,0);
@@ -242,7 +240,7 @@ function feedingTurn(school,index,time,r=school.radius) {
 export {
   FLOAT_HOOK_DROP, FLOAT_TRIM, feedingCell, feedingTurn, feedingWeight, fishBehaviour,
   fishBehaviourNotes, fishRetrieveHint, fishingBedAt, fishingBedNames, fishingBottomWeight,
-  fishingConditions, fishingGroundAt, fishingGrounds, fishingHours, tideLine, fishingLayerWeight, fishingLayers,
+  fishingConditions, fishingGroundAt, fishingGrounds, fishingHours, tideLine, fishingLayerWeight,
   fishingPeriods, fishingRarities, fishingWeathers, lurePresentations, permitsShoalFeedingSign, pickFeedingFish,
   schoolProfile
 };

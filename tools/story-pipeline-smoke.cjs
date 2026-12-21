@@ -2,14 +2,12 @@
    story dialogue: facts, claims and rewards reach the ledger once, survive a reload without paying
    twice, answers work by mouse, keys and touch, and free sailing keeps no story. */
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert = require('node:assert/strict');
-const path = require('node:path');
-const {pathToFileURL} = require('node:url');
-const {launchBrowser} = require('./browser.cjs');
+const {runBrowserSmoke} = require('./browser.cjs');
 
-const game = pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
+const game = qaGameURL(process.argv[2]);
 
 async function enter(page, query = '?test') {
   await page.goto(game + query);
@@ -21,11 +19,16 @@ const shown = page => page.waitForFunction(() => sailQA.StoryRunner.idle || sail
 // Reads the dialogue line by line with the given press until it offers answers or closes.
 async function read(page, press = () => page.locator('#story-next').click()) {
   await shown(page);
+  // The next passage can open in the same instant this one closes, so note the closing itself.
+  await page.evaluate(() => {
+    window.passageClosed = !sailQA.StoryDialogue.open;
+    document.querySelector('#story-dialogue').addEventListener('beforetoggle', event => { if (event.newState === 'closed') window.passageClosed = true; });
+  });
   const lines = [];
   // An answered stretch clears its words until the next one has been committed.
-  const ready = () => page.waitForFunction(() => !sailQA.StoryDialogue.open ||
+  const ready = () => page.waitForFunction(() => window.passageClosed || 
     document.querySelector('#story-line').textContent || document.querySelector('#story-choices').childElementCount);
-  while (await ready() && await page.evaluate(() => sailQA.StoryDialogue.open)) {
+  while (await ready() && await page.evaluate(() => !window.passageClosed)) {
     if (await page.locator('#story-choices button').count())
       return {lines, choices: await page.locator('#story-choices button').allInnerTexts()};
     lines.push(await page.locator('#story-line').innerText());
@@ -43,9 +46,7 @@ const berth = page => page.evaluate(() => {
   return at;
 });
 
-(async () => {
-  const browser = await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const page = await browser.newPage({viewport: {width: 1000, height: 660}}), errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await enter(page);
@@ -170,5 +171,4 @@ const berth = page => page.evaluate(() => {
     assert.deepEqual(await story(free), {facts: {}, claims: {}});
     assert.deepEqual(errors, []);
     console.log('测试剧本经对话框回应了每个事件；鼠标、键盘、触屏都能作答；事实、说法与奖励各记一次，刷新不重复，预览不存档，自由模式不记剧情。');
-  } finally { await browser.close(); }
-})().catch(error => { console.error(error); process.exitCode = 1; });
+});

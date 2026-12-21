@@ -1,3 +1,4 @@
+import { t } from '../i18n/language.js';
 import { randomId } from '../core/voyage-random.js';
 import { byId, confirmAction } from '../ui/dom.js';
 import { ChartSurvey } from '../navigation/chart-survey.js';
@@ -5,12 +6,26 @@ import { Naturalist } from '../journal/naturalist.js';
 import { VoyageLog } from '../journal/voyage-log.js';
 import { FishMarket } from '../harbour/fish-market.js';
 import { VoyageSurvival } from '../voyage/survival.js';
-import { localKeys, removeLocal, slotPrefix, voyageSlot, writeSession } from './keys.js';
+import { localKeys, readSession, removeLocal, removeSession, slotPrefix, voyageSlot, writeSession } from './keys.js';
 import { Ledger } from './ledger.js';
 import { AccountSchema } from './account-schema.js';
+import { SaveVersionError, saveMessage } from './save-messages.js';
+
+function archiveFailure(err,message) {
+  if (err instanceof SaveVersionError) return err.message+' '+saveMessage('versionRecovery');
+  return t('storage',message,{detail:err?.message || err});
+}
+
+const saveNoticeKey='lone-sail.import-result';
 
 const SaveArchive = {
-  // Keep the format and storage keys stable for archives created before the rename.
+  takeNotice() {
+    if (voyageSlot!=='story') return '';
+    const notice=readSession(saveNoticeKey);
+    if (notice===null) return '';
+    removeSession(saveNoticeKey);
+    return notice==='restored' || notice==='newVoyage' ? t('storage',notice) : '';
+  },
   format:'lone-sail-save', version:3,
   isSetting(key) {
     // Other slots keep their progress to themselves: hardcore must not come back from a backup.
@@ -29,15 +44,15 @@ const SaveArchive = {
   // Receipts still on disk after settlement must not credit an imported voyage a second time.
   settledSlips(market) {
     const keys=Object.keys(localStorage).filter(key=>key.startsWith(FishMarket.receiptPrefix));
-    if (keys.some(key=>!market.receipts?.includes(key))) throw Error('有鱼获正在入账，请稍后重试。');
+    if (keys.some(key=>!market.receipts?.includes(key))) throw Error(t('storage','catchSettling'));
     return keys;
   },
-  async snapshot() {
-    if (voyageSlot!=='story') throw Error('请在剧情航程备份存档。');
+  async snapshot({forRestart=false}={}) {
+    if (voyageSlot!=='story') throw Error(t('storage','storyBackupOnly'));
     await Ledger.ready;
     if (VoyageSurvival.settling || VoyageSurvival.wreckReceipt()) await VoyageSurvival.settle();
     await ChartSurvey.flush();
-    if (await VoyageLog.flush(true)===false) throw Error('航海日志尚未保存，请稍后再备份。');
+    if (await VoyageLog.flush(true)===false) throw Error(t('storage','logStillSaving'));
     await FishMarket.restore();
     return new Promise((resolve,reject)=>{
       const tx=Ledger.transaction(), store=tx.objectStore('accounts');
@@ -45,35 +60,34 @@ const SaveArchive = {
       req.onerror=()=>reject(req.error);
       req.onsuccess=async()=>{
         try {
-          const account=AccountSchema.readAccount(req.result,Ledger.legacyShip);
+          const account=AccountSchema.readAccount(req.result);
           Ledger.checkArchive(account);
           this.settledSlips(account.fishMarket);
           delete account.fishMarket.receipts;
+          const {archiveId}=account;
           delete account.archiveId;
           const storage=this.settings();
           await Naturalist.attachArchiveImages(account.journal,store);
-          resolve({format:this.format,version:this.version,exportedAt:new Date().toISOString(),account,storage});
+          const backup={format:this.format,version:this.version,exportedAt:new Date().toISOString(),account,storage};
+          resolve(forRestart ? {backup,archiveId} : backup);
         } catch (err) {reject(err);}
       };
     });
   },
   parse(text) {
     let data;
-    try { data=JSON.parse(text); } catch { throw Error('这份存档文件读不开，格式不对。'); }
-    if (data?.format!==this.format || ![1,2,this.version].includes(data.version))
-      throw Error('这不是孤帆的存档备份。');
-    if (!data.account || Object.hasOwn(data.account,'__proto__')) throw Error('存档里缺了港务账本。');
-    const albumComplete=Naturalist.validateArchiveAlbum(data.account.journal,data.version);
-    if (data.version===3 && (!data.account.fleet || !data.account.navigation)) throw Error('备份缺少船队或航程记录。');
-    const account=AccountSchema.readAccount(data.account,data.storage?.['lone-sail.ship'] ?? null);
-    if (data.version!==1 || data.storage!==undefined) {
-      if (!data.storage || typeof data.storage!=='object' || Array.isArray(data.storage))
-        throw Error('存档里的本机设置读不出来。');
-      for (const [key,value] of Object.entries(data.storage)) {
-        if (!this.isSetting(key) || typeof value!=='string') throw Error('存档里的本机设置读不出来。');
-      }
+    try { data=JSON.parse(text); } catch { throw Error(t('storage','badBackupFile')); }
+    if (data?.format!==this.format) throw Error(t('storage','wrongBackupFormat'));
+    if (data.version!==this.version) throw new SaveVersionError();
+    if (!data.account || Object.hasOwn(data.account,'__proto__')) throw Error(t('storage','backupLedgerMissing'));
+    const account=AccountSchema.readAccount(data.account,{archive:true});
+    Naturalist.validateArchiveAlbum(account.journal);
+    if (!data.storage || typeof data.storage!=='object' || Array.isArray(data.storage))
+      throw Error(t('storage','backupSettingsUnreadable'));
+    for (const [key,value] of Object.entries(data.storage)) {
+      if (!this.isSetting(key) || typeof value!=='string') throw Error(t('storage','backupSettingsUnreadable'));
     }
-    return {format:this.format,version:data.version,account,storage:data.storage,albumComplete};
+    return {format:this.format,version:data.version,account,storage:data.storage};
   },
   async exportFile() {
     const status=byId('save-status');
@@ -84,9 +98,9 @@ const SaveArchive = {
       a.href=href; a.download='lonelysail-save-'+stamp+'.json';
       document.body.append(a); a.click(); a.remove();
       setTimeout(()=>URL.revokeObjectURL(href),1000);
-      status.textContent='已导出存档备份（'+data.account.coins+' 银币）。';
+      status.textContent=t('storage','exported',{coins:data.account.coins});
     } catch (err) {
-      status.textContent='导出失败 · '+(err?.message || err);
+      status.textContent=t('storage','exportFailed',{detail:err?.message || err});
     }
   },
   replaceSettings(next,undo) {
@@ -111,7 +125,7 @@ const SaveArchive = {
     const archiveId=randomId(4), prefix=slotPrefix(voyageSlot);
     let damaged=false;
     await Ledger.write(draft=>{
-      if (!damaged) throw Error('存档已更新，请刷新后再试。');
+      if (!damaged) throw Error(t('storage','saveChanged'));
       draft.archiveId=archiveId;
     },()=>Ledger.prepareArchiveReload(),(raw,store)=>{
       store.put(raw,'recovery:'+archiveId+':captain');
@@ -123,14 +137,14 @@ const SaveArchive = {
     location.reload();
   },
   async startOver() {
-    const previous=await this.snapshot();
-    await Ledger.change((draft,store)=>store.put(previous,this.previousKey));
+    const previousStory=await this.snapshot({forRestart:true});
     const storage=Object.fromEntries(Object.entries(this.settings())
       .filter(([key])=>!this.progressKeys.some(name=>key.startsWith(slotPrefix('story')+name))));
-    await this.apply({format:this.format,version:this.version,account:AccountSchema.fresh(),storage},true,'新的航程。');
+    await this.apply({format:this.format,version:this.version,account:AccountSchema.fresh(),storage},true,{previousStory});
   },
   async previous() {
-    await Ledger.ready;
+    try { await Ledger.ready; }
+    catch (error) { if (!Ledger.damagedAccount || !Ledger.db) throw error; }
     return new Promise((resolve,reject)=>{
       const req=Ledger.transaction().objectStore('accounts').get(this.previousKey);
       req.onsuccess=()=>resolve(req.result);
@@ -138,26 +152,25 @@ const SaveArchive = {
     });
   },
   async restorePrevious() {
-    const status=byId('save-status');
+    const status=byId('save-status'), repairOnly=Ledger.damagedAccount;
     try {
       const data=await this.previous();
-      if (!await confirmAction('找回旧存档','用开始新游戏前的剧情存档替换现在这一份。','找回并刷新')) return;
-      status.textContent='正在恢复存档…';
-      await this.apply(data);
+      if (!await confirmAction(t('storage','restorePreviousTitle'),t('storage','restorePreviousBody'),t('storage','restoreReload'))) return;
+      status.textContent=t('storage','restoring');
+      await this.apply(data,true,{repairOnly});
     } catch (err) {
-      status.textContent='找回失败 · '+(err?.message || err);
+      status.textContent=archiveFailure(err,'restorePreviousFailed');
     }
   },
-  async apply(data,reload=true,notice) {
-    if (voyageSlot!=='story') throw Error('请在剧情航程恢复存档。');
+  async apply(data,reload=true,{previousStory,repairOnly=false}={}) {
+    if (voyageSlot!=='story') throw Error(t('storage','storyRestoreOnly'));
     const parsed=this.parse(typeof data==='string'?data:JSON.stringify(data)), undo=[];
-    if (parsed.albumComplete) await Naturalist.verifyArchiveImages(parsed.account.journal);
+    await Naturalist.verifyArchiveImages(parsed.account.journal);
     try {await Ledger.ready; await FishMarket.restore();}
     catch (err) {if (!Ledger.damagedAccount || !Ledger.db) throw err;}
     const archiveId=randomId(4);
     let damagedSlips;
     const repair=(raw,store)=>{
-      if (!parsed.albumComplete || !parsed.storage) throw Error('本机账本已损坏，请选择包含图册与设置的完整备份。');
       const prefix='recovery:'+archiveId+':';
       store.put(raw,prefix+'captain');
       // Keep unreadable records and any originals the restored album would
@@ -171,20 +184,28 @@ const SaveArchive = {
     };
     try {
       await Ledger.write((draft,store)=>{
+        // The damaged page may not yet know another tab has restored a readable account.
+        if (repairOnly && !damagedSlips) throw Error(t('storage','saveChanged'));
+        // Another tab can write a newer revision between the snapshot and this transaction.
+        if (previousStory && (draft.archiveId!==previousStory.archiveId ||
+            draft.revision!==previousStory.backup.account.revision)) throw Error(t('storage','saveChanged'));
         const next=parsed.account;
         next.fishMarket.receipts=damagedSlips || this.settledSlips(draft.fishMarket);
         next.archiveId=archiveId;
         AccountSchema.releaseOwners(next,archiveId);
-        Naturalist.restoreArchiveAlbum(next,draft,store,parsed.albumComplete);
+        Naturalist.restoreArchiveAlbum(next,draft,store);
         // The local counter outlives the restore; an imported revision is never used.
         const {revision}=draft;
         for (const key of Object.keys(draft)) delete draft[key];
         Object.assign(draft,next,{revision});
-        if (parsed.storage) this.replaceSettings(parsed.storage,undo);
+        if (previousStory) store.put(previousStory.backup,this.previousKey);
+        this.replaceSettings(parsed.storage,undo);
       },()=>{
-        if (Ledger.damagedAccount) {Ledger.damagedAccount=false;Ledger.error='';Ledger.ready=Promise.resolve();}
+        if (Ledger.damagedAccount) {
+          Ledger.damagedAccount=Ledger.incompatibleAccount=false; Ledger.error=''; Ledger.ready=Promise.resolve();
+        }
         if (reload) Ledger.prepareArchiveReload();
-      },repair);
+      },previousStory?undefined:repair);
     } catch (err) {
       // IndexedDB aborts the ledger and photos together. Undo just this import's
       // completed setting writes, leaving subsequent writes in another tab alone.
@@ -195,8 +216,7 @@ const SaveArchive = {
       throw err;
     }
     if (reload) {
-      writeSession('lone-sail.import-result',
-        notice ?? '存档已恢复。'+(parsed.albumComplete?'':'已保留本机图册。')+(parsed.storage?'':'已保留本机设置。'));
+      writeSession(saveNoticeKey,previousStory ? 'newVoyage' : 'restored');
       location.reload();
     }
     return parsed;
@@ -204,15 +224,13 @@ const SaveArchive = {
   async importFile(file) {
     const status=byId('save-status');
     try {
-      if (voyageSlot!=='story') throw Error('请在剧情航程恢复存档。');
-      const text=await file.text(), parsed=this.parse(text);
-      const album=parsed.albumComplete?'图册也会替换。':'这份旧备份缺少图册原图，保留本机图册。';
-      const settings=parsed.storage?'使用备份里的本机设置。':'这份旧备份没有设置，保留本机设置。';
-      if (!await confirmAction('导入存档','将恢复银币、港务与图鉴。'+album+settings+'其他航程标签页也会刷新。','导入并刷新')) return;
-      status.textContent='正在恢复存档…';
+      if (voyageSlot!=='story') throw Error(t('storage','storyRestoreOnly'));
+      const text=await file.text(); this.parse(text);
+      if (!await confirmAction(t('storage','importTitle'),t('storage','importBody'),t('storage','importReload'))) return;
+      status.textContent=t('storage','restoring');
       await this.apply(text);
     } catch (err) {
-      status.textContent='导入失败 · '+(err?.message || err);
+      status.textContent=archiveFailure(err,'importFailed');
     }
   }
 };

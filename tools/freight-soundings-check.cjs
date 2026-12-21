@@ -5,14 +5,22 @@ const {withContractGame} = require('./contract-game.cjs');
 
 async function check(page) {
   const result=await page.evaluate(async()=>{
-    const {Boat,Weather,Globe,Ledger,UI,FLEET,Freight,HARBOURS,rlyehSurveyMark,glassLagoon,fishingBedAt}=sailQA;
+    const {Chart,Boat,Weather,Globe,Ledger,UI,FLEET,Freight,HARBOURS,rlyehSurveyMark,glassLagoon,fishingBedAt}=sailQA;
     const cape=HARBOURS.find(port=>port.id==='cape'), ship=FLEET.find(hull=>hull.id==='black-pearl');
-    const unmeasured={x:-277335.00289,z:52280.93347,depth:999}, oldReading={x:-277373,z:52198,depth:53};
+    const unmeasured={x:rlyehSurveyMark.x+150,z:rlyehSurveyMark.z+150,depth:999};
+    const nearby={x:rlyehSurveyMark.x-20,z:rlyehSurveyMark.z};
+    const oldReading={...nearby,depth:Math.round(fishingBedAt(nearby,0).depth)};
     const cargo={id:'chart',owner:Freight.owner,kind:'survey',destination:'cape',condition:1,station:unmeasured,elapsed:0};
+    Chart.select(cape);
+    Chart.select(rlyehSurveyMark);
+    const kept=Chart.target===cape;
     await Ledger.change(d=>{
       d.fleet.owned[ship.id]=true; d.fleet.active=ship.id; d.freight.cargo=cargo;
     });
     UI.board(ship);
+    Freight.markDestination();
+    const compass={kept,marked:Chart.target===rlyehSurveyMark,share:!document.getElementById('chart-share').hidden,
+      teleport:!document.getElementById('chart-teleport').hidden};
     const place=point=>{
       Boat.x+=Globe.dx(point.x-Weather.absX()); Boat.z+=point.z-Weather.absZ();
     };
@@ -29,6 +37,8 @@ async function check(page) {
     const premature=await rejection(()=>Freight.deliver(cargo.id));
     const beforeRetry={coins:Ledger.state.coins,depth:Ledger.state.freight.cargo.station.depth};
     place(rlyehSurveyMark); Object.assign(Boat,{u:2,v:0,ground:0});
+    Chart.updateRoute();
+    const arrival=document.getElementById('route').textContent;
     const moving=await rejection(()=>Freight.recordWaypoint(cargo));
     Boat.u=0; Boat.ground=1;
     const grounded=await rejection(()=>Freight.recordWaypoint(cargo));
@@ -36,13 +46,15 @@ async function check(page) {
     await Freight.recordWaypoint(cargo);
     const depth=Ledger.state.freight.cargo.station.depth;
     const expected=Math.round(fishingBedAt({x:Weather.absX(),z:Weather.absZ()},0).depth);
-    const returning=Freight.nextMark(Ledger.state.freight.cargo)===cape;
+    const returning=Chart.target===cape && Freight.nextMark(Ledger.state.freight.cargo)===cape;
     place(cape); await Freight.deliver(cargo.id);
     const repeated=await rejection(()=>Freight.deliver(cargo.id));
-    return {readings,premature,beforeRetry,moving,grounded,depth,expected,returning,repeated,
+    return {compass,arrival,readings,premature,beforeRetry,moving,grounded,depth,expected,returning,repeated,
       receipt:Ledger.state.freight.voyages.survey,completed:Ledger.state.freight.completed,
       initialCoins,coins:Ledger.state.coins};
   });
+  assert.deepEqual(result.compass,{kept:true,marked:true,share:false,teleport:false});
+  assert.match(result.arrival,/港务.*水深/);
   assert.deepEqual(result.readings,{bed:'deep',usedMark:true,old:true,offByOne:false,nonFinite:false,other:false});
   assert.equal(result.initialCoins,120);
   assert.match(result.premature,/完成海上这一站/);

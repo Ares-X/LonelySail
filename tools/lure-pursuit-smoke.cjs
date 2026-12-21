@@ -5,7 +5,7 @@ const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
+const {runBrowserSmoke} = require('./browser.cjs');
 const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
 const out=process.env.FISH_PURSUIT_CAPTURE_DIR;
 async function capture(page,name) {
@@ -118,12 +118,9 @@ async function testCase(browser,options) {
   assert.deepEqual(errors,[]);await page.close();
   return {id:options.id,from:states[0].distance,to:contact.distance,depth:bite.depth,wakes:hit.wakes.length};
 }
-(async()=>{
-  const browser=await launchBrowser();
-  try{
+runBrowserSmoke(async browser=>{
     const shallow=await testCase(browser,{scene:'flying-fish',id:'mahi',bait:'spoon'});
     const deep=await testCase(browser,{scene:'fishing-ledge',id:'grouper',bait:'jig',fall:14});
     assert.ok(deep.depth>.50 && deep.wakes===0,'深层铁板被截口时水面保持平静 '+JSON.stringify(deep));
     console.log(JSON.stringify({shallow,deep}));
-  }finally{await browser.close();}
-})().catch(e=>{console.error(e);process.exitCode=1;});
+});

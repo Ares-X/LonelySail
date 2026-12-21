@@ -12,11 +12,12 @@ function fishingHand(ship,station,handHeight,yaw) {
   const z=station*ship.length, hull=hullData(ship);
   return {at:[ship.hullOffset+hull.halfBeam(z)+.49,hull.deck(z)+handHeight,z],yaw};
 }
-function addFleetHull(B, ship, centerX, palette, battery, deckTarget = B) {
-  const stations = 44, stern = -ship.length / 2, fishing = ship.id === 'sloop';
-  const hull = hullData(ship), cockpit = hull.cockpit;
+function addFleetHull(B, ship, centerX, palette, battery) {
+  const stations = 44, stern = -ship.length / 2;
+  const hull = hullData(ship);
   const section = (z,s,side,relief=0) => hull.section(centerX,z,s,side,relief);
-  const stationsZ=Array.from({length:stations+1},(_,i)=>stern+ship.length*i/stations);
+  const cuts=Array.from({length:stations+1},(_,i)=>stern+ship.length*i/stations);
+  const stationsZ=battery ? cuts.slice() : cuts;
   const solidRuns=[];
   if(battery){
     // Keep both jambs as real section planes; the other strakes continue
@@ -35,10 +36,7 @@ function addFleetHull(B, ship, centerX, palette, battery, deckTarget = B) {
   const easedFace = tarred ? [0,.055,.48,.945,1] : [0,.09,.92,1];
   const crown = (z,s,f) => .024*Math.sin(Math.PI*f)*smooth(0,.22,s)*smooth(0,.82,ship.length/2-Math.abs(z));
   const stain = [.044,.042,.036];
-  // Each board has its own face. The lower edge of a clinker plank stands
-  // proud of the one beneath; both edges feather into the stem rabbet.
   const levels = [0,.19,.32,.44,.55,.64,.72,.80,.873,.94,1];
-  const lapAt = (z, band) => fishing && band ? .026 * Math.min(1, (ship.length/2-z)*1.9) : 0;
   for (const side of [-1,1]) {
     if (ship.hullOffset) {
       // The canoe bottom is hewn from a trunk. Carry its grain through the
@@ -51,14 +49,11 @@ function addFleetHull(B, ship, centerX, palette, battery, deckTarget = B) {
     for(let band=0;band<levels.length-1;band++){
       const low=levels[band],high=levels[band+1], rows=[], colors=[];
       const face=tarred || band>=4 ? easedFace : [0,.5,1];
-      // Clinker has an overhanging land; carvel has two eased arrises
-      // either side of the caulking. Both lose their moulding in the stem.
       const mould=(z,f)=>{
         const s=lerp(low,high,f);
         if(tarred) return crown(z,s,f);
         const shoulder=Math.min(1,f/.09,(1-f)/.08);
-        const eased=.009*ship.depth*shoulder*smooth(0,.32,s)*smooth(0,.34,ship.length/2-z);
-        return lapAt(z,band)*(1-f)+eased;
+        return .009*ship.depth*shoulder*smooth(0,.32,s)*smooth(0,.34,ship.length/2-z);
       };
       const timber=mix3(palette.sideAlt,palette.side,.5+.37*Math.sin(band*8.84+side*1.6));
       // A staggered scarf between board ends accommodates the hull's changing girth.
@@ -77,10 +72,6 @@ function addFleetHull(B, ship, centerX, palette, battery, deckTarget = B) {
         }
         rows.push(plank); colors.push(tint);
         if(i===0)continue;
-        const prev=rows[i-1], z0=prev[0][2];
-        if(lapAt(z0,band)>0){
-          B.quad(section(z0,low,side),section(z,low,side),plank[0],prev[0],scale3(timber,.40),vesselMaterial.planking);
-        }
         if(tarred && band>=4 && i>=2 && i<stationsZ.length-2 && i%10===joint%10
            && !(pierced && battery.centres.some(c=>Math.abs(c-z)<battery.halfWidth+.18))){
           // A sloping plank butt and two sunken wooden plugs cross the fair
@@ -102,7 +93,7 @@ function addFleetHull(B, ship, centerX, palette, battery, deckTarget = B) {
           }
         }
         if(!tarred && band>=4 && i===joint){
-          const width=.008*ship.depth, rake=(fishing?.16:.072)*ship.depth;
+          const width=.008*ship.depth, rake=.072*ship.depth;
           const at=(dz,f)=>{
             const zz=z+dz+rake*(f-.5);
             return section(zz,lerp(low,high,f),side,mould(zz,f)+.002);
@@ -112,7 +103,7 @@ function addFleetHull(B, ship, centerX, palette, battery, deckTarget = B) {
             B.quad(at(-width/2,a),at(width/2,a),at(width/2,b),at(-width/2,b),stain,0);
           }
           for(const [d,f] of [[-.055,.34],[.055,.68]]){
-            const plug=scale3(timber,fishing?.40:1.19);
+            const plug=scale3(timber,1.19);
             const ring=k=>at(ship.depth*(d+.012*Math.cos(k*TAU/6)),f+.065*Math.sin(k*TAU/6));
             for(let k=0;k<6;k++) B.tri(at(d*ship.depth,f),ring(k),ring(k+1),plug,sideWood);
           }
@@ -122,10 +113,10 @@ function addFleetHull(B, ship, centerX, palette, battery, deckTarget = B) {
         for(const [a,b] of solidRuns) B.grid(rows.slice(a,b),colors.slice(a,b),sideWood,side>0);
       } else B.grid(rows,colors,sideWood,side>0);
     }
-    if(fishing || ship.id==='junk'){
+    if(ship.id==='junk'){
       // A replaceable rubbing strake stands off the working side below the
       // gunwale. Dock contact polishes the rounded nose, mostly amidships.
-      const rows=[], colors=[], level=fishing?.922:.865;
+      const rows=[], colors=[], level=.865;
       const bead=[[0,0],[.18,.57],[.50,1],[.84,.80],[1,.16]];
       for(const z of stationsZ){
         const run=z*2/ship.length;
@@ -168,7 +159,7 @@ function addFleetHull(B, ship, centerX, palette, battery, deckTarget = B) {
     // thickness, with a pitch line where they seat against the transom.
     for(const side of [-1,1]) for(let band=3;band<levels.length-1;band++){
       const end=(f,inset,depth)=>{
-        const p=section(stern,lerp(levels[band],levels[band+1],f),side,lapAt(stern,band)*(1-f));
+        const p=section(stern,lerp(levels[band],levels[band+1],f),side);
         p[0]-=side*inset; p[2]-=depth;
         return p;
       };
@@ -185,53 +176,25 @@ function addFleetHull(B, ship, centerX, palette, battery, deckTarget = B) {
   }
   const deckPoint=(z,f)=>[centerX+f*hull.halfBeam(z)*.985,hull.deckSurface(z),z];
   const deckMaterial=ship.id==='junk' ? vesselMaterial.washDeck : 15;
-  // Cut the deck around the after cockpit at the actual end beams.
-  const cuts=Array.from({length:stations+1},(_,i)=>stern+ship.length*i/stations);
-  if(cockpit) cuts.push(cockpit.from,cockpit.to);
-  cuts.sort((a,b)=>a-b);
   for(let i=0;i<cuts.length-1;i++){
-    const z0=cuts[i],z1=cuts[i+1], open=cockpit && z0>=cockpit.from && z1<=cockpit.to;
+    const z0=cuts[i],z1=cuts[i+1];
     if(tarred){
-      deckTarget.quad(deckPoint(z0,1),deckPoint(z0,-1),deckPoint(z1,-1),deckPoint(z1,1),palette.deck,pearlDeckMaterial);
+      B.quad(deckPoint(z0,1),deckPoint(z0,-1),deckPoint(z1,-1),deckPoint(z1,1),palette.deck,pearlDeckMaterial);
       continue;
     }
     for(let p=0;p<10;p++){
-      if(open && p>=1 && p<=8)continue;
       const a=-1+p*.2, b=(p+1)*.2-1, seam=p?.008:0;
       const board=Math.floor((i+p*3+8)/16);
       const sap=.49+.27*Math.sin(2.83*p+5.07*board)+.18*Math.sin(1.32*p-2.17*board);
       const wood=mix3(palette.deckAlt,palette.deck,sap);
-      deckTarget.quad(deckPoint(z0,b),deckPoint(z0,a+seam),deckPoint(z1,a+seam),deckPoint(z1,b),wood,deckMaterial);
-      if(seam) deckTarget.quad(deckPoint(z0,a+seam),deckPoint(z0,a),deckPoint(z1,a),deckPoint(z1,a+seam),stain,0);
+      B.quad(deckPoint(z0,b),deckPoint(z0,a+seam),deckPoint(z1,a+seam),deckPoint(z1,b),wood,deckMaterial);
+      if(seam) B.quad(deckPoint(z0,a+seam),deckPoint(z0,a),deckPoint(z1,a),deckPoint(z1,a+seam),stain,0);
       if((i+p*3)%16===8){
         const joint=[deckPoint(z0,b),deckPoint(z0,a+seam),deckPoint(z0+.011,a+seam),deckPoint(z0+.011,b)];
         for(const point of joint)point[1]+=.002;
-        deckTarget.quad(...joint,stain,0);
-        // Flush oak plugs hold the board on either side of its butt joint.
-        // Leave enough timber around each hole where boards narrow at the bow.
-        if(cockpit && hull.halfBeam(z0)>.53){
-          for(const [dz,f] of [[-.035,.32],[.045,.69]]){
-            const center=deckPoint(z0+dz,lerp(a,b,f));
-            const face=[center[0],center[1]+.0026,center[2]];
-            deckTarget.cyl(center,face,.009,.009,8,scale3(wood,.72),5,true);
-          }
-        }
+        B.quad(...joint,stain,0);
       }
     }
-    if(!open)continue;
-    const sole=(z,f)=>[deckPoint(z,f)[0],cockpit.sole(z),z];
-    for(const side of [-1,1]){
-      const edge=.80*side;
-      deckTarget.quad(deckPoint(z0,edge),deckPoint(z1,edge),sole(z1,edge),sole(z0,edge),scale3(palette.side,.76),15);
-    }
-    for(let j=0;j<8;j++){
-      const a=-.8+j*.2,b=a+.2;
-      const wood=scale3(mix3(palette.deckAlt,palette.deck,.50+.38*Math.sin(2.72*j+.58)),.81);
-      deckTarget.quad(sole(z0,b),sole(z0,a+.008),sole(z1,a+.008),sole(z1,b),wood,15);
-      deckTarget.quad(sole(z0,a+.008),sole(z0,a),sole(z1,a),sole(z1,a+.008),stain,0);
-    }
-    for(const z of [z0,z1]) if(z===cockpit.from || z===cockpit.to)
-      deckTarget.quad(deckPoint(z,-.8),deckPoint(z,.8),sole(z,.8),sole(z,-.8),palette.sideAlt,vesselMaterial.transom);
   }
 }
 
@@ -264,14 +227,14 @@ function addPennant(mesh, z, top, length, height, color, notch) {
   }
 }
 
-function addPaneLantern(mesh, [x,y,z], size, brass, frame, pane, cover = mesh) {
+function addPaneLantern(mesh, [x,y,z], size, brass, frame, pane) {
   const point=(r,h,a=0)=>[x+size*r*Math.sin(a),y+size*h,z+size*r*Math.cos(a)];
   for(const [lo,hi,r0,r1,tone] of [
     [-.185,-.155,.077,.124,brass],[-.155,-.124,.124,.101,frame],
     [.130,.148,.142,.158,brass],[.148,.209,.158,.087,frame],
     [.209,.242,.082,.061,brass],[.253,.269,.081,.042,frame]
   ]) {
-    (lo < 0 ? mesh : cover).cyl(point(0,lo),point(0,hi),r0*size,r1*size,8,tone,2,true);
+    mesh.cyl(point(0,lo),point(0,hi),r0*size,r1*size,8,tone,2,true);
   }
   for(let i=0;i<8;i++){
     const a=i*TAU/8, b=(i+1)*TAU/8;
@@ -279,7 +242,7 @@ function addPaneLantern(mesh, [x,y,z], size, brass, frame, pane, cover = mesh) {
     mesh.quad(low,point(.099,-.124,b),point(.14,.130,b),high,scale3(pane,.89+.09*Math.cos(i*2)),3);
     mesh.cyl(low,high,.009*size,.008*size,6,brass,2);
     if(i%2===0) {
-      cover.cyl(point(.055,.23,a),point(.055,.259,a),.008*size,.005*size,5,brass,2);
+      mesh.cyl(point(.055,.23,a),point(.055,.259,a),.008*size,.005*size,5,brass,2);
     }
   }
 }

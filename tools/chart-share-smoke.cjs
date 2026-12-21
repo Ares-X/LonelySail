@@ -5,11 +5,9 @@ const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
+const {runBrowserSmoke} = require('./browser.cjs');
 
-(async()=>{
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const game=pathToFileURL(qaGamePath());
     const page=await browser.newPage({viewport:{width:800,height:600}});
     async function visit(suffix) {
@@ -38,7 +36,8 @@ const {launchBrowser} = require('./browser.cjs');
     await visit(query);
     assert.deepEqual(await page.evaluate(()=>[sailQA.Chart.target.id,sailQA.underway,sailQA.Weather.absX(),sailQA.Weather.absZ()]),
       ['cloud-mirror',false,-275712,54016]);
-    await visit(query+'&scene=13');
+    // Keep the night passage's pagehide checkpoint out of the home-port share test.
+    await visit(query+'&scene=13&practice');
     assert.deepEqual(await page.evaluate(()=>[sailQA.Chart.target.id,sailQA.voyage.id,sailQA.underway]),['cloud-mirror','13',true]);
     await visit('?mark=missing-mark&test');
     assert.equal(await page.evaluate(()=>sailQA.Chart.target),null);
@@ -87,6 +86,78 @@ const {launchBrowser} = require('./browser.cjs');
       await visit('?test&mark=cloud-mirror'+hash);
       assert.equal(await page.evaluate(()=>sailQA.Chart.target.id),'cloud-mirror');
     }
+
+    // The journal changes the marked sea, not just the text beside an old regional chart.
+    await visit('?test&nostart&seed=1763');
+    await page.keyboard.press('g');
+    await page.locator('#places .place').filter({hasText:'南珊瑚海'}).click();
+    await page.locator('#chart .panel-close').click();
+    await page.locator('#port-open').click();
+    await page.locator('[data-office=journal]').click();
+    await page.evaluate(()=>{
+      const {Boat,SeaRegions,Waves}=sailQA;
+      const from=SeaRegions.places.find(sea=>sea.id==='south-coral');
+      Object.assign(Boat,{x:from.x-Waves.originX,z:from.z-Waves.originZ,tw:[9,-.1152],heading:-154*Math.PI/180,u:2.31,v:0});
+    });
+    await page.locator('.nature-action').filter({hasText:'海图上标记观鲸水域'}).click();
+    assert.equal(await page.locator('#chart-title').textContent(),'南回海盆');
+    const handover=await page.evaluate(()=>{
+      const {Boat,Chart,PassagePilot,Waves,Weather,UI,Globe,byId}=sailQA;
+      const move=({x,z})=>{Boat.x=x-Waves.originX;Boat.z=z-Waves.originZ;};
+      // Hold one fix throughout the handover. Follow the planner's actual waypoints first.
+      const sea=Chart.target;
+      PassagePilot.start();
+      for (const point of Chart.passage.points.slice(0,-1)) {move(point);Chart.pilotage();}
+      move({x:sea.x+3540,z:sea.z-440});
+      UI.togglePanel('chart');
+      const v=Chart.view, x=v.w/2-Globe.dx(Weather.absX()-v.cx)*v.scale, y=v.h/2-(Weather.absZ()-v.cz)*v.scale;
+      const visible=x>=v.l && x<=v.r && y>=v.t && y<=v.b && Chart.region===sea;
+      const read=()=>{
+        const p=Chart.pilotage();
+        Chart.updateRoute(p);
+        const course=[{x:Weather.absX(),z:Weather.absZ()},...(p.turn?[p.turn]:[]),...p.points];
+        const distance=course.slice(1).reduce((sum,point,i)=>sum+
+          Math.hypot(Globe.dx(point.x-course[i].x),point.z-course[i].z),0);
+        return {fix:[Chart.target.id,Weather.absX(),Weather.absZ(),p.directRange,p.nav.range],distance,text:byId('route').lastElementChild.textContent};
+      };
+      const before=read();
+      PassagePilot.stop();
+      return {before,after:read(),visible};
+    });
+    assert.ok(handover.visible);
+    assert.deepEqual(handover.before.fix,handover.after.fix);
+    assert.match(handover.before.text,/南回海盆.*直距 1\.1 海里/);
+    // The planner's tacks can change. Independently measure the legs drawn on the chart.
+    const {distance,fix,text}=handover.after;
+    assert.ok(distance>fix[3] && Math.abs(distance-fix[4])<.01);
+    assert.ok(text.includes('航线余程 '+(distance/1852).toFixed(1)+' 海里'),text);
+    await page.locator('#chart-center').click();
+    await page.locator('#chart-in').click();
+    const start=await page.evaluate(()=>{
+      const {Chart,Boat,Weather}=sailQA;
+      Boat.x+=400;
+      Chart.draw();
+      const {w,h,cx}=Chart.view;
+      if (cx!==Weather.absX()) throw Error('Centred zoom pinned the last fix');
+      for (let y=h*.35;y<h*.7;y+=20) for (let x=w*.25;x<w*.6;x+=20) {
+        if (!Chart.markAt(x,y) && !Chart.labels.some(l=>Chart.onLabel(l,x,y))) return {x,y};
+      }
+      throw Error('No clear water for a drag');
+    });
+    const box=await page.locator('#chart-plot').boundingBox();
+    await page.mouse.move(box.x+start.x,box.y+start.y);
+    await page.mouse.down();
+    await page.mouse.move(box.x+start.x+40,box.y+start.y+30);
+    await page.mouse.up();
+    assert.ok(await page.evaluate(()=>{
+      const {Chart,Boat,UI,Weather}=sailQA;
+      Chart.draw();
+      const {cx,cz}=Chart.view;
+      if (cx===Weather.absX()) return false;
+      UI.togglePanel('chart');
+      Boat.x+=1100;
+      UI.togglePanel('chart');
+      return Chart.view.cx===cx && Chart.view.cz===cz;
+    }));
     assert.deepEqual(errors,[]);
-  } finally {await browser.close();}
-})().catch(error=>{console.error(error);process.exitCode=1;});
+});

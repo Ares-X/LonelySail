@@ -1,3 +1,4 @@
+import sceneLabels from '../../core/scene-identifiers.js';
 import {
   Box3,BoxGeometry,BufferGeometry,Color,CylinderGeometry,Euler,Float32BufferAttribute,
   Group,Matrix3,Matrix4,Mesh,MeshStandardMaterial,Quaternion,Vector3
@@ -81,16 +82,29 @@ export function shoreKit() {
         else if(kind==='rock') shade*=.63;
         out.positions.push(p.x,p.y,p.z);
         // Negative Z records a plank length. W holds the V6 grain seed
-        // on planks or the joint index on moving vertices. Glass starts at
+        // on planks or the crew joint index. Slot 9 uses Y as the weight
+        // from the fixed bollard (0) to the floating hull (1). Glass starts at
         // 10, timber at 20, so long beams cannot alias the crew (6).
         if(cut||board)out.woodUV.push(uv.getX(i),uv.getY(i));
         else out.woodUV.push(0,0);
-        if(actor)out.surface.push(cut?1:0,0,6,node.userData.joint??0);
+        if(node.userData.hall!==undefined)
+          out.surface.push(uv.getX(i),uv.getY(i),60+node.userData.hall,+node.userData.shingle);
+        else if(actor)out.surface.push(cut?1:0,0,6,node.userData.joint??0);
+        else if(node.userData.floating || node.userData.mooring)
+          out.surface.push(cut?1:0,node.userData.mooring?1-uv.getX(i):1,9,0);
+        else if(node.userData.plant){
+          const [soil,stiffness]=node.userData.plant;
+          out.surface.push(stiffness,Math.max(0,p.y-soil),8,node.userData.grit??0);
+        }
         else if(node.userData.washing)out.surface.push(p.x,1-uv.getY(i),7,0);
+        else if(kind==='fire')out.surface.push(uv.getX(i),uv.getY(i),4,0);
+        else if(kind==='cloth' || node.userData.turns)
+          out.surface.push(uv.getX(i),uv.getY(i),5,node.userData.turns??0);
+        else if(kind==='iron')out.surface.push(p.x+p.z,p.y,1,0);
         else if(board)out.surface.push(board.getX(i),board.getY(i),-board.getZ(i),board.getW(i));
         else if(cut)out.surface.push(cut.getX(i),cut.getY(i),20+cut.getZ(i),-1-cut.getW(i));
         else if(opening)out.surface.push(opening.getX(i),opening.getY(i),10+opening.getZ(i),opening.getW(i));
-        else out.surface.push(p.x+p.z,p.y,kind==='rock'?2:kind==='fire'?4:0,node.userData.grit??0);
+        else out.surface.push(p.x+p.z,p.y,kind==='rock'?2:0,node.userData.slab?1:node.userData.grit??0);
         out.normals.push(n.x,n.y,n.z);
         out.colours.push(colour.r*shade,colour.g*shade,colour.b*shade);
       }
@@ -123,7 +137,7 @@ export function shoreKit() {
         emissive:lit?0xffa54b:0,emissiveIntensity:0});
       material.userData.scene=look;
       const mesh=new Mesh(geometry,material);
-      mesh.name=lit?'窗与马灯':'建筑与街道';
+      mesh.name=lit?sceneLabels["windows-and-lanterns"]:sceneLabels["buildings-and-streets"];
 
       group.add(mesh);
     }

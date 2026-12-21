@@ -1,3 +1,4 @@
+import { CampShore } from '../voyage/aboard.js';
 import { Boat } from '../vessels/boat-state.js';
 import { voyage } from '../voyage/catalog.js';
 import { inView, TAU } from '../core/math.js';
@@ -155,7 +156,7 @@ function buildScenery() {
       I.scenery=ledges.build();
       if(voyage?.mythSite===I) requestScenery(I.id,I.x,I.z,1100,ReefSwimmers.modelRows(),true);
     }
-    if (I.kind === 'pines') I.scenery = buildCoastalPines(I);
+    if (I.kind === 'pines') I.scenery = buildCoastalPines(I,CampShore.site);
     if (I.kind === 'rlyeh' || I.kind === 'dagon') I.scenery = buildReefRemains(I);
     if (I.kind === 'needles') I.needleHorizon=buildIslandMesh(56,[27,5,2],I);
     if (I.kind === 'needles' || I.kind === 'lighthouse') I.scenery=buildCapeScenery(I);
@@ -163,7 +164,7 @@ function buildScenery() {
   return {islHi,islLo,islHorizon,mainlandCoast,whaleMesh,lightMesh};
 }
 
-function initializeSceneResources() {
+function initializeSceneResources(installVoyageScenery) {
   if (sceneResourcesReady) return;
   if (voyage || recoveredVoyage) {
     Boat.ship=FLEET.find(ship=>ship.id===(recoveredVoyage?.ship || voyage?.ship)) || FLEET[0];
@@ -172,6 +173,7 @@ function initializeSceneResources() {
   // The port mesh and the hull collision fenders share the same authored layout.
   for (const id of Object.keys(harbourWorks)) Object.assign(harbourWorks[id],buildHarbourWorks(id));
   ({islHi,islLo,islHorizon,mainlandCoast,whaleMesh,lightMesh}=buildScenery());
+  installVoyageScenery?.();
   Waves.init(20261204);
   HarbourScene.initializePorts();
   sceneResourcesReady=true;

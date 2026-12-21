@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
+const {runBrowserSmoke} = require('./browser.cjs');
 const {webgpuArgs} = require('./webgpu/run.cjs');
 const {installReadback} = require('./qa-readback.cjs');
 
@@ -13,10 +13,10 @@ const {installReadback} = require('./qa-readback.cjs');
 // determines opacity and culling. Every patch must find its text, or the shader has changed and this must follow.
 function drivenEmitterClock(source){
   const patches=[
-    ['    uAspect: f32,\n}','    uAspect: f32,\n    testCadence: f32,\n    testAge: f32,\n}'],
-    [/cadence = \(1\.62f \+ \(1\.25f \* _e\d+\)\);/,'cadence = unnamed.testCadence;'],
-    [/clock = \(\(_e\d+ \/ _e\d+\) \+ (_e\d+)\);/,'clock = $1;'],
-    [/age_3 = \(fract\((_e\d+)\) \* (_e\d+)\);/,'age_3 = min($2, unnamed.testAge);']
+    ['struct gl_DefaultUniformBlock {','struct gl_DefaultUniformBlock {\n    testCadence: f32,\n    testAge: f32,'],
+    [/let cadence = [^;]+;/,'let cadence = unnamed.testCadence;'],
+    [/let clock = [^;]+;/,'let clock = burstPhase;'],
+    [/let burstAge = [^;]+;/,'let burstAge = min(cadence, unnamed.testAge);']
   ];
   for(const [from,to] of patches){
     const patched=source.replace(from,to);
@@ -26,9 +26,7 @@ function drivenEmitterClock(source){
   return source;
 }
 
-(async()=>{
-  const browser=await launchBrowser({args:webgpuArgs()});
-  try {
+runBrowserSmoke(async browser=>{
     const entry=process.argv[2] || qaGamePath();
     const game=/^https?:/.test(entry)?new URL(entry):pathToFileURL(path.resolve(entry));
     game.searchParams.set('test','');game.searchParams.set('seed','9848');game.searchParams.set('scene','squall-passage');
@@ -82,5 +80,4 @@ function drivenEmitterClock(source){
       assert.equal(end,0,`Spray must fade before the source is replaced at cadence ${cadence}`);
     }
     console.log(JSON.stringify(results));
-  } finally {await browser.close();}
-})().catch(error=>{console.error(error);process.exitCode=1;});
+}, {args:webgpuArgs()});

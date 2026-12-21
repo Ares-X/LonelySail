@@ -64,7 +64,7 @@ const breakerLips = {
     setU(p,'uOceanCenter',oceanCenter);
     setU(p,'uAngularPitch',TAU/RT.profile.sectors);
     setU(p,'uCamPos',Cam.pos); setU(p,'uWaterCol',w.water); setU(p,'uSSSCol',w.sss);
-    setU(p,'uSunDir',Sky.sunDir); setU(p,'uSunCol',Sky.sunCol); setU(p,'uSkyCol',Sky.ambTop);
+    setU(p,'uSunDir',Sky.sunDir); setU(p,'uSunCol',Sky.sunCol); setU(p,'uSkyCol',Sky.ambTop); setU(p,'uNight',Sky.night);
     setU(p,'uFogCol',Sky.fogCol); setU(p,'uFogDen',w.fog);
     const full=6*BREAKER_RIBS*BREAKER_ROWS;
     draw(p,lattice,State.blended,medium?full:0,medium?full/4:full,count);

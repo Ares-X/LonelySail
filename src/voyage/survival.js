@@ -1,11 +1,19 @@
+import { crestNotice } from '../world/crest-lookout.js';
+import { splitPolarCargo } from '../world/polar-passages.js';
 import { harbourAt } from '../harbour/port.js';
-import { Provisions, UI } from './aboard.js';
+import { advanceHarbourTrip, harbourTrip } from '../harbour/voyage-trips.js';
+import { FreeSeaEncounters, Provisions, UI } from './aboard.js';
 import { Activity } from './activity.js';
 import { CompassTape } from '../ui/compass-tape.js';
 import { finishDeparturePreview } from '../startup/departure-preview.js';
 import { HARBOURS } from '../world/geography.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId, closeDeckTools, setReadout, setReadoutAttribute, toast } from '../ui/dom.js';
+import { t } from '../i18n/language.js';
+import { portVesselName, wreckCauseText } from '../i18n/boatyard-card.js';
+import originalRescue from '../i18n/swim-rescue.zh.js';
+import { originalContractWord } from '../i18n/harbour-contracts.js';
+import { startupText } from '../startup/player-text.js';
 import { fromRlyeh, isVoyagePreview, voyage } from './catalog.js';
 import { runtimeHalted } from '../startup/runtime-status.js';
 import { bootRoot, isDepartureQueued } from '../startup/cover-state.js';
@@ -22,7 +30,6 @@ import { Birds } from '../wildlife/seabirds.js';
 import { Whales } from '../wildlife/whales.js';
 import { Snd } from '../audio/soundscape.js';
 import { manualPace } from './routes.js';
-import { Trail } from '../world/trail-and-storm.js';
 import { DeckWalk } from './deck-walk.js';
 import { Cam } from './camera.js';
 import { Cabin } from './cabin.js';
@@ -34,9 +41,10 @@ import {
 import { hardcoreDeathKey, markHardcoreDeath } from '../storage/slots.js';
 import { TempleView } from './temple-view.js';
 import { HelmAssist, PassagePilot, SailTrial } from '../navigation/pilotage.js';
-import { resetInput } from '../input/helm.js';
+import { Keys, resetInput } from '../input/helm.js';
 import { Naturalist } from '../journal/naturalist.js';
 import { VoyageLog } from '../journal/voyage-log.js';
+import { savedJournalLabel, savedWaterName, voyageWaterText } from '../journal/text.js';
 import { Fishing } from '../fishing/angling.js';
 import { toggleFishing } from '../fishing/station-and-sound.js';
 import { FishingHUD } from '../fishing/catch-journal.js';
@@ -44,6 +52,7 @@ import { S, resumeVoyage, setUnderway, underway } from './state.js';
 import { Ledger } from '../storage/ledger.js';
 import { provisionsRecord } from '../storage/provisions-record.js';
 import { Freight } from '../harbour/freight.js';
+import { damageSpecialty, specialtyCargo } from '../harbour/specialty-cargo.js';
 import { PortOffice } from '../harbour/port-office.js';
 import {
   clearGraphicsVoyage, readGraphicsVoyage, returnToVoyage, voyageCheckpoint, voyagePosition
@@ -54,11 +63,25 @@ import { CampShore } from '../camping/shore.js';
 // Only a locally requested, committed repositioning may stow a live rig here.
 const fishingRelocations=new WeakSet();
 
-// The one page of a hardcore voyage that outlives it.
+const rescueText=(key,values)=>t('swim-rescue',key,values);
+const wreckTitles=new Map(['wreckDrowned','wreckCaptainLost'].flatMap(key=>[[key,key],[originalRescue[key],key]]));
+function wreckTitle(value) {
+  const key=wreckTitles.get(value);
+  return key ? rescueText(key) : value;
+}
+
+// The one page of a hardcore voyage that outlives it. It is rendered from
+// the same record even if the player changes language before leaving.
 function epitaph(casualty) {
   const waters=new Set([...Ledger.state?.logbook.voyages.flatMap(voyage=>voyage.events) ?? [],...casualty.journal.events]
-    .map(event=>event.water).filter(water=>water && water!=='公海'));
-  return `航行 ${Math.floor(casualty.weatherTime/1440)+1} 天 · ${waters.size ? '到过'+[...waters].join('、') : '未驶出公海'}。这份硬核存档已经清空。`;
+    .map(event=>event.water).filter(water=>water && water!==savedWaterName));
+  return {days:Math.floor(casualty.weatherTime/1440)+1,waters:[...waters]};
+}
+function epitaphText(value) {
+  if (typeof value==='string') return value;
+  const waters=value.waters.length ? rescueText('wreckWaters',{waters:new Intl.ListFormat(t('journal','locale')).format(value.waters.map(voyageWaterText))})
+    : rescueText('wreckStayedAtSea');
+  return rescueText('wreckEpitaph',{days:value.days,waters});
 }
 function leaveHardcore() {
   const url=new URL(location.href);
@@ -75,7 +98,7 @@ const VoyageSurvival = {
     // Harbour contracts stop ticking as soon as the skipper leaves the deck.
     if (value!=='aboard' && Provisions?.repair) Provisions.cancelRepair();
   },
-  flood:0, danger:0, tiltTime:0, sinkTime:0, nextSave:6, epoch:0,
+  flood:0, danger:0, stormWatch:0, tiltTime:0, sinkTime:0, nextSave:6, epoch:0,
   berth:'home', lookout:null, seen:new Set(), warned:new Map(), swimKeys:new Map(),
   moored:false, wreckKey:voyageProgressPrefix()+'wreck', departureKey:'lone-sail.departing-position', ship:null, pending:null, practiceLoss:0,
   init() {
@@ -117,7 +140,10 @@ const VoyageSurvival = {
       this.checkpoint(true);
     });
   },
-  get forcedPace() { return this.phase!=='aboard' || this.danger>0; },
+  get bailing() {
+    return this.flood>0 && this.phase==='aboard' && Activity.fishing==='off' && !!Keys.KeyO;
+  },
+  get forcedPace() { return this.phase!=='aboard' || this.danger>0 || this.bailing; },
   get canAct() { return this.phase==='aboard' && !this.wreckReceipt(); },
   departingPosition(nav) {
     const raw=readSession(this.departureKey);
@@ -128,7 +154,7 @@ const VoyageSurvival = {
         !Number.isSafeInteger(saved.savedAt) || nav.casualty || nav.position?.swimmer ||
         saved.savedAt<=(nav.position?.savedAt ?? 0) || !saved.boat) return null;
     const boat=readGraphicsVoyage(saved.boat);
-    if (boat?.epoch===nav.epoch && boat.ship===Ledger.state.fleet.active) {
+    if (boat?.epoch===nav.epoch && boat.ship===Ledger.state.fleet.active && !splitPolarCargo(boat,Ledger.state.freight.cargo)) {
       return {...boat,savedAt:saved.savedAt,weatherTime:boat.airTime,swimmer:null};
     }
     return null;
@@ -141,6 +167,7 @@ const VoyageSurvival = {
     const graphicsValid=!this.loaded && resumeVoyage && resumeVoyage.epoch===nav.epoch &&
       resumeVoyage.ship===Ledger.state.fleet.active && !nav.position?.swimmer;
     if (!this.loaded && resumeVoyage && !graphicsValid) clearGraphicsVoyage();
+    if (graphicsValid && !enteringRoute && !nav.casualty) FreeSeaEncounters.restore(resumeVoyage.freeSea);
     this.loadedBefore=this.loaded;
     this.loaded=true; this.epoch=nav.epoch; this.berth=nav.berth;
     if (!nav.position && !graphicsValid) S.wt=nav.weatherTime;
@@ -156,10 +183,13 @@ const VoyageSurvival = {
     } else if ((leaving || nav.position) && !graphicsValid) {
       // A fresh visit opens on the start page. A reload (the player's, a restored backup or
       // graphics recovery) goes straight back to sea.
+      const wasMoored=this.moored;
       this.moored=!this.loadedBefore && !leaving && !underway && !isDepartureQueued() &&
         performance.getEntriesByType('navigation')[0]?.type!=='reload' &&
         !bootRoot.hasAttribute('data-direct-voyage') && !nav.position.swimmer;
-      this.applyPosition(leaving || nav.position,this.moored);
+      // The cover only previews a position. Resume its encounter schedule at departure,
+      // so the schedule and ship use the same accepted checkpoint even across tabs.
+      this.applyPosition(leaving || nav.position,this.moored,{resumeEncounters:!this.moored && (!this.loadedBefore || wasMoored)});
       if (leaving) this.checkpoint(true,false,leaving);
     } else if (changed || (!graphicsValid && resumeVoyage) || (!underway && nav.berth!=='home')) {
       const wasWrecked=this.phase==='wrecked';
@@ -174,15 +204,15 @@ const VoyageSurvival = {
     this.moored=false;
     const position=Ledger.state.navigation.position;
     if (!position || position.ship!==Ledger.state.fleet.active) return false;
-    this.applyPosition(position);
+    this.applyPosition(position,false,{resumeEncounters:true});
     return true;
   },
   // The one way to put a voyage somewhere else, or on another hull: record it in the
   // ledger and let restore() place the boat, so a reload and other tabs agree.
   async relocate({ship=Boat.ship.id,x=Weather.absX(),z=Weather.absZ(),heading=Boat.heading}) {
-    if (!this.canAct) throw Error('请先回到船上。');
+    if (!this.canAct) throw Error(rescueText('returnAboardFirst'));
     this.clearDeck(true,{keepFishing:true});
-    const position={...this.position(),ship,x,z,heading,v:0,swimmer:null};
+    const position={...this.position(),ship,x,z,heading,v:0,swimmer:null,circuit:null};
     await Ledger.change(draft=>{
       draft.fleet.owned[ship]=true; draft.fleet.active=ship;
       delete draft.fleet.salvage[ship];
@@ -190,10 +220,11 @@ const VoyageSurvival = {
       draft.navigation.position=position;
     },()=>fishingRelocations.add(position));
   },
-  applyPosition(position,moored=false) {
+  applyPosition(position,moored=false,{resumeEncounters=false}={}) {
     const ship=FLEET.find(hull=>hull.id===Ledger.state.fleet.active);
     if (!ship || ship.id!==position.ship) return;
     returnToVoyage(position,moored);
+    if (resumeEncounters) FreeSeaEncounters.restore(position.freeSea);
     this.resumedLog=position.logbook;
     S.dist=position.distance ?? S.dist;
     S.wt=position.weatherTime;
@@ -204,9 +235,13 @@ const VoyageSurvival = {
     this.flood=position.flood;
     this.phase=position.swimmer?'overboard':'aboard';
     this.swimmer=position.swimmer && {...position.swimmer};
+    if (!moored && !this.swimmer && position.anchorage) {
+      Anchorage.point=Anchorage.recover(position.anchorage,position,ship);
+      Anchorage.sync();
+    }
     this.rescueId=this.swimmer?.id;
     if (this.swimmer) {
-      this.reason='巨浪把你扫下船';
+      this.reason='salvageStormOverboard';
       this.swimmer.x+=Boat.x;
       this.swimmer.z+=Boat.z;
     }
@@ -220,16 +255,25 @@ const VoyageSurvival = {
   position() {
     return {...voyagePosition(),distance:S.dist,logbook:VoyageLog.id && {id:VoyageLog.id,started:VoyageLog.started},
       savedAt:Date.now(),weatherTime:S.wt, waveTime:S.simT, flood:this.flood,
-      swimmer:this.swimmer && {...this.swimmer,x:this.swimmer.x-Boat.x,z:this.swimmer.z-Boat.z}};
+      swimmer:this.swimmer && {...this.swimmer,x:this.swimmer.x-Boat.x,z:this.swimmer.z-Boat.z},...FreeSeaEncounters.checkpoint()};
   },
   recordBerth(draft,berth) {
     Object.assign(draft.navigation,{berth,position:this.position(),weatherTime:S.wt});
   },
   checkpoint(force=false,rescued=false,departing=null) {
-    if (isVoyagePreview() || !this.loaded || !Ledger.loaded || Ledger.restarting || this.phase==='wrecked' || this.pending || !underway ||
-        (!force && S.simT<this.nextSave)) return;
+    if (isVoyagePreview() || !this.loaded || !Ledger.loaded || Ledger.restarting || this.phase==='wrecked' || this.pending || !underway) return;
+    const trip=harbourTrip(Ledger.state), tracking=this.phase==='aboard' && !departing;
+    const arrived=tracking && this.settledHarbour();
+    const tripChanged=tracking && !this.tripSaving && advanceHarbourTrip(trip,Weather.absX(),Weather.absZ(),arrived)!==trip;
+    if (!force && !tripChanged && S.simT<this.nextSave) return;
     this.nextSave=S.simT+Math.max(6,PassagePilot.effectiveRate*.7);
-    const epoch=this.epoch, position=departing || this.position(), berth=this.berth, rescueId=this.rescueId;
+    const epoch=this.epoch, position=departing || this.position(), berth=arrived || this.berth, rescueId=this.rescueId;
+    if (tracking && Anchorage.point) {
+      // Don't overwrite a safe checkpoint during a brief surge outside the rode.
+      if (!Anchorage.contains(Anchorage.point,position.x,position.z)) return;
+      position.anchorage=Anchorage.checkpoint();
+    }
+    if (tripChanged) this.tripSaving=true;
     const live=Freight.current(), cargo=live && {id:live.id,x:live.x,z:live.z,elapsed:live.elapsed,condition:live.condition};
     return Ledger.change(draft=>{
       const nav=draft.navigation;
@@ -238,10 +282,27 @@ const VoyageSurvival = {
           (nav.position?.swimmer && nav.position.swimmer.id!==rescueId)) return;
       // A tab still counting down the same fall cannot wreck the recovered ship.
       if (rescued && nav.position?.swimmer) nav.epoch++;
+      const savedTrip=harbourTrip(draft);
+      if (tripChanged && savedTrip.count===trip.count && savedTrip.away===trip.away && savedTrip.origin===trip.origin)
+        nav.tradeTrip=advanceHarbourTrip(savedTrip,position.x,position.z,arrived);
       Object.assign(nav,{position,berth,weatherTime:position.weatherTime});
       const onboard=draft.freight.cargo;
       if (cargo && onboard?.id===cargo.id && onboard.owner===Freight.owner) Object.assign(onboard,cargo);
-    }).catch(error=>toast(error.message));
+    }).catch(error=>toast(error.message)).finally(()=>{if (tripChanged) this.tripSaving=false;});
+  },
+  // A helm order names the turn of the bow. Keep the same hand on the
+  // tiller through sternway and the final countersteer, until the crest passes.
+  waveHelm(steer) {
+    const a=this.lookout;
+    if (!a) return null;
+    let error=angWrap(a.bearing-Boat.heading);
+    // Letting go with the bow near the crest completes the order. The next press
+    // is an ordinary turn until the bow falls off and a fresh order names the way back.
+    if (!steer && Math.abs(error)<.35) a.met=true;
+    if (a.met || !a.turn || a.seconds<=0 || Math.sign(steer)!==a.turn) return null;
+    if (Math.abs(error)>Math.PI*.9 && error*a.turn<0) error+=a.turn*Math.PI*2;
+    const limit=Math.abs(steer);
+    return clamp(3.3*(error-.9*Boat.yawRate),-limit,limit);
   },
   observe(crest,dt) {
     if (!underway || !this.loaded || this.phase==='wrecked' || CampShore.active || HomeBay.held) return;
@@ -250,11 +311,25 @@ const VoyageSurvival = {
       this.flood=this.tiltTime=this.practiceLoss=0;
     }
     this.danger=Math.max(0,this.danger-dt);
+    // The second train builds in the lull of the same front. Allow the
+    // pilot back on watch, but spend the gap at sailing speed.
+    if (Waves.swellStart==null) this.stormWatch=Math.max(0,this.stormWatch-dt);
     if (crest && !this.seen.has(crest.id)) {
-      this.lookout={...crest};
+      const prior=this.warned.get(crest.id);
+      const fromFast=prior?.fromFast ?? (!!this.lookout?.fromFast || (!this.danger && (PassagePilot.target ? PassagePilot.effectiveRate>1 : manualPace.fast)));
+      // The watch holds the pilot at 1x, so ask how fast it was going first.
+      this.stormWatch=15;
+      // A cross sea can hit us during the turn. Apply its load without
+      // replacing a visible order for the larger wave still approaching.
+      const error=angWrap(crest.bearing-Boat.heading-.9*Boat.yawRate);
+      const sameTrain=this.lookout?.bearing===crest.bearing;
+      const wasMet=sameTrain && this.lookout.met, met=wasMet && Math.abs(error)<.35;
+      const turn=met ? 0 : wasMet ? Math.sign(error) :
+        prior?.turn || (sameTrain && this.lookout.turn) || (Math.abs(error)<.14 ? 0 : Math.sign(error));
+      if (!crest.impact || !this.lookout || this.lookout.id===crest.id) this.lookout={...crest,fromFast,turn,met};
       if (!this.danger) {
         const pilot=PassagePilot.target;
-        PassagePilot.stop('来浪逼近 · 已交还船舵');
+        PassagePilot.stop(rescueText('waveHelmReturned'));
         PassagePilot.departureHeading=null;
         if (pilot && byId('chart').open) byId('chart').close();
       }
@@ -262,12 +337,15 @@ const VoyageSurvival = {
       // A boundary crossing can first expose a crest already inside the
       // turn window. Treat that contact like an unannounced one. Keep the
       // original judgement even if the player later turns away from it.
-      const notice=this.warned.get(crest.id) ?? {seconds:0,late:crest.seconds<crest.required};
+      const notice=prior ?? {seconds:0,fromFast,started:S.simT,late:crest.seconds<crest.required};
       if (crest.impact) {
         this.seen.add(crest.id); this.warned.delete(crest.id);
         if (this.seen.size>32) this.seen.delete(this.seen.values().next().value);
-        this.strike(crest,notice.late ? 0 : notice.seconds);
+        // Intervening cross seas use the same watch. Count the time a
+        // continuous order was visible even on the intervening impact.
+        this.strike(crest,notice.late ? 0 : Math.max(notice.seconds,S.simT-notice.started));
       } else {
+        notice.turn=turn;
         notice.seconds+=dt;
         this.warned.set(crest.id,notice);
         if (this.warned.size>8) this.warned.delete(this.warned.keys().next().value);
@@ -281,11 +359,14 @@ const VoyageSurvival = {
     const floodLine=Shipyard.floodThreshold(Boat.ship.id);
     if (condition<floodLine && !this.leakSealed) this.flood=Math.min(1,this.flood+dt*(floodLine-condition)*.0013);
     else if (listing<.25) this.flood=Math.max(0,this.flood-dt*.005);
+    // A bucket clears water but leaves the breach open. The kit still
+    // seals it permanently. Work by hand, without the pilot or fast time.
+    if (this.bailing) this.flood=Math.max(0,this.flood-dt*.065);
     const dangerousSea=SeaRisk.current?.level>=3 && Waves.Hs>=2.3;
     const canCapsize=dangerousSea || this.flood>=.45;
     this.tiltTime=canCapsize && listing>1.25?this.tiltTime+dt:Math.max(0,this.tiltTime-2*dt);
     if (this.tiltTime>.65 || this.flood>=1 || condition<=0) {
-      this.lose(this.tiltTime>.65?'船身倾覆':'船舱进水，船只沉没');
+      this.lose(this.tiltTime>.65?'salvageCapsized':'salvageFlooded');
       return;
     }
     if (this.phase==='overboard') this.updateSwimmer(dt);
@@ -296,27 +377,32 @@ const VoyageSurvival = {
     const ship=Boat.ship;
     const yaw=angWrap(crest.bearing-Boat.heading), angle=Math.abs(yaw);
     const beam=Math.abs(Math.sin(yaw));
-    const fast=smooth(1.25,5,Math.max(0,Boat.u));
+    // Ordinary cruising with a following wind is about 5 m/s. Only pressing harder than that costs extra.
+    const fast=smooth(4.5,9.5,Math.max(0,Boat.u));
     const load=clamp(Freight.cargoKg/ship.capacityKg,0,1);
     const fit=Shipyard.fit(ship.id);
     const resistance=ship.seaworthiness*lerp(.58,1,this.condition()/100)*(1+.12*fit.hull);
+    // A reefed hull can rise with a smaller crossing sea. Once the
+    // breaker reaches half a hull length, or the bow is driven into the
+    // face at speed, it takes the full blow.
+    const ride=(1-smooth(.18,.50,Boat.area))*(1-fast)*(1-smooth(.20,.50,crest.height/ship.length));
     const exposure=.18+.95*beam+.35*smooth(2,3.1,angle)+.38*Boat.area+.42*fast+.16*load;
-    const contact=crest.height*exposure/(1.75*resistance);
+    const contact=crest.height*exposure*(1-.65*ride)/(1.75*resistance);
     // A crest can form inside the lookout range on crossing a weather boundary.
     // Its first contact still damages the hull. Give the helm a readable warning
     // before a wave can sweep the deck or turn the ship over outright.
     const severity=lerp(Math.min(contact,1.25),contact,smooth(.9,3.2,notice));
     const loss=Math.max(0,Math.round(8*(severity-.52)));
-    this.reason=angle>Math.PI/3 && angle<2*Math.PI/3?'横浪拍上船舷':angle>=2*Math.PI/3?'尾浪冲偏船尾':'船首拍进浪里';
+    this.reason=angle>Math.PI/3 && angle<2*Math.PI/3?'salvageBeamSea':angle>=2*Math.PI/3?'salvageFollowingSea':'salvageBowWave';
     Boat.rv+=Math.sign(yaw || Boat.roll || 1)*Math.min(2.4,.57*severity*beam);
     this.flood=clamp(this.flood+Math.max(0,severity-.85)*.22,0,1);
     if (loss) this.damageHold(loss,severity,crest.id);
     if (severity>=2.7 && beam>.69) {
-      this.lose('船身倾覆');
+      this.lose('salvageCapsized');
     } else if (this.phase==='aboard' && severity>=1.55 && (beam>.62 || fast>.63)) {
       this.fall(yaw);
     } else if (loss) {
-      toast(this.reason+' · 船况 −'+loss+'%'+(this.flood>.15?' · 船舱进水':''));
+      toast([wreckCauseText(this.reason),rescueText('waveConditionLoss',{loss}),this.flood>.15&&rescueText('waveHoldFlooding')].filter(Boolean).join(' · '));
     }
   },
   damageHold(loss,severity,crestId) {
@@ -325,8 +411,15 @@ const VoyageSurvival = {
     const epoch=this.epoch, ship=this.ship, cargo=Freight.current();
     const cargoLost=severity>=1.65 && !!cargo;
     if (cargoLost) Freight.lostCargoId=cargo.id;
-    else if (cargo && cargo.kind!=='mail') cargo.condition=Math.max(0,cargo.condition-loss*.011);
-    const condition=cargo?.condition;
+    else if (cargo && cargo.kind!=='mail') {
+      const next=Math.max(0,cargo.condition-loss*.011);
+      if (specialtyCargo[cargo.kind]) damageSpecialty(cargo,next,originalContractWord('waveDamage'));
+      else {
+        if (next<cargo.condition) cargo.damageCause=originalContractWord('reason.deck-wave');
+        cargo.condition=next;
+      }
+    }
+    const condition=cargo?.condition, damageCause=cargo?.damageCause;
     Ledger.change(draft=>{
       if (draft.navigation.epoch!==epoch || draft.navigation.casualty || draft.fleet.active!==ship ||
           draft.navigation.crests.includes(crestId)) return;
@@ -334,11 +427,16 @@ const VoyageSurvival = {
       if (draft.navigation.crests.length>32) draft.navigation.crests.shift();
       const fit=Shipyard.fit(ship,draft.shipyard);
       draft.shipyard[ship]={...fit,leakSealed:false,condition:Math.max(0,fit.condition-loss)};
-      if (cargo && draft.freight.cargo?.id===cargo.id) {
+      const saved=draft.freight.cargo;
+      if (cargo && saved?.id===cargo.id) {
         if (cargoLost) draft.freight.cargo=null;
-        else draft.freight.cargo.condition=Math.min(draft.freight.cargo.condition,condition);
+        else if (damageCause && saved.owner===Freight.owner && specialtyCargo[saved.kind]) damageSpecialty(saved,condition,damageCause);
+        else {
+          saved.condition=Math.min(saved.condition,condition);
+          if (damageCause) saved.damageCause=damageCause;
+        }
       }
-    }).then(()=>{if (cargoLost && !this.pending) toast('破浪冲过甲板 · 货物已经落海');})
+    }).then(()=>{if (cargoLost && !this.pending) toast(rescueText('waveCargoLost'));})
       .catch(error=>{if (Freight.lostCargoId===cargo?.id) Freight.lostCargoId=null; toast(error.message);});
   },
   clearDeck(closePanels=false,{keepFishing=false}={}) {
@@ -364,6 +462,7 @@ const VoyageSurvival = {
     this.rescueId=crypto.randomUUID();
     this.swimmer={id:this.rescueId,x:Boat.x+side*Math.cos(Boat.heading)*offset,z:Boat.z-side*Math.sin(Boat.heading)*offset,
       seconds:this.airTime,heading:Boat.heading-side*Math.PI/2};
+    Cam.first=true;
     this.playWaterTransition(this.swimmer,false);
     this.checkpoint(true);
     this.refresh();
@@ -371,7 +470,7 @@ const VoyageSurvival = {
   updateSwimmer(dt) {
     const crew=this.swimmer;
     crew.seconds=Math.max(0,crew.seconds-dt);
-    if (!crew.seconds) { this.lose('落水后没能攀回船'); return; }
+    if (!crew.seconds) { this.lose('salvageDidNotClimb'); return; }
     this.swim([...this.swimKeys.values()],dt);
   },
   swim(commands,dt) {
@@ -379,7 +478,14 @@ const VoyageSurvival = {
     const moves=Array.isArray(commands)?new Set(commands):new Set([commands]);
     const x=Number(moves.has('right'))-Number(moves.has('left'));
     const z=Number(moves.has('ahead'))-Number(moves.has('back'));
-    const speed=dt*1.73/Math.max(1,Math.hypot(x,z)), crew=this.swimmer;
+    // The helm is unmanned but the hull still makes way. Sight the near
+    // gunwale afresh on every stroke, even while treading water.
+    const crew=this.swimmer, dx=Boat.x-crew.x, dz=Boat.z-crew.z;
+    const distance=Math.hypot(dx,dz);
+    if (distance>0) crew.heading=Math.atan2(dx,dz);
+    const reach=Boat.ship.beam*.5+Boat.ship.hullOffset;
+    const stroke=dt*1.73/Math.max(1,Math.hypot(x,z));
+    const speed=z>0 ? Math.min(stroke,Math.max(0,distance-reach)) : stroke;
     const hx=Math.sin(crew.heading), hz=Math.cos(crew.heading);
     crew.x+=(-hz*x+hx*z)*speed;
     crew.z+=(hx*x+hz*z)*speed;
@@ -397,8 +503,11 @@ const VoyageSurvival = {
     if (!this.canClimb()) return;
     const swimmer=this.swimmer;
     this.phase='aboard'; this.swimmer=null; this.swimKeys.clear();
+    // Time spent swimming was not time at the helm. Judge the next
+    // contact against the remaining turn window, without replaying any hits.
+    this.warned.clear();
     this.playWaterTransition(swimmer,true);
-    Cam.first=true; toast('已攀回船 · 先稳住船身');
+    Cam.first=true; toast(t('swim-rescue','aboard'));
     this.checkpoint(true,true); this.refresh();
   },
   playWaterTransition({x,z},climbing) {
@@ -442,7 +551,7 @@ const VoyageSurvival = {
   },
   lose(reason) {
     if (this.phase==='wrecked') return;
-    const death=this.phase==='overboard'?'溺亡':'沉船 · 船长遇难';
+    const death=this.phase==='overboard'?'wreckDrowned':'wreckCaptainLost';
     this.clearDeck(true);
     const casualty={id:crypto.randomUUID(),epoch:this.epoch,archive:Ledger.state?.archiveId ?? null,
       ship:Boat.ship.id, berth:this.berth, x:Weather.absX(), z:Weather.absZ(),
@@ -450,8 +559,7 @@ const VoyageSurvival = {
     if (!isVoyagePreview()) {
       VoyageLog.begin();
       const events=VoyageLog.pending.slice();
-      if (events.length===VoyageLog.eventLimit) events.splice(1,1);
-      events.push({id:'wreck:'+casualty.id,label:'海难 · '+reason,...VoyageLog.position()});
+      events.push({id:'wreck:'+casualty.id,label:savedJournalLabel('oldWreck',{reason}),...VoyageLog.position()});
       casualty.journal=VoyageLog.snapshot(events);
     }
     this.pending=casualty;
@@ -485,6 +593,7 @@ const VoyageSurvival = {
         const fit=structuredClone(Shipyard.fit(lostShip.id,draft.shipyard));
         const val=Shipyard.valuation(lostShip,draft.shipyard);
         const shipName=Shipyard.displayName(lostShip,draft);
+        outcome.defaultShipName=!fit.name;
         const wx=Number.isFinite(casualty.x)?casualty.x:Weather.absX();
         const wz=Number.isFinite(casualty.z)?casualty.z:Weather.absZ();
         if (fit.policy && fit.policy.remaining>0) {
@@ -500,6 +609,7 @@ const VoyageSurvival = {
         } else {
           nav.wrecks.push({
             id:casualty.id, ship:lostShip.id, name:shipName, reason:casualty.reason,
+            ...(!fit.name ? {defaultShipName:true} : {}),
             x:wx, z:wz, turn:draft.finance.turn, totalValue:val.total
           });
           if (nav.wrecks.length>24) nav.wrecks.shift();
@@ -514,6 +624,7 @@ const VoyageSurvival = {
       draft.mailRelay.active=null;
       draft.fogVoyage.active=null;
       Object.assign(nav,{epoch:nav.epoch+1,cargoLoss:nav.cargoLoss+1,berth:casualty.berth,weatherTime:casualty.weatherTime,position:null,casualty:outcome,crests:[]});
+      if (nav.tradeTrip) nav.tradeTrip={count:nav.tradeTrip.count,origin:casualty.berth,away:false};
     }).then(()=>{
       if (this.wreckReceipt()?.id===casualty.id) removeLocal(this.wreckKey);
       this.pending=Ledger.state.navigation.casualty;
@@ -542,8 +653,8 @@ const VoyageSurvival = {
       pitch:0,pv:0,vy:0,yawRate:0,rudder:0,area:0,waterShip:null,autoTrim:HelmAssist.trim});
     Waves.originX=port.x; Waves.originZ=port.z;
     Boat.model=M4.trs([0,0,0],Boat.heading,0,0); Boat.inv=M4.inv(Boat.model);
-    PassagePilot.departureHeading=null; Cam.first=true; Trail.reset();
-    Spray.p.fill(0); Spray.sheetCount=0; Spray.deckBursts.length=0; S.pendingHullSound=null;
+    PassagePilot.departureHeading=null; Cam.first=true;
+    Spray.clear(); S.pendingHullSound=null;
     Fish.count=0; Fish.list.length=0; Fish.rings.length=0;
     Schools.list.length=0; Birds.list.length=0; Birds.flocked.clear(); Whales.list.length=0;
     Weather.lastSolarX=port.x; Weather.timer=0; Weather.sampleNatural(); Weather.advancePreview(0);
@@ -552,45 +663,50 @@ const VoyageSurvival = {
     FishingHUD.update(0); Islands.update(0); Cam.update(0);
     const launch=byId('launch');
     byId('departure-actions').prepend(launch);
-    byId('hud').classList.remove('underway'); launch.hidden=false; launch.textContent='启航 →';
+    byId('hud').classList.remove('underway'); launch.hidden=false; launch.textContent=startupText('castOff')+' →';
     bootRoot.toggleAttribute('data-underway',false);
     bootRoot.removeAttribute('data-departing');
     bootRoot.removeAttribute('data-direct-voyage');
     PortOffice.refresh(); manualPace.sync();
   },
   paintWreck(casualty) {
+    // Translate the panel without altering a recorded loss or its reason.
+    setReadout(byId('wreck-return'),rescueText(casualty.epitaph?'wreckBackToStart':'wreckBackToPort'));
     if (casualty.epitaph) {
-      byId('wreck-badge').hidden=false; byId('wreck-badge').dataset.status='lost'; byId('wreck-badge').textContent='硬核航程结束';
-      byId('wreck-title').textContent=casualty.death;
-      byId('wreck-reason').textContent=casualty.reason;
-      byId('wreck-loss').textContent=casualty.epitaph;
-      byId('wreck-return').textContent='回到启动页';
+      byId('wreck-badge').hidden=false; byId('wreck-badge').dataset.status='lost'; byId('wreck-badge').textContent=rescueText('wreckHardcore');
+      byId('wreck-title').textContent=wreckTitle(casualty.death);
+      byId('wreck-reason').textContent=wreckCauseText(casualty.reason);
+      byId('wreck-loss').textContent=epitaphText(casualty.epitaph);
       return;
     }
     const ship=FLEET.find(hull=>hull.id===casualty.ship);
     const badge=byId('wreck-badge');
-    const name=casualty.shipName || ship.name;
-    byId('wreck-title').textContent=casualty.death;
-    byId('wreck-reason').textContent=casualty.reason;
+    const salvage=Ledger.state?.fleet?.salvage?.[ship.id];
+    const oldDefault=casualty.defaultShipName===undefined && casualty.insured && salvage?.id===casualty.id &&
+      salvage.ship===ship.id && salvage.name===ship.name && casualty.shipName===ship.name && salvage.fit &&
+      !Object.hasOwn(salvage.fit,'name');
+    const name=portVesselName(ship,casualty.defaultShipName===true || oldDefault ? undefined : casualty.shipName);
+    byId('wreck-title').textContent=wreckTitle(casualty.death);
+    byId('wreck-reason').textContent=wreckCauseText(casualty.reason);
     if (isVoyagePreview()) {
       if (badge) badge.hidden=true;
-      byId('wreck-loss').textContent='试航结束';
+      byId('wreck-loss').textContent=rescueText('wreckTrial');
       return;
     }
     if (!ship.price) {
-      if (badge) { badge.hidden=false; badge.dataset.status='free'; badge.textContent='免费备船'; }
-      byId('wreck-loss').textContent=`${name}与随船货物已损失。船坞备有一艘新的白鹭。`;
+      if (badge) { badge.hidden=false; badge.dataset.status='free'; badge.textContent=rescueText('wreckFreeShip'); }
+      byId('wreck-loss').textContent=rescueText('wreckFreeLoss',{name});
       return;
     }
     if (casualty.insured) {
-      if (badge) { badge.hidden=false; badge.dataset.status='insured'; badge.textContent='已投保 · 登记待打捞'; }
-      byId('wreck-loss').textContent=`${name}总费用 ${casualty.totalValue} 银币，改装与帆柜已保留。回港后在船坞或钱庄付 30%（${casualty.salvageFee} 银币）即可打捞；银币不足可借打捞急救贷。随船货物与鱼获已损失。`;
+      if (badge) { badge.hidden=false; badge.dataset.status='insured'; badge.textContent=rescueText('wreckInsured'); }
+      byId('wreck-loss').textContent=rescueText('wreckInsuredLoss',{name,total:casualty.totalValue,fee:casualty.salvageFee});
     } else if (casualty.insured===false) {
-      if (badge) { badge.hidden=false; badge.dataset.status='lost'; badge.textContent='未投保 · 永久沉没'; }
-      byId('wreck-loss').textContent=`${name}（总费用 ${casualty.totalValue} 银币）与随船货物已永久损失，海图已落下一枚沉船标。船坞备有一艘白鹭。`;
+      if (badge) { badge.hidden=false; badge.dataset.status='lost'; badge.textContent=rescueText('wreckLost'); }
+      byId('wreck-loss').textContent=rescueText('wreckLostSummary',{name,total:casualty.totalValue});
     } else {
       if (badge) badge.hidden=true;
-      byId('wreck-loss').textContent=`${name}与随船货物已损失，正在结算保单…`;
+      byId('wreck-loss').textContent=rescueText('wreckPending',{name});
     }
   },
   report() {
@@ -602,10 +718,14 @@ const VoyageSurvival = {
     this.refresh();
   },
   resetAtPort(berth) {
-    if (this.phase==='wrecked') { VoyageLog.finish(); S.dist=0; }
+    if (this.phase==='wrecked') {
+      VoyageLog.finish();
+      S.dist=0;
+      S.worldCircuit=null;
+    }
     this.phase='aboard'; this.pending=null; this.lookout=null; this.reason='';
     this.swimmer=null; this.swimKeys.clear();
-    this.sinkTime=this.flood=this.danger=this.tiltTime=0; this.rescueId=null;
+    this.sinkTime=this.flood=this.danger=this.stormWatch=this.tiltTime=0; this.rescueId=null;
     this.resumedLog=null;
     this.seen.clear(); this.warned.clear(); Freight.lostCargoId=null;
     this.placeAtPort(berth);
@@ -624,42 +744,71 @@ const VoyageSurvival = {
       });
       if (this.phase==='wrecked') this.resetAtPort(Ledger.state.navigation.berth);
       byId('launch').focus();
-    } catch (error) { byId('wreck-loss').textContent=error.message+' · 可以重试回港'; }
+    } catch (error) { byId('wreck-loss').textContent=t('swim-rescue','wreckRetry',{message:error.message}); }
     finally {button.disabled=false;}
   },
+  settledHarbour() {
+    if (this.phase==='aboard' && underway && this.danger<=0 && Math.hypot(Boat.u,Boat.v)<1.1)
+      return harbourAt()?.id;
+  },
   refresh() {
-    if (this.phase==='aboard' && underway && this.danger<=0) {
-      const port=harbourAt();
-      if (port && Math.hypot(Boat.u,Boat.v)<1.1) this.berth=port.id;
-    }
+    this.berth=this.settledHarbour() || this.berth;
     // The urgent band carries whatever can sink the ship: an incoming crest and a
     // flooding hold. It stays up in view mode and while fishing, and clears itself.
     const a=this.lookout, notice=byId('voyage-danger'), aboard=underway && this.phase==='aboard';
-    const crest=aboard && a && a.seconds>0, condition=this.condition(), flooding=aboard && this.flood>=.05;
+    // The pilot still needs the full turn forecast. The helm display calls a crest ten seconds
+    // out, or as early as this hull needs to bring her bow round to it, and keeps it up until contact.
+    if (a && a.seconds>0 && a.seconds<Math.max(10,crestNotice(Boat,a.bearing))) this.calledCrest=a.id;
+    const crest=aboard && a && a.seconds>0 && this.calledCrest===a.id, condition=this.condition(), flooding=aboard && this.flood>=.05;
     const lines=[];
+    const bucket=byId('bail');
+    bucket.hidden=!flooding || Activity.fishing!=='off';
+    if (!bucket.hidden) setReadout(bucket,t('voyage-warning',this.bailing?'bailing':'bail'));
+    if (!crest) setReadoutAttribute(byId('wave-orders'),'aria-keyshortcuts','');
     if (crest) {
       const degrees=Math.round((360-a.bearing/radiansPerDegree%360)%360);
-      const action=Fishing.phase==='off'?'收帆迎浪':'退出船钓，收帆迎浪';
-      lines.push(`巨浪 ${bearingText(degrees)} · 约 ${Math.ceil(a.seconds)} 秒 · ${action}`);
+      const key=a.turn>0?'A':a.turn<0?'D':'';
+      const action=t('voyage-warning',Fishing.phase!=='off'?'leavingFishing':
+        Boat.area>.18?(key?'reefTurn':'headIntoWave'):key?'turnHelm':'holdBow',{key});
+      setReadoutAttribute(byId('wave-orders'),'aria-keyshortcuts',key);
+      lines.push(t('voyage-warning','crest',{bearing:bearingText(degrees),seconds:Math.max(1,Math.floor(a.seconds)),action}));
     }
     if (flooding) {
       const rising=condition<Shipyard.floodThreshold(Boat.ship.id) && !this.leakSealed;
-      lines.push(`船舱进水 ${Math.round(this.flood*100)}% · ${rising?'仍在上涨，进港修船':'正在排出'}`);
+      const report=this.bailing?'bucketActive':this.flood>=.5 && rising?'needPatch':rising?'holdFloodRising':'holdFloodDraining';
+      lines.push(t('voyage-warning',report,{percent:Math.round(this.flood*100)}));
+    }
+    const pointer=byId('crest-position');
+    pointer.hidden=true;
+    if (crest && a.distance>Boat.ship.length*1.5 && Cam.vp) {
+      // Project the actual crest, not where the bow is predicted to meet it.
+      const x=Boat.x+Math.sin(a.bearing)*a.distance, z=Boat.z+Math.cos(a.bearing)*a.distance;
+      const m=Cam.vp, y=Waves.height(x,z), w=m[3]*x+m[7]*y+m[11]*z+m[15];
+      const [u,v]=M4.xform(m,[x,y,z]);
+      if (w>1 && Math.abs(u)<w*.93 && Math.abs(v)<w*.68) {
+        pointer.hidden=false;
+        pointer.style.left=(50+50*u/w)+'%';
+        pointer.style.top=(50-50*v/w)+'%';
+      }
     }
     CompassTape.mark('wave-mark',crest?-(a.bearing-Boat.heading)/radiansPerDegree:null);
     notice.hidden=!lines.length;
-    if (lines.length) { setReadout(notice,lines.join('\n')); setReadoutAttribute(notice,'data-lines',String(lines.length)); }
+    notice.toggleAttribute('data-crest',!!crest);
+    if (lines.length) { setReadout(byId('wave-orders'),lines.join('\n')); setReadoutAttribute(notice,'data-lines',String(lines.length)); }
     const water=byId('voyage-waterline');
-    water.hidden=!aboard || condition>=95;
-    if (!water.hidden) setReadout(water,`船况 ${condition}%`);
+    const gale=PassagePilot.target && PassagePilot.galeAhead && !crest && !flooding;
+    water.hidden=!aboard || (condition>=95 && !gale);
+    if (!water.hidden) setReadout(water,t('voyage-warning',gale?'turnBack':'hullCondition',{percent:condition}));
     const swim=byId('voyage-swim'); swim.hidden=this.phase!=='overboard';
     byId('hud').classList.toggle('survival-swimming',!swim.hidden);
     if (!swim.hidden) {
       const seconds=Math.ceil(this.swimmer.seconds);
-      setReadout(byId('swim-seconds'),`${seconds} 秒`);
+      setReadout(byId('swim-seconds'),t('swim-rescue','seconds',{seconds}));
       setReadoutAttribute(swim,'style',`--air:${seconds/this.airTime}`);
       setReadoutAttribute(swim,'data-low',String(seconds<=5));
-      byId('voyage-climb').disabled=!this.canClimb();
+      const ready=this.canClimb();
+      byId('voyage-climb').disabled=!ready;
+      setReadout(byId('swim-title'),rescueText(ready?'grab':'follow'));
     }
     if (byId('wreck-report').open) {
       const latest=this.pending?.epitaph ? this.pending : Ledger.state?.navigation.casualty || this.pending;

@@ -1,7 +1,7 @@
 // Runs after the game's interface exists, before the main runtime. Retain each
 // game's file for this document: ordinary browser caches can be evicted mid-voyage.
 (() => {
-  const {bootRoot,bootQuery,bootWork,showError,installAssets,isDepartureQueued,browserCall,departureRecoveryKey,graphicsRecoveryMode}=window.LoneSailCover;
+  const {bootRoot,bootQuery,bootWork,showError,installAssets,isDepartureQueued,browserCall,departureRecoveryKey,graphicsRecoveryMode,startupText}=window.LoneSailCover;
   const entry=document.currentScript, bundle=entry.dataset.game;
   const modelFiles=JSON.parse(entry.dataset.models);
   const files=new Set(JSON.parse(entry.dataset.assets || '[]'));
@@ -17,7 +17,7 @@
   let spyglassRetry='';
   function rejectSpyglass() {
     spyglassRetry||='available';
-    throw Error('船舱望远镜响应不完整或与发布指纹不符');
+    throw Error(startupText('telescopeFingerprint'));
   }
   // The game paints the first sea. Give its high-priority preload a head start,
   // then let one asset download alongside it if the runtime is still on its way.
@@ -36,7 +36,7 @@
           const checkSpyglass=url===spyglassURL && spyglassDigest;
           if (checkSpyglass && response.status===206) rejectSpyglass();
           if (!response.ok || response.headers.get('content-type')?.includes('text/html'))
-            throw Error('航行资源读取失败：'+url+' ('+response.status+')');
+            throw Error(startupText('fetchAsset',{url,status:response.status}));
           const file=await response.blob();
           if (!checkSpyglass) return file;
           if (!file.size) rejectSpyglass();
@@ -73,7 +73,7 @@
   });
   function startProgram() {
     const pendingBundle=setTimeout(()=>{ parallel=1; pumpDownloads(); },1200);
-    const failed=()=>showError('航行程序下载失败。请检查网络后刷新页面。');
+    const failed=()=>showError(startupText('programDownload'));
     const run=()=>{
       const script=document.createElement('script');
       script.src=bundle; script.fetchPriority='high';
@@ -82,7 +82,7 @@
         clearTimeout(pendingBundle);
         parallel=6; pumpDownloads();
         if (bootRoot.dataset.boot==='loading' && !bootRoot.hasAttribute('data-program-started'))
-          showError('航行程序未完整载入，请刷新页面。');
+          showError(startupText('programMissing'));
       };
       document.head.appendChild(script);
     };
@@ -153,7 +153,7 @@
   async function prepare(url,count) {
     const targets=images.get(url) || [], background=backgrounds.indexOf(url);
     if (targets.length || background>=0 || icons.has(url)) {
-      const file=bundle ? await readFile(url) : null;
+      const file=files.has(url) ? await readFile(url) : null;
       const src=file ? URL.createObjectURL(file) : url;
       for (const icon of icons.get(url) || []) icon.href=src;
       if (background>=0) bootRoot.style.setProperty('--voyage-image-'+background,'url("'+src+'")');
@@ -196,12 +196,12 @@
       if (url===spyglassURL && spyglassRetry) return;
       for (const image of images.get(url) || []) imageRequests.delete(image);
       if (attempt<retryAfter.length) { setTimeout(()=>stream(url,attempt+1),retryAfter[attempt]); return; }
-      console.warn('按需资源暂不可用，下次使用时再试：'+url,error);
+      console.warn('Deferred asset unavailable; will retry when needed: '+url,error);
     }
   }
   ready.then(()=>{
     // Warm the chart lettering for later use without making it a condition of sailing.
-    if (chartFont) chartFont.load().catch(error=>console.warn('海图字体未能载入，使用系统字体。',error));
+    if (chartFont) chartFont.load().catch(error=>console.warn('Chart font unavailable; using the system font.',error));
     for (const url of later) {
       const pending=stream(url);
       for (const image of images.get(url) || []) imageRequests.set(image,pending);
@@ -228,6 +228,6 @@
   });
   ready.catch(error=>{
     if (bootRoot.dataset.boot==='loading' && !bootRoot.hasAttribute('data-controls-ready'))
-      showError('航行资源未能载入。请检查网络后刷新页面。',error.message);
+      showError(startupText('assetDownload'),error.message);
   });
 })();

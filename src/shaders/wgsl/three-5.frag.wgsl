@@ -1,7 +1,5 @@
-// Machine-translated, unedited. Source: WebGL2 baseline 5d56a38, program "three-5" (frag, GLSL sha256 ff375303cdc8).
-// glslang 16.6.0 → spirv-opt v2026.4 --split-combined-image-sampler → naga 30.0.2 --compact, by tools/webgpu/translate.cjs.
-// Patches made by the script: function average renamed average_ (clashes with a GLSL ES 3.10 built-in); diagnostic(off, derivative_uniformity).
-// The tidy-up batch compares against this text pixel for pixel: change it only by rerunning the script.
+// Use the view-space hemisphere for the double-sided mapped pit,
+// independent of the backend’s framebuffer winding.
 diagnostic(off, derivative_uniformity);
 struct DirectionalLight {
     direction: vec3<f32>,
@@ -22,7 +20,7 @@ struct PointLight {
 }
 
 struct HemisphereLight {
-    direction: vec3<f32>,
+    horizonBias: vec3<f32>,
     skyColor: vec3<f32>,
     groundColor: vec3<f32>,
 }
@@ -60,6 +58,7 @@ struct gl_DefaultUniformBlock {
     sceneWet: f32,
     sceneFog: f32,
     sceneFogColor: vec3<f32>,
+    uHandLamp: vec4<f32>,
     sceneSkyScale: f32,
     sceneSkyReady: f32,
     uSceneSunDir: vec3<f32>,
@@ -99,7 +98,6 @@ var metalnessMap_sampler: sampler;
 @group(1) @binding(13) 
 var metalnessMap_image: texture_2d<f32>;
 var<private> vMetalnessMapUv_1: vec2<f32>;
-var<private> gl_FrontFacing_1: bool;
 var<private> vNormal_1: vec3<f32>;
 var<private> vTangent_1: vec3<f32>;
 var<private> vBitangent_1: vec3<f32>;
@@ -288,19 +286,7 @@ fn transformDirectionByInverseViewMatrix_u0028_vf3_u003b_mf44_u003b(dir: ptr<fun
     return normalize((vec4<f32>(_e3.x, _e3.y, _e3.z, 0f) * _e8).xyz);
 }
 
-fn getHemisphereLightIrradiance_u0028_struct_u002d_HemisphereLight_u002d_vf3_u002d_vf3_u002d_vf31_u003b_vf3_u003b(hemiLight: HemisphereLight, normal: vec3<f32>) -> vec3<f32> {
-    var dotNL: f32;
-    var hemiDiffuseWeight: f32;
-    var irradiance_2: vec3<f32>;
-
-    dotNL = dot(normal, hemiLight.direction);
-    let _e8 = dotNL;
-    hemiDiffuseWeight = ((0.5f * _e8) + 0.5f);
-    let _e13 = hemiDiffuseWeight;
-    irradiance_2 = mix(hemiLight.groundColor, hemiLight.skyColor, vec3(_e13));
-    let _e16 = irradiance_2;
-    return _e16;
-}
+//!include prop-sky.wgsl
 
 fn getAmbientLightIrradiance_u0028_vf3_u003b(ambientLightColor: vec3<f32>) -> vec3<f32> {
     var irradiance_3: vec3<f32>;
@@ -543,6 +529,7 @@ fn cloudLightAt_u0028_vf3_u003b_vf3_u003b_vf3_u003b_vf2_u003b(rel_1: ptr<functio
     return _e34;
 }
 
+//!include hearth-bounce.wgsl
 fn main_1() {
     var diffuseColor_1: vec4<f32>;
     var reflectedLight_3: ReflectedLight;
@@ -586,7 +573,6 @@ fn main_1() {
     var param_22: ReflectedLight;
     var iblIrradiance: vec3<f32>;
     var irradiance_5: vec3<f32>;
-    var arg: HemisphereLight;
     var radiance_2: vec3<f32>;
     var clearcoatRadiance_1: vec3<f32>;
     var skyRay: vec3<f32>;
@@ -644,8 +630,7 @@ fn main_1() {
     let _e161 = texelMetalness.z;
     let _e162 = metalnessFactor;
     metalnessFactor = (_e162 * _e161);
-    let _e164 = gl_FrontFacing_1;
-    faceDirection = select(-1f, 1f, _e164);
+    faceDirection = select(-1f,1f,dot(vNormal_1,vViewPosition_1)>=0f);
     let _e166 = vNormal_1;
     normal_2 = normalize(_e166);
     let _e168 = faceDirection;
@@ -830,13 +815,7 @@ fn main_1() {
     let _e391 = unnamed.ambientLightColor;
     let _e392 = getAmbientLightIrradiance_u0028_vf3_u003b(_e391);
     irradiance_5 = _e392;
-    let _e395 = unnamed.hemisphereLights[0i];
-    let _e396 = geometryNormal_3;
-    arg.direction = _e395.direction;
-    arg.skyColor = _e395.skyColor;
-    arg.groundColor = _e395.groundColor;
-    let _e403 = arg;
-    let _e404 = getHemisphereLightIrradiance_u0028_struct_u002d_HemisphereLight_u002d_vf3_u002d_vf3_u002d_vf31_u003b_vf3_u003b(_e403, _e396);
+    let _e404 = propSkyIrradiance(geometryNormal_3);
     let _e405 = irradiance_5;
     irradiance_5 = (_e405 + _e404);
     radiance_2 = vec3<f32>(0f, 0f, 0f);
@@ -900,6 +879,7 @@ fn main_1() {
     let _e473 = totalSpecular;
     let _e475 = totalEmissiveRadiance;
     outgoingLight = ((_e472 + _e473) + _e475);
+    outgoingLight += hearthBounce(geometryPosition_4,normal_2,diffuseColor_1.rgb);
     diffuseColor_1.w = 1f;
     let _e478 = outgoingLight;
     let _e480 = diffuseColor_1.w;
@@ -917,11 +897,10 @@ fn main_1() {
 }
 
 @fragment 
-fn main(@location(3) vMapUv: vec2<f32>, @location(7) vRoughnessMapUv: vec2<f32>, @location(6) vMetalnessMapUv: vec2<f32>, @builtin(front_facing) gl_FrontFacing: bool, @location(8) vNormal: vec3<f32>, @location(9) vTangent: vec3<f32>, @location(10) vBitangent: vec3<f32>, @location(5) vNormalMapUv: vec2<f32>, @location(1) vSceneWorld: vec3<f32>, @location(0) vViewPosition: vec3<f32>, @location(4) vAoMapUv: vec2<f32>, @location(2) vSceneNormal: vec3<f32>) -> @location(0) vec4<f32> {
+fn main(@location(3) vMapUv: vec2<f32>, @location(7) vRoughnessMapUv: vec2<f32>, @location(6) vMetalnessMapUv: vec2<f32>, @location(8) vNormal: vec3<f32>, @location(9) vTangent: vec3<f32>, @location(10) vBitangent: vec3<f32>, @location(5) vNormalMapUv: vec2<f32>, @location(1) vSceneWorld: vec3<f32>, @location(0) vViewPosition: vec3<f32>, @location(4) vAoMapUv: vec2<f32>, @location(2) vSceneNormal: vec3<f32>) -> @location(0) vec4<f32> {
     vMapUv_1 = vMapUv;
     vRoughnessMapUv_1 = vRoughnessMapUv;
     vMetalnessMapUv_1 = vMetalnessMapUv;
-    gl_FrontFacing_1 = gl_FrontFacing;
     vNormal_1 = vNormal;
     vTangent_1 = vTangent;
     vBitangent_1 = vBitangent;

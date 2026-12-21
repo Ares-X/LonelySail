@@ -1,3 +1,4 @@
+import sceneLabels from '../../core/scene-identifiers.js';
 import {Matrix4,Source,Sphere,Vector3} from 'three';
 import {prepareProps,setPropMinMip} from '../props.js';
 
@@ -10,7 +11,7 @@ async function readImage(url,signal) {
   let blob=downloaded.get(url);
   if(!blob) {
     const response=await fetch(url,{signal});
-    if(!response.ok) throw Error('船箱贴图读取失败 ('+response.status+')');
+    if(!response.ok) throw Error("Sea-chest texture download failed ("+response.status+')');
     blob=await response.blob();
     downloaded.set(url,blob);
   }
@@ -40,7 +41,7 @@ export function chestDetail(root,slot,bounds) {
     const images=results.filter(result=>result.status==='fulfilled').map(result=>result.value);
     if(signal.aborted || images.length!==files.length) {
       for(const image of images) image.close();
-      if(!signal.aborted) console.warn('船箱保留底档',results.find(result=>result.status==='rejected').reason);
+      if(!signal.aborted) console.warn("Keeping the original sea-chest material",results.find(result=>result.status==='rejected').reason);
       return;
     }
     const copies=new Map();
@@ -48,7 +49,7 @@ export function chestDetail(root,slot,bounds) {
       if(!copies.has(source)) {
         const texture=source.clone();
         texture.source=new Source(images[name==='normalMap' ? 0 : 1]);
-        texture.name=name==='normalMap' ? '船箱高清法线' : '船箱高清材质';
+        texture.name=name==='normalMap' ? sceneLabels["high-resolution-sea-chest-normals"] : sceneLabels["high-resolution-sea-chest-material"];
         copies.set(source,texture);
       }
       material[name]=copies.get(source);

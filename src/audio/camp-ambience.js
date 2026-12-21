@@ -7,7 +7,7 @@ function makeCampSounds(ctx) {
   const rate=24000, random=mulberry32(163048);
   const buffer=seconds=>ctx.createBuffer(1,Math.round(seconds*rate),rate);
   const flame=buffer(4.71), embers=buffer(6.23), roof=buffer(4.37), wood=buffer(.43);
-  const sizzle=buffer(3.13), stepA=buffer(.30), stepB=buffer(.32);
+  const stepA=buffer(.30), stepB=buffer(.32);
   const fire=flame.getChannelData(0);
   let slow=0, fast=0;
   for (let i=0;i<fire.length;i++) {
@@ -41,9 +41,6 @@ function makeCampSounds(ctx) {
   grain(wood,0,162,.030,.58,.34);
   grain(wood,.038,285,.014,.25,.65);
   for(let i=0;i<12;i++)grain(wood,.062+random()*.24,800+random()*1600,.0012+random()*.003,.02+random()*.08,1.3);
-  for (let i=0;i<210;i++) {
-    grain(sizzle,random()*sizzle.duration,1250+random()*2800,.0015+.003*random(),.028+.12*random(),1.45);
-  }
   for (const [step,weight] of [[stepA,1],[stepB,.87]]) {
     grain(step,.008,185*weight,.017,.30*weight,1);
     for (let i=0;i<19;i++) {
@@ -56,19 +53,18 @@ function makeCampSounds(ctx) {
     grain(tarp,at,76+random()*95,.025+random()*.038,.06+random()*.16,1.4);
     grain(tarp,at+.04+random()*.12,178+random()*98,.018,.085,1.7);
   }
-  return {flame,embers,roof,wood,sizzle,stepA,stepB,tarp};
+  return {flame,embers,roof,wood,stepA,stepB,tarp};
 }
 
 const CAMP_SOUNDS={
   flame:{recording:'campFire',synth:'flame'}, embers:{synth:'embers'}, roof:{synth:'roof'},
   wood:{recording:'campLog',synth:'wood'}, woodB:{recording:'campLogB',alternate:'campLog',synth:'wood'},
-  sizzle:{recording:'campSizzle',synth:'sizzle'},
   stepA:{recording:'campStepA',synth:'stepA'}, stepB:{recording:'campStepB',synth:'stepB'},
   pineStepA:{recording:'campDryStepA',alternate:'campStepA',synth:'stepA'},
   pineStepB:{recording:'campDryStepB',alternate:'campStepB',synth:'stepB'},
   sandStepA:{recording:'campSandStepA',alternate:'campStepA',synth:'stepA'},
   sandStepB:{recording:'campSandStepB',alternate:'campStepB',synth:'stepB'},
-  ignite:{recording:'campIgnite'}, grillSet:{recording:'campGrillSet'}, grillTurn:{recording:'campGrillTurn'},
+  ignite:{recording:'campIgnite'},
   night:{recording:'campNight'}, tarp:{synth:'tarp'}
 };
 
@@ -125,12 +121,11 @@ const CampAudio = {
     this.transient(name,(.30+.15*pace)*(1-.16*wetness),right ? .18 : -.18,0,rate);
   },
 
-  hearth(name,frame) {
-    if(!this.isAudible() || !frame || (name==='ignite' && !this.fireOn))return;
+  ignite(frame) {
+    if(!this.isAudible() || !this.fireOn)return;
     const [distance,pan]=Snd.location(...frame.firePoint);
     const reach=1/(1+(distance/4)**1.7);
-    const level=name==='ignite' ? .48 : name==='grillSet' ? .46 : .40;
-    this.transient(name,reach*level,pan);
+    this.transient('ignite',reach*.48,pan);
   },
 
   quiet(voice,immediate) {
@@ -161,6 +156,7 @@ const CampAudio = {
   },
 
   leave(immediate=false) {
+    if(this.visit!==null)Snd.stopGrill();
     this.visit=null;
     for(const voice of this.loops.values())this.quiet(voice,immediate);
     for(const voice of this.transients)this.quiet(voice,immediate);
@@ -184,7 +180,7 @@ const CampAudio = {
     this.bed('tarp',.42*clothReach*flutter*gust*(.68+.32*listener.roof),canvasPan,.75+.24*flutter+.14*gust,elapsed);
   },
 
-  update(frame) {
+  update(frame,contact=false) {
     if(!frame){if(this.visit!==null)this.leave();return;}
     if(!this.isAudible()){
       this.leave(true); return;
@@ -203,12 +199,10 @@ const CampAudio = {
     const patter=this.rainOn ? weather.rain*listener.roof : 0;
     this.bed('roof',.61*patter,0,.80+.36*weather.rain,elapsed);
     this.mixSite(frame);
-    // The wet side spits more than the browned side. Leaving the grill
-    // or taking the fish off fades the sizzle even when the fire stays lit.
     const cooking=CampCooking.round;
-    const cookingHeat=cooking?.visit===visit && !cooking.serving ? fire.heat : 0;
-    const sizzle=cookingHeat>0 ? .44*reach*cookingHeat/(1+.9*cooking.faces[cooking.side]) : 0;
-    this.bed('sizzle',sizzle,pan,.84+.24*cookingHeat,elapsed);
+    if(cooking?.visit===visit && !cooking.serving && fireReach && fire.heat){
+      Snd.updateGrill(cooking,fire.heat,fireReach,pan,contact);
+    }else Snd.stopGrill();
     if(newLog && fireReach>.006) {
       const name=fire.feedId%2 ? 'woodB' : 'wood';
       this.transient(name,fireReach*(.53+.26*fire.heat),pan,fire.feedAge);

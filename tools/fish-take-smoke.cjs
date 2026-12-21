@@ -5,11 +5,11 @@ const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
+const {runBrowserSmoke} = require('./browser.cjs');
 const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
 
-async function contact(page,scene,id,bait,nextFish,floatWeight) {
-  await page.goto(game.href+'?test&scene='+scene+'&seed=31');
+async function contact(page,scene,id,bait,nextFish,floatWeight,free=false) {
+  await page.goto(game.href+'?test&scene='+scene+'&seed=31'+(free?'&voyage=free':''));
   await waitForVoyageFrame(page);
   // Each species/presentation case starts on an unworked patch. Miss and
   // recapture steps inside a case retain pressure from their own cast.
@@ -25,6 +25,8 @@ async function contact(page,scene,id,bait,nextFish,floatWeight) {
   await page.locator('#fish-kit-done').click();
   await page.evaluate(targets=>{
     sailQA.Weather.paused=true; sailQA.Weather.hour=12.3; sailQA.Weather.init(sailQA.OVR.find(w=>w.name==='无风'));
+    // She still carries way when the rod comes out. A cast from a running boat drags the bait off.
+    sailQA.warm(8);
     sailQA.Fishing.findSchool();
     const begin=sailQA.Fishing.beginBite;
     sailQA.Fishing.beginBite=function(){
@@ -112,12 +114,81 @@ async function heavyFloatPair(browser) {
   return checkHeavyFloat(...arms);
 }
 
-async function main() {
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const results={heavyFloat:await heavyFloatPair(browser)};
     const page=await browser.newPage({viewport:{width:800,height:600}}),errors=[];
     page.on('pageerror',e=>errors.push(e.message));
+    await page.goto(game.href+'?test&voyage=free&seed=1');
+    await waitForVoyageFrame(page);
+    await page.locator('#fish-open').click();
+    await page.evaluate(()=>sailQA.Ledger.ready);
+    const language=await page.locator('html').getAttribute('data-game-language');
+    assert.ok(language==='en' || language==='zh');
+    const stolenMessage=language==='zh'?'鱼叼走了饵，钩上空了。重新抛竿。':'The fish took your bait. Cast again.';
+    const beforeCast=await page.evaluate(()=>({coins:sailQA.Ledger.state.coins,
+      bait:sailQA.Ledger.state.fishMarket.bait[sailQA.Fishing.baitId]}));
+    await page.locator('#fish-action').click();
+    await page.waitForFunction(()=>sailQA.Fishing.phase==='cast');
+    const retry=await page.evaluate(()=>{
+      const f=sailQA.Fishing;
+      for(let i=0;i<1800 && !f.take;i++) sailQA.step(1/30);
+      const first=f.take, stock=sailQA.Ledger.state.fishMarket.bait[f.baitId];
+      f.actionDown(); f.actionUp(true);
+      const pause=f.phase==='wait' && f.rigBait==='baited' && !f.takeCue() && !f.catchFish;
+      for(let i=0;i<300 && f.phase==='wait';i++) sailQA.step(1/30);
+      const returned=f.phase==='bite' && f.rigBait==='baited' && f.take===first && f.biteWindow>first.window;
+      sailQA.warm(f.biteWindow+1);
+      sailQA.warm(.3);
+      const state=sailQA.Ledger.state;
+      return {pause,returned,phase:f.phase,sameStock:stock===state.fishMarket.bait[f.baitId],catchCount:Object.keys(f.records).length,
+        stock,coins:state.coins,rig:f.rigBait,noFish:!f.take && !f.catchFish,message:f.message};
+    });
+    assert.deepEqual(retry,{pause:true,returned:true,phase:'lost',sameStock:true,catchCount:0,
+      stock:beforeCast.bait-1,coins:beforeCast.coins,rig:'stolen',noFish:true,message:stolenMessage});
+    // In an eligible feeding pool, draw one filefish. Only the second, loaded peck
+    // can loosen the shrimp; once the fish returns no second lift is involved.
+    await contact(page,'rose-swell','filefish','shrimp',null,null,true);
+    const stripped=await page.evaluate(()=>{
+      const f=sailQA.Fishing, stock=()=>JSON.stringify([sailQA.Ledger.state.fishMarket,
+        sailQA.Ledger.state.coins,f.records,sailQA.Ledger.state.story.facts]);
+      const before=stock(), fish=f.take;
+      for(let i=0;i<360 && f.phase==='wait' && !f.takeCue()?.peckGrip;i++) sailQA.step(1/120);
+      if(!f.takeCue()?.peckGrip || f.phase!=='wait') throw Error('no loaded filefish peck');
+      f.actionDown(); f.actionUp(true);
+      const kept=f.take===fish && f.rigBait==='baited' && !f.catchFish;
+      for(let i=0;i<720 && f.phase==='wait';i++) sailQA.step(1/120);
+      return [kept,f.phase,f.rigBait,!!f.catchFish,f.tryLand(),stock()===before];
+    });
+    assert.deepEqual(stripped,[true,'lost','stolen',false,false,true],
+      '同一尾马面鲀再次衔住松饵才空钩，不重复扣饵，也不入账');
+    // Replay the return at a dry shelf and a submerged rock. Keep the cast's
+    // centre wet: only the sideways hook has crossed the real feeding boundary.
+    for (const bed of [.04,-.15]) {
+      await contact(page,'rose-swell','filefish','shrimp',null,null,true);
+      await page.evaluate(()=>{
+        const f=sailQA.Fishing;
+        for(let i=0;i<360 && !f.takeCue()?.peckGrip;i++) sailQA.step(1/120);
+        if(!f.takeCue()?.peckGrip) throw Error('no loaded filefish peck');
+      });
+      await page.keyboard.press('Space');
+      const boundary=await page.evaluate(bed=>{
+        const {Fishing:f,FishingRodMotion:rod,Islands}=sailQA;
+        const heightAt=Islands.heightAt, point=rod.waterPoint(), stock=f.rigBait;
+        // A terrain fixture at the drawn hook, not a replacement bite result.
+        Islands.heightAt=(x,z)=>Math.hypot(x-point[0],z-point[2])<2 ? point[1]+bed : heightAt.call(Islands,x,z);
+        try {
+          for(let i=0;i<720 && f.phase==='wait' && f.take;i++) f.advanceFeed(1/120);
+          return {phase:f.phase,bait:f.rigBait,take:!!f.take,fish:!!f.catchFish,stock};
+        } finally { Islands.heightAt=heightAt; }
+      },bed);
+      assert.deepEqual(boundary,{phase:'wait',bait:'baited',take:false,fish:false,stock:'baited'});
+      const rewetted=await page.evaluate(()=>{
+        const f=sailQA.Fishing;
+        for(let i=0;i<2400 && f.phase==='wait';i++) sailQA.step(1/120);
+        return [f.phase,f.rigBait,f.catchFish?.species.id];
+      });
+      assert.ok(rewetted[0]==='bite' && rewetted[1]==='baited' && rewetted[2],JSON.stringify(rewetted));
+    }
     await contact(page,'fishing-ledge','scad','shrimp');
     await page.evaluate(()=>sailQA.warm(.15)); await page.keyboard.press('Space');
     const early=await page.evaluate(()=>[sailQA.Fishing.phase,sailQA.Fishing.takeCue(),sailQA.Fishing.catchFish,Object.keys(sailQA.Fishing.records).length]);
@@ -218,6 +289,4 @@ async function main() {
       '竖屏用一根手指，试口时按在水面，吃牢后上划可扬竿');
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify(results));
-  } finally { await browser.close(); }
-}
-main().catch(error=>{console.error(error);process.exitCode=1});
+});

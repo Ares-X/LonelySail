@@ -7,20 +7,53 @@ const {stageShaders} = require('./wgsl-sources.cjs');
 const {translate} = require('./wgsl-glsl.cjs');
 const storyContent = require('./story-content.cjs');
 
+let atlas;
 // The bundle is built from a copy of the sources in which the WGSL modules are minified and, for an entry that draws
 // only some of the shader programs (the website observer), limited to those: esbuild's synchronous API takes no plugins
 // to do that on the way in. The copy sits inside the repository so package imports resolve as usual.
-module.exports = function bundleGame(root, {diagnostics = false, entry, programs, rehearsal} = {}) {
+module.exports = function bundleGame(root, {diagnostics = false, entry, programs, observerScenes, rehearsal, developerPlayer} = {}) {
+  if (developerPlayer && (diagnostics || entry || programs || observerScenes || rehearsal))
+    throw Error('Developer player cannot share another bundle entry');
   const license = fs.readFileSync(path.resolve(path.dirname(require.resolve('three')), '../LICENSE'), 'utf8');
   const inkLicense = fs.readFileSync(path.resolve(path.dirname(require.resolve('inkjs')), '../LICENSE.md'), 'utf8');
   fs.mkdirSync(path.join(root, 'output'), {recursive:true});
   const copy = fs.mkdtempSync(path.join(root, 'output', 'bundle-'));
   try {
     fs.cpSync(path.join(root, 'src'), path.join(copy, 'src'), {recursive:true});
+    // Like the shader set, the read-only website has only its authored scenes.
+    // The game and its diagnostics still compile the full original catalog.
+    if (observerScenes) {
+      const exports=Object.entries(observerScenes).map(([name,data])=>`export const ${name}=${JSON.stringify(data)};`);
+      fs.writeFileSync(path.join(copy,'src/world/vantage-scenes.js'),exports.join('\n')+'\n');
+      // The observer has no scene inspector or telemetry export. Its scenery
+      // still shares lookup keys, without bundling the player's names.
+      const {OVR}=require('../src/world/weather-presets.js');
+      const weatherNames=JSON.stringify(Object.fromEntries(OVR.map(({labelKey,name})=>[labelKey,name])));
+      fs.writeFileSync(path.join(copy,'src/core/scene-identifiers.js'),
+        'export default new Proxy(Object.create(null),{get:(_,key)=>key});\n'+
+        'const keyOf=key=>key; export {keyOf as authoredPlace,keyOf as authoredPort,keyOf as authoredFish,keyOf as authoredShip,keyOf as authoredNavigation,keyOf as originalBoatyard,keyOf as originalFitting};\n'+
+        'const weatherNames='+weatherNames+'; export const authoredWeather=key=>weatherNames[key];\n');
+      // Its shots never meet an eclipse, so it leaves out their schedule. Its shaders stay the game's own (web-entry-smoke).
+      fs.writeFileSync(path.join(copy,'src/world/eclipse.js'),'export const Eclipse={sun:[0,0,1,0],moon:[0,9,1,2],update(){},dim:()=>0};\n');
+      // Its loop never runs the meteor schedule either (presentVoyage), so its sky only ever has none in flight.
+      fs.writeFileSync(path.join(copy,'src/world/night-meteors.js'),'export const NightMeteors={head:new Float32Array(4),tail:new Float32Array(4),update(){}};\n');
+    }
     stageShaders(path.join(root, 'src/shaders/wgsl'), path.join(copy, 'src/shaders/wgsl'), programs);
+    let developerEntry;
+    if (developerPlayer) {
+      if(developerPlayer.scenario===true){
+        require('./dev-scenario-overlay.cjs').installPrivateScenario(copy,require('./dev-scenario-sources.json'));
+        require('./dev-chart-overlay.cjs').installPrivateChart(root,copy);
+        fs.copyFileSync(path.join(root,'tools/dev-scenario-binding.mjs'),path.join(copy,'dev-scenario-binding.mjs'));
+      }
+      fs.copyFileSync(path.join(root,'tools/dev-panel-core.cjs'),path.join(copy,'dev-panel-core.cjs'));
+      fs.copyFileSync(path.join(root,'tools/dev-panel-ui.mjs'),path.join(copy,'dev-panel-ui.mjs'));
+      developerEntry={sourcefile:'developer-player-entry.js',resolveDir:copy,
+        contents:require('./dev-player-entry.cjs')(developerPlayer)};
+    }
     const options = {
       absWorkingDir: copy,
-      ...(entry ? {stdin: {...entry, resolveDir:copy}} : {entryPoints: ['src/game-entry.js']}),
+      ...(developerEntry ? {stdin:developerEntry} : entry ? {stdin: {...entry, resolveDir:copy}} : {entryPoints: ['src/game-entry.js']}),
       bundle: true,
       format: 'iife',
       target: 'es2022',
@@ -36,6 +69,10 @@ module.exports = function bundleGame(root, {diagnostics = false, entry, programs
     // naga's GLSL of the same modules, for the WebGL2 backend of the game: shipped beside the bundle, read only where
     // WebGPU is missing. The website observer draws with WebGPU only.
     const glsl = entry ? null : JSON.stringify(translate(path.join(root, 'src/shaders/wgsl'), programs));
+    if (!observerScenes) {
+      atlas ??= JSON.stringify(require('./chart-atlas.mjs').surveyChart());
+      options.define.CHART_ATLAS = atlas;
+    }
     if (rehearsal) rehearsal(copy, options);
     if (diagnostics) return {...require('./qa-bundle.cjs')(copy, options), glsl};
     const build = buildSync(options);

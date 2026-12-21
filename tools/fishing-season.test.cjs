@@ -1,5 +1,6 @@
 'use strict';
 const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
 const { registerHooks } = require('node:module');
 const { test } = require('node:test');
 const { pathToFileURL } = require('node:url');
@@ -8,6 +9,10 @@ const path = require('node:path');
 const src = pathToFileURL(path.resolve(__dirname, '../src') + path.sep).href;
 const grounds = src + 'fishing/grounds-and-gear.js';
 const clock = { samples: [], draws: 0 };
+// Keep the real CPU particle emitter without loading the renderer and boat integrator.
+const sailing = readFileSync(new URL('vessels/sailing.js', src), 'utf8');
+const sprayBuffer = sailing.slice(sailing.indexOf('const SPRAY_N'), sailing.indexOf('  get firstPoint()'));
+const sprayEmit = sailing.match(/^  emit\(pos, vel,[\s\S]*?^  },/m)[0];
 // Load the real fishing station, release clock, chart and angling loop without a GPU
 // or a saved voyage. External render/UI owners are not allowed to run in this test.
 const surfaces = {
@@ -15,16 +20,22 @@ const surfaces = {
     import { sloopSpecification } from '../vessels/sloop-geometry.js';
     export const vessel={attach:{'fishing.hand':fishingHand(sloopSpecification,-.32,1.06,1.42)}};`,
   'world/waves.js': 'export const Waves={originX:0,originZ:0,windAng:0,height:()=>0};',
-  'vessels/boat-state.js': 'export const Boat={x:0,z:0};',
   'startup/cover-state.js': 'export const bootQuery=new URLSearchParams();',
   'core/voyage-seed.js': `import {mulberry32} from './math.js';
-    export const sideRandom=mulberry32, voyageRandom=()=>{++globalThis.__seasonProbe.draws; throw Error('test attempted a voyage draw');};`,
+    export const sideRandom=mulberry32, voyageRandom=()=>{
+      const probe=globalThis.__seasonProbe;
+      probe.draws++;
+      if (!probe.random) throw Error('test attempted a voyage draw');
+      return probe.random();
+    };`,
   'ui/dom.js': 'toast byId', 'render/gpu.js': 'bindTexture linear makeIndex makeMesh makeTexture setU writeTexture',
   'shaders/undersea.js': 'sleeperEye sleeperNeck sleeperSight', 'shaders/vessels.js': 'coastMaterial',
   'shaders/sky.js': 'SHOWER_INV_WIDTH', 'world/sky.js': 'Sky', 'world/shore-propagation.js': 'ShorePropagation',
   'world/landmarks.js': 'addShoreBoulder buildDagonTablet harbourContact placeShoreRocks', 'vessels/geometry.js': 'MeshBuilder',
   'vessels/helmsman-geometry.js': 'addSeatedHelmsman', 'vessels/sail-plan.js': 'measureCanvas',
-  'vessels/sailing.js': 'Spray', 'wildlife/flying-fish.js': 'Fish', 'wildlife/schools.js': 'export const Schools={list:[]};',
+  'vessels/sailing.js': `import { voyageRandom } from '../core/voyage-seed.js';
+    ${sprayBuffer}${sprayEmit}};export {Spray};`,
+  'wildlife/flying-fish.js': 'Fish', 'wildlife/schools.js': 'export const Schools={list:[]};',
   'journal/voyage-log.js': 'VoyageLog', 'fishing/school-ecology.js': 'FishingEcology',
   'harbour/fish-market.js': 'FishMarket', 'fishing/tackle-renderer.js': 'FishingRodMotion FishingVisual',
   'fishing/catch-journal.js': 'FishGuide FishingHUD FishingLead', 'storage/ledger.js': 'Ledger',
@@ -60,7 +71,7 @@ test('one seasonal weight at the northern glacier sand station, not eligibility'
     const { fishingBedAt, fishingConditions, fishingGroundAt }=require('../src/fishing/grounds-and-gear.js');
     const { Islands }=require('../src/world/coastlines.js');
     const { NATURAL_PREVIEW, Weather }=require('../src/world/weather.js');
-    const { Globe, SeaRegions }=require('../src/world/geography.js');
+    const { Globe, SeaRegions, chartedWorldLand }=require('../src/world/geography.js');
     const { Waves }=require('../src/world/waves.js');
     const { Boat }=require('../src/vessels/boat-state.js');
     const { sloopSpecification }=require('../src/vessels/sloop-geometry.js');
@@ -69,7 +80,9 @@ test('one seasonal weight at the northern glacier sand station, not eligibility'
     const { OVR }=require('../src/world/weather-presets.js');
 
     const day=1440, cycle=48*day, id='european-plaice';
-    const point={x:-246183.14721306655,z:68364.25720336962}; // charted twin-ridge shelf
+    const glacier=chartedWorldLand.find(site=>site.id==='charted-twin-ridge-glacier');
+    // The authored sand-to-rock seam stays fixed on the ice tongue, not on the old chart position.
+    const point={x:glacier.x-421.14721306655,z:glacier.z-1571.74279663038};
     const heading=5.515240436302081, hour=12;
     const region=SeaRegions.sample(point.x,point.z,new Float32Array(SeaRegions.places.length));
     const preset={...NATURAL_PREVIEW,...OVR.find(p=>p.name==='阴天').f,amount:1};
@@ -160,5 +173,147 @@ test('one seasonal weight at the northern glacier sand station, not eligibility'
   } finally {
     hook.deregister();
     delete globalThis.__seasonProbe;
+  }
+});
+
+test('European plaice feeds in the northern sea, not the Rose Swell Basin', () => {
+  const hook=registerHooks({load:loadFixture});
+  try {
+    const { fishingSpecies }=require('../src/fishing/species.js');
+    const { feedingWeight, fishingGroundAt }=require('../src/fishing/grounds-and-gear.js');
+    const { placePoint }=require('../src/world/layout.js');
+    const plaice=fishingSpecies.find(fish=>fish.id==='european-plaice');
+    const conditions={period:'day',weather:'cloud'};
+    const feeding=['rose-swell','polar-drift'].map(place=>{
+      const water=fishingGroundAt(placePoint(place)).id;
+      return [water,feedingWeight(plaice,water,conditions)];
+    });
+    assert.deepEqual(feeding,[['rose-swell',0],['polar-drift',1]]);
+  } finally {
+    hook.deregister();
+  }
+});
+
+test('northern fishing grounds match the sea guide without changing tackle', () => {
+  const hook=registerHooks({load:loadFixture});
+  try {
+    const { fishingSpecies, fishingBaits }=require('../src/fishing/species.js');
+    const { feedingWeight, fishingGroundAt }=require('../src/fishing/grounds-and-gear.js');
+    const { placePoint }=require('../src/world/layout.js');
+    const fish=id=>fishingSpecies.find(f=>f.id===id);
+    const water=id=>fishingGroundAt(placePoint(id));
+    const squall=water('squall-passage'), warmCurrent=water('flying-fish'), polar=water('polar-drift');
+    assert.deepEqual([squall.id,warmCurrent.id,polar.id],['squall-passage','flying-fish','polar-drift']);
+    const feed=(id,ground,weather,period='day')=>feedingWeight(fish(id),ground, {weather,period});
+    assert.ok(feed('bluefin',squall.id,'wind')>0 && feed('bluefin',squall.id,'cloud','dawn')>0);
+    assert.deepEqual(['clear','rain','storm'].map(w=>feed('bluefin',squall.id,w)),[0,0,0]);
+    assert.equal(feed('bluefin',squall.id,'wind','dusk'),0);
+    assert.equal(feed('bluefin','offshore','cloud'),.26);
+    assert.equal(feed('yellowfin',squall.id,'wind'),0);
+    assert.equal(feed('yellowfin',warmCurrent.id,'clear'),.52);
+    assert.deepEqual(squall.hunters,['bluefin']);
+    assert.match(squall.hint,/蓝鳍金枪鱼/);
+    assert.doesNotMatch(squall.hint,/黄鳍金枪鱼/);
+    assert.deepEqual(polar.forage,['capelin','mackerel']);
+    assert.equal(feed('sardine',polar.id,'cloud'),0);
+    assert.equal(feed('sardine','offshore','clear'),3);
+    assert.ok(fishingBaits.some(bait=>bait.id==='sardine' && bait.method==='float'));
+    assert.ok(fish('bluefin').food.includes('sardine') && fish('yellowfin').food.includes('sardine'));
+  } finally {
+    hook.deregister();
+  }
+});
+
+
+test('south-crown catches use hook temperature and keep the same chart and record ground', () => {
+  const hook=registerHooks({load:loadFixture});
+  try {
+    const { Fishing }=require('../src/fishing/angling.js');
+    const { fishingGrounds, schoolProfile }=require('../src/fishing/grounds-and-gear.js');
+    const { DEPARTURE, Globe, SeaRegions }=require('../src/world/geography.js');
+    const { seaClimateAt }=require('../src/world/climate.js');
+    const { Weather }=require('../src/world/weather.js');
+    const { Islands }=require('../src/world/coastlines.js');
+    const { Waves }=require('../src/world/waves.js');
+    const { S }=require('../src/voyage/state.js');
+    const ice='south-polar-drift', open='south-polar-open-water', day=1440;
+    S.wt=28*day;Weather.hour=12;
+    const cold={x:-274862,z:19546}, warm={x:cold.x,z:cold.z+10};
+    Object.assign(Waves,{originX:cold.x,originZ:cold.z+5});
+    Weather.cur=Weather.forecastAt(Waves.originX,Waves.originZ,S.wt,Weather.hour);
+    const boatWeather=Weather.cur;
+    for (const point of [cold,warm]) {
+      assert.equal(SeaRegions.at(point.x,point.z).id,ice);
+      const depth=Islands.chartDepth(point.x,point.z);
+      assert.ok(depth<-4 && depth>-999);
+    }
+    assert.ok(seaClimateAt(cold.x,cold.z,S.wt).waterC<3.8);
+    assert.ok(seaClimateAt(warm.x,warm.z,S.wt).waterC>3.8);
+    const fish=Object.assign(Object.create(Fishing),{age:0,method:'float',baitId:'shrimp'});
+    const one=fish.feedingWindow(null,cold), two=fish.feedingWindow(null,warm);
+    assert.equal(Weather.cur,boatWeather);
+    assert.deepEqual([one.ground,two.ground],[ice,open]);
+    assert.ok(one.pool.some(f=>f.id==='bald-notothen'));
+    assert.deepEqual(two.pool,[]);
+    assert.equal(schoolProfile(open,33,true).species,null);
+    assert.equal(schoolProfile(open,33,true).predator,null);
+    const reopened=fish.feedingWindow(null,{x:cold.x+Globe.width,z:cold.z});
+    assert.notEqual(reopened,two);
+    assert.deepEqual(reopened.pool,one.pool);
+    S.wt=36*day;
+    assert.equal(fish.feedingWindow(null,cold).ground,open);
+    S.wt=12*day;
+    assert.equal(fish.feedingWindow(null,cold).ground,ice);
+    assert.equal(fishingGrounds[open].berth,ice);
+    assert.ok(!Object.keys(fishingGrounds).includes(open));
+    assert.equal(SeaRegions.at(DEPARTURE.x,DEPARTURE.z).id,'cloud-mirror');
+  } finally {
+    hook.deregister();
+  }
+});
+
+test('fishing splash particles do not shift the next cast or its seeded voyage stream', () => {
+  const hook=registerHooks({load:loadFixture});
+  const previous=globalThis.__seasonProbe;
+  const probe={draws:0};
+  globalThis.__seasonProbe=probe;
+  const { Fish }=require('../src/wildlife/flying-fish.js');
+  const { FishingHUD }=require('../src/fishing/catch-journal.js');
+  Fish.surfaceRing=()=>{};
+  FishingHUD.update=()=>{};
+  try {
+    const { fishingSplash }=require('../src/fishing/station-and-sound.js');
+    const { Fishing }=require('../src/fishing/angling.js');
+    const { Spray }=require('../src/vessels/sailing.js');
+    const { createVoyageRandom }=require('../src/core/voyage-random.js');
+    const { voyageRandom }=require('../src/core/voyage-seed.js');
+    const { Boat }=require('../src/vessels/boat-state.js');
+    const { M4 }=require('../src/core/math.js');
+    Boat.model=M4.trs([0,0,0],0,0,0);
+
+    function nextCast(strength) {
+      probe.random=createVoyageRandom(new URLSearchParams({seed:'154'}));
+      for (let i=0;i<17;i++)voyageRandom(); // Same preceding voyage in all three cases.
+      const before=probe.draws, first=Spray.next;
+      if (strength) fishingSplash(.47,-.83,strength,'tail',.74);
+      const particles=Spray.next-first, visualDraws=probe.draws-before;
+      const cast=Object.create(Fishing);
+      cast.transition=()=>{}; // Only the real throw and its randomness, not the UI state change.
+      cast.beginCast({angle:.74,range:12,startLoad:.6,point:{x:3,z:6},quick:true});
+      return {particles,visualDraws,threshold:cast.threshold,following:Array.from({length:16},voyageRandom)};
+    }
+
+    const [none,small,large]=[0,.652,.695].map(nextCast);
+    assert.deepEqual([none.particles,small.particles,large.particles],[0,13,14]);
+    assert.deepEqual([none.visualDraws,small.visualDraws,large.visualDraws],[0,0,0]);
+    for (const cast of [small,large]) {
+      assert.equal(cast.threshold,none.threshold);
+      assert.deepEqual(cast.following,none.following);
+    }
+  } finally {
+    delete Fish.surfaceRing;
+    delete FishingHUD.update;
+    globalThis.__seasonProbe=previous;
+    hook.deregister();
   }
 });

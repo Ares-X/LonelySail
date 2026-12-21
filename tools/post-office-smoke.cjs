@@ -1,12 +1,11 @@
 /* A moved ship's log cannot be cashed out from its old tab. The last handover reopens the postal line. */
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const {mkdir}=require('node:fs/promises');
 const path=require('node:path');
-const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
-const game=pathToFileURL(qaGamePath()).href+'?test';
+const {runBrowserSmoke} = require('./browser.cjs');
+const game=qaGameURL()+'?test';
 async function post(page) {
   await page.locator('#port-open').click();
   await page.getByRole('button',{name:'海上邮栈',exact:true}).click();
@@ -17,13 +16,11 @@ async function shoot(page,file) {
   await mkdir(dir,{recursive:true});
   await page.screenshot({path:path.join(dir,file+'.jpg'),quality:89});
 }
-(async()=>{
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     const context=await browser.newContext({viewport:{width:1100,height:760}});
     const first=await context.newPage(),second=await context.newPage();
     const errors=[]; for (const p of [first,second]) p.on('pageerror',e=>errors.push(e.message));
-    await first.goto(game); await first.evaluate(()=>sailQA.Ledger.ready.then(()=>sailQA.render()));
+    await first.goto(game); await first.waitForFunction(()=>window.sailQA?.Ledger); await first.evaluate(()=>sailQA.Ledger.ready.then(()=>sailQA.render()));
     await post(first); await shoot(first,'邮栈寻艇信');
     // A saved second voyage, with the crew aboard at the pier. Sea trials cover acquiring that state.
     await first.evaluate(async()=>{
@@ -38,7 +35,7 @@ async function shoot(page,file) {
       sailQA.OffshoreMail.trip=trip; sailQA.PortOffice.refresh();
     });
     assert.ok(await first.locator('[data-mail-office=land]').isEnabled());
-    await second.goto(game); await second.evaluate(()=>sailQA.Ledger.ready.then(()=>true)); await post(second);
+    await second.goto(game); await second.waitForFunction(()=>window.sailQA?.Ledger); await second.evaluate(()=>sailQA.Ledger.ready.then(()=>true)); await post(second);
     await second.locator('[data-mail-office=resume]').click();
     await second.waitForFunction(()=>sailQA.OffshoreMail.live?.stage==='tow');
     const stale=await first.evaluate(async()=>{
@@ -59,5 +56,4 @@ async function shoot(page,file) {
     await second.setViewportSize({width:390,height:844}); await shoot(second,'手机邮班柜台');
     assert.deepEqual(await second.evaluate(()=>[sailQA.Ledger.state.coins,Object.keys(sailQA.Ledger.state.offshoreMail.log).length,sailQA.Ledger.state.offshoreMail.active]),[before+380,2,null]);
     assert.deepEqual(errors,[]); console.log('通过双标签接续、末次交接、两封回执、一次入账与邮班开放。');
-  } finally {await browser.close();}
-})().catch(e=>{console.error(e);process.exitCode=1;});
+});

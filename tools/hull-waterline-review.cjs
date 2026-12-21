@@ -33,16 +33,16 @@ const VIEWS=calm?{
 };
 
 function clearSea(weather) {
-  const {Weather,Waves,OVR,Boat,Trail}=sailQA;
+  const {Weather,Waves,OVR,Boat,HullWater}=sailQA;
   // The storm preset carries additive offsets that would persist into the run.
   Object.assign(Weather.preview,{windOffset:0,swellOffset:0,electric:0});
   Weather.init(OVR.find(p=>p.name==='晴朗'));Weather.paused=true;Weather.hour=12.7;
-  // Forget the storm spectrum and its wake, not the wave phases or local gusts.
+  // Forget the storm spectrum and the hull's waves, not the wave phases or local gusts.
   const w=Weather.cur;
   Object.assign(w,weather);
   Waves.setSea(w.wind,w.swell,w.chop,w.ripple);
   Boat.area=0;sailQA.warm(1.2);
-  Trail.reset();
+  HullWater.reset();
   return {hs:Waves.Hs,wind:w.wind};
 }
 
@@ -89,15 +89,13 @@ function frame({view,steps,speed,weather}) {
     const world=M4.xform(Boat.model,local);
     return +(world[1]-Waves.height(world[0],world[2])).toFixed(2);
   });
-  const trail=sailQA.Trail;
   return {t:+sailQA.S.simT.toFixed(2),heel:+(Boat.roll*180/Math.PI).toFixed(1),trim:+(Boat.pitch*180/Math.PI).toFixed(1),
-    ...(speed===undefined?{}:{requested:speed,u:Boat.u,v:Boat.v,x:Boat.x,z:Boat.z,hs:Waves.Hs,wind:sailQA.Weather.cur.wind,wake:trail.n,
-      lastEmission:trail.head && {x:trail.head.x,z:trail.head.z,age:sailQA.S.simT-trail.head.t}}),
+    ...(speed===undefined?{}:{requested:speed,u:Boat.u,v:Boat.v,x:Boat.x,z:Boat.z,hs:Waves.Hs,wind:sailQA.Weather.cur.wind}),
     freeboard,image:sailQA.canvas.toDataURL('image/jpeg',.92).split(',')[1]};
 }
 
 (async()=>{
-  const lock=require('./gpu-lock.cjs').acquireGpuLock(calm?'hull-waterline --calm':'hull-waterline storm');
+  const lock=require('./gpu-lock.cjs').acquireGpuSlot(calm?'hull-waterline --calm':'hull-waterline storm');
   let browser;
   try{
     browser=await launchBrowser({args:webgpuArgs()});
@@ -141,11 +139,6 @@ function frame({view,steps,speed,weather}) {
         }
       }
       for(const {name,folder,log} of shots){
-        if(calm){
-          const stop=log[12/every-1].lastEmission, end=log.at(-1).lastEmission;
-          assert.ok(stop && end && end.x===stop.x && end.z===stop.z && Math.abs(end.age-stop.age-8)<1e-6,
-            'Stopped hull must leave the old stern knot to age in place');
-        }
         fs.writeFileSync(path.join(folder,'poses.json'),JSON.stringify(log));
         execFileSync('ffmpeg',['-loglevel','error','-y','-framerate',String(1/every),'-i',path.join(folder,'f-%03d.jpg'),
           '-c:v','libx264','-pix_fmt','yuv420p','-crf','18',path.join(folder,'clip.mp4')]);

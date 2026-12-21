@@ -1,15 +1,14 @@
 /* Exercise a new captain's first sale and ship purchase, sea grades, and wreck settlement. */
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const fs=require('node:fs/promises');
-const {pathToFileURL}=require('node:url');
 const {installCrestHelm}=require('./crest-helm.cjs');
 const {launchBrowser} = require('./browser.cjs');
 
-const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
+const url=qaGameURL(process.argv[2]);
 
 async function boot(page,query='?test') {
   await page.goto(url+query);
@@ -217,6 +216,19 @@ async function warningAndCasualty(page,other,balance) {
   // Exercise the real keyboard shortcut before the crest appears.
   await page.keyboard.press('u');
   assert.equal(await page.locator('#hud').evaluate(el=>el.classList.contains('hud-hidden')),true);
+  const visibility=await page.evaluate(()=>{
+    const v=sailQA.VoyageSurvival, old=v.lookout;
+    try {
+      return [20,10,9.9,0].map(seconds=>{
+        v.lookout={id:'rogue:1',seconds,distance:160,bearing:sailQA.Boat.heading};
+        v.refresh();
+        const band=sailQA.byId('voyage-danger');
+        return [!band.hidden,!band.hidden && band.textContent.includes('9 秒'),sailQA.byId('crest-position').hidden];
+      });
+    } finally { v.lookout=old; v.refresh(); }
+  });
+  assert.deepEqual(visibility.map(a=>a.slice(0,2)),[[false,false],[false,false],[true,true],[false,false]]);
+  assert.ok(visibility[0][2] && visibility[1][2] && visibility[3][2]);
   const warning=await page.evaluate(()=>{
     const original=sailQA.SeaRisk.encounter;
     const crest={id:'voyage-smoke-warning',height:4,bearing:Math.PI/2,seconds:5,impact:false};
@@ -310,6 +322,36 @@ async function warningAndCasualty(page,other,balance) {
   const nextEvents=await eventsFor(other,nextJournal);
   assert.equal(nextEvents[0],'departure');
   assert.equal(nextEvents.filter(id=>id==='departure').length,1);
+}
+
+async function polarWreckJournal(page) {
+  const restored=await page.evaluate(()=>{
+    const {S, VoyageSurvival, harbourAt}=sailQA;
+    // Replay the state recorded after opposite polar exits without sailing two full test laps.
+    const circuit={away:true,xRun:80,firstPole:-1,polar:true};
+    VoyageSurvival.applyPosition({...VoyageSurvival.position(),circuit});
+    const resumed=S.worldCircuit?.polar;
+    VoyageSurvival.phase='wrecked';
+    VoyageSurvival.resetAtPort('cape');
+    return {resumed,berth:harbourAt()?.id,distance:S.dist,cleared:S.worldCircuit===null};
+  });
+  await page.locator('#launch').click();
+  await page.waitForFunction(()=>sailQA.underway);
+  const next=await page.evaluate(async()=>{
+    const {Boat, HARBOURS, S, VoyageLog, Waves, Ledger, step}=sailQA;
+    const home=HARBOURS.find(port=>port.id==='home');
+    // Feed just the final wet arrival of the short replacement voyage.
+    Object.assign(Waves,{originX:home.x,originZ:home.z});
+    Object.assign(Boat,{x:0,z:0,u:0,v:0,area:0});
+    S.dist=2412;
+    step(.02,0);
+    VoyageLog.update(true);
+    await VoyageLog.flush(true);
+    return Ledger.state.logbook.voyages.find(record=>record.id===VoyageLog.id)?.events.map(event=>event.id);
+  });
+  assert.ok(next?.includes('departure'),'The new short voyage was recorded');
+  assert.ok(!next.some(id=>id.startsWith('world-circuit:')),'An interrupted polar voyage is not completed by the new Cape-to-Home leg');
+  assert.deepEqual(restored,{resumed:true,berth:'cape',distance:0,cleared:true});
 }
 
 async function swimAndClimb(context,touch) {
@@ -500,6 +542,7 @@ async function main() {
     assert.deepEqual(await page.evaluate(()=>[sailQA.Ledger.state.coins,sailQA.Boat.ship.id,sailQA.harbourAt()?.id]),[120,'sloop','home']);
     const balance=await earnAndBuy(page);
     await warningAndCasualty(page,other,balance);
+    await polarWreckJournal(page);
     await practiceIsolation(browser);
     await compareSameCrest(browser);
     await swimAndClimb(await browser.newContext({viewport:{width:1080,height:720}}),false);

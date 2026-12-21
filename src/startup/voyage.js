@@ -1,5 +1,6 @@
+import { t } from '../i18n/language.js';
 import { Activity } from '../voyage/activity.js';
-import { Boat } from '../vessels/boat-state.js';
+import { Boat, noGoAngle } from '../vessels/boat-state.js';
 import { byId, toast } from '../ui/dom.js';
 import { bootRoot, getModelFiles, isOnDemandModel, releaseLaunchListener, requestDeparture } from './cover-state.js';
 import { QS, fromRlyeh, isVoyagePreview, rainLighthouseTrial, voyage } from '../voyage/catalog.js';
@@ -10,6 +11,7 @@ import { Waves } from '../world/waves.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { OVR, WMap, Weather, rlyehFront } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
+import { installNorthernLighthouses } from '../world/ancient-lighthouses.js';
 import { initializeWaterplanes } from '../vessels/hull-dynamics.js';
 import { Fish } from '../wildlife/flying-fish.js';
 import { Birds } from '../wildlife/seabirds.js';
@@ -21,13 +23,14 @@ import { manualPace, restoreVoyageEntry } from '../voyage/routes.js';
 import { initializeSceneResources } from '../render/scene-resources.js';
 import { initializeStaticTargets } from '../render/static-targets.js';
 import { resize } from '../render/targets.js';
-import { Storm } from '../world/trail-and-storm.js';
+import { Storm } from '../world/storm.js';
 import { Cam } from '../voyage/camera.js';
 import { Cabin } from '../voyage/cabin.js';
 import { HomeBay } from '../voyage/home-bay.js';
 import { Chart } from '../navigation/chart.js';
+import { harbourAt } from '../harbour/port.js';
 import { TempleView } from '../voyage/temple-view.js';
-import { departureReach, HelmAssist, PassagePilot } from '../navigation/pilotage.js';
+import { departureCourses, departureReach, HelmAssist, PassagePilot } from '../navigation/pilotage.js';
 import { installHelmInput, resetInput } from '../input/helm.js';
 import { Naturalist } from '../journal/naturalist.js';
 import { Archaeology } from '../journal/archaeology.js';
@@ -42,6 +45,8 @@ import { FishingHUD } from '../fishing/catch-journal.js';
 import { VoyageSurvival } from '../voyage/survival.js';
 import { S, scenePresented, setUnderway, underway, recoveredVoyage, resumeVoyage, setResumeVoyage } from '../voyage/state.js';
 import { step } from '../voyage/simulation.js';
+import { voyageSlot } from '../storage/keys.js';
+import { Ledger } from '../storage/ledger.js';
 import { openVoyageLedger } from './ledger.js';
 import { ShoreSalvage } from '../harbour/shore-salvage.js';
 import { Freight } from '../harbour/freight.js';
@@ -60,6 +65,7 @@ import { prepareVoyageModels } from '../render/scene/asset-gltf.js';
 import { beginDeparturePreview, departureSailArea, finishDeparturePreview, isDeparturePreview } from './departure-preview.js';
 import { advanceSeaState } from '../voyage/sea-state.js';
 import { openStartScreen } from './start-screen.js';
+import { startupText } from './player-text.js';
 import { initFreeSail } from '../voyage/free-sail.js';
 import { StoryRunner } from '../story/runner.js';
 
@@ -82,6 +88,8 @@ function steadyDeparture(heading=Boat.heading) {
 }
 function setSail(manual=false) {
   if (!scenePresented && bootRoot.hasAttribute('data-manual-frames')) render();
+  // An early launch or a helm key must not hide the unreadable story's new-game choice.
+  if (voyageSlot==='story' && !underway && !Ledger.loaded && Ledger.damagedAccount) return;
   if (bootRoot.dataset.boot!=='ready') { requestDeparture(); return; }
   if(manual) Cabin.close();
   if (Activity.survival!=='aboard') return;
@@ -101,11 +109,18 @@ function setSail(manual=false) {
     Boat.u=manual ? 2.4 : 2;
     if (manual) Boat.area=.8;
   }
+  if (voyageSlot==='free' && !resumeVoyage && !voyage && !fromRlyeh) {
+    Weather.firstWatch=0;
+    Weather.limitDeparture(Weather.cur);
+    // The last frame of the title voyage may still carry its storm gust.
+    const speed=Math.hypot(...Boat.tw);
+    if (Weather.openingLee && speed>Weather.cur.wind) Boat.tw=Boat.tw.map(v=>v*Weather.cur.wind/speed);
+  }
   setUnderway(true);
   byId('keeper-call').hidden=true; manualPace.sync();
   steadyDeparture(departureHeading);
   activateVoyageAudio(true);
-  toast(PassagePilot.departureHeading!==null ? '已稳住出港航向 · 转舵即可接管' : '已启航');
+  toast(startupText(PassagePilot.departureHeading!==null ? 'sailingHeading' : 'underway'));
 }
 
 function startVoyage() {
@@ -116,7 +131,7 @@ function startVoyage() {
   restoreVoyageEntry();
   Boat.ship=FLEET[0];
   initializeWaterplanes(FLEET);
-  initializeSceneResources();
+  initializeSceneResources(installNorthernLighthouses);
   initializeStaticTargets();
   watchGraphicsRecovery();
   /* ---------- boot ---------- */
@@ -129,6 +144,15 @@ function startVoyage() {
     this.disabled=true;
     try {
       if (PassagePilot.target) PassagePilot.stop();
+      if (cargo.warp && harbourAt()!==cargo.warp.port) {
+        if (cargo.warp.pulling) cargo.warp=null;
+        else {
+          PassagePilot.departureHeading=null;
+          cargo.warp.pulling=true;
+          cargo.warp.until=S.simT+100;
+        }
+        return;
+      }
       await Freight.deliver(cargo.id,true);
     } catch (error) { toast(error.message); }
     finally { this.disabled=false; }
@@ -168,11 +192,12 @@ function startVoyage() {
     // existing Cape scene's short starting position and label it as such.
     if (start) {
       Waves.originX=start.x; Waves.originZ=start.z;
-    } else byId('rain-guide-title').textContent='雨中的灯塔 · 短程试航';
+    } else byId('rain-guide-title').textContent=t('page','rainTrialShort');
   }
   if (resumeVoyage) {
     Waves.originX=resumeVoyage.x; Waves.originZ=resumeVoyage.z;
     S.dist=resumeVoyage.distance; S.wt=resumeVoyage.airTime;
+    S.worldCircuit=resumeVoyage.circuit ?? null;
     manualPace.fast=resumeVoyage.fast===true; manualPace.sync();
   }
   if (companionDeparture) {
@@ -216,7 +241,13 @@ function startVoyage() {
   }
   if (voyage) {
     if (rainCape) Boat.heading=rainApproachHeading(Waves.originX,Waves.originZ,rainCape)+.24;
-    else if (voyage.course != null) Boat.heading = -voyage.course * Math.PI / 180;
+    else if (voyage.course != null) {
+      Boat.heading = -voyage.course*radiansPerDegree;
+      // Atlas views have an authored course but sail in the actual wind.
+      // If the wind has headed it, take the nearer reach on the same tack.
+      if (voyage.id===voyage.region?.id && Math.abs(angWrap(Boat.heading-harbourWind+Math.PI))<noGoAngle(Boat.ship))
+        Boat.heading=departureCourses(harbourWind,Boat.heading)[0];
+    }
     Boat.u = voyage.speed ?? 2.4; Boat.area = voyage.area ?? 1;
     if (!fromRlyeh) {
       Cam.mode = voyage.view ?? 0;

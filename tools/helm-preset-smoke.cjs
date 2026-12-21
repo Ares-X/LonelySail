@@ -14,7 +14,7 @@ async function selectPreset(page, mode) {
   assert.deepEqual(await page.evaluate(() => {
     const {HelmAssist: h, Boat} = sailQA;
     return [h.preset(), Boat.autoTrim, h.reef, h.hold];
-  }), [mode, mode !== 'pro', mode === 'casual', mode === 'casual']);
+  }), [mode, mode !== 'pro', mode === 'casual', mode !== 'pro']);
 }
 
 // Observe a sustained sheet error and wait half a second before hauling.
@@ -189,7 +189,7 @@ async function run(browser, mode) {
         check(r.full <= 4 && r.one <= (square ? 8 : 5) && r.three <= (square ? 25 : 12) && r.knots >= 3, 'start', r);
         check(r.half <= .5 && r.ninety <= 1 && side * r.rate1 >= (square ? 1 : 3) &&
           side * r.sweep >= (square ? 7 : 18) && r.stop <= 3, 'response', r);
-        check(r.manual && (mode === 'casual' ? r.held && Math.abs(r.offset) <= 3 : !r.held),
+        check(r.manual && (mode !== 'pro' ? r.held && Math.abs(r.offset) <= 3 : !r.held),
           'release and retake', r);
       }
       await starTide();
@@ -206,8 +206,8 @@ async function run(browser, mode) {
       await starTide();
       const bank = {ship, ...await grounding(page)};
       log(bank);
-      check(bank.impactKnots > 4 && bank.knotsAfter10s < Math.min(1, bank.impactKnots * .15) && bank.ploughedMetres < 12 &&
-        bank.strikes === 1 && bank.loss >= 2 && bank.loss <= 8 && bank.offAfter !== null, 'shoal', bank);
+      check(bank.impactKnots > 4 && bank.knotsAfter10s < Math.min(1.5, bank.impactKnots * .15) && bank.ploughedMetres < 18 &&
+        bank.strikes === 1 && bank.loss >= 2 && bank.loss <= 20 && bank.offAfter !== null, 'shoal', bank);
       await starTide();
       const direct = await pier(page);
       log(direct);

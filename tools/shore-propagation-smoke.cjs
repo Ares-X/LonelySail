@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
+const {runBrowserSmoke} = require('./browser.cjs');
 const {webgpuArgs} = require('./webgpu/run.cjs');
 const {installReadback} = require('./qa-readback.cjs');
 
@@ -190,9 +190,7 @@ async function drawnContact({x,z}){
   return {rows,faults:window.gpuFaults};
 }
 
-(async()=>{
-  const browser=await launchBrowser({args:webgpuArgs()});
-  try{
+runBrowserSmoke(async browser=>{
     const file=path.resolve(process.argv[2] || qaGamePath());
     for(const [scene,kind] of [['06','arch'],['07','needles']]){
       const page=await browser.newPage({viewport:{width:960,height:540},offline:true});
@@ -221,5 +219,4 @@ async function drawnContact({x,z}){
         for(const line of grid.rows)assert.ok(line.points>100 && line.rms<.035,JSON.stringify(line));
       }finally{await page.close();}
     }
-  }finally{await browser.close();}
-})().catch(error=>{console.error(error);process.exitCode=1;});
+}, {args:webgpuArgs()});

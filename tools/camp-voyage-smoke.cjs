@@ -116,7 +116,11 @@ async function pressControl(page, selector, touchSession, gesture='tap') {
       if (campButton) {
         accepted=cancelled ? ['touchcancel'] : gesture==='drag-out' ? ['touchend','touchcancel'] : ['touchend','click'];
       }
-    } else await page.mouse.click(x,y);
+    } else {
+      // Returning aboard reflows the HUD. Resolve the live button after
+      // layout settles, then verify that it received a trusted click below.
+      await page.locator(selector).click();
+    }
     await page.waitForFunction(({hit,accepted})=>accepted.some(type=>hit.received.includes(type)),{hit,accepted},{polling:100});
   } catch (cause) {
     const observation=await hit.evaluate((hit,selector)=>{
@@ -157,27 +161,24 @@ async function approach(page, session) {
   await pressControl(page,'#anchor-drop',session);
   assert.equal(await page.evaluate(()=>sailQA.Anchorage.point),null,'The approaching ship is too fast to anchor');
   if (session) await pressControl(page,'#rig-toggle',session);
-  // With the swell aligned to the departure wind, release the helm later
-  // to compensate for northward drift. Keep the same 16 s to sail-down.
-  await hold(page,session,'d',9.6);
-  await tick(page,6.4);
-  await hold(page,session,'s',5.5);
-  // Sail down; allow hydrodynamic drag to carry the boat into the sandy berth.
-  const leg = await page.evaluate(() => {
-    let range,speed,grounded=false;
-    for(let i=0;i<1400;i++) {
-      const x=sailQA.Weather.absX()+Math.sin(sailQA.Boat.heading)*sailQA.Anchorage.bow;
-      const z=sailQA.Weather.absZ()+Math.cos(sailQA.Boat.heading)*sailQA.Anchorage.bow;
-      const water=sailQA.PineCampSite.landingWater;
-      range=Math.hypot(sailQA.Globe.dx(x-water.x),z-water.z);
-      speed=Math.hypot(sailQA.Boat.u,sailQA.Boat.v);
-      grounded ||= sailQA.Boat.ground>0;
-      if(range<4 && speed<=.72 && sailQA.Boat.area<=.08) break;
-      sailQA.step(.05,0);
-    }
-    sailQA.step(.001);
-    return {range,speed,grounded,sailed:sailQA.S.dist,area:sailQA.Boat.area};
+  // Steer for the berth as a player would: turn towards it, drop the sail on the way in,
+  // and give a touch of sail only if she stops short.
+  const read=()=>page.evaluate(()=>{
+    const {Boat,Weather,Globe,Anchorage,S}=sailQA, water=sailQA.PineCampSite.landingWater;
+    const x=Globe.dx(water.x-Weather.absX()-Math.sin(Boat.heading)*Anchorage.bow), z=water.z-Weather.absZ()-Math.cos(Boat.heading)*Anchorage.bow;
+    const off=Math.atan2(x,z)-Boat.heading;
+    return {range:Math.hypot(x,z),off:Math.atan2(Math.sin(off),Math.cos(off)),speed:Math.hypot(Boat.u,Boat.v),
+      grounded:Boat.ground>0,sailed:S.dist,area:Boat.area};
   });
+  let leg=await read(), grounded=leg.grounded;
+  for (let i=0;i<240 && !(leg.range<4 && leg.speed<=.72 && leg.area<=.08);i++) {
+    if (leg.range<31 && leg.area>.08) await hold(page,session,'s',.5);
+    else if (Math.abs(leg.off)>.12 && leg.range>4) await hold(page,session,leg.off<0 ? 'd' : 'a',.3);
+    else if (leg.range>4 && leg.speed<.35 && leg.area<.02) await hold(page,session,'w',.2);
+    else await tick(page,.3);
+    leg=await read(); grounded ||= leg.grounded;
+  }
+  leg={...leg,grounded};
   assert.ok(!leg.grounded && leg.range<4 && leg.speed<=.72 && leg.sailed-start.sailed>40,JSON.stringify({start,leg}));
   if (session) await pressControl(page,'#rig-toggle',session);
   else {
@@ -191,12 +192,18 @@ async function approach(page, session) {
       Waves.Hs=1.6;Anchorage.sync();
       return saved;
     });
-    const advice=await page.locator('#shore-approach').innerText();
-    assert.match(advice,/背风锚位/);
+    assert.match(await page.locator('#shore-approach').innerText(),/浪高 1\.6 米，低于 1\.45 米才能登岸/);
     await pressControl(page,'#deck-tools-toggle');
     await pressControl(page,'#anchor-drop');
     assert.equal(await page.evaluate(()=>sailQA.Anchorage.point),null);
-    assert.ok(advice.includes(await page.locator('#toast').textContent()));
+    assert.match(await page.locator('#toast').textContent(),/浪高 1\.6 米，低于 1\.45 米才能在这里抛锚/);
+    // A separate watch aboard keeps the landing and rest restrictions.
+    await pressControl(page,'#shore-drop');
+    assert.ok(await page.evaluate(()=>!!sailQA.Anchorage.point && !sailQA.CampShore.canLand()));
+    assert.match(await page.locator('#shore-approach').innerText(),/浪高 1\.6 米，低于 1\.45 米才能登岸/);
+    await pressControl(page,'#anchor-rest');
+    assert.match(await page.locator('#toast').textContent(),/风浪太大/);
+    await pressControl(page,'#anchor-raise');
     await page.evaluate(saved=>{Object.assign(sailQA.Waves,saved);sailQA.Anchorage.sync();},original);
     assert.match(await page.locator('#shore-approach').innerText(),/抛锚，停稳后登岸/);
   }
@@ -373,25 +380,26 @@ async function cook(page,session) {
   assert.ok(hot.heat>0 && hot.feedId===before+1);
   await page.locator('#camp-fish').selectOption('sardine');
   await pressControl(page,'#camp-grill',session);
-  assert.ok(await page.evaluate(()=>campHeard.some(cue=>cue.name==='grillSet' && cue.sampled)),
-    'Placing fish on the grill plays its own recorded action');
+  assert.ok(await page.evaluate(()=>[...sailQA.Snd.grill.sources].every(s=>!s.loop && s.buffer.length>0)),
+    'Putting the fish down starts a fresh contact at the fire');
   await page.evaluate(()=>{
     for(let i=0;i<600 && sailQA.CampCooking.round.faces[0]<.40;i++) sailQA.step(.1,0);
     if(sailQA.CampCooking.round.faces[0]<.40) throw Error('First side failed to cook');
     sailQA.step(.05);
   });
-  assert.ok(await page.evaluate(()=>sailQA.CampAudio.loops.get('sizzle')?.source.buffer===sailQA.Snd.foley.campSizzle),
-    'Fish on the grill plays the sampled sizzle');
+  await page.evaluate(()=>{window.firstSide=sailQA.Snd.grill;});
   await pressControl(page,'#camp-turn',session);
-  assert.ok(await page.evaluate(()=>campHeard.some(cue=>cue.name==='grillTurn' && cue.sampled)),
-    'Turning the fish plays a distinct recorded action');
+  assert.ok(await page.evaluate(()=>sailQA.Snd.grill && sailQA.Snd.grill!==firstSide),
+    'Turning the fish brings the wet side into contact');
+  await page.waitForFunction(()=>firstSide.sources.size===0);
   await page.evaluate(()=>{
     for(let i=0;i<600 && sailQA.byId('camp-serve').disabled;i++) sailQA.step(.1,0);
   });
   assert.equal(await page.locator('#camp-serve').isEnabled(),true,'Both sides and the core must cook');
+  await page.evaluate(()=>{window.secondSide=sailQA.Snd.grill;});
   await pressControl(page,'#camp-serve',session);
   await page.waitForFunction(()=>!sailQA.Ledger.state.fishMarket.hold.sardine && !sailQA.CampCooking.round,null,{polling:100});
-  await page.waitForFunction(()=>{sailQA.step(.05); return !sailQA.CampAudio.loops.has('sizzle');},null,{polling:100});
+  await page.waitForFunction(()=>{sailQA.step(.05); return !sailQA.Snd.grill && !secondSide.sources.size;},null,{polling:100});
   assert.match(await page.locator('#camp-cook-status').innerText(),/沙丁鱼/);
 }
 
@@ -443,6 +451,14 @@ async function nightAtHearth(page,session,mode) {
     await result.dispose();
     if (action==='cancel') assert.deepEqual(await read(),night);
   }
+  const skip=page.locator('#camp-skip');
+  assert.ok(await skip.isVisible());
+  await tick(page,1);
+  assert.deepEqual(await read(),night,'Preview must not advance cargo or spend fuel');
+  if (session) await skip.tap();
+  else await page.evaluate(()=>{for(let i=0;i<120 && document.getElementById('camp-night').open;i++)sailQA.step(.05);});
+  assert.ok(await skip.isHidden());
+  assert.ok(await page.evaluate(()=>sailQA.CampLife.sample().light.coalHeat>0 && sailQA.CampLife.sample().light.smoke>0));
   const dawn=await read();
   assert.ok(Math.abs(dawn.weather-night.weather-480)<1e-8);
   assert.deepEqual(dawn,{...night,hour:6.1,weather:dawn.weather,fire:'out',fuel:0});
@@ -510,6 +526,7 @@ async function ashore(page,session,anchor,mode) {
   await tick(page,.5);
   assert.equal(await page.evaluate(()=>sailQA.S.simT),paused.elapsed,'Shoreside help must pause the voyage clock');
   assert.deepEqual(await fireState(page),paused,'Shoreside help must preserve the shared fire and light sample');
+  await page.locator('#help-tabs [data-manual=trial]').click();
   await page.locator('#weather-mode').selectOption({label:'中雨'});
   await page.evaluate(()=>sailQA.Weather.jumpHour(9));
   await tick(page,30);
@@ -551,6 +568,7 @@ async function ashore(page,session,anchor,mode) {
   assert.deepEqual(await page.evaluate(()=>sailQA.Anchorage.point),anchor);
   // Return to morning sailing conditions before weighing. Time and weather run on the same voyage clock ashore.
   await pressControl(page,'#shore-help',session);
+  await page.locator('#help-tabs [data-manual=trial]').click();
   await page.locator('#weather-mode').selectOption({label:'晨间薄雾'});
   await tick(page,28);
   for(let i=0;i<22 && await page.evaluate(()=>sailQA.Anchorage.exposed(sailQA.Anchorage.point));i++) await tick(page,8);

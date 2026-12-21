@@ -9,12 +9,10 @@ struct gl_DefaultUniformBlock {
     uReflectionPass: f32,
     uCloudBase: f32,
     uStrike: vec4<f32>,
-    uSeaRegion: vec4<f32>,
     uTime: f32,
     uSunDir: vec3<f32>,
     uMoonDir: vec3<f32>,
     uSunCol: vec3<f32>,
-    uSunDisk: vec3<f32>,
     uMoonCol: vec3<f32>,
     uMoonDisk: vec3<f32>,
     uZenith: vec3<f32>,
@@ -24,34 +22,19 @@ struct gl_DefaultUniformBlock {
     uFogCol: vec3<f32>,
     uAmbTop: vec3<f32>,
     uAmbBot: vec3<f32>,
-    uCirrus: f32,
-    uStars: f32,
     uFogDen: f32,
     uSkyFog: f32,
-    uRainbow: f32,
     uFlash: f32,
-    uPixAngle: f32,
     uNight: f32,
-    uStarFrame: vec4<f32>,
     uCloudOff: vec2<f32>,
-    uCloudWind: vec2<f32>,
     uSkyEye: vec3<f32>,
-    uCamMap: vec2<f32>,
-    uCloudOrigin: vec2<f32>,
-    uMapSize: f32,
     uSquall: vec2<f32>,
-    uCloudWeather: vec4<f32>,
-    uCloudAxes: vec4<f32>,
     uStratus: f32,
-    uMirrorSkyCenter: vec2<f32>,
-    uAurora: vec4<f32>,
     uWeatherMix: vec4<f32>,
-    uMythBearing: vec2<f32>,
     uMythBank: vec4<f32>,
     uCoastalBank: vec4<f32>,
     uPineDawn: f32,
     uNearestShower: f32,
-    uWeatherEye: vec3<f32>,
     uShowerBlend: array<Padded_f32, 16>,
     uShowerReady: f32,
     uLightVP: mat4x4<f32>,
@@ -83,10 +66,16 @@ struct gl_DefaultUniformBlock {
     uCampRain: vec4<f32>,
     uCampFire: vec4<f32>,
     uCampGlow: vec4<f32>,
+    uHandLamp: vec4<f32>,
     uCampRoofY: vec2<f32>,
     uCamPos: vec3<f32>,
     uLandRange: f32,
     uLeanShare: f32,
+    uSwash: vec4<f32>,
+    uShoreRays: array<vec4<f32>, 2>,
+    uSurf: f32,
+    uRockSplash: array<vec4<f32>, 8>,
+    uRockFace: array<vec4<f32>, 8>,
 }
 
 // False in the lean land drawn while this one compiles without a program cache (src/render/startup.js, #611): every
@@ -124,6 +113,12 @@ var uIslandReliefMap_image: texture_2d<f32>;
 var uLastReliefMap_sampler: sampler;
 @group(1) @binding(17) 
 var uLastReliefMap_image: texture_2d<f32>;
+@group(1) @binding(19)
+var uShoreTravel_image: texture_2d_array<f32>;
+@group(1) @binding(20)
+var uShoreTravel_sampler: sampler;
+// The share of a coastal strand that is sand, not gravel or shingle (coastalSurface).
+var<private> strandSand: f32 = 1f;
 var<private> vLP_1: vec2<f32>;
 var<private> vW_1: vec3<f32>;
 var<private> vN_1: vec3<f32>;
@@ -548,12 +543,7 @@ fn strikeSurfaceLight(n_2: ptr<function, vec3<f32>>, point: ptr<function, vec3<f
 
 }
 
-fn diffuseSky(n_3: ptr<function, vec3<f32>>, sun_1: ptr<function, vec3<f32>>, lower_1: ptr<function, vec3<f32>>, upper_5: ptr<function, vec3<f32>>) -> vec3<f32> {
-    var base_4: vec3<f32>;
-    base_4 = mix(*lower_1, *upper_5, vec3(0.5f + 0.5f * (*n_3).y));
-    return max(base_4 * 0.53f, base_4 + unnamed.uHorizonBias * dot((*n_3).xz, (*sun_1).xz));
-
-}
+//!include diffuse-sky.wgsl
 
 fn islandReliefHeight(lp: ptr<function, vec2<f32>>) -> f32 {
     var encoded: vec2<f32>;
@@ -755,7 +745,7 @@ fn worksLightAt(world: ptr<function, vec3<f32>>, normal_4: ptr<function, vec3<f3
     let contrastValue = (contrast == 0f);
     conditionSkipHarbourShadow = contrastValue;
     if !(contrastValue) {
-        conditionSkipHarbourShadow = (unnamed.uWorksReady < 0.5f);
+        conditionSkipHarbourShadow = (unnamed.uWorksReady <= 0f);
     }
     if conditionSkipHarbourShadow {
         return vec2<f32>(1f, 1f);
@@ -770,7 +760,7 @@ fn worksLightAt(world: ptr<function, vec3<f32>>, normal_4: ptr<function, vec3<f3
     shadowLayerRadius = 0.9f;
     shadowLayerSlope = slope_5;
     let shadowLayerSample = shadowLayer(&shadowLayerP, &shadowLayerLayer, &shadowLayerRadius, &shadowLayerSlope);
-    beam_1 = mix(1f, shadowLayerSample, contrast);
+    beam_1 = mix(1f, shadowLayerSample, contrast * unnamed.uWorksReady);
     if ((*sun_3).y >= (*moon).y) {
         sunMoonVisibility = vec2<f32>(beam_1, 1f);
     } else {
@@ -882,6 +872,23 @@ fn stoneHash(p_19: ptr<function, vec2<f32>>) -> f32 {
 
 }
 
+// The phase the first swell band has gained on its way in over the shoals,
+// as the sea draws it (shoreSwellControl in sea-displacement.wgsl).
+fn shoreDelay(material: vec2<f32>) -> f32 {
+    let axis = unnamed.uSwash.xy;
+    for (var layer = 0; layer < 2; layer++) {
+        let region = unnamed.uShoreRays[layer];
+        let d = (material - region.xy) * region.z;
+        if (region.w == 0f || any(abs(d) > vec2<f32>(0.67f))) { continue; }
+        let uv = vec2<f32>(dot(d, axis), dot(d, vec2<f32>(axis.y, -axis.x))) + vec2(0.5f);
+        let edge = 0.5f - max(abs(uv.x - 0.5f), abs(uv.y - 0.5f));
+        if (edge <= 0.035f) { continue; }
+        let field = textureSampleLevel(uShoreTravel_image, uShoreTravel_sampler, uv, layer, 0f).x;
+        return field * region.w * smoothstep(0.035f, 0.19f, edge);
+    }
+    return 0f;
+}
+
 fn stoneNoise(p_20: ptr<function, vec2<f32>>) -> f32 {
     let i = floor(*p_20);
     let f = fract(*p_20);
@@ -894,6 +901,57 @@ fn stoneNoise(p_20: ptr<function, vec2<f32>>) -> f32 {
         h = vec4(h.yzw, stoneHash(&corner));
     }
     return mix(mix(h.x, h.y, u.x), mix(h.z, h.w, u.x), u.y);
+}
+
+// White water a sea threw up a rock face (RockSurf). The strike is a burst of broken white low on
+// the face; it drains as a holed net of foam that thins as it falls, then as fine rills down the
+// slope, narrowing upward and broken. White is brightest in a band at the foot. Each net and rill
+// edge closes within a pixel or two, and each octave fades to its mean once finer than a pixel
+// (px is the footprint in metres). Returns (white, wet).
+fn rockRunoff(p: vec3<f32>, px: f32) -> vec2<f32> {
+    var white = 0f;
+    var wet = 0f;
+    for (var k = 0; k < 8; k++) {
+        let splash = unnamed.uRockSplash[k];
+        let face = unnamed.uRockFace[k];
+        let age = unnamed.uTime - splash.z;
+        if (splash.w <= 0f || age < 0f || age > 7f || p.y < -0.3f) { continue; }
+        let rel = p.xz - splash.xy;
+        let along = dot(rel, vec2<f32>(-face.y, face.x));
+        let inland = -dot(rel, face.xy);
+        let reach = (1f - smoothstep(0.4f * face.z, face.z + 1.5f, abs(along))) * (1f - smoothstep(1f + 1.5f * face.w, 2.5f + 2.5f * face.w, inland))
+            * step(-3f, inland) * (1f - smoothstep(5f, 7f, age));
+        // The sheet climbs about as high as the sea that struck, highest mid-strike, with a ragged top.
+        var edgeP = vec2<f32>(along * 0.9f, splash.z);
+        let crest = max(0f, 1f - 0.7f * (along / face.z) * (along / face.z)) * (0.7f + 0.6f * stoneNoise(&edgeP)) * min(0.7f * splash.w, 1.3f * face.w);
+        if (reach <= 0f || p.y > crest + 0.3f) { continue; }
+        let rise = sqrt(2f * crest / 9.81f) + 0.05f;
+        let top = crest * min(1f, age / rise) - 1.1f * max(0f, age - rise);
+        let fall = max(0f, age - rise);
+        var laceP = vec2<f32>(along, p.y + 0.8f * fall) * 3.7f + vec2<f32>(7.1f * splash.z, 0f);
+        var laceQ = laceP * 2.3f + vec2<f32>(1.7f, 0.4f);
+        var laceR = laceQ * 2.2f + vec2<f32>(0.3f, 2.2f);
+        let laceN = 0.55f * stoneNoise(&laceP) + 0.3f * mix(0.5f, stoneNoise(&laceQ), 1f - smoothstep(0.2f, 0.6f, px * 8.5f))
+            + 0.15f * mix(0.5f, stoneNoise(&laceR), 1f - smoothstep(0.2f, 0.6f, px * 18.7f));
+        // Strands thin as the sheet drains.
+        let strand = mix(0.03f, 0.2f, exp(-1.6f * age));
+        let net = mix(min(1f, 2f * strand), 1f - smoothstep(strand, strand + max(4f * px, 0.012f), abs(laceN - 0.5f)), 1f - smoothstep(0.2f, 0.6f, px * 3.7f));
+        let sheet = (1f - smoothstep(top - 0.25f, top + 0.05f, p.y)) * exp(-1.2f * age) * net;
+        // Rills follow the slope down, thinner high on the face, broken into beads.
+        var rillP = vec2<f32>(along * 1.7f + 0.25f * sin(p.y * 0.9f + splash.z), (p.y + 1.2f * age) * 0.18f);
+        var beadP = vec2<f32>(along * 1.7f, p.y * 1.1f - 1.5f * age);
+        let low = 1f - smoothstep(0f, crest + 0.01f, p.y);
+        let width = mix(0.025f, 0.1f, low);
+        let rill = mix(2f * width, (1f - smoothstep(width, width + max(2f * px, 0.01f), abs(stoneNoise(&rillP) - 0.5f))) * smoothstep(0.3f, 0.55f, stoneNoise(&beadP)),
+            1f - smoothstep(0.2f, 0.6f, px * 1.7f)) * smoothstep(rise, rise + 0.6f, age) * exp(-0.5f * fall) * (1f - smoothstep(crest - 0.1f, crest + 0.1f, p.y));
+        // Near-solid only for the first half second and within a metre of the waterline.
+        let ragged = top + 0.6f * (laceN - 0.5f);
+        let burst = (1f - smoothstep(0.3f, 0.7f, age)) * (1f - smoothstep(0.4f, 1f, p.y)) * (1f - smoothstep(ragged - 0.15f, ragged + 0.05f, p.y)) * mix(0.25f, 1f, net);
+        let foot = exp(-max(0f, p.y) / (0.25f + 0.35f * face.w));
+        white = max(white, reach * max(0.9f * burst, max(sheet * mix(0.2f, 0.65f, foot), 0.6f * rill * mix(0.35f, 1f, foot))));
+        wet = max(wet, reach * (1f - smoothstep(crest - 0.2f, crest + 0.2f, p.y)) * exp(-0.12f * age));
+    }
+    return vec2<f32>(white, wet);
 }
 
 fn wetLedge(local_11: ptr<function, vec2<f32>>, height_4: ptr<function, f32>, up: ptr<function, f32>, grain_2: ptr<function, f32>) -> f32 {
@@ -1342,23 +1400,26 @@ fn coastalSurface(alb: ptr<function, vec3<f32>>, normal_6: ptr<function, vec3<f3
     let vnoiseSample = vnoise(&vnoiseP);
     fold_3 = vnoiseSample;
     slip_1 = vec2<f32>(mass_6, fold_3) - vec2(0.44f);
+    // The small cape has steep cuts beside the gangway. Keep its strata
+    // in metre space instead of stretching them across island-scale folds.
+    let warp = mix(1f, .13f, unnamed.uKeeperCape);
     p_21 = vec3<f32>(ground_1.x, vH_1, ground_1.y) / vec3(metres);
-    p_21 = p_21 + vec3<f32>(slip_1.x, slip_1.x * 0.29f + slip_1.y * 0.23f, slip_1.y) * 1.73f;
+    p_21 = p_21 + vec3<f32>(slip_1.x, slip_1.x * 0.29f + slip_1.y * 0.23f, slip_1.y) * (1.73f * warp);
     s_2 = mix(vec3<f32>(-1f, -1f, -1f), vec3<f32>(1f, 1f, 1f), step(vec3<f32>(0f, 0f, 0f), n_4));
     vnoiseP2 = p_21.xz * 0.46f + vec2(p_21.y * 0.17f);
     let vnoiseSample2 = vnoise(&vnoiseP2);
     vnoiseP3 = p_21.xz * 0.39f - vec2(p_21.y * 0.21f) + vec2(7f);
     let vnoiseSample3 = vnoise(&vnoiseP3);
     flex = vec2<f32>(vnoiseSample2, vnoiseSample3) - vec2(0.5f);
-    let pComponents = p_21.xz + flex * 0.71f;
+    let pComponents = p_21.xz + flex * (0.71f * warp);
     p_21.x = pComponents.x;
     p_21.z = pComponents.y;
-    p_21.y = p_21.y + 0.37f * flex.x;
+    p_21.y = p_21.y + 0.37f * flex.x * warp;
     uvX = vec2<f32>(-s_2.x * p_21.z, p_21.y);
     uvZ = vec2<f32>(s_2.z * p_21.x, p_21.y);
     // The weathered top exposes the jointed cap, even where the vertical
     // sandstone faces retain much finer bedding.
-    uvY = vec2<f32>(ground_1.x, -s_2.y * ground_1.y) / vec2(20.002f) + slip_1 + flex * 0.12f;
+    uvY = vec2<f32>(ground_1.x, -s_2.y * ground_1.y) / vec2(20.002f) + (slip_1 + flex * 0.12f) * warp;
     w_1 = n_4 * n_4;
     w_1 = w_1 * w_1;
     w_1 = w_1 / vec3(max(0.0001f, w_1.x + w_1.y + w_1.z));
@@ -1416,7 +1477,7 @@ fn coastalSurface(alb: ptr<function, vec3<f32>>, normal_6: ptr<function, vec3<f3
     turfPx = max(length(dpdx(ground_1)), length(dpdy(ground_1)));
     fineTurfVis = 1f - smoothstep(0.16f, 2.2f, turfPx);
     grainVis = 1f - smoothstep(0.05f, 0.38f, turfPx);
-    heathUV = vec2<f32>(ground_1.x, -ground_1.y) / vec2(15f) + slip_1 * 1.32f;
+    heathUV = vec2<f32>(ground_1.x, -ground_1.y) / vec2(15f) + slip_1 * (1.32f * warp);
     vnoiseP4 = heathUV * 0.45f;
     let vnoiseSample4 = vnoise(&vnoiseP4);
     vnoiseP5 = heathUV * 0.41f + vec2(8f);
@@ -1568,11 +1629,13 @@ fn coastalSurface(alb: ptr<function, vec3<f32>>, normal_6: ptr<function, vec3<f3
     beachSand = *sand * (0.62f + 0.46f * turf.y + 0.14f * (tussock - 0.5f) + 0.042f * sandRip + 0.055f * sandGrain);
     beachSand = mix(beachSand, beachSand * vec3<f32>(0.78f, 0.72f, 0.61f), vec3(highWash * 0.48f));
     strand = mix(beachSand, ledge * (0.61f + 0.28f * fold_3), vec3(gravel));
+    strandSand = 1f - gravel;
     if (unnamed.uIsl.z > 1250f) {
         fan = smoothstep(0.28f, 0.76f, drainage + 0.41f * (mass_6 - 0.48f) + 0.44f * (fold_3 - 0.5f));
         shingle = smoothstep(0.23f, 0.68f, 0.64f * fan + 0.28f * grade + 0.41f * fracture_1);
         pebbles = mix(ledge * 0.74f, *sand * (0.24f + 0.97f * turf.y), vec3(0.38f));
         strand = mix(strand, pebbles, vec3(0.79f * shingle));
+        strandSand = strandSand * (1f - 0.79f * shingle);
         wrackLine = smoothstep(0.55f + 1.65f * fan, 2f + 4.4f * fan, vH_1 + 1.08f * (fold_3 - 0.5f) + 0.34f * (tussock - 0.5f));
     }
     duneFringe = smoothstep(0.04f, 0.46f, wrackLine) * (1f - smoothstep(0.46f, 0.94f, wrackLine)) * (1f - gravel) * (1f
@@ -2053,15 +2116,9 @@ fn shadeLand() {
     var rTy: vec3<f32>;
     var rDet: f32;
     var rGrad: vec3<f32>;
-    var strike_3: f32;
-    var split_4: f32;
-    var outcrop_1: f32;
-    var heather: f32;
-    var litter: vec3<f32>;
-    var granite: vec3<f32>;
-    var bedding_1: vec2<f32>;
-    var crust: f32;
-    var fbm3P11: vec2<f32>;
+    var pineRock: f32;
+    var pineSand: f32;
+    var bedding: vec2<f32>;
     var shelf: f32;
     var marl_1: f32;
     var fbm3P12: vec2<f32>;
@@ -2117,21 +2174,17 @@ fn shadeLand() {
     var wetLedgeHeight: f32;
     var wetLedgeUp: f32;
     var wetLedgeGrain: f32;
-    var swashReach: f32;
     var swashCurve: f32;
     var swashW: f32;
-    var swashBand: f32;
     var swashMask: f32;
     var swash: f32;
     var wetMirror: f32;
+    var sheetGlass = 0f;
     var wrack: f32;
     var campArea: f32;
     var campRoof: f32;
     var campShadow: f32;
     var campPuddle: f32;
-    var campContact: f32;
-    var delta_4: vec2<f32>;
-    var uv_10: vec2<f32>;
     var a_7: vec2<f32>;
     var line: vec2<f32>;
     var path_1: f32;
@@ -2149,15 +2202,7 @@ fn shadeLand() {
     var wet_2: f32;
     var grit_3: f32;
     var vnoiseP10: vec2<f32>;
-    var earth: vec3<f32>;
-    var tex: vec2<f32>;
-    var surface_3: vec3<f32>;
-    var scan_2: f32;
-    var slope_8: vec2<f32>;
-    var cover_2: f32;
     var campSoot: f32;
-    var bench: vec2<f32>;
-    var seatShade: f32;
     var tiled: vec2<f32>;
     var id_3: vec2<f32>;
     var centre_2: vec2<f32>;
@@ -2189,10 +2234,6 @@ fn shadeLand() {
     var sunlight: vec3<f32>;
     var moonlight: vec3<f32>;
     var lit_6: vec3<f32>;
-    var diffuseSkyN: vec3<f32>;
-    var diffuseSkySun: vec3<f32>;
-    var diffuseSkyLower: vec3<f32>;
-    var diffuseSkyUpper: vec3<f32>;
     var strikeSurfaceLightN: vec3<f32>;
     var strikeSurfaceLightPoint: vec3<f32>;
     var col_4: vec3<f32>;
@@ -2226,7 +2267,7 @@ fn shadeLand() {
     var skyProbeUVD3: vec3<f32>;
     var skyRadianceAtUv3: vec2<f32>;
     var skyRadianceAtLod3: f32;
-    var rainPath: f32;
+    var farAir: f32;
     var rainPath_1: f32;
     var offshoreViewD: vec3<f32>;
     var offshoreViewRange: f32;
@@ -2241,7 +2282,7 @@ fn shadeLand() {
     var conditionOutsidePineCoast: bool;
     var conditionOutsideSilt: bool;
     var condition_outsideLimestone: bool;
-    var condition_pineCampPresent: bool;
+
     clearSun = 1f;
     clipIslandBed();
     N_2 = normalize(vN_1);
@@ -2631,21 +2672,23 @@ fn shadeLand() {
             }
         }
     }
-    if (unnamed.uPineCoast > 0.5f) {
-        strike_3 = 0.18f * vLP_1.x + 0.35f * vLP_1.y + 0.14f * vH_1 + 2.6f * n3_;
-        split_4 = abs(fract(strike_3 * 0.31f + 0.11f * n1_) - 0.47f);
-        outcrop_1 = smoothstep(0.5f, 0.8f, 0.51f * n1_ + 0.31f * n3_ + 0.48f * slope_6 + 0.18f * (1f - split_4));
-        heather = smoothstep(0.36f, 0.7f, n1_ + 0.24f * n2_ - 0.18f * n3_);
-        litter = mix(vec3<f32>(0.05f, 0.044f, 0.026f), vec3<f32>(0.2f, 0.15f, 0.078f), vec3(heather)) * (0.6f + 0.6f * n2_);
-        granite = mix(vec3<f32>(0.15f, 0.143f, 0.124f), vec3<f32>(0.34f, 0.318f, 0.262f), vec3(0.62f * n1_ + 0.38f * n2_));
-        granite = granite * (0.73f + 0.27f * smoothstep(0.018f, 0.1f + fwidth(split_4), split_4));
-        bedding_1 = vec2<f32>(dot(vLP_1, vec2<f32>(0.85f, 0.53f)), 0.44f * vH_1 + dot(vLP_1, vec2<f32>(-0.53f, 0.85f)));
-        fbm3P11 = bedding_1 * vec2<f32>(0.68f, 1.45f);
-        let fbm3Sample11 = fbm3(&fbm3P11);
-        crust = fbm3Sample11;
-        sand_1 = vec3<f32>(0.4f, 0.365f, 0.29f) * (0.8f + 0.35f * crust) * (0.92f + 0.16f * n2_);
-        alb_2 = mix(sand_1, mix(litter, granite, vec3(outcrop_1)) * (0.78f + 0.4f * crust), vec3(smoothstep(0.45f, 2.15f, vH_1 + 0.52f
-            * n1_)));
+    let pines = unnamed.uPineCoast > .5f;
+    if pines {
+        // The low, sheltered strand collects sand. Granite breaks through
+        // the humus along the steeper faces and the raised sheet edges.
+        bedding = vec2(dot(vLP_1,vec2(.85f,.53f)),dot(vLP_1,vec2(-.53f,.85f))+.44f*vH_1);
+        var weathering = bedding*vec2(.68f,1.45f);
+        let resolved = 1f-smoothstep(.19f,.88f,length(fwidth(weathering)));
+        let crust = mix(.4375f,fbm3(&weathering),resolved);
+        let grade = length(normalize(vN_1).xz);
+        let rise = vH_1 + .54f*(n1_-.5f) + .85f*(crust-.44f);
+        pineSand = (1f-smoothstep(1.18f,2.48f,rise))*(1f-smoothstep(.3f,.62f,grade));
+        let outcrop = smoothstep(.63f,.91f,.41f*n1_+.24f*n3_+.57f*grade+.36f*crust+.18f*n2_);
+        pineRock = outcrop*(1f-pineSand);
+        let humus = mix(vec3(.0145f,.0116f,.0087f),vec3(.055f,.045f,.030f),n2_);
+        let granite = vec3(.078f,.07f,.058f)*(.64f+.69f*crust);
+        let strand = vec3(.214f,.152f,.095f)*(.82f+.24f*crust+.14f*n2_);
+        alb_2 = mix(mix(humus,granite,outcrop),strand,pineSand);
     }
     if richLand {
         if (unnamed.uWorldCoast > 0.5f) {
@@ -2757,23 +2800,117 @@ fn shadeLand() {
     wetLedgeGrain = n1_;
     let wetLedgeSample = wetLedge(&wetLedgeLocal, &wetLedgeHeight, &wetLedgeUp, &wetLedgeGrain);
     tide = wetLedgeSample * select(1f, 0.32f, (unnamed.uWorldCoast > 1.5f));
-    swashReach = mix(0.18f, 0.68f, slopeScale) + unnamed.uBreakerReach * mix(0.14f, 0.46f, slopeScale);
+    let rockWash = rockRunoff(vW_1, length(fwidth(vW_1)));
+    tide = max(tide, rockWash.y);
+    // Run-up above the still water from the offshore height and length of the
+    // swell (uSurf = sqrt(Hs L)) over the local beach slope, after Stockdon et
+    // al. (2006): the reach two bores in a hundred exceed. Flat water barely moves.
+    let up = normalize(vN_1).y;
+    let beachTan = sqrt(max(0f, 1f - up * up)) / max(up, 0.1f);
+    let beta = clamp(beachTan, 0.02f, 0.1f);
+    let runup = 1.1f * unnamed.uSurf * (0.35f * beta + 0.5f * sqrt(0.563f * beta * beta + 0.004f));
     swashCurve = (0.095f * (clumpM - 0.5f) + 0.042f * (n1_ - 0.5f) + 0.028f * sin(unnamed.uTime * 0.72f + dot(vLP_1, vec2<f32>(0.065f,
-        0.048f)) + 3.1f * n3_)) * mix(0.55f, 1.35f, slopeScale);
+        0.048f)) + 3.1f * n3_)) * mix(0.55f, 1.35f, slopeScale) * min(1f, runup / 0.3f);
     swashW = mix(0.045f, 0.26f, slopeScale);
-    swashBand = 1f - smoothstep(max(0.01f, swashReach + swashCurve - swashW * 1.4f), swashReach + swashCurve + swashW, vH_1);
-    swashMask = beach_1 * (1f - veg_2) * (1f - step(1.5f, unnamed.uWorldCoast)) * (1f - step(0.5f, unnamed.uSilt)) * (1f - step(0.5f,
-        unnamed.uLimestone));
-    swashMask = swashMask * (smoothstep(0f, 0.44f + 0.24f * unnamed.uBreakerReach, vH_1) * (0.5f + 0.5f * n2_));
-    swash = swashBand * swashMask;
-    wetMirror = (1f - smoothstep(0.01f, swashReach * 0.82f + swashCurve + swashW * 0.8f, vH_1)) * swashMask;
+    // The camp's ground above the beach stays dry; so does a pebble strand.
+    let campDelta = vW_1.xz - unnamed.uCampSite.xz;
+    let campUV = vec2<f32>(dot(campDelta, unnamed.uCampAxes.xy), dot(campDelta, unnamed.uCampAxes.zw));
+    let campGround = select(0f, 1f - smoothstep(11f, 16f, length(campUV * vec2<f32>(1f, 0.86f))),
+        unnamed.uPineCoast > 0.5f && dot(unnamed.uCampAxes.xy, unnamed.uCampAxes.xy) > 0f) * smoothstep(1.3f, 1.6f, vH_1);
+    swashMask = beach_1 * strandSand * (1f - campGround) * (1f - veg_2) * (1f - step(1.5f, unnamed.uWorldCoast)) * (1f - step(0.5f, unnamed.uSilt)) * (1f - step(0.5f,
+        unnamed.uLimestone)) * smoothstep(-0.12f, 0.02f, vH_1);
+    // Each crest of the first swell band sends one bore up the sand, in step
+    // with the crest the sea draws, its delay over the shoals included. The
+    // water rises quickly, drains back more slowly, and leaves the sand dark
+    // below the last few reaches until it dries.
+    let cycles = unnamed.uSwash.w - unnamed.uSwash.z * dot(unnamed.uSwash.xy, vW_1.xz) - shoreDelay(vW_1.xz) / 6.2831855f + 0.25f;
+    let bore = floor(cycles);
+    var front = 0f;
+    var rising = 0f;
+    var dried = 9f;
+    for (var j = 0; j < 4; j++) {
+        var boreSeed = vec2<f32>(bore - f32(j), 17.3f);
+        // A bore spreads in tongues and cusps a few metres across.
+        var tongueP = vLP_1 * 0.42f + vec2<f32>(0.37f, 0.71f) * (bore - f32(j));
+        let reach = max(0f, runup * (0.35f + 0.65f * stoneHash(&boreSeed)) + swashCurve) * (0.72f + 0.56f * stoneNoise(&tongueP));
+        let t = cycles - bore + f32(j);
+        let climb = min(t, 0.33f) / 0.33f;
+        let down = clamp((t - 0.33f) / 0.57f, 0f, 1f);
+        if (j == 0) {
+            front = reach * select(sin(1.5708f * climb), cos(1.5708f * down), t > 0.33f);
+            rising = 1f - step(0.33f, t);
+        }
+        if (vH_1 < reach) {
+            // The sand is wet from the moment this bore reaches it until it drains away.
+            let level = clamp(vH_1 / reach, 0f, 1f);
+            let arrive = 0.33f * asin(level) / 1.5708f;
+            let leave = 0.33f + 0.57f * acos(level) / 1.5708f;
+            if (t >= arrive) { dried = min(dried, max(0f, t - leave)); }
+        }
+    }
+    let film = smoothstep(0f, 0.012f + 0.02f * slopeScale, front - vH_1) * swashMask;
+    // A bright rim of foam rides the front. Behind it the bore leaves broken
+    // streaks lying along the shore, which thin and part as the sheet drains.
+    let behind = max(0f, front - vH_1);
+    let across = behind * up / max(sqrt(max(0f, 1f - up * up)), 0.03f);
+    var streakP = vec2<f32>(across * 6f, 0.37f * bore) + vLP_1 * vec2<f32>(0.8f, 1.1f);
+    let streak = smoothstep(0.3f, 0.7f, stoneNoise(&streakP));
+    var gapP = vLP_1 * 2.3f + vec2<f32>(0.71f * bore, 1.9f);
+    let gaps = mix(0.5f, stoneNoise(&gapP), 1f - smoothstep(0.15f, 0.5f, max(fwidth(gapP.x), fwidth(gapP.y))));
+    let fine = 1f - smoothstep(0.15f, 0.5f, max(fwidth(streakP.x), fwidth(streakP.y)));
+    // The front is a band of lacy foam half a metre to a metre across the sand,
+    // widest while the bore climbs, its lip a little raised and solid white.
+    // The lace travels up the sand with the water; holes open behind the lip.
+    let bandM = mix(0.4f, 1.1f, rising) * (0.6f + 0.8f * gaps) * (0.5f + 0.5f * min(1f, runup / 0.6f));
+    let band = max(0.004f, bandM * min(beachTan, 0.25f));
+    let nearRim = exp(-behind / (2f * band));
+    let streaks = mix(0.3f + 0.3f * nearRim, smoothstep(0.55f - 0.3f * nearRim, 0.8f, streak) * smoothstep(0.15f, 0.45f, gaps), fine);
+    let aa = fwidth(vH_1);
+    let seaward = normalize(vN_1.xz + vec2<f32>(1e-4f, 0f));
+    let travel = front / max(beachTan, 0.02f);
+    var laceP = (vLP_1 + seaward * travel) * 3.7f + vec2<f32>(0.53f * bore, 0f);
+    var laceQ = laceP * 2.3f + vec2<f32>(1.7f, 0.4f);
+    var laceR = laceQ * 2.2f + vec2<f32>(0.3f, 2.2f);
+    // Each octave of the net fades to its mean on its own once it is finer than a pixel.
+    let laceFine = 1f - smoothstep(0.2f, 0.6f, max(fwidth(laceQ.x), fwidth(laceQ.y)));
+    let grainFine = 1f - smoothstep(0.2f, 0.6f, max(fwidth(laceR.x), fwidth(laceR.y)));
+    let laceN = 0.55f * stoneNoise(&laceP) + 0.3f * stoneNoise(&laceQ) + 0.15f * mix(0.5f, stoneNoise(&laceR), grainFine);
+    let inBand = clamp((vH_1 - (front - band)) / band, 0f, 1f);
+    // Strands of foam where the noise crosses its middle make a net around dark holes. Each strand ends within a
+    // pixel or two, and behind the lip the finest strands break into beads.
+    let strand = mix(0.05f, 0.5f, inBand * inBand);
+    var beadP = laceR * 1.7f + vec2<f32>(4.1f, 0.6f);
+    let beads = mix(1f, mix(smoothstep(0.2f, 0.4f, stoneNoise(&beadP)), 1f, inBand), grainFine);
+    let net = 1f - smoothstep(strand, strand + max(1.5f * fwidth(laceN), 0.012f), abs(laceN - 0.5f));
+    let lace = mix(min(1f, 2.2f * strand) * mix(0.6f, 1f, inBand), net * beads, laceFine);
+    let lip = 1f - smoothstep(0.08f * band + aa, 0.25f * band + 2f * aa, front - vH_1);
+    let edge = smoothstep(front - band - aa, front - 0.85f * band, vH_1) * (1f - smoothstep(front - aa, front + 0.003f + aa, vH_1))
+        * max(lip, lace * mix(0.75f, 1f, rising));
+    let foam = swashMask * step(0.004f, front) * min(1f, edge * mix(0.75f, 0.97f, rising)
+        + film * streaks * exp(-behind / (0.06f + 0.1f * slopeScale)) * mix(0.5f, 0.8f, rising) * (1f - inBand));
+    // The thin sheet is clear water over the sand, crossed by small ripples.
+    var rippleP = vLP_1 * vec2<f32>(3.1f, 2.7f) + vec2<f32>(0f, 1.7f * unnamed.uTime);
+    let ripple0 = stoneNoise(&rippleP);
+    rippleP = rippleP + vec2<f32>(0.11f, 0f);
+    let rippleX = stoneNoise(&rippleP) - ripple0;
+    rippleP = rippleP + vec2<f32>(-0.11f, 0.11f);
+    let rippleZ = stoneNoise(&rippleP) - ripple0;
+    swash = max(film, swashMask * exp(-1.4f * dried) * (0.8f + 0.2f * n2_));
+    wetMirror = max(film * (1f - 0.7f * foam), 0.45f * swash);
+    // The sheet behind the foam is glassy: it shows the sky as a bright band.
+    sheetGlass = film * (1f - foam) * smoothstep(0f, 0.6f * band, behind);
     if (swash > 0.005f) {
-        N_2 = normalize(mix(N_2, normalize(vN_1), vec3(0.84f * swash)));
+        // The lip of the bore stands a few centimetres proud and faces up the sand.
+        let bulge = swashMask * step(0.004f, front) * smoothstep(0.35f * band + aa, 0f, front - vH_1) * (1f - smoothstep(front - aa, front + aa, vH_1));
+        N_2 = normalize(mix(N_2, normalize(vN_1 - vec3<f32>(seaward.x, 0f, seaward.y) * 0.6f * bulge), vec3(0.84f * swash)) + vec3<f32>(rippleX, 0f, rippleZ) * 0.9f * film * fine);
     }
     wrack = tide * smoothstep(0.3f, 0.7f, n3_ + 0.18f * n2_) * smoothstep(0.15f, 0.67f, slope_6);
     alb_2 = alb_2 * mix(vec3<f32>(1f, 1f, 1f), mix(vec3<f32>(0.53f, 0.56f, 0.54f), vec3<f32>(0.34f, 0.42f, 0.29f), vec3(wrack)),
         vec3(tide * (1f - 0.55f * swashMask)));
-    alb_2 = alb_2 * mix(vec3<f32>(1f, 1f, 1f), vec3<f32>(0.78f, 0.78f, 0.75f), vec3(swash));
+    alb_2 = alb_2 * mix(vec3<f32>(1f, 1f, 1f), vec3<f32>(0.6f, 0.6f, 0.56f), vec3(swash));
+    alb_2 = mix(alb_2, alb_2 * vec3<f32>(0.84f, 0.9f, 0.88f), vec3(film * smoothstep(0f, 0.04f, behind)));
+    alb_2 = mix(alb_2, vec3<f32>(0.8f, 0.82f, 0.81f), vec3(foam));
+    alb_2 = mix(alb_2, vec3<f32>(0.8f, 0.82f, 0.81f), vec3(rockWash.x));
     alb_2 = alb_2 * (1f - unnamed.uWet * 0.15f);
     // The clearing uses the surveyed island itself. In the boot-worn strip
     // sand shows through the pine litter; the tarp and rock ring shade the soil.
@@ -2781,24 +2918,25 @@ fn shadeLand() {
     campRoof = 0f;
     campShadow = 0f;
     campPuddle = 0f;
-    campContact = 0f;
-    let uPineCoastValue = (unnamed.uPineCoast > 0.5f);
-    condition_pineCampPresent = uPineCoastValue;
-    if uPineCoastValue {
-        condition_pineCampPresent = (unnamed.uCampSite.w > 0.5f);
+    let pineCamp = pines && unnamed.uCampSite.w > .5f;
+    if pines {
+        // Match the dry edge where the grass and fallen needles take root.
+        let duff = campGround*smoothstep(-6.6f,-3.1f,campUV.y+1.4f*(n2_-.5f));
+        pineRock *= 1f-duff;
+        pineSand *= 1f-duff;
+        alb_2 = mix(alb_2,vec3(.035f,.027f,.019f)*(.5f+n2_),duff);
+        alb_2 *= 1f-.32f*pineSand*swash*(1f-foam);
     }
     if richLand {
-        if condition_pineCampPresent {
-            delta_4 = vW_1.xz - unnamed.uCampSite.xz;
-            uv_10 = vec2<f32>(dot(delta_4, unnamed.uCampAxes.xy), dot(delta_4, unnamed.uCampAxes.zw));
-            campArea = 1f - smoothstep(6f, 10f, length(uv_10));
+        if pineCamp {
+            campArea = 1f - smoothstep(6f, 10f, length(campUV));
             if (campArea > 0f) {
-                a_7 = uv_10 - vec2<f32>(2.4f, -7f);
+                a_7 = campUV - vec2<f32>(2.4f, -7f);
                 line = vec2<f32>(-2.65f, 7.2f);
                 path_1 = length(a_7 - line * clamp(dot(a_7, line) / dot(line, line), 0f, 1f));
-                traffic = 1f - smoothstep(0.36f, 0.82f + 0.18f * n2_, min(path_1, abs(length(uv_10) - 1f)));
-                inside = min(min(uv_10.x - unnamed.uCampRoof.x, unnamed.uCampRoof.y - uv_10.x), min(uv_10.y
-                    - unnamed.uCampRoof.z, unnamed.uCampRoof.w - uv_10.y));
+                traffic = 1f - smoothstep(0.36f, 0.82f + 0.18f * n2_, min(path_1, abs(length(campUV) - 1f)));
+                inside = min(min(campUV.x - unnamed.uCampRoof.x, unnamed.uCampRoof.y - campUV.x), min(campUV.y
+                    - unnamed.uCampRoof.z, unnamed.uCampRoof.w - campUV.y));
                 campRoof = smoothstep(-0.18f, 0.17f, inside);
                 if (unnamed.uSunDir.y > 0f) {
                     local_campLightDirection = unnamed.uSunDir;
@@ -2809,9 +2947,9 @@ fn shadeLand() {
                 sunUV = vec2<f32>(dot(sun_7.xz, unnamed.uCampAxes.xy), dot(sun_7.xz, unnamed.uCampAxes.zw));
                 span_5 = unnamed.uCampRoof.w - unnamed.uCampRoof.z;
                 slope_7 = (unnamed.uCampRoofY.y - unnamed.uCampRoofY.x) / span_5;
-                roofLine = unnamed.uCampRoofY.x + slope_7 * (uv_10.y - unnamed.uCampRoof.z);
+                roofLine = unnamed.uCampRoofY.x + slope_7 * (campUV.y - unnamed.uCampRoof.z);
                 t_3 = (roofLine - vW_1.y) / max(0.04f, sun_7.y - slope_7 * sunUV.y);
-                hit_1 = uv_10 + sunUV * t_3;
+                hit_1 = campUV + sunUV * t_3;
                 roofEdge = min(min(hit_1.x - unnamed.uCampRoof.x, unnamed.uCampRoof.y - hit_1.x), min(hit_1.y
                     - unnamed.uCampRoof.z, unnamed.uCampRoof.w - hit_1.y));
                 campShadow = smoothstep(-0.16f, 0.14f, roofEdge) * step(0f, t_3) * campArea;
@@ -2819,35 +2957,14 @@ fn shadeLand() {
                 vnoiseP10 = vLP_1 * 14.2f + vec2(0.35f * n2_);
                 let vnoiseSample10 = vnoise(&vnoiseP10);
                 grit_3 = vnoiseSample10;
-                earth = mix(vec3<f32>(0.075f, 0.049f, 0.027f), vec3<f32>(0.29f, 0.221f, 0.126f), vec3(0.3f + 0.34f * n2_ + 0.3f * grit_3));
-                alb_2 = mix(alb_2, earth, vec3(campArea * (0.2f + 0.6f * traffic + 0.15f * campRoof)));
-                if (unnamed.uSurfaceReady != 0u) {
-                    tex = mat2x2<f32>(vec2<f32>(0.88f, 0.47f), vec2<f32>(-0.47f, 0.88f)) * uv_10 / vec2(3.3f) + vec2<f32>(0.1f * n2_, 0.11f
-                        * n1_);
-                    let texValue = tex;
-                    let sampleCampColourCoords = vec3<f32>(texValue.x, texValue.y, 2f);
-                    surface_3 = textureSample(uCoastSurface_image, uCoastSurface_sampler, vec2<f32>(sampleCampColourCoords.x, sampleCampColourCoords.y),
-                        i32(sampleCampColourCoords.z)).xyz;
-                    scan_2 = dot(surface_3, vec3<f32>(0.21f, 0.72f, 0.07f));
-                    let texValue2 = tex;
-                    let sampleCampSlopeCoords = vec3<f32>(texValue2.x, texValue2.y, 5f);
-                    slope_8 = textureSample(uCoastSurface_image, uCoastSurface_sampler, vec2<f32>(sampleCampSlopeCoords.x, sampleCampSlopeCoords.y),
-                        i32(sampleCampSlopeCoords.z)).xy * 2f - vec2(1f);
-                    cover_2 = campArea * (0.43f + 0.5f * (1f - traffic));
-                    alb_2 = alb_2 * mix(1f, clamp(0.47f + 1.5f * scan_2, 0.44f, 1.47f), cover_2);
-                    alb_2 = mix(alb_2, alb_2 * vec3<f32>(0.75f, 0.88f, 0.62f), vec3(cover_2 * smoothstep(0.03f, 0.18f, surface_3.y
-                        - surface_3.x)));
-                    N_2 = normalize(N_2 + vec3<f32>(slope_8.x, 0f, slope_8.y) * cover_2 * 0.27f);
-                }
+                let earth = vec3(.146f,.089f,.046f)*(.61f+.32f*n2_+.46f*grit_3);
+                alb_2 = mix(alb_2,earth,campArea*(.76f*traffic+.15f*campRoof));
                 alb_2 = alb_2 * (1f - campArea * (0.24f * wet_2 + 0.2f * campRoof));
-                campSoot = (1f - smoothstep(0.52f, 1.03f + 0.08f * n2_, length(uv_10))) * campArea;
+                campSoot = (1f - smoothstep(0.52f, 1.03f + 0.08f * n2_, length(campUV))) * campArea;
                 alb_2 = mix(alb_2, vec3<f32>(0.035f, 0.025f, 0.019f) * (0.64f + 0.6f * grit_3), vec3(0.82f * campSoot));
-                bench = abs(uv_10 - vec2<f32>(-1.3f, 2.25f));
-                seatShade = (1f - smoothstep(0.8f, 1.2f, bench.x)) * (1f - smoothstep(0.05f, 0.51f, bench.y));
-                campContact = max(0.58f * seatShade, 0.77f * (1f - smoothstep(0.53f, 0.8f, length(uv_10))));
                 campPuddle = wet_2 * wet_2 * campArea * (1f - campRoof) * smoothstep(0.52f, 0.72f, n2_) * smoothstep(0.8f, 0.985f, N_2.y);
                 if (campPuddle > 0.005f) {
-                    tiled = uv_10 * 2.7f;
+                    tiled = campUV * 2.7f;
                     id_3 = floor(tiled);
                     hash12P2 = id_3;
                     let hash12Sample2 = hash12(&hash12P2);
@@ -2865,6 +2982,33 @@ fn shadeLand() {
                 }
             }
         }
+    }
+    if richLand && pines && unnamed.uSurfaceReady != 0u {
+        // The cliff and ground scans average .55 and .27 in green (unorm).
+        // Remap them separately to keep the material albedos at distance.
+        var rockUV = bedding/8.6f;
+        var layer = 0f;
+        var stone: vec3<f32>;
+        var stoneTilt: vec2<f32>;
+        outcropScan(&rockUV,&layer,&stone,&stoneTilt);
+        let uv = vLP_1/3.3f + vec2(.1f*n2_,.11f*n1_);
+        let soil = textureSample(uCoastSurface_image,uCoastSurface_sampler,uv,2).xyz;
+        let tilt = textureSample(uCoastSurface_image,uCoastSurface_sampler,uv,5).xy*2f-vec2(1f);
+        let lichen = smoothstep(-.013f,.038f,soil.y-soil.x)*smoothstep(.22f,.56f,n2_);
+        let seam = smoothstep(.4f,.63f,stone.y);
+        let mineral = mix(vec3(.18f+1.18f*seam),vec3(.66f,.81f,.39f),lichen);
+        let chips = mix(.48f,1.63f,smoothstep(.17f,.39f,soil.y));
+        let detail = mix(chips,1f,max(.82f*pineSand,.32f*traffic*campArea));
+        alb_2 *= mix(vec3(1f),mix(vec3(detail),mineral,pineRock),1f-foam);
+        let rockSlope = mat2x2(vec2(.85f,.53f),vec2(-.53f,.85f))*stoneTilt;
+        let slope = mix(tilt*(.69f-.46f*pineSand),rockSlope*1.18f,pineRock);
+        // A second, centimetre-scale sample resolves grit between chips.
+        // Fade it as one pixel spans the grains, including at grazing angles.
+        let fineCover = 1f-smoothstep(.006f,.048f,length(fwidth(vLP_1)));
+        let grit = textureSample(uCoastSurface_image,uCoastSurface_sampler,vLP_1/.84f,5).xy*2f-vec2(1f);
+        alb_2 *= 1f+grit.x*.76f*fineCover*(1f-foam);
+        let relief = (slope+grit*.32f*fineCover)*(1f-swash);
+        N_2 = normalize(N_2+vec3(relief.x,0f,relief.y));
     }
     ndl_1 = max(dot(N_2, unnamed.uSunDir), 0f);
     let vW1Value = vW_1;
@@ -2907,35 +3051,39 @@ fn shadeLand() {
     }
     sunlight = unnamed.uSunCol * clouds.x * (1f - 0.84f * campShadow);
     moonlight = unnamed.uMoonCol * clouds.y * (1f - 0.84f * campShadow);
-    let sunlightValue = sunlight;
-    let ndl1Value = ndl_1;
-    let moonlightValue = moonlight;
-    let n2Value = N_2;
-    let uMoonDirValue = unnamed.uMoonDir;
-    diffuseSkyN = N_2;
-    diffuseSkySun = unnamed.uSunDir;
-    diffuseSkyLower = unnamed.uAmbBot;
-    diffuseSkyUpper = unnamed.uAmbTop;
-    let diffuseSkySample = diffuseSky(&diffuseSkyN, &diffuseSkySun, &diffuseSkyLower, &diffuseSkyUpper);
-    lit_6 = sunlightValue * ndl1Value * 0.9f + moonlightValue * max(dot(n2Value, uMoonDirValue), 0f) + diffuseSkySample * (0.9f
-        * skyVisibility);
+    let fill = diffuseSky(N_2, unnamed.uSunDir, unnamed.uAmbBot, unnamed.uAmbTop, unnamed.uHorizonBias);
+    lit_6 = sunlight * ndl_1 + moonlight * max(dot(N_2, unnamed.uMoonDir), 0f) + fill * skyVisibility;
     if (unnamed.uStrike.w > 0.001f) {
         strikeSurfaceLightN = N_2;
         strikeSurfaceLightPoint = vW_1;
         let strikeSurfaceLightSample = strikeSurfaceLight(&strikeSurfaceLightN, &strikeSurfaceLightPoint);
         lit_6 = lit_6 + strikeSurfaceLightSample;
     }
+    if pineCamp {
+        let beach = 1f-smoothstep(1.25f,2.44f,vW_1.y);
+        let clearing = (.24f+.18f*traffic+.14f*n2_)*campArea*(1f-.85f*campRoof);
+        let openSand = max(beach,clearing)*max(0f,N_2.y);
+        let moon = unnamed.uMoonCol * clouds.y * smoothstep(.01f,.21f,unnamed.uMoonDir.y);
+        lit_6 += openSand*moon*vec3(2.2f,2.7f,3.6f) + handLamp(unnamed.uHandLamp.xyz-vW_1,N_2);
+    }
+    // At sea the wet lower rock catches the reflected sky even on the
+    // lee of the headland. Keep the higher silhouette and inland shade.
+    let tidalBelt = unnamed.uNight * (1f-smoothstep(1.4f,10f,vH_1)) * skyVisibility;
+    let exposure = 0.28f + 0.72f*max(0f,N_2.y);
+    let rimLight = moonlight * (0.42f + 1.7f*max(0f,dot(N_2,unnamed.uMoonDir)));
+    lit_6 += tidalBelt * (1f - foam) * (rimLight + unnamed.uAmbTop * 2.2f * exposure);
     col_4 = alb_2 * lit_6;
+    let wetEdge = tidalBelt * (1f-smoothstep(0.25f,1.7f,vH_1)) * (1f-veg_2);
+    col_4 += wetEdge * (0.28f+0.72f*exposure) * (0.16f*moonlight + 0.26f*unnamed.uHorizon);
     if (campArea > 0f) {
-        col_4 = col_4 * ((1f - 0.3f * campRoof) * (1f - campContact));
+        col_4 = col_4 * (1f - 0.3f * campRoof);
         toFire = unnamed.uCampFire.xyz - vW_1;
         d2_ = dot(toFire, toFire);
         fireLight = unnamed.uCampGlow.xyz * (unnamed.uCampFire.w + 0.14f * unnamed.uCampGlow.w) * campArea / vec3(1f + d2_);
-        // The stone rim breaks up grazing light. Respect contact shade
-        // under the stones and seat even when the fire outshines the sky.
-        let bearing = normalize(uv_10 + vec2f(0.0001));
+        // The stone rim breaks up grazing light. Contact occlusion follows the resolved scene.
+        let bearing = normalize(campUV + vec2f(0.0001));
         let breaks = 0.5 + 0.5 * sin(dot(bearing, vec2f(9.0, 6.0)) + 3.0 * n2_);
-        let bounce = mix(0.38, 0.69, breaks) * (1.0 - campContact);
+        let bounce = mix(0.38, 0.69, breaks);
         col_4 = col_4 + alb_2 * fireLight * bounce * (0.11f + 0.64f * max(dot(N_2, toFire * inverseSqrt(max(0.01f, d2_))), 0f));
         if (campPuddle > 0.005f) {
             R = reflect(-V, N_2);
@@ -2966,7 +3114,7 @@ fn shadeLand() {
         skyRadianceAtUv2 = skyProbeUVSample2;
         skyRadianceAtLod2 = mix(2.4f, 1f, wetMirrorValue);
         let skyRadianceAtSample2 = skyRadianceAt(&skyRadianceAtUv2, &skyRadianceAtLod2);
-        col_4 = col_4 + skyRadianceAtSample2 * swFr * wetMirror * smoothstep(-0.06f, 0.24f, swR.y) * 0.42f;
+        col_4 = col_4 + skyRadianceAtSample2 * swFr * wetMirror * smoothstep(-0.06f, 0.24f, swR.y) * mix(0.42f, 0.8f, sheetGlass);
         col_4 = col_4 + sunlight * pow(max(dot(reflect(-unnamed.uSunDir, N_2), V), 0f), 112f) * 0.34f * wetMirror * max(0f,
             unnamed.uSunDir.y);
     }
@@ -2975,12 +3123,26 @@ fn shadeLand() {
     // aerial perspective
     hd = normalize(vec3<f32>(-V.x, 0.015f + max(-V.y, 0f) * 0.5f, -V.z));
     hor_1 = horizonSky(hd);
+    // A distant coast takes its airlight from the sky just above it, rain curtains
+    // and cloud included. The plain horizon colour left it a white cut-out under
+    // a dark sky. The near reef retains its dark profile below the shelf.
+    farAir = smoothstep(480f, 6000f, dist);
+    if (farAir > 0f) {
+        skyProbeUVD3 = normalize(vec3<f32>(-V.x, max(-V.y, 0f) + 0.045f, -V.z));
+        let skyProbeUVSample3 = skyProbeUV(&skyProbeUVD3);
+        skyRadianceAtUv3 = skyProbeUVSample3;
+        skyRadianceAtLod3 = 2f;
+        let skyRadianceAtSample3 = skyRadianceAt(&skyRadianceAtUv3, &skyRadianceAtLod3);
+        lowBank = skyRadianceAtSample3;
+        hor_1 = mix(hor_1, lowBank, vec3(farAir));
+    }
     // Polar marine haze stays near the apron on clear days. A real fog bank
     // still obscures the source mountains and the front as it moves ashore.
     dryHeight = step(1.5f, unnamed.uWorldCoast) * smoothstep(5f, 43f, vH_1) * (1f - smoothstep(0.28f, 0.7f, unnamed.uSkyFog));
     clearUpland = step(0.000001f, unnamed.uReliefSurvey.x) * (1f - smoothstep(0.14f, 0.65f, unnamed.uSkyFog));
     air = 0.00012f * (1f - 0.47f * clearUpland) + unnamed.uNeedleCoast * 0.00024f * (1f - smoothstep(16f, 58f, vH_1));
-    a_8 = 1f - exp(-dist * (air + 0.8f * unnamed.uFogDen * (1f - unnamed.uPineCoast)) * (1f - 0.85f * dryHeight));
+    // The fog path below accounts for droplets. Match the water's single extinction path.
+    a_8 = 1f - exp(-dist * air * (1f - 0.85f * dryHeight));
     col_4 = mix(col_4, hor_1 * 0.97f, vec3(clamp(a_8, 0f, 0.97f)));
     // Distance haze on the low reef receives the same bank light as the water
     // and sky immediately behind it. This also applies in the reflection pass.
@@ -2993,18 +3155,10 @@ fn shadeLand() {
     }
     // The depth-resolved mist already supplies the near pine shore's fog path.
     localMist = unnamed.uPineCoast * unnamed.uPineDawn * (1f - smoothstep(360f, 760f, dist));
-    if (unnamed.uMythBank.x > 0.002f) {
-        skyProbeUVD3 = -V;
-        let skyProbeUVSample3 = skyProbeUV(&skyProbeUVD3);
-        skyRadianceAtUv3 = skyProbeUVSample3;
-        skyRadianceAtLod3 = 3f;
-        let skyRadianceAtSample3 = skyRadianceAt(&skyRadianceAtUv3, &skyRadianceAtLod3);
-        // A distant headland seen through rain takes its airlight from the same
-        // bank behind it. The near reef retains its dark profile below the shelf.
-        lowBank = skyRadianceAtSample3;
-        rainPath = unnamed.uMythBank.x * smoothstep(480f, 6000f, dist);
-        horizonFog = mix(horizonFog, lowBank * 0.84f, vec3(rainPath));
-        col_4 = mix(col_4, lowBank * 0.78f, vec3(rainPath * (1f - exp(-dist * 0.0004f))));
+    if (farAir > 0f) {
+        // Only dense fog takes the last of the silhouette.
+        horizonFog = mix(horizonFog, lowBank * mix(0.84f, 1f, smoothstep(0.14f, 0.65f, unnamed.uSkyFog)), vec3(farAir));
+        col_4 = mix(col_4, lowBank * 0.78f, vec3(unnamed.uMythBank.x * farAir * (1f - exp(-dist * 0.0004f))));
     }
     col_4 = mix(col_4, horizonFog, vec3(1f - exp(-dist * unnamed.uFogDen * (1f - 0.63f * localMist) * (1f - 0.52f * dryHeight))));
     rainPath_1 = 0f;
@@ -3041,3 +3195,5 @@ fn main(@location(3) vH: f32, @location(2) vLP: vec2<f32>, @location(0) vW: vec3
 
 }
 //!include lean-dissolve.wgsl
+
+//!include hand-lamp.wgsl

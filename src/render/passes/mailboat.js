@@ -18,7 +18,7 @@ const MailboatRenderer = (() => {
   let hullMesh,brokenRig,postalRig,crew,lineMesh;
   function build() {
     const b=new MeshBuilder(), wood=[.23,.135,.074], pale=[.68,.61,.41], blue=[.059,.116,.182], ochre=[.68,.24,.035];
-    const ship={length:6.8,beam:2.06,depth:.91,sternTaper:.62};
+    const {ship}=MailboatWater;
     addFleetHull(b,ship,0,{side:[.24,.14,.076],sideAlt:[.19,.11,.063],bottom:[.081,.065,.048],deck:[.40,.29,.169],deckAlt:wood});
     // An indigo mail awning stays up after the mast has split. Its port eave
     // sags where one stay came undone, while the ridge and after hoop hold.
@@ -111,13 +111,13 @@ const MailboatRenderer = (() => {
     brokenRig=damaged.build();postalRig=repaired.build();
     const satchel=new MeshBuilder();
     satchel.box(-.42,0,-.33,.42,.35,.35,[.33,.16,.061],15);
-    const grip=[.23,.72,.30], {sleeve:attachment}=addSeatedHelmsman(satchel,0,.36,0,satchel,grip,[.22,.72,.42]);
+    const grip=[.23,.72,.30], {sleeve:attachment}=addSeatedHelmsman(satchel,0,.36,0,satchel,grip,[.22,.72,.42],'boatman');
     satchel.box(.13,.41,.13,.39,.69,.35,ochre,7);
     crew=uploadTillerSleeve(attachment,satchel);
     crew.pose(0,M4.ident());
     hullMesh=b.build();
     const rope=new MeshBuilder();
-    rope.cyl([0,0,0],[0,0,1],.041,.041,7,[.66,.44,.20],0);
+    rope.cyl([0,0,0],[0,0,1],.052,.052,7,[.82,.59,.3],0);
     lineMesh=rope.build();
   }
   function drawMesh(P,mesh,model) {
@@ -127,7 +127,7 @@ const MailboatRenderer = (() => {
     let from=a;
     for(let i=1;i<=7;i++){
       const t=i/7,x=lerp(a[0],b[0],t),z=lerp(a[2],b[2],t);
-      const y=Math.max(Waves.height(x,z)-.08,lerp(a[1],b[1],t)-slack*4*t*(1-t));
+      const y=Math.max(Waves.height(x,z)+.035,lerp(a[1],b[1],t)-slack*4*t*(1-t));
       const to=i===7?b:[x,y,z], dx=to[0]-from[0],dy=to[1]-from[1],dz=to[2]-from[2];
       const length=Math.hypot(dx,dy,dz);
       if(length>.001){

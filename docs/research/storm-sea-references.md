@@ -33,9 +33,9 @@
 | 细节法线 | 1024² 静态谱细节烘焙 + 每帧 512²/32 m 平铺细浪 | `ocean-spectral-detail.frag.wgsl`、`ripple-bake.frag.wgsl`（#542） |
 | 白浪 | 水平 Jacobian 阈值；大风时加浪唇、溢流、残沫、风撕沫；“残沫”只是在顶点里回看同一水团 0.85 s 和 2.4 s 前的挤压，上限 0.61，没有历史缓冲 | `ocean.frag.wgsl:4702-4812`、`ocean.vert.wgsl:396-399` |
 | 浪唇与飞沫 | 每 40 m 格一个破浪事件，最多 12 个，低档和窄屏关闭；碎浪水滴 32 粒/事件；风吹浪花；船首水片与 2400 粒飞沫 | `src/world/breaker-events.js`、`src/render/passes/breakers.js` |
-| 近船 | 顶点船首波与艉部隆起；#545 把甲板投影内高于舷边的海面顶点压到舷边以下；片元挖掉船内海水；尾迹是 39 个点的折线，海面片元逐像素扫描 | `ocean.vert.wgsl:425-449`、`ocean.frag.wgsl:3822-3880`、`src/world/trail-and-storm.js:23-95` |
+| 近船 | 顶点船首波与艉部隆起；#545 把甲板投影内高于舷边的海面顶点压到舷边以下；片元挖掉船内海水；尾迹是 39 个点的折线，海面片元逐像素扫描 | `ocean.vert.wgsl:425-449`、`ocean.frag.wgsl:3822-3880`、`src/world/storm.js:23-95` |
 | 雨 | 最多约 1.4 万条实例雨丝，随真风与阵风偏斜；相机 9 m 内 24×24 格的落水溅点；远处雨幕是 56 步行进烘进 1536×384 条带图集，16 条轮流刷新 | `rain.vert.wgsl`、`offshore-air.frag.wgsl`、`src/world/weather.js` |
-| 闪电 | 24 段主干 + 2 条 6 段分支；点光源 `uStrike`，按 400 m 尺度平方衰减照亮云内行进样本、海面、船、雨、雾；曝光窗口内积分闪光；雷声按 343 m/s 延迟定位 | `src/world/trail-and-storm.js:96-230`、`lightning-channel.*.wgsl`、`sky.frag.wgsl:450` |
+| 闪电 | 24 段主干 + 2 条 6 段分支；点光源 `uStrike`，按 400 m 尺度平方衰减照亮云内行进样本、海面、船、雨、雾；曝光窗口内积分闪光；雷声按 343 m/s 延迟定位 | `src/world/storm.js:96-230`、`lightning-channel.*.wgsl`、`sky.frag.wgsl:450` |
 | 云 | 逐像素解析的分层云（雨云层 8 步、积云 12 步等），半幅绘制后直接双线性放大，没有时间累积；倒影探针 512×128，按 1/12 s 或天气变化刷新 | `sky.frag.wgsl`、`sky-upsample.frag.wgsl`、`src/render/passes/atmosphere.js:66-111` |
 | 雾与大气 | 8 组按太阳高度插值的天空颜色表；海面远处按 1.5–14 km 混向地平线色，再叠一层指数雾；低空海雾 320 px 宽、28 步行进，无时间累积 | `src/world/sky.js`、`ocean.frag.wgsl:5871-5880`、`low-sea-mist.frag.wgsl` |
 
@@ -134,7 +134,7 @@
 | --- | --- | --- | --- |
 | 1 | 倒影探针接收闪电 | 无 | `src/render/voyage-uniforms.js`、`src/render/passes/atmosphere.js` |
 | 2 | 雨雾的闪电方向散射 + 雨量换算能见度（第 1 项第 2 步与第 5 项可合并） | 无 | `src/world/weather.js`、`low-sea-mist.frag.wgsl`、`offshore-air.frag.wgsl`、`ocean.frag.wgsl` 雾段 |
-| 3 | 闪电通道分叉与多点光源 | 无 | `src/world/trail-and-storm.js`、`lightning-channel.*.wgsl`、受光着色器的 `uStrike` |
+| 3 | 闪电通道分叉与多点光源 | 无 | `src/world/storm.js`、`lightning-channel.*.wgsl`、受光着色器的 `uStrike` |
 | 4 | 雨落海面的粗糙度 | 无 | `ocean.frag.wgsl` |
 | 5 | 泡沫场第 1 步 | 无，但环形寻址应写成 #259 可复用的模块 | 新通道、`ocean.frag.wgsl` |
 | 6 | 舷边上浪 | 物理线程先确认 39% 是否合理 | `src/vessels/`、`deck-water`、飞沫管线 |

@@ -64,9 +64,9 @@ test('camp keeps the fallback and releases decoded ownership after prepareProps 
   function setup(reject = false, cleanupReject = false) {
     const mesh = () => new Mesh(new BoxGeometry(),new MeshStandardMaterial());
     const asset=new Group(), first=mesh(), second=mesh(), fallback=mesh(), furniture=mesh();
-    const sheltered=mesh();furniture.add(sheltered);
+    const sheltered=mesh(), pines=mesh();furniture.add(sheltered);
     asset.add(first,second);
-    const released = Object.fromEntries(Object.entries({first,second,fallback,furniture}).map(([key,node])=>{
+    const released = Object.fromEntries(Object.entries({first,second,fallback,furniture,pines}).map(([key,node])=>{
       const counts=[0,0];
       node.geometry.addEventListener('dispose',()=>counts[0]++);
       node.material.addEventListener('dispose',()=>counts[1]++);
@@ -84,10 +84,14 @@ test('camp keeps the fallback and releases decoded ownership after prepareProps 
     });
     if (cleanupReject) second.material.addEventListener('dispose',()=>{throw Error('fixture dispose rejection');});
     const dependencies = {
+      '../../core/scene-identifiers.js':require('../src/core/scene-identifiers.js'),
       three,
       '../props.js':{prepareProps},
+      './pine-edge.js':{pineEdge:()=>pines},
       './camp-assets.js':{loadCampProps,disposeCampProps:disposeVoyageObject},
       './camp-furniture.js':{makeCampFurniture:()=>({furniture,sheltered,setLogCount(){}}),makeHearthFallback:()=>fallback},
+      './camp-grill.js':{makeCampGrill:()=>({group:new Group(),update(){},dispose(){}})},
+      '../../voyage/aboard.js':{CampCooking:{round:null}},
       './scene-material.js':{TEXTURED_PROP_RENDER_ORDER:10000}
     };
     const module = {exports:{}};
@@ -102,6 +106,7 @@ test('camp keeps the fallback and releases decoded ownership after prepareProps 
         light:{red:1,green:1,blue:1,localX:0,localY:0,localZ:0,intensity:0,coalHeat:0},fire:{addedLogs:0}}}),true);
     assert.equal(sheltered.material.userData.scene.wet,.03);
     assert.equal(furniture.material.userData.scene.wet,.5);
+    assert.equal(pines.material.userData.scene.wet,.5);
     return {camp,scene,fallback,asset,released,prepared,warnings,deliver};
   }
 
@@ -112,7 +117,9 @@ test('camp keeps the fallback and releases decoded ownership after prepareProps 
     assert.deepEqual(x.released.fallback,[1,1]);
     assert.deepEqual(x.released.first,[0,0]);
     assert.equal(x.prepared.size,2);
+    assert.deepEqual(x.released.pines,[0,0]);
     x.camp.release();
+    assert.deepEqual(x.released.pines,[1,1]);
     assert.deepEqual(x.released.first,[1,1]);assert.deepEqual(x.released.second,[1,1]);
     assert.deepEqual(x.released.fallback,[1,1]);
     assert.equal(x.prepared.size,0);

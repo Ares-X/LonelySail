@@ -1,13 +1,20 @@
-import { CampLife, CampCooking, VoyageLog } from './aboard.js';
+import { advanceNight, restByFire } from '../camping/night.js';
+import { applyCampText, campText } from '../camping/text.js';
+import { CampLife, CampCooking, VoyageLog, HelmAssist } from './aboard.js';
+import { navigationText } from '../navigation/text.js';
+import { toggleFishing } from '../fishing/station-and-sound.js';
 import { Activity } from './activity.js';
-import { Boat } from '../vessels/boat-state.js';
-import { byId, confirmAction, setReadout, toast } from '../ui/dom.js';
+import { Boat, noGoAngle } from '../vessels/boat-state.js';
+import { byId, confirmAction, localizedToast, setReadout, toast } from '../ui/dom.js';
 import { DEPARTURE, Globe } from '../world/geography.js';
-import { M4, TAU, clamp, lerp, smooth } from '../core/math.js';
+import { M4, TAU, clamp, lerp, mix3, smooth } from '../core/math.js';
 import { State, draw, setU } from '../render/gpu.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
 import { MeshBuilder } from '../vessels/geometry.js';
+import { addAnchorRollerCheek } from '../vessels/parts/anchor-roller-cheek.js';
+import { addAnchorRollerAxles } from '../vessels/parts/anchor-roller-axles.js';
+import { vesselMaterial } from '../vessels/materials.js';
 import { hullData } from '../vessels/hull-data.js';
 import { holdAnchorRode } from '../vessels/anchor-rode.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
@@ -17,14 +24,14 @@ import { harbourContact } from '../world/landmarks.js';
 import { seaDensity, waterplanes } from '../vessels/hull-dynamics.js';
 import { Snd } from '../audio/soundscape.js';
 import { showerCapture } from '../render/static-targets.js';
-import { Storm } from '../world/trail-and-storm.js';
+import { Storm } from '../world/storm.js';
 import { HomeBay } from './home-bay.js';
 
 import { PassagePilot } from '../navigation/pilotage.js';
 import { resetInput } from '../input/helm.js';
 
 
-import { fishingBedAt, fishingBedNames } from '../fishing/grounds-and-gear.js';
+import { fishingBedAt } from '../fishing/grounds-and-gear.js';
 
 import { VoyageSurvival } from './survival.js';
 import { S, underway } from './state.js';
@@ -38,6 +45,51 @@ import { CampShore } from '../camping/shore.js';
 import { OffshoreMail } from '../harbour/offshore-mail.js';
 import { FogVoyage } from '../harbour/fog-voyage.js';
 
+const splice=.8, linkPitch=.046, maxLinks=144, windlassTime=1.3;
+const {forgedIron}=vesselMaterial;
+function link(mesh,point) {
+  for(let i=0;i<10;i++)mesh.cyl(point(i*TAU/10),point((i+1)*TAU/10),.006,.006,5,[.083,.062,.049],forgedIron);
+}
+
+function chainSpan(P,mesh,a,b,linked=false) {
+  const dx=b[0]-a[0], dz=b[2]-a[2], rise=b[1]-a[1], span=Math.hypot(dx,dz);
+  const model=M4.trs(a,Math.atan2(dx,dz),-Math.atan2(rise,span),0);
+  const length=Math.hypot(rise,span);
+  // Fit whole links to the exposed run. Below the keel a tube is sufficient.
+  const count=linked ? clamp(Math.round(length/linkPitch),1,maxLinks) : 1;
+  const scale=linked ? length/(count*linkPitch) : length;
+  for(let i=8;i<=10;i++) model[i]*=scale;
+  setU(P,'uModel',model); draw(P,mesh,State.opaque,0,linked ? mesh.count/maxLinks*count : mesh.count);
+}
+
+function anchorTackle() {
+  const metal=[.049,.036,.026], edge=[.122,.085,.054];
+  const links=new MeshBuilder(), chain=new MeshBuilder(), tail=new MeshBuilder(), roller=new MeshBuilder(), iron=new MeshBuilder();
+  for(let i=0;i<maxLinks;i++)link(links,a=>{
+    const u=.016*Math.cos(a), z=(i+.5)*linkPitch+.029*Math.sin(a);
+    return i%2 ? [u,0,z] : [0,u,z];
+  });
+  chain.cyl([0,0,0],[0,0,1],.018,.018,7,metal,forgedIron);
+  tail.cyl([0,0,splice],[0,0,1],.018,.018,7,metal,forgedIron);
+  for(const side of [-1,1]){
+    const z=side*.055;
+    addAnchorRollerCheek(roller,z,metal);
+    roller.cyl([-.067,0,z],[0,0,z],.013,.013,6,edge,forgedIron,true);
+    iron.cyl([0,-.56,0],[side*.18,-.49,.02],.040,.035,6,metal,forgedIron);
+    iron.cyl([side*.18,-.49,.02],[side*.26,-.33,.06],.035,.012,6,metal,forgedIron,true);
+  }
+  addAnchorRollerAxles(roller,edge);
+  for(let i=0;i<9;i++)link(roller,a=>{
+    const u=.016*Math.cos(a), x=-.44+i*linkPitch+.029*Math.sin(a);
+    return i%2 ? [x,.057+u,0] : [x,.057,u];
+  });
+  iron.cyl([0,-.56,0],[0,-.074,0],.038,.025,8,metal,forgedIron,true);
+  iron.cyl([-.21,-.12,0],[.21,-.12,0],.025,.025,6,metal,forgedIron,true);
+  const eye=i=>[.04*Math.sin(i*TAU/12),.04*(Math.cos(i*TAU/12)-1),0];
+  for(let i=0;i<12;i++)iron.cyl(eye(i),eye(i+1),.012,.012,6,edge,forgedIron);
+  return {links:links.build(), chain:chain.build(),tail:tail.build(),roller:roller.build(),iron:iron.build()};
+}
+
 const Anchorage = {
   // Both resting at anchor and waking ashore change the sky while the
   // simulation is paused. Retire the previous night's rain and reflection too.
@@ -47,33 +99,92 @@ const Anchorage = {
     Storm.pending=null; Storm.strike=null; Storm.flash=0; Storm.light[3]=0;
     showerCapture.ready=false; skyCapture.time=-Infinity;
   },
-  point:null, motion:null,
+  point:null, motion:null, adviceUntil:0,
   get bow() { return .38*Boat.ship.length; },
   init() {
+    byId('fish-anchor').onclick=()=>{
+      if (typeof this.dropSurvey(true)!=='object') return;
+      toggleFishing();
+      this.drop();
+    };
     byId('anchor-drop').onclick=()=>this.drop();
     byId('anchor-raise').onclick=()=>this.raise();
     byId('anchor-rest').onclick=()=>this.rest();
+    const card=byId('anchor-watch');
+    const localize=()=>{
+      card.lang=document.documentElement.dataset.gameLanguage==='zh' ? 'zh-Hans' : 'en';
+      byId('anchor-retry').lang=card.lang;
+      applyCampText(card);
+      this.syncHolding();
+    };
+    localize();
+    byId('game-language').addEventListener('change',()=>queueMicrotask(localize));
     addEventListener('pagehide',()=>this.save());
     document.addEventListener('visibilitychange',()=>{
       if (document.hidden) this.save();
     });
   },
+  driftWarning() {
+    if (Activity.fishing==='off' || this.point) {
+      this.warnUntil=this.nextSounding=0;
+      return false;
+    }
+    if (S.simT<this.nextSounding && this.nextSounding-S.simT<1) return S.simT<this.warnUntil;
+    this.nextSounding=S.simT+1;
+    // Sound ahead along the ground track, including leeway and sternway.
+    // A twelve second margin covers a missed sampling interval and wave surge.
+    const [fx,fz]=Boat.fwd(), vx=fx*Boat.u+fz*Boat.v, vz=fz*Boat.u-fx*Boat.v;
+    const x=Weather.absX(), z=Weather.absZ(), speed=Math.hypot(vx,vz);
+    const reach=.6*Boat.ship.length;
+    if (speed>.02) {
+      for(let t=0;t<=32+reach/speed;t+=Math.min(2,3/speed)) {
+        const depth=-Islands.chartDepth(x+vx*t,z+vz*t);
+        if (depth<Boat.ship.depth*1.3+Boat.ship.loadDraft+.8) {
+          this.warnUntil=S.simT+6;
+          break;
+        }
+      }
+    }
+    return S.simT<this.warnUntil;
+  },
+  shoalWatch() {
+    const card=byId('shoal-watch'), pole=Boat.shoal, fishing=Activity.fishing!=='off';
+    card.hidden=!underway || Activity.survival!=='aboard' || !!this.point || (!pole && !this.driftWarning());
+    if (card.hidden) return;
+    const hold=byId('push-off'), anchor=byId('fish-anchor');
+    hold.hidden=fishing;
+    anchor.hidden=!!pole || !fishing || typeof this.dropSurvey(true)!=='object';
+    const message=pole ? (fishing?'poleStow':pole.clear>0?'poleClear':'aground') :
+      anchor.hidden?'driftStow':'driftShoal';
+    setReadout(card.firstElementChild,navigationText(message));
+    setReadout(hold,navigationText(pole?.working?'poleWorking':'poleHold'));
+    setReadout(anchor,navigationText('fishAnchor'));
+  },
   sync() {
+    this.shoalWatch();
     byId('anchor-drop').hidden=!underway || !!this.point || Activity.temple;
     byId('anchor-watch').hidden=!this.point;
     CampShore.syncLanding();
+    const card=byId('anchor-retry');
+    const reason=!this.point && S.simT<this.adviceUntil && byId('shore-approach').hidden && this.dropSurvey();
+    card.hidden=!reason;
+    if (reason) setReadout(card,typeof reason==='string' ? reason : campText('anchorReady'));
+    this.syncHolding();
+  },
+  syncHolding() {
     if (!this.point) return;
-    setReadout(byId('anchor-holding'),`锚泊中 · ${this.point.depth.toFixed(1)} 米 · ${fishingBedNames[this.point.kind]}`);
+    const {depth,kind}=this.point;
+    setReadout(byId('anchor-holding'),campText('anchorHolding',{depth:depth.toFixed(1),bed:campText('anchorBed-'+kind)}));
   },
   survey(point,ship,cargoKg,position) {
     // Sound from mean sea level so a passing crest cannot change a berth.
     const bed=fishingBedAt(point,0);
-    if (bed.kind==='deep' || bed.depth>18) return '水太深，找一处浅湾再抛锚';
-    if (bed.kind==='rock') return '岩礁底容易挂锚，找砂砾或软泥底';
+    if (bed.kind==='deep' || bed.depth>18) return 'anchorTooDeep';
+    if (bed.kind==='rock') return 'anchorRock';
     const sections=waterplanes.get(ship);
     const draft=1.3*ship.depth+ship.loadDraft+cargoKg/(seaDensity*sections.hydro.waterplaneM2);
     const safeDepth=draft+.55;
-    if (bed.depth<safeDepth) return '水太浅，船底留不出安全余量';
+    if (bed.depth<safeDepth) return 'anchorTooShallow';
     const bow=.38*ship.length, scope=clamp(.38*bed.depth,1.2,5);
     // The entire swept berth has to clear the bed, including the loaded keel
     // and stern as the boat swings around its bow. Test the same quay fenders
@@ -81,11 +192,11 @@ const Anchorage = {
     const radius=bow+scope;
     const clear=(x,z,fx,fz)=>{
       if (harbourContact(x,z,fx,fz,ship.length*.53,sections[1].edge+.7))
-        return '附近有码头或栈桥，留出回转余地再抛锚';
+        return 'anchorPier';
       for (const section of sections) for (let side=-1;side<=1;side+=2) {
         const edge=side*(section.edge+.7);
         if (Islands.chartDepth(x+section.z*fx+edge*fz,z+section.z*fz-edge*fx)>-safeDepth)
-          return '附近有浅礁，留出回转余地再抛锚';
+          return 'anchorReef';
       }
       return '';
     };
@@ -100,19 +211,30 @@ const Anchorage = {
     }
     return {...point,...bed,radius};
   },
+  // The island screens the approaching hull before the anchor bites. Reuse
+  // the moving sample over a few metres. A drop still surveys the exact bow.
+  seaTransmission(x,z) {
+    if (this.point) return this.transmission(this.point);
+    const sample=this.approach;
+    if (!sample || Math.hypot(x-sample.x,z-sample.z)>4) this.approach={x,z};
+    return this.transmission(this.approach);
+  },
   // Sample the angular height of the upwind skyline across a sector. A distant
   // rock in one ray cannot screen the wind sea like a ridge across the bay.
   transmission(point) {
     const angle=Waves.windAng, cached=this.skyline;
     if (cached?.point===point && Math.abs(cached.angle-angle)<.01) return cached.transmission;
     let shade=0, ridge=0;
-    for (let i=-2;i<=2;i++) {
+    for (const i of [0,-1,1,-2,2]) {
       const a=angle+i*.24, dx=Math.sin(a), dz=Math.cos(a);
       let slope=0;
       for (let d=20;d<=245 && slope<.12;d+=15) {
         slope=Math.max(slope,(Islands.chartDepth(point.x-d*dx,point.z-d*dz)-1)/d);
       }
-      if (i===0) ridge=smooth(0,.03,slope);
+      if (i===0) {
+        if (!slope) break;
+        ridge=smooth(0,.03,slope);
+      }
       shade+=(3-Math.abs(i))*smooth(0,.12,slope);
     }
     // A headland to one side cannot shelter a windward berth. Even a
@@ -121,40 +243,60 @@ const Anchorage = {
     this.skyline={point,angle,transmission};
     return transmission;
   },
-  exposureWarning(point) {
-    const W=Weather.cur;
-    if (W.storm>.50 || W.wind>15) return '风浪太大，等风势减弱、浪小些再试';
-    const transmission=this.transmission(point);
+  // An open berth takes the whole sea, so it needs calmer weather than one behind a ridge.
+  // At the surveyed landing a crew can stay aboard on anchor watch in a moderate swell.
+  roughness(point,waiting=false) {
+    const W=Weather.cur, transmission=this.transmission(point), open=transmission===1;
+    if (W.storm>.50) return {kind:'Storm'};
     // The renderer and hull already see the attenuation at the current berth.
     const height=Waves.Hs*transmission/Waves.transmission;
-    if (height>2.3 || (Waves.surge && Waves.Hs>2.3)) return '风浪太大，等浪小些再试';
-    if (transmission===1 && !(W.wind<10 && height<1.45)) return '这里风浪太大，等风浪减弱或换到背风锚位';
-    return '';
+    const swell=Waves.surge ? Math.max(height,Waves.Hs) : height, calm=open && !waiting ? 1.45 : 2.3;
+    if (swell>=calm) return {kind:'Swell',height:swell.toFixed(1),limit:calm};
+    const breeze=open ? 10 : 15;
+    return W.wind>=breeze ? {kind:'Wind',wind:W.wind.toFixed(1),limit:breeze} : null;
+  },
+  exposureWarning(point,waiting=false) {
+    const rough=this.roughness(point,waiting);
+    return rough ? campText('anchor'+rough.kind,rough) : '';
+  },
+  landingWarning(point) {
+    const rough=this.roughness(point);
+    return rough ? campText('shore'+rough.kind,rough) : '';
   },
   exposed(point) {
-    return !!this.exposureWarning(point);
+    return !!this.roughness(point);
   },
   // Shared by the approach card and the click. Re-sound at the bow on
   // every attempt: the hull can drift between HUD updates.
-  dropSurvey() {
-    if (HomeBay.held) return '先解开归帆湾的缆绳';
+  dropSurvey(stowing=false,waiting=false) {
+    if (HomeBay.held) return campText('anchorUntieHome');
     if (!VoyageSurvival.canAct || VoyageSurvival.forcedPace) return;
-    if (!underway || this.point || modalPaused(PassagePilot.target) || Activity.fishing!=='off' || Activity.naturalist || Activity.temple) return;
+    if (!underway || this.point || modalPaused(PassagePilot.target) || (!stowing && Activity.fishing!=='off') || Activity.naturalist || Activity.temple) return;
     if (Activity.trial==='sailing' || FogVoyage.live || OffshoreMail.live || MailRelay.live) {
-      return '先结束正在进行的试航或外海任务';
+      return campText('anchorMission');
     }
-    if (Boat.area>.08) return '先收帆，等船慢下来再抛锚';
-    if (Math.hypot(Boat.u,Boat.v)>.72) return '帆已收好，等船慢下来再抛锚';
+    if (Boat.area>.08) return campText('anchorFurlSail');
     const fx=Math.sin(Boat.heading), fz=Math.cos(Boat.heading);
     const point={x:Globe.xNear(Weather.absX()+fx*this.bow,DEPARTURE.x),z:Weather.absZ()+fz*this.bow};
+    // Weather first: while the sea is too rough, losing the last of the way changes nothing,
+    // and a hull surging about the speed limit would swap the two reasons back and forth.
+    const exposure=this.exposureWarning(point,waiting && CampShore.nearLanding(point));
+    if (exposure) return exposure;
+    const speed=Math.hypot(Boat.u,Boat.v);
+    if (speed>.72) return campText('anchorSlow',{speed:speed.toFixed(1)});
     const survey=this.survey(point,Boat.ship,Freight.cargoKg,voyagePosition());
-    if (typeof survey==='string') return survey;
-    return this.exposureWarning(survey) || survey;
+    return typeof survey==='string' ? campText(survey) : survey;
   },
-  drop() {
-    const survey=this.dropSurvey();
+  drop(waiting=false) {
+    const survey=this.dropSurvey(false,waiting);
     if (!survey) return;
-    if (typeof survey==='string') { toast(survey); return; }
+    if (typeof survey==='string') {
+      this.adviceUntil=S.simT+20;
+      // The standing card follows the halyard all the way down.
+      if (survey!==campText('anchorFurlSail')) toast(survey);
+      return;
+    }
+    this.adviceUntil=0;
     PassagePilot.stop(); PassagePilot.departureHeading=null;
     resetInput();
     VoyageLog.update(true);
@@ -164,37 +306,54 @@ const Anchorage = {
     this.play(false);
     this.sync();
     this.save();
-    toast('锚已下水，可以留在湾里休息或钓鱼');
+    localizedToast(campText('anchorDown'),byId('anchor-watch').lang);
   },
   raise(quiet=false) {
+    if (quiet) this.motion=null;
     if (!this.point) return;
     if (CampShore.active) CampShore.returnToBoat();
-    this.motion=quiet?null:{point:this.point, started:S.simT, raising:true};
+    if (!quiet) {
+      const dx=Globe.dx(Weather.absX()-this.point.x)+this.bow*Math.sin(Boat.heading);
+      const dz=Weather.absZ()-this.point.z+this.bow*Math.cos(Boat.heading);
+      this.motion={point:this.point, started:S.simT, raising:true, reach:Math.hypot(dx,dz)};
+    }
     VoyageLog.update(true);
     this.point=null;
     if (!quiet) {
       resetInput();
       this.play(true);
-      toast('已起锚，可以升帆');
+      const assisted=Boat.autoTrim && Boat.awa<noGoAngle(Boat.ship) && ['standard','casual'].includes(HelmAssist.preset());
+      this.motion.boxing=assisted;
+      localizedToast(campText(assisted?'anchorRaisedHeadwind':'anchorRaised'),byId('anchor-watch').lang);
     }
     this.sync();
     this.save();
   },
+  advanceNight,
   async rest() {
     const point=this.point;
     if (!point || !VoyageSurvival.canAct || modalPaused(PassagePilot.target)) return;
-    if (this.exposed(point)) { toast('风浪太大，眼下不宜休息'); return; }
+    if (this.exposed(point)) { localizedToast(campText('anchorRestExposed'),byId('anchor-watch').lang); return; }
     const ashore=CampShore.active;
     if (ashore && (!CampLife.inReach() || CampLife.sample().fire.state==='out')) return;
-    if (ashore && CampCooking.round) { toast('先收起烤架再休息'); return; }
-    const place=ashore ? '你会在岸边的营地醒来，船仍停在锚位。' : '你会在船上醒来，船仍停在锚位。';
-    if (!await confirmAction(ashore?'在火边休息至清晨':'休息至清晨',
-      place+'船钟和海况转至清晨。货运只计实际航行与停泊时间。','休息')) return;
+    if (ashore && CampCooking.round) { toast(campText('putAwayBeforeRest')); return; }
+    const dialog=byId('decision');
+    if (!ashore) dialog.lang=byId('anchor-watch').lang;
+    const confirmed=ashore
+      ? await confirmAction(campText('rest'),campText('restConfirm'),campText('restButton'))
+      : await confirmAction(campText('anchorRest'),campText('anchorRestConfirm'),campText('restButton'));
+    if (!ashore) dialog.removeAttribute('lang');
+    if (!confirmed) return;
     if (ashore!==CampShore.active) return;
     if (point!==this.point || !VoyageSurvival.canAct || this.exposed(point)) return;
     VoyageLog.update(true);
     const dawn=6.1;
     const hours=(dawn-Weather.hour+24)%24;
+    const finish=()=>this.wake(dawn,hours);
+    if (ashore) restByFire(hours,finish);
+    else finish();
+  },
+  wake(dawn,hours) {
     S.wt+=60*hours;
     Weather.hour=dawn; Weather.hourTgt=null; Weather.lastSolarX=Weather.absX();
     Weather.sampleNatural(); Weather.advancePreview(0);
@@ -203,12 +362,18 @@ const Anchorage = {
     CampLife.rest(hours);
     VoyageLog.update(true);
     this.save();
-    toast('清晨已到 · 船仍在锚位');
+    localizedToast(campText('anchorDawn'),byId('anchor-watch').lang);
+  },
+  get weighing() {
+    return this.motion?.raising && S.simT-this.motion.started<windlassTime;
   },
   restrain(boat,dt,fx,fz) {
-    const point=this.point,bow=this.bow;
+    const bow=this.bow, point=this.point || this.motion.point;
+    // While weighing, take in slack at the roller until the stock lifts.
+    // Only a taut rode can draw the bow, and only towards the real anchor.
+    const reach=this.point ? point.radius-bow : Math.max(0,this.motion.reach-(S.simT-this.motion.started)*.6);
     // Survey radius is measured to the hull centre; the line takes hold at the bow.
-    holdAnchorRode(boat,bow,point.radius-bow,Globe.dx(Weather.absX()-point.x),Weather.absZ()-point.z,fx,fz,dt);
+    holdAnchorRode(boat,bow,reach,Globe.dx(Weather.absX()-point.x),Weather.absZ()-point.z,fx,fz,dt);
   },
   play(raising) {
     if (!Snd.ready || Snd.ctx.state!=='running') return;
@@ -233,18 +398,23 @@ const Anchorage = {
   contains(point,x,z) {
     return Math.hypot(Globe.dx(x-point.x),z-point.z)<=point.radius+1;
   },
+  checkpoint() {
+    const {x,z}=this.point;
+    return {x,z,cargoKg:Freight.cargoKg,fire:CampLife.saveFire()};
+  },
   save() {
     if (Ledger.restarting || (this.point && Activity.survival!=='aboard')) return;
     try {
       const state={...history.state}, point=this.point;
       if (point && Boat.area<=.08 && this.contains(point,Weather.absX(),Weather.absZ())) {
-        state.loneSailAnchorage={x:point.x,z:point.z,cargoKg:Freight.cargoKg,position:voyageCheckpoint(),fire:CampLife.saveFire()};
+        state.loneSailAnchorage={...this.checkpoint(),position:voyageCheckpoint()};
       } else {
         // An excursion beyond the swing circle cannot be restored. Retain the
         // last usable position for this berth until the crew weighs anchor.
         const previous=state.loneSailAnchorage;
         if (point && previous?.x===point.x && previous.z===point.z && previous.position?.ship===Boat.ship.id) return true;
-        if (!state.loneSailAnchorage) return;
+        // Weighing a resumed anchor must also clear a ledger-only berth.
+        if (!state.loneSailAnchorage && !Ledger.state.navigation.position?.anchorage) return;
         // A previous graphics checkpoint of this same anchored position
         // must not become a second source of truth after weighing anchor.
         delete state.loneSailAnchorage;
@@ -255,21 +425,24 @@ const Anchorage = {
       return true;
     } catch { return false; }
   },
+  // A continuation has no browser history entry. Recheck the same berth
+  // against the hull, loaded draft and swing circle on both restore paths.
+  recover(saved,position,ship) {
+    if (!position || position.area>.08 || ![saved.x,saved.z,saved.cargoKg].every(Number.isFinite) || saved.cargoKg<0) return null;
+    const point={x:Globe.xNear(saved.x,DEPARTURE.x),z:saved.z};
+    const survey=this.survey(point,ship,Math.max(saved.cargoKg,Freight.cargoKg),position);
+    if (typeof survey==='string' || !this.contains(survey,position.x,position.z)) return null;
+    CampLife.restoreFire(saved.fire,position.waveTime);
+    return survey;
+  },
   read() {
     try {
       const saved=history.state?.loneSailAnchorage;
       if (!saved) return null;
       const position=saved.position && readGraphicsVoyage(saved.position);
-      if (position && [saved.x,saved.z,saved.cargoKg].every(Number.isFinite) &&
-          saved.cargoKg>=0 && position.area<=.08) {
-        const ship=FLEET.find(s=>s.id===position.ship);
-        const point={x:Globe.xNear(saved.x,DEPARTURE.x),z:saved.z};
-        const survey=this.survey(point,ship,Math.max(saved.cargoKg,Freight.cargoKg),position);
-        if (typeof survey!=='string' && this.contains(survey,position.x,position.z)) {
-          CampLife.restoreFire(saved.fire,position.waveTime);
-          return {position,point:survey,ship};
-        }
-      }
+      const ship=position && FLEET.find(s=>s.id===position.ship);
+      const point=this.recover(saved,position,ship);
+      if (point) return {position,point,ship};
       this.save();
       return null;
     } catch { return null; }
@@ -277,34 +450,38 @@ const Anchorage = {
   draw(P) {
     const active=this.motion;
     const elapsed=active ? S.simT-active.started : Infinity;
-    if (!this.point && elapsed>1.3) return;
+    if (!this.point && elapsed>windlassTime) return;
     const point=this.point || active.point;
-    const amount=elapsed>1.3?1: active.raising ? 1-smooth(0,1.3,elapsed) : smooth(0,1.3,elapsed);
-    const bow=this.bow, ship=Boat.ship;
-    const start=M4.xform(Boat.model,[0,hullData(ship).deck(bow)+.03,bow]);
-    const dx=Globe.dx(point.x-Waves.originX-start[0]), dz=point.z-Waves.originZ-start[2];
-    const end=[start[0]+dx*amount,lerp(start[1]-.24,-point.depth,amount),start[2]+dz*amount];
-    if (!this.chain) {
-      const chain=new MeshBuilder(), iron=[.23,.205,.167];
-      chain.cyl([0,0,0],[0,0,1],.021,.021,6,iron,0);
-      this.chain=chain.build();
-      const anchor=new MeshBuilder();
-      anchor.cyl([0,-.16,0],[0,.37,0],.038,.025,6,iron,0,true);
-      anchor.cyl([-.21,.28,0],[.21,.28,0],.025,.025,6,iron,0,true);
-      for (const side of [-1,1]) {
-        anchor.cyl([0,-.16,0],[side*.18,-.09,.02],.040,.035,6,iron,0);
-        anchor.cyl([side*.18,-.09,.02],[side*.26,.07,.06],.035,.012,6,iron,0,true);
-      }
-      this.iron=anchor.build();
-    }
-    const rise=end[1]-start[1], span=Math.hypot(end[0]-start[0],end[2]-start[2]);
-    const model=M4.trs(start,Math.atan2(dx,dz),-Math.atan2(rise,span),0);
-    const length=Math.hypot(rise,span);
-    for (let i=8;i<=10;i++) model[i]*=length;
-    setU(P,'uModel',model); draw(P,this.chain,State.opaque);
-    if (elapsed<1.3) {
-      setU(P,'uModel',M4.trs(end,Boat.heading,0,0));
-      draw(P,this.iron,State.opaque);
+    const amount=elapsed>windlassTime?1: active.raising ? 1-smooth(0,windlassTime,elapsed) : smooth(0,windlassTime,elapsed);
+    const bow=this.bow, ship=Boat.ship, hull=hullData(ship);
+    const start=M4.xform(Boat.model,[0,hull.deck(bow)+.03,bow]);
+    const bed=[start[0]+Globe.dx(point.x-Waves.originX-start[0]),-point.depth,point.z-Waves.originZ];
+    // A portable roller straddles the rail on the outer hull. The survey
+    // and holding circle still start at the original centreline station.
+    const rim=ship.hullOffset ? hull.canoeRim(bow) : hull.deck(bow)+(ship.coaming ?? .25*ship.depth);
+    const out=ship.hullOffset+hull.halfBeam(bow)+.36;
+    const roller=M4.mul(Boat.model,M4.trs([out,rim+.07,bow],0,0,0));
+    const lead=M4.xform(roller,[0,0,0]);
+    const tackle=this.tackle ??= anchorTackle();
+    setU(P,'uModel',roller); draw(P,tackle.roller,State.opaque);
+
+    // Pay out vertically until the stock clears the keel. On the bottom
+    // the shank tips over, pivoting about the eye rather than sinking.
+    const eyeY=lerp(lead[1]-.14,bed[1],amount);
+    const swing=smooth(-.3*ship.depth,-point.depth,eyeY);
+    const eye=mix3(lead,bed,swing);
+    eye[1]=eyeY;
+    const axis=mix3(lead,start,swing);
+    const join=mix3(axis,eye,splice);
+    const elbow=[lead[0],Math.max(lerp(join[1],lead[1],.1),-.72*ship.depth),lead[2]];
+    chainSpan(P,tackle.links,lead,elbow,true);
+    chainSpan(P,tackle.chain,elbow,join);
+    // Retain the resting model matrix on the submerged portion of the rode.
+    chainSpan(P,tackle.tail,axis,eye);
+    if (elapsed<windlassTime) {
+      const pitch=-Math.acos(clamp((eyeY-bed[1])/.61,0,1));
+      setU(P,'uModel',M4.trs(eye,Boat.heading,pitch,0));
+      draw(P,tackle.iron,State.opaque);
     }
   }
 };

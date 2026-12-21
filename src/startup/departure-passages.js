@@ -1,17 +1,19 @@
 (() => {
-  const {bootRoot,bootQuery,voyageStoragePrefix,browserCall,isDepartureQueued,installDeparturePassages}=window.LoneSailCover;
+  const {bootRoot,bootQuery,voyageStoragePrefix,browserCall,isDepartureQueued,installDeparturePassages,startupText,applyStartupLanguage,languageTag}=window.LoneSailCover;
+  applyStartupLanguage();
   // The harbour uses normal game weather presets. Count each scene from its first visible frame.
+  const weather=JSON.parse(document.currentScript.dataset.departureWeather);
   const departurePassages=[
-    {hour:6.35,period:'清晨',weather:'晨间薄雾'}, {hour:13.4,period:'午后',weather:'微风'},
-    {hour:17.65,period:'黄昏',weather:'晴朗'}, {hour:21.2,period:'夜航',weather:'小雨'},
-    {hour:16.3,period:'午后',weather:'风暴'}, {hour:19.7,period:'入夜',weather:'雷暴'},
-    {hour:10.6,period:'上午',weather:'暴雨'}
+    {hour:6.35,period:'dawn',label:'mist',weather:weather.freeWeatherMorningMist}, {hour:13.4,period:'afternoon',label:'breeze',weather:weather.freeWeatherLightBreeze},
+    {hour:17.65,period:'dusk',label:'clear',weather:weather.freeWeatherClear}, {hour:21.2,period:'nightSail',label:'lightRain',weather:weather.freeWeatherLightRain},
+    {hour:16.3,period:'afternoon',label:'storm',weather:weather.freeWeatherStorm}, {hour:19.7,period:'nightfall',label:'thunderstorm',weather:weather.freeWeatherThunderstorm},
+    {hour:10.6,period:'morning',label:'heavyRain',weather:weather.freeWeatherDownpour}
   ];
-  const formatDeparturePassage=passage=>passage.period+' · '+passage.weather;
+  const formatDeparturePassage=passage=>startupText(passage.period)+' · '+startupText(passage.label);
   const pick=items=>items[Math.floor(Math.random()*items.length)];
   // Two shuffle bags, without repeats within a round or across its boundary.
-  const departureLines=[["岸上的灯火渐渐远去。","今夜不急着归航。"],["海图上还有许多空白。","趁风还在，去看看远处的海。"],["海图上有些地方没有名字。","归来的水手很少谈起那些地方。"],["远处的灯塔守着归港的船。","再往外，便是你未曾见过的海。"],["天地辽阔，此身如舟。"],["夜色渐深，岸线已看不见了。","远处还有一盏灯没有熄灭。"]];
-  const loadingLines=["有几座岛只留在了旧海图上。","夜航时，船尾偶尔会拖出一道淡蓝色的水痕。","有些港口的航道，已经和旧海图上画的不一样了。","有水手说，曾在离岸很远的雾里见过灯火。","沉船上的钟，已经许多年没有响过。","暴风雨过后，岸边常能见到断桨和碎木，偶尔还有几件来历不明的旧物。","邮船还没靠岸，栈桥上就已经有人在等信了。","阳光照下来，甲板上的海水渐渐干了，只留下一层薄盐。","一连几日无风，日志上记的仍是同一个港口。","云散以后，桅杆上方露出一片星空。"];
+  const departureLines=['intro1','intro2','intro3','intro4','intro5','intro6'];
+  const loadingLines=['load1','load2','load3','load4','load5','load6','load7','load8','load9','load10'];
   function copyRotation(lines, element) {
     let remaining=[], last;
     return ()=>{
@@ -19,7 +21,8 @@
       last=pick(remaining.filter(line=>line!==last));
       remaining=remaining.filter(line=>line!==last);
       const span=document.createElement('span');
-      for (const [index,line] of (Array.isArray(last)?last:[last]).entries()) {
+      span.lang=languageTag();
+      for (const [index,line] of startupText(last).split('\n').entries()) {
         if (index) span.append(document.createElement('br'));
         span.append(line);
       }
@@ -95,6 +98,7 @@
   const label=document.getElementById('departure-weather');
   function show() {
     label.textContent=formatDeparturePassage(departurePassages[current]);
+    label.lang=languageTag();
     label.hidden=false;
   }
   show();

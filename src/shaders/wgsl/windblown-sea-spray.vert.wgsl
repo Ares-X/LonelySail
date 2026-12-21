@@ -390,7 +390,9 @@ fn emitCrestSpray() {
     let flow = ((unnamed.uWind * (forward + ((2f * drag) * t))) + (crosswind * lateralDrift));
     let motion = (unnamed.uVP * vec4<f32>(flow.x, ((lift * kick) - (gravity * t)), flow.y, 0f));
     let projected = ((motion.xy - ((sprayVertex.gl_Position.xy * motion.w) / vec2(sprayVertex.gl_Position.w))) * vec2<f32>(unnamed.uAspect, 1f));
-    let projectedAxis = normalize((projected + vec2<f32>(0.0001f, 0.0001f)));
+    // Torn-off mist trails along the wind. Its brief lift off the crest must not stand each plume upright.
+    let streamed = projected * select(vec2f(1f, .34f), vec2f(1f), drops);
+    let projectedAxis = normalize((streamed + vec2<f32>(0.0001f, 0.0001f)));
     vJet = vec4<f32>(projectedAxis.x, projectedAxis.y, ((sprayHash((salt + vec2(2f)))) * 31f), diameterNoise);
     vSpray = vec4<f32>(opacity, t, family, select(0f, 1f, drops));
 }

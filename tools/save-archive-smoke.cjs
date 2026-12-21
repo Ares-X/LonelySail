@@ -1,10 +1,8 @@
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
-const path=require('node:path');
-const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
-const game=pathToFileURL(qaGamePath()).href+'?test';
+const {runBrowserSmoke} = require('./browser.cjs');
+const game=qaGameURL()+'?test';
 
 async function voyage(context) {
   const page=await context.newPage();
@@ -32,99 +30,10 @@ async function unavailableDatabase(browser) {
   await page.evaluate(()=>sailQA.SaveArchive.exportFile());
   assert.match(await page.locator('#save-status').textContent(),/导出失败.*access denied/);
   await assert.rejects(page.evaluate(()=>sailQA.SaveArchive.apply({
-    format:sailQA.SaveArchive.format,version:1,account:{coins:50},storage:{}
+    format:sailQA.SaveArchive.format,version:sailQA.SaveArchive.version,account:{...sailQA.Ledger.state,coins:50},storage:{}
   },false)),/access denied/);
   assert.equal(downloaded,false);
   await context.close();
-}
-
-async function classicFleetMigration(browser) {
-  const context=await browser.newContext(), page=await voyage(context);
-  try {
-    const old=await page.evaluate(async()=>{
-      const {fleet,coins}=sailQA.Ledger.state;
-      if (coins!==120 || fleet.active!=='sloop' || Object.keys(fleet.owned).length!==1)
-        throw Error('A new captain must start with 120 coins and only the sloop');
-      const account=structuredClone(sailQA.Ledger.state);
-      delete account.fleet; delete account.navigation; delete account.freight.voyages;
-      account.coins=387; account.shipyard.junk={name:'归潮',hull:2,dye:'indigo',wardrobe:['indigo','madder']};
-      account.homeBay={owned:true,lit:true,ornament:'shell'};
-      localStorage.removeItem('lone-sail.ship');
-      await new Promise((resolve,reject)=>{
-        const tx=sailQA.Ledger.db.transaction('accounts','readwrite');
-        tx.objectStore('accounts').put(account,'captain');
-        tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);
-      });
-      return {format:'lone-sail-save',version:2,account,storage:{'lone-sail.ship':'catamaran','lone-sail.volA':'.75'}};
-    });
-    await page.reload();
-    await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded);
-    const fleet=()=>page.evaluate(()=>({db:sailQA.Ledger.db.name,channel:sailQA.Ledger.channel.name,active:sailQA.Ledger.state.fleet.active,
-      owned:Object.keys(sailQA.Ledger.state.fleet.owned).sort(),coins:sailQA.Ledger.state.coins,fit:sailQA.Ledger.state.shipyard.junk,
-      home:sailQA.Ledger.state.homeBay,loss:sailQA.Ledger.state.navigation.cargoLoss}));
-    const expected={db:'lone-sail.harbour',channel:'lone-sail.harbour',active:'junk',coins:387,
-      owned:['black-pearl','catamaran','corsair','junk','sloop'],fit:old.account.shipyard.junk,home:old.account.homeBay,loss:0};
-    assert.deepEqual(await fleet(),expected,'A classic captain without a ship preference keeps the original default junk, outfits and fitted home');
-    const watchShips=await page.evaluate(backup=>{
-      function pick(offshore,fog,preference) {
-        const old=structuredClone(backup);
-        old.storage['lone-sail.ship']=preference;
-        old.account.offshoreMail.active=offshore;
-        old.account.fogVoyage={active:fog};
-        return sailQA.SaveArchive.parse(JSON.stringify(old)).account.fleet.active;
-      }
-      const mail={boat:{ship:'corsair'},rest:true}, escort={boat:{ship:'catamaran'},rest:true};
-      return [pick(mail,null,'junk'),pick(null,escort,'junk'),pick(mail,escort,'catamaran'),
-        pick({...mail,rest:false},escort,'catamaran'),pick(mail,{...escort,rest:false},'corsair')];
-    },old);
-    assert.deepEqual(watchShips,['corsair','catamaran','catamaran','corsair','catamaran'],
-      'Saved mission hulls outrank stale preferences, and a voyage still under way outranks a parked one');
-    await page.locator('#save-import-file').setInputFiles({name:'classic-v2.json',mimeType:'application/json',
-      buffer:Buffer.from(JSON.stringify(old))});
-    await confirmArchiveImport(page);
-    assert.deepEqual(await fleet(),{...expected,active:'catamaran'},'An imported legacy captain uses the backup’s selected hull');
-    const current=await page.evaluate(()=>sailQA.SaveArchive.snapshot());
-    assert.equal(current.version,3);
-    assert.equal(current.storage['lone-sail.volA'],'.75');
-    delete current.account.fleet;
-    await assert.rejects(page.evaluate(data=>sailQA.SaveArchive.apply(data,false),current),/船队/);
-    assert.deepEqual(await fleet(),{...expected,active:'catamaran'});
-  } finally {await context.close();}
-}
-
-// #732 moved the cape across the home bay. A captain moored at the old cape
-// berth reopens moored at the new one, and the chart keeps the cape revealed.
-async function capeLayoutMigration(browser) {
-  const context=await browser.newContext(), page=await voyage(context);
-  try {
-    await page.evaluate(async()=>{
-      const {DEPARTURE:D}=sailQA, account=structuredClone(sailQA.Ledger.state);
-      delete account.navigation.chartLayout;
-      account.navigation.berth='cape';
-      account.navigation.position={ship:'sloop',x:D.x-150,z:D.z+74,heading:1,u:0,v:0,area:0,sheet:.8,autoTrim:true,
-        hour:12,weatherTime:5,waveTime:5,flood:0,savedAt:Date.now()};
-      account.exploration={cells:btoa(String.fromCharCode(...new Uint8Array(4096))),places:{'charted-lighthouse':true,cape:true}};
-      await new Promise((resolve,reject)=>{
-        const tx=sailQA.Ledger.db.transaction('accounts','readwrite');
-        tx.objectStore('accounts').put(account,'captain');
-        tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);
-      });
-    });
-    await page.reload();
-    await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded);
-    const after=await page.evaluate(()=>{
-      const {Ledger,HARBOURS,ChartSurvey,Weather,harbourAt}=sailQA, cape=HARBOURS.find(p=>p.id==='cape');
-      const nav=Ledger.state.navigation, light=sailQA.Islands.landmarks.find(I=>I.kind==='lighthouse');
-      ChartSurvey.load();
-      const id=ChartSurvey.row(light.z)*sailQA.surveyColumns+ChartSurvey.column(light.x);
-      return {layout:nav.chartLayout,saved:Math.hypot(nav.position.x-cape.x,nav.position.z-cape.z),
-        aboard:Math.hypot(Weather.absX()-cape.x,Weather.absZ()-cape.z),port:harbourAt()?.id,charted:ChartSurvey.has(id)};
-    });
-    assert.equal(after.layout,1);
-    assert.ok(after.saved<1e-6,'the ledger moves the old cape berth to the new one');
-    assert.ok(after.aboard<40 && after.port==='cape','the captain reopens in the new cape berth '+JSON.stringify(after));
-    assert.ok(after.charted,'the known cape is charted at its new place');
-  } finally {await context.close();}
 }
 
 async function failedWrites(page) {
@@ -143,10 +52,11 @@ async function failedWrites(page) {
         Object.entries(original).every(([key,val])=>current[key]===val) && localStorage.getItem('other-app')==='preserve';
     };
     const outcomes=[];
-    for (const failure of ['missing account','missing settings','quota','writes denied','reads denied','idb abort']) {
+    for (const failure of ['old version','missing account','missing settings','quota','writes denied','reads denied','idb abort']) {
       const data=structuredClone(backup), store=Storage.prototype, db=IDBObjectStore.prototype;
       const get=store.getItem, set=store.setItem, put=db.put;
       try {
+        if (failure==='old version') data.version=2;
         if (failure==='missing account') delete data.account;
         if (failure==='missing settings') delete data.storage;
         if (failure==='quota') store.setItem=function(k,v){
@@ -165,13 +75,12 @@ async function failedWrites(page) {
       finally {store.getItem=get;store.setItem=set;db.put=put;}
       if (!await unchanged()) throw Error('restore modified existing data after '+failure);
     }
-    const incomplete={...backup,version:1}; delete incomplete.storage;
-    await sailQA.SaveArchive.apply(incomplete,false);
+    await sailQA.SaveArchive.apply(backup,false);
     return {outcomes,coins:sailQA.Ledger.state.coins,unchangedShip:localStorage.getItem('lone-sail.ship')};
   });
-  assert.equal(result.outcomes.length,6);
+  assert.equal(result.outcomes.length,7);
   assert.equal(result.coins,391);
-  assert.equal(result.unchangedShip,'junk');
+  assert.equal(result.unchangedShip,null,'current restore replaces the old settings with the incoming settings');
 }
 
 async function restoredTabs(context,page) {
@@ -244,22 +153,99 @@ async function restoredTabs(context,page) {
   assert.deepEqual(after.slice(1),[after[2],after[2],604,1,null]);
 }
 
-async function repairDamagedAccount(browser) {
+async function changedStoryDuringRestart(context,page) {
+  const peer=await voyage(context);
+  try {
+    await page.exposeFunction('commitOtherTabStoryRevision',()=>peer.evaluate(async()=>{
+      await sailQA.Ledger.change(d=>{d.coins++;});
+      return sailQA.Ledger.state.revision;
+    }));
+    await page.evaluate(async()=>{
+      const {Ledger,SaveArchive,Naturalist}=sailQA;
+      const previous=await SaveArchive.previous(), captured=await SaveArchive.snapshot();
+      const archiveId=Ledger.state.archiveId, key='lone-sail.ship', original=localStorage.getItem(key);
+      localStorage.setItem(key,'junker');
+      const verify=Naturalist.verifyArchiveImages;
+      let peerRevision;
+      Naturalist.verifyArchiveImages=async function(...args) {
+        await verify.apply(this,args);
+        peerRevision=await window.commitOtherTabStoryRevision();
+      };
+      try {
+        const failure=await SaveArchive.startOver().then(()=>'',error=>error.message);
+        if (!/存档已更新.*刷新/.test(failure)) throw Error('Same-story write should make the restart ask for a refresh');
+        await Ledger.reload();
+        if (peerRevision!==captured.account.revision+1 || Ledger.state.archiveId!==archiveId ||
+            Ledger.state.revision!==peerRevision || Ledger.state.coins!==captured.account.coins+1 ||
+            localStorage.getItem(key)!=='junker' || JSON.stringify(await SaveArchive.previous())!==JSON.stringify(previous))
+          throw Error('Stale restart changed the updated captain, previous story or local settings');
+      } finally {
+        Naturalist.verifyArchiveImages=verify;
+        if (original===null) localStorage.removeItem(key); else localStorage.setItem(key,original);
+      }
+    });
+  } finally {await peer.close();}
+}
+
+async function repairDamagedAccount(browser,{previous=false}={}) {
   const context=await browser.newContext(), page=await voyage(context);
   const backup=await page.evaluate(async()=>{
     await sailQA.Ledger.change(d=>{d.coins=513;});
-    const archive=await sailQA.SaveArchive.snapshot();
+    return sailQA.SaveArchive.snapshot();
+  });
+  if (previous) {
+    await page.reload();
+    await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded);
+    await page.locator('#new-game').click();
+    await confirmArchiveImport(page);
+    await page.evaluate(()=>sailQA.render()); // Finish the fresh departure before corrupting its save.
+    assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),120);
+    await page.evaluate(async()=>{
+      await sailQA.Ledger.change(d=>{d.coins=713;});
+      const previous=await sailQA.SaveArchive.previous(), readCaptain=()=>new Promise((resolve,reject)=>{
+        const req=sailQA.Ledger.transaction().objectStore('accounts').get('captain');
+        req.onsuccess=()=>resolve(req.result); req.onerror=()=>reject(req.error);
+      });
+      const captain=await readCaptain(), put=IDBObjectStore.prototype.put;
+      let aborted=false;
+      IDBObjectStore.prototype.put=function(value,key) {
+        const req=put.call(this,value,key);
+        if (key==='captain' && value.coins===120)
+          req.addEventListener('success',()=>{this.transaction.abort(); aborted=true;});
+        return req;
+      };
+      try {
+        let rejected=false;
+        try {await sailQA.SaveArchive.startOver();} catch {rejected=true;}
+        if (!aborted || !rejected) throw Error('The captain commit must abort and reject the new story');
+        if (JSON.stringify(await readCaptain())!==JSON.stringify(captain) ||
+            JSON.stringify(await sailQA.SaveArchive.previous())!==JSON.stringify(previous))
+          throw Error('Failed restart changed the current captain or the previous story');
+      } finally {IDBObjectStore.prototype.put=put;}
+    });
+    await changedStoryDuringRestart(context,page);
+  }
+  await page.evaluate(async()=>{
     await new Promise((resolve,reject)=>{
       const tx=sailQA.Ledger.db.transaction('accounts','readwrite'), store=tx.objectStore('accounts');
       store.put({coins:-1,original:'preserve'},'captain');
       store.put('original photograph with unknown owner','photo:orphan');
       tx.oncomplete=resolve; tx.onabort=()=>reject(tx.error);
     });
-    return archive;
   });
   await page.reload(); await page.waitForFunction(()=>window.sailQA?.Ledger.damagedAccount);
-  await assert.rejects(page.evaluate(b=>sailQA.SaveArchive.apply({version:1,format:b.format,account:{coins:45}},false),backup),/完整备份/);
-  await page.locator('#save-import-file').setInputFiles({name:'restore.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(backup))});
+  if (previous) {
+    await page.waitForFunction(()=>window.sailQA?.rendererReady);
+    await page.evaluate(()=>sailQA.render());
+    await page.locator('#deck-tools-toggle').click();
+    await page.locator('#help-open').click();
+    await page.locator('#help-tabs [data-manual="save"]').click();
+    await page.locator('#save-previous').click();
+    await page.locator('#decision-title',{hasText:'找回旧存档'}).waitFor();
+  } else {
+    await assert.rejects(page.evaluate(b=>sailQA.SaveArchive.apply({version:2,format:b.format,account:{coins:45}},false),backup),/旧存档|older saves|古いセーブ/);
+    await page.locator('#save-import-file').setInputFiles({name:'restore.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(backup))});
+  }
   await confirmArchiveImport(page);
   assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),513);
   assert.match(await page.locator('#save-status').textContent(),/存档已恢复/);
@@ -306,15 +292,11 @@ async function lostConnection(browser) {
   } finally {await context.close();}
 }
 
-(async()=>{
-  const browser=await launchBrowser();
-  try {
+runBrowserSmoke(async browser=>{
     await unavailableDatabase(browser);
-    await classicFleetMigration(browser);
-    await capeLayoutMigration(browser);
     const context=await browser.newContext({viewport:{width:800,height:600}}), page=await voyage(context);
     await failedWrites(page); await restoredTabs(context,page);
-    await context.close(); await repairDamagedAccount(browser); await lostConnection(browser);
+    await context.close(); await repairDamagedAccount(browser);
+    await repairDamagedAccount(browser,{previous:true}); await lostConnection(browser);
     console.log('Verified database denial, damaged account repair, rollback after storage failures, fish receipts, active voyages across restored tabs and a ledger the browser closed.');
-  } finally {await browser.close();}
-})().catch(err=>{console.error(err);process.exitCode=1;});
+});

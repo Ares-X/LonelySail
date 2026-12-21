@@ -1,13 +1,12 @@
 /* Sail both piers under long frames and settle each delivery once across tabs. */
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
-const {grantFixtureHull}=require('./fleet-fixture.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
+const {grantFixtureHull,ensureUnderway}=require('./fleet-fixture.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const path=require('node:path');
-const {pathToFileURL}=require('node:url');
-const {launchBrowser} = require('./browser.cjs');
-const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?test&seed=9848';
+const {runBrowserSmoke} = require('./browser.cjs');
+const url=qaGameURL(process.argv[2])+'?test&seed=9848';
 
 // The game script starts once the GPU device is open, so sailQA appears a moment after load.
 async function ledgerReady(page) {
@@ -160,9 +159,149 @@ async function merchantTrips(page,other,opening) {
   assert.equal(await page.evaluate(()=>sailQA.Ledger.state.finance.turn),4,'弃货不增长商誉');
   return {available:afterBuy,safeProfit:first.profit,wreckProfit:damaged.profit,indemnity:damaged.claim};
 }
-async function main() {
-  const browser=await launchBrowser();
+async function offshoreTrips(page) {
+  const open = async () => {
+    if (!await page.locator('#port-office').evaluate(el=>el.open)) await office(page);
+  };
+  const accept=page.locator('[data-office-key=accept-offshore]');
+  const card=page.locator('.cargo-offer').filter({has:accept});
+  const placeAndDeliver=()=>page.evaluate(async()=>{
+    const {Boat,Weather,Globe,Ledger,Freight}=sailQA;
+    const place=mark=>{Boat.x+=Globe.dx(mark.x-Weather.absX()); Boat.z+=mark.z-Weather.absZ();};
+    const cargo=Freight.current();
+    place(Freight.nextMark(cargo));
+    await Freight.recordWaypoint(cargo);
+    place(Freight.nextMark(Freight.current()));
+    await Freight.deliver(cargo.id);
+    return Ledger.state.freight.voyages.offshore.pay;
+  });
+  const glass=await page.evaluate(()=>sailQA.Freight.tradeQuota('small').left);
+  for (const [quote,pay,left] of [['105–210',210,2],['45–90',90,1]]) {
+    await open();
+    assert.match(await card.innerText(),new RegExp(quote+' 银币'));
+    assert.match(await card.innerText(),new RegExp('本航季剩 '+left+' / 2 单'));
+    await loadCargo(page,'offshore');
+    assert.equal(await placeAndDeliver(),pay);
+  }
+  await open();
+  assert.equal(await accept.isDisabled(),true);
+  assert.equal(await accept.innerText(),'本航季已接满');
+  assert.match(await page.evaluate(()=>sailQA.Freight.start('offshore').then(()=>'',err=>err.message)),/本航季外运委托已接满/);
+  assert.equal(await page.evaluate(()=>sailQA.Freight.tradeQuota('small').left),glass);
+}
+async function mixedIceReceipt(browser) {
+  const page=await browser.newPage();
   try {
+    await page.goto(url+'&voyage=free&nostart');
+    await ledgerReady(page);
+    await page.waitForFunction(()=>sailQA.rendererReady && sailQA.VoyageSurvival.loaded);
+    await office(page);
+    await loadCargo(page,'glacier-ice');
+    await page.locator('#port-office .panel-close').click();
+
+    // Feed the real ice and crest callbacks at the charted route, without sailing or rendering this fixture.
+    await page.evaluate(()=>{
+      sailQA.S.simT+=1316;
+      sailQA.Freight.update(1316,.2);
+    });
+    await page.waitForFunction(()=>sailQA.Ledger.state.freight.cargo?.elapsed===1316 && !sailQA.Freight.saving);
+    await page.evaluate(()=>{
+      const {Boat,Freight,HARBOURS,S,VoyageSurvival,Waves}=sailQA, [home,cape]=HARBOURS;
+      Object.assign(Boat,{x:(home.x+cape.x)/2-Waves.originX,z:(home.z+cape.z)/2-Waves.originZ,
+        heading:0,area:1,u:1.2,v:0,roll:0,rv:0});
+      S.simT+=9.875; Freight.update(9.875,.2);
+      // Same order as the normal frame: strike enqueues the hull/hold change, then freight reaches its checkpoint.
+      VoyageSurvival.observe({id:'mixed-ice-receipt',height:3.1,bearing:Math.PI/2,seconds:0,required:10.8,impact:true},.02);
+      S.simT+=.125; Freight.update(.125,.2);
+    });
+    await page.waitForFunction(()=>!sailQA.Freight.saving && sailQA.Ledger.state.freight.cargo?.elapsed===1326 &&
+      sailQA.Ledger.state.navigation.crests.includes('mixed-ice-receipt'));
+    await page.evaluate(()=>{
+      const {Boat,HARBOURS,Waves}=sailQA, cape=HARBOURS.find(port=>port.id==='cape');
+      Object.assign(Boat,{x:cape.x-Waves.originX,z:cape.z-Waves.originZ});
+    });
+    await office(page);
+    await page.getByRole('button',{name:'交货收款'}).click();
+    await page.waitForFunction(()=>sailQA.Ledger.state.freight.completed===1);
+    await page.waitForFunction(()=>document.querySelector('#office-status').textContent.includes('交货收入'));
+    assert.match(await page.locator('#office-status').innerText(), /原运费 47 银币 · 多重货损（含破浪），货损少付 2 银币 · 交货收入 45 银币/);
+    assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),165);
+  } finally { await page.close(); }
+}
+// Read the very same berth state in both languages without taking another physics or delivery step.
+async function checkEnglishQuay(page,label,hint) {
+  await page.keyboard.press('h');
+  const help=page.locator('#help');
+  await help.locator('button[data-manual="settings"]').click();
+  const language=help.locator('#game-language');
+  const repaint=()=>page.evaluate(()=>sailQA.Chart.updateRoute(sailQA.Chart.lastPilot));
+  await language.selectOption('en');
+  await repaint();
+  const quay=page.locator('#quay-deliver');
+  assert.equal(await quay.getAttribute('lang'),'en');
+  assert.equal(await quay.locator('span').textContent(),label);
+  assert.match(await page.locator('#route').textContent(),hint);
+  await language.selectOption('zh');
+  await repaint();
+  await page.keyboard.press('Escape');
+}
+async function overshoot(page) {
+  await page.keyboard.press('Escape');
+  await page.locator('#chart-open').click();
+  await page.locator('#passage-start').click();
+  const leg=phase=>page.evaluate(phase=>{
+    const {step,harbourAt,PassagePilot,Chart,Boat,S}=sailQA;
+    const start=S.simT;
+    const moving=()=>phase==='sail' ? PassagePilot.target : phase==='miss' ? harbourAt() : !harbourAt();
+    const limit=phase==='sail'?2400:120;
+    let grounded=false;
+    for (let i=0;i<limit*20 && moving();i++) {
+      step(.05,0); grounded ||= Boat.ground>0;
+    }
+    step(.1); Chart.updateRoute();
+    return {port:harbourAt()?.id,grounded,elapsed:S.simT-start};
+  },phase);
+  const first=await leg('sail');
+  assert.ok(first.port==='cape' && !first.grounded,JSON.stringify(first));
+  assert.match(await page.locator('#route').innerText(),/收帆减速/);
+  await checkEnglishQuay(page,'Deliver pilot lamps',/Lower sail to slow down/);
+  await page.keyboard.down('w');
+  const miss=await leg('miss');
+  await page.keyboard.up('w');
+  // Holding W for two minutes past the berth can run on to the far bank.
+  assert.ok(!miss.port,JSON.stringify(miss));
+  assert.match(await page.locator('#quay-deliver').innerText(),/收缆回泊/);
+  await checkEnglishQuay(page,'Haul back to berth',/You passed the berth/);
+  await page.keyboard.press('j');
+  await page.evaluate(()=>sailQA.Chart.updateRoute(sailQA.Chart.lastPilot));
+  assert.match(await page.locator('#quay-deliver').innerText(),/松缆/);
+  await checkEnglishQuay(page,'Release line',/Steer to take over/);
+  const back=await leg('back');
+  assert.ok(back.port==='cape' && !back.grounded && back.elapsed<=120,JSON.stringify(back));
+  assert.equal(await page.evaluate(()=>sailQA.Ledger.state.freight.completed),0);
+  await page.keyboard.press('j');
+  await page.locator('#quay-reply').waitFor();
+  assert.equal(await page.evaluate(()=>sailQA.Ledger.state.freight.completed),1);
+}
+runBrowserSmoke(async browser=>{
+    // The same letter in a free voyage must leave the choice of departure to the skipper.
+    const free=await browser.newPage();
+    await free.goto(url+'&voyage=free&nostart');
+    await ledgerReady(free);
+    await office(free);
+    await loadCargo(free,'glass');
+    await free.locator('#port-office[open] [data-office-key=pilot]').waitFor();
+    assert.ok(await free.locator('#shore-open').isVisible());
+    await free.close();
+    const late=await browser.newPage();
+    await late.goto(url.replace('9848','17')+'&voyage=free');
+    await ensureUnderway(late);
+    await office(late);
+    await loadCargo(late,'glass');
+    await overshoot(late);
+    await late.close();
+    await mixedIceReceipt(browser);
+
     const context=await browser.newContext({viewport:{width:1080,height:720}});
     const page=await context.newPage(), other=await context.newPage(), errors=[];
     for (const tab of [page,other]) {
@@ -192,6 +331,12 @@ async function main() {
     await page.locator('#quay-deliver').waitFor();
     assert.match(await page.locator('#quay-deliver').innerText(),/递上引航灯/);
     assert.ok(await page.locator('#passage-helm').isHidden(),'到栈桥时引水员交还了船舵');
+    // Give a skipper time to read the handover before pressing J.
+    const berth=await page.evaluate(()=>{
+      for(let i=0;i<900;i++) sailQA.advanceFrame(1/30);
+      return {port:sailQA.harbourAt()?.id,canvas:sailQA.Boat.area,ground:sailQA.Boat.ground};
+    });
+    assert.deepEqual(berth,{port:'cape',canvas:0,ground:0});
     const lens=await page.evaluate(()=>({...sailQA.Freight.current(),fee:sailQA.Freight.payment(sailQA.Freight.current())}));
     await page.keyboard.press('j');
     await page.locator('#quay-reply').waitFor();
@@ -261,6 +406,4 @@ async function main() {
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify({lensSeconds:lens.elapsed,lensCondition:lens.condition,lensFee:lens.fee,
       mailSeconds:mail.elapsed,mailFee:mail.fee,coinsAfterTwoTrips:coins,merchant}));
-  } finally {await browser.close();}
-}
-main().catch(err=>{console.error(err);process.exitCode=1;});
+});

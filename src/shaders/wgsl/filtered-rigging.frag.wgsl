@@ -133,7 +133,12 @@ fn main(@location(0) @interpolate(flat) vLine: vec4<f32>, @builtin(position) gl_
     let radius = mix(vRadii.x, vRadii.y, clamp(along / len, 0f, 1f));
     let halfWidth = max(abs(direction) * 0.5f, vec2(0.00001f));
     let slice = ropePixel(offset + radius, halfWidth) - ropePixel(offset - radius, halfWidth);
-    let coverage = slice.x * (clamp(along + 0.5f, 0f, 1f) - clamp(along - len + 0.5f, 0f, 1f));
+    let square = slice.x * (clamp(along + 0.5f, 0f, 1f) - clamp(along - len + 0.5f, 0f, 1f));
+    // Spans of a thick rope overlap in round caps. Cut square, they left a bright slit at every bend.
+    let beyond = max(max(-along, along - len), 0f);
+    let cap = sqrt(max(0f, radius * radius - beyond * beyond));
+    let round = ropePixel(offset + cap, halfWidth) - ropePixel(offset - cap, halfWidth);
+    let coverage = mix(square, round.x, smoothstep(1f, 2.5f, radius));
     if (coverage < 0.001f) { discard; }
 
     let view = normalize(unnamed.uCamPos - vWorld);
@@ -152,7 +157,7 @@ fn main(@location(0) @interpolate(flat) vLine: vec4<f32>, @builtin(position) gl_
     let lay = 3f * vTurns + 0.47746f * asin(arc);
     let relief = (cos(6.28318f * lay) * smoothstep(1.3f, 3.3f, radius)) * (1f - smoothstep(0.16f, 0.52f, fwidth(lay)));
     if (unnamed.uStrike.w > 0.001f) { light += strikeSurfaceLight(normal, vWorld); }
-    let colour = ((vFiber * (1f + 0.12f * relief)) * (1f - 0.28f * unnamed.uWet)) * light;
+    let colour = ((vFiber * (1f + 0.26f * relief)) * (1f - 0.28f * unnamed.uWet)) * light;
     let fogged = mix(unnamed.uFogCol, colour, vec3(exp(-length(unnamed.uCamPos - vWorld) * unnamed.uFogDen)));
     return vec4(fogged * coverage, coverage);
 }

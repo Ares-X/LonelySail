@@ -1,3 +1,4 @@
+import sceneLabels from '../../../core/scene-identifiers.js';
 import { pi } from './kit.js';
 export const timber = 0xe2c8a6,
   dark = 0x867465,
@@ -8,10 +9,10 @@ export const timber = 0xe2c8a6,
 
 // A hanging and a standing fitting share the same cage and emitting origin.
 export function lantern(K, parent, x, y, z, s = 1, energy = 1) {
-  const { group, cyl, hoop, orb, beam, lightPoints, anchor } = K;
-  const g = group(parent, '黄铜风灯', x, y, z);
+  const { group, cyl, hoop, beam, lightPoints, anchor } = K;
+  const g = group(parent, sceneLabels["brass-storm-lantern"], x, y, z);
   g.scale.setScalar(s);
-  cyl(g, 'fire', 0xef9542, 0, 0, 0, 0.118, 0.117, 0.29, 12);
+  cyl(g, 'fire', 0x85958d, 0, 0, 0, 0.118, 0.117, 0.29, 18);
   for (const sign of [-1, 1]) {
     cyl(g, 'iron', iron, 0, 0.17 * sign, 0, 0.154, 0.158, 0.045);
     hoop(g, 'iron', brass, 0, 0.075 * sign, 0, 0.136, 0.011);
@@ -51,8 +52,10 @@ export function lantern(K, parent, x, y, z, s = 1, energy = 1) {
   cyl(g, 'iron', iron, 0, 0.305, 0, 0.055, 0.074, 0.075);
   cyl(g, 'iron', iron, 0, -0.22, 0, 0.153, 0.102, 0.059);
   hoop(g, 'iron', iron, 0, 0.401, 0, 0.068, 0.012, [0, 0, 0]);
-  orb(g, 'fire', 0xffe1ac, 0, 0.006, 0, 0.092, 0.123, 0.092);
-  if (energy) lightPoints.push({ at: anchor(g, '灯芯', 0, 0, 0), energy });
+  cyl(g, 'iron', brass, 0, -.116, 0, .042, .097, .072);
+  cyl(g, 'iron', iron, 0, -.067, 0, .028, .034, .041);
+  cyl(g, 'plain', 0x271d17, 0, -.022, 0, .012, .017, .057, 7);
+  if (energy) lightPoints.push({ at: anchor(g, sceneLabels["wick"], 0, 0, 0), energy });
   return g;
 }
 export function bollard(K, g, x, z, top = 1.03, wrap = true) {
@@ -78,7 +81,7 @@ export function bollard(K, g, x, z, top = 1.03, wrap = true) {
 }
 export function winch(K, parent, x, y, z, angle = 0) {
   const { group, box, beam, cyl, hoop, rope, anchor } = K;
-  const g = group(parent, '岸吊', x, y, z, angle);
+  const g = group(parent, sceneLabels["quayside-crane"], x, y, z, angle);
   box(g, 'oak', dark, 0, 2.21, 0, 0.24, 4.7, 0.25);
   box(g, 'oak', timber, -0.82, 4.24, 0, 2.6, 0.23, 0.21, [0, 0, 0.035]);
   beam(g, dark, [0, 2.72, 0], [-1.39, 4.17, 0], 0.16, 0.18);
@@ -130,41 +133,11 @@ export function winch(K, parent, x, y, z, angle = 0) {
   for (let i = 0; i < 4; i++)
     box(g, 'iron', iron, 0, 0.86, 0.28, 0.634, 0.032, 0.03, [0, 0, (pi * i) / 4]);
   cyl(g, 'oak', dark, 0, 0.86, 0, 0.155, 0.155, 0.62, 10, [pi / 2, 0, 0]);
-  anchor(g, '滑轮下挂点', -1.6, 3.17, 0);
-  return g;
-}
-export function fishRack(K, parent, x, y, z) {
-  const { box, group, rope, orb, rand } = K;
-  const g = group(parent, '晾鱼架', x, y, z);
-  for (const i of [-1, 1]) box(g, 'oak', timber, i * 0.94, 0.99, 0, 0.09, 2.05, 0.09);
-  box(g, 'oak', timber, 0, 1.83, 0, 2.15, 0.073, 0.07);
-  for (let i = -3; i <= 3; i++) {
-    const u = i * 0.24,
-      v = rand(1.14, 1.36);
-    rope(
-      g,
-      hemp,
-      [
-        [u, 1.85, -0.04],
-        [u, 1.84, 0.05],
-        [u, v + 0.14, 0.05],
-      ],
-      0.009,
-      4,
-    );
-    const f = group(g, '银鱼', u, v, 0.05);
-    f.rotation.z = rand(-0.15, 0.15);
-    orb(f, 'iron', 0x879698, 0, 0, 0, 0.068, 0.237, 0.044);
-    orb(f, 'plain', 0xd1bf99, 0.033, -0.02, 0.013, 0.036, 0.186, 0.031);
-    orb(f, 'plain', 0x131719, -0.009, -0.15, 0.034, 0.012, 0.012, 0.01, 6);
-    for (let side of [-1, 1])
-      orb(f, 'plain', 0x677171, 0.029 * side, 0.25, 0, 0.029, 0.086, 0.017, 6).rotation.z =
-        -side * 0.43;
-  }
+  anchor(g, sceneLabels["lower-pulley-attachment"], -1.6, 3.17, 0);
   return g;
 }
 export function cargo(K, parent, x, y, z, yaw, route, style = 'barrel') {
-  const { group, model, cyl, box, hoop, rand } = K;
+  const { group, model, cyl, box, rand } = K;
   const g = group(parent, style, x, y, z, yaw);
   if (route !== 'code') {
     const id =
@@ -180,8 +153,13 @@ export function cargo(K, parent, x, y, z, yaw, route, style = 'barrel') {
     return o;
   }
   if (style === 'coil') {
-    for (let i = 0; i < 6; i++)
-      hoop(g, 'plain', hemp, 0, 0.025 + 0.018 * i, 0, 0.14 + 0.018 * i, 0.021);
+    // A loose line coiled on itself, including the tail falling over the turns.
+    const turns = Array.from({length: 91}, (_,i) => {
+      const a = i*pi/8, r = .23-.008*Math.sin(.47*a)-.017*Math.sin(.13*a);
+      return [Math.cos(a)*r+.014*Math.sin(a*.34),.024+.042*i/16,.83*r*Math.sin(a)];
+    });
+    turns.push([-.056,.24,-.244],[.115,.052,-.265],[.288,.027,-.193]);
+    K.rope(g, hemp, turns, .022, 124);
   } else if (style === 'crate') {
     for (const s of [-1, 1])
       for (let j = 0; j < 4; j++) {
