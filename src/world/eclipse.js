@@ -1,0 +1,70 @@
+import { DEPARTURE, Globe } from './geography.js';
+
+// Eclipses of the sun and the moon (#94). Nothing announces them at sea; the sky (sky.js) shows them.
+// Twice in each 48-day year of the weather clock an eclipse season brings one of each, a few days apart, on the local
+// ship's clock: the sun's from late morning to early afternoon, the moon's around midnight. The moon's shadow runs along a
+// band of latitude: inside it the sun is covered whole, farther off less of it, and beyond some thirty degrees none. The
+// earth's shadow falls on the moon wherever it is night. Bands fall within forty-five degrees of the home waters.
+// Lengths are in the radii of the disk covered, times in hours of the ship's clock. The moon's disk is a little larger than
+// the sun's, so the sun can be covered whole. Its pace is slowed about the middle so totality lasts some twenty-five minutes
+// of the clock, not the three of a real one, and the partial phases an hour and a half each side.
+const SEASON_DAYS=24, MOON=1.03, SUN_CONTACT=1+MOON;
+const BAND=3.5, REACH=35, HOME_LATITUDE=90*Globe.latitude(DEPARTURE.z);
+// The earth's shadow, in moon radii: the dark core and the half shadow about it.
+const UMBRA=2.6, PENUMBRA=4.6, MOON_PACE=2;
+
+// MurmurHash3's finaliser over the season and what is drawn for it.
+const hash=(k,salt)=>{
+  let h=Math.imul(k,0x9e3779b1)+Math.imul(salt,0x85ebca6b)|0;
+  h=Math.imul(h^h>>>16,0x85ebca6b); h=Math.imul(h^h>>>13,0xc2b2ae35); h^=h>>>16;
+  return (h>>>0)/4294967296;
+};
+// The share of a unit disk covered by a disk of radius r whose centre is c away.
+function covered(c,r) {
+  if (c>=1+r) return 0;
+  if (c<=Math.abs(r-1)) return r>=1 ? 1 : r*r;
+  const a=Math.acos((c*c+1-r*r)/(2*c)), b=Math.acos((c*c+r*r-1)/(2*c*r));
+  return (a+r*r*b-.5*Math.sqrt((-c+1+r)*(c+1-r)*(c-1+r)*(c+1+r)))/Math.PI;
+}
+// How far the moon has passed the middle of the sun's eclipse, slowed about it.
+const solarTrack=hours=>.128*hours+.5445*hours**3;
+
+const Eclipse={
+  // The k-th season's two eclipses: the hour of the ship's clock each is deepest at (counted from day 0), the latitude the
+  // sun's is total along, how far the moon passes from the middle of the earth's shadow, and how dark the shadow is
+  // (Danjon's scale, 1 dark brown to 3.5 bright copper).
+  season(k) {
+    const day=k*SEASON_DAYS+3+Math.floor(16*hash(k,1));
+    const moonDay=day+(hash(k,2)<.5 ? -1 : 1)*(3+Math.floor(5*hash(k,3)));
+    return {
+      sun:{peak:24*day+10.5+3*hash(k,4),band:HOME_LATITUDE+90*(hash(k,5)-.5)},
+      moon:{peak:24*moonDay+23.2+1.6*hash(k,6),miss:3.2*hash(k,7),danjon:1+2.5*hash(k,8)}
+    };
+  },
+  // sun: [along, across] the moon's centre from the sun's in sun radii, the sunlight left, the corona's strength.
+  // moon: [along, across] the earth's shadow from the moon's centre in moon radii, the moonlight left, Danjon's scale.
+  sun:[0,0,1,0], moon:[0,9,1,2],
+  // hours: the ship's clock counted from day 0; latitude: the vessel's, from -1 to 1.
+  update(hours,latitude) {
+    this.sun=[0,0,1,0]; this.moon=[0,9,1,2];
+    const k=Math.floor(hours/24/SEASON_DAYS);
+    for (let i=k-1;i<=k+1;i++) {
+      const {sun,moon}=this.season(i);
+      const p=hours-sun.peak;
+      if (Math.abs(p)<1.5) {
+        const off=Math.abs(90*latitude-sun.band);
+        const across=off<BAND ? (MOON-1)*off/BAND : MOON-1+(off-BAND)/(REACH-BAND)*(SUN_CONTACT-(MOON-1));
+        const along=solarTrack(p), light=1-covered(Math.hypot(along,across),MOON);
+        if (across<SUN_CONTACT) this.sun=[along,across,light,1-Math.min(1,light/.003)];
+      }
+      const q=hours-moon.peak;
+      if (Math.abs(q)<3) {
+        const along=MOON_PACE*q, c=Math.hypot(along,moon.miss), dark=covered(c,UMBRA);
+        const light=(1-dark)*(1-.5*covered(c,PENUMBRA))+dark*.012*moon.danjon;
+        this.moon=[-along,-moon.miss,light,moon.danjon];
+      }
+    }
+  }
+};
+
+export { Eclipse };
