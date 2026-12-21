@@ -1,4 +1,12 @@
 export default {
+  "listenAtNight": "Listen for fish breaking the surface. Cast just beside the splash.",
+  "followShoal": "Fish at 0.5 m during a rise. Try 1.5 m as the rings fade.",
+  "huntEdge": "Try below the edges of a bait ball for larger hunters.",
+  "bestBite": "Best catch at {time} on {bait}, {depth} m down.",
+  "shoalSounds": "The shoal has sounded. Try setting the hook at 1.5 m.",
+  "reuseRecord": "Use best catch setup · {setup}",
+  "shortRecord": "{gap} short of your target",
+  "levelRecord": "Close, but still short of a new best",
   "castRipples": "Cast towards the ripples. Fish will also take a bait at the edge of the school.",
   "boatOutrunsLure": "The boat is pulling away from the lure. Shorten sail or troll astern.",
   "formerBest": "Previous best {value}",

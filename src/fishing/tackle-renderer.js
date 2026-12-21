@@ -123,7 +123,8 @@ const FishingRodMotion = {
     const brace=fight?smooth(0,.12,f.age):0;
     const braced=brace*(.20+(f.rodLiftAngle||0)+.19*strike-.11*f.towLoad);
     // Positive side pressure moves the hands to screen right, opposite positive world yaw.
-    const aim=brace*(clamp(angWrap(f.angle-station),-1.16,1.16)*.72-.56*f.sidePressure);
+    const followArc=fight && f.fightClass!=='small' ? 1.92 : 1.16;
+    const aim=brace*(clamp(angWrap(f.angle-station),-followArc,followArc)*.72-.56*f.sidePressure);
     const breath=.012*Math.sin(S.simT*1.63)+.005*Math.sin(.7+S.simT*.91);
     const pitch=.32+breath+(bottomWait || (bottom && phase==='bite')?.12:0)+.98*backswing-.19*follow+braced+.23*stroke;
     const yaw=station+.105+aim+.47*backswing-.085*follow-.12*stroke;
@@ -1181,7 +1182,7 @@ const FishingVisual = {
     // the port edge of the slip as it turns and the camera follows behind.
     if (innerWidth>680 && RT.w>RT.h) {
       const right=norm3(cross3(add3(target,scale3(eye,-1)),[0,1,0]));
-      return {eye,target:add3(target,scale3(right,-.19*L))};
+      return {eye,target:add3(target,scale3(right,-.30*L))};
     }
     return {eye,target};
   },
@@ -1364,15 +1365,20 @@ const FishingVisual = {
   fightFloat(tip,end){
     const f=Fishing,motion=FishingRodMotion;
     const span=Math.max(.01,Math.hypot(...tip.map((v,i)=>v-end[i])));
-    const running=mix3(end,tip,clamp(f.floatDepth/span,0,.92));
+    // The stop sets leader length to the eye, not the centre of the float.
+    // As the fish comes under the rod the shaft follows the line up to
+    // the tip, rather than hanging across the rolling flank.
+    const running=mix3(end,tip,clamp((f.floatDepth+.179)/span,0,.92));
     const standing=[end[0],end[1]+f.strikeDepth+FLOAT_TRIM+motion.floatHeave,end[2]];
     const travel=smooth(0,.65,f.age),pos=mix3(standing,running,travel);
     // The strike leaves the float in the same pose. The swing to the running
     // line turns it over after the hook tick.
-    const pitch=lerp(FLOAT_IDLE_PITCH,-.75,travel);
+    const dx=tip[0]-end[0], dz=tip[2]-end[2];
+    const yaw=f.angle+angWrap(Math.atan2(-dx,-dz)-f.angle)*travel;
+    const pitch=lerp(FLOAT_IDLE_PITCH,-Math.atan2(Math.hypot(dx,dz),tip[1]-end[1]),travel);
     const roll=travel<1?(1-travel)*floatIdleRoll(motion):0;
-    const eye=M4.xform(M4.trs(pos,f.angle,pitch,roll),[0,-.179,0]);
-    return {pos,pitch,roll,eye};
+    const eye=M4.xform(M4.trs(pos,yaw,pitch,roll),[0,-.179,0]);
+    return {pos,yaw,pitch,roll,eye};
   },
   fightAttitude(visual=false){
     const f=Fishing, motion=FishingRodMotion;
@@ -1858,8 +1864,8 @@ const FishingVisual = {
     }
     if(m!=='lost'){
       if(pose && f.method==='float'){
-        const {pos,pitch,roll,eye}=this.fightFloat(tip,end);
-        draw(this.float,pos,f.angle,pitch,roll,1,0,[0,0,1,0]);
+        const {pos,yaw,pitch,roll,eye}=this.fightFloat(tip,end);
+        draw(this.float,pos,yaw,pitch,roll,1,0,[0,0,1,0]);
         line(eye,end,0);
         end=pos;
       }
