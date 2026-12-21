@@ -1175,7 +1175,7 @@ struct OceanInput {
     @location(1) vWorld: vec3<f32>,
     @location(4) vXZ: vec2<f32>,
     @location(6) vH: f32,
-    @location(7) vWindPuff: f32,
+    @location(7) vWindPuff: vec2<f32>,
     @location(8) vLaid: vec2<f32>,
     @location(3) vShoreSwell: vec3<f32>,
     @location(5) vSetSlope: vec2<f32>,
@@ -1187,7 +1187,8 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     let vWorld_1 = input.vWorld;
     let vXZ_1 = input.vXZ;
     let vH_1 = input.vH;
-    let vWindPuff_1 = input.vWindPuff;
+    let vWindPuff_1 = input.vWindPuff.x;
+    let bedKeep = input.vWindPuff.y;
     let vShoreSwell_1 = input.vShoreSwell;
     let vSetSlope_1 = input.vSetSlope;
     let vPassageFace_1 = input.vPassageFace;
@@ -2213,6 +2214,13 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
             i_20 = i_20 + 1i;
         }
     }
+    // Over a shoal the waves stand lower by the same share at every band (ocean.vert shoalKeep).
+    N = vec3<f32>(N.x * bedKeep, 1f - (1f - N.y) * bedKeep, N.z * bedKeep);
+    oceanSwell = vec3<f32>(oceanSwell.x * bedKeep, 1f - (1f - oceanSwell.y) * bedKeep, oceanSwell.z * bedKeep);
+    jxx = 1f - (1f - jxx) * bedKeep;
+    jzz = 1f - (1f - jzz) * bedKeep;
+    jxz = jxz * bedKeep;
+    upwaveSlope = upwaveSlope * bedKeep;
     // The advected puff ruffles short waves ahead of the boat. Swell and
     // emitted wake keep their energy as the front passes through them.
     gust = 0.5f + 0.5f * clamp(vWindPuff_1, -1f, 1f);
