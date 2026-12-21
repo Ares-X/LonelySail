@@ -13,6 +13,7 @@ import { bindTexture, linear, makeIndex, makeMesh, makeTexture, setU, writeTextu
 import { sleeperEye, sleeperNeck, sleeperSight } from '../shaders/undersea.js';
 import { coastMaterial } from '../shaders/vessels.js';
 import { Waves } from './waves.js';
+import { SHOAL_REACH, SHOAL_SITES, SHOAL_TILES, radialDepth, shoalKind, surveyBed } from './shoaling.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { Field, Weather, fbmJ, ihash, vnJ, elderWeather } from './weather.js';
 import { ShorePropagation } from './shore-propagation.js';
@@ -349,9 +350,8 @@ function islHeightJ(I,x,z){
   }
   const height=s.floor+s.range*word/65535;
   const floor=s.floor+s.range/65535; // Word 1 represents a submerged, clipped node.
-  // Keep every shoal a keel can reach on its drawn triangle. In the last
-  // metre of the survey, join the unclipped offshore bed continuously.
-  return height+Math.min(0,bed-floor)*(1-smooth(0,1,height-floor));
+  // Keep every shoal a keel can reach on its drawn triangle.
+  return surveyBed(height,floor,bed);
 }
 function surveyTile(s,lod){
   if(!s.heights){
@@ -400,6 +400,29 @@ function scheduleCoastWork(){
   if(window.requestIdleCallback)window.requestIdleCallback(slice,{timeout:48});
   else setTimeout(slice,16);
 }
+function uploadSurveyTile(tile){
+  if(tile.texture)return;
+  tile.texture=makeTexture({label:sceneLabels['coastline-terrain'],size:[tile.n,tile.n],format:'rg8unorm',filter:{...linear}});
+  writeTexture(tile.texture,tile.bytes,[tile.n,tile.n]);tile.bytes=null;
+}
+// The coasts whose seabed the sea near the boat feels (shoaling.js). The drawn
+// sea and the sea height read the same list; a rock survey counts on both only
+// once its coarse tile is complete.
+function selectShoals(active,ax,az){
+  const sites=[];
+  for(const I of active){
+    if(!shoalKind(I))continue;
+    sites.push({I,key:Math.hypot(I.x-ax,I.z-az)-1.6*I.R,tile:null});
+  }
+  sites.sort((a,b)=>a.key-b.key); sites.length=Math.min(sites.length,SHOAL_SITES);
+  let tiles=0;
+  for(const site of sites){
+    if(shoalKind(site.I)!==2 || tiles===SHOAL_TILES)continue;
+    site.tile=surveyTile(coastalSurvey(site.I),2); site.slot=tiles++;
+    if(site.tile.row<site.tile.n){pendingCoastalTiles.add(site.tile);scheduleCoastWork();}
+  }
+  return sites;
+}
 function bindCoastalSurvey(P,I,lod,frameTime=performance.now()){
   if(!I.bedrock){setU(P,'uReliefSurvey',[0,0,0,0]);return false;}
   const s=coastalSurvey(I);
@@ -412,10 +435,7 @@ function bindCoastalSurvey(P,I,lod,frameTime=performance.now()){
     scheduleCoastWork();
     if(tile.row<tile.n){setU(P,'uReliefSurvey',[0,0,0,0]);return false;}
   }
-  if(!tile.texture){
-    tile.texture=makeTexture({label:sceneLabels['coastline-terrain'],size:[tile.n,tile.n],format:'rg8unorm',filter:{...linear}});
-    writeTexture(tile.texture,tile.bytes,[tile.n,tile.n]);tile.bytes=null;
-  }
+  uploadSurveyTile(tile);
   // A second tile can finish during the first fade on a fast approach.
   if(s.previous!==s.active && frameTime-s.changed<380)tile=s.active;
   if(tile!==s.active){
@@ -626,11 +646,25 @@ const Islands = {
     for(const I of this.worldLand) include(I);
     for(let i=c0;i<=c1;i++) for(let j=r0;j<=r1;j++){ const I=this.gen(i,j); if(I) include(I); }
     this.active = out;
+    this.shoals = selectShoals(out,ax,az);
     for (const I of out) {
       if (this.found.has(I.id) || Math.hypot(I.x - ax, I.z - az) >= islandSightRange(I)) continue;
       this.found.add(I.id);
       if ((I.labelLand ?? Boolean(I.name)) && underway) UI.landmarkArrival(I);
     }
+  },
+  shoals: [],
+  // The depth the waves feel at a local (rebased) point; ocean.vert coastDepth.
+  shoalDepth(lx, lz) {
+    let depth=999;
+    for(const {I,tile} of this.shoals){
+      const dx=lx-(I.x-Waves.originX), dz=lz-(I.z-Waves.originZ);
+      if(Math.hypot(dx,dz)>1.6*I.R+SHOAL_REACH)continue;
+      const radial=radialDepth(dx,dz,I.R,I.a,I.p);
+      const surveyed=tile && tile.row>=tile.n && Math.max(Math.abs(dx),Math.abs(dz))*tile.uv<.495;
+      depth=Math.min(depth,surveyed ? -islHeightJ(I,dx,dz) : radial);
+    }
+    return depth;
   },
   // local (rebased) coordinates
   heightAt(lx, lz) {
@@ -687,7 +721,7 @@ const Islands = {
     return {d:best,I:bi&&this.imageNear(bi,ax)};
   },
   // Reuse the six nearest shoreline records through all draws in this frame.
-  waterUniforms: {A:new Float32Array(24),B:new Float32Array(24),C:new Float32Array(24),survey:new Int32Array(6),openBed:new Float32Array(8),n:0},
+  waterUniforms: {A:new Float32Array(24),B:new Float32Array(24),C:new Float32Array(24),survey:new Int32Array(6),n:0},
   waterSites: new Array(6), waterDistances: new Float64Array(6),
   uniforms(vp) {
     const ax=Weather.absX(),az=Weather.absZ(),sites=this.waterSites,distances=this.waterDistances;
@@ -707,8 +741,6 @@ const Islands = {
       const I=sites[k],i=k*4;
       u.A[i]=I.x-Waves.originX;u.A[i+1]=I.z-Waves.originZ;u.A[i+2]=I.R;u.A[i+3]=I.silt?-I.H:I.H;
       u.B.set(I.a,i);u.C.set(I.p,i);u.survey[k]=I.shoreLayer || 0;
-      // Beyond the shore a bedrock coast is surveyed and a polar shelf drawn; the rest fall away radially (legacyIslandHeight).
-      u.openBed[k]=I.bedrock || (I.iceCap && !I.glacier) ? 0 : 1;
     }
     return u;
   }
@@ -1666,4 +1698,4 @@ function* buildGroveWood(I,branches){
 // Queued and resident coastal work, for the diagnostic panel (#435).
 const coastWork = () => ({tiles:pendingCoastalTiles.size, scenery:pendingScenery.size, groves:pendingGroves.size,
   shoreJobs:ShorePropagation.jobs.length, resident:nearbyScenery.size});
-export { WoodlandMesh, ISL_CELL, Islands, coastWork, SleeperPassage, addIslandScrub, bindCoastalSurvey, islandAttributes, reliefInstances, buildAtollGrove, buildIslandMesh, buildScrubMesh, coastalRadius, coastalSurvey, collectMainlandBanks, finishScenery, islHeightJ, islShapeJ, islandMeshRows, nearbyScenery, needleSurveyMesh, outerSkerries, polarSceneryView, prepareGroveWood, requestScenery, scheduleCoastWork, islandSightRange };
+export { uploadSurveyTile, WoodlandMesh, ISL_CELL, Islands, coastWork, SleeperPassage, addIslandScrub, bindCoastalSurvey, islandAttributes, reliefInstances, buildAtollGrove, buildIslandMesh, buildScrubMesh, coastalRadius, coastalSurvey, collectMainlandBanks, finishScenery, islHeightJ, islShapeJ, islandMeshRows, nearbyScenery, needleSurveyMesh, outerSkerries, polarSceneryView, prepareGroveWood, requestScenery, scheduleCoastWork, islandSightRange };

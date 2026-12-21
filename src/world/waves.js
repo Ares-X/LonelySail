@@ -362,31 +362,34 @@ const Waves = {
   },
   // height of the displaced surface at local (x,z)
   height(x, z, materialXZ, bands=this.prepareHeightBands()) {
-    let x0 = x, z0 = z, y = 0, setSin = 0, setCos = 0;
+    let x0 = x, z0 = z, y = 0, setSin = 0, setCos = 0, keep = 1;
     const count = this.surge ? NW : SURGE_WAVE;
     // Invert the displaced grid with its horizontal Jacobian. The compressed
     // front of a gale crest needs a more accurate inverse than a fixed offset.
+    // Over a shoal the whole displacement shrinks by shoalKeep, as ocean.vert draws it.
     for (let it = 0; it < 5; it++) {
-      let dx = x0 - x, dz = z0 - z, jxx = 1, jzz = 1, jxz = 0;
+      let ox = 0, oz = 0, sxx = 0, szz = 0, sxz = 0;
       y = 0; setSin = 0; setCos = 0;
       for (let i = 0; i < count; i++) {
         const band=bands[i], a=band.amplitude, shape=band.shape;
         const th=band.k*(band.dx*x0+band.dz*z0)+band.phase;
         const s=Math.sin(th), c=Math.cos(th), squeeze=band.compression*s;
-        dx+=band.offsetX*c; dz+=band.offsetZ*c;
-        jxx-=squeeze*band.dx*band.dx; jzz-=squeeze*band.dz*band.dz; jxz-=squeeze*band.dx*band.dz;
+        ox+=band.offsetX*c; oz+=band.offsetZ*c;
+        sxx+=squeeze*band.dx*band.dx; szz+=squeeze*band.dz*band.dz; sxz+=squeeze*band.dx*band.dz;
         if (i >= SWELL_BANDS && i < WIND_SET_END) { setSin += a*s; setCos += a*c; }
         y += a * (s + shape * (.82 * (s*s - c*c) - 1.36 * s*c));
       }
+      keep = shoalKeep(y + this.setBound*(.82*(setSin*setSin-setCos*setCos) - 1.36*setSin*setCos), Islands.shoalDepth(x0, z0));
+      const dx = x0 - x + keep*ox, dz = z0 - z + keep*oz;
       if (dx*dx + dz*dz < .00000004) break;
-      const det = jxx * jzz - jxz * jxz;
+      const jxx = 1 - keep*sxx, jzz = 1 - keep*szz, jxz = -keep*sxz, det = jxx * jzz - jxz * jxz;
       x0 -= (jzz * dx - jxz * dz) / det;
       z0 -= (jxx * dz - jxz * dx) / det;
     }
     if(materialXZ){ materialXZ[0]=x0; materialXZ[1]=z0; }
     y+=ShorePropagation.correction(x0,z0);
     y+=this.setBound*(.82*(setSin*setSin-setCos*setCos) - 1.36*setSin*setCos) + this.passageHeight(x,z)+this.stormHeight(x,z);
-    return y*shoalKeep(y,-Islands.heightAt(x0,z0));
+    return y*shoalKeep(y,Islands.shoalDepth(x0,z0));
   }
 };
 
