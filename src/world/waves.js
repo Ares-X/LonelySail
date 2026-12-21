@@ -57,6 +57,8 @@ const Waves = {
   originX: 0, originZ: 0, windAng: 0, Hs: 0, windSeaHeight: 0, steepness: 0, settled: false,
   weights: new Float64Array(NW),
   surge: null,
+  // The longest swell's direction, wavenumber in cycles per metre and cycles elapsed at the origin.
+  swash: new Float32Array(4),
   stormSwell:new Float32Array(STORM_WAVE_TRAINS*4),
   stormSwellCycles:new Float64Array(STORM_WAVE_TRAINS),
   stormSwellKey:'',
@@ -327,6 +329,8 @@ const Waves = {
         // Anchor the first trough to the departure position even across floating-origin shifts.
         p = this.k[i] * (d[0]*this.originX + d[1]*this.originZ - this.surge.anchor) + .54 - this.om[i]*age;
       }
+      // The beach counts whole swell cycles, so it keeps the phase before it wraps.
+      if (i === 0) this.swash.set([d[0], d[1], this.k[0] / TAU, ((-p / TAU) % 4096 + 4096) % 4096]);
       p = p % TAU; this.ph[i] = p;
       const o = i * 4;
       this.uW[o] = d[0]; this.uW[o + 1] = d[1]; this.uW[o + 2] = this.k[i]; this.uW[o + 3] = this.A[i];

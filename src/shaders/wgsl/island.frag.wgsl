@@ -71,6 +71,9 @@ struct gl_DefaultUniformBlock {
     uCamPos: vec3<f32>,
     uLandRange: f32,
     uLeanShare: f32,
+    uSwash: vec4<f32>,
+    uShoreRays: array<vec4<f32>, 2>,
+    uSurf: f32,
 }
 
 // False in the lean land drawn while this one compiles without a program cache (src/render/startup.js, #611): every
@@ -108,6 +111,12 @@ var uIslandReliefMap_image: texture_2d<f32>;
 var uLastReliefMap_sampler: sampler;
 @group(1) @binding(17) 
 var uLastReliefMap_image: texture_2d<f32>;
+@group(1) @binding(19)
+var uShoreTravel_image: texture_2d_array<f32>;
+@group(1) @binding(20)
+var uShoreTravel_sampler: sampler;
+// The share of a coastal strand that is sand, not gravel or shingle (coastalSurface).
+var<private> strandSand: f32 = 1f;
 var<private> vLP_1: vec2<f32>;
 var<private> vW_1: vec3<f32>;
 var<private> vN_1: vec3<f32>;
@@ -861,6 +870,23 @@ fn stoneHash(p_19: ptr<function, vec2<f32>>) -> f32 {
 
 }
 
+// The phase the first swell band has gained on its way in over the shoals,
+// as the sea draws it (shoreSwellControl in sea-displacement.wgsl).
+fn shoreDelay(material: vec2<f32>) -> f32 {
+    let axis = unnamed.uSwash.xy;
+    for (var layer = 0; layer < 2; layer++) {
+        let region = unnamed.uShoreRays[layer];
+        let d = (material - region.xy) * region.z;
+        if (region.w == 0f || any(abs(d) > vec2<f32>(0.67f))) { continue; }
+        let uv = vec2<f32>(dot(d, axis), dot(d, vec2<f32>(axis.y, -axis.x))) + vec2(0.5f);
+        let edge = 0.5f - max(abs(uv.x - 0.5f), abs(uv.y - 0.5f));
+        if (edge <= 0.035f) { continue; }
+        let field = textureSampleLevel(uShoreTravel_image, uShoreTravel_sampler, uv, layer, 0f).x;
+        return field * region.w * smoothstep(0.035f, 0.19f, edge);
+    }
+    return 0f;
+}
+
 fn stoneNoise(p_20: ptr<function, vec2<f32>>) -> f32 {
     let i = floor(*p_20);
     let f = fract(*p_20);
@@ -1550,11 +1576,13 @@ fn coastalSurface(alb: ptr<function, vec3<f32>>, normal_6: ptr<function, vec3<f3
     beachSand = *sand * (0.62f + 0.46f * turf.y + 0.14f * (tussock - 0.5f) + 0.042f * sandRip + 0.055f * sandGrain);
     beachSand = mix(beachSand, beachSand * vec3<f32>(0.78f, 0.72f, 0.61f), vec3(highWash * 0.48f));
     strand = mix(beachSand, ledge * (0.61f + 0.28f * fold_3), vec3(gravel));
+    strandSand = 1f - gravel;
     if (unnamed.uIsl.z > 1250f) {
         fan = smoothstep(0.28f, 0.76f, drainage + 0.41f * (mass_6 - 0.48f) + 0.44f * (fold_3 - 0.5f));
         shingle = smoothstep(0.23f, 0.68f, 0.64f * fan + 0.28f * grade + 0.41f * fracture_1);
         pebbles = mix(ledge * 0.74f, *sand * (0.24f + 0.97f * turf.y), vec3(0.38f));
         strand = mix(strand, pebbles, vec3(0.79f * shingle));
+        strandSand = strandSand * (1f - 0.79f * shingle);
         wrackLine = smoothstep(0.55f + 1.65f * fan, 2f + 4.4f * fan, vH_1 + 1.08f * (fold_3 - 0.5f) + 0.34f * (tussock - 0.5f));
     }
     duneFringe = smoothstep(0.04f, 0.46f, wrackLine) * (1f - smoothstep(0.46f, 0.94f, wrackLine)) * (1f - gravel) * (1f
@@ -2099,10 +2127,8 @@ fn shadeLand() {
     var wetLedgeHeight: f32;
     var wetLedgeUp: f32;
     var wetLedgeGrain: f32;
-    var swashReach: f32;
     var swashCurve: f32;
     var swashW: f32;
-    var swashBand: f32;
     var swashMask: f32;
     var swash: f32;
     var wetMirror: f32;
@@ -2727,23 +2753,87 @@ fn shadeLand() {
     wetLedgeGrain = n1_;
     let wetLedgeSample = wetLedge(&wetLedgeLocal, &wetLedgeHeight, &wetLedgeUp, &wetLedgeGrain);
     tide = wetLedgeSample * select(1f, 0.32f, (unnamed.uWorldCoast > 1.5f));
-    swashReach = mix(0.18f, 0.68f, slopeScale) + unnamed.uBreakerReach * mix(0.14f, 0.46f, slopeScale);
+    // Run-up above the still water from the offshore height and length of the
+    // swell (uSurf = sqrt(Hs L)) over the local beach slope, after Stockdon et
+    // al. (2006): the reach two bores in a hundred exceed. Flat water barely moves.
+    let up = normalize(vN_1).y;
+    let beachTan = sqrt(max(0f, 1f - up * up)) / max(up, 0.1f);
+    let beta = clamp(beachTan, 0.02f, 0.1f);
+    let runup = 1.1f * unnamed.uSurf * (0.35f * beta + 0.5f * sqrt(0.563f * beta * beta + 0.004f));
     swashCurve = (0.095f * (clumpM - 0.5f) + 0.042f * (n1_ - 0.5f) + 0.028f * sin(unnamed.uTime * 0.72f + dot(vLP_1, vec2<f32>(0.065f,
-        0.048f)) + 3.1f * n3_)) * mix(0.55f, 1.35f, slopeScale);
+        0.048f)) + 3.1f * n3_)) * mix(0.55f, 1.35f, slopeScale) * min(1f, runup / 0.3f);
     swashW = mix(0.045f, 0.26f, slopeScale);
-    swashBand = 1f - smoothstep(max(0.01f, swashReach + swashCurve - swashW * 1.4f), swashReach + swashCurve + swashW, vH_1);
-    swashMask = beach_1 * (1f - veg_2) * (1f - step(1.5f, unnamed.uWorldCoast)) * (1f - step(0.5f, unnamed.uSilt)) * (1f - step(0.5f,
-        unnamed.uLimestone));
-    swashMask = swashMask * (smoothstep(0f, 0.44f + 0.24f * unnamed.uBreakerReach, vH_1) * (0.5f + 0.5f * n2_));
-    swash = swashBand * swashMask;
-    wetMirror = (1f - smoothstep(0.01f, swashReach * 0.82f + swashCurve + swashW * 0.8f, vH_1)) * swashMask;
+    // The camp's ground above the beach stays dry; so does a pebble strand.
+    let campDelta = vW_1.xz - unnamed.uCampSite.xz;
+    let campUV = vec2<f32>(dot(campDelta, unnamed.uCampAxes.xy), dot(campDelta, unnamed.uCampAxes.zw));
+    let campGround = select(0f, 1f - smoothstep(11f, 16f, length(campUV * vec2<f32>(1f, 0.86f))),
+        unnamed.uPineCoast > 0.5f && dot(unnamed.uCampAxes.xy, unnamed.uCampAxes.xy) > 0f) * smoothstep(1.3f, 1.6f, vH_1);
+    swashMask = beach_1 * strandSand * (1f - campGround) * (1f - veg_2) * (1f - step(1.5f, unnamed.uWorldCoast)) * (1f - step(0.5f, unnamed.uSilt)) * (1f - step(0.5f,
+        unnamed.uLimestone)) * smoothstep(-0.12f, 0.02f, vH_1);
+    // Each crest of the first swell band sends one bore up the sand, in step
+    // with the crest the sea draws, its delay over the shoals included. The
+    // water rises quickly, drains back more slowly, and leaves the sand dark
+    // below the last few reaches until it dries.
+    let cycles = unnamed.uSwash.w - unnamed.uSwash.z * dot(unnamed.uSwash.xy, vW_1.xz) - shoreDelay(vW_1.xz) / 6.2831855f + 0.25f;
+    let bore = floor(cycles);
+    var front = 0f;
+    var rising = 0f;
+    var dried = 9f;
+    for (var j = 0; j < 4; j++) {
+        var boreSeed = vec2<f32>(bore - f32(j), 17.3f);
+        // A bore spreads in tongues and cusps a few metres across.
+        var tongueP = vLP_1 * 0.42f + vec2<f32>(0.37f, 0.71f) * (bore - f32(j));
+        let reach = max(0f, runup * (0.35f + 0.65f * stoneHash(&boreSeed)) + swashCurve) * (0.72f + 0.56f * stoneNoise(&tongueP));
+        let t = cycles - bore + f32(j);
+        let climb = min(t, 0.33f) / 0.33f;
+        let down = clamp((t - 0.33f) / 0.57f, 0f, 1f);
+        if (j == 0) {
+            front = reach * select(sin(1.5708f * climb), cos(1.5708f * down), t > 0.33f);
+            rising = 1f - step(0.33f, t);
+        }
+        if (vH_1 < reach) {
+            // The sand is wet from the moment this bore reaches it until it drains away.
+            let level = clamp(vH_1 / reach, 0f, 1f);
+            let arrive = 0.33f * asin(level) / 1.5708f;
+            let leave = 0.33f + 0.57f * acos(level) / 1.5708f;
+            if (t >= arrive) { dried = min(dried, max(0f, t - leave)); }
+        }
+    }
+    let film = smoothstep(0f, 0.012f + 0.02f * slopeScale, front - vH_1) * swashMask;
+    // A bright rim of foam rides the front. Behind it the bore leaves broken
+    // streaks lying along the shore, which thin and part as the sheet drains.
+    let behind = max(0f, front - vH_1);
+    let across = behind * up / max(sqrt(max(0f, 1f - up * up)), 0.03f);
+    var streakP = vec2<f32>(across * 6f, 0.37f * bore) + vLP_1 * vec2<f32>(0.8f, 1.1f);
+    let streak = smoothstep(0.3f, 0.7f, stoneNoise(&streakP));
+    var gapP = vLP_1 * 2.3f + vec2<f32>(0.71f * bore, 1.9f);
+    let gaps = mix(0.5f, stoneNoise(&gapP), 1f - smoothstep(0.15f, 0.5f, max(fwidth(gapP.x), fwidth(gapP.y))));
+    let fine = 1f - smoothstep(0.15f, 0.5f, max(fwidth(streakP.x), fwidth(streakP.y)));
+    let band = (0.025f + 0.04f * slopeScale) * (0.55f + 0.9f * gaps);
+    let nearRim = exp(-behind / (2f * band));
+    let streaks = mix(0.3f + 0.3f * nearRim, smoothstep(0.55f - 0.3f * nearRim, 0.8f, streak) * smoothstep(0.15f, 0.45f, gaps), fine);
+    let aa = fwidth(vH_1);
+    let edge = smoothstep(front - band - aa, front - 0.3f * band, vH_1) * (1f - smoothstep(front - 0.002f - aa, front + 0.003f + aa, vH_1));
+    let foam = swashMask * step(0.004f, front) * min(1f, edge * mix(0.7f, 0.95f, rising) * mix(1f, 0.45f + 0.75f * streak, fine)
+        + film * streaks * exp(-behind / (0.06f + 0.1f * slopeScale)) * mix(0.55f, 0.85f, rising));
+    // The thin sheet is clear water over the sand, crossed by small ripples.
+    var rippleP = vLP_1 * vec2<f32>(3.1f, 2.7f) + vec2<f32>(0f, 1.7f * unnamed.uTime);
+    let ripple0 = stoneNoise(&rippleP);
+    rippleP = rippleP + vec2<f32>(0.11f, 0f);
+    let rippleX = stoneNoise(&rippleP) - ripple0;
+    rippleP = rippleP + vec2<f32>(-0.11f, 0.11f);
+    let rippleZ = stoneNoise(&rippleP) - ripple0;
+    swash = max(film, swashMask * exp(-1.4f * dried) * (0.8f + 0.2f * n2_));
+    wetMirror = max(film * (1f - 0.7f * foam), 0.45f * swash);
     if (swash > 0.005f) {
-        N_2 = normalize(mix(N_2, normalize(vN_1), vec3(0.84f * swash)));
+        N_2 = normalize(mix(N_2, normalize(vN_1), vec3(0.84f * swash)) + vec3<f32>(rippleX, 0f, rippleZ) * 0.9f * film * fine);
     }
     wrack = tide * smoothstep(0.3f, 0.7f, n3_ + 0.18f * n2_) * smoothstep(0.15f, 0.67f, slope_6);
     alb_2 = alb_2 * mix(vec3<f32>(1f, 1f, 1f), mix(vec3<f32>(0.53f, 0.56f, 0.54f), vec3<f32>(0.34f, 0.42f, 0.29f), vec3(wrack)),
         vec3(tide * (1f - 0.55f * swashMask)));
-    alb_2 = alb_2 * mix(vec3<f32>(1f, 1f, 1f), vec3<f32>(0.78f, 0.78f, 0.75f), vec3(swash));
+    alb_2 = alb_2 * mix(vec3<f32>(1f, 1f, 1f), vec3<f32>(0.6f, 0.6f, 0.56f), vec3(swash));
+    alb_2 = mix(alb_2, alb_2 * vec3<f32>(0.84f, 0.9f, 0.88f), vec3(film * smoothstep(0f, 0.04f, behind)));
+    alb_2 = mix(alb_2, vec3<f32>(0.8f, 0.82f, 0.81f), vec3(foam));
     alb_2 = alb_2 * (1f - unnamed.uWet * 0.15f);
     // The clearing uses the surveyed island itself. In the boot-worn strip
     // sand shows through the pine litter; the tarp and rock ring shade the soil.
@@ -2908,7 +2998,7 @@ fn shadeLand() {
     let tidalBelt = unnamed.uNight * (1f-smoothstep(1.4f,10f,vH_1)) * skyVisibility;
     let exposure = 0.28f + 0.72f*max(0f,N_2.y);
     let rimLight = moonlight * (0.42f + 1.7f*max(0f,dot(N_2,unnamed.uMoonDir)));
-    lit_6 += tidalBelt * (rimLight + unnamed.uAmbTop * 2.2f * exposure);
+    lit_6 += tidalBelt * (1f - foam) * (rimLight + unnamed.uAmbTop * 2.2f * exposure);
     col_4 = alb_2 * lit_6;
     let wetEdge = tidalBelt * (1f-smoothstep(0.25f,1.7f,vH_1)) * (1f-veg_2);
     col_4 += wetEdge * (0.28f+0.72f*exposure) * (0.16f*moonlight + 0.26f*unnamed.uHorizon);

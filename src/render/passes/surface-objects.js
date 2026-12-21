@@ -5,6 +5,7 @@ import { Globe, tabletSite } from '../../world/geography.js';
 import { inView, M4, TAU, add3, clamp, lerp, mulberry32, norm3, scale3, smooth } from '../../core/math.js';
 import { State, bindTexture, draw, drawPoints, fullscreen, makeTexture, setU } from '../gpu.js';
 import { Waves } from '../../world/waves.js';
+import { ShorePropagation } from '../../world/shore-propagation.js';
 import { Sky } from '../../world/sky.js';
 import { MeshBuilder } from '../../vessels/geometry.js';
 import { CabinFittings } from '../../vessels/cabin-fitout.js';
@@ -193,6 +194,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     common(P,eye); setU(P,'uCamPos',eye); bindCampGround(P);
     bindTexture(P,'uCoastSurface',coastMaterials.texture); setU(P,'uSurfaceReady',+coastMaterials.ready);
     setU(P,'uHorizonBias',Sky.horizonBias); setU(P,'uBreakerReach',breakerReach); setU(P,'uWet',W.rain);
+    setU(P,'uSwash',Waves.swash); setU(P,'uSurf',Math.sqrt(Waves.Hs*TAU/Waves.k[0])); ShorePropagation.bind(P);
     // The shore under the vessel, a lighthouse or a pier takes their shadow from the same depth array.
     bindTexture(P,'uBoatShadow',shadowTex); setU(P,'uLightVP',lightVP);
     setU(P,'uWorksLightVP',worksLightVP); setU(P,'uWorksReady',worksReady); setU(P,'uWorksTexel',worksTexel); setU(P,'uWorksDepth',worksDepth);
