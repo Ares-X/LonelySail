@@ -375,8 +375,8 @@ const VoyageSurvival = {
     const ship=Boat.ship;
     const yaw=angWrap(crest.bearing-Boat.heading), angle=Math.abs(yaw);
     const beam=Math.abs(Math.sin(yaw));
-    // Ordinary cruising with a following wind is about 4.5 m/s. Only pressing harder than that costs extra.
-    const fast=smooth(3.5,8,Math.max(0,Boat.u));
+    // Ordinary cruising with a following wind is about 5 m/s. Only pressing harder than that costs extra.
+    const fast=smooth(4.5,9.5,Math.max(0,Boat.u));
     const load=clamp(Freight.cargoKg/ship.capacityKg,0,1);
     const fit=Shipyard.fit(ship.id);
     const resistance=ship.seaworthiness*lerp(.58,1,this.condition()/100)*(1+.12*fit.hull);

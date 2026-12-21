@@ -545,6 +545,9 @@ const PassagePilot = {
     }
     // Keep steerage at a walking pace and hoist again as the crate passes.
     let keep=this.stall?.furl ? 0 : Math.min(this.sail,safeCanvas);
+    // Short legs between the banks want room to turn, not way.
+    if (this.target.kind==='harbour' && !towing &&
+        chartLeg(Weather.absX(),Weather.absZ(),this.target.x,this.target.z).range<250) keep*=1-.7*smooth(2,3,Math.hypot(Boat.u,Boat.v));
     if (this.finalRun!==null) {
       // Allow time to lower the sail, then coast under drag. A longer hull
       // carries way farther. Ease back on if a lull stops us short.

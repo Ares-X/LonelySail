@@ -262,8 +262,9 @@ const Freight = {
       else line.track.push({x,z});
     }
   },
+  get hauling() { return !!this.voyage?.warp?.pulling; },
   haulBack(controls,dt,busy) {
-    if (!this.voyage?.warp?.pulling) return;
+    if (!this.hauling) return;
     const c=this.current(), line=c?.warp;
     if (!line) return;
     if (busy || controls.steer || controls.sail>0 || controls.sheet || controls.spill || Boat.ground ||

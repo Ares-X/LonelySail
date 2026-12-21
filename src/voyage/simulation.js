@@ -118,7 +118,7 @@ function simulateVoyage(dt, helmDt, viewDt, travelDt=dt, watchDt=travelDt) {
   PassagePilot.steer(dt);
   // The passage watch always sails with the hands at the sweeps.
   input.crew=underway && (HelmAssist.crew || !!PassagePilot.target) && Activity.survival==='aboard' &&
-    Activity.fishing==='off';
+    Activity.fishing==='off' && !Freight.hauling;
   if (input.sheet) Boat.autoTrim = false;
   const x0=Weather.absX(),z0=Weather.absZ();
   const {slam,landing}=advanceVoyageHull(dt,helmDt,W,input,false,dt>travelDt || !!PassagePilot.target && PassagePilot.effectiveRate>1);
