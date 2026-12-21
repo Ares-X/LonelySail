@@ -653,7 +653,35 @@ const WMap = {
     const d = Field.drift(S.wt);
     if (Math.abs(S.wt-this.builtAt)>50 ||
         Math.max(Math.abs(Weather.absX()-d[0]-this.cx),Math.abs(Weather.absZ()-d[1]-this.cz))>this.size*.085) this.build();
+    this.approach(d);
+  },
+  // The sky reads the front coming at the boat from this map: the air drifts past at (8,13) m/s, less the boat's own
+  // way. Seconds until the inner cloud shield of a front reaches the boat, seconds since one left it, and the closing
+  // speed along the line it comes from. The weather itself (Weather.cur, the forecast) is not touched.
+  front: [Infinity, Infinity, 1, 0, 0],
+  approach(drift) {
+    const N=this.N, cell=this.size/N, air=Field.drift(1), ahead=Boat.fwd();
+    const vx=air[0]-ahead[0]*Boat.u, vz=air[1]-ahead[1]*Boat.u, speed=Math.max(1,Math.hypot(vx,vz));
+    const ux=-vx/speed, uz=-vz/speed, x0=Weather.absX()-drift[0]-this.cx, z0=Weather.absZ()-drift[1]-this.cz;
+    const cover=s=>{
+      const fx=clamp((x0+ux*s)/cell+N/2-.5,0,N-1.001), fz=clamp((z0+uz*s)/cell+N/2-.5,0,N-1.001);
+      const i=Math.floor(fx), j=Math.floor(fz), a=fx-i, b=fz-j, D=this.data, at=(m,n)=>D[(n*N+m)*4];
+      return lerp(lerp(at(i,j),at(i+1,j),a),lerp(at(i,j+1),at(i+1,j+1),a),b)/255;
+    };
+    // Distance along a line to where the cover first passes the shield level, refined between the 100 m steps.
+    const reach=sign=>{
+      let prior=cover(0);
+      if(prior>=SHIELD) return 0;
+      for(let s=100;s<=7000;s+=100){
+        const c=cover(sign*s);
+        if(c>=SHIELD) return s-100*(c-SHIELD)/Math.max(c-prior,1e-4);
+        prior=c;
+      }
+      return Infinity;
+    };
+    this.front=[reach(1)/speed,reach(-1)/speed,speed,ux,uz];
   }
 };
+const SHIELD=.8;
 
 export { CALM_WIND, Field, NATURAL_PREVIEW, OVR, SeaRisk, WMap, Weather, fbmJ, ihash, rlyehFront, vnJ, elderWeather, seasonPhaseAt };
