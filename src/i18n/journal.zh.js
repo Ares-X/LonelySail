@@ -1,4 +1,6 @@
 export default {
+  "solarTotality": "日全食时，天色暗了下来，日轮四周只剩一圈淡光。",
+  "lunarTotality": "月全食时，月亮成了旧铜色，海上的月光也淡了。",
   backupPhotoUnreadable:"备份的图册原图无法读取。",
   lookForWildlife:"拖动环视，寻找上浮的鲸或低飞的海鸟。",
   seaFront:"气压跌了下去。雨墙压过船头，风一下子换了方向。",
