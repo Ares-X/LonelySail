@@ -22,9 +22,11 @@ function buildCloudVoxels() {
   const rgba=new Uint8Array(count*4);
   const index=(x,y,z)=>(x&31)+((y&31)<<5)+((z&31)<<10);
   const field=(x,y,z,span,offset)=>{
-    const ax=Math.floor(x/span), ay=Math.floor(y/span), az=Math.floor(z/span);
+    // The last cell blends back into the first, or every cloud layer shows a crease where the volume repeats.
+    const wrap=32/span, ax=Math.floor(x/span), ay=Math.floor(y/span), az=Math.floor(z/span);
     const sx=smooth(0,1,x/span-ax), sy=smooth(0,1,y/span-ay), sz=smooth(0,1,z/span-az);
-    const row=(dy,dz)=>lerp(lattice[index(ax+offset,ay+dy,az+dz)],lattice[index(ax+offset+1,ay+dy,az+dz)],sx);
+    const at=(dx,dy,dz)=>lattice[index((ax+dx)%wrap+offset,(ay+dy)%wrap,(az+dz)%wrap)];
+    const row=(dy,dz)=>lerp(at(0,dy,dz),at(1,dy,dz),sx);
     return lerp(lerp(row(0,0),row(1,0),sy),lerp(row(0,1),row(1,1),sy),sz);
   };
   for(let z=0;z<32;z++) for(let y=0;y<32;y++) for(let x=0;x<32;x++){
