@@ -24,6 +24,7 @@ module.exports = function bundleGame(root, {diagnostics = false, entry, programs
     // The game and its diagnostics still compile the full original catalog.
     if (observerScenes) {
       const exports=Object.entries(observerScenes).map(([name,data])=>`export const ${name}=${JSON.stringify(data)};`);
+      exports.push('export const sceneOrigin=({station,dx=0,dz=0})=>({x:station.x+dx,z:station.z+dz});');
       fs.writeFileSync(path.join(copy,'src/world/vantage-scenes.js'),exports.join('\n')+'\n');
       // The observer has no scene inspector or telemetry export. Its scenery
       // still shares lookup keys, without bundling the player's names.

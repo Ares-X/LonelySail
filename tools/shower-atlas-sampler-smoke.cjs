@@ -1,7 +1,7 @@
 'use strict';
 
 const assert=require('node:assert/strict');
-const {readFileSync}=require('node:fs');
+const {readModule}=require('./wgsl-sources.cjs');
 const {join}=require('node:path');
 const {runBrowserSmoke}=require('./browser.cjs');
 const {webgpuArgs}=require('./webgpu/run.cjs');
@@ -10,7 +10,7 @@ const {webgpuArgs}=require('./webgpu/run.cjs');
 // rewrite. 0/1 on the two layers makes the resulting red equal to the history
 // weight, including the half-pixel overlap at each strip and the longitude seam.
 const shaders=['ocean','sky','sky-reflection','island'].map(name=>{
-  const source=readFileSync(join(__dirname,'../src/shaders/wgsl',name+'.frag.wgsl'),'utf8');
+  const source=readModule(join(__dirname,'../src/shaders/wgsl'),name+'.frag.wgsl');
   const fn=name=>source.slice(source.indexOf('fn '+name+'(')).split('\n}')[0]+'\n}';
   return {name,source:fn('blendShowerLayers')+'\n'+fn('sampleShowerAtlas'),byRef:name!=='ocean'};
 });

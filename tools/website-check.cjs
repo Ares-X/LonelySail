@@ -89,7 +89,10 @@ for (const preview of [false, true]) {
         const players = [...html.matchAll(/<audio\b[^>]*>/g)].map(match => match[0]);
         assert.equal(players.length, audio ? 1 : 0);
         if (audio) {
-          assert.match(players[0], /controls preload="auto"/);
+          assert.match(players[0], /preload="auto"/);
+          assert.match(html, /data-toggle/);
+          assert.match(html, /type="range"[^>]*data-seek/);
+          assert.equal(html.includes('class="album-art"'), !!covers);
           assert.doesNotMatch(players[0], /\b(?:src|autoplay)=/);
           assert.match(html, /class="album-player" id="album-player" hidden/);
           assert.match(html, /class="album-play" type="button" hidden/);

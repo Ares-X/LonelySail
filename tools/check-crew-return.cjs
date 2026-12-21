@@ -113,7 +113,7 @@ module.exports=async function checkCrewReturn(page,route,action,snap,ready) {
   await page.reload(); await ready();
   await page.keyboard.press('k'); await action('fishnote-'+route);
   assert.equal(await page.evaluate(()=>sailQA.Chart.target.name),scene.name);
-  assert.ok(await page.evaluate(()=>sailQA.Chart.hits.some(hit=>hit.I===sailQA.Chart.target)),'the fishing ground is a selectable coastal chart mark');
+  assert.ok(await page.evaluate(()=>sailQA.Chart.hits.some(hit=>hit.I.x===sailQA.Chart.target.x && hit.I.z===sailQA.Chart.target.z)),'the fishing ground is a selectable coastal chart mark');
   await page.locator('#chart .panel-close').click(); await page.locator('#port-office .panel-close').click();
   return {ground:scene.ground,waitingGap:Math.round(stopped.gap),arrivalGap:outcome.gap};
 };

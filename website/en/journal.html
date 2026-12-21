@@ -3,6 +3,14 @@
   <p>Notes from development, newest first. Entries marked “preview only” have not reached the live game yet.</p>
 </header>
 <div class="article-body">
+  <section aria-labelledby="title-seas">
+    <p class="article-meta"><time datetime="2026-12-21">December 21, 2026</time> · Start screen</p>
+    <h2 id="title-seas">Beyond the harbor circle</h2>
+    <p>The boat on the start screen used to circle outside Setsail Harbor while only the hour and weather changed. The harbor now stays for 11 seconds, then the view moves through twelve seas and repeats only after all of them have appeared (<a href="https://github.com/Ares-X/LonelySail/pull/1410">#1410</a>). The boat in the picture is the player’s own.</p>
+    <p>The views use the program that already drives the website’s home page. It looked up scene positions by itself and fell back to Setsail Harbor when it found nothing, so the first “Southcrown Ice Sheet” was a picture of the rocks outside the harbor. It now shares its positions with the game.</p>
+    <p>The boat really does move for each view, so casting off at the wrong moment would have started a voyage in the Antarctic. Every click or key press now puts the boat, sky, clock and camera back at the berth before anything else happens. With an existing save, the departure position and the accounts came out unchanged.</p>
+    <p>The language option used to sit only in the manual’s settings, where someone who could not read the current language had little chance of finding it. It is now at the bottom right of the start screen, written in the other language’s own name (<a href="https://github.com/Ares-X/LonelySail/pull/1407">#1407</a>).</p>
+  </section>
   <section aria-labelledby="boat-answers">
     <p class="article-meta"><time datetime="2026-12-21">December 21, 2026</time> · Sailing and visuals</p>
     <h2 id="boat-answers">When the boat would not go</h2>

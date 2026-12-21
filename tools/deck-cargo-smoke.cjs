@@ -17,7 +17,8 @@ async function lookAtCargoBed(page) {
   await page.keyboard.press('c'); await page.keyboard.press('c');
   const [dx,dy]=await page.evaluate(()=>{
     const [x,y,z]=sailQA.vessel.attach['cargo.bed'].at.map((v,i)=>v-sailQA.vessel.attach.eye.at[i]);
-    return [Math.atan2(x,z)/.005,(sailQA.Cam.pitch-.12-Math.atan2(y+.30,Math.hypot(x,z)))/.004];
+    // Look down across the load and deck, clear of the moving sky.
+    return [Math.atan2(x,z)/.005,(sailQA.Cam.pitch-.12-Math.atan2(y-.45,Math.hypot(x,z)))/.004];
   });
   await page.mouse.move(510,265); await page.mouse.down();
   await page.mouse.move(510+dx,265+dy); await page.mouse.up();

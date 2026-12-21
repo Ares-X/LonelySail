@@ -86,10 +86,12 @@ async function trial(page,id,play,rod='shore') {
       } else if(!f.held && (!openedSpool || f.recoveringSlack)) key('Space',' ',true);
       if(cue?.kind==='cover') {
         const counter=play==='counter' || (play==='recover' && elapsed-readAt>=1);
-        const side=cue.side*(counter?-1:1);
+        // A brief pull toward the reef lets the fish wedge itself. Holding
+        // all the way through the run drags it past the rock into open water.
+        const side=play==='follow' && elapsed-readAt>.6 ? 0 : cue.side*(counter?-1:1);
         if(side!==selected) {
           if(selected) key(selected<0?'KeyA':'KeyD',selected<0?'a':'d',false);
-          key(side<0?'KeyA':'KeyD',side<0?'a':'d',true);
+          if(side) key(side<0?'KeyA':'KeyD',side<0?'a':'d',true);
           selected=side;
         }
       }
@@ -144,6 +146,15 @@ async function trophyFight(page,id,witness='') {
     let deepest=0,air=0,roll=0,steep=0,payout=0,travel=0,looseFrames=0,circleSweep=0;
     let breaches=0,crossing=0;
     let firstBreach=null,entry=null,alive=0,wasAirborne=false;
+    // Trophy fights can advance several clutch steps per hull frame. Each
+    // displayed rate describes the last clutch step, not a frame average.
+    const fight=f.fight;
+    f.fight=function(seconds) {
+      const before=this.lineOut;
+      fight.call(this,seconds);
+      if(this.phase==='fight' && before>4 && Math.abs((this.lineOut-before)/seconds-(this.payoutRate-this.windRate))>.02)
+        throw Error('线轮转速与实际米数不符');
+    };
     const firstDuration=f.runDuration, initialLine=f.lineOut;
     let shakeLeft=0,shakeRight=0,sprint=0,firstPayout=0,returnPayout=0;
     for(let i=0;i<30*85 && f.phase==='fight';i++) {
@@ -186,8 +197,6 @@ async function trophyFight(page,id,witness='') {
         looseFrames++;
         if(f.linePull!==0 || f.towLoad!==0) throw Error('松线牵动了竿或船');
       }
-      if(lastLine>4 && Math.abs((f.lineOut-lastLine)/dt-(f.payoutRate-f.windRate))>.02)
-        throw Error('线轮转速与实际米数不符');
     }
     key(false);
     return {id,breaches,crossing,firstDuration,firstPayout,returnPayout,alive,shakeLeft,shakeRight,sprint,air,deepest,circleSweep,steep,roll,travel,haul:f.towedMetres,payout,firstBreach,entry,looseFrames,

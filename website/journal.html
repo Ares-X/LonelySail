@@ -3,6 +3,14 @@
   <p>开发过程中的记录，新的在上。标“仅预生产”的内容还没有发到正式版。</p>
 </header>
 <div class="article-body">
+  <section aria-labelledby="title-seas">
+    <p class="article-meta"><time datetime="2026-12-21">2026 年 12 月 21 日</time> · 启动页</p>
+    <h2 id="title-seas">换掉港口外的圈</h2>
+    <p>启动页原来让小船在起航港外绕圈，只换时辰和天气。现在开场的港口停留 11 秒，之后轮流去十二处海域，走完一轮才会重复（<a href="https://github.com/Ares-X/LonelySail/pull/1410">#1410</a>）。画面里的船是玩家自己的船。</p>
+    <p>官网首页早就有一套取景程序，这次直接拿来用。它自己查场景坐标，查不到就退回起航港，所以第一版的「南冠极陆」拍到的是港外的石柱。现在它和航行用同一份坐标。</p>
+    <p>换景时船真的到了别处。如果这时点出港，玩家就会从南极出发。所以每次点按钮或按键，都先把船位、天空、时辰和镜头还原到泊位，再执行操作。带存档的情况也测过，出港位置和账本都没有变。</p>
+    <p>语言选项以前只在航海手册的设置里，看不懂当前语言的人很难找到。现在启动页右下角就有，用对方语言自己的名字写（<a href="https://github.com/Ares-X/LonelySail/pull/1407">#1407</a>）。</p>
+  </section>
   <section aria-labelledby="boat-answers">
     <p class="article-meta"><time datetime="2026-12-21">2026 年 12 月 21 日</time> · 操船与画面</p>
     <h2 id="boat-answers">船开不动的时候</h2>

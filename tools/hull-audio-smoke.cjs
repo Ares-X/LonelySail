@@ -168,7 +168,7 @@ async function measure(browser, file, name, scene, preset) {
 runBrowserSmoke(async browser=>{
     const file = path.resolve(process.argv[2] || qaGamePath());
     const results = {};
-    for (const trial of [['moored'], ['departure'], ['calm','02'], ['fair','01'], ['gale','01','大风'],
+    for (const trial of [['moored'], ['departure'], ['calm','02'], ['fair','01'], ['gale','flying-fish','大风'],
       ['manual','01'], ['steady','01']]) {
       results[trial[0]] = await measure(browser, file, ...trial);
     }

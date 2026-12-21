@@ -59,7 +59,7 @@ function selectedWeather(page) {
 
 async function repeatVisits(page,site) {
   await page.addInitScript(()=>{
-    // A slow readback can cross the next eleven-second weather change. Sample
+    // A slow readback can cross the first eleven-second cut to another sea. Sample
     // the label and the normal gameplay control in the first frame's own turn.
     const presented=new MutationObserver(()=>{
       if (!document.documentElement.hasAttribute('data-scene-presented')) return;
@@ -229,15 +229,15 @@ async function delayedResource(page, site) {
     const draws=await page.evaluate(()=>window.voyageDraws);
     await page.waitForFunction(previous=>window.voyageDraws>previous,draws,{polling:100});
     assert.notDeepEqual(await canvasCrop(page,sea),beforeFrame,'The voyage canvas animates before the chart arrives');
-    const weather=await selectedWeather(page);
+    const label=page.locator('#departure-weather'), harbour=await label.textContent();
+    await page.locator('html[data-boot=ready]').waitFor({state:'attached'});
     await page.clock.fastForward(11000);
-    const next=await selectedWeather(page);
-    assert.ok((await page.locator('#departure-weather').textContent()).includes(next));
-    assert.notEqual(next,weather);
+    await page.waitForFunction(harbour=>document.getElementById('departure-weather').textContent!==harbour,harbour);
+    const distant=await label.textContent();
     await page.clock.fastForward(9000);
-    assert.equal(await selectedWeather(page),next);
+    assert.equal(await label.textContent(),distant);
     await page.clock.fastForward(2500);
-    assert.notEqual(await selectedWeather(page),next);
+    await page.waitForFunction(distant=>document.getElementById('departure-weather').textContent!==distant,distant);
     // The painting is on demand: it holds back neither the ready voyage nor its departure.
     assert.equal(await page.locator('#boot-reload').isVisible(),false,'No reload action before launch');
     await page.locator('html[data-boot=ready]:not([data-underway])').waitFor({state:'attached'});
