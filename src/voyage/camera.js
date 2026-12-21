@@ -58,6 +58,7 @@ const Cam = {
     this.ty += (Boat.y - this.ty) * (1 - Math.exp(-dt * 2.5));
     const aspect = RT.w / RT.h;
     this.atCrewEye=false;
+    this.near=.3;
     if (CampShore.active && !VoyageSurvival.swimmer) {
       CampShore.camera(this);
       this.near=.09;
@@ -229,20 +230,13 @@ const Cam = {
     } else {
       const m = Boat.model;
       const yaw = Boat.heading + this.yawOff, p = this.pitch - 0.12;
-      let eye=deck ? DeckWalk.eye(helmDt) : this.deckEye || vessel.attach.eye.at;
-      this.atCrewEye=!!vessel.attach['crew.neck'] && !this.deckEye && (!deck || DeckWalk.station==='helm');
-      if(this.atCrewEye) {
-        // Turn about the nape. When glancing down the eyes move forward over
-        // the collar, rather than pivoting in place inside the coat.
-        const joint=vessel.attach['crew.neck'].at, height=eye[1]-joint[1];
-        const reach=Math.hypot(eye[0]-joint[0],eye[2]-joint[2]);
-        const bend=clamp(-.58*p,-.49,.75), c=Math.cos(bend), s=Math.sin(bend);
-        const offset=reach*c+height*s;
-        eye=M4.xform(vessel.crewPose(Boat.rudder),[joint[0]+Math.sin(this.yawOff)*offset, joint[1]+height*c-reach*s,
-          joint[2]+Math.cos(this.yawOff)*offset]);
-      }
-      this.pos = M4.xform(m,eye);
-      if (deck) this.pos[1]=Math.max(this.pos[1],Waves.height(this.pos[0],this.pos[2])+.42);
+      const station=deck ? DeckWalk.station : 'helm';
+      // A crest can briefly hide the view. It must not move the eyes through
+      // the rig, or leave the helmsman's body behind.
+      this.atCrewEye=!this.deckEye && station==='helm' && !!vessel.attach['crew.neck'];
+      const eye=this.deckEye || DeckWalk.eye(station,helmDt,this.yawOff,p);
+      this.pos=M4.xform(m,eye);
+      if (!this.deckEye) this.near=.075;
       // Brace against the deck while steadying the gaze on the horizon. A
       // beam sea tilts the view in a different direction when looking abeam.
       const sway=deck && DeckWalk.motion.matches ? 0 : deck && DeckWalk.spyglass ? .17 : .36;
@@ -268,10 +262,7 @@ const Cam = {
       this.fov=2*Math.atan(Math.tan(this.fov/2)/this.lensScale);
     if (deck && DeckWalk.spyglass && !Activity.naturalist) this.fov=2*Math.atan(Math.tan(this.fov/2)/3);
     if (Activity.naturalist) this.fov=2*Math.atan(Math.tan(this.fov/2)/Naturalist.zoom);
-    // The downward cockpit view sees the shoulder and tiller at close range.
-    // Seated deck views also need room for nearby shrouds and cabin rails.
-    const onDeck=deck && DeckWalk.station!=='helm';
-    this.near=Cabin.active || Cabin.shift ? .10 : this.atCrewEye ? lerp(.3,.075,smooth(.10,.78,-this.dir[1])) : onDeck ? .13 : .3;
+    if (Cabin.active || Cabin.shift) this.near=.10;
     this.updateMatrices(aspect,sceneFrame,frameAspect);
   },
   updateMatrices(aspect,sceneFrame=false,frameAspect=aspect) {

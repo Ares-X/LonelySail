@@ -359,7 +359,7 @@ export function buildJunkGeometry(ship = junkSpecification) {
     attach:{
       eye:{at:[1.23,2.25,-2.25]}, 'lamp.stern':{at:lantern}, 'cargo.bed':{at:[.94,hullData(ship).deck(-.71)-.017,-.71]},
       'crew.bow.feet':deckStation(.59,hullData(ship).walkable(.59,3.65),3.65,.2),
-      'crew.mast.feet':deckStation(-.87,hullData(ship).walkable(-.87,-.33),-.33,-1.1),
+      'crew.mast.feet':deckStation(-.77,hullData(ship).walkable(-.77,-.75),-.75,-1.1),
       'crew.stern.feet':deckStation(1.30,hullData(ship).walkable(1.30,-2.95),-2.95,Math.PI-.35),
       // Aft of the broad battens, casting further round towards the beam.
       // Swing a catch onto the open deck ahead of the woven roof.
