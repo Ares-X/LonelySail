@@ -12,7 +12,7 @@ import { unfoldPaper } from '../audio/voyage-audio.js';
 import { Chart, bearingText, speedReading } from '../navigation/chart.js';
 import { shipClock } from '../input/helm.js';
 import {
-  fishBehaviour, fishBehaviourNotes, fishRetrieveHint, fishingBedAt, fishingBedNames, fishingConditions,
+  feedingWeight, fishBehaviour, fishBehaviourNotes, fishRetrieveHint, fishingBedAt, fishingBedNames, fishingConditions,
   fishingGroundAt, fishingGrounds, fishingHours, fishingPeriods, fishingRarities, fishingWeathers
 } from './grounds-and-gear.js';
 import { fishingBaits, fishingSpecies } from './species.js';
@@ -217,6 +217,11 @@ const FishGuide = {
     byId('fish-search').oninput=()=>this.fill(true);
     byId('fish-specimen').onchange=()=>this.detail();
     byId('fish-export-card').onclick=()=>this.exportCard();
+    byId('fish-challenge').onclick=()=>{
+      if (Activity.fishing!=='landed') return;
+      this.track(Fishing.catchFish.species,this.targetGround);
+      FishingHUD.update(0);
+    };
     byId('fish-save-catch').onclick=()=>{
       const fish=Fishing.catchFish;
       if (Activity.fishing==='landed' && fish.note) this.exportCard(fish.species,fish.note);
@@ -470,9 +475,20 @@ const FishGuide = {
     const options=fish.food.map(id=>Fishing.baits.find(b=>b.id===id)).filter(b=>Fishing.baitInStock(b));
     return options.find(b=>b===Fishing.bait) || options.find(b=>Fishing.baitFits(b,Fishing.method)) || options[0];
   },
+  selectiveBait(fish,here,conditions) {
+    const last=this.lastCatch;
+    if (!last || last.species===fish || fish!==this.target || this.goalMet || Fishing.trollSelected ||
+        last.bite.ground!==here || (this.targetGround && this.targetGround!==here) ||
+        last.bite.bait!==Fishing.baitId || last.bite.method!==Fishing.method ||
+        !fish.food.includes(Fishing.baitId) || !feedingWeight(fish,here,conditions) ||
+        (Fishing.method==='bottom' && !fish.substrate)) return null;
+    // Keep the rig. A bait the last bycatch won't take can still tempt the target.
+    return Fishing.baits.find(b=>Fishing.baitFits(b,Fishing.method) && Fishing.baitInStock(b) &&
+      fish.food.includes(b.id) && !last.species.food.includes(b.id));
+  },
   preparation(fish) {
     if (!fish || Activity.fishing!=='ready' || Fishing.pendingCast) return null;
-    const bait=this.suggestBait(fish);
+    const bait=this.selectiveBait(fish,Fishing.location().id,fishingConditions()) || this.suggestBait(fish);
     if (!bait) return null;
     // Fish with no substrate have zero eligibility on a bottom rig.
     if (Fishing.method==='bottom' && !fish.substrate && bait.method==='float')
@@ -628,6 +644,8 @@ const FishGuide = {
     }
     const hookWarning=Fishing.wideHookBlocks(fish,fish.length[1],Fishing.method)
       ? (Activity.fishing==='ready'?j('changeHook'):j('changeNext')) : '';
+    const alternative=aiming && !hookWarning && this.selectiveBait(fish,here,c);
+    if (alternative) return anglingText('avoidBycatch',{fish:fishName(this.lastCatch.species),bait:baitName(alternative)});
     if (Fishing.method==='bottom') {
       if (!fish.substrate) return lureSpecies.has(fish) ? j('midwater') :
         j('suspendBait');
@@ -676,6 +694,8 @@ const FishGuide = {
         if (bite.takeKind) extras.push(j('takeName.'+bite.takeKind));
       }
       text=[text,...extras].filter(Boolean).join(' · ');
+    } else if (phase==='lost' && Fishing.missedTake) {
+      text=j('takeName.'+Fishing.missedTake)+' · '+anglingText(Fishing.method==='float'?'lateFloat':'lateBottom');
     } else if (this.target && ['ready','wait','retrieve'].includes(phase)) {
       text=this.goalMet ? j('recordPursuit',{fish:fishName(this.target)}) :
         j('tracking')+fishName(this.target)+(this.targetWeight?j('beatSep')+FishingHUD.weight(this.targetWeight):'')+' · '+this.targetHint(this.target,here,conditions,spot);
@@ -1115,6 +1135,11 @@ const FishingHUD = {
       const active = phase !== 'off', previous = this.phase;
       this.phase = phase; panel.dataset.phase = display; panel.hidden = !active;
       if (active) closeDeckTools();
+      else FishGuide.lastCatch=null;
+      if (phase==='landed') {
+        const {species,bite}=Fishing.catchFish;
+        FishGuide.lastCatch={species,bite};
+      }
       if (phase!=='fight') this.sideKeys.clear();
       if (previous==='fight') {
         byId('fish-reel-status').textContent='';
@@ -1165,6 +1190,14 @@ const FishingHUD = {
     const title = taught ? j('strikeNow') : landed && catchFish ? fishName(catchFish.species) : heavy
       ? (Fishing.fightClass === 'giant' ? j('giant') : j('bigRun')) : titles[display];
     byId('fish-tow').hidden = !heavy;
+    const challenge=byId('fish-challenge');
+    challenge.hidden=!landed || !catchFish?.note || !!FishGuide.target &&
+      (FishGuide.target!==catchFish.species || !!FishGuide.targetGround && FishGuide.targetGround!==catchFish.bite.ground);
+    if (!challenge.hidden) {
+      challenge.disabled=!!FishGuide.target && !FishGuide.goalMet;
+      const label=challenge.disabled ? anglingText('chasingBest',{weight:this.weight(FishGuide.targetWeight)}) : j('beatRecord');
+      if (challenge.textContent!==label) challenge.textContent=label;
+    }
     const save=byId('fish-save-catch');
     save.hidden=!landed || !catchFish?.note;
     if (landed) {
