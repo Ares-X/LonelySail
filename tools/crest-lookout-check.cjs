@@ -191,6 +191,17 @@ test('hold one key through sternway, countersteer and the next wave in the same 
   assert.equal(order(-1),1);
   assert.equal(order(2,1/.9),0);
   assert.ok(order(2,1.3,2)<0);
+  // With the bow on the crest, letting go gives the helm back for good.
+  host.Boat.heading=.95; host.Boat.yawRate=0;
+  assert.notEqual(v.waveHelm(1),null);
+  assert.equal(v.waveHelm(0),null);
+  assert.equal(v.waveHelm(1),null);
+  // The same crest is read every frame, and the next one follows on its heels.
+  v.observe({id:2,bearing:1,seconds:9,required:8},.02);
+  assert.equal(v.waveHelm(1),null);
+  host.Boat.heading=.4;
+  v.observe({id:3,bearing:1,seconds:9,required:8},.02);
+  assert.equal(v.waveHelm(1),null);
 });
 
 test('a new fast-passage crest is shown before spending the rest of its first frame',async()=>{
