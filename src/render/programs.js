@@ -18,6 +18,7 @@ const PR = {
   breakerLips: make('breaking-wave-lips', 'breaking wave lips'),
   breakerSpray: make('released-crest-droplets', 'released crest droplets'),
   rigging: make('filtered-rigging', 'filtered rigging'),
+  ridge: make('ridge', 'ridge'),
   waterspout: make('waterspout', 'waterspout'),
   whaleBreath: make('whale-exhalation', 'whale exhalation'),
   sleeper: make('sleeper-in-fog', 'sleeper in fog'),

@@ -37,8 +37,15 @@ export function readStormCrest(result,found,id,dx,dz,crest,reach,speed,height,bo
   // away. At contact only the height in the actual water counts.
   if (!impact && forecast) height=forecast(seconds);
   if (height<minimum) return found;
-  if (found && (result.impact!==impact ? result.impact :
-    result.height>height || (result.height===height && result.seconds<=seconds))) return true;
+  if (found) {
+    // The three focused crests share an approach. Keep the nearer one
+    // through the turn instead of withdrawing its order when the taller
+    // second crest enters the forecast. Cross seas still rank by height.
+    const sameGroup=!impact && !result.impact && id.startsWith('rogue:') && result.id.startsWith('rogue:');
+    if (result.impact!==impact ? result.impact :
+      sameGroup && result.seconds!==seconds ? result.seconds<seconds :
+        result.height>height || (result.height===height && result.seconds<=seconds)) return true;
+  }
   Object.assign(result,{id,bearing,distance:crest,seconds,height,impact,required:Math.max(required,lead)});
   return true;
 }

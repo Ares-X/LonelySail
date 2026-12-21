@@ -72,8 +72,6 @@ function startupPipelines(multisampled) {
     [PR.glow,scene,fullscreen,State.additiveTested],
     // Wave lips and the sea spray: in the scene pass, and the spray also after a resolve.
     [PR.breakerLips,sceneSamples,lip,State.blended],
-    [PR.spindrift,sceneSamples,fullscreen,State.blended], [PR.breakerSpray,sceneSamples,fullscreen,State.blended],
-    [PR.spindrift,scene,fullscreen,State.blended], [PR.breakerSpray,scene,fullscreen,State.blended],
     // The dock preview cards: the boat and its rig on an 8-bit sRGB card (its shadow pass is the vessel shadow's).
     ...[...vessels,rig].map(mesh=>[PR.boat,targetFormat([DOCK_COLOR_FORMAT],DOCK_DEPTH_FORMAT),mesh,State.opaque]),
     // The reef apparition, the drifting floes, the fishing gear, the flying fish with their rings, the whale's blow, and the temple's water column and snow.
@@ -82,8 +80,8 @@ function startupPipelines(multisampled) {
     [PR.tackle,sceneSamples,vessels[0],State.opaque], [PR.tackle,scene,vessels[0],State.opaque],
     [PR.flyingFish,sceneSamples,flyingFish,State.opaque], [PR.flyingFish,scene,flyingFish,State.opaque],
     [PR.flyingRings,sceneSamples,rings,State.blended], [PR.flyingRings,scene,rings,State.blended],
-    [PR.waterspout,sceneSamples,stripQuad,State.blended], [PR.waterspout,scene,stripQuad,State.blended],
-    [PR.whaleBreath,sceneSamples,fullscreen,State.blended], [PR.whaleBreath,scene,fullscreen,State.blended],
+    ...[PR.spindrift,PR.breakerSpray,PR.whaleBreath].flatMap(p=>[sceneSamples,scene].map(target=>[p,target,fullscreen,State.blended])),
+    ...[PR.ridge,PR.waterspout].flatMap(p=>[sceneSamples,scene].map(target=>[p,target,stripQuad,State.blended])),
     [PR.undersea,sceneSamples,fullscreen,State.opaque], [PR.undersea,scene,fullscreen,State.opaque],
     [PR.plankton,sceneSamples,fullscreen,State.additiveTested], [PR.plankton,scene,fullscreen,State.additiveTested],
     // The lantern jellies (a bell grid with one pose each, as a ripple's), the star tide's swimmer map, and the reef swimmers: their skin (also in the mirror) and wake grid.

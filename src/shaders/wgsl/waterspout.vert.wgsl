@@ -28,11 +28,13 @@ fn main(@builtin(vertex_index) corner: u32, @builtin(instance_index) id: u32) ->
     let core = id%4u == 1u;
     let level = select(rnd.x,fract(f32(id/4u)*.618034f),core);
     let h = fract(level+t*select(.009f,.18f,spray));
-    let height = select(h*unnamed.uFunnel.y, h*h*28f-2f,spray);
+    // A dense, low ring of thrown water and finer spray peeling off it.
+    let jet = id%12u == 0u;
+    let height = select(h*unnamed.uFunnel.y, h*h*select(23f,9f,jet)-1f,spray);
     let k = max(0f,height/unnamed.uFunnel.y);
     let width = 11f + 8f*k + 195f*pow(k,4f);
     let angle = rnd.y*6.283185f + 7f*k + t*select(.73f,1.4f,spray);
-    let radius = select(width*select(rnd.z,.28f,core),10f+10f*rnd.z+17f*h,spray);
+    let radius = select(width*select(rnd.z,.28f,core),15f+3f*rnd.z+select(14f,8f,jet)*h+1.6f*sin(angle*5f-t*4f),spray);
     let lean = k*vec2f(63f+31f*sin(9f*k+t*.3f),39f*cos(7f*k+t*.21f));
     let offset = lean + radius*vec2f(cos(angle),sin(angle));
     let centre = unnamed.uFoot+vec3f(offset.x,height,offset.y);
@@ -40,13 +42,13 @@ fn main(@builtin(vertex_index) corner: u32, @builtin(instance_index) id: u32) ->
     let right = normalize(vec3f(ray.z,0f,-ray.x));
     let up = normalize(cross(ray,right));
     let uv = vec2f(f32(corner & 1u),f32(corner >> 1u))*2f-1f;
-    let size = select(width*(.55f+.48f*rnd.z),2f+4.5f*h,spray);
-    let stretch = select(vec2f(1f),vec2f(.54f,2.55f),core);
+    let size = select(width*(.55f+.48f*rnd.z),select(1.6f+2.4f*h,1.1f,jet),spray);
+    let stretch = select(select(vec2f(1f),vec2f(.54f,2.55f),core),vec2f(.72f,1.35f),jet);
     let p = centre+size*(right*uv.x*stretch.x+up*uv.y*stretch.y);
     let clip = unnamed.uVP*vec4f(p,1f);
-    let opacity = select(select(.1f,.21f,core)*(1f-smoothstep(.74f,1f,k)),(.07f+.14f*rnd.z)*(1f-h),spray);
+    let opacity = select(select(.1f,.21f,core)*(1f-smoothstep(.74f,1f,k)),select(.18f,.52f,jet)*(.6f+.6f*rnd.z)*(1f-h*h),spray);
     let grey = dot(unnamed.uLight,vec3f(.21f,.72f,.07f));
-    let tint = mix(vec3f(grey),unnamed.uLight,.28f)*select(.16f+.14f*cos(angle)+.1f*rnd.z,.7f+.28f*rnd.z,spray);
+    let tint = mix(vec3f(grey),unnamed.uLight,.28f)*select(.16f+.14f*cos(angle)+.1f*rnd.z,select(.63f,1.1f,jet)+.3f*rnd.z,spray);
     let haze = exp(-length(ray)*unnamed.uFunnel.w);
     let alpha = opacity*unnamed.uFunnel.z*smoothstep(1f,15f,length(ray));
     return Puff(vec4f(clip.x,-clip.y,(clip.z+clip.w)*.5f,clip.w),uv,vec4f(mix(unnamed.uHaze,tint,haze),alpha));
