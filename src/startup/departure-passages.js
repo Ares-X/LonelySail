@@ -16,10 +16,8 @@
   const loadingLines=['load1','load2','load3','load4','load5','load6','load7','load8','load9','load10'];
   function copyRotation(lines, element) {
     let remaining=[], last;
-    return ()=>{
-      if (!remaining.length) remaining=lines.slice();
-      last=pick(remaining.filter(line=>line!==last));
-      remaining=remaining.filter(line=>line!==last);
+    document.addEventListener('startuplanguagechange',write);
+    function write() {
       const span=document.createElement('span');
       span.lang=languageTag();
       for (const [index,line] of startupText(last).split('\n').entries()) {
@@ -27,6 +25,12 @@
         span.append(line);
       }
       element.replaceChildren(span);
+    }
+    return ()=>{
+      if (!remaining.length) remaining=lines.slice();
+      last=pick(remaining.filter(line=>line!==last));
+      remaining=remaining.filter(line=>line!==last);
+      write();
     };
   }
   const showIntro=copyRotation(departureLines,document.getElementById('departure-intro'));
@@ -99,9 +103,10 @@
   function show() {
     label.textContent=formatDeparturePassage(departurePassages[current]);
     label.lang=languageTag();
-    label.hidden=false;
   }
   show();
+  label.hidden=false;
+  document.addEventListener('startuplanguagechange',show);
   let remaining=all.filter(i=>i!==current), timer;
   function schedule() {
     clearTimeout(timer);
