@@ -10,6 +10,7 @@ struct gl_DefaultUniformBlock {
     uSunDir: vec3<f32>,
     uSunCol: vec3<f32>,
     uFogDen: f32,
+    uNight: f32,
 }
 
 var<private> vPatch_1: vec2<f32>;
@@ -179,6 +180,9 @@ fn shadeLipPatch() {
     let _e209 = transmittedLight;
     let _e213 = sheetCoordinate;
     transmittedWater = mix((_e205 * 0.86f), (_e208 * (0.51f + (_e209 * 0.84f))), vec3((0.36f + (0.31f * _e213))));
+    // Water and scatter tints are reflectances, not emitted light. After
+    // sunset the sky lights the sheet. The rim already uses that light.
+    transmittedWater *= mix(vec3(1f), unnamed.uSkyCol, unnamed.uNight);
     let _e218 = transmittedWater;
     let _e220 = unnamed.uSkyCol;
     let _e222 = grazing;
