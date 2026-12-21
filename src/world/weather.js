@@ -542,8 +542,12 @@ const Weather = {
     o.iceShelf=SeaRegions.weights[southIceSea.slot];
     o.water=mix3(o.water,[.008,.149,.099],o.westerly);
     o.water=mix3(o.water,[.013,.107,.154],o.iceShelf);
-    o.sss = mix3(mixClimate(F.warm, [0.05, 0.19, 0.16], [0.04, 0.24, 0.26], [0.02, 0.48, 0.4]), [0.06, 0.2, 0.17], s);
-    o.shallow = mixClimate(F.warm, [0.05, 0.16, 0.13], [0.07, 0.3, 0.3], [0.12, 0.6, 0.52]);
+    // Light through shallow water over sand. Temperate coasts, a 20 degree harbour
+    // included, carry plankton and silt that keep the water a greyed blue-green;
+    // only the clear warm seas past about 24 degrees glow turquoise over the sand.
+    const clear = F.warm < .5 ? F.warm : .5 + .5 * smooth(.7, .95, F.warm);
+    o.sss = mix3(mixClimate(clear, [0.05, 0.19, 0.16], [0.05, 0.19, 0.19], [0.02, 0.48, 0.4]), [0.06, 0.2, 0.17], s);
+    o.shallow = mixClimate(clear, [0.05, 0.16, 0.13], [0.08, 0.22, 0.21], [0.12, 0.6, 0.52]);
     o.expo = 1.0 + 0.25 * s + 0.1 * fogA;
     o.sat = 1.1 - 0.38 * s - 0.25 * fogA;
     o.lift = [0.004, 0.005, 0.014]; o.gain = [lerp(1, 0.94, s), 1, lerp(1, 1.02, s)];
