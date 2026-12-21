@@ -1,7 +1,7 @@
 import sceneLabels from '../../core/scene-identifiers.js';
 // Clearing metres, with one stable socket per plant or twig. Only a visit
 // ashore owns these meshes. The island retains the trunk and main boughs.
-import {BufferGeometry,Color,DoubleSide,Float32BufferAttribute,Group,Mesh,MeshStandardMaterial,Vector3} from 'three';
+import {BufferGeometry,Color,DoubleSide,Float32BufferAttribute,Group,Mesh,MeshBasicMaterial,MeshStandardMaterial,Vector3} from 'three';
 import {mulberry32,smooth,TAU} from '../../core/math.js';
 
 function patch() {
@@ -173,16 +173,18 @@ function cone(g,p,r){
   }
 }
 
-function stone(g,p,r){
-  const size=.015+.124*r()**3;
-  g.start(p,10,new Color(r()<.6?0x827867:0x525454));
-  const top=g.vertex(new Vector3(p.x+.19*size,p.y+size*.73,p.z),1.18);
-  const base=g.vertex(new Vector3(p.x,p.y-size*.58,p.z),.32);
+function stone(g,p,r,size){
+  g.start(p,10,new Color(r()<.6?0x544b40:0x393837));
+  const top=g.vertex(new Vector3(p.x+.19*size,p.y+size*.63,p.z),.91);
+  const base=g.vertex(new Vector3(p.x,p.y-size*.72,p.z),.32);
   for(let j=0;j<6;j++){
     const q=p.clone().addScaledVector(direction(j*TAU/6),size*(.76+.47*r()));
-    q.x=p.x+(q.x-p.x)*1.27;q.y+=size*(r()-.48)*.52;
-    const m=g.vertex(q,.58+.28*r()),n=j===5?base+1:m+1;
-    g.indices.push(m,top,n,m,n,base);
+    q.x=p.x+(q.x-p.x)*1.27;q.y+=size*(r()-.41)*.62;
+    const light=r(),m=g.vertex(q,.28+.31*light),n=j===5?base+1:m+2;
+    const shoulder=q.lerp(p,.27+.31*light);
+    shoulder.y=p.y+size*(.29+.32*light);
+    g.vertex(shoulder,.46+.57*light);
+    g.indices.push(m,m+1,n,m+1,n+1,n,m+1,top,n+1,m,n,base);
   }
 }
 
@@ -191,6 +193,19 @@ export function pineEdge(site,roof) {
   group.name=sceneLabels["windswept-pine-island-undergrowth"];
   const level=site.ground(0,0), r=mulberry32(78642), treeSeed=mulberry32(13);
   const foot=(x,z,lift)=>new Vector3(x,site.ground(x,z)-level+lift,z);
+  // One soft ground contact per tussock or larger stone. Follow the slope
+  // around the foot as well as at its centre, using the prop contact pass.
+  const feet=[],opacity=[],indices=[];
+  function contact(x,z,radius){
+    const centre=opacity.length;
+    foot(x,z,.012).toArray(feet,feet.length);opacity.push(.48);
+    for(let i=0;i<8;i++){
+      const a=i*TAU/8;
+      foot(x+radius*Math.cos(a),z+radius*Math.sin(a),.012).toArray(feet,feet.length);
+      opacity.push(0);
+      indices.push(centre,centre+1+i,centre+1+(i+1)%8);
+    }
+  }
   for(const tree of site.pines){
     const g=patch();
     pineTree(g,tree,foot,level,treeSeed);
@@ -200,13 +215,23 @@ export function pineEdge(site,roof) {
   }
   // The trees shelter pockets of fern. Leave bare mineral sand at the
   // upper wash line and a worn path from the landing to the hearth.
-  const straw=new Color(0x7c6244), old=new Color(0x48392d);
+  const straw=new Color(0x7c6244), old=new Color(0x48392d), gravel=mulberry32(1651);
   for(let x0=-12;x0<12;x0+=6)for(let z0=-8;z0<12;z0+=5){
     const g=patch();
     for(let i=0;i<460;i++){
       const x=x0+r()*6,z=z0+r()*5,point=foot(x,z,0),altitude=point.y+level;
       if(altitude<.72 || Math.hypot(x,z)<1.22)continue;
-      if(i<42 && r()<.62)stone(g,point,r);
+      if(i<42 && r()<.62){
+        const size=.015+.124*r()**3;
+        stone(g,point,r,size);
+        if(size>.04)contact(x,z,1.65*size);
+        // Fragments collect in small fans below the larger stones.
+        // Sample each foot on the slope; keep the vegetation seed unchanged.
+        for(let j=0;j<60*size;j++){
+          const dx=x+(gravel()-.5)*.82,dz=z-gravel()*.46;
+          stone(g,foot(dx,dz,0),gravel,.009+.032*gravel()**2);
+        }
+      }
       if(x>roof.uMin-.2 && x<roof.uMax+.2 && z>roof.vMin-.42 && z<roof.vMax+.22)continue;
       const dry=(1-site.sand(x,z))*smooth(1.52,2.41,altitude);
       if(!dry)continue;
@@ -222,7 +247,11 @@ export function pineEdge(site,roof) {
       const cover=dry*(.14+.68*shelter+.35*smooth(-2,7,z)+hollow*.33);
       if(i<245 && r()<cover*(.09+.94*hollow*hollow+.6*lee)){
         if(r()<.16+.15*lee && z>-.9)fern(g,point,.34+.58*r(),r);
-        else tuft(g,foot(x,z,-.02),.14+(.22+.23*shelter)*r(),r);
+        else {
+          const height=.14+(.22+.23*shelter)*r();
+          tuft(g,foot(x,z,-.02),height,r);
+          contact(x,z,.09+.36*height);
+        }
       }
       if(r()>cover)continue;
       if(i<13)cone(g,foot(x,z,.035),r);
@@ -244,5 +273,10 @@ export function pineEdge(site,roof) {
     }
     if(g.indices.length)group.add(g.mesh(material));
   }
+  const ground=new BufferGeometry();
+  ground.setAttribute('position',new Float32BufferAttribute(feet,3));
+  ground.setAttribute('contactOpacity',new Float32BufferAttribute(opacity,1));
+  ground.setIndex(indices);
+  group.add(new Mesh(ground,new MeshBasicMaterial({side:DoubleSide,transparent:true,depthWrite:false})));
   return group;
 }
