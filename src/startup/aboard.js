@@ -34,7 +34,7 @@ import { Naturalist } from '../journal/naturalist.js';
 import { VoyageLog } from '../journal/voyage-log.js';
 import { ChartSurvey } from '../navigation/chart-survey.js';
 import { HelmAssist, PassagePilot, SailTrial } from '../navigation/pilotage.js';
-import { advanceDepartureLight, departureSailArea, isDeparturePreview, refreshDepartureWeather } from './departure-preview.js';
+import { departureSailArea, isDeparturePreview, refreshDepartureWeather } from './departure-preview.js';
 import { frame, resetVoyageClock, stopAnimationLoop, voyageRate } from './frame-loop.js';
 import { setSail } from './voyage.js';
 import { Ledger } from '../storage/ledger.js';
@@ -63,7 +63,7 @@ export function boardVoyage() {
     Fishing, FishingEcology, FishingHUD, FishingRodMotion, FishingStation, FishingVisual, FogVoyage, FogWater, FreeSeaEncounters, SeaWatch,
     Freight, HarbourContracts, HelmAssist, HomeBay, Keys, Ledger, MailRelay, Naturalist, OffshoreMail, PassagePilot,
     PortOffice, Provisions, SailTrial, ShoreSalvage, Snd, StoryCutscene, StoryEvents, StoryPlaces, TempleView, Treasury, UI, VoyageLog, VoyageSurvival,
-    advanceDepartureLight, advanceWorldCircuit, drawFrontSpray, campScene, portLightPool, clearGraphicsVoyage, crossPolarFrame, departureSailArea, feedingCell, feedingTurn, fishingGroundAt,
+    advanceWorldCircuit, drawFrontSpray, campScene, portLightPool, clearGraphicsVoyage, crossPolarFrame, departureSailArea, feedingCell, feedingTurn, fishingGroundAt,
     frame, input, isDeparturePreview, keyHalyard, keyHelm, modalPaused, readGraphicsVoyage,
     permitsShoalFeedingSign, refreshDepartureWeather, resetVoyageClock, schoolProfile, setSail, stopAnimationLoop,
     strikeGrounding:(id,closing)=>Shipyard.strike(id,closing), voyageRate

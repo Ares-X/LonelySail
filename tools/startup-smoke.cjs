@@ -291,47 +291,58 @@ async function checkPassages(browser) {
     assert.equal(first.weather,'晨间薄雾');
     await label.evaluate(el=>el.click());
     assert.deepEqual(await read(),first,'The weather description is passive');
-    const seen=[first.weather];
     const intro=page.locator('#departure-intro');
     const seenCopy=[await intro.textContent()];
     const approvedCopy=["岸上的灯火渐渐远去。今夜不急着归航。","海图上还有许多空白。趁风还在，去看看远处的海。","海图上有些地方没有名字。归来的水手很少谈起那些地方。","远处的灯塔守着归港的船。再往外，便是你未曾见过的海。","天地辽阔，此身如舟。","夜色渐深，岸线已看不见了。远处还有一盏灯没有熄灭。"];
     assert.ok(approvedCopy.includes(seenCopy[0]));
-    for(let i=0;i<7;i++) {
+    // The opening harbour gives way to a tour of the chart's finest water.
+    const berth=()=>page.evaluate(()=>({x:sailQA.Weather.absX(),z:sailQA.Weather.absZ(),hour:sailQA.Weather.hour,
+      sky:sailQA.Weather.ovr,ledger:JSON.stringify(sailQA.Ledger.state)}));
+    const home=await berth(), names=await page.evaluate(()=>Object.keys(sailQA.titleSeaShots));
+    const seen=[];
+    async function nextSea() {
+      const last=await page.evaluate(()=>sailQA.titleSea);
       await page.clock.fastForward(11000);
-      const sample=await read();
-      assert.equal(sample.weather,sample.selection);
-      assert.ok(sample.label.includes(sample.weather),sample.label);
-      const hour=await page.evaluate(()=>{sailQA.warm(2.6); return sailQA.Weather.hour;});
-      assert.ok(Math.abs(hour-sample.hour)<.1,`The ship clock reached ${hour} for ${sample.weather} at ${sample.hour}`);
-      assert.notEqual(sample.weather,seen.at(-1));
-      seen.push(sample.weather);
+      await page.waitForFunction(last=>sailQA.titleSea && sailQA.titleSea!==last,last);
+      return page.evaluate(()=>({id:sailQA.titleSea,label:document.querySelector('#departure-weather').textContent,
+        caption:window.LoneSailCover.startupText(sailQA.titleSea),x:sailQA.Weather.absX(),z:sailQA.Weather.absZ(),
+        moored:!sailQA.underway}));
+    }
+    for (let i=0;i<names.length;i++) {
+      const sea=await nextSea();
+      assert.equal(sea.label,sea.caption);
+      assert.ok(sea.moored,'The tour never casts the player off');
+      assert.ok(Math.hypot(sea.x-home.x,sea.z-home.z)>200,sea.id+' lies away from the opening berth');
+      seen.push(sea.id);
       const copy=await intro.textContent();
       assert.ok(approvedCopy.includes(copy),copy);
       assert.notEqual(copy,seenCopy.at(-1),'Cover copy does not repeat on adjacent scenes');
       seenCopy.push(copy);
     }
-    assert.deepEqual(seen.slice(0,7).sort(),['晨间薄雾','微风','晴朗','小雨','风暴','雷暴','暴雨'].sort());
-    console.log('Automatic first-screen passages:',seen.join(', '));
-    // A slow startup can consume part of a copy round before the first frame.
-    for (let i=0;i<5;i++) {
-      await page.clock.fastForward(11000);
-      const copy=await intro.textContent();
-      assert.ok(approvedCopy.includes(copy),copy);
-      assert.notEqual(copy,seenCopy.at(-1));
-      seenCopy.push(copy);
-    }
+    assert.deepEqual(seen.slice().sort(),names.sort(),'Every sea appears once a round');
     assert.deepEqual([...new Set(seenCopy)].sort(),approvedCopy.sort(),'All approved cover lines appear');
-    const passage=await page.evaluate(()=>{
-      const before={x:sailQA.Boat.x,z:sailQA.Boat.z,heading:sailQA.Boat.heading,hour:sailQA.Weather.hour};
-      const waiting=!sailQA.underway;
-      sailQA.byId('launch').click();
-      return {waiting,underway:sailQA.underway,positionShift:Math.hypot(sailQA.Boat.x-before.x,sailQA.Boat.z-before.z),
-        turn:sailQA.Boat.heading-before.heading,clockShift:sailQA.Weather.hour-before.hour};
-    });
-    assert.ok(passage.waiting && passage.underway);
+    console.log('Start page seas:',seen.join(', '));
+    // A panel, like every other control, finds the boat back at her berth under her own sky.
+    const atBerth=(now,action)=>{
+      assert.ok(Math.hypot(now.x-home.x,now.z-home.z)<40,action+' starts '+Math.hypot(now.x-home.x,now.z-home.z)+' m from the berth');
+      assert.ok(Math.abs(now.hour-home.hour)<.3,action+' keeps the berth clock');
+    };
+    await page.keyboard.press('g');
+    await page.locator('#chart[open]').waitFor();
+    const charted=await berth();
+    atBerth(charted,'The chart');
+    assert.equal(charted.sky,home.sky);
+    assert.equal(charted.ledger,home.ledger,'The tour leaves no trace in the account');
+    assert.equal(await label.textContent(),first.label);
+    await page.clock.fastForward(11000);
+    assert.equal(await page.evaluate(()=>sailQA.titleSea),null,'An open panel holds the tour');
+    await page.keyboard.press('Escape');
+    await nextSea();
+    await page.evaluate(()=>sailQA.byId('launch').click());
+    assert.deepEqual(await page.evaluate(()=>[sailQA.underway,sailQA.titleSea]),[true,null]);
+    atBerth(await berth(),'Castoff');
     assert.equal(await page.evaluate(c=>document.querySelector('#c')===c && sailQA.canvas===c,firstCanvas),true);
     await firstCanvas.dispose();
-    assert.deepEqual([passage.positionShift,passage.turn,passage.clockShift],[0,0,0],'Castoff inherits the displayed vessel and clock');
     await page.evaluate(()=>{
       window.latePassages=0;
       document.addEventListener('departurepassagechange',()=>window.latePassages++);

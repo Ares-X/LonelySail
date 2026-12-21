@@ -1,5 +1,5 @@
 export const {
-  getDeparturePassage, stopDeparturePassages, bootWork, getAssetsReady, getModelFiles, isOnDemandModel, readAssetFile, imageReady, imageFile,
+  getDeparturePassage, captionDeparture, bootWork, getAssetsReady, getModelFiles, isOnDemandModel, readAssetFile, imageReady, imageFile,
   bootRoot, bootQuery, voyageStoragePrefix, graphicsRecoveryKey, graphicsLossKey, graphicsRecoveryMode, departureRecoveryKey,
   setReportSource,
   preparedGraphics, retryOnWebGL2,
