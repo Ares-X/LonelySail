@@ -15,19 +15,16 @@ fn coveredSun(d: vec3<f32>, disk: f32) -> vec3<f32> {
     let aa = clamp(unnamed.uPixAngle / 0.01483f, 0.02f, 0.3f);
     let moon = length(q - unnamed.uEclipse.xy);
     let open = smoothstep(1.03f - aa, 1.03f + aa, moon);
-    var col = unnamed.uSunDisk * (disk * open / max(unnamed.uEclipse.z, 0.0005f));
-    let corona = unnamed.uEclipse.w;
-    if (corona > 0f) {
-        let r = length(q);
-        let angle = atan2(q.y, q.x);
-        let streamers = 0.55f + 0.45f * sin(7f * angle + 2.1f * sin(3f * angle + 1.3f)) * sin(4f * angle + 0.7f);
-        // Streamers reach out some two radii past the edge; between them the corona thins sooner.
-        let reach = mix(0.5f, 2.4f, streamers * streamers);
-        let glow = pow(max(r, 1f), -1.8f) * exp(-max(r - 1f, 0f) / reach) * (0.5f + 0.5f * streamers);
-        let rim = exp(-pow((r - 1.015f) / 0.014f, 2f));
-        col += corona * open * (vec3<f32>(1f, 0.97f, 0.93f) * 1.7f * glow + vec3<f32>(1f, 0.32f, 0.42f) * 0.9f * rim);
-    }
-    return col;
+    let col = unnamed.uSunDisk * (disk * open / max(unnamed.uEclipse.z, 0.0005f));
+    // Outside totality uEclipse.w is 0 and the corona adds nothing.
+    let r = length(q);
+    let angle = atan2(q.y, q.x);
+    let streamers = 0.55f + 0.45f * sin(7f * angle + 2.1f * sin(3f * angle)) * sin(4f * angle + 0.7f);
+    // Streamers reach out some two radii past the edge; between them the corona thins sooner.
+    let reach = mix(0.5f, 2.4f, streamers * streamers);
+    let glow = pow(max(r, 1f), -1.8f) * exp(-max(r - 1f, 0f) / reach) * (0.5f + 0.5f * streamers);
+    let rim = (r - 1.015f) / 0.014f;
+    return col + unnamed.uEclipse.w * open * (vec3<f32>(1f, 0.97f, 0.93f) * 1.7f * glow + vec3<f32>(1f, 0.32f, 0.42f) * 0.9f * exp(-rim * rim));
 }
 
 // The earth's shadow across the moon's disk in an eclipse of the moon (uUmbra, sky.js); mp is on the disk in moon
@@ -39,8 +36,8 @@ fn moonShade(mp: vec2<f32>) -> vec3<f32> {
     // The core's edge is soft over a third of the moon's width, and the half shadow darkens toward it.
     let core = smoothstep(3.0f, 2.25f, c);
     let lit = 1f - 0.7f * smoothstep(4.6f, 2.3f, c);
-    let copper = mix(vec3<f32>(0.42f, 0.13f, 0.06f), vec3<f32>(0.9f, 0.42f, 0.18f), clamp((shadow.w - 1f) / 2.5f, 0f, 1f))
+    let copper = mix(vec3<f32>(0.42f, 0.13f, 0.06f), vec3<f32>(0.9f, 0.42f, 0.18f), saturate((shadow.w - 1f) / 2.5f))
         * (0.012f * shadow.w) * (0.5f + 0.8f * smoothstep(0f, 2.6f, c));
-    let fringe = vec3<f32>(0.25f, 0.55f, 0.5f) * 0.04f * exp(-pow((c - 2.8f) / 0.18f, 2f));
-    return (mix(vec3<f32>(lit), copper, core) + fringe) / max(shadow.z, 0.0005f);
+    let edge = (c - 2.8f) / 0.18f;
+    return (mix(vec3<f32>(lit), copper, core) + vec3<f32>(0.01f, 0.022f, 0.02f) * exp(-edge * edge)) / max(shadow.z, 0.0005f);
 }
