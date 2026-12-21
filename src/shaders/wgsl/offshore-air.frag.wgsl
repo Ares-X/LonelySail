@@ -37,31 +37,39 @@ var<private> vUv_1: vec2<f32>;
 var<private> light_1: vec4<f32>;
 var<private> depths: vec4<f32>;
 
-// A thunderhead in cell-local units (one unit is the cell radius, about 1.4 km; x points downwind). A column rises to
-// the tropopause, leaning a little downwind and swelling into its crown; there the air spreads into a flat anvil that
-// runs out downwind; under the leading edge of the outflow a low shelf cloud curves round the side the storm advances on.
-// Returns how far the point lies inside the cloud, with the cloud base and the depth of cloud above the point.
-fn thunderhead(p: vec3<f32>, charge: f32, heading: vec2<f32>, bulk: vec4<f32>, lobes: vec4<f32>, base: ptr<function, f32>, above: ptr<function, f32>) -> f32 {
-    let top = 0.9f + 5.4f * charge;
+// Height of a thunderhead's top in cell-local units (one unit is the cell radius, 1.0–1.4 km): about 7 km when fully
+// charged. Storms enter the sky within 14.5 km, so the anvil stands 30–40 degrees up from 8 km and is seen side-on.
+fn thunderTop(charge: f32) -> f32 {
+    return 0.9f + 4.2f * charge;
+}
+
+// A thunderhead in cell-local units (x points downwind). A broad column rises to the tropopause, leaning downwind and
+// swelling into cauliflower turrets; there the air spreads into a thin, flat anvil that runs far downwind with a
+// straight underside; under the leading edge of the outflow a low shelf cloud curves round the side the storm advances on.
+// Returns how far the point lies inside the cloud, and the cloud base.
+fn thunderhead(p: vec3<f32>, charge: f32, heading: vec2<f32>, bulk: vec4<f32>, lobes: vec4<f32>, base: ptr<function, f32>) -> f32 {
+    let top = thunderTop(charge);
     let rise = clamp((p.y - 0.6f) / (top - 0.6f), 0f, 1f);
-    let q = (p.xz - vec2<f32>(0.35f * rise * rise, 0f)) * vec2<f32>(1f, 1.12f);
+    let q = (p.xz - vec2<f32>(0.6f * rise * rise, 0f)) * vec2<f32>(1f, 1.12f);
     // Rising bubbles swell the sides of the column into lobes.
-    let swell = 0.9f * (bulk.y - 0.5f) + 1.3f * (lobes.y - 0.5f);
-    let tower = min(1.05f + 0.25f * rise + swell - length(q), (top - 0.35f - p.y) * 1.4f + 0.4f * (lobes.x - 0.5f));
-    let sheet = smoothstep(top - 1.5f, top - 0.4f, p.y);
-    let a = (p.xz - vec2<f32>(0.5f + 1.3f * sheet, 0f)) * vec2<f32>(0.75f, 1.05f);
-    // The anvil's outline frays and its underside sags in pouches.
-    let anvilEdge = 1f + sheet + 0.9f * (lobes.x - 0.5f) + 0.6f * (bulk.z - 0.5f) - length(a);
-    let anvil = min(anvilEdge, min((p.y - (top - 0.95f) + 0.5f * (lobes.y - 0.5f)) * 3.5f, (top + 0.1f - p.y) * 4.5f));
+    let swell = 1.2f * (bulk.y - 0.5f) + 1.6f * (lobes.y - 0.5f);
+    let tower = min(1.5f + 0.35f * rise + swell - length(q), (top - 0.35f - p.y) * 1.4f + 0.5f * (lobes.x - 0.5f));
+    // Below the tropopause the column flares; at it the outflow spreads into a slab with a level underside.
+    let sheet = smoothstep(top - 1.8f, top - 0.5f, p.y);
+    let reach = vec2<f32>(1.6f + 3f * sheet, 1.3f + 1.2f * sheet);
+    let a = (p.xz - vec2<f32>(0.6f + 3f * sheet, 0f)) / reach;
+    let spread = length(a);
+    let anvilEdge = (1f - spread) * reach.y + 0.7f * (lobes.x - 0.5f) + 0.5f * (bulk.z - 0.5f);
+    let underside = top - 0.5f + 0.05f * (lobes.y - 0.5f);
+    let anvilTop = top + 0.1f - 0.3f * min(spread, 1f);
+    let anvil = min(anvilEdge, min((p.y - underside) * 4f, (anvilTop - p.y) * 4f));
     let r = length(p.xz);
     // The shelf is a low wedge: its smooth face slopes up from the leading edge to the base of the storm.
     let ahead = smoothstep(-0.45f, 0.35f, dot(p.xz, heading) / max(r, 0.001f));
-    let wedge = 0.5f - abs(r - 1.85f - 0.9f * (0.62f - p.y)) + 0.25f * (lobes.w - 0.5f);
+    let wedge = 0.5f - abs(r - 2.2f - 0.9f * (0.62f - p.y)) + 0.25f * (lobes.w - 0.5f);
     let shelf = min(wedge, min((p.y - 0.28f) * 3f, (0.66f - p.y) * 3f)) - 0.8f * (1f - ahead);
     *base = 0.6f + 0.08f * (bulk.w - 0.5f);
-    let body = max(min(tower, (p.y - *base) * 3f), max(anvil, shelf));
-    *above = clamp(body, 0f, 1.2f);
-    return body;
+    return max(min(tower, (p.y - *base) * 3f), max(anvil, shelf));
 }
 
 // Sample the same weather cell at two distances: the near sample resolves wisps; the light probe uses only bulk density.
@@ -104,13 +112,12 @@ fn sampleShowerCloud(position: ptr<function, vec3<f32>>, cellSeed: ptr<function,
         return shower;
     }
     var stormBase: f32;
-    var stormAbove: f32;
-    let body = thunderhead(*position, charge, heading, bulk, lobes, &stormBase, &stormAbove);
+    let body = thunderhead(*position, charge, heading, bulk, lobes, &stormBase);
     (*baseHeight) = mix(*baseHeight, stormBase, charge);
-    (*opticalDepth) = mix(*opticalDepth, stormAbove, charge);
+    (*opticalDepth) = mix(*opticalDepth, clamp(body, 0f, 1.2f), charge);
     // Turrets come from the lobes; the fine fray only roughens their rims.
-    let rim = 0.8f * (lobes.z - 0.5f) + 0.25f * (erosion - 1.04f * (lobes.z - 0.5f));
-    return max(shower * (1f - charge), max(0f, min(1.25f, 3f * body + 0.15f + 1.6f * rim)) * smoothstep(0f, 0.3f, charge));
+    let rim = 1f * (lobes.z - 0.5f) + 0.1f * (erosion - 1.04f * (lobes.z - 0.5f));
+    return max(shower * (1f - charge), max(0f, min(1.25f, 6f * body + 0.15f + 1.6f * rim)) * smoothstep(0f, 0.3f, charge));
 }
 
 // Skip rays that miss the ellipsoid, then march inside its chord in cell-local coordinates.
@@ -192,8 +199,8 @@ fn integrateRainCell(rayDirection: ptr<function, vec3<f32>>, showerCell: ptr<fun
     radius = (*showerCell).z;
     eye = ((unnamed.uWeatherEye - vec3<f32>((*showerCell).x, 0f, (*showerCell).y)) / vec3(radius));
     // A thunderhead needs a taller and wider bound for its tower and anvil.
-    invAxes = vec3<f32>(1f / (2.3f + 3.2f * charge), 1f / (1.52f + 4.5f * charge), 1f / (2.3f + 3.2f * charge));
-    origin = ((eye - vec3<f32>(0f, 0.78f + 2.4f * charge, 0f)) * invAxes);
+    invAxes = vec3<f32>(1f / (2.3f + 6.7f * charge), 1f / (1.52f + 5.5f * charge), 1f / (2.3f + 6.7f * charge));
+    origin = ((eye - vec3<f32>(0f, 0.78f + 2.2f * charge, 0f)) * invAxes);
     ray = ((*rayDirection) * invAxes);
     rayLength2 = dot(ray, ray);
     projection = dot(ray, origin);
@@ -229,7 +236,7 @@ fn integrateRainCell(rayDirection: ptr<function, vec3<f32>>, showerCell: ptr<fun
     rainLight = rainLight * (1f - 0.65f * charge);
     surfaceWind = min(length(unnamed.uCloudWind), 1.4f);
     // Fixed cell-local steps keep optical thickness independent of the cell radius.
-    let steps = i32(f32(unnamed.uMarchSteps) * (1f + 1.5f * charge));
+    let steps = i32(f32(unnamed.uMarchSteps) * (1f + 2.5f * charge));
     stepLength = ((farT - nearT) / f32(steps));
     samplePoint = (eye + ((*rayDirection) * (nearT + (0.5f * stepLength))));
     stride = ((*rayDirection) * stepLength);
@@ -294,21 +301,32 @@ fn integrateRainCell(rayDirection: ptr<function, vec3<f32>>, showerCell: ptr<fun
                 probeDepth = probeDepthOut;
                 nearbyMass = probedMass;
                 exposure = exp((((-2.35f * nearbyMass) - (1.31f * probeDepth)) - (0.4f * cloud)));
-                if (charge > 0.01f) {
-                    // Kilometres of tower and anvil shade the far side and the column under the anvil.
-                    var farBase: f32;
-                    var farAbove: f32;
-                    let shade = thunderhead(samplePoint + key * 0.9f, charge, heading, vec4(0.5f), vec4(0.5f), &farBase, &farAbove);
-                    exposure = exposure * exp(-2.2f * charge * max(0f, shade + 0.15f));
-                }
                 skylight = exp((-3.18f * cloudDepth));
                 topLight = smoothstep((cloudBase - 0.06f), (cloudBase + 0.69f), samplePoint.y);
                 slope = clamp((0.5f + (0.88f * (cloud - nearbyMass))), 0f, 1f);
                 cloudLight = (((fill * vec3<f32>(0.73f, 0.89f, 1.05f)) * ((0.11f + (0.29f * skylight)) + (0.105f * topLight))) + ((direct * (0.006f + ((0.2f + (0.59f * slope)) * exposure))) * (0.39f + (0.61f * topLight))));
                 // A thunderhead is lit hard from one side: sunlit turrets stand out against shaded flanks, and the
                 // base under kilometres of cloud stays dark.
-                let stormLight = (fill * vec3<f32>(0.73f, 0.89f, 1.05f)) * (0.05f + 0.13f * skylight) * (0.4f + 0.6f * topLight) + direct * (0.012f + 0.95f * exposure) * (0.45f + 0.55f * topLight);
-                cloudLight = mix(cloudLight, stormLight, charge);
+                if (charge > 0.01f) {
+                    // March four probes toward the light through the tower and anvil: the turrets facing the sun stay
+                    // bright, the far flank and the column under the anvil fall into the storm's own shadow.
+                    var shadowBase: f32;
+                    var occlusion = 0f;
+                    var along = 0f;
+                    for (var probe = 0; probe < 4; probe++) {
+                        let stride = 0.4f * f32(1 << u32(probe));
+                        along = along + stride;
+                        let inside = thunderhead(samplePoint + key * along, charge, heading, vec4(0.5f), vec4(0.5f), &shadowBase);
+                        occlusion = occlusion + smoothstep(-0.05f, 0.25f, inside) * stride;
+                    }
+                    // Skylight reaches the base only from below the sides, so it darkens to a deep blue-grey; bulges catch more of it
+                    // than the crevices between them.
+                    let height = smoothstep(cloudBase, cloudBase + 0.55f * (thunderTop(charge) - cloudBase), samplePoint.y);
+                    let ambient = (0.02f + 0.14f * exp(-9f * cloudDepth)) * (0.22f + 0.78f * height);
+                    // The near probe through the turret noise shades the crevices between turrets.
+                    let stormLight = (fill * vec3<f32>(0.73f, 0.89f, 1.05f)) * ambient + direct * (0.008f + 1.05f * exp(-1.6f * occlusion) * (0.3f + 0.7f * exp(-1.8f * nearbyMass)));
+                    cloudLight = mix(cloudLight, stormLight, charge);
+                }
                 source = mix(source, cloudLight, vec3(((cloud * 3.8f) / extinction)));
             }
             absorbed = (transmittance * (1f - exp(((-(extinction) * stepLength) * (*showerCell).w))));
