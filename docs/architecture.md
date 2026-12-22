@@ -119,6 +119,7 @@
 ## 海水与云光的实现参考
 
 - 岩岸浅水从 `uShoreSurvey` 读取船只测深所用的海床剖面。波面法线决定视线在水底的落点，阳光入水和海床反光返回水面的两段路径分别计算颜色衰减。[Tideline 的水下折射](https://github.com/ProfRino/tideline/blob/7999581dcd61e158e8277d9b54592b45c790e2b3/src/tideline.js#L713-L729)
+- 浅滩上的光网由 `src/render/passes/sun-net.js` 每帧画出：一张光线网格穿过一小片细浪，按折射落到海床，三角形被挤小多少就亮多少，折叠处叠加，平均亮度始终是 1。三个深度各画一张，深处用更长的浪，网眼更大。近处没有晒得到太阳的浅滩时不画。水下神殿头顶的海面读同一组细浪的坡度。
 - 破浪会在退下去的水面留下残沫。海面顶点着色器用现有波速重建同一水团在两个较早时刻的挤压程度，片元着色器用它调整泡沫覆盖。[SeedOcean 的泡沫补充与消散](https://github.com/reed-soul/SeedOcean/blob/115e0ba0d79c46fcb1a0fe27df2046651aa2c103/src/core/fft/maps.js#L63-L86)
 - 层云和积云共用随透光率变化的间接散射近似。天空和海面倒影复用同一组云光函数，太阳移动时两者的受光方向一致。[Takram 的云内多次散射](https://github.com/takram-design-engineering/three-geospatial/blob/b012ad06d858fc035d88aacfd73f092f93c994e4/packages/clouds/src/shaders/clouds.frag#L397-L415)
 

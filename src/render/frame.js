@@ -60,6 +60,7 @@ function drawVoyageFrame(omit, timer) {
   beginCommands();
   if (Activity.temple) {
     const templeX = Globe.dx(templeSite.x-Waves.originX), templeZ = templeSite.z-Waves.originZ;
+    bakeRipples(timer);
     scenePass('undersea',false);
     drawUndersea(templeX,templeZ);
     endPass();

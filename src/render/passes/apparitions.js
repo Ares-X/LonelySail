@@ -13,6 +13,7 @@ import { SleeperPassage } from '../../world/coastlines.js';
 import { ReefSwimmers } from '../../wildlife/ice-and-reef.js';
 import { PR } from '../programs.js';
 import { RT } from '../targets.js';
+import { bindRipples } from './ripples.js';
 import { sleeperReady } from '../startup.js';
 import { Storm } from '../../world/storm.js';
 import { Cam } from '../../voyage/camera.js';
@@ -211,7 +212,7 @@ function drawUndersea(x, z) {
   setU(P,'uInvVP',Cam.invVProt); setU(P,'uEye',[Cam.pos[0]-x,Cam.pos[1],Cam.pos[2]-z]);
   setU(P,'uVP',Cam.vp); setU(P,'uCamPos',Cam.pos);
   setU(P,'uDay',templeDaylight()); setU(P,'uElderWeather',elderWeather(Weather.cur));
-  setU(P,'uT',S.simT); drawFullscreen(P,State.opaque);
+  bindRipples(P); setU(P,'uT',S.simT); drawFullscreen(P,State.opaque);
   P = PR.plankton; setU(P,'uVP',Cam.vp); setU(P,'uSite',[x,z]);
   setU(P,'uT',S.t); setU(P,'uPixels',RT.h);
   setU(P,'uLight',.08+templeDaylight()*(1-.68*elderWeather(Weather.cur)));

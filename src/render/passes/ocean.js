@@ -88,7 +88,7 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, ima
   setU(P,'uSeaArea',nearSeaBounds);
   setU(P,'uFarSeaArea',distantSeaBounds);
   setU(P,'uSeaShape',SeaRegions.shapes.subarray(0,P.u.uFarSeaArea?32:16));
-  bindTexture(P,'uSeaFilm',seaFilm); bindTexture(P,'uWaveDetail',waveDetail); bindRipples(P);
+  bindTexture(P,'uSeaFilm',seaFilm); bindTexture(P,'uWaveDetail',waveDetail); bindRipples(P); setU(P,'uRippleBake',1);
   bindTexture(P,'uBoatShadow',shadowTex);
   bindTexture(P,'uVesselReflection',RT.vesselTex);
   bindTexture(P,'uSceneReflection',MirrorView.tex); setU(P,'uReflectionVP',mirrorVP);
