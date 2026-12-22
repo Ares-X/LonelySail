@@ -617,7 +617,7 @@ function addShoreBoulder(B,I,r,x,y,z,w,d,h,color,stance,rockfall=false){
   const co=Math.cos(strike),si=Math.sin(strike),dip=.34*(r()-.5),turn=r()*TAU;
   const cuts=blockFaces.map(([a,b,c])=>[...norm3([a+.85*(r()-.5),b+.7*(r()-.5),c+.85*(r()-.5)]),.56+.44*r()]);
   const sharp=lerp(11,26,smooth(.4,2.6,y)),sides=w>.6?9:6;
-  const dry=smooth(1.3,6,y),weather=scale3(color,.78+.26*r());
+  const dry=smooth(1.3,6,y),weather=scale3(color,.62+.24*r());
   const cap=mix3(scale3(weather,1.08),rockfall?[.133,.107,.076]:[.26,.264,.167],dry*(.12+.19*r()));
   let low=y,high=y,open=true;
   const point=(a,lift,foot)=>{

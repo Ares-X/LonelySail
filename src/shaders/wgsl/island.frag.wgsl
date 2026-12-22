@@ -1528,6 +1528,11 @@ fn coastalSurface(alb: ptr<function, vec3<f32>>, normal_6: ptr<function, vec3<f3
     landColourSrgb = turf;
     let landColourSample = landColour(&landColourSrgb);
     raw = landColourSample;
+    // Seen along the slope, standing grass hides the gaps and stones between its clumps. Without this the scan's
+    // contrast is drawn out into streaks.
+    let lying = 0.6f * (1f - smoothstep(0.05f, 0.34f, dot(*normal_6, normalize(unnamed.uCamPos - vW_1))));
+    raw = mix(raw, vec3<f32>(0.066f, 0.062f, 0.032f), vec3(lying));
+    turfSlope = turfSlope * (1f - lying);
     soil = mix(raw, grassTone * dot(raw, vec3<f32>(0.21f, 0.72f, 0.07f)), vec3(0.82f)) * (0.8f + 0.44f * fold_3 + 0.24f * (tussock
         - 0.5f) + 0.14f * (clump_1 - 0.5f) * fineTurfVis);
     dryThatch = smoothstep(0.54f, 0.84f, tussock + 0.24f * (clump_1 - 0.45f)) * (1f - smoothstep(2.8f, 18f, vH_1));
@@ -1552,8 +1557,9 @@ fn coastalSurface(alb: ptr<function, vec3<f32>>, normal_6: ptr<function, vec3<f3
     ledge = ledge * ((0.43f + 0.6f * stratum) * (0.57f + 0.59f * faults) * mix(1f, 0.66f, inland_1));
     ledge = mix(ledge, ledge * vec3<f32>(0.61f, 0.7f, 0.68f), vec3(0.44f * (1f - faults)));
     bermSlope = mix(0.22f, 1f, smoothstep(0.03f, 0.28f, grade));
-    wrackLine = smoothstep(1.35f - mix(0.78f, 1f, bermSlope), 1.35f + mix(0.88f, 1.34f, bermSlope), vH_1 + (0.72f * (fold_3 - 0.5f)
-        + 0.56f * (tussock - 0.5f) + 0.24f * (clump_1 - 0.5f) * fineTurfVis) * mix(0.45f, 1f, bermSlope));
+    // Turf creeps out over the sand in tongues and single clumps, not along one level.
+    wrackLine = smoothstep(1.35f - mix(0.34f, 0.8f, bermSlope), 1.35f + mix(0.42f, 1.15f, bermSlope), vH_1 + (0.9f * (fold_3 - 0.5f)
+        + 1.5f * (tussock - 0.47f) + 0.7f * (clump_1 - 0.5f) * fineTurfVis) * mix(0.6f, 1f, bermSlope));
     if (unnamed.uKeeperCape > 0.5f) {
         wind_1 = vec2<f32>(cos(unnamed.uIslS.y + 0.45f), sin(unnamed.uIslS.y + 0.45f));
         windward = -dot((*normal_6).xz, wind_1);
@@ -1618,16 +1624,35 @@ fn coastalSurface(alb: ptr<function, vec3<f32>>, normal_6: ptr<function, vec3<f3
         (*normal_6) = normalize(*normal_6 + vec3<f32>(lip_4.x, 0f, lip_4.y) * 0.34f);
     }
     gravel = smoothstep(0.19f, 0.47f, grade + 0.25f * fold_3 + 0.12f * mass_6);
-    ripPhase = vH_1 * 3.6f + 0.14f * ground_1.x + 1.35f * tussock;
-    ripVis = 1f - smoothstep(0.18f, 0.58f, fwidth(ripPhase));
-    sandRip = sin(6.2831855f * ripPhase) * ripVis * (1f - gravel) * smoothstep(0.18f, 0.82f, vH_1);
+    // Dry sand lies in low wind ripples a hand apart. Below the reach of the last tide it is packed smooth and dark,
+    // and dries out gradually up the slope.
+    let beachGrade = grade / max((*normal_6).y, 0.1f);
+    let tideReach = 0.24f + 1.1f * unnamed.uSurf * (0.35f * clamp(beachGrade, 0.02f, 0.1f) + 0.05f) + 0.3f * (tussock - 0.5f)
+        + 0.12f * (clump_1 - 0.5f) * fineTurfVis;
+    let damp = 1f - smoothstep(0.35f * tideReach, tideReach + 0.42f, vH_1);
+    ripPhase = 6.2f * dot(ground_1, vec2<f32>(0.83f, 0.56f)) + 2.6f * tussock + 0.9f * clump_1;
+    ripVis = 1f - smoothstep(0.08f, 0.3f, fwidth(ripPhase));
+    sandRip = sin(6.2831855f * ripPhase + 0.8f * sin(6.2831855f * ripPhase)) * ripVis * (1f - gravel) * (1f - damp) * smoothstep(0.35f, 0.7f, clump_1 + 0.3f * fold_3);
     vnoiseP10 = ground_1 * 4.4f + vec2(1.7f * fold_3);
     let vnoiseSample10 = vnoise(&vnoiseP10);
     sandGrain = (vnoiseSample10 - 0.5f) * grainVis * (1f - gravel);
-    washOffset = (vH_1 - 0.78f - 0.24f * (tussock - 0.5f)) / 0.26f;
-    highWash = exp(-washOffset * washOffset) * (1f - gravel) * smoothstep(0.34f, 0.72f, tussock + 0.22f * (clump_1 - 0.5f));
-    beachSand = *sand * (0.62f + 0.46f * turf.y + 0.14f * (tussock - 0.5f) + 0.042f * sandRip + 0.055f * sandGrain);
-    beachSand = mix(beachSand, beachSand * vec3<f32>(0.78f, 0.72f, 0.61f), vec3(highWash * 0.48f));
+    // The strand scan at arm's length: grit, shell and small stones.
+    var grit = vec3<f32>(0f, 0f, 0.269f);
+    if (grainVis > 0.001f) {
+        let gritUV = vec2<f32>(ground_1.x, -ground_1.y) / 1.37f + 0.21f * slip_1;
+        grit = vec3<f32>(textureSample(uCoastSurface_image, uCoastSurface_sampler, gritUV, 5).xy * 2f - vec2(1f),
+            textureSample(uCoastSurface_image, uCoastSurface_sampler, gritUV, 2).y);
+    }
+    let shell = grainVis * smoothstep(0.36f, 0.5f, grit.z);
+    // Weed and broken shell strand along the last high water in a thin, interrupted line.
+    washOffset = (vH_1 - tideReach - 0.28f - 0.4f * beachGrade * sandGrain) / clamp(0.55f * beachGrade, 0.005f, 0.05f);
+    highWash = exp(-washOffset * washOffset) * (1f - gravel) * smoothstep(0.4f, 0.62f, tussock + 0.5f * (clump_1 - 0.5f))
+        * mix(0.55f, smoothstep(0.2f, 0.3f, 0.52f - grit.z), grainVis);
+    beachSand = *sand * (0.86f + 0.2f * turf.y + 0.16f * (tussock - 0.5f) + 0.1f * (fold_3 - 0.5f) + 0.05f * sandRip + 0.1f * sandGrain
+        + 1.1f * grainVis * (grit.z - 0.269f) * (1f - 0.5f * damp));
+    beachSand = mix(beachSand, vec3<f32>(0.62f, 0.58f, 0.5f), vec3(0.35f * shell * (1f - damp)));
+    beachSand = beachSand * mix(vec3<f32>(1f), vec3<f32>(0.6f, 0.555f, 0.48f), vec3(damp));
+    beachSand = mix(beachSand, vec3<f32>(0.085f, 0.068f, 0.04f), vec3(0.72f * highWash));
     strand = mix(beachSand, ledge * (0.61f + 0.28f * fold_3), vec3(gravel));
     strandSand = 1f - gravel;
     if (unnamed.uIsl.z > 1250f) {
@@ -1654,8 +1679,10 @@ fn coastalSurface(alb: ptr<function, vec3<f32>>, normal_6: ptr<function, vec3<f3
         localShoreFacingDirection = vec2<f32>(1f, 0f);
     }
     shoreGrad = localShoreFacingDirection;
-    sandN = vec3<f32>(shoreGrad.x, 0f, shoreGrad.y) * (0.085f * sandRip) + vec3<f32>(turfSlope.x, 0f, -turfSlope.y) * (0.07f
-        * grainVis * (1f - gravel));
+    let ripDir = transpose(spin) * vec2<f32>(0.83f, 0.56f);
+    let gritSlope = transpose(spin) * vec2<f32>(grit.x, -grit.y);
+    sandN = vec3<f32>(ripDir.x, 0f, ripDir.y) * (0.11f * sandRip) + vec3<f32>(gritSlope.x, 0f, gritSlope.y) * (0.34f
+        * grainVis * (1f - 0.6f * damp) * (1f - gravel));
     (*normal_6) = normalize(*normal_6 + (grain_4 - *normal_6 * dot(*normal_6, grain_4)) * wrackLine + sandN * (1f - wrackLine));
     return;
 

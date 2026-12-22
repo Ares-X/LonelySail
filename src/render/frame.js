@@ -36,7 +36,7 @@ import { MirrorView, beginMirror, finishMirror } from './mirror-target.js';
 import { breakerLips } from './passes/breakers.js';
 import { finishScene, resolveSceneDepth, sceneAir, scenePass } from './passes/composite.js';
 import { CampFirePass } from './passes/camp-fire.js';
-import { CampLife, Fishing } from '../voyage/aboard.js';
+import { CampLife, Fishing, HomeBay } from '../voyage/aboard.js';
 
 // The mirror and main view share simulation poses, the coast streaming deadline and one GPU device.
 const mirrorProjectionScale = .84;
@@ -85,6 +85,7 @@ function drawVoyageFrame(omit, timer) {
   const coastFrameTime=performance.now();
   const lightVP = drawVesselShadow(timer);
   const works=collectHarbourObjects(Cam.pos,null,coastFrameTime,lighthouseBeacons(Cam.pos,null));
+  HomeBay.addWorks(works);
   const forest=drawWorksShadow(timer, works);
   const lanternPos = M4.xform(Boat.model, vessel.attach['lamp.stern'].at);
   const mirrorVP = seaReflectionView(Cam.vp);
