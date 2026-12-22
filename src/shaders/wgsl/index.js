@@ -44,6 +44,8 @@ import sprayBlobsFrag from './spray-blobs.frag.wgsl';
 import spraySurfaceFrag from './spray-surface.frag.wgsl';
 import bubbleRaftFrag from './bubble-raft.frag.wgsl';
 import rippleBakeFrag from './ripple-bake.frag.wgsl';
+import sunNetVert from './sun-net.vert.wgsl';
+import sunNetFrag from './sun-net.frag.wgsl';
 import brightFrag from './bright.frag.wgsl';
 import downFrag from './down.frag.wgsl';
 import upFrag from './up.frag.wgsl';
@@ -161,6 +163,7 @@ export const WGSL = {
   "spray-surface": {vert:seaSurfaceFilmVert, frag:spraySurfaceFrag},
   "bubble-raft": {vert:seaSurfaceFilmVert, frag:bubbleRaftFrag},
   "ripple-bake": {vert:seaSurfaceFilmVert, frag:rippleBakeFrag},
+  "sun-net": {vert:sunNetVert, frag:sunNetFrag},
   "bright": {vert:seaSurfaceFilmVert, frag:brightFrag},
   "down": {vert:seaSurfaceFilmVert, frag:downFrag},
   "up": {vert:seaSurfaceFilmVert, frag:upFrag},
