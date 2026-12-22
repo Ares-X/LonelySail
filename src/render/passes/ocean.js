@@ -127,7 +127,7 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, ima
   setU(P, 'uDetail', 1); setU(P, 'uFoamAmt', Waves.whitecapAmount);
   setU(P, 'uStreak', smooth(11, 20, W.wind)); setU(P, 'uBio', W.bio * smooth(-0.02, -0.12, Sky.sunDir[1])); setU(P, 'uRain', W.rain);
   setU(P, 'uWaveH', Math.max(Waves.Hs * 0.5, 0.05)); setU(P, 'uRough', seaRoughness(W)); setU(P, 'uMirrorBlur', [mirrorBlurLevels(W), MirrorView.level]);
-  setU(P, 'uMirror', smooth(0.5, 0.12, Waves.Hs) * 0.85); setU(P, 'uWorldT', S.simT); setU(P, 'uWindTravel', [S.windTravel[0]%4096,S.windTravel[1]%4096]);
+  setU(P, 'uMirror', smooth(0.5, 0.12, Waves.Hs) * smooth(2.5, 1, W.wind) * 0.85); setU(P, 'uWorldT', S.simT); setU(P, 'uWindTravel', [S.windTravel[0]%4096,S.windTravel[1]%4096]);
   if(Boat.ship.hullOffset) setU(P,'uBridgeDeck',vessel.sprayPlatform);
   setU(P, 'uSchool', Schools.u);
   const swimmer=FishingVisual.waterAnimal();
