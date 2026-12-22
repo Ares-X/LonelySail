@@ -8,6 +8,7 @@ struct Padded_vec2_f32 {
 
 struct gl_DefaultUniformBlock {
     uVP: mat4x4<f32>,
+    uCamPos: vec3<f32>,
     uOceanCenter: vec3<f32>,
     uShoreRays: array<vec4<f32>, 2>,
     uW: array<vec4<f32>, 33>,
@@ -23,6 +24,8 @@ struct gl_DefaultUniformBlock {
     uShoalC: array<vec4<f32>, 6>,
     uShoalTile: array<vec4<f32>, 2>,
     uShoalN: f32,
+    uGaleSea: vec2<f32>,
+    uGustWater: vec4<f32>,
 }
 
 @group(0) @binding(0) var uShoreTravel_image: texture_2d_array<f32>;
@@ -32,6 +35,7 @@ struct gl_DefaultUniformBlock {
 @group(0) @binding(4) var uShoalMap0_sampler: sampler;
 @group(0) @binding(5) var uShoalMap1_image: texture_2d<f32>;
 @group(0) @binding(6) var uShoalMap1_sampler: sampler;
+@group(0) @binding(7) var<uniform> unnamed_1: WindPatches;
 
 // place: x, z and the heading. form: height, steepness (0 to 1), how far it plunges, depth.
 // time: seconds since it went over, the lip's fall, its speed over the wave, the wave's own speed.
@@ -51,10 +55,12 @@ struct Outline {
     white: f32,
     // How far out of the creases between the billows, 0 to 1.
     open: f32,
+    // Where the water of this skin lay before the wave drew it up, metres ahead of the crest.
+    lay: f32,
 }
 
 struct VertexOutput {
-    @builtin(position) position: vec4<f32>,
+    @builtin(position) @invariant position: vec4<f32>,
     @location(0) vWorld: vec3<f32>,
     @location(1) vNormal: vec3<f32>,
     // Metres along the crest and over the outline, the outline's own coordinate (0 back to 5 front), height above the foot.
@@ -63,14 +69,21 @@ struct VertexOutput {
     @location(3) vWater: vec4<f32>,
     // Height of the crest, collapse into a bore (0 to 1), seconds since it went over, shelter under the lip.
     @location(4) vBreak: vec4<f32>,
-    // The heading, and how open the skin lies.
-    @location(5) vHeading: vec3<f32>,
+    // The heading, how open the skin lies, and how far its pattern is drawn out (1 as it lay, less as it is stretched).
+    @location(5) vHeading: vec4<f32>,
+    // Where the water of this skin lay: on the grid of the waves (vXZ of the sea) and in the world.
+    @location(6) vLay: vec4<f32>,
+    // vShoreSwell of the sea beneath.
+    @location(7) vSwell: vec4<f32>,
+    // Fold and height of the sea beneath, and the gust over it.
+    @location(8) vSea: vec3<f32>,
 }
 
 //!include sea-displacement.wgsl
 //!include shoaling.wgsl
 //!include sea-point.wgsl
 //!include value-noise.wgsl
+//!include wind-patches.wgsl
 
 fn cubic(a: vec2<f32>, b: vec2<f32>, c: vec2<f32>, d: vec2<f32>, t: f32) -> vec2<f32> {
     let s = 1f - t;
@@ -99,6 +112,9 @@ fn outline(v: f32, s: Section) -> Outline {
     let root = .3f * h * out;
     let segment = min(floor(v), 4f);
     let t = v - segment;
+    // From a rolling shoulder to a wall.
+    let wall = smoothstep(.15f, 1f, steep);
+    let toe = mix(4.4f, mix(1.1f, .95f, out), wall) * h + .3f;
     var p = vec2<f32>(0f);
     var thick = 3f;
     if (segment < 1f) {
@@ -113,16 +129,14 @@ fn outline(v: f32, s: Section) -> Outline {
         thick = max(lip, .04f);
         if (segment >= 2f) { p -= normal * lip; }
     } else {
-        // From a rolling shoulder to a wall, and then hollow as the water it stands in is drawn up into the lip.
-        let wall = smoothstep(.15f, 1f, steep);
+        // The wall goes hollow as the water it stands in is drawn up into the lip.
         let b = mix(mix(vec2<f32>(1.7f, 1f), vec2<f32>(.22f, .8f), wall), vec2<f32>(-.5f, .66f), out) * h;
         let c = mix(mix(vec2<f32>(2.2f, 0f), vec2<f32>(.12f, .02f), wall), vec2<f32>(-.42f, 0f), out) * h;
-        let toe = vec2<f32>(mix(4.4f, mix(1.1f, .95f, out), wall) * h + .3f, 0f);
         if (segment < 4f) {
-            p = cubic(vec2<f32>(0f, h - root), b, c, toe, t);
+            p = cubic(vec2<f32>(0f, h - root), b, c, vec2<f32>(toe, 0f), t);
             thick = mix(.45f * h, 2.5f, t);
         } else {
-            p = vec2<f32>(toe.x + (1.8f * h + .5f) * t, 0f);
+            p = vec2<f32>(toe + (1.8f * h + .5f) * t, 0f);
         }
     }
     // A bore: a steep, rounded head of broken water that runs on from where the lip came down, and a long back. The fallen
@@ -130,7 +144,7 @@ fn outline(v: f32, s: Section) -> Outline {
     let head = .5f * s.time.z * s.form.z * s.time.y;
     let broken = .74f * h;
     let snout = 1.5f * broken;
-    let down = select(select(t, 1f - t, segment >= 2f), t, segment >= 3f);
+    let down = select(t, 1f - t, segment == 2f);
     let inward = select(1f, .8f, segment >= 2f);
     var roll = vec2<f32>(head + snout * pow(down, .85f) * inward, broken * (1f - down * down * (1.9f - .9f * down)) * inward);
     if (segment < 1f) {
@@ -139,31 +153,46 @@ fn outline(v: f32, s: Section) -> Outline {
         roll = vec2<f32>(head + .8f * snout + (1.6f * h + .5f) * t, 0f);
     }
     p = mix(p, roll, bore);
+    // The face draws the water ahead of the wave up into the lip, over its edge and back to the crest: the skin holds what lay
+    // between the toe and the crest, stretched to several times its length.
+    let brow = head * bore;
+    let foot = mix(toe, head + .8f * snout, bore);
+    var lay = p.x;
+    if (segment == 1f) { lay = brow + (foot - brow) * .3f * t; }
+    if (segment == 2f) { lay = brow + (foot - brow) * (.3f + .3f * t); }
+    if (segment == 3f) { lay = brow + (foot - brow) * (.6f + .4f * t); }
     // The lip digs in and throws the water ahead of it up again.
     let since = s.time.x - s.time.y;
-    let splash = s.form.z * smoothstep(0f, .28f, since) * (1f - smoothstep(.35f, .9f, since));
+    let splash = s.form.z * smoothstep(-.12f, .08f, since) * (1f - smoothstep(.35f, .9f, since));
     let ragged = .45f + .75f * smoothstep(.2f, .95f, .55f * wavering(vec2<f32>(s.shore.x * .7f, 3.7f)) + .6f * wavering(vec2<f32>(s.shore.x * 2.3f, 9.1f)));
-    let from = (p.x - 2f * head - .35f * h + .9f * max(since, 0f)) / (.4f * h + .1f);
-    p.y += splash * .4f * h * ragged * exp(-from * from) * step(4f, v);
-    // Broken water heaves in lumps that tumble down the front as the bore runs over them.
-    let front = select(smoothstep(.55f, 1f, v), select(1f - .6f * smoothstep(.75f, 1f, t), 0f, segment >= 2f), segment >= 1f);
+    let from = (p.x - 2f * head - .15f * h + .9f * max(since, 0f)) / (.4f * h + .1f);
+    p.y += splash * .55f * h * ragged * exp(-from * from) * smoothstep(4f, 4.2f, v);
+    // The bore runs ahead in some places and hangs back in others, and stands higher where it does.
+    let surge = wavering(vec2<f32>(s.shore.x * .13f, 7f)) + .4f * wavering(vec2<f32>(s.shore.x * .37f, 3f - .15f * s.time.x)) - .7f;
+    p.x += bore * smoothstep(.3f, 1f, v) * surge * (.5f + .8f * h);
+    p.y *= 1f + bore * .55f * surge;
+    // Broken water heaves in lumps that tumble down the front as the bore runs over them. What was the tube stays inside
+    // them, and they settle where it runs out at the foot.
+    let shell = select(v, 1f + down, segment >= 2f && segment < 4f);
+    let front = select(select(1f - smoothstep(.55f, 1f, shell - 1f), .4f * smoothstep(.1f, .5f, v) + .6f * smoothstep(.55f, 1f, v), segment < 1f), 0f, segment >= 4f);
     let size = max(.5f, .3f + .25f * h);
-    let skin = vec2<f32>(s.shore.x, (v - 1f) * 1.5f * h - 1.7f * max(s.time.x, 0f)) / size;
+    let skin = vec2<f32>(s.shore.x, (shell - 1f) * 1.5f * h - 1.7f * max(s.time.x, 0f)) / size;
     // Billows, round on top with creases between them.
     let lumps = .5f * wavering(skin * .55f + vec2<f32>(17f, 3f)) + .55f * abs(2f * wavering(skin * .95f + vec2<f32>(5f, 41f)) - 1f)
         + .3f * abs(2f * wavering(skin * 2.1f + vec2<f32>(29f, 7f)) - 1f);
-    let outward = .35f + .85f * clamp(v - 1f, 0f, 1f);
-    p.x += bore * front * .5f * h * smoothstep(.5f, 1f, clamp(v - 1f, 0f, 1f)) * (wavering(vec2<f32>(s.shore.x * .6f, 13f - .4f * s.time.x)) - .4f);
+    let lean = clamp(shell - 1f, 0f, 1f);
+    let outward = .35f + .85f * lean;
+    p.x += bore * front * .5f * h * smoothstep(.5f, 1f, lean) * (wavering(vec2<f32>(s.shore.x * .6f, 13f - .4f * s.time.x)) - .4f);
     // Along the crest they only ruffle the skyline; lower down they stand out.
-    let proud = mix(.45f, 1f, smoothstep(0f, .3f, abs(v - 1.05f)));
+    let proud = mix(.45f, 1f, smoothstep(0f, .3f, abs(shell - 1.05f)));
     p += vec2<f32>(sin(outward), cos(outward)) * (bore * front * proud * min(.62f * h, .3f + .22f * h) * (min(lumps, .55f + .35f * lumps) - .5f));
     // Unbroken, it still carries the small waves it came in with.
     let carried = wavering(vec2<f32>(s.shore.x * .45f, p.x * .35f + .8f * s.time.x)) + .5f * wavering(vec2<f32>(s.shore.x * 1.2f, 31f + p.x * .8f + s.time.x)) - .75f;
     p += vec2<f32>(.7f, .35f) * (carried * .11f * h * (1f - bore) * smoothstep(.1f, .7f, v) * (1f - smoothstep(3.3f, 3.95f, v)));
-    var white = max(bore * smoothstep(0f, .35f, v), splash * step(4f, v));
+    var white = max(bore * smoothstep(0f, .35f, v), splash * smoothstep(3.9f, 4f, v));
     // The foot of the strip goes under at both ends, where the sea takes over.
     p.y -= .1f * (1f - smoothstep(0f, .12f, v)) + .1f * smoothstep(4.6f, 5f, v);
-    return Outline(p, mix(thick, 3f, bore), white, mix(1f, smoothstep(.12f, .8f, lumps), bore * front));
+    return Outline(p, mix(thick, 3f, bore), white, mix(1f, smoothstep(.12f, .8f, lumps), bore * front), lay);
 }
 
 fn between(a: Section, b: Section, t: f32) -> Section {
@@ -171,9 +200,19 @@ fn between(a: Section, b: Section, t: f32) -> Section {
     return Section(a.place * s + b.place * t, a.form * s + b.form * t, a.time * s + b.time * t, a.shore * s + b.shore * t);
 }
 
+// A sea that comes over the eye passes beneath it, as it would under a boat that rises to it: within a few metres nothing
+// stands higher than a slope that starts below the eye. Level keeps the bend smooth (as shoalKeep does).
+// above: how far the eye stands over the drawn sea.
+fn beneathEye(place: vec2<f32>, y: f32, above: f32) -> f32 {
+    let most = max(.08f, above - .6f) + .6f * max(0f, length(place - unnamed.uCamPos.xz) - .8f);
+    let over = max(y, 0f) / most;
+    return y * inverseSqrt(sqrt(1f + over * over * over * over));
+}
+
 // Forward metres become a place on the sea; the heading turns a little from ray to ray.
-fn placed(s: Section, o: Outline) -> vec3<f32> {
-    return vec3<f32>(s.place.xy + s.place.zw * o.at.x, o.at.y).xzy;
+fn placed(s: Section, o: Outline, above: f32) -> vec3<f32> {
+    let place = s.place.xy + s.place.zw * o.at.x;
+    return vec3<f32>(place.x, beneathEye(place, o.at.y, above), place.y);
 }
 
 @vertex
@@ -186,7 +225,12 @@ fn main(@location(0) aRib: vec2<f32>, @location(1) aPlaceA: vec4<f32>, @location
     s.form.x *= s.shore.y;
     let v = aRib.y;
     let skin = outline(v, s);
-    // The normal from the outline a little either side, along the rib and along the crest.
+    let level = s.place.xy + s.place.zw * skin.at.x;
+    let fromEye = level - unnamed.uOceanCenter.xy;
+    let sea = seaPoint(level, max(.4f, unnamed.uOceanCenter.z * length(fromEye)));
+    let above = unnamed.uCamPos.y - sea.at.y;
+    let place = placed(s, skin, above);
+    // The normal from the outline a little either side, along the rib and along the crest, on the slope of the sea beneath.
     let e = .04f;
     let before = outline(max(0f, v - e), s);
     let after = outline(min(5f, v + e), s);
@@ -194,25 +238,27 @@ fn main(@location(0) aRib: vec2<f32>, @location(1) aPlaceA: vec4<f32>, @location
     left.form.x *= left.shore.y;
     var right = between(a, b, aRib.x + .2f);
     right.form.x *= right.shore.y;
-    let over = vec3<f32>(s.place.zw * (after.at.x - before.at.x), after.at.y - before.at.y).xzy;
-    let beside = placed(right, outline(v, right)) - placed(left, outline(v, left));
+    let slope = -sea.normal.xz / max(sea.normal.y, .2f);
+    var over = placed(s, after, above) - placed(s, before, above);
+    let drawn = clamp((after.lay - before.lay) / max(length(over), .001f), .12f, 1f);
+    over.y += dot(slope, over.xz);
+    var beside = placed(right, outline(v, right), above) - placed(left, outline(v, left), above);
+    beside.y += dot(slope, beside.xz);
     var normal = cross(over, beside);
     normal = select(vec3<f32>(0f, 1f, 0f), normal * inverseSqrt(max(dot(normal, normal), 1e-12f)), dot(normal, normal) > 1e-10f);
-    let place = placed(s, skin);
-    let fromEye = place.xz - unnamed.uOceanCenter.xy;
-    let sea = seaPoint(place.xz, max(.4f, unnamed.uOceanCenter.z * length(fromEye)));
-    let world = sea + vec3<f32>(0f, place.y, 0f);
+    let world = sea.at + vec3<f32>(0f, place.y, 0f);
     // The sea mesh drops with the curve of the globe.
     let drop = dot(world.xz - unnamed.uOceanCenter.xy, world.xz - unnamed.uOceanCenter.xy) * 0.00000007848f;
     var position = unnamed.uVP * vec4<f32>(world.x, world.y - drop, world.z, 1f);
     if (s.form.x < .03f) { position = vec4<f32>(2f, 2f, 2f, 1f); }
-    let under = smoothstep(1.7f, 2.4f, v) * (1f - smoothstep(3.2f, 4.1f, v)) * smoothstep(.1f, .6f, s.time.x / max(s.time.y, .01f)) * s.form.z
+    let under = smoothstep(2.05f, 2.6f, v) * (1f - smoothstep(3.2f, 4.1f, v)) * smoothstep(.1f, .6f, s.time.x / max(s.time.y, .01f)) * s.form.z
         * (1f - smoothstep(0f, .3f, collapse(s)));
-    let out = VertexOutput(position, world, normal, vec4<f32>(s.shore.x, v * .9f * s.shore.w, v, place.y),
-        vec4<f32>(skin.white, skin.thick, s.shore.y, s.time.x / max(s.time.y, .01f)), vec4<f32>(s.form.x, collapse(s), s.time.x, under), vec3<f32>(s.place.zw, skin.open));
+    let lay = s.place.zw * (skin.lay - skin.at.x);
     // Offscreen rows keep the GL orientation; WebGPU depth is [0,w], not [-w,w].
-    var clip = out;
-    clip.position.y = -clip.position.y;
-    clip.position.z = (clip.position.z + clip.position.w) * .5f;
-    return clip;
+    position.y = -position.y;
+    position.z = (position.z + position.w) * .5f;
+    return VertexOutput(position, world, normal, vec4<f32>(s.shore.x, v * .9f * s.shore.w, v, place.y),
+        vec4<f32>(skin.white, skin.thick, s.shore.y, s.time.x / max(s.time.y, .01f)), vec4<f32>(s.form.x, collapse(s), s.time.x, under),
+        vec4<f32>(s.place.zw, skin.open, drawn), vec4<f32>(place.xz + lay, world.xz + lay), sea.swell,
+        vec3<f32>(sea.fold, sea.at.y, windPuffAt(world.xz) * unnamed.uGustWater.w));
 }
