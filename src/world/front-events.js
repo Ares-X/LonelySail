@@ -10,7 +10,8 @@ import { Globe } from './geography.js';
 import { Islands, SleeperPassage } from './coastlines.js';
 import { Sky } from './sky.js';
 import { Waves } from './waves.js';
-import { Weather, SeaRisk, ihash } from './weather.js';
+import { ihash } from '../core/noise.js';
+import { Weather, SeaRisk } from './weather.js';
 import { fillRogue, rogueChance, vortexStrength, wallAt } from './front-field.js';
 
 const random=sideRandom(0x9301);

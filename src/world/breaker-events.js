@@ -3,7 +3,8 @@ import { Globe } from './geography.js';
 import { TAU, smooth } from '../core/math.js';
 import { SWELL_BANDS } from '../shaders/sky.js';
 import { Waves } from './waves.js';
-import { Weather, ihash } from './weather.js';
+import { ihash } from '../core/noise.js';
+import { Weather } from './weather.js';
 import { Islands } from './coastlines.js';
 
 /* ---------- Local storm crest events ---------- */
