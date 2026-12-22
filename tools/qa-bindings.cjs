@@ -93,6 +93,7 @@ module.exports = {
   "vessels/mailboat.js": "MailboatWater",
   "vessels/rig-strain.js": "RigStrain",
   "vessels/boat-state.js": "Boat",
+  "vessels/crew-motion.js": "CrewMotion",
   "vessels/sailing.js": "updateBoat SPRAY_N Spray keelContact sailForces splash waterplanes",
   "vessels/shipyard.js": "Shipyard createRunningRig updateRunningRig",
   "voyage/anchorage.js": "Anchorage",

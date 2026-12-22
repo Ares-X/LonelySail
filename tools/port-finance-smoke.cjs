@@ -5,13 +5,14 @@ const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {launchBrowser} = require('./browser.cjs');
+const {chooseDesk} = require('./fleet-fixture.cjs');
 const {installCrestHelm} = require('./crest-helm.cjs');
 const replay=process.argv.includes('--crest');
 const game=pathToFileURL(path.resolve(process.argv.slice(2).find(arg=>arg!=='--crest') || qaGamePath())).href;
 
 async function openOffice(page,tab) {
   if (!await page.locator('#port-office').evaluate(el=>el.open)) await page.locator('#port-open').click();
-  await page.locator('[data-office='+tab+']').click();
+  await chooseDesk(page,tab);
 }
 async function load(page,scene='') {
   await page.goto(game+'?test'+scene);
