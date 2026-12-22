@@ -28,7 +28,7 @@ function yardError(key,values) {
   return Object.assign(new Error(originalYardText(key,values)),{yardKey:key,yardValues:values});
 }
 
-const standardFit={helm:0, rig:0, hull:0, condition:100, dye:'original', wardrobe:[], policy:null};
+const standardFit={helm:0, rig:0, hull:0, lamp:0, condition:100, dye:'original', wardrobe:[], policy:null};
 const sailDyes={
     original:{name:/* @__PURE__ */ originalYardText('cloth-original'), price:0},
     indigo:{name:/* @__PURE__ */ originalYardText('cloth-indigo'), price:28, cloth:[.068,.22,.32], jib:[.21,.37,.42]},
@@ -42,6 +42,9 @@ function shipFit(shipId, yard=Ledger.state?.shipyard) {
     return saved;
 }
 
+const lampGain=70;
+const lampPower=shipId=>1+lampGain/100*(shipFit(shipId).lamp || 0);
+
 const Shipyard = {
   grades:['',/* @__PURE__ */ originalYardText('grade-1'), /* @__PURE__ */ originalYardText('grade-2'), /* @__PURE__ */ originalYardText('grade-3'), /* @__PURE__ */ originalYardText('grade-4')],
   gradeScale:[0,.5,.9,1.35,2],
@@ -53,7 +56,8 @@ const Shipyard = {
   fittings:{
     helm:{name:/* @__PURE__ */ originalFitting('helm-title'), benefit:22, prices:[36,64,96]},
     rig:{name:/* @__PURE__ */ originalFitting('rig-title'), benefit:12, prices:[48,78,118]},
-    hull:{name:/* @__PURE__ */ originalFitting('hull-title'), benefit:4, prices:[40,68,98]}
+    hull:{name:/* @__PURE__ */ originalFitting('hull-title'), benefit:4, prices:[40,68,98]},
+    lamp:{name:/* @__PURE__ */ originalFitting('lamp-title'), benefit:lampGain, prices:[26,44,66]}
   },
   dyes:sailDyes,
   displayName(ship, account=Ledger.state) { return account?.shipyard?.[ship.id]?.name || ship.name; },
@@ -549,7 +553,7 @@ const Shipyard = {
     root.append(insBox);
 
     const upgrades=group(fittingWord('title',{grade:ship.grade}),'upgrades',lang);
-    const partIcons={helm:'helm',rig:'sail',hull:'hull'};
+    const partIcons={helm:'helm',rig:'sail',hull:'hull',lamp:'eye'};
     const dockOnly=fittingWord('dockOnly'), insufficient=fittingWord('insufficient');
     for (const [id,part] of Object.entries(this.fittings)) {
       const level=fit[id], max=part.prices.length, available=level<max;
@@ -742,4 +746,4 @@ function prepareRunningRig(parts, state) {
   return rig;
 }
 
-export { Shipyard, shipFit, sailDyes, prepareRunningRig, gaffHeadShift, sailArea };
+export { Shipyard, shipFit, lampPower, sailDyes, prepareRunningRig, gaffHeadShift, sailArea };

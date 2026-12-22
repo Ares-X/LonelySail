@@ -5,11 +5,11 @@ import { Weather } from '../world/weather.js';
 import { fogChartless, northernFog } from '../world/layout.js';
 import { Islands, islandSightRange } from '../world/coastlines.js';
 import { navigationText } from './text.js';
-import { chartedPlaceName } from '../i18n/world-places.js';
+import { chartedPlaceName, chartedPlaceNote } from '../i18n/world-places.js';
 import { Chart } from './chart.js';
 import { shadeUnvisitedChart, unvisitedChartRuns } from './chart-paper.js';
 
-import { readLocal, voyageSlot, writeLocal } from '../storage/keys.js';
+import { readLocal, writeLocal } from '../storage/keys.js';
 import { Ledger } from '../storage/ledger.js';
 import { underway } from '../voyage/state.js';
 
@@ -49,9 +49,8 @@ const ChartSurvey={
     byId('chart-survey-alias-form').onsubmit=event=>{event.preventDefault();this.rename();};
     byId('chart-survey-coordinate').onfocus=event=>event.target.select();
     byId('chart-survey-card').onclick=()=>this.postcard();
-    // Free sailing keeps the whole chart open.
-    this.button.hidden=voyageSlot==='free';
-    this.enabled=voyageSlot!=='free' && readLocal('lone-sail.chart-survey')==='1';
+    // A skipper starts with the home waters. The button still unfolds the whole sheet.
+    this.enabled=readLocal('lone-sail.chart-survey')!=='0';
     this.button.setAttribute('aria-pressed',String(this.enabled));
     this.button.onclick=()=>{
       this.enabled=!this.enabled;
@@ -67,7 +66,18 @@ const ChartSurvey={
     if (Ledger.loaded) this.load();
   },
   has(id) { return !!(this.cells[id>>3] & (1<<(id&7))); },
-  knows(place) { return !fogChartless(place.z) && (!this.enabled || !!this.places[place.id] || place===Chart.target); },
+  knows(place) { return !fogChartless(place.z) && (!this.enabled || place.kind==='harbour' ||
+    !!this.places[place.id] || place===Chart.target); },
+  // Quay talk after a passage: the nearest place the skipper has not charted yet.
+  hear(draft,port) {
+    const known=draft.exploration.places;
+    const place=this.locations.filter(place=>place.kind!=='harbour' && !known[place.id] && !this.pendingPlaces.has(place.id) &&
+      !fogChartless(place.z) && chartedPlaceNote(place))
+      .sort((a,b)=>this.range(a,port)-this.range(b,port))[0];
+    if (place) known[place.id]=true;
+    return place;
+  },
+  range(place,port) { return Math.hypot(Globe.dx(place.x-port.x),place.z-port.z); },
   name(place) {
     const nickname=this.enabled && this.places[place.id];
     return typeof nickname==='string' ? nickname : chartedPlaceName(place);

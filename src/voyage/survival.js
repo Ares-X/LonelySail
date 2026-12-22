@@ -2,7 +2,7 @@ import { crestNotice } from '../world/crest-lookout.js';
 import { splitPolarCargo } from '../world/polar-passages.js';
 import { harbourAt } from '../harbour/port.js';
 import { advanceHarbourTrip, harbourTrip } from '../harbour/voyage-trips.js';
-import { FreeSeaEncounters, Provisions, UI } from './aboard.js';
+import { ChartSurvey, FreeSeaEncounters, Provisions, UI } from './aboard.js';
 import { Activity } from './activity.js';
 import { CompassTape } from '../ui/compass-tape.js';
 import { finishDeparturePreview } from '../startup/departure-preview.js';
@@ -277,6 +277,7 @@ const VoyageSurvival = {
     const live=Freight.current(), cargo=live && {id:live.id,x:live.x,z:live.z,elapsed:live.elapsed,condition:live.condition};
     return Ledger.change(draft=>{
       const nav=draft.navigation;
+      let landfall=null;
       if (nav.epoch!==epoch || nav.casualty || (departing && nav.position?.savedAt>=departing.savedAt) ||
           draft.fleet.active!==position.ship ||
           (nav.position?.swimmer && nav.position.swimmer.id!==rescueId)) return;
@@ -285,10 +286,13 @@ const VoyageSurvival = {
       const savedTrip=harbourTrip(draft);
       if (tripChanged && savedTrip.count===trip.count && savedTrip.away===trip.away && savedTrip.origin===trip.origin)
         nav.tradeTrip=advanceHarbourTrip(savedTrip,position.x,position.z,arrived);
+      const returns=harbourTrip(draft).count;
+      if (returns>savedTrip.count) landfall={returns,heard:ChartSurvey.hear(draft,HARBOURS.find(port=>port.id===arrived))};
       Object.assign(nav,{position,berth,weatherTime:position.weatherTime});
       const onboard=draft.freight.cargo;
       if (cargo && onboard?.id===cargo.id && onboard.owner===Freight.owner) Object.assign(onboard,cargo);
-    }).catch(error=>toast(error.message)).finally(()=>{if (tripChanged) this.tripSaving=false;});
+      return landfall;
+    }).then(landfall=>{if (landfall) PortOffice.landfall(landfall);}).catch(error=>toast(error.message)).finally(()=>{if (tripChanged) this.tripSaving=false;});
   },
   // A helm order names the turn of the bow. Keep the same hand on the
   // tiller through sternway and the final countersteer, until the crest passes.

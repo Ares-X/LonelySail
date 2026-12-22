@@ -187,7 +187,7 @@ test('shader diagnostic CLI distinguishes incomplete, failed, negative control a
           return vm.runInContext('('+fn.toString()+')()',context);
         }
       };
-      exports.chromium={launch:async()=>({newContext:async()=>({newPage:async()=>page}),close:async()=>{}})};
+      exports.chromium={launch:async()=>({newContext:async()=>({newPage:async()=>page,addInitScript:async()=>{}}),close:async()=>{}})};
     `);
     const cases=[
       ['throw',2,/Instance dropped in popErrorScope/,/unchecked pipelines: interrupted, last/],
@@ -339,7 +339,7 @@ test('fish market closes its voyage context before the parent retires the browse
   const beganClose=new Promise(resolve=>{closing=resolve;});
   const closed=new Promise(resolve=>{finish=resolve;});
   const page={on(){},async goto(){events.push('goto');throw failed;}};
-  const context={async newPage(){return page;},async close(){events.push('context.close');closing();await closed;}};
+  const context={async newPage(){return page;},async addInitScript(){},async close(){events.push('context.close');closing();await closed;}};
   const browser={async newContext(){return context;}};
   const voyage=mod.exports.checkMarketVoyage(browser);
   const recorded=assert.rejects(voyage,error=>error===failed);
@@ -391,7 +391,7 @@ test('a standalone smoke passes its browser options through, awaits cleanup and 
   for(const failure of [null,'launch','run','close']) {
     const trace=[],messages=[],module={exports:{}};
     const process={env:{PLAYWRIGHT_PATH:'fixture'},platform:'darwin',exitCode:0};
-    const browser={newContext:async opts=>trace.push(opts.locale),async close(){
+    const browser={newContext:async opts=>{trace.push(opts.locale);return {addInitScript:async()=>{}};},async close(){
       await Promise.resolve();trace.push('close');if(failure==='close')throw Error('close');
     }};
     const chromium={async launch(opts){

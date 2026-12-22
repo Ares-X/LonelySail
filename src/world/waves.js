@@ -437,7 +437,7 @@ function installStormLookout() {
         const practice=Weather.stormPractice();
         if (practice>0) return 1.48*swellAmplitude(practiceCrest,practice,SeaRisk.current.level,i,S.simT-this.swellStart+eta,practice);
         const sx=this.originX+x+vx*eta,sz=this.originZ+z+vz*eta;
-        const t=S.wt+(Weather.paused ? 0 : eta*Weather.timeFlow*60);
+        const t=S.wt+(Weather.paused ? 0 : eta*Weather.clockFlow*60);
         const area=SeaRisk.current;
         if (SeaRisk.at(sx,sz)!==area || Math.floor(t/SeaRisk.window)!==Math.floor(S.wt/SeaRisk.window)) return 0;
         const severity=SeaRisk.forecast(sx,sz,t,area)*(1-Weather.preview.amount);
@@ -477,7 +477,7 @@ function installStormLookout() {
         // The mist can thicken as a ring travels. Sample it at the projected meeting point.
         const px=xFrom+vx*eta,pz=zFrom+vz*eta;
         const sx=this.originX+x+vx*eta,sz=this.originZ+z+vz*eta;
-        const hours=Weather.paused ? 0 : eta*Weather.timeFlow;
+        const hours=Weather.paused ? 0 : eta*Weather.clockFlow;
         const strength=lerp(elderWeather(Weather.forecastAt(sx,sz,S.wt+60*hours,(Weather.hour+hours)%24)),
           elderWeather(Weather.cur),Weather.ovr<0 ? 0 : Weather.preview.amount);
         const origin=this.passageHistory[rollSlot(front)];

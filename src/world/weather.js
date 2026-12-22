@@ -192,7 +192,7 @@ const SeaRisk = {
     if (Weather.paused || Weather.ovr>=0 || Weather.openingLee) return false;
     for (const seconds of [0,60,120,180]) {
       const d=Math.min(range,speed*seconds);
-      if (this.stormAt(x+dx*d,z+dz*d,S.wt+seconds*Weather.timeFlow*60)) return true;
+      if (this.stormAt(x+dx*d,z+dz*d,S.wt+seconds*Weather.clockFlow*60)) return true;
     }
     return false;
   },
@@ -230,10 +230,12 @@ const W_VEC = ['water', 'sss', 'shallow', 'lift', 'gain'];
 const mixClimate = (w, cold, temp, warm) => w < 0.5 ? mix3(cold, temp, w * 2) : mix3(temp, warm, (w - 0.5) * 2);
 const NATURAL_PREVIEW = {amount:0, cover:0, storm:0, fog:0, calm:0, windOffset:0, swellOffset:0, electric:0};
 const Weather = {
-  cur: null, F: null, hour: 16.4, hourTgt: null, hourRate: 0, timeFlow: 1 / 60, paused: false,
+  cur: null, F: null, hour: 16.4, hourTgt: null, hourRate: 0, timeFlow: 1 / 60, clockPace: 1, paused: false,
   ovr: -1, timer: 0, mood: 'sunset', natural: null, farStorm: 0, showers: new Float32Array(24), showerStorm: new Float32Array(24),
   // Premultiplied preset contributions let a new choice start at any point in a passing front.
   preview: {...NATURAL_PREVIEW}, lead: {}, skyMix: [0,0,0,0],
+  // Ship hours per simulated second. A fast passage covers water quicker than the clock turns.
+  get clockFlow() { return this.timeFlow*this.clockPace; },
   absX() { return Waves.originX + Boat.x; }, absZ() { return Waves.originZ + Boat.z; },
   // The free skipper's first watch runs on player time, even under the
   // passage pilot. Let the local front build gradually after ten minutes.
@@ -595,7 +597,7 @@ const Weather = {
       let d = this.hourTgt - this.hour; if (d < 0) d += 24;
       const step = this.hourRate * dt;
       if (d <= step || d > 23.9) { this.hour = this.hourTgt; this.hourTgt = null; } else this.hour += step;
-    } else if (!this.paused) this.hour += this.timeFlow * dt+longitudeHours;
+    } else if (!this.paused) this.hour += this.clockFlow * dt+longitudeHours;
     this.hour = (this.hour + 24) % 24;
     // musical mood from the conditions
     const c = this.cur, sy = Sky.sunDir[1];

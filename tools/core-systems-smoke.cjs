@@ -6,6 +6,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const {launchBrowser}=require('./browser.cjs');
+const {chooseDesk,seasonedCaptain}=require('./fleet-fixture.cjs');
 
 const game=qaGameURL(process.argv[2]);
 const shots=process.env.CORE_SYSTEMS_SHOTS || '';
@@ -20,12 +21,13 @@ async function boot(page,query='?test') {
   await page.goto(game+query);
   await waitForVoyageFrame(page);
   await page.waitForFunction(()=>window.sailQA && sailQA.Ledger.loaded);
+  await seasonedCaptain(page);
   await page.evaluate(()=>sailQA.render());
 }
 
 async function openOffice(page,tab) {
   if (!await page.locator('#port-office').evaluate(el=>el.open)) await page.locator('#port-open').click();
-  await page.locator('[data-office="'+tab+'"]').click();
+  await chooseDesk(page,tab);
 }
 
 async function main() {
@@ -226,8 +228,8 @@ async function main() {
     await page.evaluate(()=>sailQA.Chart.draw());
     await page.keyboard.press('Escape');
 
-    // 9. Seasonal trade quota (small cap = 2 per four trips, resets at trip four).
-    await page.evaluate(()=>sailQA.Ledger.change(d=>{d.coins=400; d.navigation.tradeTrip={count:0,origin:'home',away:false}; d.freight.tradeSeason=sailQA.AccountSchema.fresh().freight.tradeSeason;}));
+    // 9. Seasonal trade quota (small cap = 2 per four trips, resets four trips later).
+    await page.evaluate(()=>sailQA.Ledger.change(d=>{d.coins=400; d.navigation.tradeTrip={count:4,origin:'home',away:false}; d.freight.tradeSeason=sailQA.AccountSchema.fresh().freight.tradeSeason;}));
     for (let i=0;i<2;i++) {
       await page.evaluate(async()=>{
         await sailQA.Freight.start('trade',{size:'small',insured:false,origin:'home'});
@@ -240,7 +242,7 @@ async function main() {
     if (!await page.locator('[data-office-key=buy-glass]').isVisible()) await page.locator('.freight-counter summary').click();
     assert.ok(await page.locator('[data-office-key=buy-glass]').isDisabled());
     assert.match(await page.locator('[data-office-key=buy-glass]').innerText(),/售罄/);
-    await page.evaluate(()=>sailQA.Ledger.change(d=>{d.navigation.tradeTrip.count=4;}));
+    await page.evaluate(()=>sailQA.Ledger.change(d=>{d.navigation.tradeTrip.count=8;}));
     await page.waitForFunction(()=>!document.querySelector('[data-office-key=buy-glass]').disabled);
 
     // 10. Mobile viewport (390x844 touch) overflow & 44px tap target check on #fleet.

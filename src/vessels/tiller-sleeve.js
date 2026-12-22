@@ -4,29 +4,52 @@ import { vesselMesh } from './vessel-mesh.js';
 import { vesselMaterial } from './materials.js';
 
 // Keep the seated figure in the hull batch. Only its position and normal
-// ranges change, once per rudder angle for all shadow, reflection and colour passes.
-export function poseSeatedCrew({hull,crewSpan:[start,end],crewPose},mesh) {
+// ranges change, once per rudder angle and body movement for all shadow, reflection and colour passes.
+export function poseSeatedCrew({hull,crewSpan:[start,end],headSpan,crewPose,attach},mesh) {
   const rest=[hull.p,hull.n].map(a=>new Float32Array(a.slice(start*3,end*3)));
-  const data=new Float32Array(rest[0].length);
+  const data=new Float32Array(rest[0].length), count=end-start;
   // Keep both boots on the sole. The knees take up the change in seat position.
-  const knee=new Float32Array(end-start);
-  for(let i=0;i<knee.length;i++) knee[i]=smooth(.7,.97,rest[0][3*i+1]);
-  let current=0, pose=crewPose(0);
-  return function(rudder) {
-    if(current===rudder) return pose;
-    current=rudder;
-    pose=crewPose(rudder);
+  const knee=new Float32Array(count), spine=new Float32Array(count), nape=new Float32Array(count);
+  const neck=attach['crew.neck'].at, hip=[neck[0],neck[1]-.60,neck[2]-.05], still=M4.ident(), origin=[0,0,0];
+  for(let i=0;i<count;i++) {
+    const y=rest[0][3*i+1];
+    knee[i]=smooth(.7,.97,y);
+    // The coat bends over the hips; the hand on the knee and the lap stay put.
+    spine[i]=smooth(hip[1]+.06,neck[1]-.10,y);
+    if(start+i>=headSpan[0] && start+i<headSpan[1]) nape[i]=smooth(neck[1]+.01,neck[1]+.10,y);
+  }
+  let current=0, version=0, body=crewPose(0);
+  return function(rudder,motion) {
+    const next=motion?.version ?? 0;
+    if(current===rudder && version===next) return body;
+    current=rudder; version=next;
+    const pose=crewPose(rudder), head=motion?.head ?? still, torso=motion?.torso ?? still;
+    const [h0,h1,h2,,h4,h5,h6,,h8,h9,h10]=head, [b0,b1,b2,,b4,b5,b6,,b8,b9,b10]=torso, [p0,p1,,,p4,p5]=pose;
     for(let j=0;j<2;j++){
-      const from=rest[j], dx=j?0:pose[12], dy=j?0:pose[13];
-      for(let i=0;i<from.length;i+=3){
-        const weight=knee[i/3], x=from[i], y=from[i+1];
-        data[i]=x+weight*((pose[0]-1)*x+pose[4]*y+dx);
-        data[i+1]=y+weight*(pose[1]*x+(pose[5]-1)*y+dy);
-        data[i+2]=from[i+2];
+      const from=rest[j], [nx,ny,nz]=j?origin:neck, [hx,hy,hz]=j?origin:hip, dx=j?0:pose[12], dy=j?0:pose[13];
+      for(let i=0,n=0;n<count;i+=3,n++){
+        let x=from[i], y=from[i+1], z=from[i+2];
+        if(motion) {
+          let w=nape[n];
+          if(w) {
+            const u=x-nx, v=y-ny, q=z-nz;
+            x+=w*((h0-1)*u+h4*v+h8*q); y+=w*(h1*u+(h5-1)*v+h9*q); z+=w*(h2*u+h6*v+(h10-1)*q);
+          }
+          w=spine[n];
+          if(w) {
+            const u=x-hx, v=y-hy, q=z-hz;
+            x+=w*((b0-1)*u+b4*v+b8*q); y+=w*(b1*u+(b5-1)*v+b9*q); z+=w*(b2*u+b6*v+(b10-1)*q);
+          }
+        }
+        const weight=knee[n];
+        data[i]=x+weight*((p0-1)*x+p4*y+dx);
+        data[i+1]=y+weight*(p1*x+(p5-1)*y+dy);
+        data[i+2]=z;
       }
       updateBuffer(mesh.buffers[j],data,data.length,0,start*3);
     }
-    return pose;
+    // The steering arm hangs from the moved shoulder.
+    return body=motion ? M4.mul(pose,M4.mul(M4.trs(hip,0,0,0),M4.mul(torso,M4.trs(hip.map(n=>-n),0,0,0)))) : pose;
   };
 }
 
@@ -62,10 +85,10 @@ export function uploadTillerSleeve({shoulder, wrist, oilskin, upper, lower}, bas
     const a=rings[Math.max(0,i-1)], b=rings[Math.min(i+1,rings.length-1)];
     return (b[1]-a[1])/((b[0]-a[0])*(r[0]<=1?upper:lower));
   });
-  let posed=NaN;
-  return {...mesh,count:indices.length,pose(angle,helm,crew){
-    if(angle===posed) return;
-    posed=angle;
+  let posed=NaN, still=NaN;
+  return {...mesh,count:indices.length,pose(angle,helm,crew,version=0){
+    if(angle===posed && still===version) return;
+    posed=angle; still=version;
     const [wx,wy,wz]=wrist;
     const arm=crew ? M4.xform(crew,shoulder) : shoulder;
     const x=arm[0]-helm[12], z=arm[2]-helm[14];
