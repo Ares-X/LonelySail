@@ -103,7 +103,7 @@ export default {
   "insuranceBankAboard": "{name} (current boat)",
   "insuranceFree": "Starter boat · No insurance needed",
   "insuranceFreePlain": "If the starter boat sinks, the boatyard will replace it.",
-  "insuranceFreeNote": "If the starter boat sinks, the boatyard will replace it. Its fitted upgrades ({fittings} silver) and sailcloth ({dyes} silver) aren’t covered.",
+  "insuranceFreeNote": "If the starter boat sinks, the boatyard will replace it. The {total} silver spent on upgrades and sailcloth isn’t covered.",
   "insuranceNone": "Uninsured",
   "insuranceLeft": "{left}/{total} deliveries left",
   "insuranceCovered": "Covered · {left}/{total} deliveries left",
