@@ -15,6 +15,11 @@ struct gl_DefaultUniformBlock {
     uPassageFront: array<vec4<f32>, 6>,
     uPassageAxis: array<Padded_vec2_f32, 6>,
     uStormSwell: array<vec4<f32>, 2>,
+    uShoalA: array<vec4<f32>, 6>,
+    uShoalB: array<vec4<f32>, 6>,
+    uShoalC: array<vec4<f32>, 6>,
+    uShoalTile: array<vec4<f32>, 2>,
+    uShoalN: f32,
     uVP: mat4x4<f32>,
     uCrestSpeed: f32,
     uCrest: array<vec4<f32>, 12>,
@@ -43,6 +48,14 @@ var<uniform> unnamed: gl_DefaultUniformBlock;
 var uShoreTravel_sampler: sampler;
 @group(0) @binding(1)
 var uShoreTravel_image: texture_2d_array<f32>;
+@group(0) @binding(3)
+var uShoalMap0_image: texture_2d<f32>;
+@group(0) @binding(4)
+var uShoalMap0_sampler: sampler;
+@group(0) @binding(5)
+var uShoalMap1_image: texture_2d<f32>;
+@group(0) @binding(6)
+var uShoalMap1_sampler: sampler;
 var<private> crestInstance: i32;
 var<private> meshVertex: i32;
 var<private> vSpray: vec4<f32>;
@@ -199,6 +212,8 @@ fn shoreSwell(sampleXZ: vec2<f32>, shoreAge: f32, lod: f32, harmonic: f32) -> ve
 }
 
 // Follow the crest backwards to the release instant so drops do not drift with the viewer.
+//!include shoaling.wgsl
+
 fn breakerRoot(releaseXZ: vec2<f32>, sampleAge: f32, spacing: f32) -> vec3<f32> {
     var wavePosition = vec3<f32>(releaseXZ.x, 0f, releaseXZ.y);
     let swellLength = unnamed.uW2_[0i][3u];
@@ -234,7 +249,8 @@ fn breakerRoot(releaseXZ: vec2<f32>, sampleAge: f32, spacing: f32) -> vec3<f32> 
     let boundHeight = boundSet(packet);
     let passageContribution = passageSwell(wavePosition.xz, sampleAge);
     wavePosition.y = (wavePosition.y + (boundHeight + passageContribution.x));
-    return wavePosition;
+    let keep = shoalKeep(wavePosition.y, coastDepth(releaseXZ));
+    return mix(vec3<f32>(releaseXZ.x, 0f, releaseXZ.y), wavePosition, keep);
 }
 
 fn crestSection(crest: vec4<f32>, motion: vec4<f32>, sectionPosition: f32) -> vec2<f32> {

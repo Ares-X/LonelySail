@@ -15,6 +15,11 @@ struct gl_DefaultUniformBlock {
     uPassageFront: array<vec4<f32>, 6>,
     uPassageAxis: array<Padded_vec2_f32, 6>,
     uStormSwell: array<vec4<f32>, 2>,
+    uShoalA: array<vec4<f32>, 6>,
+    uShoalB: array<vec4<f32>, 6>,
+    uShoalC: array<vec4<f32>, 6>,
+    uShoalTile: array<vec4<f32>, 2>,
+    uShoalN: f32,
     uVP: mat4x4<f32>,
     uOceanCenter: vec2<f32>,
     uAngularPitch: f32,
@@ -41,6 +46,14 @@ var<uniform> unnamed: gl_DefaultUniformBlock;
 var uShoreTravel_sampler: sampler;
 @group(0) @binding(0) 
 var uShoreTravel_image: texture_2d_array<f32>;
+@group(0) @binding(3)
+var uShoalMap0_image: texture_2d<f32>;
+@group(0) @binding(4)
+var uShoalMap0_sampler: sampler;
+@group(0) @binding(5)
+var uShoalMap1_image: texture_2d<f32>;
+@group(0) @binding(6)
+var uShoalMap1_sampler: sampler;
 var<private> gl_InstanceIndex_1: i32;
 var<private> aPatch_1: vec2<f32>;
 var<private> vPatch: vec2<f32>;
@@ -562,6 +575,8 @@ fn shoreSwell(shoreSampleXZ: ptr<function, vec2<f32>>, age_2_shoreSampleAge: ptr
 }
 
 // Reproduce the near-ocean attachment and the original wavelength cutoffs; this is a visual sheet, not new buoyancy.
+//!include shoaling.wgsl
+
 fn breakerRoot(q_1_attachmentXZ: ptr<function, vec2<f32>>, attachmentSampleAge: ptr<function, f32>, spacing: ptr<function, f32>) -> vec3<f32> {
     var attachmentPosition: vec3<f32>;
     var swellLength: f32;
@@ -703,8 +718,9 @@ fn breakerRoot(q_1_attachmentXZ: ptr<function, vec2<f32>>, attachmentSampleAge: 
     let _e177 = passageSwell((&param_23_passageAttachmentXZ), (&passageAttachmentAge));
     let _e181 = attachmentPosition.y;
     attachmentPosition.y = (_e181 + (_e173 + _e177.x));
-    let _e184 = attachmentPosition;
-    return _e184;
+    let keep = shoalKeep(attachmentPosition.y, coastDepth(*q_1_attachmentXZ));
+    let still = vec3<f32>((*q_1_attachmentXZ).x, 0f, (*q_1_attachmentXZ).y);
+    return mix(still, attachmentPosition, keep);
 }
 
 // Curve each crest section around the same uncurved centre used by the CPU event bounds.

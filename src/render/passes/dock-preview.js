@@ -13,7 +13,7 @@ import { vesselMeshes } from '../scene-resources.js';
 import { coastMaterials, reflectionTex, shadowSize } from '../static-targets.js';
 import { inactiveStrike } from '../voyage-uniforms.js';
 import { drawVessel } from './vessels.js';
-import { noRelief } from './surface-objects.js';
+import { noRelief } from '../../world/coastlines.js';
 
 // A dry-dock view uses the sailing mesh and rig, with its own pose, lens and light.
 function drawDockedShip(ship, color, shadowLayers, shadowTex, width, height) {
@@ -42,7 +42,7 @@ function drawDockedShip(ship, color, shadowLayers, shadowTex, width, height) {
   proj[0] = 2 * height / (width * viewHeight); proj[5] = -2 / viewHeight; proj[10] = -.04; proj[14] = -1; // top scanline first when read back
   const P = PR.boat;
   bindTexture(P, 'uCoastSurface', coastMaterials.texture); setU(P, 'uSurfaceReady', +coastMaterials.ready);
-  bindTexture(P, 'uIslandReliefMap', noRelief); bindTexture(P, 'uLastReliefMap', noRelief);
+  bindTexture(P, 'uIslandReliefMap', noRelief()); bindTexture(P, 'uLastReliefMap', noRelief());
   setU(P, 'uVP', M4.mul(proj, M4.lookAt(eye, target, [0, 1, 0])));
   setU(P, 'uCamPos', eye); setU(P, 'uCamXZ', [eye[0], eye[2]]);
   setU(P, 'uSunDir', sun); setU(P, 'uSunCol', [1.03, .94, .83]);

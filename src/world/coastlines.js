@@ -379,6 +379,11 @@ function uploadSurveyTile(tile){
   tile.texture=makeTexture({label:sceneLabels['coastline-terrain'],size:[tile.n,tile.n],format:'rg8unorm',filter:{...linear}});
   writeTexture(tile.texture,tile.bytes,[tile.n,tile.n]);tile.bytes=null;
 }
+// Bound where no survey is drawn. Made on first use: this module also loads without a GPU.
+let blankRelief;
+const noRelief=()=>blankRelief ||= makeTexture({label:sceneLabels['no-terrain'],size:[1,1],format:'rg8unorm'});
+const shoalA=new Float32Array(4*SHOAL_SITES), shoalB=new Float32Array(4*SHOAL_SITES), shoalC=new Float32Array(4*SHOAL_SITES);
+const shoalTile=new Float32Array(4*SHOAL_TILES);
 // The coasts whose seabed the sea near the boat feels (shoaling.js). The drawn
 // sea and the sea height read the same list; a rock survey counts on both only
 // once its coarse tile is complete.
@@ -630,7 +635,7 @@ const Islands = {
     }
   },
   shoals: [],
-  // The depth the waves feel at a local (rebased) point; ocean.vert coastDepth.
+  // The depth the waves feel at a local (rebased) point; coastDepth in shoaling.wgsl.
   shoalDepth(lx, lz) {
     let depth=999;
     for(const {I,tile} of this.shoals){
@@ -641,6 +646,22 @@ const Islands = {
       depth=Math.min(depth,surveyed ? -islHeightJ(I,dx,dz) : radial);
     }
     return depth;
+  },
+  // What shoaling.wgsl reads of that seabed.
+  bindShoals(P) {
+    if(!P.u.uShoalN)return;
+    const maps=[noRelief(),noRelief()];
+    this.shoals.forEach(({I,tile,slot},k)=>{
+      const ready=tile && tile.row>=tile.n;
+      shoalA.set([I.x-Waves.originX,I.z-Waves.originZ,I.R,ready?slot+1:0],4*k);
+      shoalB.set(I.a,4*k); shoalC.set(I.p,4*k);
+      if(!ready)return;
+      uploadSurveyTile(tile); maps[slot]=tile.texture;
+      const s=tile.s; shoalTile.set([tile.uv,s.floor,s.range,0],4*slot);
+    });
+    setU(P,'uShoalA',shoalA); setU(P,'uShoalB',shoalB); setU(P,'uShoalC',shoalC);
+    setU(P,'uShoalTile',shoalTile); setU(P,'uShoalN',this.shoals.length);
+    bindTexture(P,'uShoalMap0',maps[0]); bindTexture(P,'uShoalMap1',maps[1]);
   },
   // local (rebased) coordinates
   heightAt(lx, lz) {
@@ -1711,4 +1732,4 @@ function* buildGroveWood(I,branches){
 // Queued and resident coastal work, for the diagnostic panel (#435).
 const coastWork = () => ({tiles:pendingCoastalTiles.size, scenery:pendingScenery.size, groves:pendingGroves.size,
   shoreJobs:ShorePropagation.jobs.length, resident:nearbyScenery.size});
-export { uploadSurveyTile, WoodlandMesh, ISL_CELL, Islands, coastWork, SleeperPassage, addIslandScrub, bindCoastalSurvey, islandAttributes, reliefInstances, buildAtollGrove, buildIslandMesh, buildScrubMesh, coastalRadius, coastalSurvey, collectMainlandBanks, collectShoreTurf, finishScenery, islHeightJ, islShapeJ, islandMeshRows, nearbyScenery, needleIslandRows, needleSurveyMesh, outerSkerries, polarSceneryView, prepareGroveWood, requestScenery, scheduleCoastWork, islandSightRange };
+export { noRelief, WoodlandMesh, ISL_CELL, Islands, coastWork, SleeperPassage, addIslandScrub, bindCoastalSurvey, islandAttributes, reliefInstances, buildAtollGrove, buildIslandMesh, buildScrubMesh, coastalRadius, coastalSurvey, collectMainlandBanks, collectShoreTurf, finishScenery, islHeightJ, islShapeJ, islandMeshRows, nearbyScenery, needleIslandRows, needleSurveyMesh, outerSkerries, polarSceneryView, prepareGroveWood, requestScenery, scheduleCoastWork, islandSightRange };

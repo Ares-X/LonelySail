@@ -283,8 +283,10 @@ function drawRainAndSpray(W, omit, lanternPos, shore) {
   const sprayDirect=scale3(add3(Sky.sunCol,Sky.moonCol),1-bio);
   const diffuse=add3(scale3(Sky.ambTop,1.1*(1-bio)),scale3(BIO,bio*2.5));
   const sprayAmbient=add3(add3(diffuse,scale3(Sky.fogCol,.14+2.2*W.storm)),scale3([.58,.68,.85],Storm.flash));
+  // Airborne white water scatters the whole sky and the bright haze round it, not the sun alone.
+  const airborne=add3(sprayAmbient,scale3(sprayDirect,.5));
   // The bow spray is a few metres from the lantern and takes its warm light.
-  const sprayLight=add3(add3(sprayAmbient,scale3(sprayDirect,.5)),scale3([1,.6,.26],.045*S.lanternOn));
+  const sprayLight=add3(airborne,scale3([1,.6,.26],.045*S.lanternOn));
   if (!shore) drawSpray(sprayLight,sprayDirect,Sky.moonCol[0]>Sky.sunCol[0]?Sky.moonDir:Sky.sunDir,W.water);
   const sheets=DeckWash.sheets(Boat);
   if (sheets) {
@@ -301,7 +303,7 @@ function drawRainAndSpray(W, omit, lanternPos, shore) {
     const P = PR.pts; setU(P, 'uVP', Cam.vp); setU(P, 'uCamPos', Cam.pos); setU(P, 'uPixH', RT.h / (2 * Math.tan(Cam.fov / 2)));
     setU(P,'uWhaleImpact',Whales.impact);
     setU(P, 'uViewport', [RT.w, RT.h]);
-    setU(P, 'uCol', add3(diffuse,scale3(sprayDirect,.5)));
+    setU(P, 'uCol', airborne);
     const first=Spray.pointSpan===SPRAY_N ? 0 : Spray.firstPoint;
     const end=first+Spray.pointSpan;
     // Draw wrapped slots in ascending vertex-ID order, preserving their
