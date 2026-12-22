@@ -232,6 +232,7 @@ export default {
   trimNoGoPort:"Too close to the wind · Hold A",
   trimNoGoStarboard:"Too close to the wind · Hold D",
   trimMoreSail:"Too little sail · Hold W",
+  trimPressed:"Too much sail · Hold S",
   trimSheetIn:"Sail luffing · Sheet in",
   trimEaseSheet:"Sheet too tight · Ease it",
   trimPort:"Port",
