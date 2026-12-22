@@ -8,6 +8,7 @@ export const S = {
   cloudOff: [0, 0],
   gust: {k: 1, shelter: 1, dir: 0, shiftX: 0, shiftZ: 0},
   lanternOn: 0,
+  lampPower: 1,
   slam: 0,
   pendingHullSound: null,
   lastLandingAt: -Infinity,

@@ -1,13 +1,14 @@
 // Exercise the offline PortOffice and its IndexedDB boundaries for a survey watch.
 'use strict';
 const {qaGameURL} = require('./qa-build.cjs');
-const {ensureUnderway}=require('./fleet-fixture.cjs');
+const {ensureUnderway,seasonedCaptain}=require('./fleet-fixture.cjs');
 const assert=require('node:assert/strict');
 const {launchBrowser} = require('./browser.cjs');
 const url=qaGameURL(process.argv[2])+'?test';
 const action=(page,key)=>page.locator('[data-office-key="weather-survey-'+key+'"]');
 
 async function office(page) {
+  await seasonedCaptain(page);
   await page.locator('#port-open').click();
   await page.getByRole('button',{name:'外海测候',exact:true}).click();
 }

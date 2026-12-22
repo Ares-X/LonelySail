@@ -1152,7 +1152,7 @@ const Chart = {
       const ahead=byId('chart-weather-ahead-'+hours);
       ahead.hidden=!hasRoute;
       if (!hasRoute) continue;
-      const point=chartPointAlongRoute(x,z,points,hours/Weather.timeFlow*speed);
+      const point=chartPointAlongRoute(x,z,points,hours/Weather.clockFlow*speed);
       const solarHour=(hour-24*Globe.dx(point.x-x)/Globe.width+24)%24;
       const weather=Weather.forecastAt(point.x,point.z,t,solarHour);
       setReadout(ahead,format(weather));

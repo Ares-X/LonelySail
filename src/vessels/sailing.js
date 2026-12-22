@@ -358,8 +358,12 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
   if (crewed && wetHull>0) {
     const following=.5+.5*(tw[0]*f[0]+tw[1]*f[1])/Math.max(ws,.01);
     const windLoad=-Math.expm1(-.38*ws);
-    // Sweeps cannot make up for too much sail. In a big sea nobody drives her: a boat pushed off the crests at full pace goes over.
-    const pace=hullSpeed*Math.sqrt(boat.area)*(.9+windLoad*(1.1*Math.sqrt(following)+.1))*(1-.25*smooth(2,4.5,Waves.Hs))/Math.sqrt(buried);
+    // A better cut of sail tells most where canvas is weakest, with the wind ahead.
+    const pointing=.13*fit.rig*windLoad*(1-following);
+    // In a big sea nobody drives her: a boat pushed off the crests at full pace goes over.
+    // Stiffer ribs let the crew keep more of the pace. Sweeps cannot make up for too much sail.
+    const pace=hullSpeed*Math.sqrt(boat.area)*(.9+windLoad*(1.1*Math.sqrt(following)+.1)+pointing)*
+      (1-(.25-.07*fit.hull)*smooth(2,4.5,Waves.Hs))/Math.sqrt(buried);
     crewForce=Math.max(0,drag-Fz+clamp(.7*(pace-(u-meanAhead)),-1.5,1.5)*ship.inertia)*
       smooth(0,.08,boat.area)*Math.min(wetHull,1)*(1-boat.spill);
   }

@@ -8,6 +8,8 @@ import { Sky } from '../world/sky.js';
 import { NightMeteors } from '../world/night-meteors.js';
 import { SeaRisk, Weather } from '../world/weather.js';
 import { Islands, SleeperPassage } from '../world/coastlines.js';
+import { CrewMotion } from '../vessels/crew-motion.js';
+import { lampPower } from '../vessels/shipyard.js';
 import { Spray, updateBoat } from '../vessels/sailing.js';
 import { Fish } from '../wildlife/flying-fish.js';
 import { DriftIce, ReefSwimmers } from '../wildlife/ice-and-reef.js';
@@ -34,7 +36,7 @@ function step(dt, presentDt=dt, helmDt=dt, viewDt=helmDt) {
 }
 function advanceVoyageSea(dt) {
   S.t += dt; S.simT += dt;
-  S.wt += dt * Weather.timeFlow * 60 * (Weather.paused ? 0 : 1);
+  S.wt += dt * Weather.clockFlow * 60 * (Weather.paused ? 0 : 1);
   const harbourCircuit=isDeparturePreview();
   Weather.update(dt);
   const W = Weather.cur;
@@ -90,9 +92,14 @@ function updateVoyageWaterEffects(dt,wind,slam,landing) {
   HullWater.update(dt,S.simT,wind);
 }
 function updateVoyageLantern(W) {
+  S.lampPower=lampPower(Boat.ship.id);
   S.lanternOn = VoyageSurvival.swimmer ? 1 : DeckWalk.lantern ?? clamp(Math.max(Sky.night * 1.1, W.dark * 0.6, W.fogA * 0.4, smooth(-0.02, -0.1, Sky.sunDir[1]) * 0.8), 0, 1);
 }
+// Under the passage pilot, days and weather keep at most this pace whatever the ground covered,
+// so an 8x or 24x leg still shows its dusk and its fronts.
+const passageClockLimit=3;
 function simulateVoyage(dt, helmDt, viewDt, travelDt=dt, watchDt=travelDt) {
+  Weather.clockPace=Math.min(1,passageClockLimit*travelDt/dt);
   if (underway) Weather.firstWatch+=travelDt;
   let wind=advanceVoyageSea(dt); const W=Weather.cur;
   if(underway)Weather.events?.sail(dt);
@@ -171,6 +178,7 @@ function simulateVoyage(dt, helmDt, viewDt, travelDt=dt, watchDt=travelDt) {
 }
 function presentVoyage(presentDt, wallDt=presentDt) {
   const W=Weather.cur;
+  CrewMotion.update(presentDt);
   VoyageEncounters.cue();
   VoyageLog.update();
   WhalePassages.observe();

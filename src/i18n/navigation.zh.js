@@ -267,7 +267,7 @@ export default {
   seaStatusSlowClock:"航行时钟已减速",
   voyageDistance:"航程 {distance}",
   chartSurveyMode:"探索海图",
-  chartSurveyHint:"驶近地标或海域后，名称和航标会记入海图。灰色为未探索水域。",
+  chartSurveyHint:"驶近地标或海域，或在码头听人说起，名称和航标就会记入海图。灰色为未探索水域。再点一次可看全图。",
   chartSurveyAlias:"本机别名",
   chartSurveyAliasPlaceholder:"保留原名",
   chartSurveyAliasSave:"保存",
