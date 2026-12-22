@@ -530,6 +530,8 @@ async function discoverVoyage(page, site) {
 }
 
 async function reducedMotionAndReplay(page, site) {
+  // Drop the chart setting launchBrowser stores, so only what the website writes is left.
+  await page.addInitScript(()=>localStorage.removeItem('lone-sail.chart-survey'));
   await page.emulateMedia({reducedMotion:'reduce'});
   await page.route('**/discover/observer/', route => route.fulfill({status:404, contentType:'text/html', body:'Observer unavailable'}));
   site.requests.length = 0;
