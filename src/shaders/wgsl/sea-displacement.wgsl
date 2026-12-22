@@ -103,10 +103,10 @@ fn inWindSet(i: i32) -> bool {
     return ((i >= 3i) && (i < 12i));
 }
 
-// Blend shore travel time into the offshore swell only inside a ready tile; its rim fades before the next tile takes over.
 // The share of a breaking sea still running at the place last asked for, 1 where no survey covers it (solveShoreField).
 var<private> seaRunning: f32 = 1f;
 
+// Blend shore travel time into the offshore swell only inside a ready tile; its rim fades before the next tile takes over.
 fn shoreSwellControl(material: vec2<f32>, axis: vec2<f32>, amplitude: f32) -> vec2<f32> {
     for (var layer: i32 = 0i; layer < 2i; layer++) {
         let region: vec4<f32> = unnamed.uShoreRays[layer];

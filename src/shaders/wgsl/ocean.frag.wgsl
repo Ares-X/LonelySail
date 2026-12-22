@@ -2715,19 +2715,22 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
                     // A heavy sea goes over along nearly its whole length and leaves far more white behind it.
                     let gale = smoothstep(0.5f, 1.8f, run);
                     let heavy = smoothstep(0.16f - 0.14f * gale, 0.62f - 0.2f * gale, 0.5f * tumble.w + 0.32f * fissures + 0.18f * cove);
-                    let past = behind + 1.4f * (tumble.z - 0.5f) + 1.1f * (film_1.w - 0.5f);
+                    // The torn edge only ever lags the crest. Were it to lead, the turn of the phase would cut it off along a line.
+                    let past = behind - 1.3f * tumble.z - 0.9f * film_1.w - 0.5f * bubbles.w;
                     let thick = (0.9f + 4.2f * run) * (0.2f + 0.95f * heavy);
-                    let roller = smoothstep(0f, 0.6f, past) * (1f - smoothstep(0.3f * thick, 1.3f * thick, past));
-                    let laid = breaking * min(1f, (0.8f + 0.34f * heavy + 0.2f * gale) * exp(-0.17f * since) + 0.18f * foot);
+                    let roller = smoothstep(0f, 0.9f, past) * (1f - smoothstep(0.3f * thick, 1.3f * thick, past));
+                    let laid = breaking * min(1f, (0.8f + 0.34f * heavy + 0.2f * gale) * exp(-0.17f * since) + 0.18f * foot)
+                        * (1f - smoothstep(0.92f, 1f, fract(turns)));
                     let pattern = 0.40f * comb + 0.18f * web + 0.18f * film_1.w + 0.24f * bubbles.w;
                     let hole = mix(0.78f, 0.08f, laid);
                     // Between the strands a thin milk of bubbles still clouds the water.
-                    let strands = smoothstep(hole, hole + 0.42f, pattern);
-                    let sheet = smoothstep(0f, 0.6f, past) * mix(0.36f * laid * (0.2f + pattern), 0.24f + 0.68f * laid, strands);
+                    let strands = smoothstep(hole - 0.06f, hole + 0.5f, pattern);
+                    let sheet = smoothstep(0f, 0.9f, past) * mix(0.46f * laid * (0.25f + pattern), 0.24f + 0.62f * laid, strands);
                     let bank = breaking * roller * (0.4f + 0.6f * smoothstep(0.05f, 0.4f, heavy));
                     veil = facing * mix(0.22f, 1f, sea) * max(bank, sheet);
                     // Lumps of the bank stand in the light and the hollows between them do not.
-                    rockLump = mix(rockLump, 0.42f + 0.62f * smoothstep(0.25f, 0.8f, 0.4f * film_1.w + 0.25f * tumble.w + 0.35f * bubbles.w), step(rockFoam, veil));
+                    let lump = 0.42f + 0.62f * smoothstep(0.25f, 0.8f, 0.4f * film_1.w + 0.25f * tumble.w + 0.35f * bubbles.w);
+                    rockLump = mix(rockLump, mix(0.96f, lump, roller), step(rockFoam, veil));
                     // Where the film meets the stone the water never quite stops working. It leaves a torn collar a hand or two
                     // deep, closed at the rock and opening into lace, thickest while a sea is running up.
                     let film = vWorld_1.y - bed;
@@ -2808,7 +2811,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         let tufts = textureSampleGrad(uBubbleRaft_image, uBubbleRaft_sampler, laid.yx * 0.25f + vec2<f32>(0.37f, 0.11f), waterDx.yx * 0.25f, waterDy.yx * 0.25f);
         let lace = thinLace(raft, tufts, 0.40f * raft.x + 0.34f * raft.y + 0.26f * tufts.x, rockFoam, fp).y;
         let heap = smoothstep(0.4f, 0.95f, rockFoam * (0.32f + 1.1f * tufts.w + 0.4f * raft.w));
-        rockShade = mix(rockLump, 0.38f + 0.28f * raft.w + 0.34f * tufts.w, netted / rockFoam);
+        rockShade = rockLump * mix(1f, 0.5f + 0.32f * raft.w + 0.38f * tufts.w, netted / rockFoam);
         rockFoam = mix(rockFoam, max(mix(lace, 0.8f * rockFoam, 0.3f), 0.96f * heap), netted / rockFoam);
     }
     let footDx = dpdx(bedPoint);
