@@ -89,7 +89,7 @@ const Archaeology = {
     const range=this.range(stage===0?this.bottle():mark);
     const arrive=stage===3?TempleView.near:range<=mark.radius;
     if(!arrive && (stage!==0 || range>122)) return null;
-    if(!arrive) return {hint:notes('SeeBottle')};
+    if(!arrive) return Activity.lesson ? null : {hint:notes('SeeBottle')};
     const action=['bottle','tower','wreck',Activity.temple?'below':'surface'][stage];
     if(stage===0 && Math.hypot(Boat.u,Boat.v)>2.15)
       return {hint:notes('BottleFast')};

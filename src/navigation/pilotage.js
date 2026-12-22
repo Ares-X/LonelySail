@@ -41,6 +41,20 @@ function departureCourses(wind,heading) {
   return [reach,2*wind-reach].sort((a,b)=>Math.abs(angWrap(a-heading))-Math.abs(angWrap(b-heading)));
 }
 
+// Aiming at the centre can leave the bow pointed straight at the pier
+// when the pilot hands back. Sound the whole run through the arrival circle,
+// allowing for the hull and a little drift on either side of the track.
+function berthRun(x,z,port,range,heading,wind,reach) {
+  const room=Boat.ship.beam+2*Boat.ship.hullOffset;
+  const run=range+port.radius+Boat.ship.length;
+  for (const offset of [0,.5,-.5,.75,-.75]) {
+    const course=heading+Math.asin(offset*port.radius/range);
+    const end={x:x+run*Math.sin(course),z:z+run*Math.cos(course)};
+    if (Math.abs(angWrap(course-wind))>=reach && Globe.clearLeg(x,z,end.x,end.z,room)) return end;
+  }
+  return null;
+}
+
 // The trial is laid in surveyed water around the boat; its marks stay put as wind shifts.
 const SailTrial = {
   get phase() { return Activity.trial; }, set phase(value) { Activity.trial=value; },
@@ -269,7 +283,7 @@ const PassagePilot = {
     if(!this.target) return;
     this.rateSeconds=this.rateAdvance=0; this.measuredRate=null;
     this.offing=false; this.turningOut=false; this.galeAhead=false; this.warp=null;
-    this.target=null; this.routeRate=1; Boat.autoTrim=this.savedTrim; Cam.leavePassage();
+    this.berthRun=null; this.target=null; this.routeRate=1; Boat.autoTrim=this.savedTrim; Cam.leavePassage();
     this.sync(); if (reason) toast(reason);
   },
   steer(dt) {
@@ -397,7 +411,10 @@ const PassagePilot = {
       this.bayTurn=this.target===homeBayBerth && !towing && !squarePassage &&
         p.mode==='tack' && p.points.length===1 && p.directRange<450;
       const edge=this.bayTurn ? this.target.radius/Math.cos(p.helmReach) : 0;
-      const turnLead=docking ? Math.max(9,Boat.ship.length,speed*5) : Math.max(22,Boat.ship.length*2,speed*12)+edge;
+      // A square-rigger boxes through the wind in harbour. Starting that
+      // short turn a full wear early can leave her circling outside the berth.
+      this.harbourTack=squarePassage && this.target.kind==='harbour' && p.directRange<Boat.ship.length*30;
+      const turnLead=docking || this.harbourTack ? Math.max(9,Boat.ship.length,speed*5) : Math.max(22,Boat.ship.length*2,speed*12)+edge;
       // Once abeam of the turning station, cross-track leeway should not
       // send the helm back in pursuit of a patch of water now astern.
       const course=canTack && p.options[p.tack].course;
@@ -413,11 +430,13 @@ const PassagePilot = {
         if (rounded && p.options[p.tack].short) Chart.passage.points.unshift(p.end);
         Chart.firstTack=alternate; this.nextTack=S.simT+25; p=Chart.pilotage();
       }
-      // On the last few hundred metres a square-rigger can lose more
-      // ground wearing than she gains on the entire leg. Scale the
-      // confined approach with the size of her turning circle.
-      this.harbourTack=squarePassage && this.target.kind==='harbour' && p.directRange<Boat.ship.length*30;
       this.crossing=p.crossing;this.heading=-p.aim*radiansPerDegree; this.helmReach=p.helmReach;
+      if (this.target.kind==='harbour' && !towing && p.mode==='direct' && p.points.length===1 &&
+          p.directRange<3*this.target.radius && p.aim===p.nav.bearing) {
+        // Keep the same exit point as the bow swings onto the chosen line.
+        this.berthRun??=berthRun(x,z,this.target,p.directRange,this.heading,Math.atan2(-Boat.tw[0],-Boat.tw[1]),this.helmReach);
+        if (this.berthRun) this.heading=-chartLeg(x,z,this.berthRun.x,this.berthRun.z).bearing*radiansPerDegree;
+      } else this.berthRun=null;
       if(clearOfBank) this.turningOut=true;
       // Check the actual drift direction as well as the drawn route: a hull takes
       // time to answer the helm, and can make sternway during a change of tack.

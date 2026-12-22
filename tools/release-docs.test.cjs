@@ -7,8 +7,10 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const {locales} = require('./website-locales.cjs');
+const {lastDeployed} = require('../.github/ci/check-production-docs.cjs');
 
 const checker = path.join(__dirname, 'check-release-docs.cjs');
+const productionChecker = path.join(__dirname, '../.github/ci/check-production-docs.cjs');
 const pages = locales.flatMap(locale => ['journal', 'changelog', 'roadmap'].map(slug => ({
   file: 'website/' + locale.prefix + slug + '.html',
   title: locale.pages[slug].name
@@ -64,7 +66,7 @@ function repository(t) {
   }
   git('init', '--quiet');
   publish(original);
-  return {cwd, git, write, article, publish, commit, check};
+  return {cwd, env, git, write, article, publish, commit, check};
 }
 
 test('every localized release page must change between the two specified commits', t => {
@@ -155,4 +157,37 @@ test('new pages with visible content count on their first production release', t
   const base = repo.commit('Production before the website');
   repo.publish(update);
   repo.check(base, repo.commit('Add the localized release pages'));
+});
+
+test('the release baseline is the newest production deployment that succeeded', () => {
+  const states = {3:['failure', 'in_progress'], 2:['inactive', 'success'], 1:['success']};
+  const api = endpoint => endpoint.startsWith('deployments?')
+    ? [{id:3, sha:'failed'}, {id:2, sha:'live'}, {id:1, sha:'older'}]
+    : states[endpoint.match(/\d+/)[0]].map(state => ({state}));
+  assert.equal(lastDeployed(api), 'live');
+  assert.throws(() => lastDeployed(endpoint => endpoint.startsWith('deployments?') ? [] : null), /查不到/);
+});
+
+test('release notes that reached main ahead of the game still count for its release', t => {
+  const repo = repository(t);
+  const deployed = repo.commit('Deployed game');
+  repo.publish(update);
+  const website = repo.commit('Website reaches main without a deployment');
+  repo.write('game.js', 'const harbour = true;\n');
+  const release = repo.commit('Release the game');
+  // A stand-in for `gh api`: one successful deployment of $DEPLOYED.
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'lonelysail-gh-'));
+  t.after(() => fs.rmSync(bin, {recursive:true, force:true}));
+  fs.writeFileSync(path.join(bin, 'gh'), '#!/bin/sh\ncase "$2" in\n' +
+    '*/statuses*) echo \'[{"state":"success"}]\' ;;\n' +
+    '*) echo "[{\\"id\\":1,\\"sha\\":\\"$DEPLOYED\\"}]" ;;\nesac\n', {mode:0o755});
+  const gate = (live, candidate) => spawnSync(process.execPath, [productionChecker, candidate], {cwd:repo.cwd, encoding:'utf8',
+    env:{...repo.env, PATH:bin + path.delimiter + process.env.PATH, GITHUB_REPOSITORY:'owner/game', DEPLOYED:live}});
+  assert.equal(gate(deployed, release).status, 0, 'website first, then the game');
+  assert.match(gate(deployed, website).stdout, /游戏与上一个正式版本相同/);
+  assert.match(gate(release, release).stdout, /重新部署当前正式版本/);
+  repo.write('game.js', 'const harbour = false;\n');
+  const undocumented = gate(release, repo.commit('Change the game without notes'));
+  assert.equal(undocumented.status, 1);
+  assert.match(undocumented.stderr, /生产发布文档未同步/);
 });

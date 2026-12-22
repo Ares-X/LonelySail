@@ -536,6 +536,12 @@ const Chart = {
     };
     this.paper=ready('chart-paper');
     this.paintings=ready('chart-landmarks');
+    // While home is the only water on the sheet, the coast holds every place worth steering for.
+    if (!this.opened && !this.target && this.places.filter(I=>I.kind==='sea' && ChartSurvey.knows(I)).length<2) {
+      this.updateView(false,null,null); this.setDirectory(false);
+      byId('chart-local').focus({preventScroll:true});
+    }
+    this.opened=true;
     const panel=byId('chart');
     panel.style.setProperty('--chart-paper','url("'+this.paper.src+'")');
     const fonts=getComputedStyle(panel).getPropertyValue('--quill').trim();
@@ -1074,7 +1080,7 @@ const Chart = {
           route+=' · '+(left>=0 ? navigationText('quayMailRemaining',{minutes:Math.ceil(left/60)}) : navigationText('quayMailLate'));
         }
         else if (cargo.clinkUntil>S.simT) route+=' · '+quayClinkText(cargo.clinkHint,PassagePilot.target===I);
-        else route+=' · '+navigationText('quayCondition',{percent:Math.round(cargo.condition*100)})+Freight.damageNote(cargo);
+        else route+=' · '+navigationText('quayCondition',{percent:Math.round(cargo.condition*100)});
       }
       if (overshot) route=note=navigationText(Math.hypot(Boat.u,Boat.v)>.72 || Boat.area>.08 ? 'coastPast' : 'coastStopped');
       if (!arrived && !missed) setReadout(el.lastElementChild, chartedPlaceName(I) + '　' + route);
@@ -1085,7 +1091,7 @@ const Chart = {
       if (I) setReadout(el.lastElementChild,chartedPlaceName(I)+' · '+note);
     }
     if (arrived) setReadout(el.lastElementChild,chartedPlaceName(berth)+' · '+
-      navigationText(Boat.area>.1 && Math.hypot(Boat.u,Boat.v)>.6?'quaySlow':'quayReady')+Freight.damageNote(cargo));
+      navigationText(Boat.area>.1 && Math.hypot(Boat.u,Boat.v)>.6?'quaySlow':'quayReady'));
     if (missed) setReadout(el.lastElementChild,navigationText(cargo.warp.pulling?'quayWarpPulling':'quayWarpMissed'));
     if (byId('chart').open) {
       const speed=navigationText('chartKnots',{speed:(p.windSpeed*1.944).toFixed(1)});
