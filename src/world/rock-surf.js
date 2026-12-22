@@ -10,8 +10,16 @@ import { Waves } from './waves.js';
 
 const RAYS = 64, RAYS_PER_SURVEY = 8, SURVEY_EVERY = 1 / 30, REACH = 260, STEP = 2;
 const SPLASHES = 8, SPLASH_LIFE = 7;
-// Rock spray shares the drop buffer with whales, birds and the fishing line.
+// The spray of the shore, off the rock and under a falling lip, shares the drop buffer with whales, birds and the fishing line.
 const DROP_SHARE = 900;
+const aloft = [];
+// How many of the wanted drops there is room for; they count until they have fallen.
+export function shoreDrops(wanted, life, t) {
+  while (aloft.length && aloft[0].until <= t) aloft.shift();
+  const count = Math.max(0, Math.min(wanted, DROP_SHARE - aloft.reduce((sum, b) => sum + b.n, 0)));
+  if (count) aloft.push({until: t + 1.4 * life, n: count});
+  return count;
+}
 // Wave records are kept per 4 m of coast, so a face that slides along the shore as the camera moves keeps its history.
 const CELL = 4;
 const random = (() => { let s = 0x2f6e2b1; return () => (s = Math.imul(s ^ s >>> 15, 0x2c1b3c6d) + 0x9e3779b9 >>> 0) / 4294967296; })();
@@ -59,11 +67,10 @@ const RockSurf = {
   faces: new Array(RAYS).fill(null),
   waves: new Map(),
   next: 0, clock: 0,
-  drops: [],
   splash: new Float32Array(SPLASHES * 4),
   face: new Float32Array(SPLASHES * 4),
   local: new Float32Array(SPLASHES * 4),
-  clear() { this.faces.fill(null); this.waves.clear(); this.drops.length = 0; this.splash.fill(0); this.face.fill(0); },
+  clear() { this.faces.fill(null); this.waves.clear(); aloft.length = 0; this.splash.fill(0); this.face.fill(0); },
   survey(cx, cz, t) {
     if (Islands.nearestShore(cx, cz).d > REACH) { this.faces.fill(null); this.waves.clear(); return; }
     for (let n = 0; n < RAYS_PER_SURVEY; n++) {
@@ -129,11 +136,8 @@ const RockSurf = {
     // A bigger sea throws bigger clouds of mist; the water it lifts still breaks into
     // the same torn clumps, which fall back at once, and fine drops between them.
     const cloud = .6 + .4 * Math.min(wave, 3);
-    while (this.drops.length && this.drops[0].until <= t) this.drops.shift();
-    const live = this.drops.reduce((sum, b) => sum + b.n, 0);
     // About twenty drops a metre of face for a one-metre sea, thinned when the bay is already white.
-    const count = Math.min(200, DROP_SHARE - live, Math.round(20 * Math.pow(wave, 1.3) * 2 * f.span));
-    if (count > 0) this.drops.push({until: t + 1.4 * life, n: count});
+    const count = shoreDrops(Math.min(200, Math.round(20 * Math.pow(wave, 1.3) * 2 * f.span)), life, t);
     for (let i = 0; i < count; i++) {
       // Off a steep face half the throw is a soft burst of mist the wind carries off. A low lip throws mostly heavy water,
       // and what mist it makes is small and soon gone.

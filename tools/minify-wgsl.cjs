@@ -3,7 +3,8 @@
 // Build-time size reduction for the machine-translated WGSL modules (src/shaders/wgsl). naga writes every read of
 // a variable as a `let _eN = x;` of its own; three steps make the text small without changing what it computes:
 //   1. inlineLets: a let that is read once, by the very next statement, is written into that statement;
-//   2. rename: functions, their parameters and local variables get short names;
+//   2. rename: functions, their parameters and local variables get short names. Modules shipped together give a function
+//      of one name one short name, so a function they share comes out as the same text in each;
 //   3. whitespace and comments go.
 // Declarations outside the functions (structs, bindings, private variables) and each entry point's header keep
 // their text and lines, because src/render/gpu.js and tools/webgpu/diagnose.cjs read the resource layout and the
@@ -292,25 +293,33 @@ function localsOf(tokens, {fn, open, close, entry}) {
   return names;
 }
 
-// Renames from the original token list: [tokens, per-token new text].
-function plan(source) {
+// A module's tokens, its functions with the names each declares, and the names a rename must not take: used outside the
+// functions, or inside one that does not declare them (the functions' own names too).
+function read(source) {
   const tokens = tokenize(source), plain = plainNames(tokens), functions = functionsOf(tokens);
   const inside = new Array(tokens.length).fill(null);
   for (const f of functions) {
     f.locals = localsOf(tokens, f);
     for (let i = f.fn; i <= f.close; i++) inside[i] = f;
   }
-  // Names that must not be taken: used outside the functions, or inside one that does not declare them (the functions' own names too).
-  const taken = new Set(), renamedFunctions = new Map();
+  const taken = new Set();
   tokens.forEach((token, i) => {
     if (token.kind !== 'id' || (i > 0 && tokens[i - 1].text === '.')) return;
     if (!inside[i] || !plain[i] || !inside[i].locals.has(token.text)) taken.add(token.text);
   });
-  const functionName = nameStream(taken, true);
-  for (const f of functions) if (!f.entry) { taken.delete(f.name); renamedFunctions.set(f.name, null); }
-  for (const name of renamedFunctions.keys()) renamedFunctions.set(name, functionName());
-  const forLocals = new Set([...taken, ...renamedFunctions.values()]);
-  const text = tokens.map(token => token.text);
+  return {source, tokens, plain, functions, taken};
+}
+
+// One short name for every function name in the modules, and the names no local may take in any of them.
+function shareNames(modules) {
+  const taken = new Set(modules.flatMap(module => [...module.taken])), functionName = nameStream(taken, true), names = new Map();
+  for (const {functions} of modules) for (const f of functions) if (!f.entry && !names.has(f.name)) names.set(f.name, functionName());
+  return {names, forLocals:new Set([...taken, ...names.values()])};
+}
+
+// The new text of each token.
+function rename({tokens, plain, functions}, {names, forLocals}) {
+  const own = new Set(functions.filter(f => !f.entry).map(f => f.name)), text = tokens.map(token => token.text);
   for (const f of functions) {
     const uses = new Map();
     for (let i = f.fn; i <= f.close; i++) if (plain[i] && f.locals.has(tokens[i].text)) uses.set(tokens[i].text, (uses.get(tokens[i].text) ?? 0) + 1);
@@ -320,14 +329,14 @@ function plan(source) {
       if (!plain[i]) continue;
       const name = tokens[i].text;
       if (renamed.has(name)) text[i] = renamed.get(name);
-      else if (renamedFunctions.has(name) && !f.locals.has(name)) text[i] = renamedFunctions.get(name);
+      else if (own.has(name) && !f.locals.has(name)) text[i] = names.get(name);
     }
   }
-  return {tokens, text, functions};
+  return text;
 }
 
-function renameAndStrip(source) {
-  const {tokens, text, functions} = plan(source);
+function renameAndStrip(module, shared) {
+  const {source, tokens, functions} = module, text = rename(module, shared);
   const renamed = tokens.map((token, i) => ({...token, text:text[i]}));
   // Outside the functions the text keeps its lines, minus comments, indentation, trailing blanks and empty lines.
   const outside = (from, to) => source.slice(from, to).replace(/\/\/[^\n]*/g, '').replace(/^[ \t]+|[ \t]+$/gm, '').replace(/\n{2,}/g, '\n').replace(/^\n+/, '');
@@ -344,6 +353,11 @@ function renameAndStrip(source) {
   return parts.join('').replace(/\n{2,}/g, '\n');
 }
 
-const minify = source => renameAndStrip(inlineLets(source));
+// The sources, in order, of modules that ship together.
+function minifyAll(sources) {
+  const modules = sources.map(source => read(inlineLets(source))), shared = shareNames(modules);
+  return modules.map(module => renameAndStrip(module, shared));
+}
+const minify = source => minifyAll([source])[0];
 
-module.exports = {minify};
+module.exports = {minify, minifyAll};

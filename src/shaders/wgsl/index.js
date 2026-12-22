@@ -79,6 +79,8 @@ import seaMistDepthResolveFrag from './sea-mist-depth-resolve.frag.wgsl';
 import lanternFogFrag from './lantern-fog.frag.wgsl';
 import campFireCompositeFrag from './camp-fire-composite.frag.wgsl';
 import campFlameAndSmokeFrag from './camp-flame-and-smoke.frag.wgsl';
+import shoreBreakerVert from './shore-breaker.vert.wgsl';
+import shoreBreakerFrag from './shore-breaker.frag.wgsl';
 import breakingWaveLipsVert from './breaking-wave-lips.vert.wgsl';
 import breakingWaveLipsFrag from './breaking-wave-lips.frag.wgsl';
 import releasedCrestDropletsVert from './released-crest-droplets.vert.wgsl';
@@ -188,6 +190,7 @@ export const WGSL = {
   "lantern-fog": {vert:seaSurfaceFilmVert, frag:lanternFogFrag},
   "camp-fire-composite": {vert:seaSurfaceFilmVert, frag:campFireCompositeFrag},
   "camp-flame-and-smoke": {vert:seaSurfaceFilmVert, frag:campFlameAndSmokeFrag},
+  "shore-breaker": {vert:shoreBreakerVert, frag:shoreBreakerFrag},
   "breaking-wave-lips": {vert:breakingWaveLipsVert, frag:breakingWaveLipsFrag},
   "released-crest-droplets": {vert:releasedCrestDropletsVert, frag:releasedCrestDropletsFrag},
   "windblown-sea-spray": {vert:windblownSeaSprayVert, frag:releasedCrestDropletsFrag},
