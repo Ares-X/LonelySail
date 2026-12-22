@@ -8,6 +8,7 @@ import { scheduleCoastWork } from './coastlines.js';
 import { S, scenePresented } from '../voyage/state.js';
 
 import { shoreWaveNumber, solveShoreField } from './shore-wave-field.js';
+import { traceShoreRays } from './shore-rays.js';
 
 const ShorePropagation={
   sites:[], jobs:[], texture:null, data:null, sample:new Float64Array(4),
@@ -20,7 +21,7 @@ const ShorePropagation={
       this.texture=makeTexture({label:sceneLabels['shore-wave-spread'],size:[SHORE_RAY_SIZE,SHORE_RAY_SIZE,SHORE_RAY_LAYERS],format:'rgba16float',view:'2d-array'});
     }
     // The field covers the whole survey: the shoals reach well beyond the rock, and the sea has to slow and turn there.
-    const site={x:I.x,z:I.z,span:bedSpan,ready:false,start:0};
+    const site={x:I.x,z:I.z,span:bedSpan,rays:null,ready:false,start:0};
     this.sites[layer]=site;this.originX=NaN;
     this.jobs.push(this.bake(site,layer,bed,bedSize,bedSpan));
     scheduleCoastWork();
@@ -33,18 +34,20 @@ const ShorePropagation={
     const kDeep=Waves.k[0],step=site.span/n;
     const depth=new Float32Array(count);
     const output=this.data.subarray(4*layer*count,4*(layer+1)*count);
+    // Metres of water, along and across the swell from the site's centre.
+    function depthAt(along,across){
+      const u=clamp(((dx*along+dz*across)/bedSpan+.5)*bedSize-.5,0,bedSize-1);
+      const v=clamp(((dz*along-dx*across)/bedSpan+.5)*bedSize-.5,0,bedSize-1);
+      const bx=Math.min(Math.floor(u),bedSize-2),bz=Math.min(Math.floor(v),bedSize-2);
+      const p=bz*bedSize+bx;
+      return -lerp(lerp(bed[p],bed[p+1],u-bx),lerp(bed[p+bedSize],bed[p+bedSize+1],u-bx),v-bz);
+    }
     for(let j=0;j<n;j++){
-      for(let i=0;i<n;i++){
-        const q=j*n+i,along=(i+.5-n*.5)*step,across=(j+.5-n*.5)*step;
-        const u=clamp(((dx*along+dz*across)/bedSpan+.5)*bedSize-.5,0,bedSize-1);
-        const v=clamp(((dz*along-dx*across)/bedSpan+.5)*bedSize-.5,0,bedSize-1);
-        const bx=Math.min(Math.floor(u),bedSize-2),bz=Math.min(Math.floor(v),bedSize-2);
-        const p=bz*bedSize+bx;
-        depth[q]=-lerp(lerp(bed[p],bed[p+1],u-bx),lerp(bed[p+bedSize],bed[p+bedSize+1],u-bx),v-bz);
-      }
+      for(let i=0;i<n;i++)depth[j*n+i]=depthAt((i+.5-n*.5)*step,(j+.5-n*.5)*step);
       yield;
     }
     yield* solveShoreField(depth,n,step,kDeep,output);
+    site.rays=yield* traceShoreRays(depthAt,output,n,step,kDeep);
     // The texture stores half floats; WebGL converted the 32-bit values on upload.
     writeTexture(this.texture,new Float16Array(output),[n,n,1],[0,0,layer]);
     site.start=scenePresented?S.simT:-Infinity;site.ready=true;

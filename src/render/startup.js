@@ -13,6 +13,7 @@ import { bakeOceanTextures, oceanBakePipelines } from './static-targets.js';
 import { hullWaterPipelines } from './passes/hull-water.js';
 import { sprayPipelines } from './passes/hull-spray.js';
 import { ripplePipelines } from './passes/ripples.js';
+import { breakerStrip } from './passes/shore-breakers.js';
 import { bindWindPatches } from './voyage-uniforms.js';
 import { railOverflowMesh, rigSpanMesh, sprayPointMesh, vesselLayout } from '../vessels/vessel-mesh.js';
 import { islandAttributes, reliefInstances } from '../world/coastlines.js';
@@ -71,7 +72,7 @@ function startupPipelines(multisampled) {
     [PR.shoreRain,scene,stripQuad,State.blended], [PR.rain,scene,stripQuad,State.blended], [PR.railOverflow,scene,railOverflowMesh,State.blended],
     [PR.glow,scene,fullscreen,State.additiveTested],
     // Wave lips and the sea spray: in the scene pass, and the spray also after a resolve.
-    [PR.breakerLips,sceneSamples,lip,State.blended],
+    [PR.breakerLips,sceneSamples,lip,State.blended], [PR.shoreBreaker,sceneSamples,vertexLayout(...breakerStrip),State.blendedWritten],
     // The dock preview cards: the boat and its rig on an 8-bit sRGB card (its shadow pass is the vessel shadow's).
     ...[...vessels,rig].map(mesh=>[PR.boat,targetFormat([DOCK_COLOR_FORMAT],DOCK_DEPTH_FORMAT),mesh,State.opaque]),
     // The reef apparition, the drifting floes, the fishing gear, the flying fish with their rings, the whale's blow, and the temple's water column and snow.
