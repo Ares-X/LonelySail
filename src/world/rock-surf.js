@@ -125,18 +125,22 @@ const RockSurf = {
   },
   throwUp(x, z, f, h, wave, lift, t) {
     const v0 = Math.sqrt(2 * 9.81 * lift), tx = -f.nz, tz = f.nx;
-    const life = 2 * v0 / 9.81 + .5, drop = .6 + .4 * Math.min(wave, 3);
+    const life = 2 * v0 / 9.81 + .5;
+    // A bigger sea throws bigger clouds of mist; the water it lifts still breaks into
+    // the same torn clumps, which fall back at once, and fine drops between them.
+    const cloud = .6 + .4 * Math.min(wave, 3);
     while (this.drops.length && this.drops[0].until <= t) this.drops.shift();
     const live = this.drops.reduce((sum, b) => sum + b.n, 0);
     // About twenty drops a metre of face for a one-metre sea, thinned when the bay is already white.
     const count = Math.min(200, DROP_SHARE - live, Math.round(20 * Math.pow(wave, 1.3) * 2 * f.span));
     if (count > 0) this.drops.push({until: t + 1.4 * life, n: count});
     for (let i = 0; i < count; i++) {
-      // Off a steep face half the throw is a soft burst of mist the wind carries off. A low lip throws mostly heavy water.
+      // Off a steep face half the throw is a soft burst of mist the wind carries off. A low lip throws mostly heavy water,
+      // and what mist it makes is small and soon gone.
       const mist = i % (f.steep ? 2 : 6) === 0, along = (random() - .5) * 2 * f.span, up = v0 * (.45 + .55 * random()), out = up * (.12 + .3 * random());
       Spray.emit([x + tx * along + f.nx * .4, h + .2 * random(), z + tz * along + f.nz * .4],
-        [f.nx * out, up, f.nz * out], .3 + .25 * wave, mist ? life * 1.4 : life, mist ? .4 : 1,
-        (mist ? .6 + .8 * random() : .25 + .25 * random()) * drop, random);
+        [f.nx * out, up, f.nz * out], .3 + .25 * wave, mist ? life * (f.steep ? 1.4 : .7) : life, mist ? .4 : 1,
+        mist ? (f.steep ? 1 : .55) * (.6 + .8 * random()) * cloud : i % 2 ? .02 + .08 * random() : .3 + .4 * random(), random);
     }
   },
   // The island shader reads splashes in the same local frame as its vertices.
