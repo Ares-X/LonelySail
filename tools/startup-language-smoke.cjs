@@ -146,6 +146,7 @@ async function earlyFailure(browser,file,language) {
   const words=text[language],page=await browser.newPage({offline:true,locale:language==='en'?'zh-CN':'en-US'});
   try {
     await page.addInitScript(language=>{
+      localStorage.removeItem('lone-sail.chart-survey'); // launchBrowser stores this one; the game must not.
       localStorage.setItem('lone-sail.language',language); // Seed only this disposable browser profile, before any module.
       Object.defineProperty(navigator,'gpu',{value:undefined,configurable:true});
       const context=HTMLCanvasElement.prototype.getContext;
