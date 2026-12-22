@@ -58,4 +58,17 @@ async function resetFixtureVoyage(page,gameURL) {
   });
 }
 
-module.exports={ensureUnderway,grantFixtureHull,waitForFixtureHull,resetFixtureVoyage,openBreezeDeparture};
+// The mail, finance and survey desks deal with skippers who have come home a few times.
+async function seasonedCaptain(page) {
+  await page.evaluate(()=>sailQA.Ledger.change(draft=>{
+    const nav=draft.navigation, trip=nav.tradeTrip ?? {count:0,origin:nav.berth,away:false};
+    nav.tradeTrip={...trip,count:Math.max(trip.count,3)};
+  }));
+}
+async function chooseDesk(page,tab) {
+  const desk=page.locator('[data-office="'+tab+'"]');
+  if (await desk.isHidden()) await seasonedCaptain(page);
+  await desk.click();
+}
+
+module.exports={ensureUnderway,chooseDesk,seasonedCaptain,grantFixtureHull,waitForFixtureHull,resetFixtureVoyage,openBreezeDeparture};
