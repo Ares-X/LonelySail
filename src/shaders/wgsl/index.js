@@ -81,11 +81,8 @@ import campFireCompositeFrag from './camp-fire-composite.frag.wgsl';
 import campFlameAndSmokeFrag from './camp-flame-and-smoke.frag.wgsl';
 import shoreBreakerVert from './shore-breaker.vert.wgsl';
 import shoreBreakerFrag from './shore-breaker.frag.wgsl';
-import breakingWaveLipsVert from './breaking-wave-lips.vert.wgsl';
-import breakingWaveLipsFrag from './breaking-wave-lips.frag.wgsl';
-import releasedCrestDropletsVert from './released-crest-droplets.vert.wgsl';
-import releasedCrestDropletsFrag from './released-crest-droplets.frag.wgsl';
 import windblownSeaSprayVert from './windblown-sea-spray.vert.wgsl';
+import windblownSeaSprayFrag from './windblown-sea-spray.frag.wgsl';
 import sleeperInFogVert from './sleeper-in-fog.vert.wgsl';
 import sleeperInFogFrag from './sleeper-in-fog.frag.wgsl';
 import driftingSeaIceVert from './drifting-sea-ice.vert.wgsl';
@@ -191,9 +188,7 @@ export const WGSL = {
   "camp-fire-composite": {vert:seaSurfaceFilmVert, frag:campFireCompositeFrag},
   "camp-flame-and-smoke": {vert:seaSurfaceFilmVert, frag:campFlameAndSmokeFrag},
   "shore-breaker": {vert:shoreBreakerVert, frag:shoreBreakerFrag},
-  "breaking-wave-lips": {vert:breakingWaveLipsVert, frag:breakingWaveLipsFrag},
-  "released-crest-droplets": {vert:releasedCrestDropletsVert, frag:releasedCrestDropletsFrag},
-  "windblown-sea-spray": {vert:windblownSeaSprayVert, frag:releasedCrestDropletsFrag},
+  "windblown-sea-spray": {vert:windblownSeaSprayVert, frag:windblownSeaSprayFrag},
   "sleeper-in-fog": {vert:sleeperInFogVert, frag:sleeperInFogFrag},
   "drifting-sea-ice": {vert:driftingSeaIceVert, frag:driftingSeaIceFrag},
   "fishing-tackle": {vert:fishingTackleVert, frag:fishingTackleFrag},

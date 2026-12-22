@@ -23,7 +23,7 @@ let pipelinesReady=false, sleeperReady=false, templeReady=false;
 // without (the low tier and the safe mode, which draw every program into the single-sample target). Another combination
 // of program, target and state compiles when it is first drawn.
 function startupPipelines(multisampled) {
-  const sea=vertexLayout([{loc:0,size:3}]), lip=vertexLayout([{loc:0,size:2}]), image=targetFormat([COLOR_FORMAT]);
+  const sea=vertexLayout([{loc:0,size:3}]), wake=vertexLayout([{loc:0,size:2}]), image=targetFormat([COLOR_FORMAT]);
   const scene=targetFormat([COLOR_FORMAT],DEPTH_FORMAT), sceneSamples=multisampled ? targetFormat([COLOR_FORMAT],DEPTH_FORMAT,4) : scene, shadow=targetFormat([],DEPTH_FORMAT);
   // Vessel meshes: the hull, a mesh with a tiller sleeve, one with sail battens, and the running rig (casts a shadow only).
   const solid=[{loc:0,size:3},{loc:1,size:3},{loc:2,size:3},{loc:3,size:1}];
@@ -71,8 +71,8 @@ function startupPipelines(multisampled) {
     [PR.pts,scene,sprayPointMesh,State.blended],
     [PR.shoreRain,scene,stripQuad,State.blended], [PR.rain,scene,stripQuad,State.blended], [PR.railOverflow,scene,railOverflowMesh,State.blended],
     [PR.glow,scene,fullscreen,State.additiveTested],
-    // Wave lips and the sea spray: in the scene pass, and the spray also after a resolve.
-    [PR.breakerLips,sceneSamples,lip,State.blended], [PR.shoreBreaker,sceneSamples,vertexLayout(...breakerStrip),PR.shoreBreakerDepth ? State.blended : State.blendedWritten],
+    // The breaking seas, in the scene pass.
+    [PR.shoreBreaker,sceneSamples,vertexLayout(...breakerStrip),PR.shoreBreakerDepth ? State.blended : State.blendedWritten],
     ...(PR.shoreBreakerDepth ? [[PR.shoreBreakerDepth,sceneSamples,vertexLayout(...breakerStrip),State.depthOnly]] : []),
     // The dock preview cards: the boat and its rig on an 8-bit sRGB card (its shadow pass is the vessel shadow's).
     ...[...vessels,rig].map(mesh=>[PR.boat,targetFormat([DOCK_COLOR_FORMAT],DOCK_DEPTH_FORMAT),mesh,State.opaque]),
@@ -85,7 +85,6 @@ function startupPipelines(multisampled) {
       [PR.flyingFish,target,flyingFish,State.opaque],
       [PR.flyingRings,target,rings,State.blended],
       [PR.spindrift,target,fullscreen,State.blended],
-      [PR.breakerSpray,target,fullscreen,State.blended],
       [PR.whaleBreath,target,fullscreen,State.blended],
       [PR.ridge,target,stripQuad,State.blended],
       [PR.waterspout,target,stripQuad,State.blended],
@@ -93,7 +92,7 @@ function startupPipelines(multisampled) {
       [PR.plankton,target,fullscreen,State.additiveTested],
       [PR.jellies,target,rings,State.blended],
       [PR.reefSkin,target,vessels[0],State.opaque],
-      [PR.reefWake,target,lip,State.blended]
+      [PR.reefWake,target,wake,State.blended]
     ]),
     [PR.nightSwimmers,targetFormat(['rgba8unorm']),vertexLayout([],[{loc:0,size:4},{loc:1,size:4}]),State.additive]
   ];

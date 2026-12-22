@@ -10,7 +10,7 @@ import { ShorePropagation } from './shore-propagation.js';
 import { Waves } from './waves.js';
 
 const G = 9.81;
-// Floats a section: place and heading, form, time and motion, place along the shore.
+// Floats a section, as Section in shore-breaker.vert.wgsl: place and heading, form, time and motion, place along the crest.
 const SECTION = 16;
 // A crest goes over where it stands this share of the depth.
 const BREAKING = .78;
@@ -123,7 +123,7 @@ const ShoreBreakers = {
       if (ray) along += Math.min(PARTED, Math.hypot(at[o] - at[o - SECTION], at[o + 1] - at[o + 1 - SECTION]));
       // The drawn sea already stands part of the way up under the crest.
       const stand = .74 * height * steep * smooth(0, .3 * full, depth);
-      at[o + 4] = stand; at[o + 5] = steep * (1 - .5 * surge); at[o + 6] = plunge; at[o + 7] = depth;
+      at[o + 4] = stand; at[o + 5] = steep * (1 - .5 * surge); at[o + 6] = plunge; at[o + 7] = 1.5;
       at[o + 8] = age; at[o + 9] = Math.sqrt(2 * .74 * full * share / G); at[o + 10] = .5 * Math.sqrt(G * (depth + stand)); at[o + 11] = speed;
       at[o + 12] = along; at[o + 13] = 1; at[o + 14] = surge; at[o + 15] = full * share;
     }

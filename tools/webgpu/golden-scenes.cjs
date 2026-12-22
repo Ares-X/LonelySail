@@ -44,7 +44,7 @@ const motionRows=[['dawn-transition-start',0],['dawn-transition-mid',150]].map((
 const clips=[
   ['storm-lightning','rainstorm-night',16,'雷暴'],
   ['rain-lantern','pine-island',21,'大雨'],
-  ['breaking-crests','rainstorm-night',16,'暴雨']
+  ['breaking-crests','rainstorm-night',16,'风暴']
 ].map(([id,base,hour,weather])=>({
   ...matrix.find(row=>row.id===base),id,hour,weather,clipFrames:180,
   witnesses:['comp','sky','ocean','rain']
@@ -204,12 +204,12 @@ async function frame(clip) {
   await device.queue.onSubmittedWorkDone();
   if (window.__faults.length) throw Error(window.__faults.join('\\n'));
   if (clip) {
-    const {S,Storm,Weather,Cam,BreakerEvents}=sailQA;
+    const {S,Storm,Weather,Cam,StormBreakers}=sailQA;
     const digest=await crypto.subtle.digest('SHA-256',window.__grabs.canvas.data);
     const sha=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('');
     return {jpeg,sha,simT:S.simT,clock:Weather.hour,eye:Cam.pos,dir:Cam.dir,
       flash:Storm.flash,bolt:programs['lightning channel'] || 0,seed:Storm.strike?.seed,
-      rain:Weather.cur.rain,lamp:S.lanternOn,crests:BreakerEvents.count,lips:programs['breaking wave lips'] || 0,
+      rain:Weather.cur.rain,lamp:S.lanternOn,crests:StormBreakers.crests.length,lips:programs['shore breaker'] || 0,
       valid:programs.sky && programs.ocean && programs.comp && programs.rain};
   }
   return {adapter:{vendor:device.adapterInfo.vendor, architecture:device.adapterInfo.architecture}, programs};

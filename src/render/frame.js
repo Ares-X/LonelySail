@@ -34,7 +34,6 @@ import { drawNavigationLights, drawPlayerMirror, drawSurfaceObjects } from './pa
 import { copyOceanSurface, drawOceanDepth, drawOceanSurface, oceanGridCenter } from './passes/ocean.js';
 import { mirrorBlurLevels } from './sea-light.js';
 import { MirrorView, beginMirror, finishMirror } from './mirror-target.js';
-import { breakerLips } from './passes/breakers.js';
 import { shoreBreakers } from './passes/shore-breakers.js';
 import { finishScene, resolveSceneDepth, sceneAir, scenePass } from './passes/composite.js';
 import { CampFirePass } from './passes/camp-fire.js';
@@ -157,7 +156,6 @@ function drawVoyageFrame(omit, timer) {
   ElderGaze.testDepth();
   if (sceneParts.sky) drawVeils(Cam.vp,Cam.pos,false,weatherVeil);
   if (sceneParts.effects) {
-    breakerLips.draw(W,oceanGridCenter,timer);
     shoreBreakers.draw(W,mirrorVP,oceanGridCenter,timer);
   }
   // The sea mist and the camp fire read the resolved scene depth, which a pass cannot sample while drawing it: the scene
@@ -178,7 +176,6 @@ function drawVoyageFrame(omit, timer) {
   if (sceneParts.rigging) drawFilteredRigging(W,lightVP,lanternPos);
   if (sceneParts.effects) {
     drawSpindrift(W, timer, shore);
-    breakerLips.drawSpray(W,timer);
     drawNavigationLights(W, lights, lanternPos);
     if(shore)drawShoreWeather(shore,W.rain>.001);
     drawRainAndSpray(W, omit, lanternPos,shore);
