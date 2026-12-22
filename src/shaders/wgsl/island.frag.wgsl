@@ -117,6 +117,10 @@ var uLastReliefMap_image: texture_2d<f32>;
 var uShoreTravel_image: texture_2d_array<f32>;
 @group(1) @binding(20)
 var uShoreTravel_sampler: sampler;
+@group(1) @binding(21)
+var uBubbleRaft_image: texture_2d<f32>;
+@group(1) @binding(22)
+var uBubbleRaft_sampler: sampler;
 // The share of a coastal strand that is sand, not gravel or shingle (coastalSurface).
 var<private> strandSand: f32 = 1f;
 var<private> vLP_1: vec2<f32>;
@@ -872,9 +876,9 @@ fn stoneHash(p_19: ptr<function, vec2<f32>>) -> f32 {
 
 }
 
-// The phase the first swell band has gained on its way in over the shoals,
-// as the sea draws it (shoreSwellControl in sea-displacement.wgsl).
-fn shoreDelay(material: vec2<f32>) -> f32 {
+// The phase the first swell band has gained on its way in over the shoals, as the sea draws it (shoreSwellControl in
+// sea-displacement.wgsl), and the share of a breaking sea still running there (solveShoreField).
+fn shoreRun(material: vec2<f32>) -> vec2<f32> {
     let axis = unnamed.uSwash.xy;
     for (var layer = 0; layer < 2; layer++) {
         let region = unnamed.uShoreRays[layer];
@@ -883,10 +887,10 @@ fn shoreDelay(material: vec2<f32>) -> f32 {
         let uv = vec2<f32>(dot(d, axis), dot(d, vec2<f32>(axis.y, -axis.x))) + vec2(0.5f);
         let edge = 0.5f - max(abs(uv.x - 0.5f), abs(uv.y - 0.5f));
         if (edge <= 0.035f) { continue; }
-        let field = textureSampleLevel(uShoreTravel_image, uShoreTravel_sampler, uv, layer, 0f).x;
-        return field * region.w * smoothstep(0.035f, 0.19f, edge);
+        let field = textureSampleLevel(uShoreTravel_image, uShoreTravel_sampler, uv, layer, 0f);
+        return field.xw * region.w * smoothstep(0.035f, 0.19f, edge);
     }
-    return 0f;
+    return vec2<f32>(0f);
 }
 
 fn stoneNoise(p_20: ptr<function, vec2<f32>>) -> f32 {
@@ -952,6 +956,100 @@ fn rockRunoff(p: vec3<f32>, px: f32) -> vec2<f32> {
         wet = max(wet, reach * (1f - smoothstep(crest - 0.2f, crest + 0.2f, p.y)) * exp(-0.12f * age));
     }
     return vec2<f32>(white, wet);
+}
+
+// Cooling joints cut a basalt ledge into blocks. Returns how open the joint is here, the block's own shade (0 to 1) and
+// the way it leans. Each is lost once a block is only a few pixels across.
+fn ledgeBlocks(p: vec2<f32>, px: f32, gape: f32) -> vec4<f32> {
+    let i = floor(p);
+    let f = p - i;
+    var near = 9f;
+    var next = 9f;
+    var lean = vec3<f32>(0f);
+    for (var k = 0; k < 9; k++) {
+        let g = vec2<f32>(f32(k % 3) - 1f, f32(k / 3) - 1f);
+        var a = i + g;
+        var b = a + vec2<f32>(37.3f, 11.9f);
+        let r = vec2<f32>(stoneHash(&a), stoneHash(&b));
+        let d = abs(g + 0.16f + 0.68f * r - f);
+        // Between a square and a round cell: blocks with straight sides and knocked-off corners.
+        let far = max(max(d.x, d.y), 0.74f * (d.x + d.y));
+        if (far < near) { next = near; near = far; lean = vec3<f32>(r, fract(7.3f * r.x + 3.1f * r.y)); }
+        else if (far < next) { next = far; }
+    }
+    let fine = 1f - smoothstep(0.12f, 0.4f, px);
+    let open = (1f - smoothstep(0.3f * gape, gape + 1.5f * px, next - near)) * gape / (gape + px);
+    return vec4<f32>(open, lean.z - 0.5f, lean.xy - vec2<f32>(0.5f)) * vec4<f32>(fine) + vec4<f32>(0f, 0.5f, 0f, 0f);
+}
+
+//!include thin-lace.wgsl
+
+// A sea that has broken on the edge of a low ledge runs on over it: each crest of the first swell band sends one bore
+// across the stone, in step with the front the sea draws. Its head is a tumbling heap; behind it the froth parts into a net
+// that slides back toward the sea, and scraps are left lying in the hollows until the next one.
+struct RockSwash {
+    white: f32,
+    shade: f32,
+    sheet: f32,
+    wet: f32,
+}
+fn rockSwash(at: vec3<f32>, up: f32, hollow: f32, dx3: vec3<f32>, dy3: vec3<f32>) -> RockSwash {
+    var out = RockSwash(0f, 1f, 0f, 0f);
+    let height = (unnamed.uBreakerReach - 0.36f) / 0.65f;
+    let run = shoreRun(at.xz);
+    let most = 1.05f * height * run.y;
+    if (most < 0.03f || at.y > 1.5f * most || at.y < -1.5f) { return out; }
+    let axis = unnamed.uSwash.xy;
+    // Laid over the stone, so that a step in the ledge does not draw the froth out into threads.
+    let ground = at.xz + axis * (1.6f * at.y);
+    let dx = dx3.xz + axis * (1.6f * dx3.y);
+    let dy = dy3.xz + axis * (1.6f * dy3.y);
+    let px = max(length(dx), length(dy));
+    let cycles = unnamed.uSwash.w - unnamed.uSwash.z * dot(axis, at.xz) - run.x / 6.2831855f;
+    let period = 0.8f / sqrt(unnamed.uSwash.z);
+    let bore = floor(cycles);
+    // A small sea only laps at the stone.
+    let sea = smoothstep(0.35f, 1.5f, height);
+    // The froth's own lumps fray the edge of the bore.
+    let fray = textureSampleGrad(uBubbleRaft_image, uBubbleRaft_sampler, ground * 0.31f, dx * 0.31f, dy * 0.31f);
+    let torn = 0.6f * fray.w + 0.4f * fray.x - 0.4f;
+    for (var j = 0; j < 2; j++) {
+        let id = bore - f32(j);
+        var seed = vec2<f32>(id, 5.7f);
+        var tongueP = at.xz * 0.17f + vec2<f32>(0.61f, 0.23f) * id;
+        var fingerP = at.xz * 0.61f - vec2<f32>(0.37f, 0.83f) * id;
+        let tongue = 0.62f * stoneNoise(&tongueP) + 0.38f * stoneNoise(&fingerP);
+        let reach = most * (0.55f + 0.55f * stoneHash(&seed)) * (0.35f + 1.3f * tongue) + 0.5f * most * torn;
+        let over = reach - at.y;
+        if (over <= 0f) { continue; }
+        // Seconds since the head came by. The bore arrives in tongues.
+        let t = (cycles - id) * period - 1.9f * (1f - tongue) * smoothstep(-0.5f, 0.6f, at.y) + 0.9f * torn;
+        if (t < 0f) { continue; }
+        let depth = reach * smoothstep(0f, 0.35f, t) * (1f - smoothstep(0.7f, 4.6f, t)) - at.y;
+        let body = smoothstep(0f, 0.45f * most + 0.05f, over);
+        let head = exp(-0.9f * t) * smoothstep(0f, 0.12f, t);
+        let left = 0.62f * exp(-0.36f * t) + 0.36f * hollow * exp(-0.14f * t);
+        let film = body * mix(0.3f, 1f, sea) * (head + left);
+        // The froth is thrown on with the bore and slides back down with the water.
+        let p = ground + axis * (0.5f * t - 2.2f * (1f - exp(-1.3f * t))) + vec2<f32>(3.1f, 1.7f) * id;
+        let raft = textureSampleGrad(uBubbleRaft_image, uBubbleRaft_sampler, p * 0.48828125f, dx * 0.48828125f, dy * 0.48828125f);
+        let tufts = textureSampleGrad(uBubbleRaft_image, uBubbleRaft_sampler, p.yx * 0.21f + vec2<f32>(0.37f, 0.11f), dx.yx * 0.21f, dy.yx * 0.21f);
+        let web = 0.40f * raft.x + 0.34f * raft.y + 0.26f * tufts.x;
+        let lace = thinLace(raft, tufts, web, film, px).y;
+        let heap = sea * smoothstep(0.34f, 0.8f, body * head * (0.3f + 1.1f * tufts.w + 0.45f * raft.w));
+        let white = max(lace, 0.97f * heap);
+        if (white > out.white) {
+            out.white = white;
+            // Lumps and hollows of the froth.
+            out.shade = 0.5f + 0.3f * raft.w + 0.36f * tufts.w;
+        }
+        out.sheet = max(out.sheet, smoothstep(0f, 0.09f, depth));
+        out.wet = max(out.wet, body * exp(-0.03f * t));
+    }
+    let lying = smoothstep(0.45f, 0.8f, up);
+    out.white *= lying;
+    out.sheet *= lying;
+    return out;
 }
 
 fn wetLedge(local_11: ptr<function, vec2<f32>>, height_4: ptr<function, f32>, up: ptr<function, f32>, grain_2: ptr<function, f32>) -> f32 {
@@ -2407,12 +2505,32 @@ fn shadeLand() {
                 rock_1 = mix(vec3<f32>(0.066f, 0.071f, 0.076f), vec3<f32>(0.175f, 0.157f, 0.13f), vec3(weathered * (0.35f + 0.65f * dryRock)));
                 rock_1 = mix(rock_1, vec3<f32>(0.24f, 0.235f, 0.2f), vec3(0.55f * shelfTop * smoothstep(0.35f, 0.65f, n1_)));
                 rock_1 = rock_1 * relief * (0.8f + 0.4f * n3_);
+                // The low ledge is bare stone, scoured grey, broken along its joints into blocks a stride across.
+                let floorRock = smoothstep(0.45f, 0.8f, weight_4.y) * (1f - smoothstep(5f, 9f, vH_1));
+                var blocks = vec4<f32>(0f, 0.5f, 0f, 0f);
+                if (floorRock > 0.01f) {
+                    let strike = vec2<f32>(dot(vLP_1, vec2<f32>(0.87f, 0.5f)) / 2.7f, dot(vLP_1, vec2<f32>(-0.5f, 0.87f)) / 1.5f)
+                        + 0.22f * vec2<f32>(n1_ - 0.5f, n2_ - 0.5f);
+                    // Seen along the ground a pixel is long but still narrow.
+                    let across = dpdx(vLP_1);
+                    let along = dpdy(vLP_1);
+                    let strikePx = 1.5f * sqrt(abs(across.x * along.y - across.y * along.x)) / 1.9f;
+                    blocks = ledgeBlocks(strike, strikePx, 0.045f);
+                    let slabs = ledgeBlocks(strike * 0.27f + vec2<f32>(3.7f, 1.3f), strikePx * 0.27f, 0.022f);
+                    // Many joints are packed with grit or never opened.
+                    let crack = max(blocks.x * (0.35f + 0.65f * smoothstep(0.35f, 0.6f, n2_ + 0.25f * (n1_ - 0.5f))), slabs.x);
+                    let scoured = mix(vec3<f32>(0.07f, 0.077f, 0.085f), vec3<f32>(0.19f, 0.196f, 0.198f), vec3(0.5f * blocks.y + 0.5f * slabs.y))
+                        * mix(1f, relief, 0.75f);
+                    rock_1 = mix(rock_1, scoured * (1f - 0.66f * crack), vec3(floorRock));
+                    blocks = vec4<f32>(crack, blocks.y, blocks.zw + 0.25f * slabs.zw);
+                }
                 let tilt = vec3<f32>(tiltZ.x * weight_4.z + tiltY.x * weight_4.y, tiltX.y * weight_4.x + tiltZ.y * weight_4.z,
                     tiltX.x * weight_4.x + tiltY.y * weight_4.y);
                 // Broken rock turns light in planes, not in swells.
                 let facet = normalize(cross(dpdy(vW_1), dpdx(vW_1)));
                 N_2 = normalize(mix(N_2, facet * sign(dot(facet, N_2)), mix(0.3f, 0.65f, weight_4.y)) + 0.95f * tilt);
-                relief_5 = 0f;
+                N_2 = normalize(N_2 + floorRock * vec3<f32>(0.36f * blocks.z, 0f, 0.36f * blocks.w));
+                relief_5 = -0.05f * blocks.x * floorRock;
             }
             dx_2 = dpdx(vW_1);
             dy_2 = dpdy(vW_1);
@@ -2784,6 +2902,13 @@ fn shadeLand() {
     tide = wetLedgeSample * select(1f, 0.32f, (unnamed.uWorldCoast > 1.5f));
     let rockWash = rockRunoff(vW_1, length(fwidth(vW_1)));
     tide = max(tide, rockWash.y);
+    var ledgeSwash = RockSwash(0f, 1f, 0f, 0f);
+    if (unnamed.uNeedleCoast > 0.5f) {
+        ledgeSwash = rockSwash(vec3<f32>(vW_1.x, vH_1, vW_1.z), normalize(vN_1).y, smoothstep(0.42f, 0.68f, n2_), dpdx(vW_1), dpdy(vW_1));
+        // The ledge is wet as far as the last seas have run, and in its hollows. The rest has dried pale.
+        let splashed = tide * (1f - smoothstep(0.2f, 0.75f, vH_1 + 0.5f * (n2_ - 0.5f)));
+        tide = max(max(rockWash.y, 0.8f * splashed), ledgeSwash.wet);
+    }
     // Run-up above the still water from the offshore height and length of the
     // swell (uSurf = sqrt(Hs L)) over the local beach slope, after Stockdon et
     // al. (2006): the reach two bores in a hundred exceed. Flat water barely moves.
@@ -2805,7 +2930,7 @@ fn shadeLand() {
     // with the crest the sea draws, its delay over the shoals included. The
     // water rises quickly, drains back more slowly, and leaves the sand dark
     // below the last few reaches until it dries.
-    let cycles = unnamed.uSwash.w - unnamed.uSwash.z * dot(unnamed.uSwash.xy, vW_1.xz) - shoreDelay(vW_1.xz) / 6.2831855f + 0.25f;
+    let cycles = unnamed.uSwash.w - unnamed.uSwash.z * dot(unnamed.uSwash.xy, vW_1.xz) - shoreRun(vW_1.xz).x / 6.2831855f + 0.25f;
     let bore = floor(cycles);
     var front = 0f;
     var rising = 0f;
@@ -2896,6 +3021,11 @@ fn shadeLand() {
     alb_2 = alb_2 * mix(vec3<f32>(1f, 1f, 1f), vec3<f32>(0.6f, 0.6f, 0.56f), vec3(swash));
     alb_2 = mix(alb_2, alb_2 * vec3<f32>(0.84f, 0.9f, 0.88f), vec3(film * smoothstep(0f, 0.04f, behind)));
     alb_2 = mix(alb_2, vec3<f32>(0.8f, 0.82f, 0.81f), vec3(foam));
+    // Sea water lying on the ledge hides the stone and evens out its facets.
+    alb_2 = mix(alb_2, vec3<f32>(0.022f, 0.036f, 0.036f), vec3(0.62f * ledgeSwash.sheet));
+    N_2 = normalize(mix(N_2, vec3<f32>(0f, 1f, 0f) + 0.35f * vec3<f32>(n1_ - 0.5f, 0f, n2_ - 0.5f), vec3(0.8f * max(ledgeSwash.sheet, ledgeSwash.white))));
+    wetMirror = max(wetMirror, ledgeSwash.sheet) * (1f - ledgeSwash.white);
+    alb_2 = mix(alb_2, vec3<f32>(0.8f, 0.82f, 0.81f) * ledgeSwash.shade, vec3(ledgeSwash.white));
     alb_2 = mix(alb_2, vec3<f32>(0.8f, 0.82f, 0.81f), vec3(rockWash.x));
     alb_2 = alb_2 * (1f - unnamed.uWet * 0.15f);
     // The clearing uses the surveyed island itself. In the boot-worn strip

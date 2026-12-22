@@ -33,3 +33,13 @@ test('the first arrivals bend around a dry headland and lose direct energy in it
   assert.ok(at(38,32,1)<.6*at(38,51,1));
   assert.equal(at(26,32,2),0);
 });
+
+test('a broken sea runs over a low ledge, tires on the way and leaves the lee alone',()=>{
+  const at=solve(x=>x>=24 && x<=44?-1:12);
+  assert.equal(at(20,32,3),1);
+  assert.ok(at(26,32,3)>.5);
+  for(let x=25;x<=44;x++)assert.ok(at(x,32,3)<at(x-1,32,3) || at(x,32,3)===0);
+  assert.ok(at(47,32,3)<.05);
+  // The bore crosses the rock behind the crest, never ahead of it.
+  assert.ok(at(30,32,0)>at(26,32,0));
+});

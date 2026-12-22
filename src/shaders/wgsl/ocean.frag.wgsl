@@ -991,18 +991,7 @@ struct NearFroth {
     bubbles: f32,
     stir: f32,
 }
-// Lace: only the thickest walls of the bubble cells are left of a thin film.
-// It never thins evenly: holes open in it, and its rim runs out in fingers.
-fn thinLace(raft: vec4<f32>, second: vec4<f32>, web: f32, film: f32, footprint: f32) -> vec2<f32> {
-    let level = min(1f, film*(.4f + 1.1f*second.w));
-    let edge = mix(.74f, .17f, pow(level, .8f));
-    let torn = web + .16f*(raft.z - .5f);
-    let lace = smoothstep(edge, edge + .5f - .23f*level + min(.5f, 1.5f*footprint), torn)*smoothstep(.01f, .09f, level);
-    // It ends in loose bubbles that the water shows through, not at a line.
-    let loose = smoothstep(edge - .3f, edge + .16f, torn)*smoothstep(.01f, .3f, level)*(.16f + .6f*raft.z*raft.z + .3f*second.y);
-    // What is left of it is a skin of single bubbles that the water shows through.
-    return vec2(lace, max(lace*(.15f + .7f*level + .25f*web), .7f*loose));
-}
+//!include thin-lace.wgsl
 
 fn nearFroth(xz: vec2<f32>, laid: vec2<f32>, remains: f32, footprint: f32, dx: vec2<f32>, dy: vec2<f32>, light: vec3<f32>) -> NearFroth {
     var out = NearFroth(0f, 0f, vec2(0f), 1f, .5f, 0f, 0f);
@@ -1496,8 +1485,6 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     var width: f32;
     var seaward: vec2<f32>;
     var facing: f32;
-    var exposure: f32;
-    var foot: vec2<f32>;
     var swell: f32;
     var crossing: f32;
     var fissures: f32;
@@ -1506,22 +1493,16 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     var cove: f32;
     var pnoiseP13: vec2<f32>;
     var pnoiseP14: vec2<f32>;
-    var advance: f32;
     var cycle: f32;
     var crest: f32;
-    var pixel_3: f32;
-    var front_5: f32;
-    var runoff: vec2<f32>;
     var uv: vec2<f32>;
     var film_1: vec4<f32>;
     var pockets: f32;
     var web: f32;
     var reach: f32;
-    var wash: f32;
     var contact: f32;
     var veil: f32;
     var waterline: f32;
-    var energy_1: f32;
     var phase: f32;
     var depth_4: f32;
     var ray_6: vec3<f32>;
@@ -2670,25 +2651,17 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
                         bedRock = 1f;
                     }
                 }
-                // Each incoming swell breaks once. Its moving front follows the height
-                // and direction of the arriving waves and leaves thinning foam in its lee.
-                run = clamp(unnamed.uWaveH, 0.08f, 3f);
-                // A partially exposed disk and the projected width of the water pixel
-                // soften the moving edge. Diffuse cloud reflections still reach the trough.
+                // Each incoming swell breaks once, where the bed rises to meet it, and runs in with the phase the shoals
+                // have given it. The bore on the ledge takes over from it at the waterline (rockSwash in island.frag).
+                run = clamp(unnamed.uWaveH, 0.08f, 4f);
                 width = 5.6f + 3.4f * run;
                 if (abs(d) < (3f * width)) {
                     seaward = survey.zw * 2f - vec2(1f);
                     seaward = seaward / vec2(max(length(seaward), 0.01f));
-                    // A near-grazing pixel may include both sides of several crests. Estimate
-                    // their mean positive projected area; a point sample clips the whole strip
-                    // to dark water when its central wind facet turns away from the eye.
-                    facing = smoothstep(-0.73f, 0.68f, -dot(seaward, unnamed.uW[0i].xy));
-                    // The rising face receives a wider slice of sky than the sheltered trough.
-                    // Let coherent swell shape this illumination before adding sharp sun glints.
-                    exposure = 0.28f + 0.72f * facing;
-                    foot = vWorld_1.xz - seaward * d;
-                    swell = unnamed.uW[0i][2u] * dot(unnamed.uW[0i].xy, foot) + unnamed.uW2_[0i][2u] + vShoreSwell_1.x;
-                    crossing = unnamed.uW[1i][2u] * dot(unnamed.uW[1i].xy, foot) + unnamed.uW2_[1i][2u];
+                    // Waves throw themselves on the rock that faces them. The lee hardly stirs.
+                    facing = smoothstep(-0.35f, 0.75f, -dot(seaward, unnamed.uW[0i].xy));
+                    swell = unnamed.uW[0i][2u] * dot(unnamed.uW[0i].xy, vWorld_1.xz) + unnamed.uW2_[0i][2u] + vShoreSwell_1.x;
+                    crossing = unnamed.uW[1i][2u] * dot(unnamed.uW[1i].xy, vWorld_1.xz) + unnamed.uW2_[1i][2u];
                     pnoiseP11 = (localIslandRelativeXZ + warp * 0.91f) * 0.1875f;
                     pnoiseP12 = vec2<f32>(64f, 64f);
                     let pnoiseSample6 = pnoise(pnoiseP11, pnoiseP12);
@@ -2697,38 +2670,37 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
                     pnoiseP14 = vec2<f32>(64f, 64f);
                     let pnoiseSample7 = pnoise(pnoiseP13, pnoiseP14);
                     cove = pnoiseSample7;
-                    advance = swell * 0.15915494f - d / (width * 1.48f) + 0.15f * sin(crossing) + 0.28f * (cove - 0.5f) + 0.1f
-                        * (fissures - 0.5f);
-                    cycle = fract(advance);
-                    crest = abs(fract(advance + 0.5f) - 0.5f);
-                    pixel_3 = min(0.075f, fp / (width * 1.48f));
-                    front_5 = 1f - smoothstep(0.026f + pixel_3, 0.105f + pixel_3, crest);
-                    // Retreating water tears the sheet into thin, intermittent cells.
-                    runoff = seaward * (cycle * (1f - cycle) * 6.2f + unnamed.uWaveH * 0.6f * sin(swell));
-                    uv = (localIslandRelativeXZ - runoff + warp * 0.75f) * 0.25f;
+                    // Seconds since the crest came by. The phase falls as it passes, so the foam it sheds lies to seaward.
+                    let ragged = 0.05f * sin(crossing) + 0.06f * (cove - 0.5f) + 0.025f * (fissures - 0.5f);
+                    let since = fract(-swell * 0.15915494f - ragged) * 2.006f / sqrt(unnamed.uW[0i][2u]);
+                    let uv = (localIslandRelativeXZ + seaward * (0.35f * since) + warp * 0.75f) * 0.25f;
                     film_1 = textureSampleGrad(uSeaFilm_image, uSeaFilm_sampler, uv, waterDx * 0.25f, waterDy * 0.25f);
                     pockets = smoothstep(0.25f, 0.74f, 0.45f * cove + 0.33f * fissures + 0.22f * film_1.w);
                     web = clamp(0.94f * film_1.z + 0.43f * film_1.w, 0f, 1f);
-                    reach = exp(-max(d, 0f) / (width * (0.6f + 0.61f * facing)));
-                    wash = smoothstep(0.035f, 0.18f, cycle) * (1f - smoothstep(0.25f, 0.81f, cycle)) * (0.1f + 0.9f * web);
-                    veil = reach * exposure * (1.38f * front_5 * (0.24f + 0.76f * pockets) + wash * (0.24f + 0.91f * pockets));
-                    waterline = 1f - smoothstep(2.5f + 2.1f * run, 5f + 2.8f * run, depth);
+                    let sea = smoothstep(0.35f, 1.5f, 2f * unnamed.uWaveH);
                     let arrival = clamp(1f + vShoreSwell_1.y, 0.2f, 1.35f);
                     let seen = smoothstep(0.045f, 0.43f, run) * (1f - smoothstep(16f, 54f, fp));
-                    energy_1 = waterline * arrival * seen;
-                    // Where the film meets the stone the water never stops working, in the lee as well. It leaves a torn
-                    // collar a hand or two deep: closed at the rock, opening into lace, fuller on a high swell.
+                    // It stands and breaks where the water is about as deep as it is high. In the last few metres the backwash
+                    // keeps the froth against the rock, so the foot of it is seldom quite clear before the next one.
+                    let foot = 1f - smoothstep(0.05f, 0.25f + 0.5f * cove, max(d, 0f) / width);
+                    let breaking = max(foot, 1f - smoothstep(1f * run, (1.7f + 0.9f * cove) * run + 0.2f, depth));
+                    let head = smoothstep(0f, 0.2f, since) * exp(-1.05f * since) * (0.45f + 0.75f * pockets);
+                    let left = mix(0.62f, 0.85f, foot) * exp(-mix(0.22f, 0.12f, foot) * since) * (0.3f + 0.9f * web) * (0.35f + 0.8f * pockets);
+                    veil = facing * breaking * mix(0.22f, 1f, sea) * (1.35f * head + left);
+                    // Where the film meets the stone the water never quite stops working. It leaves a torn collar a hand or two
+                    // deep, closed at the rock and opening into lace, thickest while a sea is running up.
                     let film = vWorld_1.y - bed;
+                    let surge = facing * sea * smoothstep(0f, 0.3f, since) * exp(-0.55f * since);
                     let spent = clamp(film / (0.16f + 0.17f * run), 0f, 1f);
-                    let torn = 0.36f + 0.5f * spent - 0.1f * sin(swell) + 0.22f * (0.5f - pockets);
+                    let torn = 0.42f + 0.5f * spent - 0.3f * surge + 0.22f * (0.5f - pockets);
                     let bubbles = textureSampleGrad(uSeaFilm_image, uSeaFilm_sampler, uv * 3.3f + vec2<f32>(0.31f, 0.17f), waterDx * 0.825f, waterDy * 0.825f);
-                    contact = smoothstep(torn, torn + 0.3f, web + 0.55f * (bubbles.w - 0.5f)) * (0.62f + 0.5f * bubbles.z) * (1f - spent) * smoothstep(-0.22f, -0.04f, film)
-                        * (0.3f + 0.48f * arrival) * seen;
-                    rockFoam = max(rockFoam, clamp(max(veil * energy_1, contact), 0f, 1f) * mix(1f, 0.6f, smoothstep(1.4f, 7.5f, fp)));
+                    let contact = smoothstep(torn, torn + 0.3f, web + 0.55f * (bubbles.w - 0.5f)) * (0.62f + 0.5f * bubbles.z) * (1f - spent)
+                        * smoothstep(-0.22f, -0.04f, film) * (0.1f + 0.3f * facing + 0.6f * surge) * arrival;
+                    rockFoam = max(rockFoam, clamp(max(veil, contact) * seen, 0f, 1f) * mix(1f, 0.6f, smoothstep(1.4f, 7.5f, fp)));
                     // A shoaling crest leans toward its bank; the longer rear shoulder
                     // reflects the sky again as the film drains away.
-                    phase = 6.2831855f * advance;
-                    shoalingSlope = shoalingSlope + seaward * (sin(phase) + 0.4f * sin(2f * phase)) * 0.19f * reach * exposure * energy_1;
+                    let reach = exp(-max(d, 0f) / (width * (0.6f + 0.61f * facing)));
+                    shoalingSlope = shoalingSlope + seaward * (sin(swell) + 0.4f * sin(2f * swell)) * 0.19f * reach * (0.28f + 0.72f * facing) * breaking * arrival * seen;
                 }
                 continue;
             }
@@ -2786,6 +2758,18 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         continuing {
             i_22 = i_22 + 1i;
         }
+    }
+    // Near the eye the white water by the rock is a net of bubbles, solid only where it is thick.
+    let netted = rockFoam * (1f - smoothstep(0.05f, 0.22f, fp));
+    var rockShade = 1f;
+    if (netted > 0.004f) {
+        let laid = vWorld_1.xz + 0.4f * warp;
+        let raft = textureSampleGrad(uBubbleRaft_image, uBubbleRaft_sampler, laid * 0.48828125f, waterDx * 0.48828125f, waterDy * 0.48828125f);
+        let tufts = textureSampleGrad(uBubbleRaft_image, uBubbleRaft_sampler, laid.yx * 0.25f + vec2<f32>(0.37f, 0.11f), waterDx.yx * 0.25f, waterDy.yx * 0.25f);
+        let lace = thinLace(raft, tufts, 0.40f * raft.x + 0.34f * raft.y + 0.26f * tufts.x, rockFoam, fp).y;
+        let heap = smoothstep(0.4f, 0.95f, rockFoam * (0.32f + 1.1f * tufts.w + 0.4f * raft.w));
+        rockShade = mix(1f, 0.38f + 0.28f * raft.w + 0.34f * tufts.w, netted / rockFoam);
+        rockFoam = mix(rockFoam, max(mix(lace, 0.8f * rockFoam, 0.3f), 0.96f * heap), netted / rockFoam);
     }
     let footDx = dpdx(bedPoint);
     let footDy = dpdy(bedPoint);
@@ -3741,7 +3725,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     // the direct beam is blocked. They lose that fill as cloud light fades at dusk.
     crestLight = max(amb, unnamed.uHorizon * 0.56f + unnamed.uZenith * 0.3f);
     foamCol = foamCol + crestLight * (1.28f * sqrt(spiller) + 2.25f * freshBubbles);
-    foamCol = foamCol + crestLight * (1.75f * sqrt(rockFoam) + 0.9f * sqrt(shore));
+    foamCol = (foamCol + crestLight * (1.75f * sqrt(rockFoam) + 0.9f * sqrt(shore))) * mix(1f, rockShade, rockFoam);
     // Only crests breaking on rock or beach catch this extra low-angle light.
     let surfLine = unnamed.uNight * sqrt(max(rockFoam,shore));
     foamCol += surfLine * (moonlight*2.8f + crestLight*3.2f);
