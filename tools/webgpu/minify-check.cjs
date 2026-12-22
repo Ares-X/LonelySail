@@ -11,7 +11,6 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const {execFileSync} = require('node:child_process');
-const {minify} = require('../minify-wgsl.cjs');
 const {readModule, shippedPrograms} = require('../wgsl-sources.cjs');
 
 const dir = path.resolve(__dirname, '../../src/shaders/wgsl');
@@ -94,9 +93,9 @@ function normalise(instructions) {
   return {variables:variables.sort(), items};
 }
 
-function checkModule(file, work) {
+function checkModule(file, shipped, work) {
   const original = readModule(dir, file);
-  const a = normalise(disassemble(original, work)), b = normalise(disassemble(minify(original), work));
+  const a = normalise(disassemble(original, work)), b = normalise(disassemble(shipped, work));
   if (JSON.stringify(a.variables) !== JSON.stringify(b.variables)) return 'the module-level variables differ';
   const at = a.items.findIndex((item, i) => item !== b.items[i]);
   if (at >= 0 || a.items.length !== b.items.length) return `the programs diverge at item ${at} of ${a.items.length}/${b.items.length}`;
@@ -107,8 +106,8 @@ function main() {
   const filter = process.argv[2] ?? '', work = fs.mkdtempSync(path.join(os.tmpdir(), 'minify-check-'));
   let failed = 0, checked = 0;
   try {
-    for (const file of Object.keys(shippedPrograms(dir).modules).filter(name => name.includes(filter))) {
-      const problem = checkModule(file, work);
+    for (const [file, shipped] of Object.entries(shippedPrograms(dir).modules).filter(([name]) => name.includes(filter))) {
+      const problem = checkModule(file, shipped, work);
       checked++;
       if (problem) { failed++; console.log(`${file}: ${problem}`); }
     }
