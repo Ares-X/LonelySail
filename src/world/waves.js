@@ -342,7 +342,7 @@ const Waves = {
     }
   },
   bind(P) {
-    ShorePropagation.bind(P);
+    ShorePropagation.bind(P); Islands.bindShoals(P);
     setU(P, 'uW', this.uW); setU(P, 'uW2', this.uW2);
     setU(P, 'uSetBound', this.setBound);
     setU(P, 'uStormSwell', this.stormSwell);
@@ -371,6 +371,7 @@ const Waves = {
   // height of the displaced surface at local (x,z)
   height(x, z, materialXZ, bands=this.prepareHeightBands()) {
     let x0 = x, z0 = z, y = 0, setSin = 0, setCos = 0, keep = 1;
+    const swell = this.passageHeight(x,z)+this.stormHeight(x,z);
     const count = this.surge ? NW : SURGE_WAVE;
     // Invert the displaced grid with its horizontal Jacobian. The compressed
     // front of a gale crest needs a more accurate inverse than a fixed offset.
@@ -387,7 +388,8 @@ const Waves = {
         if (i >= SWELL_BANDS && i < WIND_SET_END) { setSin += a*s; setCos += a*c; }
         y += a * (s + shape * (.82 * (s*s - c*c) - 1.36 * s*c));
       }
-      keep = shoalKeep(y + this.setBound*(.82*(setSin*setSin-setCos*setCos) - 1.36*setSin*setCos), Islands.shoalDepth(x0, z0));
+      y += ShorePropagation.correction(x0,z0) + swell + this.setBound*(.82*(setSin*setSin-setCos*setCos) - 1.36*setSin*setCos);
+      keep = shoalKeep(y, Islands.shoalDepth(x0,z0));
       const dx = x0 - x + keep*ox, dz = z0 - z + keep*oz;
       if (dx*dx + dz*dz < .00000004) break;
       const jxx = 1 - keep*sxx, jzz = 1 - keep*szz, jxz = -keep*sxz, det = jxx * jzz - jxz * jxz;
@@ -395,9 +397,7 @@ const Waves = {
       z0 -= (jxx * dz - jxz * dx) / det;
     }
     if(materialXZ){ materialXZ[0]=x0; materialXZ[1]=z0; }
-    y+=ShorePropagation.correction(x0,z0);
-    y+=this.setBound*(.82*(setSin*setSin-setCos*setCos) - 1.36*setSin*setCos) + this.passageHeight(x,z)+this.stormHeight(x,z);
-    return y*shoalKeep(y,Islands.shoalDepth(x0,z0));
+    return y*keep;
   }
 };
 
