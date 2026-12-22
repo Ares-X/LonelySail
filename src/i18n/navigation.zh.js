@@ -232,6 +232,7 @@ export default {
   trimNoGoPort:"太顶风 · 按住 A 转开",
   trimNoGoStarboard:"太顶风 · 按住 D 转开",
   trimMoreSail:"帆太小 · 按住 W 升帆",
+  trimPressed:"帆太大 · 按住 S 收帆",
   trimSheetIn:"帆在抖 · 收紧帆索",
   trimEaseSheet:"帆太紧 · 放松帆索",
   trimPort:"左舷",
