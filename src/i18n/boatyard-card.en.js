@@ -102,6 +102,7 @@ export default {
   "insuranceBankEmpty": "The starter boat doesn’t need insurance. The boatyard will replace it if it sinks. You can insure a boat here once you buy it.",
   "insuranceBankAboard": "{name} (current boat)",
   "insuranceFree": "Starter boat · No insurance needed",
+  "insuranceFreePlain": "If the starter boat sinks, the boatyard will replace it.",
   "insuranceFreeNote": "If the starter boat sinks, the boatyard will replace it. Its fitted upgrades ({fittings} silver) and sailcloth ({dyes} silver) aren’t covered.",
   "insuranceNone": "Uninsured",
   "insuranceLeft": "{left}/{total} deliveries left",

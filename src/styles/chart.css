@@ -193,6 +193,8 @@
 @media(pointer:coarse){.chart-control,.chart-catalog button,.passage-controls :is(button,select),#tack-options button,#chart .panel-close{min-height:44px}.chart-control,#chart .panel-close{min-width:44px}}
 @media(pointer:coarse){#chart-detail #chart-weather summary{min-height:44px;align-content:center}}
 @media(max-height:540px) and (min-width:561px){
+  /* A sideways phone has room for the note or the places, and the places are what one came for. */
+  #chart-survey-empty{display:none}#places{min-height:100px}
   .panel-head{padding:6px 15px}.panel-head h2{font-size:18px}
   #chart .panel-head{padding:4px 12px;gap:10px}#chart-title{font-size:21px}.chart-seal{height:29px;width:29px}
   .chart-body{height:calc(100dvh - 104px);grid-template-columns:minmax(0,1fr) clamp(245px,32vw,310px)}

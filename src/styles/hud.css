@@ -23,7 +23,8 @@ canvas#c:active{cursor:grabbing}
 .hud-button:hover,.panel-close:hover,.chart-control:hover{background:#23484a;border-color:var(--brass)}
 .icon{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
 .shortcut,#help kbd{font:11px var(--mono);color:#e6d7b8;border:1px solid var(--line);border-radius:3px;padding:1px 4px}
-#route{display:flex;align-items:center;gap:8px}
+#route{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+#route>svg{flex:none}#route>span{flex:1 1 200px}#route>button{order:1}
 #quay-deliver[hidden],#quay-reply[hidden],#passage-helm[hidden],#route[hidden],#launch[hidden],#chart-detail [hidden]{display:none}
 body:has(> :is(#help,#chart,#port-office)[open]) #hud :is(#toast,#launch-hint){visibility:hidden}
 #launch{display:flex;align-items:center;box-shadow:0 3px 20px #142d3a50}

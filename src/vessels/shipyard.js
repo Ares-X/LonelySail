@@ -533,7 +533,7 @@ const Shipyard = {
     const breakdown=document.createElement('p'); breakdown.className='yard-valuation';
     breakdown.textContent=quote
       ? insuranceWord('insuranceBreakdown',{...val,fee:val.salvageFee})
-      : insuranceWord('insuranceFreeNote',val);
+      : insuranceWord(val.total ? 'insuranceFreeNote' : 'insuranceFreePlain',val);
     insBox.append(insHead,breakdown);
     if (quote) {
       const rule=document.createElement('small');
