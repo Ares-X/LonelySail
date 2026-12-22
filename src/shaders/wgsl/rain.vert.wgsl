@@ -18,6 +18,11 @@ struct gl_DefaultUniformBlock {
     uPassageFront: array<vec4<f32>, 6>,
     uPassageAxis: array<Padded_vec2_f32, 6>,
     uStormSwell: array<vec4<f32>, 2>,
+    uShoalA: array<vec4<f32>, 6>,
+    uShoalB: array<vec4<f32>, 6>,
+    uShoalC: array<vec4<f32>, 6>,
+    uShoalTile: array<vec4<f32>, 2>,
+    uShoalN: f32,
     uStrike: vec4<f32>,
     uVP: mat4x4<f32>,
     uCamPos: vec3<f32>,
@@ -62,6 +67,14 @@ var<uniform> unnamed: gl_DefaultUniformBlock;
 var uShoreTravel_sampler: sampler;
 @group(0) @binding(0) 
 var uShoreTravel_image: texture_2d_array<f32>;
+@group(0) @binding(3)
+var uShoalMap0_image: texture_2d<f32>;
+@group(0) @binding(4)
+var uShoalMap0_sampler: sampler;
+@group(0) @binding(5)
+var uShoalMap1_image: texture_2d<f32>;
+@group(0) @binding(6)
+var uShoalMap1_sampler: sampler;
 var<private> gl_InstanceIndex_1: i32;
 var<private> vDrop: vec2<f32>;
 var<private> gl_VertexIndex_1: i32;
@@ -601,6 +614,9 @@ fn shoreSwell_u0028_vf2_u003b_f1_u003b_f1_u003b_f1_u003b(q: ptr<function, vec2<f
     return vec3<f32>(_e89.x, _e89.y, ((_e91 * _e92) * _e94));
 }
 
+//!include shoaling.wgsl
+
+// The drawn sea above a resting point, lowered over shallow water as the mesh is.
 fn nearWavePoint_u0028_vf2_u003b_f1_u003b(q_1: ptr<function, vec2<f32>>, age_3: ptr<function, f32>) -> vec3<f32> {
     var xz: vec2<f32>;
     var packet: vec2<f32>;
@@ -725,7 +741,10 @@ fn nearWavePoint_u0028_vf2_u003b_f1_u003b(q_1: ptr<function, vec2<f32>>, age_3: 
     param_24 = _e144;
     let _e145 = passageSwell_u0028_vf2_u003b_f1_u003b((&param_23), (&param_24));
     let _e149 = xz.y;
-    return vec3<f32>(_e138, ((_e139 + _e141) + _e145.x), _e149);
+    let height = (_e139 + _e141) + _e145.x;
+    let keep = shoalKeep(height, coastDepth(*q_1));
+    let moved = mix(*q_1, vec2<f32>(_e138, _e149), keep);
+    return vec3<f32>(moved.x, height * keep, moved.y);
 }
 
 fn rainUnit_u0028_u1_u003b(v_1: ptr<function, u32>) -> f32 {
