@@ -16,6 +16,7 @@ import { Waves } from './waves.js';
 import { SHOAL_REACH, SHOAL_SITES, SHOAL_TILES, radialDepth, shoalKind, surveyBed } from './shoaling.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { Field, Weather, fbmJ, ihash, vnJ, elderWeather } from './weather.js';
+import { needleHeight, needleRockTriangles } from './needle-rock.js';
 import { ShorePropagation } from './shore-propagation.js';
 import { addShoreBoulder, buildDagonTablet, placeShoreRocks } from './landmarks.js';
 import { S, scenePresented, underway } from '../voyage/state.js';
@@ -25,54 +26,6 @@ import { UI } from '../voyage/aboard.js';
 const ISL_CELL = 3200;
 function islShapeJ(I, th) { const a = I.a, p = I.p; return 1 + a[0] * Math.sin(2 * th + p[0]) + a[1] * Math.sin(3 * th + p[1]) + a[2] * Math.sin(5 * th + p[2]) + a[3] * Math.sin(7 * th + p[3]); }
 const fract = x => x - Math.floor(x);
-// Three remnants of the same basalt dyke. The weathered end is a stepped
-// stump, the middle still carries a fractured headwall, and the seaward end
-// has worn down to a narrow, leaning fin. Heights are shared with the keel.
-const needleSpires = [[-35,27,55,1.10],[4,-9,70,1.20],[33,-43,44,.90]];
-function needleHeight(lx,lz,edge) {
-  let summit=0;
-  for(let k=0;k<needleSpires.length;k++){
-    const [cx,cz,rise,scale]=needleSpires[k], x=(lx-cx)/scale, z=(lz-cz)/scale;
-    if(Math.abs(x)>32 || Math.abs(z)>33)continue;
-    const u=.82*x+.57*z, v=-.57*x+.82*z;
-    const seam=.57*Math.sin(.24*u+.14*v+k)+.34*Math.sin(.48*v-.09*u);
-    let top;
-    if(k===0){
-      // A broad, tilted table broke away on one side, leaving two benches
-      // at different heights and a small notch in the back of the cap.
-      const rim=Math.max(Math.abs(u+.18*v)/19.2,Math.abs(v-.17*u)/12.2,
-        (u+.73*v)/21.,(-u-.62*v)/20.);
-      const bed=smooth(0,.32,1-rim)*(.34+.045*Math.sin(u*.14));
-      const back=Math.max(Math.abs(u+2.3+.16*v)/15.8,Math.abs(v-.60+.09*u)/12.5);
-      const scarp=smooth(-.035,.19,1-back+.043*seam);
-      const cap=.598+.072*Math.sin(.105*u+.54)+.034*Math.sin(.21*v+.14*u);
-      const missing=.164*(1-smooth(1.9,5.7,Math.abs(u+5.6+.31*v)))*smooth(-1.3,4.,v);
-      top=Math.max(bed,scarp*(cap-missing));
-    }else if(k===1){
-      // The tall headwall cleaves along the bedding. A slanting knife edge
-      // climbs above its attached, truncated column on the sheltered flank.
-      const flank=Math.max(Math.abs(u+1.5+.22*v)/15.8,Math.abs(v+.10*u)/9.1);
-      const back=.57*smooth(-.10,.47,1-flank+.025*seam);
-      const wall=Math.max((u-1.8)/11.4,-(u-1.8)/8.3,(v+.16*u)/5.8,-(v+.16*u)/6.5);
-      const rib=smooth(-.055,.235,1-wall+.045*seam);
-      const crest=.92+.078*Math.sin(.20*u+.65)-.091*smooth(.6,4.6,v+.32*u);
-      const nick=.072*(1-smooth(.6,2.8,Math.abs(z-1.3+.10*x)))*(.75+.25*smooth(-6.,6.,x));
-      top=Math.max(back,Math.min(1.01,rib*(crest-nick)));
-    }else{
-      // The last fin retains one resistant, off-centre tooth. Its oblique
-      // dip runs out into a long low apron on the opposite side.
-      const bed=Math.max((u+1.4)/19.5,-(u+1.4)/16.,Math.abs(v-.22*u)/9.4);
-      const apron=Math.pow(Math.max(0,1-bed),.62)*(.49-.013*u);
-      const toothEdge=Math.max((u-2.8)/13.,-(u-2.8)/7.8,Math.abs(v-.30*u-.9)/4.7);
-      const tooth=Math.pow(Math.max(0,1-toothEdge+.026*seam),.68);
-      const lip=.83+.15*smooth(-3.,5.,u)-.10*smooth(.0,3.8,Math.abs(v-1.));
-      top=Math.max(apron,Math.min(tooth,lip));
-    }
-    summit=Math.max(summit,rise*top);
-  }
-  const jointedFoot=.85+.74*Math.abs(Math.sin(.17*lx+.085*lz))+.59*Math.sin(.23*lz-.11*lx);
-  return smooth(0,.17,edge)*(jointedFoot+summit)-.30;
-}
 // Flow from the high northern névé converges between two medial moraines.
 // Calving notches expose the grounded margin of the cap. The south has a
 // higher, rock-cored scarp and wider talus toes; protected bays grade to snow.
@@ -1533,9 +1486,20 @@ function* buildScrubMesh(I){
   }
   return b.build();
 }
-// Keep the surveyed silhouette available everywhere. Stream its original two
-// finer grids just ahead of their 36/210-pixel drawing thresholds.
-const needleSurveyLevels=[[200,[82,18,3]],[96,[44,9,2]]];
+// The stacks reach the island's vertex stage as ring and bearing with a surveyed height,
+// so one mesh serves the depth, colour, resolve and mirror passes.
+function* needleIslandRows(I,level){
+  const {positions,normals,indices}=yield* needleRockTriangles(I,islShapeJ,level);
+  const count=positions.length/3, pos=new Float32Array(count*2), survey=new Float32Array(count*4);
+  for(let i=0;i<count;i++){
+    const x=positions[3*i],y=positions[3*i+1],z=positions[3*i+2],a=Math.atan2(z,x);
+    pos[2*i]=Math.hypot(x,z)/(I.R*islShapeJ(I,a)); pos[2*i+1]=a;
+    survey.set([normals[3*i],normals[3*i+1],normals[3*i+2],y],4*i);
+  }
+  return makeMesh(islandAttributes([{loc:0,size:2,data:pos},{loc:1,size:4,data:survey}]),makeIndex(indices));
+}
+// The horizon mesh is always there. Stream the two finer ones just ahead of
+// their 36/210-pixel drawing thresholds.
 function needleSurveyMesh(I,lod,mainPixels){
   let mesh=I.needleHorizon;
   // A close scene link (or a recovered position) draws its selected LOD
@@ -1547,10 +1511,7 @@ function needleSurveyMesh(I,lod,mainPixels){
   for(let level=coarsest;level>=finest;level--){
     const key=I.id+'/survey/'+level;
     let entry=nearbyScenery.get(key);
-    if(!entry){
-      const [sectors,rings]=needleSurveyLevels[level];
-      entry=requestScenery(key,I.x,I.z,27000,islandMeshRows(sectors,rings,I),firstFrame);
-    }
+    entry||=requestScenery(key,I.x,I.z,27000,needleIslandRows(I,level),firstFrame);
     if(entry.mesh && level>=lod)mesh=entry.mesh;
   }
   return mesh;
@@ -1719,4 +1680,4 @@ function* buildGroveWood(I,branches){
 // Queued and resident coastal work, for the diagnostic panel (#435).
 const coastWork = () => ({tiles:pendingCoastalTiles.size, scenery:pendingScenery.size, groves:pendingGroves.size,
   shoreJobs:ShorePropagation.jobs.length, resident:nearbyScenery.size});
-export { uploadSurveyTile, WoodlandMesh, ISL_CELL, Islands, coastWork, SleeperPassage, addIslandScrub, bindCoastalSurvey, islandAttributes, reliefInstances, buildAtollGrove, buildIslandMesh, buildScrubMesh, coastalRadius, coastalSurvey, collectMainlandBanks, finishScenery, islHeightJ, islShapeJ, islandMeshRows, nearbyScenery, needleSurveyMesh, outerSkerries, polarSceneryView, prepareGroveWood, requestScenery, scheduleCoastWork, islandSightRange };
+export { uploadSurveyTile, WoodlandMesh, ISL_CELL, Islands, coastWork, SleeperPassage, addIslandScrub, bindCoastalSurvey, islandAttributes, reliefInstances, buildAtollGrove, buildIslandMesh, buildScrubMesh, coastalRadius, coastalSurvey, collectMainlandBanks, finishScenery, islHeightJ, islShapeJ, islandMeshRows, nearbyScenery, needleIslandRows, needleSurveyMesh, outerSkerries, polarSceneryView, prepareGroveWood, requestScenery, scheduleCoastWork, islandSightRange };

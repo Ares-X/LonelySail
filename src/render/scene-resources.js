@@ -9,7 +9,7 @@ import { MeshBuilder } from '../vessels/geometry.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import {
   Islands, buildAtollGrove, buildIslandMesh, coastalRadius, coastalSurvey, finishScenery, islShapeJ,
-  islandAttributes, islandMeshRows, outerSkerries, reliefInstances, requestScenery
+  islandAttributes, islandMeshRows, needleIslandRows, outerSkerries, reliefInstances, requestScenery
 } from '../world/coastlines.js';
 import {
   addShoreRocks, buildCapeScenery, buildCoastalPines, buildDagonTablet, buildHarbourWorks,
@@ -158,7 +158,7 @@ function buildScenery() {
     }
     if (I.kind === 'pines') I.scenery = buildCoastalPines(I,CampShore.site);
     if (I.kind === 'rlyeh' || I.kind === 'dagon') I.scenery = buildReefRemains(I);
-    if (I.kind === 'needles') I.needleHorizon=buildIslandMesh(56,[27,5,2],I);
+    if (I.kind === 'needles') I.needleHorizon=finishScenery(needleIslandRows(I,2));
     if (I.kind === 'needles' || I.kind === 'lighthouse') I.scenery=buildCapeScenery(I);
   }
   return {islHi,islLo,islHorizon,mainlandCoast,whaleMesh,lightMesh};
