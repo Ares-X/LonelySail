@@ -982,6 +982,27 @@ fn ledgeBlocks(p: vec2<f32>, px: f32, gape: f32) -> vec4<f32> {
     return vec4<f32>(open, lean.z - 0.5f, lean.xy - vec2<f32>(0.5f)) * vec4<f32>(fine) + vec4<f32>(0f, 0.5f, 0f, 0f);
 }
 
+// The ledge is the cut-off top of tilted beds. Where each crops out, its broken end stands as a low riser over a dark
+// seam and its back slopes away behind. The outcrops follow the lie of the ground, and carry the stone's grain to where
+// single blocks are too small to see. Returns the seam, the riser and the bed's own shade (0 to 1).
+const ledgeDip = vec2<f32>(0.87f, 0.5f);
+fn ledgeBeds(at: vec2<f32>, height: f32, up: vec3<f32>, jog: f32) -> vec3<f32> {
+    let pole = vec3<f32>(0.25f * ledgeDip.x, 0.97f, 0.25f * ledgeDip.y);
+    let level = dot(vec3<f32>(at.x, height, at.y), pole) / 0.62f;
+    // Beds crossed for each metre walked: few where the ground lies along them. The broken edge is as wide either way.
+    let climb = min(1.2f, length(pole - up * dot(pole, up)) / 0.62f);
+    let s = level + 0.3f * sin(1.9f * level) + jog * climb;
+    let i = floor(s);
+    let f = s - i;
+    let px = fwidth(level);
+    var bedP = vec2<f32>(i, 4.7f);
+    let seen = 1f - smoothstep(0.35f, 0.9f, px);
+    let foot = 0.09f * climb;
+    let seam = smoothstep(0f, 0.2f * foot + px, f) * (1f - smoothstep(foot, 1.6f * foot + 1.5f * px, f));
+    let riser = smoothstep(0.5f * foot, foot + px, f) * (1f - smoothstep(1.6f * foot, 3.4f * foot + px, f));
+    return vec3<f32>(seam * seen, riser * seen, mix(0.5f, stoneHash(&bedP), seen));
+}
+
 //!include thin-lace.wgsl
 
 // A sea that has broken on the edge of a low ledge runs on over it: each crest of the first swell band sends one bore
@@ -2508,8 +2529,9 @@ fn shadeLand() {
                 // The low ledge is bare stone, scoured grey, broken along its joints into blocks a stride across.
                 let floorRock = smoothstep(0.45f, 0.8f, weight_4.y) * (1f - smoothstep(5f, 9f, vH_1));
                 var blocks = vec4<f32>(0f, 0.5f, 0f, 0f);
+                var beds = vec3<f32>(0f, 0f, 0.5f);
                 if (floorRock > 0.01f) {
-                    let strike = vec2<f32>(dot(vLP_1, vec2<f32>(0.87f, 0.5f)) / 2.7f, dot(vLP_1, vec2<f32>(-0.5f, 0.87f)) / 1.5f)
+                    let strike = vec2<f32>(dot(vLP_1, ledgeDip) / 2.7f, dot(vLP_1, vec2<f32>(-0.5f, 0.87f)) / 1.5f)
                         + 0.22f * vec2<f32>(n1_ - 0.5f, n2_ - 0.5f);
                     // Seen along the ground a pixel is long but still narrow.
                     let across = dpdx(vLP_1);
@@ -2519,9 +2541,11 @@ fn shadeLand() {
                     let slabs = ledgeBlocks(strike * 0.27f + vec2<f32>(3.7f, 1.3f), strikePx * 0.27f, 0.022f);
                     // Many joints are packed with grit or never opened.
                     let crack = max(blocks.x * (0.35f + 0.65f * smoothstep(0.35f, 0.6f, n2_ + 0.25f * (n1_ - 0.5f))), slabs.x);
-                    let scoured = mix(vec3<f32>(0.07f, 0.077f, 0.085f), vec3<f32>(0.19f, 0.196f, 0.198f), vec3(0.5f * blocks.y + 0.5f * slabs.y))
+                    // A bed breaks off at a joint, so its edge jogs from block to block.
+                    beds = ledgeBeds(vLP_1, vH_1, normalize(vN_1), 0.9f * (blocks.y + slabs.y - 1f) + 3f * (n3_ - 0.5f));
+                    let scoured = mix(vec3<f32>(0.046f, 0.051f, 0.057f), vec3<f32>(0.148f, 0.153f, 0.156f), vec3(0.24f * blocks.y + 0.26f * slabs.y + 0.5f * beds.z))
                         * mix(1f, relief, 0.75f);
-                    rock_1 = mix(rock_1, scoured * (1f - 0.66f * crack), vec3(floorRock));
+                    rock_1 = mix(rock_1, scoured * (1f - 0.66f * crack) * (1f - 0.7f * beds.x), vec3(floorRock));
                     blocks = vec4<f32>(crack, blocks.y, blocks.zw + 0.25f * slabs.zw);
                 }
                 let tilt = vec3<f32>(tiltZ.x * weight_4.z + tiltY.x * weight_4.y, tiltX.y * weight_4.x + tiltZ.y * weight_4.z,
@@ -2529,7 +2553,8 @@ fn shadeLand() {
                 // Broken rock turns light in planes, not in swells.
                 let facet = normalize(cross(dpdy(vW_1), dpdx(vW_1)));
                 N_2 = normalize(mix(N_2, facet * sign(dot(facet, N_2)), mix(0.3f, 0.65f, weight_4.y)) + 0.95f * tilt);
-                N_2 = normalize(N_2 + floorRock * vec3<f32>(0.36f * blocks.z, 0f, 0.36f * blocks.w));
+                N_2 = normalize(N_2 + floorRock * vec3<f32>(0.36f * blocks.z, 0f, 0.36f * blocks.w)
+                    + floorRock * (0.1f - 0.8f * beds.y) * vec3<f32>(ledgeDip.x, 0f, ledgeDip.y));
                 relief_5 = -0.05f * blocks.x * floorRock;
             }
             dx_2 = dpdx(vW_1);
@@ -3231,8 +3256,10 @@ fn shadeLand() {
         skyRadianceAtLod2 = mix(2.4f, 1f, wetMirrorValue);
         let skyRadianceAtSample2 = skyRadianceAt(&skyRadianceAtUv2, &skyRadianceAtLod2);
         col_4 = col_4 + skyRadianceAtSample2 * swFr * wetMirror * smoothstep(-0.06f, 0.24f, swR.y) * mix(0.42f, 0.8f, sheetGlass);
-        col_4 = col_4 + sunlight * pow(max(dot(reflect(-unnamed.uSunDir, N_2), V), 0f), 112f) * 0.34f * wetMirror * max(0f,
-            unnamed.uSunDir.y);
+        // A film of water throws back a few hundredths of a high sun and a good part of one near the horizon.
+        let glance = 1f - max(0f, dot(normalize(unnamed.uSunDir + V), V));
+        col_4 = col_4 + sunlight * pow(max(dot(reflect(-unnamed.uSunDir, N_2), V), 0f), 112f) * 4.8f * (0.02f + 0.98f * pow(glance, 5f))
+            * wetMirror * smoothstep(0f, 0.08f, unnamed.uSunDir.y);
     }
     col_4 = col_4 + sunlight * pow(max(dot(reflect(-unnamed.uSunDir, N_2), V), 0f), mix(20f, 46f, tide)) * (0.04f + 0.13f * tide) * (1f
         - veg_2);

@@ -1,10 +1,9 @@
-import sceneLabels from '../../core/scene-identifiers.js';
 import { TURF_REACH } from '../../world/shore-turf.js';
 import { Activity } from '../../voyage/activity.js';
 import { Boat } from '../../vessels/boat-state.js';
 import { Globe, tabletSite } from '../../world/geography.js';
 import { inView, M4, TAU, add3, clamp, lerp, mulberry32, norm3, scale3, smooth } from '../../core/math.js';
-import { State, bindTexture, draw, drawPoints, fullscreen, makeTexture, setU } from '../gpu.js';
+import { State, bindTexture, draw, drawPoints, fullscreen, setU } from '../gpu.js';
 import { Waves } from '../../world/waves.js';
 import { ShorePropagation } from '../../world/shore-propagation.js';
 import { RockSurf } from '../../world/rock-surf.js';
@@ -13,7 +12,7 @@ import { MeshBuilder } from '../../vessels/geometry.js';
 import { CabinFittings } from '../../vessels/cabin-fitout.js';
 import { Weather } from '../../world/weather.js';
 import {
-  Islands, bindCoastalSurvey, buildScrubMesh, coastalSurvey, collectMainlandBanks, collectShoreTurf, nearbyScenery,
+  Islands, bindCoastalSurvey, buildScrubMesh, coastalSurvey, collectMainlandBanks, collectShoreTurf, nearbyScenery, noRelief,
   needleSurveyMesh, polarSceneryView, prepareGroveWood, requestScenery
 } from '../../world/coastlines.js';
 import { lighthouseLensY } from '../../world/landmarks.js';
@@ -117,7 +116,7 @@ const trialBuoys = {
   }
 };
 
-const sceneryBatches=[], noRelief=makeTexture({label:sceneLabels["no-terrain"],size:[1,1],format:'rg8unorm'});
+const sceneryBatches=[];
 function bindCampGround(P) {
   // The clearing and its litter are visible from sea, even before a visit.
   const site=CampShore.site;
@@ -167,7 +166,7 @@ function bindScenery(program,vp,eye,lightVP,lanternPos,mirrored) {
   setU(program,'uMirrorPlane',mirrored?[0,1,0,0]:[0,0,0,0]);
   bindTexture(program,'uBoatShadow',shadowTex); bindTexture(program,'uSkyReflection',reflectionTex); setU(program,'uLightVP',lightVP);
   // Read only where a coast has a survey, which binds its own tiles.
-  bindTexture(program,'uIslandReliefMap',noRelief); bindTexture(program,'uLastReliefMap',noRelief);
+  bindTexture(program,'uIslandReliefMap',noRelief()); bindTexture(program,'uLastReliefMap',noRelief());
 }
 
 export function drawPlayerMirror(vp,eye,lightVP,lanternPos){
@@ -190,7 +189,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
   const flat=terrain==='depth' ? State.depthOnly : State.opaque;
   const sloped=mirrored ? flat : terrain==='depth' ? State.depthOnlyCulled : State.opaqueCulled;
   // Read only where a coast has a survey, which binds its own tiles.
-  bindTexture(P,'uIslandReliefMap',noRelief); bindTexture(P,'uLastReliefMap',noRelief);
+  bindTexture(P,'uIslandReliefMap',noRelief()); bindTexture(P,'uLastReliefMap',noRelief());
   const breakerReach=breakingReach();
   if(!depthOnly){
     common(P,eye); setU(P,'uCamPos',eye); bindCampGround(P);
@@ -400,7 +399,7 @@ function drawNavigationLights(W, lights, lanternPos) {
   }
 }
 
-export { drawNavigationLights, drawSurfaceObjects, noRelief, trialBuoys };
+export { drawNavigationLights, drawSurfaceObjects, trialBuoys };
 
 // Torn bull kelp rides the long swell in loose rafts. Share one mesh per
 // frond shape, but sample the wave separately at each floating holdfast.

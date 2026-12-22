@@ -153,13 +153,18 @@ async function drawnContact({x,z}){
     }`},'nearshore hull contact',{unfilterable:['uHullWave']});
   sailQA.bindBlock(programWater,'WindPatches',sailQA.PR.ocean.groups[0].resources[sailQA.PR.ocean.groups[0].blocks.WindPatches].buffer);
   const texture=sailQA.makeTexture({label:'nearshore contact probe',size:[size,size],format:'rgba8unorm',target:true});
-  const target=sailQA.makeTarget({color:[texture]});
+  // The higher of two sheets of water is the one seen: the open mesh lies sunk beneath the fine one beside the hull.
+  const depth=sailQA.makeTexture({label:'nearshore contact probe depth',size:[size,size],format:'depth24plus',target:true});
+  const target=sailQA.makeTarget({color:[texture],depth});
+  const at=sailQA.HullWater.at, berth=[...at];
   const boat=[sailQA.Boat.x,sailQA.Boat.z],profile=sailQA.RT.profile, rows=[];
   window.gpuFaults=[];
   try{
     sailQA.Boat.x=x;sailQA.Boat.z=z;
+    // The fine grid follows the hull-water window.
+    at[0]=x+sailQA.Waves.originX;at[1]=z+sailQA.Waves.originZ;
     sailQA.placeSea(programWater);
-    const vp=[2/span,0,0,0, 0,0,0,0, 0,2/span,0,0, -2*x/span,-2*z/span,0,1];
+    const vp=[2/span,0,0,0, 0,0,-.02,0, 0,2/span,0,0, -2*x/span,-2*z/span,0,1];
     sailQA.setU(programWater,'uVP',vp);
     for(const [quality,preset] of Object.entries(sailQA.renderProfiles)){
       sailQA.RT.profile=preset;
@@ -170,8 +175,8 @@ async function drawnContact({x,z}){
         for(const time of [19.3,23.7,26.6]){
           sailQA.Waves.update(time);sailQA.Waves.bind(programWater);
           sailQA.withCommands(()=>{
-            sailQA.beginPass(target,{clear:[0,0,0,0],label:'nearshore contact probe'});
-            sailQA.currentOceanMesh().draw(programWater,sailQA.State.overlay,cx,cz);
+            sailQA.beginPass(target,{clear:[0,0,0,0],depth:1,label:'nearshore contact probe'});
+            sailQA.currentOceanMesh().draw(programWater,sailQA.State.opaque,cx,cz);
             sailQA.endPass();
           });
           const pixels=await readTexture(texture,0,0,size,size);
@@ -189,7 +194,7 @@ async function drawnContact({x,z}){
       }
     }
   }finally{
-    [sailQA.Boat.x,sailQA.Boat.z]=boat;sailQA.RT.profile=profile;
+    [sailQA.Boat.x,sailQA.Boat.z]=boat;[at[0],at[1]]=berth;sailQA.RT.profile=profile;
   }
   await sailQA.device.queue.onSubmittedWorkDone();
   return {rows,faults:window.gpuFaults};
