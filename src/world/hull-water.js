@@ -21,10 +21,15 @@ export const HullWater = {
     // A restored voyage, a new port or the far side of the globe: other water.
     if (Math.abs(x - this.at[0]) + Math.abs(z - this.at[1]) > 8) this.reset();
     this.at[0] = x; this.at[1] = z;
-    let pull = 0;
-    for (let i = 0; i < NW; i++) pull += Math.abs(Waves.Q[i]*Waves.A[i]);
+    // Waves much longer than the hull lift her with them; of the shorter ones she feels the water's own speed.
+    let pull = 0, stirred = 0;
+    for (let i = 0; i < NW; i++) {
+      pull += Math.abs(Waves.Q[i]*Waves.A[i]);
+      const short = Waves.k[i]*ship.length;
+      stirred += (Waves.A[i]*Waves.om[i]*short/(1 + short))**2;
+    }
     this.poses.push({dt, t, x, z, wind, inv:Boat.inv.slice(), originX:Waves.originX, originZ:Waves.originZ,
-      centreX:x - aft*fx, centreZ:z - aft*fz, reach:.56*ship.length + ship.hullOffset + .3 + pull, way:Math.hypot(Boat.u, Boat.v), afloat:Boat.waterborne});
+      centreX:x - aft*fx, centreZ:z - aft*fz, reach:.56*ship.length + ship.hullOffset + .3 + pull, way:Math.sqrt(Boat.u**2 + Boat.v**2 + stirred), afloat:Boat.waterborne});
     // Nothing was drawn for a while: the next frame starts from still water.
     if (this.poses.length > 64) this.poses.shift();
   }
