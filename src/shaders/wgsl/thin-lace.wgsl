@@ -4,8 +4,9 @@ fn thinLace(raft: vec4<f32>, second: vec4<f32>, web: f32, film: f32, footprint: 
     let level = min(1f, film*(.4f + 1.1f*second.w));
     let edge = mix(.74f, .17f, pow(level, .8f));
     let torn = web + .16f*(raft.z - .5f);
-    let lace = smoothstep(edge, edge + .27f + min(.5f, 1.5f*footprint), torn)*smoothstep(.01f, .09f, level);
+    let lace = smoothstep(edge, edge + .5f - .23f*level + min(.5f, 1.5f*footprint), torn)*smoothstep(.01f, .09f, level);
     // It ends in loose bubbles that the water shows through, not at a line.
     let loose = smoothstep(edge - .3f, edge + .16f, torn)*smoothstep(.01f, .3f, level)*(.16f + .6f*raft.z*raft.z + .3f*second.y);
-    return vec2(lace, max(lace*(.3f + .3f*level + .45f*web), .7f*loose));
+    // What is left of it is a skin of single bubbles that the water shows through.
+    return vec2(lace, max(lace*(.15f + .7f*level + .25f*web), .7f*loose));
 }

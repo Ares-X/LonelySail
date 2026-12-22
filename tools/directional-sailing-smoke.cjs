@@ -63,8 +63,9 @@ async function measure(page, kind, degrees) {
   }, {kind, degrees});
 }
 
-// Canvas alone on a flat sea, held on a beam reach: the crew's trim against the best sheet set by hand.
-async function beamReach(page, ship) {
+// Settled speeds under canvas alone on a flat sea, held on course. Each trial gives the wind (m/s), the true-wind
+// angle in degrees, the sail set, and a sheet angle when set by hand.
+async function flatTrials(page, ship, trials) {
   await resetFixtureVoyage(page);
   await page.goto(url);
   await ensureUnderway(page);
@@ -73,23 +74,22 @@ async function beamReach(page, ship) {
   await page.locator('[data-ship="'+ship+'"]').click();
   await waitForFixtureHull(page,ship);
   await page.keyboard.press('a');
-  return page.evaluate(() => {
+  return page.evaluate(trials => {
     const {Boat, Waves, Weather, Islands} = sailQA, dt = 1 / 60;
     Islands.active = []; Waves.originX = Waves.originZ = 0;
     Waves.A.fill(0); Waves.Q.fill(0); Waves.shape.fill(0);
     Waves.surge = null; Waves.setBound = Waves.Hs = Waves.windSeaHeight = Waves.windAng = 0;
-    const weather = {...Weather.cur, wind: 7, rain: 0}, heading = Math.PI * (1 - 95 / 180);
-    const settle = sheet => {
-      Object.assign(Boat, {y: 0, vy: 0, roll: 0, rv: 0, pitch: 0, pv: 0, u: 1.5, v: 0, area: 1, spill: 0,
+    return trials.map(({wind, angle, area = 1, sheet}) => {
+      const weather = {...Weather.cur, wind, rain: 0}, heading = Math.PI * (1 - angle / 180);
+      Object.assign(Boat, {y: 0, vy: 0, roll: 0, rv: 0, pitch: 0, pv: 0, u: 1.5, v: 0, area, press: 0, spill: 0,
         aback: 0, waterShip: null, airRig: null, autoTrim: sheet === undefined, sheet: sheet ?? .5});
       for (let i = 0; i < 25 / dt; i++) {
         Object.assign(Boat, {x: 0, z: 0, heading, yawRate: 0});
         sailQA.updateBoat(Boat, dt, {steer: 0, sail: 0, sheet: 0}, weather, {dir: 0, k: 1});
       }
       return Boat.u;
-    };
-    return {crew: settle(), hand: Math.max(...[.4, .53, .66, .8, .93, 1.1].map(settle))};
-  });
+    });
+  }, trials);
 }
 
 runBrowserSmoke(async browser=>{
@@ -103,8 +103,16 @@ runBrowserSmoke(async browser=>{
     assert.ok(Math.max(...port.square) - Math.min(...port.square) > .001, 'square sails must load independently');
 
     for (const ship of ['corsair', 'black-pearl']) {
-      const {crew, hand} = await beamReach(page, ship);
+      const reach = {wind: 7, angle: 95};
+      const [crew, ...sheets] = await flatTrials(page, ship, [reach, ...[.4, .53, .66, .8, .93, 1.1].map(sheet => ({...reach, sheet}))]);
+      const hand = Math.max(...sheets);
       assert.ok(crew > .95 * hand, `${ship} on a beam reach: crew trim ${crew.toFixed(2)} m/s, best by hand ${hand.toFixed(2)} m/s`);
+    }
+    for (const ship of ['sloop', 'corsair', 'black-pearl']) {
+      const [breeze, breezeReefed, gale, galeReefed] = await flatTrials(page, ship,
+        [7, 20].flatMap(wind => [1, .6].map(area => ({wind, angle: 60, area}))));
+      assert.ok(breeze > 1.1 * breezeReefed, `${ship} in a breeze: full sail ${breeze.toFixed(2)} m/s, reefed ${breezeReefed.toFixed(2)} m/s`);
+      assert.ok(galeReefed > gale, `${ship} in a gale: full sail ${gale.toFixed(2)} m/s, reefed ${galeReefed.toFixed(2)} m/s`);
     }
 
     const head = await measure(page, 'wave', 180), following = await measure(page, 'wave', 0);
@@ -116,5 +124,5 @@ runBrowserSmoke(async browser=>{
     assert.ok(peak > .001 && plus.yaw.every((v, i) => Math.abs(v + minus.yaw[i]) < .05 * peak),
       'mirrored quartering waves must excite opposite yaw at each phase');
     assert.deepEqual(errors, []);
-    console.log('Directional sail loads, heel, pitch encounter frequency and quartering-wave yaw and square-rig reaching trim passed.');
+    console.log('Directional sail loads, heel, pitch encounter frequency, quartering-wave yaw, square-rig reaching trim and reefing in a gale passed.');
 });
