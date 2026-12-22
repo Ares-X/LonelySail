@@ -4,12 +4,16 @@
 const assert = require('node:assert/strict');
 const {launchBrowser} = require('./browser.cjs');
 const {waitForVoyageFrame} = require('./game-ready.cjs');
-const {board, trial, grounding, url} = require('./upwind-tacking-smoke.cjs');
+const {fileURLToPath} = require('node:url');
+const {board, trial, grounding, url: gameFile} = require('./upwind-tacking-smoke.cjs');
+const url = 'https://helm.test/?test';
 
 async function selectPreset(page, mode) {
   await page.keyboard.press('h');
   await page.locator('#help-tabs [data-manual="settings"]').click();
   await page.locator('#assist-preset').selectOption(mode);
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('lone-sail.sail-assist'))),
+    {trim: mode !== 'pro', reef: mode === 'casual', hold: mode !== 'pro', crew: mode !== 'pro'});
   await page.locator('#help .panel-close').click();
   assert.deepEqual(await page.evaluate(() => {
     const {HelmAssist: h, Boat} = sailQA;
@@ -153,13 +157,18 @@ async function pier(page) {
 
 async function run(browser, mode) {
     const page = await browser.newPage({viewport: {width: 1280, height: 720}});
+    // Preset persistence across navigations needs a shared storage origin.
+    // Serve the same offline build locally. file: storage is browser-dependent.
+    await page.route('https://helm.test/**', route => route.request().isNavigationRequest()
+      ? route.fulfill({path: fileURLToPath(gameFile), contentType: 'text/html'})
+      : route.fulfill({status: 404}));
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     const checks = [];
     const check = (pass, item, row) => { if (!pass) checks.push({item, row}); };
     const log = row => console.log(JSON.stringify(row, (_, value) => typeof value === 'number' ? +value.toFixed(3) : value));
     for (const ship of ['sloop', 'junk', 'corsair', 'black-pearl']) {
-      await board(page, ship);
+      await board(page, ship, url);
       await selectPreset(page, mode);
       if (mode === 'pro' && ship === 'sloop') {
         // R is a temporary override. A manual sheet order must take back

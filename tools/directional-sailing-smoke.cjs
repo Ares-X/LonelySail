@@ -79,17 +79,51 @@ async function flatTrials(page, ship, trials) {
     Islands.active = []; Waves.originX = Waves.originZ = 0;
     Waves.A.fill(0); Waves.Q.fill(0); Waves.shape.fill(0);
     Waves.surge = null; Waves.setBound = Waves.Hs = Waves.windSeaHeight = Waves.windAng = 0;
-    return trials.map(({wind, angle, area = 1, sheet}) => {
+    return trials.map(({wind, angle, area = 1, sheet, crew = false}) => {
       const weather = {...Weather.cur, wind, rain: 0}, heading = Math.PI * (1 - angle / 180);
       Object.assign(Boat, {y: 0, vy: 0, roll: 0, rv: 0, pitch: 0, pv: 0, u: 1.5, v: 0, area, press: 0, spill: 0,
         aback: 0, waterShip: null, airRig: null, autoTrim: sheet === undefined, sheet: sheet ?? .5});
-      for (let i = 0; i < 25 / dt; i++) {
+      if (crew) Object.assign(Boat, {u:0, rudder:0, boom:0, jib:0, yard:0, headYard:0, backMizzen:0, lee:1});
+      let forward = 0, upwind = 0;
+      for (let i = 0; i < (crew ? 30 : 25) / dt; i++) {
         Object.assign(Boat, {x: 0, z: 0, heading, yawRate: 0});
-        sailQA.updateBoat(Boat, dt, {steer: 0, sail: 0, sheet: 0}, weather, {dir: 0, k: 1});
+        sailQA.updateBoat(Boat, dt, {steer: 0, sail: 0, sheet: 0, crew}, weather, {dir: 0, k: 1});
+        if (crew && i >= 20 / dt) {
+          forward += Boat.u * dt;
+          upwind -= Boat.z; // Actual progress, including leeway. Wind blows along +Z.
+        }
       }
-      return Boat.u;
+      return crew ? {knots: forward * 1.944 / 10, vmg: upwind * 1.944 / 10} : Boat.u;
     });
   }, trials);
+}
+
+// #1437. Unmodified 221ced56, true-wind angles 90/135/180, in knots.
+// A single useful tack is sufficient to prove the best tack beats heading straight upwind.
+const reference = {
+  sloop: [8.5668,9.5186,9.8589, 9.1656,10.2258,10.6022, 8.4926,10.3673,10.7446],
+  junk: [9.1658,10.1634,10.5133, 9.8108,10.9120,11.2945, 9.4393,11.0778,11.4721],
+  corsair: [10.2860,11.4369,11.8149, 10.8541,12.2796,12.6982, 10.2422,12.5412,12.8870],
+  'black-pearl': [15.5520,15.5525,15.5530, 13.8784,15.5529,15.5535, 12.5877,15.5526,15.5535]
+};
+async function checkCrew(page, ship) {
+  const winds = [5,10,16];
+  const trials = winds.flatMap(wind => [90,135,180,0,40].map(angle => ({wind, angle, crew:true})));
+  for (const angle of [90,180]) trials.push({wind:10, angle, sheet:.14, crew:true});
+  const results = await flatTrials(page, ship, trials);
+  for (const [i, wind] of winds.entries()) {
+    const [beam, broad, run, head, tack] = results.slice(i*5);
+    const label = JSON.stringify({ship,wind,beam,broad,run,head,tack});
+    for (const [j, speed] of [beam,broad,run].entries()) {
+      assert.ok(Math.abs(speed.knots / reference[ship][3*i+j] - 1) <= .05, label);
+    }
+    assert.ok(head.vmg >= 2.5 && tack.vmg >= 1.15 * head.vmg, label);
+    if (wind === 10) {
+      const [tightBeam, tightRun] = results.slice(-2);
+      assert.ok(tightBeam.knots <= .75 * beam.knots && tightRun.knots <= .85 * run.knots,
+        label + JSON.stringify({tightBeam,tightRun}));
+    }
+  }
 }
 
 runBrowserSmoke(async browser=>{
@@ -115,6 +149,7 @@ runBrowserSmoke(async browser=>{
       assert.ok(galeReefed > gale, `${ship} in a gale: full sail ${gale.toFixed(2)} m/s, reefed ${galeReefed.toFixed(2)} m/s`);
     }
 
+    for (const ship of Object.keys(reference)) await checkCrew(page, ship);
     const head = await measure(page, 'wave', 180), following = await measure(page, 'wave', 0);
     const stillHz = Math.sqrt(9.81 * 2 * Math.PI / 48) / (2 * Math.PI);
     assert.ok(Math.abs(head.hz - (stillHz + 2.5 / 48)) < .01, 'head-sea pitch encounter frequency');
