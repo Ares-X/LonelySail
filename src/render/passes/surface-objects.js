@@ -26,7 +26,7 @@ import { PR } from '../programs.js';
 import {
   drawReliefPatches, islHi, islHorizon, islLo, mainlandCoast, vessel, whaleMesh
 } from '../scene-resources.js';
-import { coastMaterials, reflectionTex, shadowTex } from '../static-targets.js';
+import { bubbleRaft, coastMaterials, reflectionTex, shadowTex } from '../static-targets.js';
 import { RT } from '../targets.js';
 import { MirrorView } from '../mirror-target.js';
 import { Cam } from '../../voyage/camera.js';
@@ -197,6 +197,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     bindTexture(P,'uCoastSurface',coastMaterials.texture); setU(P,'uSurfaceReady',+coastMaterials.ready);
     setU(P,'uHorizonBias',Sky.horizonBias); setU(P,'uBreakerReach',breakerReach); setU(P,'uWet',W.rain);
     setU(P,'uSwash',Waves.swash); setU(P,'uSurf',Math.sqrt(Waves.Hs*TAU/Waves.k[0])); ShorePropagation.bind(P);
+    bindTexture(P,'uBubbleRaft',bubbleRaft);
     setU(P,'uRockSplash',RockSurf.uniforms()); setU(P,'uRockFace',RockSurf.face);
     // The shore under the vessel, a lighthouse or a pier takes their shadow from the same depth array.
     bindTexture(P,'uBoatShadow',shadowTex); setU(P,'uLightVP',lightVP);
