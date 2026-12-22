@@ -126,6 +126,6 @@ async function collected(refs) {
     await page.waitForFunction(()=>!!window.sailQA?.rendererReady);
     const first=await page.evaluate(firstNeedleFrame);
     assert.ok(first.cold && first.picked.some(([lod])=>lod===0),JSON.stringify(first));
-    for(const [lod,count] of first.picked) assert.equal(count,[123600,31680,11424][lod]);
+    for(const [lod,count] of first.picked) assert.equal(count,[245784,52920,11160][lod]);
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

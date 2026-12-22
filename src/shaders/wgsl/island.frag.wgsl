@@ -1528,6 +1528,11 @@ fn coastalSurface(alb: ptr<function, vec3<f32>>, normal_6: ptr<function, vec3<f3
     landColourSrgb = turf;
     let landColourSample = landColour(&landColourSrgb);
     raw = landColourSample;
+    // Seen along the slope, standing grass hides the gaps and stones between its clumps. Without this the scan's
+    // contrast is drawn out into streaks.
+    let lying = 0.6f * (1f - smoothstep(0.05f, 0.34f, dot(*normal_6, normalize(unnamed.uCamPos - vW_1))));
+    raw = mix(raw, vec3<f32>(0.066f, 0.062f, 0.032f), vec3(lying));
+    turfSlope = turfSlope * (1f - lying);
     soil = mix(raw, grassTone * dot(raw, vec3<f32>(0.21f, 0.72f, 0.07f)), vec3(0.82f)) * (0.8f + 0.44f * fold_3 + 0.24f * (tussock
         - 0.5f) + 0.14f * (clump_1 - 0.5f) * fineTurfVis);
     dryThatch = smoothstep(0.54f, 0.84f, tussock + 0.24f * (clump_1 - 0.45f)) * (1f - smoothstep(2.8f, 18f, vH_1));
@@ -1552,8 +1557,9 @@ fn coastalSurface(alb: ptr<function, vec3<f32>>, normal_6: ptr<function, vec3<f3
     ledge = ledge * ((0.43f + 0.6f * stratum) * (0.57f + 0.59f * faults) * mix(1f, 0.66f, inland_1));
     ledge = mix(ledge, ledge * vec3<f32>(0.61f, 0.7f, 0.68f), vec3(0.44f * (1f - faults)));
     bermSlope = mix(0.22f, 1f, smoothstep(0.03f, 0.28f, grade));
-    wrackLine = smoothstep(1.35f - mix(0.78f, 1f, bermSlope), 1.35f + mix(0.88f, 1.34f, bermSlope), vH_1 + (0.72f * (fold_3 - 0.5f)
-        + 0.56f * (tussock - 0.5f) + 0.24f * (clump_1 - 0.5f) * fineTurfVis) * mix(0.45f, 1f, bermSlope));
+    // Turf creeps out over the sand in tongues and single clumps, not along one level.
+    wrackLine = smoothstep(1.35f - mix(0.34f, 0.8f, bermSlope), 1.35f + mix(0.42f, 1.15f, bermSlope), vH_1 + (0.9f * (fold_3 - 0.5f)
+        + 1.5f * (tussock - 0.47f) + 0.7f * (clump_1 - 0.5f) * fineTurfVis) * mix(0.6f, 1f, bermSlope));
     if (unnamed.uKeeperCape > 0.5f) {
         wind_1 = vec2<f32>(cos(unnamed.uIslS.y + 0.45f), sin(unnamed.uIslS.y + 0.45f));
         windward = -dot((*normal_6).xz, wind_1);
@@ -1618,16 +1624,35 @@ fn coastalSurface(alb: ptr<function, vec3<f32>>, normal_6: ptr<function, vec3<f3
         (*normal_6) = normalize(*normal_6 + vec3<f32>(lip_4.x, 0f, lip_4.y) * 0.34f);
     }
     gravel = smoothstep(0.19f, 0.47f, grade + 0.25f * fold_3 + 0.12f * mass_6);
-    ripPhase = vH_1 * 3.6f + 0.14f * ground_1.x + 1.35f * tussock;
-    ripVis = 1f - smoothstep(0.18f, 0.58f, fwidth(ripPhase));
-    sandRip = sin(6.2831855f * ripPhase) * ripVis * (1f - gravel) * smoothstep(0.18f, 0.82f, vH_1);
+    // Dry sand lies in low wind ripples a hand apart. Below the reach of the last tide it is packed smooth and dark,
+    // and dries out gradually up the slope.
+    let beachGrade = grade / max((*normal_6).y, 0.1f);
+    let tideReach = 0.24f + 1.1f * unnamed.uSurf * (0.35f * clamp(beachGrade, 0.02f, 0.1f) + 0.05f) + 0.3f * (tussock - 0.5f)
+        + 0.12f * (clump_1 - 0.5f) * fineTurfVis;
+    let damp = 1f - smoothstep(0.35f * tideReach, tideReach + 0.42f, vH_1);
+    ripPhase = 6.2f * dot(ground_1, vec2<f32>(0.83f, 0.56f)) + 2.6f * tussock + 0.9f * clump_1;
+    ripVis = 1f - smoothstep(0.08f, 0.3f, fwidth(ripPhase));
+    sandRip = sin(6.2831855f * ripPhase + 0.8f * sin(6.2831855f * ripPhase)) * ripVis * (1f - gravel) * (1f - damp) * smoothstep(0.35f, 0.7f, clump_1 + 0.3f * fold_3);
     vnoiseP10 = ground_1 * 4.4f + vec2(1.7f * fold_3);
     let vnoiseSample10 = vnoise(&vnoiseP10);
     sandGrain = (vnoiseSample10 - 0.5f) * grainVis * (1f - gravel);
-    washOffset = (vH_1 - 0.78f - 0.24f * (tussock - 0.5f)) / 0.26f;
-    highWash = exp(-washOffset * washOffset) * (1f - gravel) * smoothstep(0.34f, 0.72f, tussock + 0.22f * (clump_1 - 0.5f));
-    beachSand = *sand * (0.62f + 0.46f * turf.y + 0.14f * (tussock - 0.5f) + 0.042f * sandRip + 0.055f * sandGrain);
-    beachSand = mix(beachSand, beachSand * vec3<f32>(0.78f, 0.72f, 0.61f), vec3(highWash * 0.48f));
+    // The strand scan at arm's length: grit, shell and small stones.
+    var grit = vec3<f32>(0f, 0f, 0.269f);
+    if (grainVis > 0.001f) {
+        let gritUV = vec2<f32>(ground_1.x, -ground_1.y) / 1.37f + 0.21f * slip_1;
+        grit = vec3<f32>(textureSample(uCoastSurface_image, uCoastSurface_sampler, gritUV, 5).xy * 2f - vec2(1f),
+            textureSample(uCoastSurface_image, uCoastSurface_sampler, gritUV, 2).y);
+    }
+    let shell = grainVis * smoothstep(0.36f, 0.5f, grit.z);
+    // Weed and broken shell strand along the last high water in a thin, interrupted line.
+    washOffset = (vH_1 - tideReach - 0.28f - 0.4f * beachGrade * sandGrain) / clamp(0.55f * beachGrade, 0.005f, 0.05f);
+    highWash = exp(-washOffset * washOffset) * (1f - gravel) * smoothstep(0.4f, 0.62f, tussock + 0.5f * (clump_1 - 0.5f))
+        * mix(0.55f, smoothstep(0.2f, 0.3f, 0.52f - grit.z), grainVis);
+    beachSand = *sand * (0.86f + 0.2f * turf.y + 0.16f * (tussock - 0.5f) + 0.1f * (fold_3 - 0.5f) + 0.05f * sandRip + 0.1f * sandGrain
+        + 1.1f * grainVis * (grit.z - 0.269f) * (1f - 0.5f * damp));
+    beachSand = mix(beachSand, vec3<f32>(0.62f, 0.58f, 0.5f), vec3(0.35f * shell * (1f - damp)));
+    beachSand = beachSand * mix(vec3<f32>(1f), vec3<f32>(0.6f, 0.555f, 0.48f), vec3(damp));
+    beachSand = mix(beachSand, vec3<f32>(0.085f, 0.068f, 0.04f), vec3(0.72f * highWash));
     strand = mix(beachSand, ledge * (0.61f + 0.28f * fold_3), vec3(gravel));
     strandSand = 1f - gravel;
     if (unnamed.uIsl.z > 1250f) {
@@ -1654,8 +1679,10 @@ fn coastalSurface(alb: ptr<function, vec3<f32>>, normal_6: ptr<function, vec3<f3
         localShoreFacingDirection = vec2<f32>(1f, 0f);
     }
     shoreGrad = localShoreFacingDirection;
-    sandN = vec3<f32>(shoreGrad.x, 0f, shoreGrad.y) * (0.085f * sandRip) + vec3<f32>(turfSlope.x, 0f, -turfSlope.y) * (0.07f
-        * grainVis * (1f - gravel));
+    let ripDir = transpose(spin) * vec2<f32>(0.83f, 0.56f);
+    let gritSlope = transpose(spin) * vec2<f32>(grit.x, -grit.y);
+    sandN = vec3<f32>(ripDir.x, 0f, ripDir.y) * (0.11f * sandRip) + vec3<f32>(gritSlope.x, 0f, gritSlope.y) * (0.34f
+        * grainVis * (1f - 0.6f * damp) * (1f - gravel));
     (*normal_6) = normalize(*normal_6 + (grain_4 - *normal_6 * dot(*normal_6, grain_4)) * wrackLine + sandN * (1f - wrackLine));
     return;
 
@@ -1992,37 +2019,14 @@ fn shadeLand() {
     var seams: f32;
     var lithology_1: f32;
     var stone_1: vec3<f32>;
-    var run_2: f32;
-    var crossRun: f32;
-    var colCoord: f32;
     var vnoiseP5: vec2<f32>;
-    var colId: f32;
-    var colF: f32;
-    var colFacet: f32;
-    var colGroove: f32;
-    var colTone: f32;
     var hash12P: vec2<f32>;
-    var pitch: f32;
     var vnoiseP6: vec2<f32>;
     var vnoiseP7: vec2<f32>;
-    var slab: f32;
-    var bend_2: f32;
     var vnoiseP8: vec2<f32>;
-    var split_3: f32;
-    var mouth: f32;
-    var across_2: f32;
     var fbm3P4: vec2<f32>;
-    var chips_3: f32;
     var fbm3P5: vec2<f32>;
-    var broken_1: f32;
-    var plane: f32;
-    var exposed_3: f32;
-    var basalt: vec3<f32>;
-    var runoff: f32;
     var fbm3P6: vec2<f32>;
-    var wash: f32;
-    var brow: f32;
-    var skin_1: vec3<f32>;
     var dx_2: vec3<f32>;
     var dy_2: vec3<f32>;
     var tx_1: vec3<f32>;
@@ -2376,61 +2380,39 @@ fn shadeLand() {
                     - 0.08f * joint_3), close_2);
             }
             if (unnamed.uNeedleCoast > 0.5f) {
-                run_2 = dot(vLP_1, vec2<f32>(0.77f, -0.639f));
-                crossRun = dot(vLP_1, vec2<f32>(0.639f, 0.77f));
-                let run2Value = run_2;
-                let crossRunValue = crossRun;
-                vnoiseP5 = vec2<f32>(0.06f * run_2, 0.02f * vH_1);
-                let vnoiseSample5 = vnoise(&vnoiseP5);
-                colCoord = run2Value * 0.27f + crossRunValue * 0.16f + 0.35f * vnoiseSample5;
-                colId = floor(colCoord);
-                colF = fract(colCoord);
-                colFacet = (colF - 0.5f) * 2f;
-                colGroove = 1f - smoothstep(0.02f, 0.13f + fwidth(colCoord), min(colF, 1f - colF));
-                hash12P = vec2<f32>(colId, 3.7f);
-                let hash12Sample = hash12(&hash12P);
-                colTone = hash12Sample;
-                let vH1Value = vH_1;
-                let run2Value2 = run_2;
-                vnoiseP6 = vec2<f32>(0.14f * run_2, 0.041f * vH_1);
-                let vnoiseSample6 = vnoise(&vnoiseP6);
-                vnoiseP7 = crown * 0.087f;
-                let vnoiseSample7 = vnoise(&vnoiseP7);
-                pitch = 0.136f * vH1Value + 0.062f * run2Value2 + 1.76f * vnoiseSample6 + 1.13f * vnoiseSample7;
-                slab = floor(pitch);
-                vnoiseP8 = vec2<f32>(0.27f * run_2, slab + 0.8f);
-                let vnoiseSample8 = vnoise(&vnoiseP8);
-                bend_2 = vnoiseSample8;
-                split_3 = abs(fract(pitch) - (0.34f + 0.22f * bend_2));
-                mouth = (1f - smoothstep(0.015f, 0.075f + fwidth(pitch), split_3)) * (1f - smoothstep(0.14f, 0.5f, fwidth(pitch)));
-                fbm3P4 = vec2<f32>(0.12f * run_2, 0.041f * vH_1) + vec2(2.1f * planes.z);
-                let fbm3Sample4 = fbm3(&fbm3P4);
-                across_2 = fbm3Sample4;
-                fbm3P5 = vec2<f32>(run_2 * 0.49f, vH_1 * 0.78f) + vec2<f32>(2.2f * across_2, 1.1f * bend_2);
-                let fbm3Sample5 = fbm3(&fbm3P5);
-                chips_3 = fbm3Sample5;
-                broken_1 = smoothstep(0.45f, 0.7f, 0.51f * across_2 + 0.36f * bend_2 + 0.13f * chips_3) * smoothstep(0.38f, 0.68f, planes.z);
-                plane = smoothstep(0.3f, 0.72f, 0.4f * planes.z + 0.3f * across_2 + 0.16f * chips_3 + 0.28f * colTone);
-                exposed_3 = smoothstep(0.2f, 0.66f, 1f - N_2.y) * smoothstep(1.2f, 7.5f, vH_1);
-                basalt = mix(vec3<f32>(0.022f, 0.032f, 0.042f), vec3<f32>(0.275f, 0.258f, 0.215f), vec3(0.14f + 0.7f * plane + 0.16f * luma));
-                basalt = basalt * ((0.68f + 0.34f * luma + 0.22f * chips_3 - 0.32f * mouth * broken_1) * (1f - 0.42f * colGroove));
-                basalt = mix(basalt, vec3<f32>(0.215f, 0.192f, 0.146f) * (0.64f + 0.48f * chips_3), vec3(0.36f * broken_1
-                    * smoothstep(0.38f, 0.72f, grain_6)));
-                fbm3P6 = vec2<f32>(run_2 * 0.24f + 0.021f * vH_1 + 0.18f * sin(0.042f * vH_1), vH_1 * 0.024f);
-                let fbm3Sample6 = fbm3(&fbm3P6);
-                // The salt-rinsed foot is dense and dark. Above it, runoff follows
-                // individual cooling joints and weathering catches intermittent ledges.
-                runoff = fbm3Sample6;
-                wash = smoothstep(4.5f, 13.5f, vH_1 + 1.2f * chips_3 + 1.4f * across_2);
-                brow = smoothstep(0.24f, 0.7f, N_2.y) * smoothstep(0.32f, 0.66f, across_2 + 0.18f * chips_3);
-                skin_1 = mix(vec3<f32>(0.032f, 0.042f, 0.048f), vec3<f32>(0.27f, 0.245f, 0.185f), vec3(0.18f + 0.52f * across_2 + 0.3f
-                    * runoff));
-                skin_1 = mix(skin_1, vec3<f32>(0.285f, 0.275f, 0.215f) * (0.68f + 0.56f * grain_6), vec3(0.48f * brow));
-                basalt = mix(basalt, skin_1, vec3(0.48f * wash));
-                basalt = basalt * (0.62f + 0.38f * wash - 0.15f * wash * smoothstep(0.55f, 0.75f, runoff) * (1f - brow));
-                rock_1 = mix(rock_1, basalt, vec3(exposed_3));
-                relief_5 = relief_5 + exposed_3 * (0.18f * across_2 + 0.1f * chips_3 + 0.22f * colFacet - 0.14f * colGroove - 0.04f * mouth
-                    * broken_1 - 0.04f * runoff * wash);
+                // The bedded cliff scan stands upright on each wall at nine metres, the cracked one lies on ledges, and a
+                // second pass at two metres carries the grain up close.
+                let lumaWeight = vec3<f32>(0.21f, 0.72f, 0.07f);
+                let sag = vec2<f32>(0f, 5f * n3_ + 2.6f * planes.z);
+                let wallX = (xFace + sag) / 9.4f;
+                let wallZ = (zFace + sag) / 9.4f;
+                let ledge = crown / 5.1f;
+                let bedded = dot(textureSample(uCoastSurface_image, uCoastSurface_sampler, wallX, 1).xyz * weight_4.x
+                    + textureSample(uCoastSurface_image, uCoastSurface_sampler, wallZ, 1).xyz * weight_4.z, lumaWeight) / 0.35f
+                    + dot(textureSample(uCoastSurface_image, uCoastSurface_sampler, ledge, 0).xyz, lumaWeight) * weight_4.y / 0.555f;
+                let onX = weight_4.x > weight_4.z;
+                let grainP = select(select(zFace, xFace, onX), crown, weight_4.y > max(weight_4.x, weight_4.z)) / 1.7f;
+                let grainPx = 0.5f * length(fwidth(vW_1)) / 1.7f;
+                let grainScan = dot(textureSampleGrad(uCoastSurface_image, uCoastSurface_sampler, grainP, 0,
+                    vec2<f32>(grainPx, 0f), vec2<f32>(0f, grainPx)).xyz, lumaWeight) / 0.555f;
+                let tiltX = textureSample(uCoastSurface_image, uCoastSurface_sampler, wallX, 4).xy * 2f - vec2(1f);
+                let tiltZ = textureSample(uCoastSurface_image, uCoastSurface_sampler, wallZ, 4).xy * 2f - vec2(1f);
+                let tiltY = textureSample(uCoastSurface_image, uCoastSurface_sampler, ledge, 3).xy * 2f - vec2(1f);
+                let rubble = mix(1f, pow(grain_6 / 0.265f, 1.6f), 0.85f * weight_4.y);
+                let relief = pow(bedded, 1.3f) * mix(1f, grainScan * grainScan, 0.7f) * rubble;
+                // Fresh breaks are blue-black. Weathered faces go brown-grey, and salt and birds whiten the high ledges.
+                let weathered = smoothstep(0.25f, 0.8f, 0.55f * n3_ + 0.45f * planes.z + 0.2f * (luma - 0.55f));
+                let dryRock = smoothstep(4f, 15f, vH_1 + 3f * n1_);
+                let shelfTop = smoothstep(0.55f, 0.85f, N_2.y) * smoothstep(9f, 18f, vH_1);
+                rock_1 = mix(vec3<f32>(0.066f, 0.071f, 0.076f), vec3<f32>(0.175f, 0.157f, 0.13f), vec3(weathered * (0.35f + 0.65f * dryRock)));
+                rock_1 = mix(rock_1, vec3<f32>(0.24f, 0.235f, 0.2f), vec3(0.55f * shelfTop * smoothstep(0.35f, 0.65f, n1_)));
+                rock_1 = rock_1 * relief * (0.8f + 0.4f * n3_);
+                let tilt = vec3<f32>(tiltZ.x * weight_4.z + tiltY.x * weight_4.y, tiltX.y * weight_4.x + tiltZ.y * weight_4.z,
+                    tiltX.x * weight_4.x + tiltY.y * weight_4.y);
+                // Broken rock turns light in planes, not in swells.
+                let facet = normalize(cross(dpdy(vW_1), dpdx(vW_1)));
+                N_2 = normalize(mix(N_2, facet * sign(dot(facet, N_2)), mix(0.3f, 0.65f, weight_4.y)) + 0.95f * tilt);
+                relief_5 = 0f;
             }
             dx_2 = dpdx(vW_1);
             dy_2 = dpdy(vW_1);
@@ -2515,7 +2497,8 @@ fn shadeLand() {
     beach_1 = (1f - smoothstep(bermH - bermW * 1.15f, bermH + bermW * 0.55f, vH_1)) * (1f - smoothstep(0.15f, 0.5f, slope_6));
     if richLand {
         if (unnamed.uIslType > 2.5f) {
-            sand_1 = mix(rock_1, vec3<f32>(0.16f, 0.172f, 0.168f), vec3(0.36f));
+            // Basalt keeps no sand: the swell runs over the bare shelf.
+            sand_1 = rock_1;
             beach_1 = beach_1 * 0.62f;
         }
     }
@@ -2885,7 +2868,7 @@ fn shadeLand() {
     let lip = 1f - smoothstep(0.08f * band + aa, 0.25f * band + 2f * aa, front - vH_1);
     let edge = smoothstep(front - band - aa, front - 0.85f * band, vH_1) * (1f - smoothstep(front - aa, front + 0.003f + aa, vH_1))
         * max(lip, lace * mix(0.75f, 1f, rising));
-    let foam = swashMask * step(0.004f, front) * min(1f, edge * mix(0.75f, 0.97f, rising)
+    let foam = swashMask * (1f - step(2.5f, unnamed.uIslType)) * step(0.004f, front) * min(1f, edge * mix(0.75f, 0.97f, rising)
         + film * streaks * exp(-behind / (0.06f + 0.1f * slopeScale)) * mix(0.5f, 0.8f, rising) * (1f - inBand));
     // The thin sheet is clear water over the sand, crossed by small ripples.
     var rippleP = vLP_1 * vec2<f32>(3.1f, 2.7f) + vec2<f32>(0f, 1.7f * unnamed.uTime);
@@ -2906,6 +2889,10 @@ fn shadeLand() {
     wrack = tide * smoothstep(0.3f, 0.7f, n3_ + 0.18f * n2_) * smoothstep(0.15f, 0.67f, slope_6);
     alb_2 = alb_2 * mix(vec3<f32>(1f, 1f, 1f), mix(vec3<f32>(0.53f, 0.56f, 0.54f), vec3<f32>(0.34f, 0.42f, 0.29f), vec3(wrack)),
         vec3(tide * (1f - 0.55f * swashMask)));
+    // Soaked basalt goes nearly black, and dries from the top of the band down.
+    let basaltFoot = step(2.5f, unnamed.uIslType) * tide;
+    alb_2 = alb_2 * (1f - 0.42f * basaltFoot);
+    wetMirror = max(wetMirror, 0.5f * basaltFoot * smoothstep(0.35f, 0.8f, N_2.y) * (0.45f + 0.55f * n2_));
     alb_2 = alb_2 * mix(vec3<f32>(1f, 1f, 1f), vec3<f32>(0.6f, 0.6f, 0.56f), vec3(swash));
     alb_2 = mix(alb_2, alb_2 * vec3<f32>(0.84f, 0.9f, 0.88f), vec3(film * smoothstep(0f, 0.04f, behind)));
     alb_2 = mix(alb_2, vec3<f32>(0.8f, 0.82f, 0.81f), vec3(foam));

@@ -17,7 +17,7 @@ export let
   FreeSeaEncounters={enabled:false},
   SeaWatch={update:nothing},
   Freight={cargoKg:0,lampSignal:()=>0,owner:null},
-  HomeBay={held:false},
+  HomeBay={held:false,addWorks(){}},
   Ledger={state:null},
   MailRelay={live:null,draw:nothing},
   Naturalist={active:false,zoom:1},

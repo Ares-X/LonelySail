@@ -689,7 +689,7 @@ fn finishSkyResponse(material: f32, cloth: bool) -> f32 {
     if (material == 24f || material == 25f || material == 17f || material == 18f) { return 0.22f; }
     if (material == 28f || material == 29f || material == 23f || material == 38f ||
         material == 27f || (material > 5.5f && material < 6.5f) || material == 7.25f ||
-        material == 7.375f || material == 7.484375f || material == 7.46875f || material == 7.4375f) { return 0f; }
+        material == 7.375f || material == 7.40625f || material == 7.484375f || material == 7.46875f || material == 7.4375f) { return 0f; }
     if (material == 35f || material == 19.25f || material == 21f) { return 0.25f; }
     if (material == 19f || material == 2f || material == 22f || material == 30f || material == 33f) { return 0.55f; }
     if (material == 34f) { return 0.45f; }
@@ -1417,12 +1417,6 @@ fn shadeVessel() {
     var bed_2: f32;
     var rim_3: f32;
     var joint: f32;
-    var bed_3: vec2<f32>;
-    var fissure: f32;
-    var stoneNoiseP95: vec2<f32>;
-    var seam_4: f32;
-    var grain_7: f32;
-    var stoneNoiseP96: vec2<f32>;
     var dx_4: vec3<f32>;
     var dy_4: vec3<f32>;
     var tx_4: vec3<f32>;
@@ -1571,7 +1565,8 @@ fn shadeVessel() {
         N_2 = local_5;
     }
     V_2 = normalize(unnamed.uCamPos - vW_1);
-    if (dot(N_2, V_2) < 0f) {
+    // A blade of grass takes the light of the sky above it, from whichever side it is seen.
+    if (dot(N_2, V_2) < 0f && vM_1 != 7.40625f) {
         N_2 = -N_2;
     }
     vaultShade = 0f;
@@ -2713,6 +2708,9 @@ fn shadeVessel() {
             relief += close*.005f*(scale-1f);
             gloss_1 = 4f;
             specK_1 = .013f;
+        } else if (vM_1 == 7.40625f) {
+            gloss_1 = 4f;
+            specK_1 = 0.012f;
         } else if (vM_1 == 7.375f) {
             p_8 = vUV_1 * 2f - vec2(1f);
             p_8.y = p_8.y + 0.14f * p_8.x;
@@ -2982,17 +2980,18 @@ fn shadeVessel() {
                 alb_1 = alb_1 * (mix(vec3<f32>(0.44f, 0.45f, 0.42f), vec3<f32>(0.92f, 0.79f, 0.61f), vec3(smoothstep(0.21f, 0.76f, 0.52f * block + 0.32f * chip + 0.16f * erosion))) * (1f - 0.36f * joint));
                 relief_4 = 0.17f * block + 0.061f * chip - 0.065f * joint;
             }
-            if (vM_1 == 8.0625f) {
-                bed_3 = vec2<f32>(uv_19.x * 0.89f, uv_19.y * 3.7f + 0.9f * erosion);
-                stoneNoiseP95 = bed_3;
-                let stoneNoiseSample95 = stoneNoise(&stoneNoiseP95);
-                fissure = abs(stoneNoiseSample95 - 0.48f);
-                seam_4 = (1f - smoothstep(0.018f, 0.073f + fwidth(fissure), fissure)) * smoothstep(0.39f, 0.63f, chip);
-                stoneNoiseP96 = uv_19 * 8.4f + vec2(2f * chip);
-                let stoneNoiseSample96 = stoneNoise(&stoneNoiseP96);
-                grain_7 = stoneNoiseSample96;
-                alb_1 = alb_1 * (0.85f + 0.26f * grain_7 - 0.28f * seam_4);
-                relief_4 = relief_4 + (0.028f * grain_7 - 0.055f * seam_4);
+            if (vM_1 == 8.0625f && unnamed.uSurfaceReady != 0u) {
+                // Loose stone is the cracked cliff scan again, at the scale of a hand.
+                var face = N_2 * N_2;
+                face = face * face;
+                face = face / dot(face, vec3<f32>(1f));
+                let at = vec3<f32>(vUV_1.x, vW_1.y, vUV_1.y) / 2.4f;
+                let scan = textureSample(uCoastSurface_image, uCoastSurface_sampler, at.zy, 0).xyz * face.x
+                    + textureSample(uCoastSurface_image, uCoastSurface_sampler, at.xz, 0).xyz * face.y
+                    + textureSample(uCoastSurface_image, uCoastSurface_sampler, at.xy, 0).xyz * face.z;
+                let stone = dot(scan, vec3<f32>(0.21f, 0.72f, 0.07f)) / 0.555f;
+                alb_1 = alb_1 * mix(vec3<f32>(1f), scan / vec3<f32>(0.579f, 0.552f, 0.514f), vec3(0.5f)) * stone * stone;
+                relief_4 = 0.03f * erosion + 0.014f * stone;
             }
             dx_4 = dpdx(vW_1);
             dy_4 = dpdy(vW_1);

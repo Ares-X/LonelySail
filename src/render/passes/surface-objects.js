@@ -1,4 +1,5 @@
 import sceneLabels from '../../core/scene-identifiers.js';
+import { TURF_REACH } from '../../world/shore-turf.js';
 import { Activity } from '../../voyage/activity.js';
 import { Boat } from '../../vessels/boat-state.js';
 import { Globe, tabletSite } from '../../world/geography.js';
@@ -12,7 +13,7 @@ import { MeshBuilder } from '../../vessels/geometry.js';
 import { CabinFittings } from '../../vessels/cabin-fitout.js';
 import { Weather } from '../../world/weather.js';
 import {
-  Islands, bindCoastalSurvey, buildScrubMesh, coastalSurvey, collectMainlandBanks, nearbyScenery,
+  Islands, bindCoastalSurvey, buildScrubMesh, coastalSurvey, collectMainlandBanks, collectShoreTurf, nearbyScenery,
   needleSurveyMesh, polarSceneryView, prepareGroveWood, requestScenery
 } from '../../world/coastlines.js';
 import { lighthouseLensY } from '../../world/landmarks.js';
@@ -262,6 +263,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     props.length=0;
     if(I.landGroup && I.bedrock && I.R>1250 && d<I.R*1.65+1800)
       collectMainlandBanks(I,lx,lz,eye,vp,props);
+    if(hasSurvey && !mirrored && !I.sandCay && !I.scenery && d<I.R*1.6+TURF_REACH)collectShoreTurf(I,lx,lz,eye,vp,props);
     // Mangrove foliage changes the skyline well beyond the range at which
     // the thin roots resolve. Keep the same crowns in both colour passes.
     if(I.grove && d<2300){
