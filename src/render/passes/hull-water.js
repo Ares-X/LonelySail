@@ -1,5 +1,5 @@
 import sceneLabels from '../../core/scene-identifiers.js';
-import { M4, clamp, lerp } from '../../core/math.js';
+import { M4, clamp, lerp, smooth } from '../../core/math.js';
 import { State, beginPass, bindTexture, drawFS, endPass, fullscreen, makeTarget, makeTexture, program, repeat, linear, setU, targetFormat, textureView } from '../gpu.js';
 import { WGSL } from '../../shaders/wgsl/index.js';
 import { graphics } from '../context.js';
@@ -91,6 +91,12 @@ function climbShell(pose, dt, start) {
   draw(climb, climbs[state.climb], 'hull climb');
   state.boat = boat; state.originX = pose.originX; state.originZ = pose.originZ;
 }
+// How hard the water closing in astern is churned, by the hull's speed through it and the short waves', and less behind
+// a narrow float, which drags little along. Then how much of the air it takes down lasts as foam once it is up: a seventh
+// in quiet water, nearly all where short waves keep working it. Their turbulence grows as the cube of their speed.
+function froth({way, stir}) {
+  return [smooth(1.2, 2.8, Math.hypot(way, stir))*(1 - Math.exp(-HullWater.ship.beam)), lerp(1, .143, Math.exp(-((stir/.75)**3)))];
+}
 const bands = new Float32Array(4*NW), steepness = new Float32Array(4*Math.ceil(NW/4));
 function age(pose, dt, lag, start, first) {
   const metres = HullWater.span/N, x = pose.centreX - Waves.originX, z = pose.centreZ - Waves.originZ;
@@ -104,7 +110,7 @@ function age(pose, dt, lag, start, first) {
     steepness[i] = Waves.Q[i]*k;
   }
   setU(whiten, 'uBands', bands); setU(whiten, 'uSteep', steepness);
-  setU(whiten, 'uFront', [Waves.whitecapAmount, Math.max(.05, Waves.Hs*.5)]); setU(whiten, 'uLanded', +first); setU(whiten, 'uWay', [pose.way, .21/HullWater.ship.depth]); bindTexture(whiten, 'uLanding', sprayLanding);
+  setU(whiten, 'uFront', [Waves.whitecapAmount, Math.max(.05, Waves.Hs*.5)]); setU(whiten, 'uLanded', +first); setU(whiten, 'uWay', froth(pose)); bindTexture(whiten, 'uLanding', sprayLanding);
   const old = froths[state.froth];
   bindTexture(whiten, 'uFroth', old.froth); bindTexture(whiten, 'uDrift', old.drift);
   bindTexture(whiten, 'uWave', work[state.waves].texture); bindTexture(whiten, 'uHeld', imprints[state.current].texture);
