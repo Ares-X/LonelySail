@@ -47,7 +47,7 @@ async function freeSailing(page) {
   await page.waitForFunction(()=>sailQA.Boat.ship.id==='black-pearl');
   await page.locator('#free-open').click();
   await page.locator('#free-chart').click();
-  assert.ok(await page.locator('#chart-survey-mode').isHidden(),'the free chart is open everywhere');
+  assert.ok(await page.locator('#chart-survey-mode').isVisible(),'a free skipper can fold or unfold the whole chart');
   const marks=await page.evaluate(()=>sailQA.Chart.places.map(place=>place.id));
   for (const id of ['cape',marks.find(name=>name==='rose-swell')]) {
     if (!await page.locator('#chart').evaluate(el=>el.open)) await page.locator('#chart-open').click();

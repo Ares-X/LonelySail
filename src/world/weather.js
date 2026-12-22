@@ -192,7 +192,7 @@ const SeaRisk = {
     if (Weather.paused || Weather.ovr>=0 || Weather.openingLee) return false;
     for (const seconds of [0,60,120,180]) {
       const d=Math.min(range,speed*seconds);
-      if (this.stormAt(x+dx*d,z+dz*d,S.wt+seconds*Weather.clockFlow*60)) return true;
+      if (this.stormAt(x+dx*d,z+dz*d,S.wt+seconds*Weather.timeFlow*60)) return true;
     }
     return false;
   },
@@ -235,6 +235,7 @@ const Weather = {
   // Premultiplied preset contributions let a new choice start at any point in a passing front.
   preview: {...NATURAL_PREVIEW}, lead: {}, skyMix: [0,0,0,0],
   // Ship hours per simulated second. A fast passage covers water quicker than the clock turns.
+  // Crest and storm warnings read timeFlow: sighting either one brings the passage back to 1x.
   get clockFlow() { return this.timeFlow*this.clockPace; },
   absX() { return Waves.originX + Boat.x; }, absZ() { return Waves.originZ + Boat.z; },
   // The free skipper's first watch runs on player time, even under the
