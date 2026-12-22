@@ -182,13 +182,9 @@ var uSceneReflection_image: texture_2d<f32>;
 @group(1) @binding(15) 
 var<uniform> unnamed_1: SchoolPoses;
 @group(1) @binding(24)
-var uRippleSlope_image: texture_2d<f32>;
+var uRipples_image: texture_2d_array<f32>;
 @group(1) @binding(25)
-var uRippleSlope_sampler: sampler;
-@group(1) @binding(26)
-var uRippleCrest_image: texture_2d<f32>;
-@group(1) @binding(27)
-var uRippleCrest_sampler: sampler;
+var uRipples_sampler: sampler;
 @group(1) @binding(17) 
 var uSwimmerMap_sampler: sampler;
 @group(1) @binding(16) 
@@ -838,20 +834,15 @@ fn gyreMotes(q: vec2<f32>, pixel_1: f32, t: f32, seed: f32) -> f32 {
     return glow * pulse * smoothstep(0.73f, 0.97f, rnd) * (1f - smoothstep(0.31f, 0.95f, pixel_1));
 }
 
-fn causticLight(sunFoot: vec2<f32>, wind: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> f32 {
-    let u1_: vec2<f32> = sunFoot * 0.15f - wind * 0.016601563f;
-    let u2_: vec2<f32> = mat2x2<f32>(vec2<f32>(0.79f, -0.61f), vec2<f32>(0.61f, 0.79f)) * sunFoot * 0.21f - wind * 0.01586914f
-        + vec2<f32>(0.37f, 0.61f);
-    let first: vec4<f32> = textureSampleGrad(uSeaFilm_image, uSeaFilm_sampler, u1_, dx * 0.15f, dy * 0.15f);
-    let second: vec4<f32> = textureSampleGrad(uSeaFilm_image, uSeaFilm_sampler, u2_ + (first.xy - vec2(0.5f)) * 0.035f,
-        mat2x2<f32>(vec2<f32>(0.79f, -0.61f), vec2<f32>(0.61f, 0.79f)) * dx * 0.21f, mat2x2<f32>(vec2<f32>(0.79f, -0.61f),
-        vec2<f32>(0.61f, 0.79f)) * dy * 0.21f);
-    // A neighbouring slope can disperse a focused ray. Break the dimmer
-    // outlines where the two wave trains diverge, keeping the bright crossings.
-    let web: f32 = smoothstep(0.36f, 0.83f, first.z) * (0.16f + 0.65f * second.w) + smoothstep(0.43f, 0.88f, second.z) * (0.12f
-        + 0.48f * first.w);
-    let nodes: f32 = smoothstep(0.38f, 0.78f, first.z) * smoothstep(0.38f, 0.78f, second.z) * 1.55f;
-    return pow(clamp(web + nodes, 0f, 1.7f), 1.45f);
+// The sun's light on the bed, refracted by the ripples above it (render/passes/sun-net.js): 1 is its mean. The deeper the
+// bed, the longer the ripples that focus on it and the wider and softer the net.
+fn sunNet(foot: vec2<f32>, depth: f32, dx: vec2<f32>, dy: vec2<f32>) -> f32 {
+    let level = clamp(log2(max(depth, .01f)/.8f)/1.3f, 0f, 2f);
+    var light = 0f;
+    if (level < 1f) { light = (1f - level)*textureSampleGrad(uRipples_image, uRipples_sampler, foot/4.6f, 2i, dx/4.6f, dy/4.6f).x; }
+    light += (1f - abs(level - 1f))*textureSampleGrad(uRipples_image, uRipples_sampler, foot/9.7f, 2i, dx/9.7f, dy/9.7f).y;
+    if (level > 1f) { light += (level - 1f)*textureSampleGrad(uRipples_image, uRipples_sampler, foot/21f, 2i, dx/21f, dy/21f).z; }
+    return light;
 }
 
 fn shadowLayer(p: vec3<f32>, layer: i32, radius: f32, slope: f32) -> f32 {
@@ -1738,14 +1729,6 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     var bedLight: vec3<f32>;
     var sunRay: vec3<f32>;
     var sunPath: f32;
-    var focused: f32;
-    var sunFoot: vec2<f32>;
-    var depthBand: f32;
-    var bedGain: f32;
-    var causticLightSunFoot: vec2<f32>;
-    var causticLightWind: vec2<f32>;
-    var causticLightDx: vec2<f32>;
-    var causticLightDy: vec2<f32>;
     var ripple: f32;
     var slopeLight: f32;
     var algae: f32;
@@ -1791,7 +1774,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     var pnoiseP31: vec2<f32>;
     var pnoiseP32: vec2<f32>;
     var lagoon: vec3<f32>;
-    var lightNet: vec4<f32>;
+    var lightNet: f32;
     var current: vec2<f32>;
     var water_6: vec2<f32>;
     var drift_5: vec2<f32>;
@@ -2341,8 +2324,8 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         let rippleUV = (xz + 0.17f * warp + 0.08f * warp2_) / unnamed.uRippleTile;
         let rippleDx = parcelDx / unnamed.uRippleTile;
         let rippleDy = parcelDy / unnamed.uRippleTile;
-        let rippleSlope = textureSampleGrad(uRippleSlope_image, uRippleSlope_sampler, rippleUV, rippleDx, rippleDy);
-        let rippleCrest = textureSampleGrad(uRippleCrest_image, uRippleCrest_sampler, rippleUV, rippleDx, rippleDy);
+        let rippleSlope = textureSampleGrad(uRipples_image, uRipples_sampler, rippleUV, 0i, rippleDx, rippleDy);
+        let rippleCrest = textureSampleGrad(uRipples_image, uRipples_sampler, rippleUV, 1i, rippleDx, rippleDy);
         let rippleAmplitude = (capillary + wake * 0.7f + wakeC * 0.45f) * (0.78f + 0.32f * (warp.x + 0.45f * warp2_.y));
         let lean = 0.28f * movingSea * (0.2f + 0.8f * packetCover);
         let ripple = (rippleSlope.xy + lean * rippleSlope.zw) * rippleAmplitude;
@@ -2813,6 +2796,8 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
             i_22 = i_22 + 1i;
         }
     }
+    let footDx = dpdx(bedPoint);
+    let footDy = dpdy(bedPoint);
     if (rockBottom > 0f) {
         N = normalize(N + vec3<f32>(shoalingSlope.x, 0f, shoalingSlope.y));
     }
@@ -3311,24 +3296,16 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
             if (L.y > 0f) {
                 sunRay = refract(-L, vec3<f32>(0f, 1f, 0f), 0.75f);
                 sunPath = bedDepth / -sunRay.y;
-                focused = 0f;
-                if (resolved > 0f) {
-                    sunFoot = bedPoint - sunRay.xz * sunPath + N.xz * min(bedDepth * 0.28f, 1f) + warp * 0.32f;
-                    depthBand = smoothstep(0.08f, 0.62f, bedDepth) * exp(-bedDepth * 0.16f) * (1f - smoothstep(4.5f, 10f, bedDepth));
-                    bedGain = resolved * (0.4f + 0.6f * sand) * depthBand * (1f - 0.55f * unnamed.uRain);
-                    causticLightSunFoot = sunFoot;
-                    causticLightWind = unnamed.uWindTravel;
-                    causticLightDx = waterDx;
-                    causticLightDy = waterDy;
-                    let causticLightSample = causticLight(causticLightSunFoot, causticLightWind, causticLightDx, causticLightDy);
-                    focused = causticLightSample * bedGain;
-                }
+                // Cloud light comes from all over and casts no net. Nor does an inch of water; silt blurs it again below.
+                let netted = fromDisc*smoothstep(.03f, .45f, bedDepth)*exp(-.13f*bedDepth)*(1f - .55f*unnamed.uRain)
+                    *(1f - smoothstep(90f, 150f, dist));
+                let net = mix(1f, sunNet(bedPoint - sunRay.xz*sunPath, bedDepth, footDx, footDy), netted);
                 // Short sand ripples follow the shoreline. Only their lit slope shows;
                 // unresolved ridges average out as the view looks along the surface.
                 ripple = sin(13f * length(bedPoint) + 5.8f * bank + 2.7f * gravel);
                 slopeLight = 1f + 0.24f * sand * (1f - bedRock) * resolved * ripple * dot(bedPoint / vec2(max(1f, length(bedPoint))),
                     -sunRay.xz);
-                bedLight = bedLight + unnamed.uSunCol * skyDirect.x * bedBeam.x * L.y * (0.64f * slopeLight + 1.38f * focused)
+                bedLight = bedLight + unnamed.uSunCol * skyDirect.x * bedBeam.x * L.y * slopeLight * net
                     * exp(vec3<f32>(-0.42f, -0.146f, -0.105f) * sunPath);
             }
             // A gale stirs sand and bubbles through the shallows and hides most of the bed.
@@ -3403,9 +3380,8 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
             let pnoiseSample16 = pnoise(pnoiseP31, pnoiseP32);
             sand_1 = smoothstep(0.26f, 0.79f, pnoiseSample16);
             lagoon = mix(vec3<f32>(0.011f, 0.156f, 0.139f), vec3<f32>(0.095f, 0.419f, 0.223f), vec3(sand_1));
-            lightNet = textureSampleLevel(uSeaFilm_image, uSeaFilm_sampler, (bed_3 + N.xz * 0.91f + through_4 * 0.15f) * 0.096f, max(0f,
-                log2(fp * 98f)));
-            lagoon = lagoon + vec3<f32>(0.042f, 0.101f, 0.045f) * lightNet.z * (0.3f + 0.7f * hummock) * max(L.y, 0f) * direct.x;
+            lightNet = sunNet(bed_3 + through_4 * 0.15f, 2.6f, vec2(fp, 0f), vec2(0f, fp));
+            lagoon = lagoon + vec3<f32>(0.042f, 0.101f, 0.045f) * 0.5f * lightNet * (0.3f + 0.7f * hummock) * max(L.y, 0f) * direct.x;
             body = mix(body, lagoon * downLight, vec3(farSea.z * 0.94f));
             sss = mix(sss, sss * vec3<f32>(0.48f, 1.08f, 0.71f), vec3(farSea.z));
             // Separate mats gather in converging surface lanes. Small blades trail
