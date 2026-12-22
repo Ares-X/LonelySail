@@ -1417,12 +1417,6 @@ fn shadeVessel() {
     var bed_2: f32;
     var rim_3: f32;
     var joint: f32;
-    var bed_3: vec2<f32>;
-    var fissure: f32;
-    var stoneNoiseP95: vec2<f32>;
-    var seam_4: f32;
-    var grain_7: f32;
-    var stoneNoiseP96: vec2<f32>;
     var dx_4: vec3<f32>;
     var dy_4: vec3<f32>;
     var tx_4: vec3<f32>;
@@ -2982,17 +2976,18 @@ fn shadeVessel() {
                 alb_1 = alb_1 * (mix(vec3<f32>(0.44f, 0.45f, 0.42f), vec3<f32>(0.92f, 0.79f, 0.61f), vec3(smoothstep(0.21f, 0.76f, 0.52f * block + 0.32f * chip + 0.16f * erosion))) * (1f - 0.36f * joint));
                 relief_4 = 0.17f * block + 0.061f * chip - 0.065f * joint;
             }
-            if (vM_1 == 8.0625f) {
-                bed_3 = vec2<f32>(uv_19.x * 0.89f, uv_19.y * 3.7f + 0.9f * erosion);
-                stoneNoiseP95 = bed_3;
-                let stoneNoiseSample95 = stoneNoise(&stoneNoiseP95);
-                fissure = abs(stoneNoiseSample95 - 0.48f);
-                seam_4 = (1f - smoothstep(0.018f, 0.073f + fwidth(fissure), fissure)) * smoothstep(0.39f, 0.63f, chip);
-                stoneNoiseP96 = uv_19 * 8.4f + vec2(2f * chip);
-                let stoneNoiseSample96 = stoneNoise(&stoneNoiseP96);
-                grain_7 = stoneNoiseSample96;
-                alb_1 = alb_1 * (0.85f + 0.26f * grain_7 - 0.28f * seam_4);
-                relief_4 = relief_4 + (0.028f * grain_7 - 0.055f * seam_4);
+            if (vM_1 == 8.0625f && unnamed.uSurfaceReady != 0u) {
+                // Loose stone is the cracked cliff scan again, at the scale of a hand.
+                var face = N_2 * N_2;
+                face = face * face;
+                face = face / dot(face, vec3<f32>(1f));
+                let at = vec3<f32>(vUV_1.x, vW_1.y, vUV_1.y) / 2.4f;
+                let scan = textureSample(uCoastSurface_image, uCoastSurface_sampler, at.zy, 0).xyz * face.x
+                    + textureSample(uCoastSurface_image, uCoastSurface_sampler, at.xz, 0).xyz * face.y
+                    + textureSample(uCoastSurface_image, uCoastSurface_sampler, at.xy, 0).xyz * face.z;
+                let stone = dot(scan, vec3<f32>(0.21f, 0.72f, 0.07f)) / 0.555f;
+                alb_1 = alb_1 * mix(vec3<f32>(1f), scan / vec3<f32>(0.579f, 0.552f, 0.514f), vec3(0.5f)) * stone * stone;
+                relief_4 = 0.03f * erosion + 0.014f * stone;
             }
             dx_4 = dpdx(vW_1);
             dy_4 = dpdy(vW_1);
