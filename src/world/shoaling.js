@@ -1,5 +1,5 @@
 // The seabed the waves feel near a coast and how much of a wave it leaves.
-// The drawn sea (ocean.vert) and the sea height a hull floats on (Waves.height)
+// The drawn sea and what stands on it (shoaling.wgsl) and the sea height a hull floats on (Waves.height)
 // read the same islands through these formulas; tools/shoaling.test.mjs runs
 // the shader's copies against them.
 
