@@ -104,7 +104,7 @@ function age(pose, dt, lag, start, first) {
     steepness[i] = Waves.Q[i]*k;
   }
   setU(whiten, 'uBands', bands); setU(whiten, 'uSteep', steepness);
-  setU(whiten, 'uFront', [Waves.whitecapAmount, Math.max(.05, Waves.Hs*.5)]); setU(whiten, 'uLanded', +first); bindTexture(whiten, 'uLanding', sprayLanding);
+  setU(whiten, 'uFront', [Waves.whitecapAmount, Math.max(.05, Waves.Hs*.5)]); setU(whiten, 'uLanded', +first); setU(whiten, 'uWay', pose.way); bindTexture(whiten, 'uLanding', sprayLanding);
   const old = froths[state.froth];
   bindTexture(whiten, 'uFroth', old.froth); bindTexture(whiten, 'uDrift', old.drift);
   bindTexture(whiten, 'uWave', work[state.waves].texture); bindTexture(whiten, 'uHeld', imprints[state.current].texture);

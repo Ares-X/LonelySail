@@ -52,8 +52,9 @@ fn main(@builtin(position) pixel: vec4<f32>) -> @location(0) vec4<f32> {
     // A steep heap falls down on itself as a whole, and one higher than the hull can hold up at all collapses.
     let wide = .25f*(wave(at + vec2(-4i, 0i)) + wave(at + vec2(4i, 0i)) + wave(at + vec2(0i, -4i)) + wave(at + vec2(0i, 4i)));
     state = mix(state, wide, 1f - exp(-dt*9f*smoothstep(.12f, .4f, abs(here.x - wide.x))));
-    let over = max(0f, abs(state.x) - field.uStand);
-    state = vec2(state.x - sign(state.x)*over*(1f - exp(-dt*14f)), state.y*exp(-dt*6f*over/field.uStand));
+    // Only its height goes. The potential counts by its differences alone, and behind a large ship it runs to tens: damped
+    // toward zero in one place it would kick the water there metres deep.
+    state.x -= sign(state.x)*max(0f, abs(state.x) - field.uStand)*(1f - exp(-dt*14f));
     // Waves leaving the window fade out before its far side brings them back.
     let off = fract((pixel.xy - field.uEdge.xy)/512f + vec2(.5f)) - vec2(.5f);
     let rim = max(vec2(0f), 2f*abs(off) - vec2(.78f))/.22f;
