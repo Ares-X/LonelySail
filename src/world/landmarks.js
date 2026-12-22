@@ -11,7 +11,8 @@ import { addCapeStageDeck, addCapeGangwayDeck } from '../vessels/parts/cape-deck
 import { addCapeCrossBrace, addCapePileCollar, addCapePileKnee } from '../vessels/parts/cape-pile-braces.js';
 import { addWhale } from '../wildlife/whale-geometry.js';
 import { MeshBuilder } from '../vessels/geometry.js';
-import { fbmJ, vnJ } from './weather.js';
+import { fbmJ, vnJ } from '../core/noise.js';
+import { needleSpires } from './needle-rock.js';
 import { Islands, WoodlandMesh, addIslandScrub, finishScenery, islHeightJ, islShapeJ } from './coastlines.js';
 
 /* ---------------- Whale & lighthouse geometry ---------------- */
@@ -455,8 +456,25 @@ function buildCapeScenery(island) {
     addCapeRockfall(builder,island);
     addKeeperGrasses(builder,island);
   }
-  addShoreRocks(builder,island,basalt?[.13,.145,.148]:[.25,.235,.187],basalt?815:392,110);
+  addShoreRocks(builder,island,basalt?[.13,.145,.148]:[.25,.235,.187],basalt?815:392,basalt?560:110);
+  if (basalt) addNeedleTalus(builder,island);
   return builder.build();
+}
+
+// What the stacks have shed lies against their walls: a few big blocks, and rubble spilling over the shelf.
+function addNeedleTalus(B,I){
+  const r=mulberry32(6173),stone=[.13,.137,.134];
+  for(const [cx,cz] of needleSpires)for(let fan=0;fan<23;fan++){
+    const a=TAU*(fan+.8*r())/23,ux=Math.cos(a),uz=Math.sin(a);
+    let foot=38;
+    while(foot>2 && islHeightJ(I,cx+ux*foot,cz+uz*foot)<3.4)foot-=.5;
+    const size=.7+2.2*r()*r(),pieces=5+Math.floor(7*r());
+    for(let k=0;k<pieces;k++){
+      const w=size*(k?.14+.5*r()*r():1),out=foot+.4+w+(k?11*r()*r():0),shift=k?(r()-.5)*9:0;
+      const x=cx+ux*out-uz*shift,z=cz+uz*out+ux*shift;
+      addShoreBoulder(B,I,r,x,islHeightJ(I,x,z),z,w,w*(.6+.35*r()),w*(.55+.5*r()),scale3(stone,.8+.4*r()),r()*TAU);
+    }
+  }
 }
 
 // Close salt heath has woody stems and paired leaves, not the distant
@@ -571,57 +589,73 @@ function* placeShoreRocks(B,I,color,seed,count,size=1) {
   for(let i=0;i<Math.ceil(count/3);i++){
     yield;
     const a=r()*TAU,ux=Math.cos(a),uz=Math.sin(a),rim=I.R*islShapeJ(I,a);
-    const radius=(.65+.29*r())*rim,cx=radius*ux,cz=radius*uz,y=islHeightJ(I,cx,cz);
-    if(y<.24 || y>10)continue;
+    const radius=(.65+.35*r())*rim,cx=radius*ux,cz=radius*uz,y=islHeightJ(I,cx,cz);
+    if(y<-.45 || y>10)continue;
     const rise=islHeightJ(I,cx-ux*2,cz-uz*2)-y;
     if(rise<.40 && r()>.23)continue;
-    const width=size*(.83+2.5*r())*(1+.16*clamp(rise,0,2)),drift=strike+.43*(r()-.5);
+    const width=size*(.45+1.9*r()*r())*(1+.16*clamp(rise,0,2)),drift=strike+.43*(r()-.5);
     const pieces=3+Math.floor(4*r());
     for(let k=0;k<pieces;k++){
       const toe=k/pieces,fan=(r()-.5)*width*(1+1.7*toe);
       const x=cx+ux*width*2.5*toe+Math.cos(drift)*fan,z=cz+uz*width*2.5*toe+Math.sin(drift)*fan;
       const ground=islHeightJ(I,x,z);
-      if(ground<.08 || ground>10.3)continue;
-      const w=width*(k?(.20+.32*r())*(1-.60*toe):1),d=w*(.39+.34*r());
-      addShoreBoulder(B,I,r,x,ground,z,w,d,w*(k?.28+.29*r():.27+.19*r()),color,drift+.43*(r()-.5));
+      if(ground<-.6 || ground>10.3)continue;
+      const w=width*(k?(.20+.32*r())*(1-.60*toe):1);
+      addShoreBoulder(B,I,r,x,ground,z,w,w*(.58+.34*r()),w*(.50+.42*r()),color,drift+.9*(r()-.5));
     }
   }
 }
 function addShoreRocks(B,I,color,seed,count,size=1){
   finishScenery(placeShoreRocks(B,I,color,seed,count,size));
 }
+// Joints cut a block out of its bed and the sea rounds the corners. Each stone is the space
+// inside a dozen such planes, blended where they meet, more softly within reach of the waves.
+const blockFaces=[[1,0,0],[-1,0,0],[0,0,1],[0,0,-1],[0,1,0],[.7,.5,.5],[-.6,.6,.5],[.5,.6,-.6],[-.6,.4,-.7]].map(norm3);
+const boulderRings=[-.62,-.12,.34,.76,1.17], cobbleRings=[-.5,.16,.85];
 function addShoreBoulder(B,I,r,x,y,z,w,d,h,color,stance,rockfall=false){
-  // A jointed plan, a single dipping cap and a chipped rim keep neighbouring
-  // fragments in the same bed. Their landward feet bury in the measured slope.
   const strike=stance??(I.s[0]+.30*Math.sin(x*.034+z*.017)+.44*(r()-.5));
-  const co=Math.cos(strike),si=Math.sin(strike),rise=h*(.26+.36*r()),slip=h*(r()-.5)*.38;
-  const dry=smooth(1.3,6,y),weather=scale3(color,.82+.20*r());
-  const cap=mix3(scale3(weather,1.05),rockfall?[.133,.107,.076]:[.26,.264,.167],dry*(.12+.19*r()));
-  const notch=.11+.35*r(),back=.48+.61*r(),foot=[],edge=[],lip=[],top=[];
-  let low=y,high=y;
-  for(const [u,v] of [[-1,-.20],[-.87,-.71],[-.18,-1],[.65,-.88],[1,-.27],[.89,.52],[.30,back],[-.61,.86],[-.93,notch]]){
-    const du=u*w*(.92+.10*r()),dv=v*d*(.9+.15*r());
-    const dx=du*co-dv*si,dz=du*si+dv*co,ground=islHeightJ(I,x+dx,z+dz);
-    if(ground<(rockfall?.12:-.35))return;
-    low=Math.min(low,ground); high=Math.max(high,ground);
-    const plane=y+h*(.68+.09*r())+rise*u+slip*v;
-    const crest=Math.min(plane,ground+h*(.70+.25*r())),bevel=.74+.19*r();
-    foot.push([x+dx*.96,Math.min(ground-.36*w-.19,crest-.32*h),z+dz*.96]);
-    edge.push([x+dx,lerp(ground-.11,crest,.31),z+dz]);
-    lip.push([x+dx*.99,crest-.14*h,z+dz*.99]);
-    top.push([x+bevel*dx,crest,z+bevel*dz]);
-  }
+  const co=Math.cos(strike),si=Math.sin(strike),dip=.34*(r()-.5),turn=r()*TAU;
+  const cuts=blockFaces.map(([a,b,c])=>[...norm3([a+.85*(r()-.5),b+.7*(r()-.5),c+.85*(r()-.5)]),.56+.44*r()]);
+  const sharp=lerp(11,26,smooth(.4,2.6,y)),sides=w>.6?9:6;
+  const dry=smooth(1.3,6,y),weather=scale3(color,.62+.24*r());
+  const cap=mix3(scale3(weather,1.08),rockfall?[.133,.107,.076]:[.26,.264,.167],dry*(.12+.19*r()));
+  let low=y,high=y,open=true;
+  const point=(a,lift,foot)=>{
+    const dir=[Math.cos(a)*Math.cos(lift),Math.sin(lift),Math.sin(a)*Math.cos(lift)];
+    let sum=0,nx=0,ny=0,nz=0;
+    for(const [a,b,c,span] of cuts){
+      const reach=(a*dir[0]+b*dir[1]+c*dir[2])/span;
+      if(reach<=0)continue;
+      const pull=Math.pow(reach,sharp-1)/span;
+      sum+=pull*span*reach; nx+=pull*a; ny+=pull*b; nz+=pull*c;
+    }
+    const size=Math.pow(Math.max(sum,1e-6),-1/sharp)*(foot?1.14:1),u=dir[0]*size*w,v=dir[2]*size*d;
+    const px=x+u*co-v*si,pz=z+u*si+v*co;
+    let py=y+.26*h+.66*h*size*dir[1]+dip*u;
+    if(foot){
+      // The buried side follows the measured slope.
+      const ground=islHeightJ(I,px,pz);
+      if(ground<(rockfall?.12:-.75))open=false;
+      low=Math.min(low,ground); high=Math.max(high,ground);
+      py=Math.min(py,ground-.16-.12*w);
+    }
+    const mx=nx/w,mz=nz/d,n=norm3([mx*co-mz*si,ny/(.66*h),mx*si+mz*co]);
+    return {p:[px,py,pz],n,c:mix3(scale3(weather,.80),cap,smooth(.15,.85,n[1]))};
+  };
+  const rows=(w>.6?boulderRings:cobbleRings).map((lift,row)=>Array.from({length:sides},(_,k)=>point(turn+(k+.5*(row&1))/sides*TAU,lift,row===0)));
   // Loose blocks settle against a bank or in a pocket. Reject sites
   // where the lower end would cantilever clear of a steep escarpment.
-  if(!rockfall && high-low>.68*w+.48*h)return;
-  const centre=[x-.10*w*co,y+.69*h-.10*rise,z-.10*w*si];
-  for(let k=0;k<top.length;k++){
-    const j=(k+1)%top.length;
-    const face=scale3(weather,.65+.17*r()),shoulder=mix3(face,cap,.34);
-    B.quad(foot[k],edge[k],edge[j],foot[j],face,coastMaterial.talus);
-    B.quad(edge[k],lip[k],lip[j],edge[j],shoulder,coastMaterial.talus);
-    B.quad(lip[k],top[k],top[j],lip[j],mix3(face,cap,.74),coastMaterial.talus);
-    B.tri(top[j],top[k],centre,cap,coastMaterial.talus);
+  if(!open || !rockfall && high-low>.68*w+.48*h)return;
+  const face=(a,b,c)=>B.tri(a.p,b.p,c.p,[a.c,b.c,c.c],coastMaterial.talus,[a.n,b.n,c.n]);
+  const top=point(0,Math.PI/2,false);
+  for(let k=0;k<sides;k++){
+    const j=(k+1)%sides;
+    for(let row=0;row+1<rows.length;row++){
+      const a=rows[row],b=rows[row+1];
+      if(row&1){face(a[k],b[k],b[j]);face(a[k],b[j],a[j]);}
+      else{face(a[k],b[k],a[j]);face(a[j],b[k],b[j]);}
+    }
+    face(rows.at(-1)[j],rows.at(-1)[k],top);
   }
 }
 // The two drowned reefs retain a few stones above their surveyed shelves.

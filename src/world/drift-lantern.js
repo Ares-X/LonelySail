@@ -8,7 +8,7 @@ import { Waves } from './waves.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { addDriftLanternCage } from '../vessels/parts/drift-lantern-cage.js';
 import { addDriftLanternFooting, addDriftLanternPontoons } from '../vessels/parts/drift-lantern-timbers.js';
-import { ihash } from './weather.js';
+import { ihash } from '../core/noise.js';
 import { Islands } from './coastlines.js';
 import { VoyageEncounters } from './voyage-encounters.js';
 import { worldPropCollectors } from '../render/harbour-scene.js';

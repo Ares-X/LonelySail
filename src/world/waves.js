@@ -7,7 +7,8 @@ import {
   PASSAGE_FRONTS, PASSAGE_WAVE_SPEED, STORM_WAVE_SPACING, STORM_WAVE_SPEED, STORM_WAVE_TRAINS,
   STORM_WAVE_WIDTH
 } from '../shaders/ocean.js';
-import { SeaRisk, Weather, elderWeather, ihash } from './weather.js';
+import { ihash } from '../core/noise.js';
+import { SeaRisk, Weather, elderWeather } from './weather.js';
 import { crestNotice, readStormCrest } from './crest-lookout.js';
 import { Islands, SleeperPassage } from './coastlines.js';
 import { ShorePropagation } from './shore-propagation.js';

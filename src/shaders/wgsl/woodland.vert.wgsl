@@ -26,6 +26,8 @@ fn main(@location(0) p: vec3<f32>, @location(1) n: vec3<f32>, @location(2) tint:
     if (limb.x > 0f && distance < 230f) {
         world = bendWood(world,limb.x*(1f-smoothstep(140f,230f,distance)),limb.y);
     }
+    // Standing grass sinks into the ground scan before its cells end.
+    if (surface == 7.40625f) { world.y -= limb.x*smoothstep(72f,112f,distance); }
     let clip = unnamed.uVP*vec4(world-vec3(0f,dot(rel,rel)*.00000007848f,0f),1f);
     let uv = select(p.xz,tint.xy,surface>=7.375f && surface<7.5f);
     return Output(world,(model*vec4(n,0f)).xyz,tint,surface,vec2(-1f),uv,

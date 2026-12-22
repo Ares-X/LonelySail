@@ -3,7 +3,7 @@ import { TAU, lerp, norm3, scale3 } from '../core/math.js';
 import { pearlFinish } from '../shaders/vessels.js';
 import { vesselMaterial } from '../vessels/materials.js';
 import { MeshBuilder } from '../vessels/geometry.js';
-import { ihash } from './weather.js';
+import { ihash } from '../core/noise.js';
 import { Islands } from './coastlines.js';
 import { Archaeology } from '../voyage/aboard.js';
 

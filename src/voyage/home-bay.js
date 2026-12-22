@@ -9,7 +9,7 @@ import { byId, setReadout } from '../ui/dom.js';
 import { inView, M4, smooth } from '../core/math.js';
 import { vesselMaterial } from '../vessels/materials.js';
 import { Waves } from '../world/waves.js';
-import { addHomeBayPile } from '../world/home-bay-piles.js';
+import { addHomeBayPier } from '../world/home-bay-pier.js';
 import { Sky } from '../world/sky.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { Weather } from '../world/weather.js';
@@ -138,10 +138,7 @@ const HomeBay={
     const pier=new MeshBuilder(), buoy=new MeshBuilder(), house=new MeshBuilder(), tower=new MeshBuilder();
     const towerLow=new MeshBuilder(), objects=homeBayOrnaments.slice(1).map(()=>new MeshBuilder());
     const pileX=homeBayBerth.x+homeBayPier.x,pileZ=homeBayBerth.z+homeBayPier.z;
-    for (let x=-25;x<25;x+=.37)
-      pier.box(x,.78,-1.55,Math.min(x+.35,25),.91,1.55,wood,vesselMaterial.planking);
-    for (let x=-22;x<=24;x+=4.6) for (const z of [-1.29,1.29])
-      addHomeBayPile(pier,x,z,Islands.chartDepth(pileX+x,pileZ+z));
+    addHomeBayPier(pier,(x,z)=>Islands.chartDepth(pileX+x,pileZ+z));
     buoy.cyl([0,-.28,0],[0,.36,0],.46,.36,10,wood,vesselMaterial.planking,true);
     for (const [y,r] of [[-.13,.441],[.20,.393]])
       buoy.cyl([0,y,0],[0,y+.052,0],r,r,10,iron,vesselMaterial.forgedIron);
@@ -180,19 +177,24 @@ const HomeBay={
     return {pier:pier.build(),buoy:buoy.build(),house:house.build(),tower:tower.build(),towerLow:towerLow.build(),
       objects:objects.map(mesh=>mesh.build())};
   },
+  prop(key,mesh,x,y,z,light=unlitWorldProp) {
+    return {key:'home-bay:'+key,name:authoredPlace('home-bay')+' '+key,mesh,model:M4.trs([x,y,z],0,0,0),light,wet:Weather.cur.rain*.35};
+  },
+  pier() {
+    this.models ||= this.build();
+    return this.prop('pier',this.models.pier,Globe.dx(homeBayBerth.x-Waves.originX)+homeBayPier.x,0,homeBayBerth.z-Waves.originZ+homeBayPier.z);
+  },
+  // The jetty stands in the works' shadow layer, so the sun draws it on the sand and the shallows.
+  addWorks(works) { if (this.range<430) works.push(this.pier()); },
   collect({vp,eye,mirrored},objects,lights) {
     const x=Globe.dx(homeBayShore.x-Waves.originX), z=homeBayShore.z-Waves.originZ;
     const range=Math.hypot(x-eye[0],z-eye[2]);
     if (range>1650 || !inView(vp,x+36,z-35,84,23)) return;
     const models=this.models ||= this.build();
-    const pierX=x-24+homeBayPier.x, pierZ=z-6+homeBayPier.z;
     let light=unlitWorldProp;
-    const add=(key,mesh,px,py,pz)=>{
-      objects.push({key:'home-bay:'+key,name:authoredPlace('home-bay')+' '+key,mesh,model:M4.trs([px,py,pz],0,0,0),
-        light,wet:Weather.cur.rain*.35});
-    };
+    const add=(key,mesh,px,py,pz)=>objects.push(this.prop(key,mesh,px,py,pz,light));
     if (range<430) {
-      add('pier',models.pier,pierX,0,pierZ);
+      objects.push(this.pier());
       add('buoy',models.buoy,x-24,Waves.height(x-24,z-6),z-6);
     }
     if (!this.state?.owned) return;

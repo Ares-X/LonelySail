@@ -4,6 +4,7 @@ import { Globe, HARBOURS, SeaRegions, elderBanks, homeBayShore, inkSeaMark, slee
 import { northernFog, placePoint, places, weatherRiskOverlays, worldDatum } from './layout.js';
 import { isVoyagePreview } from '../voyage/catalog.js';
 import { makeTexture, writeTexture } from '../render/gpu.js';
+import { fbmJ, ihash } from '../core/noise.js';
 import { angWrap, clamp, lerp, mix3, smooth, bearingDeg } from '../core/math.js';
 import { SHOWER_INV_WIDTH } from '../shaders/sky.js';
 import { Waves } from './waves.js';
@@ -20,21 +21,6 @@ function elderWeather(w) {
 }
 
 /* ---------------- World fields: climate & weather tied to position ---------------- */
-function ihash(ix, iz, s) {
-  let h = Math.imul(ix | 0, 374761393) ^ Math.imul(iz | 0, 668265263) ^ Math.imul(s | 0, 2246822519);
-  h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296;
-}
-function vnJ(x, z, s) {
-  const ix = Math.floor(x), iz = Math.floor(z), fx = x - ix, fz = z - iz;
-  const ux = fx * fx * (3 - 2 * fx), uz = fz * fz * (3 - 2 * fz);
-  const a = ihash(ix, iz, s), b = ihash(ix + 1, iz, s), c = ihash(ix, iz + 1, s), d = ihash(ix + 1, iz + 1, s);
-  return a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz;
-}
-function fbmJ(x, z, s, oct) {
-  let a = 0.5, t = 0, n = 0;
-  for (let i = 0; i < oct; i++) { t += a * vnJ(x, z, s + i * 101); n += a; const x2 = 1.6 * x - 1.2 * z + 3.1; z = 1.2 * x + 1.6 * z + 1.7; x = x2; a *= 0.5; }
-  return t / n;
-}
 const SEED = 7;
 const Field = {
   drift(t) { return [t * 8, t * 13]; },
@@ -710,4 +696,4 @@ const SHIELD=.8;
 const CALM=[0,0,0,0];
 const frontKey=fronts=>fronts.map(f=>`${f.area.seed}:${f.slot}:${Math.round(f.activity*10)}`).join();
 
-export { CALM_WIND, Field, NATURAL_PREVIEW, OVR, SeaRisk, WMap, Weather, fbmJ, ihash, rlyehFront, vnJ, elderWeather, seasonPhaseAt };
+export { CALM_WIND, Field, NATURAL_PREVIEW, OVR, SeaRisk, WMap, Weather, rlyehFront, elderWeather, seasonPhaseAt };

@@ -2737,14 +2737,20 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
                     web = clamp(0.94f * film_1.z + 0.43f * film_1.w, 0f, 1f);
                     reach = exp(-max(d, 0f) / (width * (0.6f + 0.61f * facing)));
                     wash = smoothstep(0.035f, 0.18f, cycle) * (1f - smoothstep(0.25f, 0.81f, cycle)) * (0.1f + 0.9f * web);
-                    contact = exp(-abs(d - vWorld_1.y * 1.7f) / (2.4f + run)) * smoothstep(0.13f, 0.71f, pockets + 0.24f
-                        * sin(swell)) * (0.35f + 0.65f * web);
-                    veil = reach * exposure * (1.38f * front_5 * (0.24f + 0.76f * pockets) + wash * (0.24f + 0.91f * pockets))
-                        + contact * 1.1f;
+                    veil = reach * exposure * (1.38f * front_5 * (0.24f + 0.76f * pockets) + wash * (0.24f + 0.91f * pockets));
                     waterline = 1f - smoothstep(2.5f + 2.1f * run, 5f + 2.8f * run, depth);
-                    energy_1 = waterline * clamp(1f + vShoreSwell_1.y, 0.2f, 1.35f) * smoothstep(0.045f, 0.43f, run) * (1f
-                        - smoothstep(16f, 54f, fp));
-                    rockFoam = max(rockFoam, clamp(veil, 0f, 1f) * energy_1 * mix(1f, 0.6f, smoothstep(1.4f, 7.5f, fp)));
+                    let arrival = clamp(1f + vShoreSwell_1.y, 0.2f, 1.35f);
+                    let seen = smoothstep(0.045f, 0.43f, run) * (1f - smoothstep(16f, 54f, fp));
+                    energy_1 = waterline * arrival * seen;
+                    // Where the film meets the stone the water never stops working, in the lee as well. It leaves a torn
+                    // collar a hand or two deep: closed at the rock, opening into lace, fuller on a high swell.
+                    let film = vWorld_1.y - bed;
+                    let spent = clamp(film / (0.16f + 0.17f * run), 0f, 1f);
+                    let torn = 0.36f + 0.5f * spent - 0.1f * sin(swell) + 0.22f * (0.5f - pockets);
+                    let bubbles = textureSampleGrad(uSeaFilm_image, uSeaFilm_sampler, uv * 3.3f + vec2<f32>(0.31f, 0.17f), waterDx * 0.825f, waterDy * 0.825f);
+                    contact = smoothstep(torn, torn + 0.3f, web + 0.55f * (bubbles.w - 0.5f)) * (0.62f + 0.5f * bubbles.z) * (1f - spent) * smoothstep(-0.22f, -0.04f, film)
+                        * (0.3f + 0.48f * arrival) * seen;
+                    rockFoam = max(rockFoam, clamp(max(veil * energy_1, contact), 0f, 1f) * mix(1f, 0.6f, smoothstep(1.4f, 7.5f, fp)));
                     // A shoaling crest leans toward its bank; the longer rear shoulder
                     // reflects the sky again as the film drains away.
                     phase = 6.2831855f * advance;

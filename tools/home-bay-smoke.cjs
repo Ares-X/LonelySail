@@ -148,6 +148,7 @@ runBrowserSmoke(async browser=>{
     assert.ok(!free.held && free.phase==='ready' && free.travel>.15 && free.area===departing.sail,JSON.stringify(free));
     await page.keyboard.press('Escape');
     await page.reload();
+    await page.waitForFunction(()=>window.sailQA?.Ledger);
     await page.evaluate(()=>sailQA.Ledger.ready);
     assert.deepEqual(await page.evaluate(()=>sailQA.HomeBay.state),data.account.homeBay);
     await page.evaluate(async data=>{
