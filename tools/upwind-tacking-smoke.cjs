@@ -20,9 +20,9 @@ const url = pathToFileURL(file).href + '?test';
 // A light coaster, a junk, a square-rigged two-master and the largest ship.
 const ships = (process.env.SHIPS || 'sloop,junk,corsair,black-pearl').split(',');
 
-async function board(page, ship) {
-  await resetFixtureVoyage(page,url);
-  await openBreezeDeparture(page,url);
+async function board(page, ship, gameURL = url) {
+  await resetFixtureVoyage(page,gameURL);
+  await openBreezeDeparture(page,gameURL);
   if (ship !== 'sloop') {
     await grantFixtureHull(page,ship);
     await page.keyboard.press('b');

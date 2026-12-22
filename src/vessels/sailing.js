@@ -352,18 +352,26 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
   drag*=buried;
   // With crew assistance on, the hands work the sweeps whenever sail is set, so a hoisted
   // sail always means way on: a slow walk in a calm or dead to windward, a run with the wind behind.
-  // It only makes up what the canvas lacks. A sail that draws better goes faster.
   const crewed=input.crew && !harbourCircuit && !anchored;
   let crewForce=0;
   if (crewed && wetHull>0) {
-    const following=.5+.5*(tw[0]*f[0]+tw[1]*f[1])/Math.max(ws,.01);
+    const following=.5+.5*Math.cos(wa-boat.heading);
     const windLoad=-Math.expm1(-.38*ws);
+    // The hands can always row. Only the extra way under canvas depends on
+    // how close the sheet is to the mark, whether set by hand or by the crew.
+    // As the boat catches a following breeze the apparent wind reverses.
+    // With no pressure on the sail there is no sheet load to lose.
+    const drawing=1-.68*smooth(0,3,aws)*smooth(0,.55,Math.abs(trimDelta));
+    const across=4*following*(1-following);
+    const reach=.5*smooth(0,.12,following)+1.1*Math.sqrt(following)+.05*across;
+    const way=lerp(.9,.5+reach*drawing,windLoad);
     // A better cut of sail tells most where canvas is weakest, with the wind ahead.
     const pointing=.13*fit.rig*windLoad*(1-following);
     // In a big sea nobody drives her: a boat pushed off the crests at full pace goes over.
     // Stiffer ribs let the crew keep more of the pace. Sweeps cannot make up for too much sail.
-    const pace=hullSpeed*Math.sqrt(boat.area)*(.9+windLoad*(1.1*Math.sqrt(following)+.1)+pointing)*
-      (1-(.25-.07*fit.hull)*smooth(2,4.5,Waves.Hs))/Math.sqrt(buried);
+    // Hands on the high rail can relieve part of the drag from a buried lee rail.
+    const pace=hullSpeed*Math.sqrt(boat.area)*(way+pointing)*
+      (1-(.25-.07*fit.hull)*smooth(2,4.5,Waves.Hs))/Math.sqrt(lerp(1,buried,.8));
     crewForce=Math.max(0,drag-Fz+clamp(.7*(pace-(u-meanAhead)),-1.5,1.5)*ship.inertia)*
       smooth(0,.08,boat.area)*Math.min(wetHull,1)*(1-boat.spill);
   }
