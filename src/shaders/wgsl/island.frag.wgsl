@@ -1026,7 +1026,8 @@ fn rockSwash(at: vec3<f32>, up: f32, hollow: f32, dx3: vec3<f32>, dy3: vec3<f32>
     let dx = dx3.xz + axis * (1.6f * dx3.y);
     let dy = dy3.xz + axis * (1.6f * dy3.y);
     let px = max(length(dx), length(dy));
-    let cycles = unnamed.uSwash.w - unnamed.uSwash.z * dot(axis, at.xz) - run.x / 6.2831855f;
+    // In step with the crest the sea draws, as on the sand below.
+    let cycles = unnamed.uSwash.w - unnamed.uSwash.z * dot(axis, at.xz) - run.x / 6.2831855f + 0.25f;
     let period = 0.8f / sqrt(unnamed.uSwash.z);
     let bore = floor(cycles);
     // A small sea only laps at the stone.
