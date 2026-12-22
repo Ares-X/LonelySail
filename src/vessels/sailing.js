@@ -281,6 +281,13 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
     boat.headYard += (head - boat.headYard) * haul;
   }
   const rigForce=sailForces(boat,vessel.sails,tw[0]*sx[0]+tw[1]*sx[1],tw[0]*f[0]+tw[1]*f[1],dt,vessel.flexMasts);
+  // Compare the rig's heeling moment with the most the hull can stand up to. A press
+  // above 1 lies her over: she drags her lee side and digs in the rudder, so past a
+  // point more canvas only slows her. A catamaran stands on the full spread of her hulls.
+  const stability=ship.inertia*gravity, maxHeelLever=.17*ship.beam+.25*ship.hullOffset;
+  const heelLever=rigForce.heel*boat.airRig.height/stability;
+  boat.press+=(Math.abs(heelLever)/(.17*ship.beam+ship.hullOffset)-boat.press)*-Math.expm1(-dt/2);
+  const over=Math.max(0,boat.press-1), buried=1+.3*over*over/(1+.25*over);
   const windage=.0011*aws*aws;
   const propulsion=(1+.12*fit.rig)*(1-.003*Math.max(0,70-fit.condition));
   const Fx=rigForce.side+windage*uF[0], Fz=rigForce.drive*propulsion+windage*uF[1];
@@ -342,6 +349,7 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
     drag+=w*wet*(.055*ahead*Math.abs(ahead)+(.015+waveResistance)*ahead+
              .55*Math.max(0,ahead-hullSpeed)**2);
   }
+  drag*=buried;
   // With crew assistance on, the hands work the sweeps whenever sail is set, so a hoisted
   // sail always means way on: a slow walk in a calm or dead to windward, a run with the wind behind.
   // It only makes up what the canvas lacks. A sail that draws better goes faster.
@@ -350,8 +358,8 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
   if (crewed && wetHull>0) {
     const following=.5+.5*(tw[0]*f[0]+tw[1]*f[1])/Math.max(ws,.01);
     const windLoad=-Math.expm1(-.38*ws);
-    // In a big sea nobody drives her: a boat pushed off the crests at full pace goes over.
-    const pace=hullSpeed*Math.sqrt(boat.area)*(.9+windLoad*(1.1*Math.sqrt(following)+.1))*(1-.25*smooth(2,4.5,Waves.Hs));
+    // Sweeps cannot make up for too much sail. In a big sea nobody drives her: a boat pushed off the crests at full pace goes over.
+    const pace=hullSpeed*Math.sqrt(boat.area)*(.9+windLoad*(1.1*Math.sqrt(following)+.1))*(1-.25*smooth(2,4.5,Waves.Hs))/Math.sqrt(buried);
     crewForce=Math.max(0,drag-Fz+clamp(.7*(pace-(u-meanAhead)),-1.5,1.5)*ship.inertia)*
       smooth(0,.08,boat.area)*Math.min(wetHull,1)*(1-boat.spill);
   }
@@ -468,10 +476,7 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
   boat.u = vx * sinH + vz * cosH; boat.v = vx * cosH - vz * sinH;
   boat.speed = boat.u;
 
-  const rigLever=boat.airRig.height/ship.inertia;
-  const maxHeelLever=.17*ship.beam+.25*ship.hullOffset;
-  const sailMoment=sections.hydro.dryMassKg*gravity*maxHeelLever*
-    Math.tanh(rigForce.heel*rigLever/(gravity*maxHeelLever));
+  const sailMoment=sections.hydro.dryMassKg*gravity*maxHeelLever*Math.tanh(heelLever/maxHeelLever);
   floatHull(boat,sections,Waves,massKg,dt,sinH,cosH,sameHull,sailMoment,linePitch,lineRoll,rigForce.vertical/ship.inertia-lineDown);
   const invStep=sameHull&&dt>0 ? 1/dt : 0;
   let alongSlope=0,crossSlope=0;
