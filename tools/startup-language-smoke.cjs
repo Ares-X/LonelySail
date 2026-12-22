@@ -191,7 +191,7 @@ async function earlyFailure(browser,file,language) {
 }
 
 (async()=>{
-  const browser=await launchBrowser();
+  const browser=await launchBrowser({wholeChart:false});
   const file=pathToFileURL(qaGamePath()).href+'?test&seed=0';
   try {
     for(const [language,locale] of [['en','en-US'],['zh','zh-CN']]) {
