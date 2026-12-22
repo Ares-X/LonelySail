@@ -266,7 +266,7 @@ export default {
   seaStatusSlowClock:"Simulation running slow",
   voyageDistance:"Distance sailed {distance}",
   chartSurveyMode:"Exploration chart",
-  chartSurveyHint:"Sail near a landmark or into a sea area to add its name and mark to the chart. Gray water hasn’t been explored.",
+  chartSurveyHint:"Places join the chart when you sail near them or hear of them on the quay. Gray water hasn’t been explored. Press again to see the whole chart.",
   chartSurveyAlias:"Local name",
   chartSurveyAliasPlaceholder:"Keep original name",
   chartSurveyAliasSave:"Save",

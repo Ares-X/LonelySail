@@ -34,6 +34,7 @@
 #office-tabs{display:flex;flex-direction:column;gap:11px;padding:14px 10px;overflow:auto;background:transparent;color:var(--hud-ink);scrollbar-width:thin}
 .office-stations h3{margin:0 8px 6px;color:var(--hud-dim);font:500 11px/1.5 var(--sans);letter-spacing:.12em}
 #office-tabs button{width:100%;display:flex;align-items:center;gap:10px;min-height:40px;padding:7px 10px;text-align:left;border:1px solid transparent;border-radius:4px;background:transparent;color:var(--hud-ink);font:500 14px/1.25 var(--sans)}
+#office-tabs button[hidden]{display:none}
 #office-tabs button svg{width:18px;height:18px;color:var(--hud-dim)}
 #office-tabs button:hover{background:#f6efdf0f}
 #office-tabs button[aria-pressed=true]{color:var(--hud-brass);background:#f6efdf12;border-color:transparent;box-shadow:inset 2px 0 var(--hud-brass)}

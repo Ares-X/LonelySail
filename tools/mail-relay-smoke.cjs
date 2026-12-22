@@ -4,6 +4,7 @@ const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
+const {chooseDesk} = require('./fleet-fixture.cjs');
 const {runBrowserSmoke} = require('./browser.cjs');
 runBrowserSmoke(async browser=>{
     const touch=!!process.env.RELAY_TOUCH;
@@ -21,7 +22,7 @@ runBrowserSmoke(async browser=>{
     };
     const office=async(page=p)=>{
       await page.locator('#port-open').click();
-      await page.locator('[data-office="mail"]').click();
+      await chooseDesk(page,'mail');
     };
     const btn=key=>p.locator('[data-relay="'+key+'"]:visible');
     const photo=async name=>{if(process.env.RELAY_PHOTOS){await p.evaluate(()=>sailQA.render());await p.screenshot({path:path.join(process.env.RELAY_PHOTOS,(touch?'手机':'')+name+'.jpg')});}};

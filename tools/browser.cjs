@@ -19,7 +19,14 @@ async function launchBrowser(options = {}) {
     ? require('./smoke-browser.cjs').connectBrowser(chromium, launch) : chromium.launch(launch));
   const newContext = browser.newContext.bind(browser);
   // Existing game smokes assert Chinese. Playwright's newPage also uses newContext.
-  browser.newContext = (options = {}) => newContext({locale:'zh-CN', ...options});
+  // Smokes start with the whole chart unless they set the player's exploration choice themselves.
+  browser.newContext = async (options = {}) => {
+    const context = await newContext({locale:'zh-CN', ...options});
+    await context.addInitScript(() => {
+      try {localStorage.getItem('lone-sail.chart-survey') ?? localStorage.setItem('lone-sail.chart-survey','0');} catch {}
+    });
+    return context;
+  };
   return browser;
 }
 
