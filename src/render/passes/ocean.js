@@ -27,6 +27,10 @@ import { beamHeading, nearestBeacon } from '../lighthouse-beacons.js';
 import { templeReady } from '../startup.js';
 
 function seaRoughness(W) { return 0.02 * smooth(1, 8, W.wind) + W.rain * 0.06 + 0.04 * smooth(10, 18, W.wind); }
+// How far ripples of a few centimetres scatter a mirrored ray, as a variance each way: four times half the slope variance
+// Cox and Munk (1954) measured, .00512 a metre per second. Air slower than about .7 m/s raises none and leaves a mirror;
+// above 5 m/s the longer ripples in the maps carry the rest.
+function fineTurn(W) { return .0102*smooth(.4, 1.1, W.wind)*Math.min(W.wind, 5); }
 function daySeaLight(W) {
   return smooth(-.025,.17,Sky.sunDir[1])*(1-smooth(.18,.57,W.storm))*(1-smooth(.32,.83,W.fogA));
 }
@@ -127,7 +131,7 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, ima
   setU(P, 'uDetail', 1); setU(P, 'uFoamAmt', Waves.whitecapAmount);
   setU(P, 'uStreak', smooth(11, 20, W.wind)); setU(P, 'uBio', W.bio * smooth(-0.02, -0.12, Sky.sunDir[1])); setU(P, 'uRain', W.rain);
   setU(P, 'uWaveH', Math.max(Waves.Hs * 0.5, 0.05)); setU(P, 'uRough', seaRoughness(W)); setU(P, 'uMirrorBlur', [mirrorBlurLevels(W), MirrorView.level]);
-  setU(P, 'uMirror', smooth(0.5, 0.12, Waves.Hs) * 0.85); setU(P, 'uWorldT', S.simT); setU(P, 'uWindTravel', [S.windTravel[0]%4096,S.windTravel[1]%4096]);
+  setU(P, 'uMirror', smooth(0.5, 0.12, Waves.Hs) * 0.85); setU(P, 'uFineTurn', fineTurn(W)); setU(P, 'uWorldT', S.simT); setU(P, 'uWindTravel', [S.windTravel[0]%4096,S.windTravel[1]%4096]);
   if(Boat.ship.hullOffset) setU(P,'uBridgeDeck',vessel.sprayPlatform);
   setU(P, 'uSchool', Schools.u);
   const swimmer=FishingVisual.waterAnimal();
