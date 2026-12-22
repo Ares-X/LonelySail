@@ -1,7 +1,7 @@
 // The needles: three basalt stacks on one low shelf. The heights are the grounding surface
 // the keel feels; the mesh drawn over them follows each wall instead of a plan grid.
 import { TAU, clamp, smooth } from '../core/math.js';
-import { ihash, vnJ } from './weather.js';
+import { ihash, vnJ } from '../core/noise.js';
 
 // Three remnants of the same basalt dyke. The weathered end is a stepped
 // stump, the middle still carries a fractured headwall, and the seaward end

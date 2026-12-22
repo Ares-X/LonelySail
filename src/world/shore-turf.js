@@ -2,7 +2,7 @@
 // Farther off the ground scan carries them. Metres in the island's own frame.
 import { TAU, mix3, mulberry32, norm3, smooth } from '../core/math.js';
 import { coastMaterial } from '../shaders/vessels.js';
-import { ihash, vnJ } from './weather.js';
+import { ihash, vnJ } from '../core/noise.js';
 
 const TURF_CELL=36, TURF_REACH=118;
 const spacing=1.2;

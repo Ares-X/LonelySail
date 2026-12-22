@@ -11,7 +11,7 @@ import { addCapeStageDeck, addCapeGangwayDeck } from '../vessels/parts/cape-deck
 import { addCapeCrossBrace, addCapePileCollar, addCapePileKnee } from '../vessels/parts/cape-pile-braces.js';
 import { addWhale } from '../wildlife/whale-geometry.js';
 import { MeshBuilder } from '../vessels/geometry.js';
-import { fbmJ, vnJ } from './weather.js';
+import { fbmJ, vnJ } from '../core/noise.js';
 import { needleSpires } from './needle-rock.js';
 import { Islands, WoodlandMesh, addIslandScrub, finishScenery, islHeightJ, islShapeJ } from './coastlines.js';
 
