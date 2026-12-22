@@ -66,6 +66,7 @@ struct gl_DefaultUniformBlock {
     uWaveH: f32,
     uRough: f32,
     uMirror: f32,
+    uFineTurn: f32,
     uWorldT: f32,
     uNearTile: vec4<f32>,
     uNearCentre: vec3<f32>,
@@ -3045,9 +3046,8 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     mirrorSize = vec2<f32>(vec2<i32>(textureDimensions(uSceneReflection_image, 0i))) * exp2(unnamed.uMirrorBlur.y);
     coastDx = dpdx(coastUV) * mirrorSize;
     coastDy = dpdy(coastUV) * mirrorSize;
-    // Centimetre ripples too fine for the maps above turn the ray too, each way by twice their slope: half the slope
-    // variance Cox and Munk (1954) measured, and none before there is wind to raise them.
-    shoreSpread = sqrt(0.0576f * opticalVariance + 0.05f * bristle);
+    // Centimetre ripples too fine for the maps above turn the ray too, each way by twice their slope.
+    shoreSpread = sqrt(0.0576f * opticalVariance + unnamed.uFineTurn);
     shoreRadius = shoreSpread * mirrorSize.y / max(0.27f, rc.w);
     projected_1 = max(length(coastDx), length(coastDy));
     coastLod = log2(max(1f, sqrt(shoreRadius * shoreRadius + projected_1 * projected_1)));
@@ -3103,10 +3103,6 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     NV = mix(NV, clamp(dot(envN, V), 0f, 1f), resolvedWind * 0.92f);
     F = 0.022f + 0.94f * pow(1f - NV, 5f);
     F = mix(F, 0.75f * F, clamp(unnamed.uRough * 2f, 0f, 1f));
-    // A still sea over deep water is painted with more of the sky than it mirrors, having no light of its own to show.
-    // Where the bed shines through it does, and the water there mirrors only what its angle to the eye gives it.
-    let bedless = 1f - bedWindow * exp(-0.105f * bedPath);
-    F = mix(F, 0.3f + 0.7f * F, unnamed.uMirror * bedless);
     facing_8 = dot(visibleFace, V);
     variance = 0.012f + 0.022f * unnamed.uDaySea.y;
     change = clamp(vec2<f32>(dpdx(facing_8), dpdy(facing_8)), vec2<f32>(-0.5f, -0.5f), vec2<f32>(0.5f, 0.5f));
@@ -3122,11 +3118,6 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     visibility_3 = 1f - blocked + bounced;
     refl = mix(refl, reflectedTrough, vec3(bounced / max(visibility_3, 0.001f)));
     waterShare = mix(waterShare, 1f - secondShare, bounced / max(visibility_3, 0.001f));
-    F = F * visibility_3;
-    if (slick > 0.001f) {
-        skyShare = 0.1f + 0.82f * pow(1f - NV, 1.55f);
-        F = mix(F, max(F, skyShare), max(glass * 0.97f, evening * 0.87f) * bedless);
-    }
     L = unnamed.uSunDir;
     let vWorld1Value3 = vWorld_1;
     let uCamPosValue = unnamed.uCamPos;
@@ -3184,7 +3175,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     amb = unnamed.uAmbTop * (1f - 0.88f * blockedSky);
     // What comes back out has wandered through metres of water: it knows the slope of the swell, not of a ripple.
     let sunInside = max(0f, mix(L.y, dot(swellNormal, L), .35f));
-    body = unnamed.uWaterCol * (seaLight * 0.74f + sunlight * sunInside * 0.29f + moonlight * 0.15f) * (1f - 0.6f * unnamed.uMirror * bedless);
+    body = unnamed.uWaterCol * (seaLight * 0.74f + sunlight * sunInside * 0.29f + moonlight * 0.15f) * (1f - 0.6f * unnamed.uMirror);
     crest_5 = clamp(vH_1 / (unnamed.uWaveH + 0.05f) * 0.6f + 0.35f, 0f, 1f);
     // Only the thin, steep lip seen against the light transmits the sun: its face has to stand up towards the eye.
     // A broad back, however high, has too much water under it.
@@ -3230,6 +3221,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     wakeLit = (seaLight * 0.68f + sunlight * max(0f, L.y) * 0.38f + moonlight * 0.16f) * mix(1f, 0.48f, inkWater);
     let wakeTint = wakeC * (1f - .68f*wakeFoam);
     body = body + wakeLit * wakeTurq * wakeTint * (0.72f + 0.28f * ft);
+    var bedShine = 0f;
     if richSea {
         if (shallow > 0f) {
             pnoiseP19 = bedPoint * 0.063f;
@@ -3277,9 +3269,12 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
             }
             bedLight = unnamed.uAmbTop * (1f - blockedSky * 0.88f / (1f + bedDepth * bedDepth)) * 0.78f + unnamed.uMoonCol * skyDirect.y
                 * bedBeam.y * 0.14f;
+            var openBed = bedLight;
             if (L.y > 0f) {
                 sunRay = refract(-L, vec3<f32>(0f, 1f, 0f), 0.75f);
                 sunPath = bedDepth / -sunRay.y;
+                let sunLeft = exp(vec3<f32>(-0.42f, -0.146f, -0.105f) * sunPath);
+                openBed += unnamed.uSunCol * skyDirect.x * L.y * sunLeft;
                 // Cloud light comes from all over and casts no net. Nor does an inch of water; silt blurs it again below.
                 let netted = fromDisc*smoothstep(.03f, .45f, bedDepth)*exp(-.13f*bedDepth)*(1f - .55f*unnamed.uRain)
                     *(1f - smoothstep(90f, 150f, dist));
@@ -3289,12 +3284,23 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
                 ripple = sin(13f * length(bedPoint) + 5.8f * bank + 2.7f * gravel);
                 slopeLight = 1f + 0.24f * sand * (1f - bedRock) * resolved * ripple * dot(bedPoint / vec2(max(1f, length(bedPoint))),
                     -sunRay.xz);
-                bedLight = bedLight + unnamed.uSunCol * skyDirect.x * bedBeam.x * L.y * slopeLight * net
-                    * exp(vec3<f32>(-0.42f, -0.146f, -0.105f) * sunPath);
+                bedLight = bedLight + unnamed.uSunCol * skyDirect.x * bedBeam.x * L.y * slopeLight * net * sunLeft;
             }
             // A gale stirs sand and bubbles through the shallows and hides most of the bed.
-            body = mix(body, substrate * bedLight, exp(vec3<f32>(-0.42f, -0.146f, -0.105f) * bedPath) * (0.9f * bedWindow) * (1f - 0.8f * unnamed.uGaleSea.y));
+            let seen = exp(vec3<f32>(-0.42f, -0.146f, -0.105f) * bedPath) * (0.9f * bedWindow) * (1f - 0.8f * unnamed.uGaleSea.y);
+            body = mix(body, substrate * bedLight, seen);
+            bedShine = dot(substrate * openBed * seen, vec3<f32>(0.21f, 0.72f, 0.07f));
         }
+    }
+    // A still sea is painted with more of the sky than it mirrors, for deep water has little light of its own to show.
+    // A sunlit bed has: the more it sends up beside that sky, the nearer the water keeps to what its angle to the eye
+    // gives it. Once the sun is low the bed is dark, and the sky lies on the shallows as it does on the deep.
+    let paintedSky = 0.3f * dot(0.5f * (unnamed.uZenith + unnamed.uHorizon), vec3<f32>(0.21f, 0.72f, 0.07f));
+    let bedless = paintedSky / max(0.0001f, paintedSky + bedShine);
+    F = mix(F, 0.3f + 0.7f * F, unnamed.uMirror * bedless) * visibility_3;
+    if (slick > 0.001f) {
+        skyShare = 0.1f + 0.82f * pow(1f - NV, 1.55f);
+        F = mix(F, max(F, skyShare), max(glass * 0.97f, evening * 0.87f) * bedless);
     }
     // The stirred shallows turn a milky grey-green.
     body = mix(body, vec3<f32>(0.1f, 0.125f, 0.108f) * (amb * 0.8f + sunlight * 0.2f), vec3(0.55f * unnamed.uGaleSea.y * shallow));
@@ -3847,7 +3853,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         // Some of the sun's own light wanders into the hollows too.
         var froth = (pale*(.3f + .3f*face.y) + sunlight*.04f)*hollow + sunlight*(.34f*white.shade*(.35f + .65f*hollow)*clamp(.1f + .9f*dot(face, L), 0f, 1f))
             + moonlight*(.1f + .3f*white.shade*max(0f, dot(face, L)));
-        froth = mix(froth, min(froth, roof*(.18f + .68f*face.y*face.y*hollow)*(.82f + .3f*white.heap)), storm);
+        froth = mix(froth, min(froth, roof*(.36f + .64f*face.y*face.y*hollow)*(.9f + .2f*white.heap)), storm);
         froth = mix(froth, vec3(dot(froth, vec3(0.21f, 0.72f, 0.07f))), dusk*.76f)*(1f - .32f*dusk)
             + lamp*(hollow*(.02f + .19f*white.shade*(.3f + .7f*hollow)*max(0f, dot(face, lv)))) + beaconLight*(.55f*hollow);
         // A thin film lets the water through it; thick froth does not.
