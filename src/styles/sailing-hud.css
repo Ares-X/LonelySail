@@ -138,14 +138,13 @@ body:has(>#voyage-danger[data-crest]:not([hidden])) :is(#first-steps,#route>span
    Cards follow state and leave the moment it ends. While the urgent band is up,
    every lower tier recedes and moves below it. */
 .hud-card{box-sizing:border-box;max-width:min(300px,calc(100vw - 32px));padding:9px 12px 9px 13px;color:var(--hud-ink);
-  background:linear-gradient(90deg,#08191fdb,#08191fa8);border:0;border-left:2px solid var(--hud-brass);border-radius:2px;box-shadow:none;text-shadow:none;font:13px/1.45 var(--sans)}
+  background:linear-gradient(90deg,#08191fdb,#08191fa8);border:0;border-left:2px solid var(--hud-brass);border-radius:2px;box-shadow:none;text-shadow:none;font:13px/1.45 var(--sans);text-wrap:pretty}
 #provision-repair-cancel{background:#1d3b48;border-color:var(--deck-outline)}
 :is(#fog-watch,#mail-watch,#relay-watch,#shore-watch,#archaeology-watch){width:min(290px,calc(100vw - 32px))}
 :is(#route,#quay-reply){border-left-color:var(--hud-wind)}
 :is(#anchor-watch,#shore-approach,#archaeology-watch,#encounter-watch){border-left-color:var(--hud-line)}
 #sail-orders>*{order:1}
 #first-steps{order:0}
-@media(pointer:coarse){#first-steps{display:none}}
 #route,#quay-reply{order:2}
 #shore-approach,#archaeology-watch,#encounter-watch{order:3}
 #toast{order:4;text-wrap:balance}

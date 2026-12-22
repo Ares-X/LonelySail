@@ -6,5 +6,6 @@ export const Activity = {
   temple: false,       // TempleView.active
   naturalist: false,   // Naturalist.active
   trial: 'idle',       // SailTrial.phase
-  survival: 'aboard'   // VoyageSurvival.phase
+  survival: 'aboard',  // VoyageSurvival.phase
+  lesson: false        // first-steps.js: a first-voyage line is on the screen
 };

@@ -135,18 +135,18 @@
   .office-location{display:none}#office-title{font-size:20px}.office-purse{font-size:14px}
   #port-office .panel-close span{display:none}
   #office-desk{margin:0 6px 6px}
-  #office-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;padding:5px 6px;border:0;overflow:visible}
+  #office-tabs{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:2px;padding:5px 6px;border:0;overflow:visible}
   .office-stations{display:contents}.office-stations h3,#office-tabs .station-full{display:none}
   #office-tabs .station-name{display:inline}
-  #office-tabs button{min-width:0;min-height:44px;justify-content:center;gap:4px;padding:4px 1px;font-size:13px}
-  #office-tabs button[data-due]::after{top:6px;left:calc(50% - 20px)}
+  #office-tabs button{min-width:0;min-height:48px;flex-direction:column;justify-content:center;gap:3px;padding:4px 1px;font-size:12px}
+  #office-tabs button[data-due]::after{top:5px;left:calc(50% + 9px)}
   #office-tabs button[aria-pressed=true]{box-shadow:inset 0 -2px #e3bd7c}
   #office-tabs button svg{width:17px;height:17px}
   #office-content{padding:1px 15px 18px}#office-content h3{font-size:18px;margin:14px 0 8px}
   .freight-offers{grid-template-columns:1fr;gap:8px}
   #office-content .cargo-offer{grid-template-columns:62px 1fr;gap:8px;padding:10px 12px}
   .cargo-art{width:60px;height:60px}.cargo-copy strong{font-size:18px}
-  .cargo-offer footer{padding-top:6px}.port-row{gap:8px}.freight-entry>.office-icon{width:17px;height:17px;margin:0}
+  .cargo-offer footer{padding-top:6px}.cargo-offer footer button{flex:none;white-space:nowrap}.port-row{gap:8px}.freight-entry>.office-icon{width:17px;height:17px;margin:0}
   #office-status{padding:8px 15px}
 }
 @media(max-height:510px){

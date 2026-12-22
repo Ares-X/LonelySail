@@ -288,6 +288,7 @@ export default {
   "tradeProfit": "Sale {sale} · Insurance {claim} · Profit: {delta} silver",
   "tradeLoss": "Sale {sale} · Insurance {claim} · Loss: {delta} silver",
   "lampPay": "Delivery paid {gross} silver, including {bonus} for lighting the pilot lamps.",
+  "freightLoss": "{percent}% intact ({cause})",
   "freightPay": "Delivery paid {gross} silver",
   "damagePaid": "Quoted freight: {quoted} silver · {cause}. Damage deduction: {damage} silver · {amount}",
   "reason.deck-wave": "A breaking wave swept the deck and damaged the cargo",
