@@ -1,4 +1,5 @@
-// Hand-maintained: beams of sunlight through gaps in the clouds, at the half-resolution sky's size. The sky's alpha is
+// Hand-maintained: beams of sunlight through gaps in the clouds, at half the size of the half-resolution sky. The beams
+// are broad and soft, so the samples go into the length of the march and none need staggering. The sky's alpha is
 // its transmission through the clouds; marching from each pixel toward the sun, the bright sky about the sun is gathered
 // as far as the clouds let it through. Where a gap opens near the sun, every pixel whose path crosses it is lit, and the
 // beams fan out from the gap; behind a cloud its shadow fans out the same way. The composite (comp.frag) compares the
@@ -18,15 +19,13 @@ var uSky_image: texture_2d<f32>;
 var<uniform> unnamed: gl_DefaultUniformBlock;
 
 @fragment
-fn main(@location(0) vUv: vec2<f32>, @builtin(position) pixel: vec4<f32>) -> @location(0) vec4<f32> {
-    // Interleaved gradient noise staggers the samples between neighbouring pixels; the composite's filter smooths it.
-    let jitter = fract(52.982918f * fract(dot(pixel.xy, vec2<f32>(0.06711056f, 0.00583715f))));
+fn main(@location(0) vUv: vec2<f32>) -> @location(0) vec4<f32> {
     let toSun = unnamed.uSunUV - vUv;
     var lit = 0f;
     var weight = 0f;
     var unseen = 0f;
-    for (var i = 0; i < 32; i++) {
-        let uv = vUv + toSun * ((f32(i) + jitter) / 32f);
+    for (var i = 0; i < 64; i++) {
+        let uv = vUv + toSun * ((f32(i) + 0.5f) / 64f);
         let inside = step(0f, uv.x) * step(uv.x, 1f) * step(0f, uv.y) * step(uv.y, 1f);
         let off = (uv - unnamed.uSunUV) * vec2<f32>(unnamed.uAspect, 1f);
         let glow = exp(-6f * dot(off, off));
