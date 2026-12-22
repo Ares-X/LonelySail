@@ -313,8 +313,11 @@ const Freight = {
       }
       c.rattling=impacts;
     }
-    if (c.damageCause && Math.round(c.condition*100)<Math.round(previous*100) && S.simT>=(c.nextNotice || 0)) {
-      c.nextNotice=S.simT+20;
+    // Word comes up from the hold at the first knock, then at each further twentieth lost:
+    // a timer alone would repeat itself every few seconds on a fast passage.
+    c.told??=previous;
+    if (c.damageCause && Math.round(c.condition*100)<Math.round(previous*100) && (c.told===1 || c.told-c.condition>=.05)) {
+      c.told=c.condition;
       toast(w('conditionDrop',{cause:record(c.damageCause),percent:Math.round(c.condition*100)}));
     }
     c.x=Weather.absX(); c.z=Weather.absZ();
@@ -371,8 +374,9 @@ const Freight = {
       const amount=trade?w(trade.profit>=0?'tradeProfit':'tradeLoss',{sale:trade.sale,claim:trade.claim,delta:Math.abs(trade.profit)}):
         w(firstLight?'lampPay':'freightPay',{gross:receipt.gross,bonus:this.firstLightBonus});
       const damage=goods && goods.pay-receipt.gross;
-      const lossNote=!goods && live.damageCause && live.condition<1 ? record(live.damageCause)+' · ' : '';
-      const payment=damage>0 ? w('damagePaid',{quoted:goods.pay,cause:live.damageCause?record(live.damageCause):w('waveDamage'),damage,amount}) : lossNote+amount;
+      const lossNote=!goods && live.damageCause && live.condition<1 ?
+        ' · '+w('freightLoss',{percent:Math.round(live.condition*100),cause:record(live.damageCause)}) : '';
+      const payment=damage>0 ? w('damagePaid',{quoted:goods.pay,cause:live.damageCause?record(live.damageCause):w('waveDamage'),damage,amount}) : amount+lossNote;
       let words;
       if (goods) words=w('goodsDelivered',{cargo:record(goods.name)});
       else if (firstLight) words=w('paidLamps');

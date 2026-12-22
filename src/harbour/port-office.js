@@ -233,7 +233,9 @@ const PortOffice = {
     const root=this.content, ledger=Ledger.state.freight;
     const officeLang=officeWord('tag'), portName=chartedPlaceName;
     const firstLights=(kind,origin)=>kind==='glass' && origin==='home' && !ledger.lensInstalled;
-    FogVoyage.office(root,port);
+    // Cargo aboard comes first on the desk; rumours wait below it.
+    const aboard=Freight.current() || ledger.cargo;
+    if (!aboard) FogVoyage.office(root,port);
     const heading=(title,icon,parent=root)=>{
       const h=document.createElement('h3');
       h.className='freight-section-title'; h.append(officeIcon(icon),document.createTextNode(title)); parent.append(h);
@@ -294,7 +296,7 @@ const PortOffice = {
       details.append(summary); root.append(details); return details;
     };
 
-    const live=Freight.current(), cargo=live || ledger.cargo;
+    const live=Freight.current(), cargo=aboard;
     let berths=root;
     if (cargo) {
       const dest=HARBOURS.find(p=>p.id===cargo.destination), from=HARBOURS.find(p=>p.id===cargo.origin);
@@ -310,7 +312,12 @@ const PortOffice = {
       const tag=(note)=>{if (pilotLamps) note.closest('.freight-entry').lang=officeLang;};
       parcel(root,cargo.kind,cargo.origin,receiptText+Freight.damageNote(cargo),Freight.payment(cargo),
         button('deliver',pilotLamps?lamps('handover'):cargo.kind==='survey'?officeWord('handSurvey'):freightWord('collectPay'),
-          ()=>this.run(()=>Freight.deliver(cargo.id),undefined,describeError),!live || port!==dest || station));
+          ()=>this.run(async()=>{
+            const receipt=await Freight.deliver(cargo.id,pilotLamps);
+            // The lamps answer from the pier: clear the desk so the captain sees them.
+            if (pilotLamps) this.panel.close();
+            return receipt;
+          },undefined,describeError),!live || port!==dest || station));
       if (cargo.kind==='trade') {
         const {cost,premium}=cargo.terms, {sale,claim,profit}=Freight.proceeds(cargo.terms,cargo.condition);
         const note=document.createElement('p'); note.className='trade-terms';
@@ -331,7 +338,7 @@ const PortOffice = {
       } else if (live && port===from) {
         tag(entry('helm',lamps('pilot'),lamps('pilotNote'),
           button('pilot',lamps('follow'),()=>this.mark(dest,true))));
-      } else tag(entry('pin',lamps('receiver'),
+      } else if (port!==dest) tag(entry('pin',lamps('receiver'),
         pilotLamps && officeLang==='en'?lamps('receiverNote',{port:portName(dest)}):chartedPlaceNote(dest),
         button('mark-receiver',pilotLamps?lamps('markReceiver'):freightWord('waypointReceiver'),()=>this.mark(dest))));
       const merchant=cargo.kind==='trade';
@@ -344,6 +351,7 @@ const PortOffice = {
       const discardNote=entry('back',merchant?t('port-office','glassDiscardTitle'):pilotLamps?lamps('cancelTitle'):freightWord('cargoCancelTitle'),
         merchant?t('port-office','glassDiscardDetail'):pilotLamps?lamps('cancelNote'):freightWord('cargoCancelNote'),cancel);
       discardNote.closest('.freight-entry').lang=officeLang;
+      FogVoyage.office(root,port);
     } else if (port) {
       const dest=HARBOURS.find(p=>p!==port), offers=document.createElement('div');
       const letter=this.keeperWaiting(port) && Activity.fishing==='off' && !Activity.naturalist && Activity.trial!=='sailing';

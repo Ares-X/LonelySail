@@ -102,6 +102,7 @@ export default {
   "insuranceBankEmpty": "当前只有免费白鹭（海难后船坞另备新船，免投保）。购入丹霞或更高级船后可在此按船投保。",
   "insuranceBankAboard": "{name}（驾驶中）",
   "insuranceFree": "免费备船 · 无需投保",
+  "insuranceFreePlain": "免费白鹭沉没后，船坞会另备新船。",
   "insuranceFreeNote": "免费白鹭沉没后船坞会另备新船，已装改装 {fittings} 银币与帆布 {dyes} 银币不计入保单。",
   "insuranceNone": "未投保",
   "insuranceLeft": "余 {left}/{total} 期",
