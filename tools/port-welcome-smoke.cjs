@@ -30,8 +30,6 @@ async function office(page) {
 runBrowserSmoke(async browser=>{
   const page=await browser.newPage({viewport:{width:1280,height:720}}), errors=[];
   page.on('pageerror',error=>errors.push(error.message));
-  // This captain has never touched the chart setting.
-  await page.addInitScript(()=>localStorage.removeItem('lone-sail.chart-survey'));
   await page.goto(url);
   await ensureUnderway(page);
   const known=()=>page.evaluate(()=>Object.keys(sailQA.Ledger.state.exploration.places));
@@ -80,4 +78,4 @@ runBrowserSmoke(async browser=>{
   assert.deepEqual(pace.map(value=>+value.toFixed(3)),[1,3,3,3]);
   assert.deepEqual(errors,[]);
   console.log('Port welcome passed: '+[...open].join(' · '));
-});
+},{wholeChart:false});
