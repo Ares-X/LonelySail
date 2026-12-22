@@ -2,6 +2,20 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const { solveShoreField, shoreWaveNumber } = require('../src/world/shore-wave-field.js');
+const { registerHooks } = require('node:module');
+const { traceShoreRays } = require('../src/world/shore-rays.js');
+// The breakers read the sea and throw spray; only their own arithmetic is wanted here, without the renderer behind those.
+const surfaces = {
+  'world/waves.js': 'export const Waves={Hs:1.7,L:[156,0],dir:[[1,0]]};',
+  'world/shore-propagation.js': 'export const ShorePropagation={};',
+  'world/rock-surf.js': 'export const shoreDrops=()=>0;',
+  'vessels/sailing.js': 'export const Spray={};',
+};
+registerHooks({load(url,context,next){
+  const name=Object.keys(surfaces).find(name=>url.endsWith('/src/'+name));
+  return name?{format:'module',source:surfaces[name],shortCircuit:true}:next(url,context);
+}});
+const { SECTION, ShoreBreakers } = require('../src/world/shore-breakers.js');
 const n=64,step=2,kDeep=2*Math.PI/156;
 
 function solve(depthAt){
@@ -42,4 +56,32 @@ test('a broken sea runs over a low ledge, tires on the way and leaves the lee al
   assert.ok(at(47,32,3)<.05);
   // The bore crosses the rock behind the crest, never ahead of it.
   assert.ok(at(30,32,0)>at(26,32,0));
+});
+
+// The middle section of a crest of a 1.7 m sea just after it goes over, on a bed that rises evenly out of 12 m.
+function breaker(slope){
+  const depthAt=x=>Math.min(12,(40-x)*slope), depth=new Float32Array(n*n), field=new Float32Array(4*n*n);
+  for(let i=0;i<n*n;i++)depth[i]=depthAt((i%n-31.5)*step);
+  const finish=job=>{let r;while(!(r=job.next()).done){}return r.value;};
+  finish(solveShoreField(depth,n,step,kDeep,field));
+  const rays=finish(traceShoreRays(depthAt,field,n,step,kDeep)), site={localX:0,localZ:0,rays};
+  const crest=ShoreBreakers.crest(0,rays.count), ray=rays.count>>1, at=step=>{
+    ShoreBreakers.sections(site,step,10,crest);
+    return Array.from(crest.at.subarray(ray*SECTION,(ray+1)*SECTION));
+  };
+  at(1);
+  const over=crest.over[ray];
+  return {before:at(over-5),here:at(over+1),later:at(Math.min(rays.used-1,over+12))};
+}
+
+test('a crest goes over where it stands .78 of the depth, steepens before and wears down after',()=>{
+  const {before,here,later}=breaker(.1);
+  assert.ok(Math.abs(here[15]/here[7]-.78)<.12,`${here[15]} m in ${here[7]} m`);
+  assert.ok(before[5]<here[5] && before[8]<0 && here[8]>0);
+  assert.ok(later[4]<here[4]);
+});
+
+test('a ledge makes a plunging breaker, a flat sand beach only a spilling one',()=>{
+  assert.ok(breaker(.15).here[6]>.95);
+  assert.equal(breaker(.03).here[6],0);
 });
