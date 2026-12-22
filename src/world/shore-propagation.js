@@ -19,7 +19,8 @@ const ShorePropagation={
       this.data=new Float32Array(4*SHORE_RAY_SIZE**2*SHORE_RAY_LAYERS);
       this.texture=makeTexture({label:sceneLabels['shore-wave-spread'],size:[SHORE_RAY_SIZE,SHORE_RAY_SIZE,SHORE_RAY_LAYERS],format:'rgba16float',view:'2d-array'});
     }
-    const site={x:I.x,z:I.z,span:2.4*I.R,ready:false,start:0};
+    // The field covers the whole survey: the shoals reach well beyond the rock, and the sea has to slow and turn there.
+    const site={x:I.x,z:I.z,span:bedSpan,ready:false,start:0};
     this.sites[layer]=site;this.originX=NaN;
     this.jobs.push(this.bake(site,layer,bed,bedSize,bedSpan));
     scheduleCoastWork();

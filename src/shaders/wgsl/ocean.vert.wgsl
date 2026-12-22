@@ -51,7 +51,7 @@ struct gl_PerVertex {
 struct VertexOutput {
     @builtin(position) @invariant gl_Position: vec4<f32>,
     @location(0) vPastCompression: vec2<f32>,
-    @location(3) vShoreSwell: vec3<f32>,
+    @location(3) vShoreSwell: vec4<f32>,
     @location(2) vPassageFace: vec3<f32>,
     @location(5) vSetSlope: vec2<f32>,
     @location(6) vH: f32,
@@ -95,7 +95,7 @@ var uShoalMap1_sampler: sampler;
 var<private> aPos_1: vec3<f32>;
 var<private> unnamed_2: gl_PerVertex = gl_PerVertex(vec4<f32>(0f, 0f, 0f, 1f), 1f);
 var<private> vPastCompression: vec2<f32>;
-var<private> vShoreSwell: vec3<f32>;
+var<private> vShoreSwell: vec4<f32>;
 var<private> vPassageFace: vec3<f32>;
 var<private> vSetSlope: vec2<f32>;
 var<private> vH: f32;
@@ -214,8 +214,9 @@ fn displaceOceanVertex() {
     var packet: vec2<f32> = vec2<f32>(0f, 0f);
     var gradSin: vec2<f32> = vec2<f32>(0f, 0f);
     var gradCos: vec2<f32> = vec2<f32>(0f, 0f);
-    vShoreSwell = shoreSwell(xz, 0f, smoothstep(2.5f * sp, 5f * sp, unnamed.uW2_[0i][3u]), smoothstep(5f * sp, 10f * sp,
+    let shoaled = shoreSwell(xz, 0f, smoothstep(2.5f * sp, 5f * sp, unnamed.uW2_[0i][3u]), smoothstep(5f * sp, 10f * sp,
         unnamed.uW2_[0i][3u]));
+    vShoreSwell = vec4<f32>(shoaled, seaRunning);
     P.y = P.y + vShoreSwell.z;
     // Sample each band at the mesh spacing. Past compression follows the moving water parcel.
     for (var i: i32 = 0i; i < 17i; i++) {

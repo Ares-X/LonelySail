@@ -104,6 +104,9 @@ fn inWindSet(i: i32) -> bool {
 }
 
 // Blend shore travel time into the offshore swell only inside a ready tile; its rim fades before the next tile takes over.
+// The share of a breaking sea still running at the place last asked for, 1 where no survey covers it (solveShoreField).
+var<private> seaRunning: f32 = 1f;
+
 fn shoreSwellControl(material: vec2<f32>, axis: vec2<f32>, amplitude: f32) -> vec2<f32> {
     for (var layer: i32 = 0i; layer < 2i; layer++) {
         let region: vec4<f32> = unnamed.uShoreRays[layer];
@@ -116,9 +119,10 @@ fn shoreSwellControl(material: vec2<f32>, axis: vec2<f32>, amplitude: f32) -> ve
         if (edge <= 0.035f) {
             continue;
         }
-        let field: vec3<f32> = textureSampleLevel(uShoreTravel_image, uShoreTravel_sampler, vec2<f32>(vec3<f32>(uv.x, uv.y,
-            f32(layer)).x, vec3<f32>(uv.x, uv.y, f32(layer)).y), i32(vec3<f32>(uv.x, uv.y, f32(layer)).z), 0f).xyz;
+        let field: vec4<f32> = textureSampleLevel(uShoreTravel_image, uShoreTravel_sampler, vec2<f32>(vec3<f32>(uv.x, uv.y,
+            f32(layer)).x, vec3<f32>(uv.x, uv.y, f32(layer)).y), i32(vec3<f32>(uv.x, uv.y, f32(layer)).z), 0f);
         let weight: f32 = region.w * smoothstep(0.035f, 0.19f, edge);
+        seaRunning = mix(1f, field.w, weight);
         return vec2<f32>(field.x, min(field.y, field.z / max(0.00001f, amplitude)) - 1f) * weight;
     }
     return vec2<f32>(0f, 0f);
