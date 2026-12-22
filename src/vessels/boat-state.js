@@ -28,7 +28,7 @@ export const Boat = {
   sheet: 0.7, area: 1, spill: 0, rudder: 0, boom: 0.6, jib: 0.4, billow: 0, luff: 0, jibBillow: 0, jibLuff: 0,
   airRig: null, sailLoadRevision: 0, lee: 1, aws: 0, awa: 0, alpha: 0,
   get sailLoads() { return this.airRig?.loads; },
-  heel: 0, trimErr: 0, ideal: 0, aback: 0, wet: 0, slamCD: 0, drive: 0, autoTrim: false, ground: 0, shoal: null, struck: null, gybe: 0,
+  heel: 0, press: 0, trimErr: 0, ideal: 0, aback: 0, wet: 0, slamCD: 0, drive: 0, autoTrim: false, ground: 0, shoal: null, struck: null, gybe: 0,
   massKg: 0,
   hullSea: new Float32Array(6), hullWash: new Float32Array(5*4),
   waterFlow: new Float64Array(6), waterAcceleration: new Float64Array(6), sectionWet: [1,1,1],
