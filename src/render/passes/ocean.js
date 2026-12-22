@@ -98,7 +98,7 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, ima
   setU(P, 'uWindDir', [Math.sin(Waves.windAng),Math.cos(Waves.windAng)]);
   oceanGridCenter[0]=Math.round(Cam.pos[0]/.4)*.4; oceanGridCenter[1]=Math.round(Cam.pos[2]/.4)*.4;
   setU(P, 'uBioCol', BIO); setU(P, 'uShallow', W.shallow);
-  setU(P, 'uLanternPos', lanternPos); setU(P, 'uLanternCol', scale3([1.0, 0.6, 0.26], 1.3 * S.lanternOn));
+  setU(P, 'uLanternPos', lanternPos); setU(P, 'uLanternCol', scale3([1.0, 0.6, 0.26], 1.3 * S.lanternOn * S.lampPower * S.lampPower));
   const beacon=nearestBeacon(Cam.pos), turn=beamHeading();
   setU(P,'uBeacon',beacon ? [beacon[0],beacon[1],beacon[2],beacon[3]] : [0,0,0,0]); setU(P,'uBeaconTurn',[Math.sin(turn),Math.cos(turn)]);
   const breakingWind = Waves.breakingWind;

@@ -78,10 +78,11 @@ async function fastWatch(browser,sea,time,offset) {
     pilot.rate=24;pilot.start();
     const pace=sailQA.voyageRate();
     let first,lower=false;
-    for (let i=0;i<1200;i++) {
+    for (let i=0;i<1500;i++) {
       sailQA.advanceFrame(1/30);
       const a=watch.lookout;
-      if (!first && a?.seconds>0) {
+      // A crest sighted while the storm is still growing can fade. Time the one that reaches the hull.
+      if (a?.seconds>0 && a.id!==first?.id) {
         first={id:a.id,frame:i,rate:sailQA.voyageRate(),manual:!pilot.target};
       }
       if (!first) continue;

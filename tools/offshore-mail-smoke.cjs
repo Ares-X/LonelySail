@@ -2,7 +2,7 @@
 // Simulation time is advanced between real inputs. Neither hull is moved by the test.
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
-const {grantFixtureHull,waitForFixtureHull}=require('./fleet-fixture.cjs');
+const {chooseDesk,grantFixtureHull,waitForFixtureHull}=require('./fleet-fixture.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const fs=require('node:fs/promises');
@@ -23,7 +23,7 @@ async function photograph(page,name) {
 }
 async function visitOffice(page) {
   if (!await page.locator('#port-office').isVisible()) await page.locator('#port-open').click();
-  await page.locator('[data-office="mail"]').click();
+  await chooseDesk(page,'mail');
 }
 async function showMap(page) {
   if (await page.locator('#chart').isVisible()) return;
