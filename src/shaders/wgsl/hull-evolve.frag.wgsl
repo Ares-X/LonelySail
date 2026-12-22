@@ -64,12 +64,16 @@ fn main(@builtin(position) pixel: vec4<f32>) -> @location(0) vec4<f32> {
     // Where it has broken, eddies press on the surface from below, each for a third of a second.
     let white = textureLoad(uFroth_image, vec2<i32>(floor(field.uFrothEdge.xy + off*512f)) & vec2(1023i), 0i);
     if (white.w > .01f) {
-        let p = (field.uFrothEdge.zw + off*512f)*field.uStep.y;
+        // Stirred water is thick: waves a metre or two long die in it, the eddies' own ruffles among them, or these would
+        // break in their turn and keep the lane astern white for ever.
+        state = mix(state, wide, 1f - exp(-dt*2f*white.w));
+        // As large as the hull makes them: a third and an eighth of a metre behind a sloop, and so in texels.
+        let p = field.uFrothEdge.zw + off*512f;
         let beat = field.uLayer*3.1f;
         let turn = fract(beat);
-        let eddies = mix(boil(p*3.1f, floor(beat)) + .8f*boil(p*7.3f, floor(beat) + 40f),
-            boil(p*3.1f, floor(beat) + 1f) + .8f*boil(p*7.3f, floor(beat) + 41f), turn);
-        state.y += dt*9.81f*.13f*eddies*white.w;
+        let eddies = mix(boil(p*.25f, floor(beat)) + .8f*boil(p*.58f, floor(beat) + 40f),
+            boil(p*.25f, floor(beat) + 1f) + .8f*boil(p*.58f, floor(beat) + 41f), turn);
+        state.y += dt*9.81f*.04f*eddies*white.w;
     }
     // The hull's side pushes from the surface down to its foot: the top hand's breadth raises short steep waves at the
     // plate, what lies deeper only long ones.
