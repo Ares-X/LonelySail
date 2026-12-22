@@ -689,7 +689,7 @@ fn finishSkyResponse(material: f32, cloth: bool) -> f32 {
     if (material == 24f || material == 25f || material == 17f || material == 18f) { return 0.22f; }
     if (material == 28f || material == 29f || material == 23f || material == 38f ||
         material == 27f || (material > 5.5f && material < 6.5f) || material == 7.25f ||
-        material == 7.375f || material == 7.484375f || material == 7.46875f || material == 7.4375f) { return 0f; }
+        material == 7.375f || material == 7.40625f || material == 7.484375f || material == 7.46875f || material == 7.4375f) { return 0f; }
     if (material == 35f || material == 19.25f || material == 21f) { return 0.25f; }
     if (material == 19f || material == 2f || material == 22f || material == 30f || material == 33f) { return 0.55f; }
     if (material == 34f) { return 0.45f; }
@@ -1565,7 +1565,8 @@ fn shadeVessel() {
         N_2 = local_5;
     }
     V_2 = normalize(unnamed.uCamPos - vW_1);
-    if (dot(N_2, V_2) < 0f) {
+    // A blade of grass takes the light of the sky above it, from whichever side it is seen.
+    if (dot(N_2, V_2) < 0f && vM_1 != 7.40625f) {
         N_2 = -N_2;
     }
     vaultShade = 0f;
@@ -2707,6 +2708,9 @@ fn shadeVessel() {
             relief += close*.005f*(scale-1f);
             gloss_1 = 4f;
             specK_1 = .013f;
+        } else if (vM_1 == 7.40625f) {
+            gloss_1 = 4f;
+            specK_1 = 0.012f;
         } else if (vM_1 == 7.375f) {
             p_8 = vUV_1 * 2f - vec2(1f);
             p_8.y = p_8.y + 0.14f * p_8.x;

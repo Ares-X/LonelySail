@@ -17,6 +17,7 @@ import { SHOAL_REACH, SHOAL_SITES, SHOAL_TILES, radialDepth, shoalKind, surveyBe
 import { MeshBuilder } from '../vessels/geometry.js';
 import { Field, Weather, fbmJ, ihash, vnJ, elderWeather } from './weather.js';
 import { needleHeight, needleRockTriangles } from './needle-rock.js';
+import { TURF_CELL, TURF_REACH, addShoreTurf } from './shore-turf.js';
 import { ShorePropagation } from './shore-propagation.js';
 import { addShoreBoulder, buildDagonTablet, placeShoreRocks } from './landmarks.js';
 import { S, scenePresented, underway } from '../voyage/state.js';
@@ -1212,12 +1213,12 @@ function* addHillsideWoods(B,I,sector,count){
     const lee=clamp((w-e)*.009+(n-s)*.004,-.24,.24);
     let size,stems,height,mixed;
     if(island){
-      const edge=green+.23*basin+lee-(volcanic?.50:.41)-.52*smooth(.42,.95,grade)
+      const edge=green+.23*basin+lee-(volcanic?.45:.31)-.52*smooth(.42,.95,grade)
         -.67*smooth(limit*.64,limit+30,y);
       if(edge<=0)continue;
       const full=smooth(0,.39,edge);
       size=(13+21*r())*(.76+.36*full);
-      stems=Math.ceil(6*(.42+full)*(.65+size/42));
+      stems=Math.ceil(8*(.42+full)*(.65+size/42));
       height=(volcanic?5.8:8.)*(.67+.73*r())*(.79+.27*full);
       mixed=clamp(.10+.62*climate.warm+(volcanic?-.17:0)+.50*(green-.4),.08,.87);
     }else{
@@ -1550,6 +1551,35 @@ function polarSceneryView(I,pixels,frameTime){
   view.time=frameTime; view.goal=goal;
   return view;
 }
+function* buildShoreTurf(I,cx,cz,near){
+  const B=new WoodlandMesh(), climate=seaClimateAt(I.x,I.z,0), wind=climate.windAngle, arid=climate.moisture<.45;
+  const town=I.kind==='setsail' && shores.home.origin, seed=Math.floor(I.s[1]*6151);
+  const stone=scale3(I.bedrock,.9);
+  yield* addShoreTurf(B,{cx,cz,seed,wind,arid,near,heightAt:(x,z)=>islHeightJ(I,x,z),
+    keep(x,z){
+      if(!town)return true;
+      const u=Globe.dx(I.x-town.x)+x,v=I.z-town.z+z;
+      return !inChurchyard(u,v) && nearestLane('home',u,v).nearest>3;
+    }},
+    (r,x,y,z,w)=>coastalThicket(B,r,x,y-.05,z,w,wind,arid?.62:.36+.3*r()),
+    (r,x,y,z,w)=>addShoreBoulder(B,I,r,x,y,z,w,w*(.6+.35*r()),w*(.5+.4*r()),stone,r()*TAU));
+  return B.build();
+}
+// Cells of standing grass follow the eye along any surveyed shore.
+function collectShoreTurf(I,lx,lz,eye,vp,out){
+  const ex=eye[0]-lx,ez=eye[2]-lz,reach=Math.ceil(TURF_REACH/TURF_CELL);
+  const mx=Math.floor(ex/TURF_CELL),mz=Math.floor(ez/TURF_CELL);
+  for(let cx=mx-reach;cx<=mx+reach;cx++)for(let cz=mz-reach;cz<=mz+reach;cz++){
+    const x=(cx+.5)*TURF_CELL,z=(cz+.5)*TURF_CELL;
+    const range=Math.hypot(x-ex,z-ez);
+    if(range>TURF_REACH || Math.hypot(x,z)>I.R*islShapeJ(I,Math.atan2(z,x))+TURF_CELL)continue;
+    const key=I.id+'/turf/'+cx+','+cz, near=range<TURF_CELL*1.3;
+    const cell=near=>nearbyScenery.get(key+near) ||
+      requestScenery(key+near,I.x+x,I.z+z,(near?2:1)*TURF_CELL+(near?0:TURF_REACH+2*TURF_CELL),buildShoreTurf(I,cx,cz,near));
+    const far=cell(false).mesh, mesh=near && cell(true).mesh || far;
+    if(mesh?.count && inView(vp,lx+x,lz+z,TURF_CELL*.75,50))out.push(mesh);
+  }
+}
 function collectMainlandBanks(I,lx,lz,eye,vp,out){
   const count=Math.ceil(TAU*I.R/270), width=TAU/count;
   const dx=eye[0]-lx,dz=eye[2]-lz,range=Math.hypot(dx,dz);
@@ -1680,4 +1710,4 @@ function* buildGroveWood(I,branches){
 // Queued and resident coastal work, for the diagnostic panel (#435).
 const coastWork = () => ({tiles:pendingCoastalTiles.size, scenery:pendingScenery.size, groves:pendingGroves.size,
   shoreJobs:ShorePropagation.jobs.length, resident:nearbyScenery.size});
-export { uploadSurveyTile, WoodlandMesh, ISL_CELL, Islands, coastWork, SleeperPassage, addIslandScrub, bindCoastalSurvey, islandAttributes, reliefInstances, buildAtollGrove, buildIslandMesh, buildScrubMesh, coastalRadius, coastalSurvey, collectMainlandBanks, finishScenery, islHeightJ, islShapeJ, islandMeshRows, nearbyScenery, needleIslandRows, needleSurveyMesh, outerSkerries, polarSceneryView, prepareGroveWood, requestScenery, scheduleCoastWork, islandSightRange };
+export { uploadSurveyTile, WoodlandMesh, ISL_CELL, Islands, coastWork, SleeperPassage, addIslandScrub, bindCoastalSurvey, islandAttributes, reliefInstances, buildAtollGrove, buildIslandMesh, buildScrubMesh, coastalRadius, coastalSurvey, collectMainlandBanks, collectShoreTurf, finishScenery, islHeightJ, islShapeJ, islandMeshRows, nearbyScenery, needleIslandRows, needleSurveyMesh, outerSkerries, polarSceneryView, prepareGroveWood, requestScenery, scheduleCoastWork, islandSightRange };

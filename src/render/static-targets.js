@@ -80,7 +80,7 @@ function loadCoastMaterials(){
   const images=Array.from(document.querySelectorAll('#coast-materials img'));
   function layers(label,size) {
     return makeTexture({label,size,format:'rgba8unorm',view:'2d-array',mips:true,target:true,
-      filter:{...trilinear,...repeat,maxAnisotropy:4}});
+      filter:{...trilinear,...repeat,maxAnisotropy:8}});
   }
   const surface={texture:layers(sceneLabels["coastal-materials"],[512,512,6]),wood:layers(sceneLabels["weathered-planks"],[1024,1024,3]),ready:false};
   // An ImageBitmap hands its decoded pixels to the driver directly. Uploading the
