@@ -997,17 +997,18 @@ fn thinLace(raft: vec4<f32>, second: vec4<f32>, web: f32, film: f32, footprint: 
     let level = min(1f, film*(.4f + 1.1f*second.w));
     let edge = mix(.74f, .17f, pow(level, .8f));
     let torn = web + .16f*(raft.z - .5f);
-    let lace = smoothstep(edge, edge + .27f + min(.5f, 1.5f*footprint), torn)*smoothstep(.01f, .09f, level);
+    let lace = smoothstep(edge, edge + .5f - .23f*level + min(.5f, 1.5f*footprint), torn)*smoothstep(.01f, .09f, level);
     // It ends in loose bubbles that the water shows through, not at a line.
     let loose = smoothstep(edge - .3f, edge + .16f, torn)*smoothstep(.01f, .3f, level)*(.16f + .6f*raft.z*raft.z + .3f*second.y);
-    return vec2(lace, max(lace*(.3f + .3f*level + .45f*web), .7f*loose));
+    // What is left of it is a skin of single bubbles that the water shows through.
+    return vec2(lace, max(lace*(.15f + .7f*level + .25f*web), .7f*loose));
 }
 
-fn nearFroth(xz: vec2<f32>, laid: vec2<f32>, footprint: f32, dx: vec2<f32>, dy: vec2<f32>, light: vec3<f32>) -> NearFroth {
+fn nearFroth(xz: vec2<f32>, laid: vec2<f32>, remains: f32, footprint: f32, dx: vec2<f32>, dy: vec2<f32>, light: vec3<f32>) -> NearFroth {
     var out = NearFroth(0f, 0f, vec2(0f), 1f, .5f, 0f, 0f);
     let perMetre = unnamed.uFrothTile.z;
     let uv = xz*perMetre + unnamed.uFrothTile.xy;
-    let white = textureSampleLevel(uFroth_image, uFroth_sampler, uv, 0f);
+    let white = textureSampleLevel(uFroth_image, uFroth_sampler, uv, 0f)*vec4(1f, remains, remains, 1f);
     if (white.x + white.y + white.z < .003f) { return out; }
     let drift = textureSampleLevel(uFrothDrift_image, uFrothDrift_sampler, uv, 0f).xy;
     let scale = perMetre*unnamed.uFrothTile.w;
@@ -1018,8 +1019,12 @@ fn nearFroth(xz: vec2<f32>, laid: vec2<f32>, footprint: f32, dx: vec2<f32>, dy: 
     let second = textureSampleGrad(uBubbleRaft_image, uBubbleRaft_sampler, p.yx*.5f + vec2(.37f, .11f), .5f*gx.yx, .5f*gy.yx);
     out.bubbles = white.z*(.55f + .9f*second.w);
     out.stir = white.w;
-    let web = .40f*raft.x + .34f*raft.y + .26f*second.x;
-    let thin = thinLace(raft, second, web, white.y, footprint);
+    let broad = textureSampleGrad(uBubbleRaft_image, uBubbleRaft_sampler, p*.13f + vec2(.61f, .23f), .13f*gx, .13f*gy).w;
+    // A thick film covers alike. As it drains it opens first in patches of a metre or two.
+    let film = white.y*mix(.25f + smoothstep(.1f, .55f, broad), 1f, min(1f, white.y));
+    // Then the wide net parts and only its finer threads are left.
+    let web = dot(vec3(raft.xy, second.x), mix(vec3(.24f, .44f, .32f), vec3(.40f, .34f, .26f), smoothstep(.2f, .7f, film)));
+    let thin = thinLace(raft, second, web, film, footprint);
     let lace = thin.x;
     // Froth: lumps that stand above the water, ragged where the heap thins out.
     let e = max(.012f, footprint);
@@ -1628,17 +1633,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     var projected_1: f32;
     var coastLod: f32;
     var reflectedScene: vec4<f32>;
-    var ray_7: vec3<f32>;
-    var toWall: f32;
-    var hit_3: f32;
-    var reach_7: f32;
-    var point: vec3<f32>;
-    var reach_8: f32;
-    var point_1: vec3<f32>;
     var clip: vec4<f32>;
-    var uv_16: vec2<f32>;
-    var edge: vec2<f32>;
-    var valid: f32;
     var swellFace: f32;
     var shoreWindow: f32;
     var cover: f32;
@@ -2069,11 +2064,6 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     var localWriteDepthOrCoverage: f32;
     var conditionNearBridgeDeck: bool;
     var conditionSkipInactiveBand: bool;
-    var conditionTowardNearbyHullWall: bool;
-    var conditionValidHullWallHit: bool;
-    var conditionAscendingUnderBridge: bool;
-    var conditionBridgeAftEdgePassed: bool;
-    var conditionBridgeFootprintContainsRay: bool;
     var conditionCloseToTemple: bool;
     var conditionDiscardDistantSchool: bool;
     var conditionFishWithinHookRadius: bool;
@@ -2166,7 +2156,8 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     let frothFilm = unnamed.uNearTile.w*(1f - smoothstep(.42f, .46f, .5f*nearRim));
     var white = NearFroth(0f, 0f, vec2(0f), 1f, .5f, 0f, 0f);
     if (frothFilm > 0f) {
-        white = nearFroth(xz, input.vLaid, fp, dpdx(input.vLaid), dpdy(input.vLaid),
+        // The froth is carried only so far astern: from half way there it thins out, so that none is left to cut off.
+        white = nearFroth(xz, input.vLaid, 1f - smoothstep(.2f, .44f, .5f*nearRim), fp, dpdx(input.vLaid), dpdy(input.vLaid),
             select(unnamed.uMoonDir, unnamed.uSunDir, vec3<bool>(unnamed.uSunDir.y >= unnamed.uMoonDir.y)));
         wakeFoam = frothFilm*white.cover;
         wakeC = frothFilm*white.bubbles;
@@ -3038,76 +3029,41 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     coastLod = coastLod + unnamed.uMirrorBlur.x;
     reflectedScene = textureSampleLevel(uSceneReflection_image, uSceneReflection_sampler, coastUV, max(0f, coastLod
         - unnamed.uMirrorBlur.y));
-    let wallGapValue = wallGap;
-    let uHullSize1uValue = unnamed.uHullSize.y;
-    let nearBridgeValue2 = nearBridge;
     // The horizon lookup never contains the player's ship: she has a mirror of her own. Over flat water it is read straight
     // ahead, whatever the distance. A sloping face turns the ray, and how far that moves her image depends on how far the
-    // ray still has to go: to the hull beside it, or else to the middle of the ship.
-    let shipward = (unnamed.uBoatInv * vec4(R_1, 0f)).xz;
-    let toShip = -dot(hullLocal.xz, shipward)/max(.0001f, dot(shipward, shipward));
-    let missBy = length(hullLocal.xz + shipward*toShip);
+    // ray still has to go: to her side, taken as an ellipse about the nearer hull, or over the rail to the middle of the rig.
+    let shipRay = (unnamed.uBoatInv * vec4(R_1, 0f)).xyz;
+    let toShip = max(0f, -dot(hullLocal.xz, shipRay.xz)/max(.0001f, dot(shipRay.xz, shipRay.xz)));
     var ownShip = vec4(0f);
-    if ((toShip > 0f && missBy < 5f*unnamed.uHullSize.z) || wallGapValue < 1.4f*uHullSize1uValue || nearBridgeValue2) {
-        let uBoatInvValue2 = unnamed.uBoatInv;
-        let r1Value = R_1;
-        ray_7 = (uBoatInvValue2 * vec4<f32>(r1Value.x, r1Value.y, r1Value.z, 0f)).xyz;
-        toWall = -ray_7.x * sign(bl.x) * sign(hullLocal.x);
-        hit_3 = 10000f;
-        let toWallValue = (toWall > 0.025f);
-        conditionTowardNearbyHullWall = toWallValue;
-        if toWallValue {
-            conditionTowardNearbyHullWall = (wallGap < (1.4f * unnamed.uHullSize.y));
-        }
-        if conditionTowardNearbyHullWall {
-            reach_7 = wallGap / toWall;
-            point = hullLocal + ray_7 * reach_7;
-            let pointValue = (point.y < wallTop);
-            conditionValidHullWallHit = pointValue;
-            if pointValue {
-                conditionValidHullWallHit = (abs(point.z) < (3.48f * unnamed.uHullSize.z));
-            }
-            if conditionValidHullWallHit {
-                hit_3 = reach_7;
+    if (length(hullLocal.xz + shipRay.xz*toShip) < 5f*unnamed.uHullSize.z) {
+        let halfPlan = vec2(1.12f*unnamed.uHullSize.x, 3.5f*unnamed.uHullSize.z);
+        let from = (hullLocal.xz - vec2(select(-1f, 1f, hullLocal.x > 0f)*unnamed.uHullSize.w, 0f))/halfPlan;
+        let toward = shipRay.xz/halfPlan;
+        let speed = max(.0001f, length(toward));
+        let nearest = -dot(from, toward)/(speed*speed);
+        let miss = from + toward*nearest;
+        let toSide = max(0f, nearest - sqrt(max(0f, 1f - dot(miss, miss)))/speed);
+        var reach = mix(toSide, toShip, smoothstep(wallTop, wallTop + unnamed.uHullSize.y, hullLocal.y + shipRay.y*toSide));
+        if (nearBridge && overhead > 0f && shipRay.y > .035f) {
+            let deck = hullLocal.xz + shipRay.xz*(overhead/shipRay.y);
+            if (abs(deck.x) < unnamed.uBridgeDeck.x && deck.y > unnamed.uBridgeDeck.z && deck.y < unnamed.uBridgeDeck.w) {
+                reach = min(reach, overhead/shipRay.y);
             }
         }
-        let nearBridgeValue3 = nearBridge;
-        let overheadValue2 = overhead;
-        let sampleValue = (nearBridgeValue3 && (overheadValue2 > 0f));
-        conditionAscendingUnderBridge = sampleValue;
-        if sampleValue {
-            conditionAscendingUnderBridge = (ray_7.y > 0.035f);
-        }
-        if conditionAscendingUnderBridge {
-            reach_8 = overhead / ray_7.y;
-            point_1 = hullLocal + ray_7 * reach_8;
-            let point1Value = (abs(point_1.x) < unnamed.uBridgeDeck.x);
-            conditionBridgeAftEdgePassed = point1Value;
-            if point1Value {
-                conditionBridgeAftEdgePassed = (point_1.z > unnamed.uBridgeDeck.z);
-            }
-            let phi_pastBridgeAftEdgeForRay = conditionBridgeAftEdgePassed;
-            conditionBridgeFootprintContainsRay = phi_pastBridgeAftEdgeForRay;
-            if phi_pastBridgeAftEdgeForRay {
-                conditionBridgeFootprintContainsRay = (point_1.z < unnamed.uBridgeDeck.w);
-            }
-            if conditionBridgeFootprintContainsRay {
-                hit_3 = min(hit_3, reach_8);
-            }
-        }
-        if (hit_3 > 2.6f*unnamed.uHullSize.y) { hit_3 = max(0f, toShip); }
-        clip = unnamed.uReflectionVP * vec4<f32>(vWorld_1+R_1*hit_3,1f);
-        uv_16 = vec2(0.5f) + clip.xy * 0.5f / vec2(max(0.001f, clip.w));
-        edge = min(uv_16, vec2(1f) - uv_16);
-        valid = smoothstep(0f, 0.045f, min(edge.x, edge.y)) * step(0.001f, clip.w);
+        clip = unnamed.uReflectionVP * vec4<f32>(vWorld_1 + R_1*reach, 1f);
+        let shipUV = vec2(0.5f) + clip.xy * 0.5f / vec2(max(0.001f, clip.w));
+        let margin = min(shipUV, vec2(1f) - shipUV);
+        let valid = smoothstep(0f, 0.045f, min(margin.x, margin.y)) * step(0.001f, clip.w);
         // Ripples too fine to see spread her image by their slopes, more the farther the ray still has to go.
-        let reachShare = hit_3/(hit_3 + dist);
+        let reachShare = reach/(reach + dist);
         // So do the turns of her own ray from one pixel to the next, which on a near wave are the larger part.
         let shipSpread = sqrt(1.7f*opticalVariance + max(dot(rayDx, rayDx), dot(rayDy, rayDy)));
         let mirrorLod = log2(max(1f, reachShare*shipSpread*mirrorSize.y/max(.27f, rc.w)));
         // In wind the waves in between hide her from a facet that looks out too low, unless it lies right beside her.
-        let overCrests = mix(1f, visibleHorizon, windCover*smoothstep(.5f*unnamed.uHullSize.z, 2f*unnamed.uHullSize.z, hit_3));
-        ownShip = valid*overCrests*textureSampleLevel(uVesselReflection_image,uVesselReflection_sampler,uv_16,mirrorLod);
+        let overCrests = mix(1f, visibleHorizon, windCover*smoothstep(.5f*unnamed.uHullSize.z, 2f*unnamed.uHullSize.z, reach));
+        // A face turned away from her shows none of her, though the mirror's eye, under the keel, may look through her there.
+        let facing = smoothstep(0f, .4f, nearest*speed);
+        ownShip = facing*valid*overCrests*textureSampleLevel(uVesselReflection_image,uVesselReflection_sampler,shipUV,mirrorLod);
     }
     // In calm water the coast stays crisp on the upward-facing part of
     // a swell; its leeward shoulder reflects the sky above the shoreline.
