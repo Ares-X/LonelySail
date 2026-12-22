@@ -44,7 +44,8 @@ export function initFreeSail() {
     // A side sheet, not a modal: the sea behind it shows each change of weather and hour.
     panel.show(); weather.focus();
   };
-  panel.querySelector('.panel-close').onclick=()=>panel.close();
+  // Back to the helm: a focus ring left on the toolbar would follow the captain out to sea.
+  panel.querySelector('.panel-close').onclick=()=>{panel.close(); document.activeElement?.blur();};
   panel.onkeydown=event=>{ if (event.key==='Escape') { event.preventDefault(); panel.close(); byId('free-open').focus(); } };
   weather.onchange=()=>Weather.setOverride(Number(weather.value));
   hour.oninput=()=>{Weather.hour=Number(hour.value); Weather.hourTgt=null; showHour();};
