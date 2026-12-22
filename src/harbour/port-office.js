@@ -18,6 +18,7 @@ import { VoyageLog } from '../journal/voyage-log.js';
 import { VoyageJournal } from '../journal/voyage-journal.js';
 
 import { FishMarket } from './fish-market.js';
+import { deskOpen, desksOpenedBy } from './port-desks.js';
 import { Provisions } from './provisions.js';
 import { VoyageSurvival } from '../voyage/survival.js';
 import { Ledger } from '../storage/ledger.js';
@@ -41,7 +42,7 @@ const officeWord=(key,values)=>t('port-office',key,values);
 const actionError=error=>error.code==='wrong-harbor'?officeWord('wrongHarbor'):error.message;
 
 const PortOffice = {
-  tab:'freight', busy:false,
+  tab:'freight', busy:false, newDesks:[],
   init() {
     this.panel=byId('port-office');
     this.content=byId('office-content');
@@ -100,6 +101,11 @@ const PortOffice = {
     if (Shipyard.fit(Boat.ship.id).condition<100) due.push('shipyard');
     return [...due,...HarbourContracts.dueTabs(port)];
   },
+  // Each voyage brought home earns some talk on the quay, and in time another desk.
+  landfall({returns,heard}) {
+    this.newDesks=desksOpenedBy(returns);
+    if (heard) toast(officeWord('quayTalk',{place:chartedPlaceName(heard),note:chartedPlaceNote(heard).match(/^.*?[。.]/)[0]}));
+  },
   open(tab,readLetter=false) {
     if (!VoyageSurvival.canAct) return;
     // The first look at a harbour opens where there is business; after that the office remembers the page.
@@ -108,7 +114,9 @@ const PortOffice = {
     else if (!tab && port.id!==this.greeted) { this.greeted=port.id; tab=this.dueHere(port)[0]; }
     this.tab=tab || this.tab; this.readLetter=readLetter;
     if (!this.panel.open) {this.checkpoint(); this.viewedMarket=null; UI.togglePanel('port-office');}
-    this.status.textContent='';
+    this.status.textContent=port && this.newDesks.length ?
+      officeWord('newDesks',{desks:this.newDesks.map(desk=>officeWord('desk-'+desk)).join(officeWord('deskJoin'))}) : '';
+    if (port) this.newDesks=[];
     this.refresh();
   },
   keeperWaiting(port) {
@@ -151,6 +159,7 @@ const PortOffice = {
       b.setAttribute('aria-label',label);
       b.setAttribute('aria-pressed',String(tab===highlighted));
       b.toggleAttribute('data-due',due.includes(tab));
+      b.hidden=!deskOpen(Ledger.state,tab) && tab!==highlighted && !due.includes(tab);
     }
     const active=document.activeElement, scroll=this.content.scrollTop;
     const restoreFocus=this.content.contains(active);
@@ -376,7 +385,7 @@ const PortOffice = {
         parcel(offers,kind,port.id,'',job.pay,
           button('accept-'+kind,full?freightWord('noSpace'):freightWord('takeCargo'),()=>this.run(()=>Freight.start(kind),freightWord('freightLoaded')),full));
       }
-      if (!this.readLetter) {
+      if (!this.readLetter && deskOpen(Ledger.state,'longRoutes')) {
         heading(officeWord('longRoutes'),'compass');
         const voyages=document.createElement('div');
         voyages.className='freight-offers'; root.append(voyages);
@@ -393,7 +402,7 @@ const PortOffice = {
             button('accept-'+kind,label,()=>this.run(()=>Freight.start(kind),officeWord('routeReceipt')),!!(locked || done || full || exhausted)));
         }
       }
-      this.tradeOffer(other || counter(freightWord('deskTrade')),port,dest,button);
+      if (deskOpen(Ledger.state,'trade')) this.tradeOffer(other || counter(freightWord('deskTrade')),port,dest,button);
     }
     if (!this.readLetter) {
       const eclipse=port && nextEclipse(S.wt,Weather.hour);
@@ -409,8 +418,8 @@ const PortOffice = {
       ShoreSalvage.office(root,port);
       for (const contract of HarbourContracts.entries) {
         const notice=contract.quayNotice?.(port);
-        if (!notice) continue;
         const {tab,icon}=contract.station;
+        if (!notice || !deskOpen(Ledger.state,tab)) continue;
         entry(icon,officeWord(tab+'-full'),notice.detail,button(notice.key,notice.action,()=>this.visit(tab)));
       }
     }

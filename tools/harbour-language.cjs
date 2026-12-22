@@ -171,6 +171,29 @@ async function openOrdinaryFree(page,site,language) {
   await expectOrdinaryFree(page,language);
 }
 
+// Every desk is open to a skipper with a few returns behind them. The public build has no test hooks.
+async function comeHomeOften(page) {
+  await page.evaluate(async()=>{
+    for (const {name} of await indexedDB.databases()) await new Promise((resolve,reject)=>{
+      const open=indexedDB.open(name);
+      open.onerror=()=>reject(open.error);
+      open.onsuccess=()=>{
+        const db=open.result;
+        if (!db.objectStoreNames.contains('accounts')) {db.close(); resolve(); return;}
+        const tx=db.transaction('accounts','readwrite'), store=tx.objectStore('accounts'), read=store.get('captain');
+        read.onsuccess=()=>{
+          const account=read.result;
+          if (!account) return;
+          account.navigation.tradeTrip={count:3,origin:account.navigation.berth,away:false};
+          store.put(account,'captain');
+        };
+        tx.oncomplete=()=>{db.close(); resolve();};
+        tx.onabort=()=>reject(tx.error);
+      };
+    });
+  });
+}
+
 async function visitHarbour(browser, site, language, viewport, screenshotFolder) {
   const english=language==='en', report=[], errors=[];
   const context=await browser.newContext({locale:english?'en-US':'zh-CN',viewport});
@@ -205,6 +228,9 @@ async function visitHarbour(browser, site, language, viewport, screenshotFolder)
   }
   try {
     await openOrdinaryFree(page,site,language);
+    await comeHomeOften(page);
+    await page.reload({waitUntil:'domcontentloaded'});
+    await expectOrdinaryFree(page,language);
     await page.locator('#port-open').click();
     assert.equal(await panel.locator('[data-office]').count(),desks.length);
     for (const [desk,en,zh,witnesses] of desks) {

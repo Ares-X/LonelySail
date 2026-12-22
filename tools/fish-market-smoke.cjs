@@ -466,7 +466,7 @@ async function checkMarketVoyage(browser) {
     await market(phone,'tackle');
     const layout=await phone.locator('#port-office').evaluate(panel=>{
       const content=panel.querySelector('#office-content');
-      const targets=panel.querySelectorAll('#office-tabs button,select');
+      const targets=panel.querySelectorAll('#office-tabs button:not([hidden]),select');
       return {overflow:content.scrollWidth-content.clientWidth,
         tappable:Array.from(targets).every(el=>el.offsetWidth>=44 && el.offsetHeight>=44)};
     });
