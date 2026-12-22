@@ -10,6 +10,7 @@ struct gl_DefaultUniformBlock {
     uT: f32,
     uDay: f32,
     uElderWeather: f32,
+    uRippleTile: f32,
 }
 
 struct FragmentOutput {
@@ -19,7 +20,14 @@ struct FragmentOutput {
 
 @group(1) @binding(0) 
 var<uniform> unnamed: gl_DefaultUniformBlock;
+// The sea's own ripples over a repeating tile (render/passes/ripples.js).
+@group(1) @binding(1)
+var uRipples_image: texture_2d_array<f32>;
+@group(1) @binding(2)
+var uRipples_sampler: sampler;
 var<private> vUv_1: vec2<f32>;
+// Angle one pixel covers.
+var<private> rayWidth: f32;
 var<private> o: vec4<f32>;
 var<private> gl_FragDepth: f32 = 0f;
 
@@ -600,13 +608,6 @@ fn trenchRadiance(ro_1: ptr<function, vec3<f32>>, rd_1: ptr<function, vec3<f32>>
     var param_93: f32;
     var param_94: vec2<f32>;
     var param_95: f32;
-    var chopUV: vec2<f32>;
-    var cap_1: vec2<f32>;
-    var param_96: vec2<f32>;
-    var param_97: vec2<f32>;
-    var ruffles: vec2<f32>;
-    var param_98: vec2<f32>;
-    var param_99: vec2<f32>;
     var interfaceN: vec3<f32>;
     var cosI: f32;
     var skyWindow: f32;
@@ -914,22 +915,19 @@ fn trenchRadiance(ro_1: ptr<function, vec3<f32>>, rd_1: ptr<function, vec3<f32>>
             let _e1201 = trenchWave((&param_94), (&param_95));
             grad = (vec2<f32>(_e1196, _e1201)-vec2(wave));
             grad = ((mat2x2<f32>(vec2<f32>(0.83f, -0.55f), vec2<f32>(0.55f, 0.83f)) * grad) * 4.181818f);
-            chopUV = (((mat2x2<f32>(vec2<f32>(0.72f, 0.69f), vec2<f32>(-0.69f, 0.72f)) * p_11.xz) * 1.14f) + ((tide-vec2(0.5f)) * 1.9f));
-            chopUV = (chopUV + (vec2<f32>(-0.093f, 0.072f) * (*time_3)));
-            param_96 = chopUV;
-            let _e1223 = trenchNoise((&param_96));
-            param_97 = (chopUV + vec2<f32>(3.8f, 5.6f));
-            let _e1226 = trenchNoise((&param_97));
-            cap_1 = (vec2<f32>(_e1223, _e1226)-vec2(0.5f));
-            param_98 = ((chopUV * 2.67f) + cap_1);
-            let _e1234 = trenchNoise((&param_98));
-            param_99 = (((chopUV * 2.35f) + vec2((0.67f * wave))) + vec2(6f));
-            let _e1243 = trenchNoise((&param_99));
-            ruffles = (vec2<f32>(_e1234, _e1243)-vec2(0.5f));
-            grad = (grad + ((cap_1 * 1.02f) + (ruffles * 0.58f)));
+            // The ripples the sea carries at this moment, seen from below. The pixel's footprint stretches along the view.
+            let above = (p_11.xz + unnamed.uCamPos.xz - unnamed.uEye.xz) / unnamed.uRippleTile;
+            let heading = normalize((*rd_1).xz + vec2(1e-5f));
+            let across = vec2(-heading.y, heading.x) * (surface * rayWidth / unnamed.uRippleTile);
+            let along = heading * (surface * rayWidth / (unnamed.uRippleTile * max((*rd_1).y, 0.05f)));
+            let ripple = textureSampleGrad(uRipples_image, uRipples_sampler, above, 0i, across, along).xy;
+            let steepness = textureSampleGrad(uRipples_image, uRipples_sampler, above, 1i, across, along).w;
+            grad = 0.8f * grad + 1.7f * ripple;
             interfaceN = normalize(vec3<f32>(-(grad.x), 1f, -(grad.y)));
             cosI = clamp(dot((*rd_1), interfaceN), 0f, 1f);
-            skyWindow = smoothstep(0.617f, 0.739f, cosI);
+            // Light comes down only through faces turned within 49° of the ray. Ripples finer than the pixel blur that edge.
+            let edge = 0.04f + 0.35f * sqrt(max(0f, steepness - dot(ripple, ripple)));
+            skyWindow = smoothstep(0.661f - edge, 0.661f + edge, cosI);
             glancing = smoothstep(0.13f, 0.65f, cosI);
             param_100 = ((uv_6 * 0.33f) + (vec2<f32>(0.028f, -0.012f) * (*time_3)));
             let _e1275 = trenchFractal((&param_100));
@@ -1038,6 +1036,7 @@ fn traceWaterColumn() {
     let _e27 = ((vUv_1 * 2f)-vec2(1f));
     ray = (_e23 * vec4<f32>(_e27.x, _e27.y, 1f, 1f));
     d_1 = normalize((ray.xyz / vec3(ray.w)));
+    rayWidth = 0.7f * length(fwidth(d_1));
     param_113 = unnamed.uEye;
     param_114 = d_1;
     param_115 = unnamed.uT;
