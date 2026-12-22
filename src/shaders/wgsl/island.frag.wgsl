@@ -2255,7 +2255,6 @@ fn shadeLand() {
     var skyRadianceAtLod2: f32;
     var hd: vec3<f32>;
     var hor_1: vec3<f32>;
-    var dryHeight: f32;
     var clearUpland: f32;
     var air: f32;
     var a_8: f32;
@@ -3136,13 +3135,10 @@ fn shadeLand() {
         lowBank = skyRadianceAtSample3;
         hor_1 = mix(hor_1, lowBank, vec3(farAir));
     }
-    // Polar marine haze stays near the apron on clear days. A real fog bank
-    // still obscures the source mountains and the front as it moves ashore.
-    dryHeight = step(1.5f, unnamed.uWorldCoast) * smoothstep(5f, 43f, vH_1) * (1f - smoothstep(0.28f, 0.7f, unnamed.uSkyFog));
     clearUpland = step(0.000001f, unnamed.uReliefSurvey.x) * (1f - smoothstep(0.14f, 0.65f, unnamed.uSkyFog));
     air = 0.00012f * (1f - 0.47f * clearUpland) + unnamed.uNeedleCoast * 0.00024f * (1f - smoothstep(16f, 58f, vH_1));
     // The fog path below accounts for droplets. Match the water's single extinction path.
-    a_8 = 1f - exp(-dist * air * (1f - 0.85f * dryHeight));
+    a_8 = 1f - exp(-dist * air);
     col_4 = mix(col_4, hor_1 * 0.97f, vec3(clamp(a_8, 0f, 0.97f)));
     // Distance haze on the low reef receives the same bank light as the water
     // and sky immediately behind it. This also applies in the reflection pass.
@@ -3160,7 +3156,7 @@ fn shadeLand() {
         horizonFog = mix(horizonFog, lowBank * mix(0.84f, 1f, smoothstep(0.14f, 0.65f, unnamed.uSkyFog)), vec3(farAir));
         col_4 = mix(col_4, lowBank * 0.78f, vec3(unnamed.uMythBank.x * farAir * (1f - exp(-dist * 0.0004f))));
     }
-    col_4 = mix(col_4, horizonFog, vec3(1f - exp(-dist * unnamed.uFogDen * (1f - 0.63f * localMist) * (1f - 0.52f * dryHeight))));
+    col_4 = mix(col_4, horizonFog, vec3(1f - exp(-dist * unnamed.uFogDen * (1f - 0.63f * localMist))));
     rainPath_1 = 0f;
     offshoreViewD = -V;
     offshoreViewRange = dist;
