@@ -6,10 +6,13 @@ const path=require('node:path');
 const {mkdir}=require('node:fs/promises');
 const {pathToFileURL}=require('node:url');
 const {runBrowserSmoke} = require('./browser.cjs');
+const {ensureUnderway} = require('./fleet-fixture.cjs');
 const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
 const photos=process.env.GALLEY_PHOTOS;
 
 async function restaurant(page) {
+  // The title page keeps the harbour call off a phone screen; the boat has to be cast off first.
+  await ensureUnderway(page,true);
   await page.locator('#port-open').click();
   await page.locator('[data-office="market"]').click();
   await page.locator('#galley-open').waitFor();
@@ -136,7 +139,7 @@ runBrowserSmoke(async browser=>{
     assert.equal(await page.locator('#hearth').getAttribute('data-dish'),'tea');
     await snap(page,'小禾的茶泡饭');
     await page.reload(); await restaurant(page);
-    assert.match(await page.locator('.market-hearth').innerText(),/禾婆婆/);
+    assert.match(await page.locator('.market-hearth').innerText(),/小禾/);
     assert.equal(await page.evaluate(()=>sailQA.Ledger.state.fishMarket.hearth.cape.teaForSister),'沙丁鱼');
     assert.deepEqual(errors,[]);
     console.log('通过两港借灶、三道拿手菜、留鱼交单、首份回礼、姐妹回信和读档');

@@ -288,6 +288,7 @@ export default {
   "tradeProfit": "货款 {sale} · 赔付 {claim} · 本航赚 {delta} 银币",
   "tradeLoss": "货款 {sale} · 赔付 {claim} · 本航亏 {delta} 银币",
   "lampPay": "交货收入 {gross} 银币（含首次亮灯礼金 {bonus}）",
+  "freightLoss": "完好度 {percent}%（{cause}）",
   "freightPay": "交货收入 {gross} 银币",
   "damagePaid": "原运费 {quoted} 银币 · {cause}，货损少付 {damage} 银币 · {amount}",
   "reason.deck-wave": "破浪冲过甲板，货物受损",
