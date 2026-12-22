@@ -16,6 +16,7 @@ const PR = {
   lightning: make('lightning-channel', 'lightning channel'),
   spindrift: make('windblown-sea-spray', 'windblown sea spray'),
   breakerLips: make('breaking-wave-lips', 'breaking wave lips'),
+  shoreBreaker: make('shore-breaker', 'shore breaker'),
   breakerSpray: make('released-crest-droplets', 'released crest droplets'),
   rigging: make('filtered-rigging', 'filtered rigging'),
   ridge: make('ridge', 'ridge'),

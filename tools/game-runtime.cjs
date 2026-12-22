@@ -46,7 +46,7 @@ function runtimeAssets(program, assetURL) {
 // says so when it is drawn (src/render/programs.js).
 // The observer sees the port from the sea. Only ShoreVisit sets Cam.shoreTime
 // to enable the on-foot paint, glow, rain, mist, local shadows and contact passes.
-const observerPrograms = ['woodland', 'woodland-shadow', 'three-cargo-depth', 'port-town', 'boat', 'rail-overflow', 'breaking-wave-lips', 'bright', 'comp', 'down', 'drifting-sea-ice', 'filtered-rigging',
+const observerPrograms = ['woodland', 'woodland-shadow', 'three-cargo-depth', 'port-town', 'boat', 'rail-overflow', 'breaking-wave-lips', 'shore-breaker', 'bright', 'comp', 'down', 'drifting-sea-ice', 'filtered-rigging',
   'flying-fish', 'flying-fish-surface-rings', 'glow', 'island', 'island-depth', 'island-resolve', 'lantern-fog', 'lightning-channel',
   'low-sea-mist', 'ocean', 'ocean-resolve', 'ocean-spectral-detail', 'offshore-air', 'pine-mist-sunlight', 'pts', 'rain',
   'released-crest-droplets', 'water-fft', 'hull-imprint', 'hull-evolve', 'hull-spectrum', 'hull-surface', 'hull-climb', 'hull-raise', 'hull-froth', 'spray-evolve', 'spray-landing', 'spray-blobs', 'spray-surface', 'bubble-raft', 'ripple-bake', 'sun-net', 'sea-mist-depth-resolve', 'sea-surface-film', 'sky', 'sky-reflection', 'sky-upsample', 'sun-beams', 'up', 'vessel-shadow', 'windblown-sea-spray'];
