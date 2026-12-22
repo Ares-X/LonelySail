@@ -18,7 +18,7 @@ const root = path.resolve(__dirname, '../..');
 const option = (name, fallback) => { const arg = process.argv.find(arg => arg.startsWith('--' + name + '=')); return arg ? arg.slice(name.length + 3) : fallback; };
 // PR entries that draw on the baseline side. Everything else, Three's programs included, is skipped,
 // which leaves each target exactly as it was cleared — what the WebGPU side has for the passes not yet ported.
-const PORTED = ['ocean', 'oceanResolve', 'sky', 'reflection', 'bright', 'down', 'up', 'comp', 'shadow', 'boat', 'isl', 'islDepth', 'islResolve', 'rigging', 'pts', 'shower', 'rain', 'railOverflow', 'glow', 'lightning', 'retina', 'mist', 'mistUp', 'pineShadow', 'campFlame', 'campFire', 'breakerLips', 'breakerSpray', 'spindrift', 'sleeper',
+const PORTED = ['ocean', 'oceanResolve', 'sky', 'reflection', 'bright', 'down', 'up', 'comp', 'shadow', 'boat', 'isl', 'islDepth', 'islResolve', 'rigging', 'pts', 'shower', 'rain', 'railOverflow', 'glow', 'lightning', 'retina', 'mist', 'mistUp', 'pineShadow', 'campFlame', 'campFire', 'spindrift', 'sleeper',
   'driftIce', 'tackle', 'flyingFish', 'flyingRings', 'plankton', 'whaleBreath', 'undersea', 'deepOne',
   'jellies', 'nightSwimmers', 'reefSkin', 'reefWake'];
 // The programs three's renderer built: the camp's props, the berth's cargo and the sea turtle.
@@ -28,7 +28,6 @@ PORTED.push('three');
 function installBaseline(ported) {
   // These programs are made on first use, inside their pass, not in the PR table.
   const lazy = {campFlame:() => sailQA.CampFirePass.volume, campFire:() => sailQA.CampFirePass.composite,
-    breakerLips:() => sailQA.breakerLips.program, breakerSpray:() => sailQA.breakerLips.spray,
     // Made inside their modules, which the baseline's diagnostic bindings do not all expose: found by the name they were linked under.
     driftIce:() => ({p:window.__programs.get('drifting sea ice')}), tackle:() => ({p:window.__programs.get('fishing tackle')}),
     flyingFish:() => ({p:window.__programs.get('flying fish')}), flyingRings:() => ({p:window.__programs.get('flying fish surface rings')}),

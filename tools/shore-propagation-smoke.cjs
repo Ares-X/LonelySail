@@ -27,9 +27,8 @@ const shaders={
   // The sea surface: the game's ocean vertex stage, vWorld and vH.
   surface:probeVertex('ocean',()=>`aPos_1 = aPos; gl_VertexIndex_1 = i32(probeIndex); gl_InstanceIndex_1 = 0i; displaceOceanVertex();
   let value = vec4<f32>(vWorld, vH);`),
-  // The root of a breaking-wave sheet.
-  breaker:probeVertex('breaking-wave-lips',({name})=>`var q = aPos.xy; var age = 0.0; var spacing = aPos.z;
-  let point = ${name(/breakerRoot\w*/)}(&q, &age, &spacing); let value = vec4<f32>(point, point.y);`),
+  // The water a breaking sea stands on.
+  breaker:probeVertex('shore-breaker',()=>`let point = seaPoint(aPos.xy, aPos.z).at; let value = vec4<f32>(point, point.y);`),
   // The surface point under a hull-contact vertex (the shared wave stage of the rain stage).
   contact:probeVertex('rain',({name})=>`var q = aPos.xy; var age = 0.0;
   let point = ${name(/nearWavePoint\w+/)}(&q, &age); let value = vec4<f32>(point, point.y);`)
