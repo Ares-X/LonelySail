@@ -100,7 +100,7 @@ const RockSurf = {
   // Over a low lip only the long swell throws spray, as its front lands (rockSwash in island.frag). Wind chop just laps.
   lap(f, t) {
     const w = f.wave, x = f.x - Waves.originX, z = f.z - Waves.originZ, [dx, dz, k, turns] = Waves.swash;
-    const landed = Math.floor(turns - k * (dx * x + dz * z) - ShorePropagation.delay(x, z) / TAU);
+    const landed = Math.floor(turns - k * (dx * x + dz * z) - ShorePropagation.delay(x, z) / TAU + .25);
     const before = w.landed, wave = Waves.Hs * f.open;
     w.landed = landed;
     if (before === undefined || landed === before || wave < .8 || -(f.nx * dx + f.nz * dz) < .2) return;
