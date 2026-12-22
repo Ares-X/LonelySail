@@ -12,6 +12,7 @@ async function launchBrowser(options = {}) {
     args = defaultBrowserArgs(),
     channel = process.env.CHROME_CHANNEL || 'chrome',
     headless = true,
+    wholeChart = true,
     ...rest
   } = options;
   const launch = {channel, headless, args, ...rest};
@@ -19,10 +20,10 @@ async function launchBrowser(options = {}) {
     ? require('./smoke-browser.cjs').connectBrowser(chromium, launch) : chromium.launch(launch));
   const newContext = browser.newContext.bind(browser);
   // Existing game smokes assert Chinese. Playwright's newPage also uses newContext.
-  // Smokes start with the whole chart unless they set the player's exploration choice themselves.
+  // Smokes start with the whole chart; those that check what a player's storage holds pass wholeChart: false.
   browser.newContext = async (options = {}) => {
     const context = await newContext({locale:'zh-CN', ...options});
-    await context.addInitScript(() => {
+    if (wholeChart) await context.addInitScript(() => {
       try {localStorage.getItem('lone-sail.chart-survey') ?? localStorage.setItem('lone-sail.chart-survey','0');} catch {}
     });
     return context;

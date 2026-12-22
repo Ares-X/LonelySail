@@ -904,7 +904,7 @@ async function offlineVoyage(page, site) {
 module.exports = {startSite};
 
 if (require.main === module) (async () => {
-  const browser = await launchBrowser();
+  const browser = await launchBrowser({wholeChart:false});
   let site;
   try {
     const remote=process.argv[2];
