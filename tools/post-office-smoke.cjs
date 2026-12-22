@@ -5,8 +5,10 @@ const assert=require('node:assert/strict');
 const {mkdir}=require('node:fs/promises');
 const path=require('node:path');
 const {runBrowserSmoke} = require('./browser.cjs');
+const {seasonedCaptain} = require('./fleet-fixture.cjs');
 const game=qaGameURL()+'?test';
 async function post(page) {
+  await seasonedCaptain(page);
   await page.locator('#port-open').click();
   await page.getByRole('button',{name:'海上邮栈',exact:true}).click();
 }

@@ -1,5 +1,6 @@
 import { Activity } from '../../voyage/activity.js';
 import { Boat, stayAngle, yardAngle } from '../../vessels/boat-state.js';
+import { CrewMotion } from '../../vessels/crew-motion.js';
 import { M4, TAU, add3, cross3, dot3, mix3, norm3, scale3, smooth } from '../../core/math.js';
 import { State, beginPass, bindTexture, draw, endPass, setU } from '../gpu.js';
 import { rigSpanMesh } from '../../vessels/vessel-mesh.js';
@@ -41,7 +42,7 @@ function boatCommon(P, W, lanternPos) {
   setU(P, 'uWaterCol',W.water); setU(P, 'uCloudBase', Sky.cloudBase); setU(P,'uPineDawn',Sky.pineDawn);
   setU(P, 'uSunDir', Sky.sunDir); setU(P, 'uMoonDir', Sky.moonDir);
   setU(P, 'uCamPos', Cam.pos); setU(P, 'uCamXZ', [Cam.pos[0], Cam.pos[2]]); setU(P, 'uSunCol', Sky.sunCol); setU(P, 'uMoonCol', Sky.moonCol); setU(P, 'uAmbTop', Sky.solidSky); setU(P, 'uAmbBot', Sky.ambBot);
-  setU(P, 'uFogCol', Sky.fogCol); setU(P, 'uFogDen', W.fog); setU(P, 'uLanternPos', lanternPos); setU(P, 'uLanternCol', [1.0, 0.6, 0.26]);
+  setU(P, 'uFogCol', Sky.fogCol); setU(P, 'uFogDen', W.fog); setU(P, 'uLanternPos', lanternPos); setU(P, 'uLanternCol', scale3([1.0, 0.6, 0.26], S.lampPower));
   setU(P, 'uLanternOn', S.lanternOn); setU(P, 'uWet', Boat.wet); setU(P, 'uVP', Cam.vp); setU(P, 'uT', vesselAnimationTime(S.t));
   setU(P, 'uBillow', 0); setU(P, 'uLuff', 0); setU(P, 'uBend', 0); setU(P, 'uFluke', 0);
   setU(P,'uWorksLightVP',worksLightVP); setU(P,'uWorksReady',worksReady); setU(P,'uWorksTexel',worksTexel); setU(P,'uWorksDepth',worksDepth);
@@ -167,7 +168,9 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
   const emptySeat=state===Boat && Activity.survival!=='aboard';
   const pushing=state===Boat && (state.shoal?.working || state.poleOut) && !emptySeat;
   const phase=pushing ? TAU*(state.shoal?.time ?? state.poleOut)/1.6 : 0;
-  const crew=!emptySeat && parts.hull.pose?.(pushing ? .28+.27*Math.sin(phase) : state.rudder);
+  // In his own eyes the body stays under the view; everyone else sees him work.
+  const motion=state===Boat && !pushing && !Cam.atCrewEye ? CrewMotion : undefined;
+  const crew=!emptySeat && parts.hull.pose?.(pushing ? .28+.27*Math.sin(phase) : state.rudder,motion);
   const span=emptySeat?parts.crewSpan:filtered && state===Boat && Cam.atCrewEye?parts.headSpan:null;
   // Keep the helmsman out of the cockpit after a fall and its face out of the deck camera.
   const fit=shipFit(state.ship.id);
@@ -200,7 +203,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
       ? [x + Math.sin(angle)*part.arm, y, z + (Math.cos(angle)-1)*part.arm] : part.pivot;
     const helm = M4.trs(pivot, part.axis === 'rudder' ? angle : 0, 0, part.axis === 'wheel' ? angle : 0);
     setU(P, 'uModel', M4.mul(model, helm));
-    if(part.sleeve && !emptySeat) part.mesh.pose(angle,helm,crew);
+    if(part.sleeve && !emptySeat) part.mesh.pose(angle,helm,crew,motion?.version);
     draw(P,part.mesh,render,0,emptySeat && part.hand ? part.hand.first : part.mesh.count);
   }
   if (P.u.uSailSpray) {

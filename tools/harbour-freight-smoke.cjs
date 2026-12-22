@@ -1,7 +1,7 @@
 /* Sail both piers under long frames and settle each delivery once across tabs. */
 'use strict';
 const {qaGameURL} = require('./qa-build.cjs');
-const {grantFixtureHull,ensureUnderway}=require('./fleet-fixture.cjs');
+const {grantFixtureHull,ensureUnderway,seasonedCaptain}=require('./fleet-fixture.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const path=require('node:path');
@@ -402,6 +402,7 @@ runBrowserSmoke(async browser=>{
     await page.keyboard.press('b');
     await page.locator('[data-ship=junk]').click();
     await page.waitForFunction(()=>sailQA.Boat.ship.id==='junk');
+    await seasonedCaptain(page);
     await office(page);
     const merchant=await merchantTrips(page,other,coins);
     // Competing quotes must read the committed balance, including when one sale is rejected.

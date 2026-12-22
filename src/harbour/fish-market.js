@@ -5,11 +5,12 @@ import { randomId } from '../core/voyage-random.js';
 import { nextEclipse } from '../world/eclipse.js';
 import { Weather } from '../world/weather.js';
 import { S } from '../voyage/state.js';
-import { HARBOURS } from '../world/geography.js';
+import { HARBOURS, SeaRegions } from '../world/geography.js';
 import { byId, officeIcon } from '../ui/dom.js';
 import { courseTo, distanceText } from '../navigation/chart.js';
 import { VoyageLog } from '../journal/voyage-log.js';
-import { fishingGrounds } from '../fishing/grounds-and-gear.js';
+import { fishingGrounds, fishingPeriods, fishingWeathers } from '../fishing/grounds-and-gear.js';
+import { wantedFish } from './wanted-fish.js';
 import { Fishing } from '../fishing/angling.js';
 import { Galley } from './galley.js';
 import { baitPortionsForCatch, cutCatchForBait } from './cut-bait.js';
@@ -159,6 +160,25 @@ const FishMarket = {
     const bonus=Math.min(this.seasonBonusCap,Math.round(lot.value*count/lot.count*this.seasonBonusRate));
     return bonus ? {period:season.index,count,bonus} : null;
   },
+  wanted(draft,portId) {
+    const ask=wantedFish(this.season(draft).index,portId);
+    return draft.fishMarket.wantedServed?.[portId]===ask.season ? null : ask;
+  },
+  wantedPay(draft,portId,ask,lot) {
+    return this.bid(draft,portId,this.grade(ask.species),{count:1,value:lot.value/lot.count})+ask.bonus;
+  },
+  bringWanted(portId,ask,pay) {
+    return Ledger.change(draft=>{
+      requireHarbour(portId);
+      const market=draft.fishMarket, lot=market.hold[ask.species], now=this.wanted(draft,portId);
+      if (!lot || now?.species!==ask.species || now.season!==ask.season || this.reservation(market)?.id===ask.species ||
+          this.wantedPay(draft,portId,ask,lot)!==pay) throw Error(t('fish-sales','changedPrice'));
+      this.take(market,ask.species,1,Math.round(lot.value/lot.count));
+      Treasury.post(draft,pay,original('entryWanted'));
+      (market.wantedServed ||= {})[portId]=ask.season;
+      return marketText('wantedPaid',{silver:pay});
+    });
+  },
   terms(draft,portId,recipe) {
     if (recipe.species) {
       const rate=this.rate(draft,portId,this.grade(recipe.species));
@@ -301,6 +321,21 @@ const FishMarket = {
     const portName=id=>marketText('port-'+id);
     if (!port) root.append(el('p',marketText('offshore'),'office-offshore'));
     if (desk==='market') {
+      const ask=port && this.wanted(Ledger.state,portId);
+      if (ask) {
+        const fish=species(ask.species), lot=market.hold[ask.species], held=this.reservation(market)?.id===ask.species;
+        const list=group(marketText('wantedHeading'),'fish','wanted'), either=values=>values.join(marketText('wantedJoin'));
+        const line=row(list,fishName(fish.id),marketText('wantedNote',{habitat:habitatNote(fish),
+          sea:journalChoice('ground',ask.ground,fishingGrounds[ask.ground].name),
+          when:either(fish.periods.map(id=>journalChoice('period',id,fishingPeriods[id]))),
+          sky:either(fish.weather.map(id=>journalChoice('weather',id,fishingWeathers[id])))}));
+        const pay=lot && this.wantedPay(Ledger.state,portId,ask,lot);
+        line.querySelector('.port-copy').append(el('small',lot ? marketText('wantedAboard',{silver:pay}) :
+          marketText('wantedBonus',{bonus:ask.bonus,left:this.season(Ledger.state).left}),'market-pay'));
+        const water=SeaRegions.places.find(place=>place.id===ask.ground);
+        if (lot) button(line,marketText('wantedHand'),()=>this.bringWanted(portId,ask,pay),held,'market-wanted');
+        else if (water) button(line,marketText('wantedMark'),()=>PortOffice.mark(water),false,'market-wanted-mark');
+      }
       const recipes=group(marketText('restaurant'),'soup','menu');
       const eclipse=port && nextEclipse(S.wt,Weather.hour);
       if (eclipse && eclipse.days<=3 && eclipse.kind!=='partial')

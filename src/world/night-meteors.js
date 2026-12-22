@@ -70,7 +70,7 @@ const NightMeteors = {
   },
   approaching(W,framed) {
     const n=this.next;
-    if(!n || !this.seen(n,W) || n.when<=S.wt || n.when-S.wt>3*Weather.timeFlow*60)return false;
+    if(!n || !this.seen(n,W) || n.when<=S.wt || n.when-S.wt>3*Weather.clockFlow*60)return false;
     return [n.from,n.to].every(dir=>framed(...dir.map((v,i)=>Cam.pos[i]+100*v)));
   },
   update(W) {
@@ -88,7 +88,7 @@ const NightMeteors = {
       // Never replay missed sky events after a preview jump, loading, fast
       // travel or a change in local sky conditions.
       if(continuous && this.time<next.when && eligible && this.seen(next,W)) {
-        next.startedAt=S.simT-(time-next.when)/(Weather.timeFlow*60);
+        next.startedAt=S.simT-(time-next.when)/(Weather.clockFlow*60);
         this.active=next;
       }
       this.next=null;
