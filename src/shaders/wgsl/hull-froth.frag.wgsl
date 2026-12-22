@@ -10,6 +10,7 @@ struct gl_DefaultUniformBlock {
     uSteep: array<vec4<f32>, 5>,
     uFront: vec2<f32>,
     uLanded: f32,
+    uWay: f32,
 }
 @group(1) @binding(0) var<uniform> field: gl_DefaultUniformBlock;
 @group(1) @binding(1) var uFroth_image: texture_2d<f32>;
@@ -112,13 +113,17 @@ fn main(@builtin(position) pixel: vec4<f32>) -> White {
     // What the plate has just thrown up comes from below: its face is clear and leaves the old froth behind.
     let fresh = smoothstep(.03f, .13f, climb.x)*smoothstep(-.9f, .2f, climb.y)*(1f - min(1f, torn));
     spill *= 1f - fresh;
-    let heap = froth.x*exp(-dt*(2.3f + 12f*fresh)) - dt*.006f + dt*(.36f*spill + .06f*torn + .07f*open)*(.25f + 1.5f*e2.x);
+    // The water that closes in behind the hull has been dragged along its whole side and comes out churned, at any speed
+    // she keeps way on: this is what whitens the first lengths astern where no wave breaks. uWay: her speed.
+    let dead = max(0f, -textureLoad(uHeld_image, at & vec2(511i), 0i).x)*solved;
+    let churn = smoothstep(.02f, .2f, dead)*smoothstep(.4f, 2.6f, field.uWay)*smoothstep(.3f, .75f, .55f*e1.x + .45f*e2.x);
+    let heap = froth.x*exp(-dt*(2.3f + 12f*fresh)) - dt*.006f + dt*(.36f*spill + .06f*torn + .07f*open + .27f*churn)*(.25f + 1.5f*e2.x);
     let settled = froth.x*(1f - exp(-dt*2.3f));
     // The heap collapses into lace; the lace drains and tears, fastest where the water is stirred.
-    var lace = froth.y*exp(-dt*(.26f + .34f*e1.x + 12f*fresh)) - dt*.02f + settled*3.2f + dt*(.5f*spill + .42f*torn + .34f*open);
+    var lace = froth.y*exp(-dt*(.26f + .34f*e1.x + 12f*fresh)) - dt*.02f + settled*3.2f + dt*(.5f*spill + .42f*torn + .34f*open + .35f*churn);
     lace += froth.z*dt*.03f;
-    var bubbles = froth.z*exp(-dt*.21f) - dt*.006f + dt*(2.4f*spill + 2f*torn + .2f*open);
-    let turbulence = froth.w*exp(-dt*.6f) + dt*(2.6f*spill + 2.6f*torn + .4f*open);
+    var bubbles = froth.z*exp(-dt*.21f) - dt*.006f + dt*(2.4f*spill + 2f*torn + .2f*open + 2f*churn);
+    let turbulence = froth.w*exp(-dt*.6f) + dt*(2.6f*spill + 2.6f*torn + .4f*open + 1.5f*churn);
     // The landing tile repeats twice over this one; beyond the waves' window it belongs to the other half.
     let landed = field.uLanded*solved*textureLoad(uLanding_image, at & vec2(511i), 0i);
     lace += .45f*landed.z*(.3f + 1.4f*e2.x);

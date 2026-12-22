@@ -24,7 +24,7 @@ export const HullWater = {
     let pull = 0;
     for (let i = 0; i < NW; i++) pull += Math.abs(Waves.Q[i]*Waves.A[i]);
     this.poses.push({dt, t, x, z, wind, inv:Boat.inv.slice(), originX:Waves.originX, originZ:Waves.originZ,
-      centreX:x - aft*fx, centreZ:z - aft*fz, reach:.56*ship.length + ship.hullOffset + .3 + pull, afloat:Boat.waterborne});
+      centreX:x - aft*fx, centreZ:z - aft*fz, reach:.56*ship.length + ship.hullOffset + .3 + pull, way:Math.hypot(Boat.u, Boat.v), afloat:Boat.waterborne});
     // Nothing was drawn for a while: the next frame starts from still water.
     if (this.poses.length > 64) this.poses.shift();
   }
