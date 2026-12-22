@@ -1,6 +1,7 @@
 import { TAU, inView, smooth } from '../../core/math.js';
 import { State, draw, makeMesh, setU } from '../gpu.js';
 import { PARTED, SECTION, ShoreBreakers } from '../../world/shore-breakers.js';
+import { StormBreakers } from '../../world/storm-breakers.js';
 import { Boat } from '../../vessels/boat-state.js';
 import { Waves } from '../../world/waves.js';
 import { PR } from '../programs.js';
@@ -55,12 +56,12 @@ const mesh = stripMesh();
 // The strips by size, by the finer neighbours they have, and seen from the shore or from the sea.
 const lists = mesh.spans.map(() => ({data:new Float32Array(MOST * 2 * SECTION), length:0})), strips = [];
 
-// The sea opens round the hull: along some tens of metres a crest runs down into a plain swell before it meets the shell, too
-// low to go over, and stands up again behind it.
-function clearOfHull(x, z) {
+// The sea opens round the hull: a crest runs down into a plain swell before it meets the shell, too low to go over, and
+// stands up again behind it. It does so at one slope, a high one over some tens of metres.
+function clearOfHull(x, z, height) {
   const ship = Boat.ship, along = Boat.fwd(), dx = x - Boat.x, dz = z - Boat.z;
   const ahead = Math.max(0, Math.abs(dx * along[0] + dz * along[1]) - .5 * ship.length), abeam = Math.max(0, Math.abs(dx * along[1] - dz * along[0]) - .5 * ship.beam - (ship.hullOffset || 0));
-  return smooth(4, 44, Math.hypot(ahead, abeam));
+  return smooth(4, 6 + 15 * height, Math.hypot(ahead, abeam));
 }
 
 // Nor does a lip come down on the eye: where a crest overtops it, it passes as a plain swell for the last few metres.
@@ -73,6 +74,7 @@ const shoreBreakers = {
   count:0,
   gather() {
     ShoreBreakers.update(Cam.pos[0], Cam.pos[2], REACH, S.simT);
+    StormBreakers.update(Boat.x, Boat.z, S.simT);
     strips.length = this.count = 0;
     for (const list of lists) list.length = 0;
     const [ex, ey, ez] = Cam.pos;
@@ -80,11 +82,10 @@ const shoreBreakers = {
     const near = SPACING * RT.h * .5 * Cam.proj[5] / PIXELS * (RT.profile.sectors >= 192 ? 1 : .5);
     const detailAt = (at, o) => Math.min(DETAIL.length - 1, Math.max(0, Math.ceil(Math.log2(Math.hypot(at[o] - ex, at[o + 1] - ez) / near))));
     eyeAbove = ey - Waves.height(ex, ez);
-    for (let n = 0; n < ShoreBreakers.count; n++) {
-      const {at, size} = ShoreBreakers.crests[n];
+    for (const {at, size} of [...ShoreBreakers.crests.slice(0, ShoreBreakers.count), ...StormBreakers.crests]) {
       for (let ray = 0; ray < size; ray++) {
         const o = ray * SECTION, range = Math.hypot(at[o] - ex, at[o + 1] - ez);
-        const clear = clearOfHull(at[o], at[o + 1]), eye = clearOfEye(range, at[o + 4]);
+        const clear = clearOfHull(at[o], at[o + 1], at[o + 4]), eye = clearOfEye(range, at[o + 4]);
         at[o + 5] *= clear * (.4 + .6 * eye); at[o + 6] *= smooth(.3, .8, clear) * eye;
         at[o + 13] *= clear * (1 - smooth(.8 * REACH, REACH, range)) * smooth(.12, .4, at[o + 15]);
       }

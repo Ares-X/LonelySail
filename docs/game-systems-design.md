@@ -69,7 +69,7 @@ flowchart LR
 ## 五、四大 3A 级纵深支柱（v4 核心新增）
 
 ### 1. 局部故障、拟物反馈与「弃货保船」（`#247` · P0）
-直接驱动现有 `src/vessels/rig-strain.js`、`sail-plan.js`、`deck-water.js`、`world/breaker-events.js` 与 `audio/voyage-foley.js`：
+直接驱动现有 `src/vessels/rig-strain.js`、`sail-plan.js`、`deck-water.js`、`world/storm-breakers.js` 与 `audio/voyage-foley.js`：
 - **索具过载 → 裂帆**：强风贪帆时先出现高频木响/绷绳预警；硬顶则撕裂帆面导致失速与迎风衰减（背风锚地可应急缝补，回港彻底修复）。
 - **刮礁 / 猛拍 → 单点渗水**：轻刮浅礁或侧舷硬吃破浪触发持续慢速渗水，靠木塞修补包（`#206`）或手压泵稳住水位撑回前哨。
 - **巨浪横拍 → 甲板货偏倾**：露天未捆扎货箱随剧烈横倾滑移偏心，加重单侧吃水，极端破浪可能将货扫海。

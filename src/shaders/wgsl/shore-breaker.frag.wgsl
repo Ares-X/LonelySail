@@ -92,10 +92,12 @@ struct Laid {
     tumbleY: vec2<f32>,
 }
 
-fn laidWater(vWorld: vec3<f32>, vSkin: vec4<f32>, vWater: vec4<f32>, vBreak: vec4<f32>, vHeading: vec4<f32>) -> Laid {
+fn laidWater(vWorld: vec3<f32>, vSkin: vec4<f32>, vWater: vec4<f32>, vBreak: vec4<f32>, vHeading: vec4<f32>, run: f32) -> Laid {
     // At a silhouette the values run past the edge of their triangles.
     let v = clamp(vSkin.z, 0f, 5f);
-    let broken = clamp(vWater.x, 0f, 1f);
+    // Offshore a crest is white as soon as it goes; on the rock the lip keeps its water until it lands.
+    let open = smoothstep(1.5f, 4.5f, run);
+    let broken = mix(clamp(vWater.x, 0f, 1f), smoothstep(.08f, .5f, vWater.x), open);
     let height = max(vBreak.x, .05f);
     let bore = vBreak.y;
     let lipOut = vWater.w;
@@ -123,24 +125,34 @@ fn laidWater(vWorld: vec3<f32>, vSkin: vec4<f32>, vWater: vec4<f32>, vBreak: vec
     // White: the head of a bore, thinning to lace down its back; the torn edge of the lip; the crumbling crown.
     let web = .4f * froth.x + .34f * froth.y + .26f * bubbles.x;
     let drifts = textureSample(uSeaFilm_image, uSeaFilm_sampler, tumbled * .037f + vec2<f32>(.45f, .2f)).w;
-    let laid = broken * mix(1f, .12f + .88f * smoothstep(.2f, 1.1f, v + .9f * (drifts - .4f) + .6f * (clumps.w - .4f)) * (1f - .25f * smoothstep(.5f, 3f, vBreak.z)), step(v, 1f));
+    // On a long face it lies thinner the farther down it has run, and what the crest leaves behind it soon opens.
+    let behind = .12f + .88f * smoothstep(mix(.2f, .62f, open), 1.1f, v + .9f * (drifts - .4f) + .6f * (clumps.w - .4f));
+    let laid = broken * mix(mix(1f, .5f + .7f * smoothstep(.05f, .7f, low + .8f * (clumps.w - .5f)), open), behind * (1f - .25f * smoothstep(.5f, 3f, vBreak.z)), step(v, 1f))
+        * mix(1f, (.2f + .8f * smoothstep(0f, .9f, vWater.z)) * (1f - .22f * smoothstep(.8f, 3.5f, vBreak.z)), open);
     var white = mix(thinLace(froth, bubbles, web, laid * (.75f + .5f * heap), footprint).y, 1f, smoothstep(.58f, 1.02f, laid * (.5f + 1.05f * heap)));
+    // On the open sea gaps of water stay between the heads of it, more of them the longer it has run.
+    white *= mix(1f, smoothstep(.2f, .42f, .55f * clumps.z + .45f * drifts + .3f * low + .4f * vWater.z - .06f * clamp(vBreak.z - 1f, 0f, 3f) - .15f), open);
+    // Close by it is a froth of bubbles that thins to a net, not a sheet.
+    let net = textureSample(uBubbleRaft_image, uBubbleRaft_sampler, tumbled.yx * 1.953125f);
+    white *= mix(1f, .3f + .7f * smoothstep(.22f, .62f, .5f * net.x + .3f * net.y + .35f * (heap - .3f)), open * (1f - smoothstep(.012f, .05f, footprint)));
     white = max(white, smoothstep(.72f, 1.02f, edge * .85f + .5f * threads));
     let crown = .8f * smoothstep(.93f, 1.02f, v) * (1f - smoothstep(1f, 1.5f, v)) * smoothstep(-1f, .15f, vBreak.z);
     white = min(1f, max(white, crown * smoothstep(.45f, .85f, threads)));
 
     let foot = smoothstep(3.7f, 4.02f, v);
     let thrown = white * smoothstep(.05f, .5f, broken) * smoothstep(.2f, .5f, heap + .42f - 2.4f * low) * smoothstep(.02f, .12f, vSkin.w);
-    var cover = smoothstep(.04f, .5f, v) * mix(1f, thrown, foot);
+    var cover = smoothstep(mix(.04f, .25f, open), mix(.5f, .95f, open), v) * mix(1f, thrown, foot);
     // A bore has no edge along its foot: it runs out over the water in tongues.
-    let tongues = smoothstep(0f, .22f, 2f * low + .75f * (heap - .5f) + .3f * (vHeading.z - .5f) - .12f);
+    let tongues = smoothstep(0f, .22f, 3f / run * low + .75f * (heap - .5f) + .3f * (vHeading.z - .5f) - .12f);
     cover *= mix(1f, tongues, smoothstep(.35f, .8f, bore));
     // The edge that has come down runs out into the water it fell on, and the tube shuts behind it.
     cover *= 1f - smoothstep(0f, .3f, bore) * smoothstep(1.7f, 1.97f, v + .25f * (heap - .5f)) * (1f - smoothstep(2f, 2.05f, v));
     cover *= 1f - smoothstep(.36f, .7f, bore) * smoothstep(1.97f, 2.05f, v) * (1f - smoothstep(4f, 4.03f, v));
-    cover *= smoothstep(.05f, .3f, height) * smoothstep(0f, .15f, vWater.z);
+    cover *= smoothstep(.05f, mix(.3f, .12f, open), height) * smoothstep(0f, .15f, vWater.z);
     // Low on its back the sheet it lays on the sea shows between what is left of it.
     cover *= mix(1f, max(white, smoothstep(.25f, .75f, v)), bore * step(v, 1f));
+    // Where the crest has settled only its foam is left on the water.
+    cover *= mix(1f, white, open * (1f - smoothstep(.55f, .95f, vWater.z)));
     let torn = smoothstep(.42f, 1f, edge) * smoothstep(.1f, .5f, lipOut);
     cover *= 1f - smoothstep(0f, .25f, torn) * smoothstep(-.16f, .1f, torn - 1.65f * threads);
     return Laid(cover, white, heap, edge, low, footprint, tumbled, tumbleX, tumbleY);
@@ -149,15 +161,15 @@ fn laidWater(vWorld: vec3<f32>, vSkin: vec4<f32>, vWater: vec4<f32>, vBreak: vec
 // The solid water alone, for its depth: drawn first, it spares the light on all that lies behind it.
 @fragment
 fn solidWater(@location(0) vWorld: vec3<f32>, @location(2) vSkin: vec4<f32>, @location(3) vWater: vec4<f32>,
-    @location(4) vBreak: vec4<f32>, @location(5) vHeading: vec4<f32>) -> @location(0) vec4<f32> {
-    if (laidWater(vWorld, vSkin, vWater, vBreak, vHeading).cover < .995f) { discard; }
+    @location(4) vBreak: vec4<f32>, @location(5) vHeading: vec4<f32>, @location(8) vSea: vec4<f32>) -> @location(0) vec4<f32> {
+    if (laidWater(vWorld, vSkin, vWater, vBreak, vHeading, vSea.w).cover < .995f) { discard; }
     return vec4<f32>(0f);
 }
 
 @fragment
 fn main(@location(0) vWorld: vec3<f32>, @location(1) vNormal: vec3<f32>, @location(2) vSkin: vec4<f32>, @location(3) vWater: vec4<f32>,
     @location(4) vBreak: vec4<f32>, @location(5) vHeading: vec4<f32>, @location(6) vLay: vec4<f32>, @location(7) vSwell: vec4<f32>,
-    @location(8) vSea: vec3<f32>) -> @location(0) vec4<f32> {
+    @location(8) vSea: vec4<f32>) -> @location(0) vec4<f32> {
     let toEye = unnamed.uCamPos - vWorld;
     let dist = length(toEye);
     let V = toEye / dist;
@@ -166,7 +178,7 @@ fn main(@location(0) vWorld: vec3<f32>, @location(1) vNormal: vec3<f32>, @locati
     let thick = max(vWater.y, .03f);
     let bore = vBreak.y;
     let under = vBreak.w;
-    let laid = laidWater(vWorld, vSkin, vWater, vBreak, vHeading);
+    let laid = laidWater(vWorld, vSkin, vWater, vBreak, vHeading, vSea.w);
     let cover = laid.cover;
     let white = laid.white;
     let heap = laid.heap;
@@ -294,7 +306,8 @@ fn main(@location(0) vWorld: vec3<f32>, @location(1) vNormal: vec3<f32>, @locati
         let shade = mix((1f - .45f * smoothstep(0f, .5f, hidden)) * mix(.35f, 1f, open), 1f, hung);
         // The top of it is the foam the sea is left with, lit as that is.
         let settled = duskless(filmLight(spread, .8f, 0f, 1f, crestLight, moonlight), dusk) * (1f - .32f * dusk);
-        let light = mix(.6f * brokenLight(face, hollow, shade, 1f, crestLight, sunlight * shelter, moonlight), settled * (.2f + .8f * hollow), .4f + .3f * unnamed.uNight);
+        let broke = mix(.6f * brokenLight(face, hollow, shade, 1f, crestLight, sunlight * shelter, moonlight), settled * (.2f + .8f * hollow), .4f + .3f * unnamed.uNight);
+        let light = underCeiling(galeFoam(broke + crestLight * (1.2f * unnamed.uGaleSea.x * hollow), 1f, .6f + .4f * heap), (1.35f * hollow - .1f) * (.82f + .26f * face.y));
         colour = mix(colour, light, white);
     }
     if (cover < .02f) { discard; }

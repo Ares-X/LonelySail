@@ -742,6 +742,17 @@ fn filmLight(base: vec3<f32>, film: f32, shore: f32, shade: f32, crestLight: vec
         + (unnamed.uNight * sqrt(max(film, shore))) * (moonlight*2.8f + crestLight*3.2f);
 }
 
+// In a gale the foam of a crest stands brighter than the rest, the more of it spills. rim: what of the sky it sees.
+fn galeFoam(light: vec3<f32>, rim: f32, spilling: f32) -> vec3<f32> {
+    return light * mix(1f, rim * (1.05f + 0.58f * spilling), unnamed.uGaleSea.x);
+}
+
+// Diffuse light in a squall comes from a low ceiling, and no foam is brighter than that. broken: the share of it that the
+// foam returns.
+fn underCeiling(light: vec3<f32>, broken: f32) -> vec3<f32> {
+    return mix(light, min(light, max(unnamed.uFogCol, unnamed.uHorizon) * broken), unnamed.uCombSea.x);
+}
+
 // Foam laid over the water: thick crests catch the sun, thin draining lace lets the water through. grain: foamTex. lit: the
 // cosine to the sun.
 fn laced(water: vec3<f32>, body: vec3<f32>, light: vec3<f32>, foam: f32, grain: f32, lit: f32) -> vec3<f32> {
