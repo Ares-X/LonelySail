@@ -103,7 +103,7 @@ export default {
   "insuranceBankAboard": "{name}（驾驶中）",
   "insuranceFree": "免费备船 · 无需投保",
   "insuranceFreePlain": "免费白鹭沉没后，船坞会另备新船。",
-  "insuranceFreeNote": "免费白鹭沉没后船坞会另备新船，已装改装 {fittings} 银币与帆布 {dyes} 银币不计入保单。",
+  "insuranceFreeNote": "免费白鹭沉没后船坞会另备新船，花在改装和帆布上的 {total} 银币不赔。",
   "insuranceNone": "未投保",
   "insuranceLeft": "余 {left}/{total} 期",
   "insuranceCovered": "已投保 · 余 {left}/{total} 期",
