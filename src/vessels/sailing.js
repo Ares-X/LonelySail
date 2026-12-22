@@ -239,9 +239,9 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
   const order=input.waveTurn ?? input.steer;
   const helm=boat.u<boat.waterFlow[5] ? -order : order;
   const {turn, letRun} = crewSheets(boat, awa, helm);
-  // Once the yards are braced to their stops, hauling harder only
-  // flattens the jib. Give its sheet enough travel for the lift peak.
-  const sheet = ship.squareRig ? Math.max(awa * .62 - .38, Math.min(Math.PI/2-maxBrace, awa-.34)) : awa-.34;
+  // Ease with the wind to hold every sail near its lift peak. A yard squared
+  // past .87 no longer lifts, so hold it there until the wind is far enough aft to push.
+  const sheet = ship.squareRig ? Math.max(awa * .62 - .38, Math.min(.87, awa-.34)) : awa-.34;
   boat.ideal = lerp(clamp(sheet, .14, 1.45), 1.45, letRun);
   if (boat.autoTrim) boat.sheet += (boat.ideal - boat.sheet) * (1 - Math.exp(-dt * 1.5));
   boat.area = anchored ? 0 : clamp(boat.area + input.sail * helmDt * keyHalyard.rate, 0, 1);
