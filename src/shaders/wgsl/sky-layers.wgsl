@@ -377,24 +377,6 @@ fn cloudBounce(through: ptr<function, f32>) -> f32 {
     return (sqrt((*through))*(1f-(*through)));
 }
 
-fn pnoise(p_11: ptr<function, vec2<f32>>, P: ptr<function, vec2<f32>>) -> f32 {
-    let i = floor(*p_11);
-    let f = fract(*p_11);
-    let u = f * f * (vec2(3f) - f * 2f);
-    let period = *P;
-    let a = i - floor(i / period) * period;
-    let next = i + vec2(1f);
-    let b = next - floor(next / period) * period;
-    // The corners in one loop, x fastest: one hash call site instead of four or eight, since a GPU compiler inlines
-    // every call and this noise is inlined dozens of times (#611).
-    var h = vec4(0f);
-    for (var k = 0u; k < 4u; k++) {
-        var corner = select(a, b, vec2((k & 1u) != 0u, k > 1u));
-        h = vec4(h.yzw, hash12(&corner));
-    }
-    return mix(mix(h.x, h.y, u.x), mix(h.z, h.w, u.x), u.y);
-}
-
 fn cloudForward(view: ptr<function, vec3<f32>>, source: ptr<function, vec3<f32>>) -> f32 {
     var alignment: f32;
     var lobe_1: f32;
@@ -403,165 +385,76 @@ fn cloudForward(view: ptr<function, vec3<f32>>, source: ptr<function, vec3<f32>>
     return (lobe_1*lobe_1);
 }
 
-fn stratusDeck(d_3: ptr<function, vec3<f32>>) -> vec4<f32> {
-    var y_3: f32;
-    var toLight: vec3<f32>;
-    var key_1: vec3<f32>;
-    var forward: f32;
-    var cloudForwardView: vec3<f32>;
-    var cloudForwardSource: vec3<f32>;
-    var shade_2: vec3<f32>;
-    var silver_2: vec3<f32>;
-    var transmission_1: f32;
-    var scatter: vec3<f32>;
-    var i_7: i32;
-    var h_3: f32;
-    var range_2: f32;
-    var q_2: vec2<f32>;
-    var ang: f32;
-    var ca: f32;
-    var sa: f32;
-    var shear: vec2<f32>;
-    var bulk_1: f32;
-    var pnoiseP: vec2<f32>;
-    var pnoiseP2: vec2<f32>;
-    var r: vec2<f32>;
-    var rolls: f32;
-    var pnoiseP3: vec2<f32>;
-    var pnoiseP4: vec2<f32>;
-    var t_1: vec2<f32>;
-    var tuft: f32;
-    var pnoiseP5: vec2<f32>;
-    var pnoiseP6: vec2<f32>;
-    var fray_1: f32;
-    var pnoiseP7: vec2<f32>;
-    var pnoiseP8: vec2<f32>;
-    var mass_2: f32;
-    var density: f32;
-    var opacity_2: f32;
-    var sun: vec2<f32>;
-    var slope_1: f32;
-    var pnoiseP9: vec2<f32>;
-    var pnoiseP10: vec2<f32>;
-    var smaller: f32;
-    var pnoiseP11: vec2<f32>;
-    var pnoiseP12: vec2<f32>;
-    var side: f32;
-    var through_1: f32;
-    var powder: f32;
-    var light_1: f32;
-    var bounce: vec3<f32>;
-    var cloudBounceThrough: f32;
-    var high: f32;
-    var fbm3P: vec2<f32>;
-    var gap_1: f32;
-    var upperPass: f32;
-    var backing_2: vec3<f32>;
-    var opacity_3: f32;
-    var deck: vec3<f32>;
-    var lift: f32;
-    y_3 = max((*d_3).y, 0f);
-    let uSunDirValue = mix(unnamed.uSunDir.xz, unnamed.uMoonDir.xz, vec2(unnamed.uNight));
-    toLight = normalize(vec3<f32>(uSunDirValue.x, uSunDirValue.y, 0.7f));
-    key_1 = unnamed.uSunCol + unnamed.uMoonCol;
-    let uSunDirValue2 = unnamed.uSunDir;
-    let uMoonDirValue = unnamed.uMoonDir;
-    let uNightValue = unnamed.uNight;
-    cloudForwardView = *d_3;
-    cloudForwardSource = mix(uSunDirValue2, uMoonDirValue, vec3(uNightValue));
-    let cloudForwardSample = cloudForward(&cloudForwardView, &cloudForwardSource);
-    forward = cloudForwardSample;
-    shade_2 = unnamed.uAmbTop * 0.16f + unnamed.uHorizon * 0.03f;
+// The light on a sheet of cloud overhead. The sheet is seen from below: what fills its shaded side is the sky's own blue
+// from above it and the horizon behind it, so the shade is cool away from the sun and only warms towards a low one.
+// Direct light passes through its thin places. From a high sun it falls on the whole sheet alike; a low sun rakes along
+// it and lights the part of the sky around itself, or a gilded evening paints every bearing pink.
+struct SheetLight {
+    shade: vec3<f32>,
+    direct: vec3<f32>,
+    // The glare close around the sun.
+    glare: f32,
+}
+fn sheetLight(d: vec3<f32>) -> SheetLight {
+    let toward = clamp(0.5f + 0.5f * dot(d, unnamed.uSunDir), 0f, 1f);
+    let low = 1f - smoothstep(0.12f, 0.5f, unnamed.uSunDir.y);
+    let near = pow(toward, mix(3f, 10f, low));
+    let sky = unnamed.uZenith * 0.95f + mix(unnamed.uHorAnti, unnamed.uHorizon, vec3(near)) * 0.45f;
+    return SheetLight(mix(sky * (1f - 0.22f * low), unnamed.uAmbTop, vec3(unnamed.uNight)),
+        cloudKey(d).light * mix(1f, 0.07f + 0.93f * near, low), pow(max(dot(d, unnamed.uSunDir), 0f), mix(4.5f, 16f, low)));
+}
+
+// How thick the overcast hangs at P, in metres across the layer: masses half a kilometre wide (x), broken into rounded
+// lumps (y). The lumps take a different slice of the noise volume under each mass, so its 1024 m repeat does not show.
+fn deckMass(P: vec2<f32>) -> vec2<f32> {
+    let mass = textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(vec2<f32>(dot(P, vec2<f32>(3f, 4f)),
+        dot(P, vec2<f32>(-4f, 3f))) / 8192f, 0.31f));
+    let lump = textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(P / 1024f + mass.wy * 0.05f, 0.13f + 0.28f * mass.w));
+    return vec2<f32>(mass.y, 0.5f * lump.y + 0.5f * lump.z);
+}
+
+// The dry overcast: one lumpy underside, not a stack of flat sheets. A pattern drawn on sheets at several heights
+// separates at a slant into smears and ladders pointing away from the eye, so the relief is found on the ray instead.
+fn stratusDeck(d: vec3<f32>) -> vec4<f32> {
+    let y = max(d.y, 0f);
+    let range = 780f / (0.265f + y * 1.08f);
+    let origin = unnamed.uCloudOrigin - unnamed.uCloudOff * 512f;
+    // Where the mass hangs low the ray meets it sooner.
+    let hang = dot(deckMass(d.xz * range + origin), vec2(0.5f)) - 0.5f;
+    let P = d.xz * (range * (1f - 0.42f * hang)) + origin;
+    let body = deckMass(P);
+    // Wisps a hundred metres down to thirty across fray the lumps. The finest fade before they are smaller than a pixel.
+    let tuftAt = vec2<f32>(P.x + 2f * P.y, P.y - 2f * P.x) / 1024f + body * 0.12f;
+    let tuft = dot(textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(tuftAt, 0.57f + 0.4f * body.x)).yz, vec2(0.5f));
+    let fray = dot(textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(vec2<f32>(4f * P.x - 3f * P.y, 3f * P.x
+        + 4f * P.y) / 1024f + tuft * 0.1f, 0.83f)).yz, vec2(0.5f));
+    let fine = smoothstep(0.02f, 0.3f, y);
+    let thick = 0.32f * body.x + 0.3f * body.y + 0.22f * tuft + 0.16f * mix(0.5f, fray, fine);
+    let density = smoothstep(0.4f, 0.62f, thick);
+    let toLight = normalize(mix(unnamed.uSunDir.xz, unnamed.uMoonDir.xz, vec2(unnamed.uNight)) + vec2(0.0001f));
+    // A lump is brighter on the side where the deck thins towards the light.
+    let sunward = deckMass(P + toLight * 95f);
+    let tuftSunward = dot(textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(tuftAt + vec2<f32>(toLight.x
+        + 2f * toLight.y, toLight.y - 2f * toLight.x) * 0.028f, 0.57f + 0.4f * body.x)).yz, vec2(0.5f));
+    let relief = 0.32f * (body.x - sunward.x) + 0.3f * (body.y - sunward.y) + 0.22f * (tuft - tuftSunward);
+    let through = exp(-3f * density);
+    let light = clamp(0.12f + 0.78f * through + 1.7f * relief, 0f, 1f);
+    let sheet = sheetLight(d);
+    let key = sheet.direct + unnamed.uMoonCol;
+    var view = d;
+    var source = mix(unnamed.uSunDir, unnamed.uMoonDir, vec3(unnamed.uNight));
     // A sun low enough to shine in under the deck gilds its thin places and edges, most of all around itself.
     let elevation = unnamed.uSunDir.y;
     let under = smoothstep(-0.08f, -0.01f, elevation) * (1f - smoothstep(0.24f, 0.5f, elevation));
     let gilt = mix(vec3<f32>(1.04f, 0.5f, 0.36f), vec3<f32>(1.3f, 0.76f, 0.38f), vec3(smoothstep(-0.02f, 0.12f, elevation)))
-        * (under * (0.06f + 0.94f * pow(clamp(0.5f + 0.5f * dot(*d_3, unnamed.uSunDir), 0f, 1f), 7f)));
-    silver_2 = unnamed.uAmbTop * 0.66f + unnamed.uHorizon * 0.44f + key_1 * (0.09f + 0.92f * forward) + gilt * 0.85f;
-    transmission_1 = 1f;
-    scatter = vec3<f32>(0f, 0f, 0f);
-    i_7 = 0i;
-    loop {
-        if (i_7 < 4i) {
-            h_3 = (f32(i_7) + 0.4f) * 0.25f;
-            range_2 = (710f + h_3 * 320f) / (0.265f + y_3 * 1.08f);
-            q_2 = mat2x2<f32>(vec2<f32>(0.5f, 0.5f), vec2<f32>(-0.5f, 0.5f)) * (( (*d_3).xz * range_2 + unnamed.uCloudOrigin)
-                / vec2(128f) - unnamed.uCloudOff * (3.8f + 0.23f * h_3));
-            ang = h_3 * 0.72f;
-            ca = cos(ang);
-            sa = sin(ang);
-            let q2Value = q_2 / vec2(32f);
-            shear = textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(q2Value.x, q2Value.y, 0.27f + 0.045f * h_3)).yw
-                - vec2(0.5f);
-            shear = mat2x2<f32>(vec2<f32>(ca, -sa), vec2<f32>(sa, ca)) * shear;
-            q_2 = q_2 + vec2<f32>(2.6f * shear.x + 1.1f * shear.y, 3.1f * shear.y - 1.2f * shear.x);
-            pnoiseP = q_2 * 0.75f + vec2<f32>(0.37f, 0.8f);
-            pnoiseP2 = vec2<f32>(24f, 24f);
-            let pnoiseSample = pnoise(&pnoiseP, &pnoiseP2);
-            bulk_1 = pnoiseSample;
-            r = q_2 * vec2<f32>(1.25f, 1.84375f) + vec2<f32>(0.92f, 1.18f) * bulk_1 + vec2<f32>(11.6f, 0.42f * h_3);
-            pnoiseP3 = r;
-            pnoiseP4 = vec2<f32>(40f, 59f);
-            let pnoiseSample2 = pnoise(&pnoiseP3, &pnoiseP4);
-            rolls = pnoiseSample2;
-            t_1 = q_2 * vec2<f32>(2.8125f, 3.59375f) + vec2<f32>(1.5f * rolls, 0.9f * bulk_1) + vec2<f32>(8.2f, 17.4f);
-            pnoiseP5 = t_1;
-            pnoiseP6 = vec2<f32>(90f, 115f);
-            let pnoiseSample3 = pnoise(&pnoiseP5, &pnoiseP6);
-            tuft = pnoiseSample3;
-            pnoiseP7 = q_2 * 7.5f + vec2<f32>(2f * tuft, 1.3f * rolls);
-            pnoiseP8 = vec2<f32>(240f, 240f);
-            let pnoiseSample4 = pnoise(&pnoiseP7, &pnoiseP8);
-            fray_1 = pnoiseSample4;
-            // The roll noise is stretched and periodic; given much weight it combs the whole deck into a washboard.
-            mass_2 = 0.55f * bulk_1 + 0.16f * rolls + 0.22f * tuft + 0.07f * fray_1;
-            density = max(0f, mass_2 - (0.392f + 0.045f * abs(h_3 - 0.47f)));
-            opacity_2 = 1f - exp(-density * (10f + 2.8f * h_3));
-            sun = mat2x2<f32>(vec2<f32>(0.5f, 0.5f), vec2<f32>(-0.5f, 0.5f)) * toLight.xy;
-            let rollsValue = rolls;
-            pnoiseP9 = r + sun * 0.75f + vec2<f32>(0.13f, -0.03f);
-            pnoiseP10 = vec2<f32>(40f, 59f);
-            let pnoiseSample5 = pnoise(&pnoiseP9, &pnoiseP10);
-            slope_1 = rollsValue - pnoiseSample5;
-            let tuftValue = tuft;
-            pnoiseP11 = t_1 + sun * 0.93f + vec2<f32>(0.1f, -0.08f);
-            pnoiseP12 = vec2<f32>(90f, 115f);
-            let pnoiseSample6 = pnoise(&pnoiseP11, &pnoiseP12);
-            smaller = tuftValue - pnoiseSample6;
-            side = clamp(0.52f + 1.65f * slope_1 + 0.68f * smaller + 0.26f * (fray_1 - 0.5f), 0f, 1f);
-            through_1 = exp(-density * (4.4f + 11.5f * (1f - side)));
-            powder = 1f - exp(-density * 18f);
-            light_1 = clamp(through_1 * (0.07f + 0.76f * side + 0.15f * h_3) * (0.52f + 0.48f * powder) + 0.14f * (tuft - 0.49f)
-                + 0.09f * (fray_1 - 0.49f), 0f, 1f);
-            let uAmbTopValue = unnamed.uAmbTop;
-            let key1Value = key_1;
-            cloudBounceThrough = through_1;
-            let cloudBounceSample = cloudBounce(&cloudBounceThrough);
-            bounce = (uAmbTopValue * 0.2f + key1Value * 0.14f) * cloudBounceSample * (0.68f + 0.36f * h_3);
-            scatter = scatter + (mix(shade_2, silver_2, vec3(light_1)) + bounce) * (transmission_1 * opacity_2);
-            transmission_1 = transmission_1 * (1f - opacity_2);
-            continue;
-        } else {
-            break;
-        }
-        continuing {
-            i_7 = i_7 + 1i;
-        }
-    }
-    fbm3P = (*d_3).xz / vec2(0.32f + y_3) * 1.75f + unnamed.uCloudOff * 0.12f;
-    let fbm3Sample = fbm3(&fbm3P);
-    high = fbm3Sample;
-    gap_1 = smoothstep(0.26f, 0.74f, high);
-    upperPass = 0.12f + 0.42f * gap_1;
-    backing_2 = mix(unnamed.uAmbTop * 0.5f + unnamed.uHorizon * 0.25f, unnamed.uAmbTop * 0.78f + unnamed.uHorizon * 0.64f + gilt * 0.6f, vec3(gap_1));
-    opacity_3 = 1f - transmission_1 * upperPass;
-    deck = (scatter + backing_2 * (transmission_1 * (1f - upperPass))) / vec3(max(opacity_3, 0.001f));
-    lift = smoothstep(-0.016f, 0.148f, y_3);
-    let uFogColValue = mix(unnamed.uFogCol * 0.83f, deck, vec3(lift));
-    return vec4<f32>(uFogColValue.x, uFogColValue.y, uFogColValue.z, mix(1f, opacity_3, lift) * smoothstep(-0.015f, 0.028f, y_3));
+        * (under * pow(clamp(0.5f + 0.5f * dot(d, unnamed.uSunDir), 0f, 1f), 7f));
+    let shade = sheet.shade * 0.24f;
+    let silver = sheet.shade * 0.98f + key * (0.09f + 0.92f * cloudForward(&view, &source)) + gilt * 0.65f;
+    let deck = mix(shade, silver, vec3(light));
+    let lift = smoothstep(-0.016f, 0.148f, y);
+    return vec4<f32>(mix(unnamed.uFogCol * 0.83f, deck, vec3(lift)), smoothstep(-0.015f, 0.028f, y));
 }
 
-// Rain layers live in array slices; interpolate only after both atlas reads.
 fn blendShowerLayers(atlas_image: texture_2d_array<f32>, atlas_sampler: sampler, uv: ptr<function, vec2<f32>>, amount: ptr<function, f32>) -> vec4<f32> {
     if ((*amount) <= 0f) {
         let uvValue = *uv;
@@ -1470,7 +1363,7 @@ fn frontStage(t: FrontTime, start: f32, clear: f32) -> f32 {
 
 // Cirrus streaks about 5 km up. They travel with the air mass, not the surface wind. Ahead of a front they spread and
 // thicken into a milky veil that dims the sun. Returns colour and opacity.
-fn highCloud(d: vec3<f32>, sdp: f32) -> vec4<f32> {
+fn highCloud(d: vec3<f32>) -> vec4<f32> {
     let t = frontTime(d, 5200f, 3500f);
     let front = frontStage(t, 180f, 50f);
     let amount = max(unnamed.uCirrus, front);
@@ -1489,112 +1382,87 @@ fn highCloud(d: vec3<f32>, sdp: f32) -> vec4<f32> {
     let streak = smoothstep(mix(0.48f, 0.4f, front), mix(0.85f, 0.7f, front), cn) * fibres * amount;
     let veil = frontStage(t, 80f, 1f) * (0.1f + 0.1f * cn);
     let alpha = (streak * smoothstep(0f, 0.15f, d.y) + veil * (1f - streak) * smoothstep(0.02f, 0.3f, d.y)) * 0.6f;
-    // Under a low sun only the streaks around it are gilded.
-    let col = unnamed.uGlowCol * (mix(0.1f, 0.5f, smoothstep(0.05f, 0.4f, unnamed.uSunDir.y)) + 1.2f * pow(sdp, 5f))
-        + unnamed.uZenith * 0.8f + unnamed.uAmbTop * 0.25f + unnamed.uSunCol * 0.15f;
+    // Under a low sun only the streaks around it are gilded; the rest keep the colour of the sky they hang in.
+    let light = sheetLight(d);
+    let col = unnamed.uZenith * 0.6f + light.shade * 0.65f + light.direct * 0.3f
+        + unnamed.uGlowCol * (0.4f * smoothstep(0.1f, 0.4f, unnamed.uSunDir.y) + 0.9f * light.glare);
     return vec4<f32>(col, alpha);
 }
 
-// About 3 km up. The first of it comes as rows of small cells (a mackerel sky); as the front nears the cells close into
-// a grey sheet that leaves the sun a pale blur. After the rain the sheet goes first and broken cells linger. Rides with
+// About 3 km up. The first of it comes as rows of small tufts (a mackerel sky); as the front nears the tufts close into
+// a grey sheet that leaves the sun a pale blur. After the rain the sheet goes first and broken tufts linger. Rides with
 // the air mass like the cirrus. Returns colour and opacity.
+//
+// Positions count along (8, 13), the way the air drifts, and across it. The rows must not turn with the boat: the drift
+// is a large number, and turning it would sweep the whole field over the sky. Whole-number steps keep every pattern
+// periodic in the wrap of uAirFlow.
 fn midCloud(d: vec3<f32>, sdp: f32) -> vec4<f32> {
     let t = frontTime(d, 3000f, 2500f);
     let cellsAmount = frontStage(t, 135f, 170f);
+    let sheet = frontStage(t, 75f, 60f);
     if (cellsAmount < 0.002f || d.y <= 0f) {
         return vec4<f32>(0f);
     }
-    let sheet = frontStage(t, 75f, 60f);
-    let Q = d.xz * (3000f / max(d.y + 0.03f, 0.05f)) - unnamed.uAirFlow.zw;
-    let across = vec2<f32>(-unnamed.uAirFlow.y, unnamed.uAirFlow.x);
-    // Altocumulus is a mackerel sky: rounded cloudlets a hundred or two metres across, packed edge to edge in patches,
-    // in rows drawn out across the wind. Inside a patch the cells touch, with narrow lanes of sky between; towards its
-    // edge they thin into smaller separate tufts. The cloudlets come from the noise volume's cellular channel (b), the
-    // patches from its smooth channel (g); its raw lattice (r) is one random value per texel and would read as salt.
-    let R = vec2<f32>(dot(Q, across), dot(Q, unnamed.uAirFlow.xy) * 1.6f);
-    let small = textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(R / 600f, 0.37f)).z;
-    let large = textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(R / 1500f, 0.83f)).z;
-    let broad = textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(Q / 6553.6f, 0.61f));
-    let wide = broad.y;
-    // The patches repeat every 2400 m; the broad field moves them through the volume, or the same gap recurs in a
-    // straight row to the horizon.
-    let soft = textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(Q / 2400f, 0.19f + 1.5f * broad.w)).y;
-    // Low in the sky one pixel spans a hundred metres or more of the layer, and the noise volume has no mipmaps.
-    // Cloudlets smaller than a few pixels fade to their mean before they can alias into specks; the distant field
-    // merges into a soft sheet, as it does when seen at a slant.
-    let footprint = 3000f * 0.0025f / (max(d.y + 0.03f, 0.05f) * max(d.y + 0.03f, 0.05f));
-    let keepSmall = 1f - smoothstep(0.15f, 0.4f, footprint / 150f);
-    let keepLarge = 1f - smoothstep(0.15f, 0.4f, footprint / 375f);
-    let cells = 0.55f * mix(0.45f, small, keepSmall) + 0.45f * mix(0.45f, large, keepLarge);
-    let patchField = smoothstep(0.38f, 0.62f, 0.65f * soft + 0.35f * wide + 0.35f * (cellsAmount - 0.5f));
-    let threshold = mix(0.72f, 0.42f, patchField);
-    let edge = 0.1f + 0.25f * (1f - keepLarge);
-    let body = smoothstep(threshold - 0.5f * edge, threshold + edge, cells);
-    let cover = max(body * mix(0.4f, 0.9f, patchField) * cellsAmount, sheet * (0.6f + 0.3f * wide));
-    let alpha = cover * smoothstep(0.01f, 0.16f, d.y);
-    // Thick cell centres are shaded grey from below; thin rims let the light through.
-    let thickness = smoothstep(threshold, threshold + 0.35f, cells) * patchField;
-    let lit = unnamed.uSunCol * (0.2f + 0.3f * pow(sdp, 6f)) * (1f - 0.55f * sheet) * (1.15f - 0.6f * thickness);
-    let base = mix(unnamed.uZenith * 0.45f + unnamed.uAmbTop * 0.35f, unnamed.uAmbTop * 0.6f, vec3(sheet));
-    let glow = unnamed.uGlowCol * pow(sdp, 4f) * 0.3f + unnamed.uSunCol * pow(sdp, 40f) * 0.45f * sheet;
-    return vec4<f32>((base + lit + glow) * mix(1f, 0.8f, sheet), alpha);
+    let slant = max(d.y + 0.03f, 0.05f);
+    let Q = d.xz * (3000f / slant) - unnamed.uAirFlow.zw;
+    let R = vec2<f32>(dot(Q, vec2<f32>(-13f, 8f)), dot(Q, vec2<f32>(8f, 13f)));
+    let broad = textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(R / 102400f, 0.61f));
+    let banks = textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(R / vec2<f32>(26624f, 20480f), 0.19f + 1.3f * broad.w));
+    // How closely the tufts are packed here, from a closed field to a few strays.
+    let packed = smoothstep(0.3f, 0.7f, 0.5f * banks.y + 0.5f * broad.y + 0.3f * (cellsAmount - 0.5f));
+    // Tufts from 170 m down to 30 m. The slow bend of the rows and the smooth noise in them keep the cellular channel (z)
+    // from showing its round cells; it only gathers the tufts into heads.
+    let rows = R / vec2<f32>(10240f, 8320f) + (banks.yw - vec2(0.5f)) * 0.2f;
+    let head = textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(rows, 0.37f + 0.8f * broad.w));
+    let wispAt = vec2<f32>(R.x + R.y, R.y - R.x) / 5120f + head.wy * 0.1f;
+    let wisp = textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(wispAt, 0.71f)).y;
+    // Low in the sky one pixel spans a hundred metres or more of the layer, and the noise volume has no mipmaps. Each
+    // size fades to its mean before it can alias into specks; the distant field merges into a soft sheet.
+    let footprint = 7.5f / (slant * slant);
+    let keepHead = 1f - smoothstep(0.15f, 0.45f, footprint / 170f);
+    let keepWisp = 1f - smoothstep(0.15f, 0.45f, footprint / 70f);
+    let heads = mix(0.5f, 0.45f * head.z + 0.55f * head.y, keepHead);
+    let mass = 0.72f * heads + 0.28f * mix(0.5f, wisp, keepWisp);
+    // Optical depth grows slowly from nothing at the rim, so the rim is a veil and only the heart is solid.
+    let density = max(0f, mass - mix(0.62f, 0.36f, packed)) * 3f;
+    let tufts = (1f - exp(-density * (0.7f + 4.6f * density))) * cellsAmount;
+    // The sheet has thick and thin bands of its own.
+    let band = smoothstep(0.3f, 0.7f, 0.35f * broad.y + 0.35f * banks.w + 0.3f * mass);
+    let veil = sheet * (0.35f + 0.55f * band);
+    let cover = 1f - (1f - 0.94f * tufts) * (1f - veil);
+    // The side of a tuft towards the light is bright and its heart is dim: compare with the cloud a little nearer the light.
+    let toLight = normalize(mix(unnamed.uSunDir.xz, unnamed.uMoonDir.xz, vec2(unnamed.uNight)) + vec2(0.0001f));
+    let nearer = textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(rows + vec2<f32>(dot(toLight, vec2<f32>(-13f, 8f))
+        / 10240f, dot(toLight, vec2<f32>(8f, 13f)) / 8320f) * 52f, 0.37f + 0.8f * broad.w));
+    let relief = keepHead * (0.45f * (head.z - nearer.z) + 0.55f * (head.y - nearer.y));
+    let sunlit = clamp(exp(-2.6f * density - 1.1f * sheet * band) + 2.2f * relief, 0.06f, 1.25f);
+    let light = sheetLight(d);
+    let shade = mix(unnamed.uZenith * 0.45f + light.shade * 0.38f, light.shade * 0.62f, vec3(sheet * (1f - tufts * 0.5f)));
+    let glow = unnamed.uGlowCol * light.glare * 0.3f + unnamed.uSunCol * pow(sdp, 40f) * 0.45f * sheet;
+    let direct = (light.direct * 0.36f + unnamed.uSunCol * 0.3f * light.glare + unnamed.uMoonCol * 0.4f) * (1f - 0.45f * sheet);
+    return vec4<f32>(shade * (0.8f + 0.2f * sunlit) + direct * sunlit + glow, cover * smoothstep(0.01f, 0.16f, d.y));
 }
 
-fn anvilCirrus(ray_3: ptr<function, vec3<f32>>, dusk: ptr<function, f32>, side_2: ptr<function, f32>) -> vec4<f32> {
-    var phase_1: vec2<f32>;
-    var drift_2: vec2<f32>;
-    var wind: vec2<f32>;
-    var p_15: vec2<f32>;
-    var driftRoll: f32;
-    var fbm3P: vec2<f32>;
-    var bulk_2: f32;
-    var fbm3P2: vec2<f32>;
-    var trail: vec2<f32>;
-    var curls_2: f32;
-    var fbm3P3: vec2<f32>;
-    var hairs: f32;
-    var vnoiseP: vec2<f32>;
-    var optical_3: f32;
-    var density_3: f32;
-    var opacity_6: f32;
-    var filament: f32;
-    var exposure: f32;
-    var summer: vec3<f32>;
-    var purple: vec3<f32>;
-    var rose: vec3<f32>;
-    var apricot: vec3<f32>;
-    var ember: vec3<f32>;
-    phase_1 = unnamed.uCloudOrigin * 0.0001917476f;
-    drift_2 = vec2<f32>(sin(phase_1.x) + cos(phase_1.y), cos(phase_1.x) - sin(phase_1.y)) * 0.18f;
-    wind = mat2x2<f32>(vec2<f32>(0.84f, 0.54f), vec2<f32>(-0.54f, 0.84f)) * ((*ray_3).xz / vec2((*ray_3).y + 0.17f) + drift_2
+// The torn cirrus over the rose swell: patches of fibres drawn out one way, with clear sky between them. In the evening
+// the fibres turn rose and only those near the sun catch gold; dusk is how far the evening has come. Returns colour and
+// opacity.
+fn anvilCirrus(d: vec3<f32>, dusk: f32) -> vec4<f32> {
+    let phase = unnamed.uCloudOrigin * 0.0001917476f;
+    let drift = vec2<f32>(sin(phase.x) + cos(phase.y), cos(phase.x) - sin(phase.y)) * 0.18f;
+    let along = mat2x2<f32>(vec2<f32>(0.84f, 0.54f), vec2<f32>(-0.54f, 0.84f)) * (d.xz / (d.y + 0.17f) + drift
         - unnamed.uCloudOff * 0.08f);
-    p_15 = wind * 0.83f + vec2<f32>(3.7f, -8.2f);
-    fbm3P = p_15 * 0.78f;
-    let fbm3Sample = fbm3(&fbm3P);
-    driftRoll = fbm3Sample;
-    fbm3P2 = p_15 * 1.47f + vec2<f32>(driftRoll, -0.71f * driftRoll);
-    let fbm3Sample2 = fbm3(&fbm3P2);
-    bulk_2 = fbm3Sample2;
-    trail = p_15 * vec2<f32>(2.7f, 5.6f) + vec2<f32>(0.73f * bulk_2, 1.25f * driftRoll);
-    fbm3P3 = trail;
-    let fbm3Sample3 = fbm3(&fbm3P3);
-    curls_2 = fbm3Sample3;
-    vnoiseP = trail * vec2<f32>(2.7f, 3.8f) + vec2(1.72f * curls_2);
-    let vnoiseSample = vnoise(&vnoiseP);
-    hairs = vnoiseSample;
-    optical_3 = 0.47f * bulk_2 + 0.35f * curls_2 + 0.18f * hairs;
-    density_3 = smoothstep(0.33f, 0.67f, optical_3);
-    opacity_6 = density_3 * smoothstep(0.002f, 0.16f, (*ray_3).y);
-    filament = smoothstep(0.28f, 0.69f, 0.54f * curls_2 + 0.46f * hairs);
-    exposure = clamp(0.15f + 0.31f * *side_2 + 0.75f * filament - 0.45f * density_3, 0f, 1f);
-    summer = unnamed.uAmbTop * 0.7f + unnamed.uSunCol * (0.14f + 0.26f * exposure);
-    purple = vec3<f32>(0.18f, 0.15f, 0.275f);
-    rose = vec3<f32>(0.71f, 0.275f, 0.37f);
-    apricot = vec3<f32>(1.38f, 0.71f, 0.34f);
-    ember = mix(purple, rose, vec3(smoothstep(0.23f, 0.66f, exposure)));
-    ember = mix(ember, apricot, vec3(smoothstep(0.51f, 0.89f, exposure + 0.055f * *side_2)));
-    let summerValue = mix(summer, ember, vec3(*dusk));
-    return vec4<f32>(summerValue.x, summerValue.y, summerValue.z, opacity_6 * (0.67f + 0.25f * *dusk));
+    var patchAt = along * vec2<f32>(0.62f, 0.9f) + vec2<f32>(3.7f, -8.2f);
+    let patches = fbm3(&patchAt);
+    // The fibres bend with the patch they belong to.
+    var fibreAt = along * vec2<f32>(1.3f, 7f) + vec2<f32>(1.2f, 4.2f) * patches;
+    let fibres = smoothstep(0.24f, 0.72f, fbm(&fibreAt));
+    let density = smoothstep(0.32f, 0.66f, patches) * (0.18f + 0.82f * fibres);
+    let light = sheetLight(d);
+    let day = light.shade * 0.72f + light.direct * 0.3f;
+    let toward = pow(clamp(0.5f + 0.5f * dot(d, unnamed.uSunDir), 0f, 1f), 7f);
+    let ember = mix(light.shade * 0.8f, mix(vec3<f32>(0.62f, 0.27f, 0.36f), vec3<f32>(1.38f, 0.71f, 0.34f), vec3(toward)),
+        vec3((0.3f + 0.6f * fibres) * mix(0.75f, 1f, toward)));
+    return vec4<f32>(mix(day, ember, vec3(dusk)), (1f - exp(-1.9f * density)) * smoothstep(0.002f, 0.16f, d.y));
 }
 
 fn fbm(p_16: ptr<function, vec2<f32>>) -> f32 {

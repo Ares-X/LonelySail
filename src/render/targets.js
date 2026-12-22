@@ -291,7 +291,7 @@ function allocateSceneTargets(w,h,profile) {
     RT.skyHalf = makeTexture({label:sceneLabels["half-resolution-sky"],size:[Math.ceil(w/2),Math.ceil(h/2)],format:COLOR_FORMAT,target:true,filter:linear});
     RT.skyHalfFBO = makeTarget({color:[RT.skyHalf]});
     // Beams of sunlight through gaps in the clouds, gathered from the half-resolution sky (composite.js).
-    RT.sunBeams = makeTexture({label:sceneLabels["sun-beams"],size:[Math.ceil(w/2),Math.ceil(h/2)],format:COLOR_FORMAT,target:true,filter:linear});
+    RT.sunBeams = makeTexture({label:sceneLabels["sun-beams"],size:[Math.ceil(w/4),Math.ceil(h/4)],format:COLOR_FORMAT,target:true,filter:linear});
     RT.sunBeamsFBO = makeTarget({color:[RT.sunBeams]});
   }
   for (let i=0;i<profile.bloomLevels;i++) {

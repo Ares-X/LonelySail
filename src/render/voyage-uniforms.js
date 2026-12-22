@@ -64,7 +64,7 @@ function common(P, eye=Cam.pos) {
   }
   const drift = Field.drift(S.wt);
   // High and middle cloud ride with the air mass: where the front comes from, and how far the air has moved, wrapped
-  // where the middle-cloud noise repeats (409.6 m) so it never jumps. The cirrus pattern shifts once a day of sailing.
+  // where every pattern of the middle cloud repeats so it never jumps. The cirrus pattern shifts once a day of sailing.
   const [toShield,sinceShield,closing,ux,uz]=WMap.front, wrap=1331200;
   setU(P,'uAirFlow',[ux,uz,drift[0]%wrap,drift[1]%wrap]);
   setU(P,'uFront',[Math.min(toShield,1e4),Math.min(sinceShield,1e4),closing,0]);
