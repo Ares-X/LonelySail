@@ -6,8 +6,7 @@ import { State, bindTexture, setU } from '../gpu.js';
 import { Waves } from '../../world/waves.js';
 import { Sky } from '../../world/sky.js';
 import { Weather } from '../../world/weather.js';
-import { Islands, uploadSurveyTile } from '../../world/coastlines.js';
-import { noRelief } from './surface-objects.js';
+import { Islands } from '../../world/coastlines.js';
 import { Schools, StarTide } from '../../wildlife/schools.js';
 import { Whales } from '../../wildlife/whales.js';
 import { PR } from '../programs.js';
@@ -54,27 +53,11 @@ function placeSea(P) {
   setU(P, 'uHullSize', [Boat.ship.beam/2.24, Boat.ship.depth, Boat.ship.length/7, Boat.ship.hullOffset]);
   setU(P, 'uBoatInv', Boat.inv); setU(P, 'uBoatPos', [Boat.x, Boat.y, Boat.z]);
   bindHullWater(P);
-  // The sea's colour takes its shallows from the nearest coasts; the vertices take the seabed the hull's sea height feels.
+  // The sea's colour takes its shallows from the nearest coasts.
   const IU = Islands.uniforms(Cam.vp);
-  bindShoals(P);
   bindTexture(P,'uShoreSurvey',shoreSurvey);
   setU(P,'uSurveyLayer',IU.survey);
   setU(P, 'uIslA', IU.A); setU(P, 'uIslB', IU.B); setU(P, 'uIslC', IU.C); setU(P, 'uIslN', IU.n);
-}
-const shoalA = new Float32Array(24), shoalB = new Float32Array(24), shoalC = new Float32Array(24), shoalTile = new Float32Array(8);
-function bindShoals(P) {
-  const sites = Islands.shoals, maps = [noRelief, noRelief];
-  sites.forEach(({I, tile, slot}, k) => {
-    const ready = tile && tile.row >= tile.n;
-    shoalA.set([I.x - Waves.originX, I.z - Waves.originZ, I.R, ready ? slot + 1 : 0], 4 * k);
-    shoalB.set(I.a, 4 * k); shoalC.set(I.p, 4 * k);
-    if (!ready) return;
-    uploadSurveyTile(tile); maps[slot] = tile.texture;
-    const s = tile.s; shoalTile.set([tile.uv, s.floor, s.range, 0], 4 * slot);
-  });
-  setU(P, 'uShoalA', shoalA); setU(P, 'uShoalB', shoalB); setU(P, 'uShoalC', shoalC);
-  setU(P, 'uShoalTile', shoalTile); setU(P, 'uShoalN', sites.length);
-  bindTexture(P, 'uShoalMap0', maps[0]); bindTexture(P, 'uShoalMap1', maps[1]);
 }
 // image: shade into the image copyOceanSurface draws into the scene. Without one (an 8-bit WebGL2 scene, targets.js) the
 // sea is drawn into the scene and cuts the hull itself.

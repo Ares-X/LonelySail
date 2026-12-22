@@ -18,7 +18,7 @@ import { Storm } from '../world/storm.js';
 import { Cam } from '../voyage/camera.js';
 import { S } from '../voyage/state.js';
 import { boatCommon, dryWash, vesselLightVP, worksDepth, worksLightVP, worksReady, worksTexel } from './passes/vessels.js';
-import { noRelief } from './passes/surface-objects.js';
+import { noRelief } from '../world/coastlines.js';
 import { mirrorProjectionScale } from './frame.js';
 import { harbourRenderer } from './coordinator.js';
 import { FogWater, CampLife, Ledger, Freight, FogVoyage } from '../voyage/aboard.js';
@@ -66,7 +66,7 @@ function bindHarbourPass(P,pass) {
   P.propWet=null;
   setU(P,'uSurfaceReady',+coastMaterials.ready);
   bindTexture(P,'uBoatShadow',shadowTex); bindTexture(P,'uSkyReflection',reflectionTex); bindTexture(P,'uCoastSurface',coastMaterials.texture);
-  bindTexture(P,'uIslandReliefMap',noRelief); bindTexture(P,'uLastReliefMap',noRelief);
+  bindTexture(P,'uIslandReliefMap',noRelief()); bindTexture(P,'uLastReliefMap',noRelief());
 }
 
 // Berths and lighthouses draw with the vessel shader, then the camp's, the cargo's and the turtle's props (src/render/props.js) in the same pass.

@@ -156,8 +156,9 @@ const Cam = {
       const harbourSea=this.departureFraming*smooth(.15,.62,Weather.cur.storm)*smooth(1.8,5.3,hs);
       // A tall square rig needs room above the truck and a low view across the rail.
       const rigRoom=(Boat.ship.rigHeight || 0)*seaRoom;
-      // Keep the subject clear of the rig. Release the view on drag or danger.
-      const sight=!crest && !Activity.naturalist && this.idle>.15 && this.passingSight;
+      // Keep the subject clear of the rig. Release the view on drag or danger: in a heavy sea the
+      // helm needs its own boat in the frame more than a passing one.
+      const sight=!crest && hs<2.5 && !Activity.naturalist && this.idle>.15 && this.passingSight;
       const k=-Math.expm1(-helmDt*2.3);
       this.lean=lerp(this.lean||0,sight?.close ? 1 : 0,k);
       const dd=(this.dist*scale+hs*lerp(2.2,1.2,rough)*seaRoom+.15*rigRoom)*(1-.32*helm*room);

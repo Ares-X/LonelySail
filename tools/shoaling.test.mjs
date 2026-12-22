@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { radialDepth, shoalKeep, shoalKind, surveyBed } from '../src/world/shoaling.js';
 
-// The shader's functions, read from ocean.vert and run as JavaScript.
-const wgsl = readFileSync(new URL('../src/shaders/wgsl/ocean.vert.wgsl', import.meta.url), 'utf8');
+// The shader's functions, read from shoaling.wgsl and run as JavaScript.
+const wgsl = readFileSync(new URL('../src/shaders/wgsl/shoaling.wgsl', import.meta.url), 'utf8');
 const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const library = {atan2: Math.atan2, sin: Math.sin, sqrt: Math.sqrt, min: Math.min, max: Math.max, smoothstep,
   inverseSqrt: x => 1 / Math.sqrt(x), length: v => Math.hypot(v.x, v.y)};
