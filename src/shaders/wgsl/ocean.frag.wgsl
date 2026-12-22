@@ -2100,9 +2100,9 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         let lifted = smoothstep(-.08f,.39f,vH_1/(unnamed.uWaveH+.08f));
         let lace = rows*(.16f+.55f*lifted)*(.24f+.76f*holes)*(.57f+.43f*grains);
         var windrow = lace+.32f*lifted*broken*grains;
-        // Near the eye a windrow is a net of bubbles, not a slab: its thickness sets how much of the net is left.
+        // Near the eye a windrow or a ribbon is a net of bubbles, not a slab: its thickness sets how much of the net is left.
         let nearNet = 1f-smoothstep(.02f,.09f,fp);
-        if (fetch*nearNet > .001f) {
+        if ((fetch+streaks)*nearNet > .001f) {
             let cells = textureSampleGrad(uBubbleRaft_image,uBubbleRaft_sampler,parcel*.48828125f,parcelDx*.48828125f,parcelDy*.48828125f);
             let tufts = textureSampleGrad(uBubbleRaft_image,uBubbleRaft_sampler,parcel.yx*.25f+vec2(.37f,.11f),parcelDx.yx*.25f,parcelDy.yx*.25f);
             // The stretched comb has a smooth outline this close: fray it with the finer films.
@@ -2112,7 +2112,9 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
             // The raft's walls are a hand wide. Within a few metres a finer net opens them in turn.
             let mesh = textureSampleGrad(uBubbleRaft_image,uBubbleRaft_sampler,parcel.yx*1.953125f,parcelDx.yx*1.953125f,parcelDy.yx*1.953125f);
             let opened = mix(1f,smoothstep(.42f,.86f,.55f*mesh.x+.45f*mesh.y),1f-smoothstep(.008f,.035f,fp));
-            windrow = mix(windrow,opened*thinLace(cells,tufts,.40f*cells.x+.34f*cells.y+.26f*tufts.x,film,fp).y,nearNet);
+            let web = .40f*cells.x+.34f*cells.y+.26f*tufts.x;
+            windrow = mix(windrow,opened*thinLace(cells,tufts,web,film,fp).y,nearNet);
+            streaks = mix(streaks,opened*thinLace(cells,tufts,web,.62f*streaks,fp).y,nearNet);
         }
         streaks = max(streaks,fetch*windrow);
     }
@@ -2704,7 +2706,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     crestLight = crestSky(amb);
     foamCol = foamCol + crestLight * (1.28f * sqrt(spiller) + 2.25f * freshBubbles);
     foamCol = filmLight(foamCol, rockFoam, shore, rockShade, crestLight, moonlight);
-    foamCol = foamCol * mix(1f, rim * (1.05f + 0.58f * spiller), unnamed.uGaleSea.x);
+    foamCol = galeFoam(foamCol, rim, spiller);
     if (unnamed.uCoastalBank.z > 0.002f) {
         // A break in the low deck reflects as scattered silver facets on the windward slopes.
         slit = normalize(vec3<f32>(unnamed.uCoastalBank.x + 85f, 245f, unnamed.uCoastalBank.y - 44f));
@@ -2758,10 +2760,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     // At night diffuse sky fill is nearly neutral. Keep the colour of local lights.
     let dusk = duskShare();
     foamCol = duskless(foamCol, dusk);
-    // Diffuse light in a squall comes from a low ceiling. Count it once,
-    // before adding any local lantern or lighthouse illumination.
-    let ceiling = max(unnamed.uFogCol,unnamed.uHorizon);
-    foamCol = mix(foamCol,min(foamCol,ceiling*combLight),storm);
+    foamCol = underCeiling(foamCol, combLight);
     foamCol = foamCol * (1f - .32f*dusk) + litFoam + beaconLight*.55f;
     let unfoamed = col;
     col = laced(unfoamed, body + sss, foamCol, foam, ft, dot(N, L));

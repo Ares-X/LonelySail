@@ -71,12 +71,12 @@ function breaker(slope){
   };
   at(1);
   const over=crest.over[ray];
-  return {before:at(over-5),here:at(over+1),later:at(Math.min(rays.used-1,over+12))};
+  return {depthAt,before:at(over-5),here:at(over+1),later:at(Math.min(rays.used-1,over+12))};
 }
 
 test('a crest goes over where it stands .78 of the depth, steepens before and wears down after',()=>{
-  const {before,here,later}=breaker(.1);
-  assert.ok(Math.abs(here[15]/here[7]-.78)<.12,`${here[15]} m in ${here[7]} m`);
+  const {depthAt,before,here,later}=breaker(.1), depth=depthAt(here[0]);
+  assert.ok(Math.abs(here[15]/depth-.78)<.12,`${here[15]} m in ${depth} m`);
   assert.ok(before[5]<here[5] && before[8]<0 && here[8]>0);
   assert.ok(later[4]<here[4]);
 });

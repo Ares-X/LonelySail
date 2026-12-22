@@ -39,12 +39,14 @@ fn main(@location(1) @interpolate(flat) vSpray: vec4<f32>, @location(0) vPointCo
     var alignedPoint = vec2<f32>(dot(point, vec2<f32>(-(vJet.y), vJet.x)), dot(point, vJet.xy));
     // A drop is compact; the rest uses an elongated noisy plume. Both paths are premultiplied.
     if (vSpray.w > 0.5f) {
-        let dropRadiusSquared = dot((alignedPoint * vec2<f32>(1.23f, 1f)), (alignedPoint * vec2<f32>(1.23f, 1f)));
-        if (dropRadiusSquared >= 1f) {
+        // Torn off by the wind, water flies in short threads, thick ahead and thin behind; it is never a round bead.
+        let across = alignedPoint.x * (3.4f - 1.5f * alignedPoint.y);
+        let inside = 1f - across * across - alignedPoint.y * alignedPoint.y;
+        if (inside <= 0f) {
             discard;
         }
-        alpha = (alpha * (0.85f * smoothstep(0f, 0.72f, (1f - dropRadiusSquared))));
-        let dropColor = ((unnamed.uTint * (1.15f + (0.4f * (1f - dropRadiusSquared)))) * alpha);
+        alpha *= .62f * smoothstep(0f, .8f, inside);
+        let dropColor = unnamed.uTint * (1.15f * alpha);
         return vec4<f32>(dropColor.x, dropColor.y, dropColor.z, alpha);
     }
     let age = vSpray.y;
