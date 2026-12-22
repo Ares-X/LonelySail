@@ -91,6 +91,8 @@ PR.oceanTemple = PR.ocean.absent ? PR.ocean : variant(PR.ocean, 'ocean temple', 
 if (graphics.api === 'webgpu') {
   PR.ocean.fragmentEntry = PR.oceanTemple.fragmentEntry = 'waterColor';
   PR.oceanDepth = variant(PR.ocean, 'ocean depth', {fragmentEntry:'waterDepth'});
+  // The breakers' solid water goes down as depth first, so what it hides is not lit.
+  PR.shoreBreakerDepth = variant(PR.shoreBreaker, 'shore breaker depth', {fragmentEntry:'solidWater'});
 }
 
 export { PR };

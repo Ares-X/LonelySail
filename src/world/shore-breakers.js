@@ -20,6 +20,12 @@ const PARTED = 9;
 const OFFSHORE_LENGTH = 9;
 const SPRAY_REACH = 90;
 const random = mulberry32(0x5b3a);
+// The lip comes down in lobes some metres wide, one after another within this many seconds.
+const LOBES = .45;
+const lobe = ray => {
+  const at = ray / 2.2, i = Math.floor(at), f = smooth(0, 1, at - i), hash = n => { const h = Math.sin(n * 127.1 + 11.7) * 43758.5453; return h - Math.floor(h); };
+  return lerp(hash(i), hash(i + 1), f);
+};
 
 // Height of the breaking sea for its offshore height and period (Komar and Gaughan).
 function breakerHeight(height, period) {
@@ -50,7 +56,7 @@ const ShoreBreakers = {
         if (step >= rays.used) break;
         const crest = this.crest(this.count++, rays.count);
         this.sections(site, step, period, crest);
-        this.land(site, crest, cx, cz, period, t);
+        this.land(site, crest, cx, cz, t);
       }
     }
   },
@@ -80,7 +86,7 @@ const ShoreBreakers = {
       }
       over[ray] = j;
     }
-    for (let pass = 0; pass < 2; pass++) for (let ray = 1, last = over[0]; ray < count - 1; ray++) {
+    for (let pass = 0; pass < 6; pass++) for (let ray = 1, last = over[0]; ray < count - 1; ray++) {
       const here = over[ray], next = over[ray + 1];
       over[ray] = Math.abs(last - next) < 12 ? .25 * last + .5 * here + .25 * next : here;
       last = here;
@@ -98,7 +104,7 @@ const ShoreBreakers = {
       const speed = run / RAY_STEP;
       at[o] = site.localX + dx * a + dz * b; at[o + 1] = site.localZ + dz * a - dx * b;
       at[o + 2] = (dx * ax + dz * az) / run; at[o + 3] = (dz * ax - dx * az) / run;
-      const age = (step - over[ray]) * RAY_STEP, broke = Math.floor(over[ray]);
+      const age = (step - over[ray]) * RAY_STEP - LOBES * lobe(ray), broke = Math.floor(over[ray]);
       // The slope of the bed over a breaker's length either side of the place, for the surf similarity number.
       const near = p + 4 * Math.max(0, broke - 5), far = p + 4 * Math.min(steps - 1, broke + 5);
       const rise = Math.hypot(points[far] - points[near], points[far + 1] - points[near + 1]);
@@ -121,24 +127,33 @@ const ShoreBreakers = {
       at[o + 8] = age; at[o + 9] = Math.sqrt(2 * .74 * full * share / G); at[o + 10] = .5 * Math.sqrt(G * (depth + stand)); at[o + 11] = speed;
       at[o + 12] = along; at[o + 13] = 1; at[o + 14] = surge; at[o + 15] = full * share;
     }
+    this.even(crest);
     this.taper(crest);
   },
-  // Where a lip comes down it throws up the water it hits: a burst of heavy drops and some mist, once a ray and crest.
-  land(site, {at, size}, cx, cz, period, t) {
-    const landed = site.landed ??= new Float64Array(size).fill(-Infinity);
+  // Where a lip comes down it throws up the water it hits, in a few bursts of heavy drops and mist while it falls in; after
+  // that the front of the bore keeps tossing up a little of both.
+  land(site, {at, size}, cx, cz, t) {
+    const thrown = site.thrown ??= new Float64Array(size).fill(-Infinity);
     for (let ray = 0; ray < size; ray++) {
-      const o = ray * SECTION, late = at[o + 8] - at[o + 9], height = at[o + 4] * at[o + 13], plunge = at[o + 6];
-      if (late < 0 || late > .4 || t - landed[ray] < .5 * period || t < landed[ray]) continue;
-      landed[ray] = t;
-      const ahead = at[o + 10] * plunge * at[o + 9], x = at[o] + at[o + 2] * ahead, z = at[o + 1] + at[o + 3] * ahead;
-      if (height * plunge < .3 || Math.hypot(x - cx, z - cz) > SPRAY_REACH) continue;
-      const up = Math.sqrt(2 * G * .6 * height), life = 2 * up / G + .4, y = Waves.height(x, z);
-      const count = shoreDrops(Math.round(7 * height ** 1.2 * plunge), life, t);
+      const o = ray * SECTION, late = at[o + 8] - at[o + 9], height = at[o + 4] * at[o + 13], plunge = at[o + 6], falling = late < .4;
+      if (late < -.06 || late > 3.5 || height * plunge < .3 || t >= thrown[ray] && t - thrown[ray] < (falling ? .1 : .3 + .3 * random())) continue;
+      const ahead = at[o + 10] * plunge * at[o + 9] * (falling ? 1 : .5) + (falling ? 0 : height), x = at[o] + at[o + 2] * ahead, z = at[o + 1] + at[o + 3] * ahead;
+      if (Math.hypot(x - cx, z - cz) > SPRAY_REACH) continue;
+      thrown[ray] = t;
+      const up = Math.sqrt(2 * G * (falling ? .6 : .3) * height), life = 2 * up / G + .4, y = Waves.height(x, z);
+      const count = shoreDrops(Math.round((falling ? 3 : 1.2) * height ** 1.2 * plunge + random()), life, t);
       for (let i = 0; i < count; i++) {
-        const mist = i % 4 === 0, along = (random() - .5) * RAY_GAP, rise = up * (.35 + .75 * random()), on = at[o + 11] * (.35 + .5 * random());
+        const mist = random() < .4, along = (random() - .5) * 2 * RAY_GAP, rise = up * (.35 + .75 * random()), on = at[o + 11] * (.35 + .5 * random());
         Spray.emit([x + at[o + 3] * along, y + .15 * height, z - at[o + 2] * along], [at[o + 2] * on, rise, at[o + 3] * on], .5 + .5 * height,
           mist ? 1.2 * life : life, mist ? .45 : 1, mist ? (.5 + .7 * random()) * Math.min(1.4, height) : .02 + .05 * random(), random);
       }
+    }
+  },
+  // The bed changes from ray to ray; a crest goes over in the same way for some metres along.
+  even({at, size}) {
+    for (const way of [1, -1]) for (let i = 1, ray = way > 0 ? 1 : size - 2; i < size; i++, ray += way) {
+      const o = ray * SECTION, last = o - way * SECTION, keep = .75 * (1 - smooth(.5 * PARTED, PARTED, Math.hypot(at[o] - at[last], at[o + 1] - at[last + 1])));
+      for (const k of [6, 14]) at[o + k] = lerp(at[o + k], at[last + k], keep);
     }
   },
   // A crest ends in a shoulder that runs down to the sea, wherever its rays end or part.

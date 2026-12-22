@@ -31,7 +31,8 @@ import {
   updateSkyReflection
 } from './passes/atmosphere.js';
 import { drawNavigationLights, drawPlayerMirror, drawSurfaceObjects } from './passes/surface-objects.js';
-import { copyOceanSurface, drawOceanDepth, drawOceanSurface, mirrorBlurLevels, oceanGridCenter } from './passes/ocean.js';
+import { copyOceanSurface, drawOceanDepth, drawOceanSurface, oceanGridCenter } from './passes/ocean.js';
+import { mirrorBlurLevels } from './sea-light.js';
 import { MirrorView, beginMirror, finishMirror } from './mirror-target.js';
 import { breakerLips } from './passes/breakers.js';
 import { shoreBreakers } from './passes/shore-breakers.js';
@@ -157,7 +158,7 @@ function drawVoyageFrame(omit, timer) {
   if (sceneParts.sky) drawVeils(Cam.vp,Cam.pos,false,weatherVeil);
   if (sceneParts.effects) {
     breakerLips.draw(W,oceanGridCenter,timer);
-    shoreBreakers.draw(W,oceanGridCenter,timer);
+    shoreBreakers.draw(W,mirrorVP,oceanGridCenter,timer);
   }
   // The sea mist and the camp fire read the resolved scene depth, which a pass cannot sample while drawing it: the scene
   // pass ends here (its colour resolves as it does), the mist and fire composite onto the resolved colour, and the particles
