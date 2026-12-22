@@ -3064,7 +3064,10 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     NV = mix(NV, clamp(dot(envN, V), 0f, 1f), resolvedWind * 0.92f);
     F = 0.022f + 0.94f * pow(1f - NV, 5f);
     F = mix(F, 0.75f * F, clamp(unnamed.uRough * 2f, 0f, 1f));
-    F = mix(F, 0.3f + 0.7f * F, unnamed.uMirror);
+    // A still sea over deep water is painted with more of the sky than it mirrors, having no light of its own to show.
+    // Where the bed shines through it does, and the water there mirrors only what its angle to the eye gives it.
+    let bedless = 1f - bedWindow * exp(-0.105f * bedPath);
+    F = mix(F, 0.3f + 0.7f * F, unnamed.uMirror * bedless);
     facing_8 = dot(visibleFace, V);
     variance = 0.012f + 0.022f * unnamed.uDaySea.y;
     change = clamp(vec2<f32>(dpdx(facing_8), dpdy(facing_8)), vec2<f32>(-0.5f, -0.5f), vec2<f32>(0.5f, 0.5f));
@@ -3083,7 +3086,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     F = F * visibility_3;
     if (slick > 0.001f) {
         skyShare = 0.1f + 0.82f * pow(1f - NV, 1.55f);
-        F = mix(F, max(F, skyShare), max(glass * 0.97f, evening * 0.87f));
+        F = mix(F, max(F, skyShare), max(glass * 0.97f, evening * 0.87f) * bedless);
     }
     L = unnamed.uSunDir;
     let vWorld1Value3 = vWorld_1;
@@ -3142,7 +3145,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     amb = unnamed.uAmbTop * (1f - 0.88f * blockedSky);
     // What comes back out has wandered through metres of water: it knows the slope of the swell, not of a ripple.
     let sunInside = max(0f, mix(L.y, dot(swellNormal, L), .35f));
-    body = unnamed.uWaterCol * (seaLight * 0.74f + sunlight * sunInside * 0.29f + moonlight * 0.15f) * (1f - 0.6f * unnamed.uMirror);
+    body = unnamed.uWaterCol * (seaLight * 0.74f + sunlight * sunInside * 0.29f + moonlight * 0.15f) * (1f - 0.6f * unnamed.uMirror * bedless);
     crest_5 = clamp(vH_1 / (unnamed.uWaveH + 0.05f) * 0.6f + 0.35f, 0f, 1f);
     // Only the thin, steep lip seen against the light transmits the sun: its face has to stand up towards the eye.
     // A broad back, however high, has too much water under it.
