@@ -2684,7 +2684,8 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
                     // over a shoal it goes no faster than the depth lets it, so the foam it sheds lies close behind.
                     let omega = sqrt(9.81f * unnamed.uW[0i][2u]);
                     let ragged = 0.012f * sin(crossing) + 0.03f * (cove - 0.5f) + 0.012f * (fissures - 0.5f);
-                    let since = fract(0.27f - swell * 0.15915494f - ragged) * 6.2831853f / omega;
+                    let turns = 0.27f - swell * 0.15915494f - ragged;
+                    let since = fract(turns) * 6.2831853f / omega;
                     let pace = min(omega / unnamed.uW[0i][2u], sqrt(9.81f * max(0.55f, -bed)));
                     let behind = since * pace;
                     let uv = (localIslandRelativeXZ + seaward * (0.35f * since) + warp * 0.75f) * 0.25f;
@@ -2701,14 +2702,13 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
                     // The crest does not break all along at once: here it stands thick, there it has not yet gone over, and no
                     // two waves alike. The roller is a torn bank about as thick as the sea is high; it lays down a sheet that
                     // opens into streaks and then into a thin lace, which the next wave takes up.
-                    let turn = floor(0.27f - swell * 0.15915494f - ragged);
-                    let tumble = textureSampleGrad(uSeaFilm_image, uSeaFilm_sampler, localIslandRelativeXZ * 0.071f + vec2<f32>(0.37f, 0.61f) * turn
+                    let tumble = textureSampleGrad(uSeaFilm_image, uSeaFilm_sampler, localIslandRelativeXZ * 0.071f + vec2<f32>(0.37f, 0.61f) * floor(turns)
                         + warp * 0.03f, waterDx * 0.071f, waterDy * 0.071f);
                     // Streaks lie along the way the wave went. Turning one pattern with the coast would swirl it, so blend the two
                     // nearest of four fixed ones.
                     let bearing = fract(atan2(seaward.y, seaward.x) / 3.1415927f + 1f) * 4f;
                     let combA = combed(floor(bearing), localIslandRelativeXZ + 0.8f * warp, waterDx, waterDy);
-                    let combB = combed(floor(bearing) + 1f, localIslandRelativeXZ + 0.8f * warp, waterDx, waterDy);
+                    let combB = combed((floor(bearing) + 1f) % 4f, localIslandRelativeXZ + 0.8f * warp, waterDx, waterDy);
                     let comb = mix(combA, combB, fract(bearing));
                     let bubbles = textureSampleGrad(uSeaFilm_image, uSeaFilm_sampler, uv * 3.3f + vec2<f32>(0.31f, 0.17f), waterDx * 0.825f, waterDy * 0.825f);
                     // A heavy sea goes over along nearly its whole length and leaves far more white behind it.
