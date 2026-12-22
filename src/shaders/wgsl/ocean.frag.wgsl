@@ -3022,7 +3022,9 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     mirrorSize = vec2<f32>(vec2<i32>(textureDimensions(uSceneReflection_image, 0i))) * exp2(unnamed.uMirrorBlur.y);
     coastDx = dpdx(coastUV) * mirrorSize;
     coastDy = dpdy(coastUV) * mirrorSize;
-    shoreSpread = 0.24f * sqrt(opticalVariance);
+    // Centimetre ripples too fine for the maps above turn the ray too, each way by twice their slope: half the slope
+    // variance Cox and Munk (1954) measured, and none before there is wind to raise them.
+    shoreSpread = sqrt(0.0576f * opticalVariance + 0.05f * bristle);
     shoreRadius = shoreSpread * mirrorSize.y / max(0.27f, rc.w);
     projected_1 = max(length(coastDx), length(coastDy));
     coastLod = log2(max(1f, sqrt(shoreRadius * shoreRadius + projected_1 * projected_1)));
