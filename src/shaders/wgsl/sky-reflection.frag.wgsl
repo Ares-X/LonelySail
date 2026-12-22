@@ -153,9 +153,6 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withSun: ptr<function, bool>, withClou
     var regionalDay: f32;
     var upper_4: f32;
     var high_2: vec4<f32>;
-    var anvilCirrusRay: vec3<f32>;
-    var anvilCirrusDusk: f32;
-    var anvilCirrusSide: f32;
     var weight_1: f32;
     var towers: vec4<f32>;
     var mirrorCumulusRay: vec3<f32>;
@@ -174,7 +171,6 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withSun: ptr<function, bool>, withClou
     var offshoreViewCol: vec3<f32>;
     var offshoreViewWater: f32;
     var c_1: vec4<f32>;
-    var stratusDeckD: vec3<f32>;
     var cover_1: f32;
     var c_2: vec4<f32>;
     var k_2: f32;
@@ -462,7 +458,7 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withSun: ptr<function, bool>, withClou
     let sampleCloudsAboveHorizon = (withCloudsValue3 && (y5Value3 > 0f));
     if richSky {
         if sampleCloudsAboveHorizon {
-            let high = highCloud(*d_11, sdp);
+            let high = highCloud(*d_11);
             col_3 = mix(col_3, high.xyz, vec3(high.w));
             clearSun = clearSun * (1f - high.w * 0.64f);
             let mid = midCloud(*d_11, sdp);
@@ -480,12 +476,10 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withSun: ptr<function, bool>, withClou
     let y5Value4 = y_5;
     if richSky {
         if (phaseCTestRegionalCirrusByDay && (y5Value4 > 0f)) {
-            upper_4 = smoothstep(0.026f, 0.4f, y_5) * (0.75f - 0.35f * pow(sdp, 12f));
+            // Violet belongs to the sky after sunset, and before it to the side away from the sun.
+            upper_4 = smoothstep(0.026f, 0.4f, y_5) * 0.75f * max(1f - smoothstep(-0.06f, 0.03f, unnamed.uSunDir.y), 0.7f * (1f - side_3));
             col_3 = mix(col_3, vec3<f32>(0.168f, 0.147f, 0.292f), vec3(region.y * sunset * upper_4));
-            anvilCirrusRay = *d_11;
-            anvilCirrusDusk = sunset;
-            anvilCirrusSide = side_3;
-            let anvilCirrusSample = anvilCirrus(&anvilCirrusRay, &anvilCirrusDusk, &anvilCirrusSide);
+            let anvilCirrusSample = anvilCirrus(*d_11, sunset);
             high_2 = anvilCirrusSample;
             weight_1 = region.y * regionalDay * high_2.w;
             col_3 = mix(col_3, high_2.xyz, vec3(weight_1));
@@ -567,8 +561,7 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withSun: ptr<function, bool>, withClou
     let y5Value8 = y_5;
     if richSky {
         if (phaseFTestStratusEnabled && (y5Value8 > -0.015f)) {
-            stratusDeckD = *d_11;
-            c_1 = stratusDeck(&stratusDeckD);
+            c_1 = stratusDeck(*d_11);
             cover_1 = c_1.w * unnamed.uStratus;
             col_3 = mix(col_3, c_1.xyz, vec3(cover_1));
             clearSun = clearSun * (1f - cover_1);

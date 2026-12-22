@@ -116,6 +116,10 @@ fn aerialLight(uv: vec2<f32>, colour: vec3<f32>) -> vec3<f32> {
     return result;
 }
 
+fn beamPath(uv: vec2<f32>) -> vec3<f32> {
+    return textureSampleLevel(uSunBeams_image, uSunBeams_sampler, uv, 0f).rgb;
+}
+
 // Beams through gaps in the clouds (sun-beams.frag), only where the cloud about the sun is broken: none under a clear
 // sky or a closed overcast. The march's openness toward the sun is compared with the same at either side, across the
 // direction to the sun: above them the pixel looks along a sunlit beam, below them along a cloud's shadow. An even sky
@@ -128,20 +132,12 @@ fn cloudGapBeam(uv: vec2<f32>, ray: vec3<f32>) -> f32 {
     if (broken < 0.01f) {
         return 0f;
     }
-    // A small cross filter smooths the march's staggered samples. Beyond the frame the path counts as open as the sky about
-    // the sun is on average, so beams fade out at the frame's edge when the sun is outside it.
-    let texel = 1f / vec2<f32>(textureDimensions(uSunBeams_image));
-    let path = 0.4f * textureSampleLevel(uSunBeams_image, uSunBeams_sampler, uv, 0f).rgb
-        + 0.15f * (textureSampleLevel(uSunBeams_image, uSunBeams_sampler, uv + vec2<f32>(texel.x, 0f), 0f).rgb
-        + textureSampleLevel(uSunBeams_image, uSunBeams_sampler, uv - vec2<f32>(texel.x, 0f), 0f).rgb
-        + textureSampleLevel(uSunBeams_image, uSunBeams_sampler, uv + vec2<f32>(0f, texel.y), 0f).rgb
-        + textureSampleLevel(uSunBeams_image, uSunBeams_sampler, uv - vec2<f32>(0f, texel.y), 0f).rgb);
+    // Beyond the frame the path counts as open as the sky about the sun is on average, so beams fade out at the frame's
+    // edge when the sun is outside it.
+    let path = beamPath(uv);
     let toSun = unnamed.uSunUV - uv;
     let across = normalize(vec2<f32>(-toSun.y, toSun.x) + vec2<f32>(0.00001f, 0f)) * clamp(0.12f * length(toSun), 0.006f, 0.05f);
-    let sides = textureSampleLevel(uSunBeams_image, uSunBeams_sampler, uv + across, 0f)
-        + textureSampleLevel(uSunBeams_image, uSunBeams_sampler, uv - across, 0f)
-        + textureSampleLevel(uSunBeams_image, uSunBeams_sampler, uv + 2f * across, 0f)
-        + textureSampleLevel(uSunBeams_image, uSunBeams_sampler, uv - 2f * across, 0f);
+    let sides = beamPath(uv + across) + beamPath(uv - across) + beamPath(uv + 2f * across) + beamPath(uv - 2f * across);
     let contrast = path.r - 0.25f * sides.r + (path.b - 0.25f * sides.b) * around;
     // A sunlit beam is seen through the gaps rather than drawn across the cloud, so it comes and goes along its length.
     // A cloud's shadow dims the haze below the deck as well and keeps its full length.
