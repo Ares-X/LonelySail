@@ -89,6 +89,19 @@ const ShorePropagation={
     }
     return false;
   },
+  // The share of a breaking sea that still reaches this place, 1 where no survey covers it.
+  running(x,z){
+    this.locate();
+    const [dx,dz]=Waves.dir[0],n=SHORE_RAY_SIZE;
+    for(let layer=0;layer<this.sites.length;layer++){
+      const s=this.sites[layer],lx=(x-s.localX)/s.span,lz=(z-s.localZ)/s.span;
+      const u=Math.floor((dx*lx+dz*lz+.5)*n),v=Math.floor((dz*lx-dx*lz+.5)*n);
+      if(s.ready && u>=0 && v>=0 && u<n && v<n)return this.data[4*((layer*n+v)*n+u)+3];
+    }
+    return 1;
+  },
+  // The phase the swell has gained over the shoals on its way to this place.
+  delay(x,z){return this.at(x,z,this.sample)?this.sample[0]*this.sample[3]:0;},
   correction(x,z){
     const v=this.sample;
     if(!this.at(x,z,v))return 0;

@@ -15,8 +15,12 @@ export function shoreWaveNumber(kDeep,depth){
   return k;
 }
 
+// Metres a second, for broken water a hand to a metre deep.
+const BORE_SPEED=3;
+
 // First arrivals in radians over the sampled bed. A positive depth is wet.
-// The output channels are phase excess, shoaling gain and transported cap.
+// The output channels are phase excess, shoaling gain, transported cap and the share of a
+// breaking sea still running at that place, over shoals and low rock alike.
 export function* solveShoreField(depth,n,step,kDeep,output){
   const count=n*n;
   const kCell=new Float32Array(count),arrival=new Float64Array(count);
@@ -81,8 +85,23 @@ export function* solveShoreField(depth,n,step,kDeep,output){
     }
     if((h&127)===127)yield;
   }
+  // A broken sea runs on over a low ledge until friction and the climb have spent it. Behind an island it is gone,
+  // and the lee fills in again only slowly.
+  const run=new Float32Array(count);
+  for(let j=0;j<n;j++){
+    let left=1;
+    for(let i=0;i<n;i++){
+      const height=-depth[j*n+i];
+      left=height<0?Math.min(1,left+step/250):Math.max(0,left-step*(.033+.04*Math.min(height,5)**2));
+      run[j*n+i]=left;
+    }
+    yield;
+  }
+  for(let q=0;q<count;q++)output[4*q+3]=.5*run[q]+.25*(run[q-n]??run[q])+.25*(run[q+n]??run[q]);
   // Beneath the first dry texel retain the nearest wet phase for bilinear
   // interpolation at the waterline. Its zero cap extinguishes the wave.
+  // Farther in, the bore crosses the rock at a run and falls behind the crest at sea.
+  const lag=(Math.sqrt(9.81*kDeep)/BORE_SPEED-kDeep)*step;
   for(let j=0;j<n;j++){
     for(let i=0;i<n;i++){
       const q=j*n+i;
@@ -94,6 +113,7 @@ export function* solveShoreField(depth,n,step,kDeep,output){
           if(Number.isFinite(arrival[near])){sum+=output[4*near];neighbors++;}
         }
       if(neighbors)output[4*q]=sum/neighbors;
+      else if(i && depth[q-1]<=0)output[4*q]=output[4*(q-1)]+lag;
     }
     yield;
   }
