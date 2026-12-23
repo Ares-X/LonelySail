@@ -26,8 +26,19 @@ async function findParty(page) {
   },{dt:DT});
 }
 
+// A new player still has shrimp on the hook. The panel names the fish and offers a bait it takes.
+async function swapBait(page) {
+  await page.evaluate(()=>{ Object.assign(sailQA.Fishing,{method:'float',baitId:'shrimp',rodId:'shore'}); sailQA.FishingHUD.update(1); });
+  const said=await page.locator('#fish-message').innerText();
+  assert.ok(said.includes('蓝鳍') && said.includes('南极虾'),'鸟群旁说明这种饵不对：'+said);
+  await page.locator('#fish-use-lure').click();
+  await page.evaluate(()=>sailQA.FishingHUD.update(1));
+  assert.equal(await page.evaluate(()=>sailQA.Fishing.baitId),'jig','一键换上蓝鳍会吃的饵');
+  assert.equal(await page.locator('#fish-use-lure').isVisible(),false,'换对了就不再提示');
+}
+
 // Lie thirteen metres off with the party on the working side.
-async function castAtParty(page, seed) {
+async function castAtParty(page, seed, asked) {
   await page.evaluate(({dt,seed}) => {
     const q=sailQA, party=q.Schools.list.find(school=>school.party), heading=2.2, beam=heading+Math.PI/2;
     Math.random=q.mulberry32(seed*71);
@@ -35,6 +46,7 @@ async function castAtParty(page, seed) {
     q.step(dt);
   },{dt:DT,seed});
   if (await page.evaluate(()=>sailQA.Fishing.phase==='off')) await page.locator('#fish-open').click();
+  if (asked) await swapBait(page);
   await page.evaluate(() => {
     const f=sailQA.Fishing, station=sailQA.FishingStation, party=f.shoals.find(shoal=>shoal.source?.party);
     f.method='lure'; f.baitId='jig'; f.rodId='spinning';
@@ -122,7 +134,7 @@ runBrowserSmoke(async browser => {
       assert.ok(party.birds>=12 && party.leaps>=2,'鸟群聚在鱼上方，蓝鳍不时跃出：'+JSON.stringify(party));
     }
     if (!party) continue;
-    await castAtParty(page,seed);
+    await castAtParty(page,seed,seed===1);
     const chase=await retrieve(page,true);
     if (chase.phase==='bite' && chase.fish==='bluefin') {
       lively=chase;

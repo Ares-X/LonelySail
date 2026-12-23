@@ -28,6 +28,7 @@ function crossPolarFrame({boat,waves,weather,state,camera,fishing,fishingStation
     fishing.angle=turn(fishing.angle);
     fishing.runHeading=turn(fishing.runHeading);
     if(Number.isFinite(fishingStation.fightBearing))fishingStation.fightBearing=turn(fishingStation.fightBearing);
+    if(Number.isFinite(fishingStation.gaze))fishingStation.gaze=turn(fishingStation.gaze);
   }
   for(const p of new Set([boat.bowHit,boat.entryPoint,landing,state.pendingHullSound])) if(p)local(p);
   localXYZ(camera.pos); localXYZ(camera.tgt); turnXZ(camera.dir); turnXZ(camera.up);
