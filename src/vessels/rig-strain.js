@@ -7,7 +7,7 @@ const RigStrain = {
   create(mastPlan,panels,ship,totalArea) {
     if (!mastPlan?.length) return null;
     const masts=mastPlan.slice().sort((a,b)=>a.z-b.z).map(mast=>({...mast,
-      invSpan:1/(mast.top-mast.base), area:0, x:0, zForce:0, bendX:0,bendZ:0, load:0, rate:0}));
+      invSpan:1/(mast.top-mast.base), area:0, x:0, zForce:0, bendX:0,bendZ:0, load:0, rate:0, use:0, fatigue:0}));
     const field=new Float32Array(12), bend=new Float32Array(12);
     for (const panel of panels) {
       const sail=panel.sail;
@@ -36,7 +36,10 @@ const RigStrain = {
     state.time+=dt;
     let peak=null;
     for (let i=0;i<state.masts.length;i++) {
-      const mast=state.masts[i], load=Math.hypot(mast.x,mast.zForce), target=clamp(load/Math.max(.01,mast.capacity),0,1);
+      const mast=state.masts[i], load=Math.hypot(mast.x,mast.zForce);
+      // The spar stops bending at its rated load; the canvas can still be asked for more.
+      mast.use=load/Math.max(.01,mast.capacity);
+      const target=clamp(mast.use,0,1);
       const scale=target*mast.maxBend/Math.max(.001,load);
       const gain=-Math.expm1(-dt/(target>mast.load?.11:.34)), previous=mast.load;
       mast.load+=(target-mast.load)*gain;
@@ -55,6 +58,11 @@ const RigStrain = {
     }
     state.taut=taut;
   },
+  // A tear mended at sea holds, but the seam still spills a little wind.
+  hole:torn=>torn ? torn.size*(torn.mended ? .18 : 1) : 0,
+  // How far the warning has come: the canvas shakes and the ropes and timber complain from here on.
+  // Easing the sail quiets them at once, though the cloth takes longer to recover.
+  warning:mast=>mast ? smooth(.12,.8,mast.fatigue)*smooth(.6,1,mast.load) : 0,
   // Match rigFlexOffset in the vertex shaders. All rest coordinates are in
   // boat space, including sail corners moved by the sheet or halyard.
   offset(strain,y,z) {

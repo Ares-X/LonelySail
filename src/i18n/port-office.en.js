@@ -19,7 +19,6 @@ export default {
   "closeLetter": "Close letter",
   "balance": "{coins} silver",
   "loading": "Reading the voyage ledger…",
-  "towerTalk": "Someone on the quay says the Turnsail Basin light is burning again, one flash every six seconds.",
   "quayTalk": "Heard on the quay: {place}. {note} It is marked on your chart.",
   "newDesks": "Now open to you: {desks}.",
   "deskJoin": ", ",

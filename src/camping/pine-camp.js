@@ -2,15 +2,16 @@ import { clamp, lerp, smooth } from '../core/math.js';
 import { campBenchSeat, campCanvasHeight } from '../world/camp-canopy-layout.js';
 import { CampAudio } from '../audio/camp-ambience.js';
 import { CampLife } from '../voyage/aboard.js';
+import { campText } from './text.js';
 import { PineCampSite } from './site.js';
 import { campPostStepBlocker, slideCampStep, SHORE_WALK_SPEED } from './controls.js';
 
 // The canvas camp on Windswept Pine Island, as a place to walk ashore (shore.js).
 export const PineCamp={
-  site:PineCampSite, name:'pine', title:'campTitle', area:'campArea', reach:25, pace:SHORE_WALK_SPEED,
+  site:PineCampSite, name:'pine', get title() { return campText('campTitle'); }, get area() { return campText('campArea'); }, reach:25, pace:SHORE_WALK_SPEED,
   seat:{u:campBenchSeat.u,v:campBenchSeat.v,look:PineCampSite.fire,pitch:-.27},
   rest:{ask:'rest',confirm:'restConfirm'},
-  lantern:null, // CampLife carries it: the clearing's own ground shader reads it there.
+  nightSight:0, lantern:null, // CampLife carries it: the clearing's own ground shader reads it there.
   enter() {
     this.canvasHeight=campCanvasHeight(CampLife.roof,(u,v)=>this.site.ground(u,v));
     CampLife.enter(this.site);

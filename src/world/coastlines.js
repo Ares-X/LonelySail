@@ -1793,6 +1793,8 @@ function buildAtollGrove(I) {
     if(d>.935*radius) continue;
     const stand=fbmJ(x*.032,z*.032,seed,3),edge=1-d/radius;
     const ground=islHeightJ(I,x,z); if(ground<.45)continue;
+    // Someone once cut a way up to the light, and nothing tall has grown back in it.
+    const open=I.keptClear?.(x,z) ?? Infinity; if(open<7.5)continue;
     // Sheltered stands interlock across the high ground. Low shrubs fill
     // gaps between exposed trunks while leaving occasional bare rock and sand.
     if(stand>.29 || edge>.26){
@@ -1800,7 +1802,7 @@ function buildAtollGrove(I) {
       const h=(7+7*stand+3*r())*(.66+.31*smooth(.10,.32,edge)+.37*heightPatch);
       tree(x,z,ground,h,4.95+3.2*stand+1.25*r(),edge<.12);
     }
-    if(stand>.40 || edge<.17){
+    if(open>12 && (stand>.40 || edge<.17)){
       const bx=x+spacing*(r()-.5),bz=z+spacing*(r()-.5),floor=islHeightJ(I,bx,bz);
       const first=B.count;
       const w=3.4+3.5*r(); coastalCrown(B,r,bx,floor+w*.39,bz,w,w*(.44+.14*r()),r()*TAU,coastMaterial.mangroveLeaves);
@@ -1812,7 +1814,7 @@ function buildAtollGrove(I) {
     const a=(j+.44*r())*TAU/fringe, gap=vnJ(Math.cos(a)*5.1,Math.sin(a)*5.1,seed+8);
     if(gap<.32)continue;
     const radius=I.R*islShapeJ(I,a)*(.951+.043*r()),x=radius*Math.cos(a),z=radius*Math.sin(a),ground=islHeightJ(I,x,z);
-    if(ground<-.05)continue;
+    if(ground<-.05 || I.keptClear?.(x,z)<6)continue;
     const h=3.7+3.7*r();tree(x,z,ground,h,h*(.59+.14*r()),true);
   }
   I.groveJob={steps:buildGroveWood(I,branches)};

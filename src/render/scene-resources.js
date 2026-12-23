@@ -13,8 +13,9 @@ import {
 } from '../world/coastlines.js';
 import {
   addShoreRocks, buildCapeScenery, buildCoastalPines, buildDagonTablet, buildHarbourWorks,
-  buildLighthouse, buildReefRemains, buildStoneArch, buildWhale, harbourWorks
+  buildReefRemains, buildStoneArch, buildWhale, harbourWorks
 } from '../world/landmarks.js';
+import { buildLighthouse } from '../world/lighthouse-mesh.js';
 import { ReefSwimmers } from '../wildlife/ice-and-reef.js';
 import { HarbourScene } from './harbour-scene.js';
 import { RT } from './targets.js';
@@ -143,7 +144,7 @@ function buildScenery() {
     // Keep the actual ice front visible while its view-dependent rings stream.
     if(I.iceCap) I.iceHorizon=finishScenery(islandMeshRows(24,[4,2,1],I,null,true));
   }
-  const whaleMesh = buildWhale(), lightMesh = buildLighthouse();
+  const whaleMesh = buildWhale(), lightMesh = buildLighthouse({burner:true,gone:.125});
   for (const I of Islands.landmarks) {
     if (I.kind === 'arch') I.scenery = buildStoneArch(I);
     if (I.kind === 'dagon-tablet') {
@@ -172,8 +173,9 @@ function initializeSceneResources(installVoyageScenery) {
   selectVesselMesh(Boat.ship);
   // The port mesh and the hull collision fenders share the same authored layout.
   for (const id of Object.keys(harbourWorks)) Object.assign(harbourWorks[id],buildHarbourWorks(id));
-  ({islHi,islLo,islHorizon,mainlandCoast,whaleMesh,lightMesh}=buildScenery());
+  // The towers stand first: a wood leaves room for the one inside it.
   installVoyageScenery?.();
+  ({islHi,islLo,islHorizon,mainlandCoast,whaleMesh,lightMesh}=buildScenery());
   Waves.init(20261204);
   HarbourScene.initializePorts();
   sceneResourcesReady=true;

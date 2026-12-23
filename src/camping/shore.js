@@ -15,7 +15,7 @@ import { Chart } from '../navigation/chart.js';
 import { PassagePilot } from '../navigation/pilotage.js';
 import { Keys, resetInput } from '../input/helm.js';
 import { PineCamp } from './pine-camp.js';
-import { TowerLife } from './tower-life.js';
+import { TowerLives } from './tower-life.js';
 import { applyCampText, campText } from './text.js';
 import { advanceShoreGait, bindShoreButtonTouches } from './controls.js';
 import { MailRelay } from '../harbour/mail-relay.js';
@@ -28,7 +28,7 @@ import { S, underway } from '../voyage/state.js';
 import { StoryEvents } from '../story/events.js';
 
 // Where a crew can go ashore. A place owns its ground, what stands in the way of a step, its seat and its actions.
-const places=[PineCamp,TowerLife];
+const places=[PineCamp,...TowerLives];
 
 // The ship remains under Anchorage.restrain while the player walks in chart metres.
 const CampShore = {
@@ -88,6 +88,8 @@ const CampShore = {
   },
   syncLanguage() {
     applyCampText(this.controls);
+    this.controls.setAttribute('aria-label',this.place.area);
+    this.controls.querySelector('header strong').textContent=this.place.title;
     setReadout(this.landButton,campText('goAshore'));
     this.nameAnchorage();
   },
@@ -133,7 +135,7 @@ const CampShore = {
     const water=this.site.landingWater;
     const distance=Math.hypot(Globe.dx(Weather.absX()-water.x),Weather.absZ()-water.z);
     const guiding=PassagePilot.target===this.mark, {anchorage}=this;
-    if (!can && !this.active && underway && distance<=(point ? 72 : 450) && (guiding || this.idle())) {
+    if (!can && !this.active && underway && distance<=(point ? 72 : this.place.hail ?? 450) && (guiding || this.idle())) {
       const range=campText('shoreRange',{anchorage,metres:Math.ceil(distance)});
       if (guiding || distance>this.place.reach && !point) {
         advice=range;
@@ -177,8 +179,6 @@ const CampShore = {
     for (const code of Object.keys(Keys)) if (Keys[code]) this.releasedOnBoat.add(code);
     closeDeckTools(); resetInput(); Cam.glanceUntil=0;
     document.documentElement.toggleAttribute('data-ashore',true);
-    this.controls.dataset.campAria=this.place.area;
-    this.controls.querySelector('header strong').dataset.campText=this.place.title;
     this.syncLanguage();
     this.controls.hidden=false;
     this.place.enter(this);

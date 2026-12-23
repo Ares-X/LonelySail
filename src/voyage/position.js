@@ -1,5 +1,5 @@
 import { t } from '../i18n/language.js';
-import { FreeSeaEncounters, UI } from './aboard.js';
+import { DeepShadow, FogShip, FreeSeaEncounters, UI } from './aboard.js';
 import { Activity } from './activity.js';
 import { bootRoot } from '../startup/cover-state.js';
 import { byId } from '../ui/dom.js';
@@ -49,7 +49,7 @@ function voyagePosition() {
 function voyageCheckpoint() {
   return {...voyagePosition(),distance:S.dist,airTime:S.wt,weather:Weather.ovr,fast:manualPace.fast,
     waveTime:S.simT,flood:VoyageSurvival.flood,epoch:VoyageSurvival.epoch,
-    logbook:VoyageLog.id && {id:VoyageLog.id,started:VoyageLog.started},...FreeSeaEncounters.checkpoint()};
+    logbook:VoyageLog.id && {id:VoyageLog.id,started:VoyageLog.started},...FreeSeaEncounters.checkpoint(),fogShip:FogShip.checkpoint(),deepShadow:DeepShadow.checkpoint()};
 }
 // An interrupted free sail belongs to this one browser history entry. It
 // neither claims a cargo/mission nor writes a transaction to the captain's ledger.
@@ -99,6 +99,7 @@ function returnToVoyage(b,moored=false) {
   resetInput(); UI.board(ship);
   Object.assign(Boat,{shoal:null,ground:0,x:Globe.dx(b.x-Waves.originX),z:b.z-Waves.originZ,heading:b.heading,
     u:b.u,v:b.v,area:b.area,autoTrim:b.autoTrim,sheet:b.sheet,yawRate:0,roll:0,pitch:0,rv:0,pv:0});
+  FogShip.restore(b.fogShip); DeepShadow.restore(b.deepShadow);
   Spray.clear(); S.pendingHullSound=null;
   if (FreeSeaEncounters.enabled) VoyageEncounters.end();
   Fish.count=0; Fish.list.length=0; Fish.rings.length=0; Fish.passIn=.4;

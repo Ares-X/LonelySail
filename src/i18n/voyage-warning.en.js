@@ -1,6 +1,8 @@
 export default {
   bail: 'Hold O to bail',
   bailing: 'Bailing',
+  'heave-cargo': 'Hold J to push cargo overboard',
+  'heave-catch': 'Hold N to dump a basket of fish',
   bucketActive: 'Water in hold {percent}%',
   needPatch: 'Flooding {percent}% · Bail, then use a repair kit',
   turnBack: 'Hull {percent}% · Storm ahead. Turn away',

@@ -271,9 +271,6 @@ fn positionVessel() {
     var a: f32;
     var local_7: vec2<f32>;
     var local_8: vec2<f32>;
-    var local_9: vec2<f32>;
-    var local_10: vec2<f32>;
-    var local_11: vec2<f32>;
     var uv_2: vec2<f32>;
     var local_12: vec2<f32>;
     var i_2: i32;
@@ -477,27 +474,6 @@ fn positionVessel() {
             local_7 = local_8;
         }
         vUV = local_7;
-    }
-    if (aMat_1 == 44f) {
-        // Only the round shaft has radial normals. Use the same projection
-        // on both edges of a course, including its foot at y=0 and the
-        // adjoining flat wall that passes inside the shaft's radius.
-        if distance(aPos_1.xz, aNor_1.xz * length(aPos_1.xz)) < .001f {
-            local_9 = vec2<f32>(atan2(aPos_1.z, aPos_1.x) * 2.3f, aPos_1.y);
-        } else {
-            if (abs(aNor_1.y) > 0.6f) {
-                local_10 = vec2<f32>(aPos_1.x, aPos_1.z + 100f);
-            } else {
-                if (abs(aNor_1.x) > 0.6f) {
-                    local_11 = vec2<f32>(aPos_1.z, aPos_1.y + 100f);
-                } else {
-                    local_11 = vec2<f32>(aPos_1.x, aPos_1.y + 100f);
-                }
-                local_10 = local_11;
-            }
-            local_9 = local_10;
-        }
-        vUV = local_9;
     }
     if (unnamed.uRigKind == 5f) {
         if canvas {

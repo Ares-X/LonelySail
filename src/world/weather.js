@@ -256,6 +256,8 @@ const Weather = {
   // The fog pilot's passage bends the local breeze and lays its own mist. FogVoyage.init takes this over.
   escort: {localWind:()=>0, fairWater:()=>0, mist:()=>0},
   passingShower:null,
+  // Fog that travels with a ship in it (world/fog-ship.js), 0–1.
+  fogBank:0,
   windBearing(storm) {
     const open=this.openWaterWindBearing(S.wt,this.F.windN,storm,SeaRegions.weights[passageSea.slot],this.F.prevailing)+(this.passingShower?.turn ?? 0);
     return open+(this.cur?.turn ?? 0)+angWrap(this.escort.localWind()-open)*this.escort.fairWater();
@@ -499,7 +501,7 @@ const Weather = {
     return {...conditions, windFrom:bearingDeg(Math.PI-wind-conditions.turn)};
   },
   compute(F) {
-    const p=this.preview, o=this.conditions(F,SeaRegions.weights,p,this.hour,this.escort.mist(),this.sheltered());
+    const p=this.preview, o=this.conditions(F,SeaRegions.weights,p,this.hour,Math.max(this.escort.mist(),this.fogBank),this.sheltered());
     const polarFog=polarFogAt(this.absX(),this.absZ());
     o.fogA=Math.max(o.fogA,polarFog);
     o.snow=Math.max(o.snow,.84*polarFog);

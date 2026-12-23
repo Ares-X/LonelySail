@@ -20,7 +20,8 @@ const VoyageEncounters = {
   // have wider intervals between encounters to keep stretches of quiet sea.
   short:{chance:.16, quiet:220},
   long:{chance:.075, quiet:430},
-  active:null, lastWindow:-1, eligibleAt:75,
+  get active() { return Activity.encounter; }, set active(value) { Activity.encounter=value; },
+  lastWindow:-1, eligibleAt:75,
   get names() { return UI.seaEncounterNames(); },
   pace() { return S.dist<1800 ? this.short : this.long; },
   update(W,travelDt) {

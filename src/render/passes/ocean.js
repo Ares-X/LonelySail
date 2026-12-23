@@ -18,7 +18,7 @@ import { S } from '../../voyage/state.js';
 import { templeDaylight } from './apparitions.js';
 import { bindHullWater } from './hull-water.js';
 import { worksDepth, worksLightVP, worksReady, worksTexel } from './vessels.js';
-import { FishingVisual } from '../../voyage/aboard.js';
+import { DeepShadow, FishingVisual } from '../../voyage/aboard.js';
 import { galeSea, galeStrength, gustWater, lightSea, readWind } from '../sea-light.js';
 import { beamHeading, nearestBeacon } from '../lighthouse-beacons.js';
 import { templeReady } from '../startup.js';
@@ -81,6 +81,9 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, ima
       shape==='eel' ? -(swimmer.amplitude ?? (Activity.fishing==='landed'?.08:.14))
         : Number(shape==='marlin'||shape==='swordfish'||shape==='needle')]);
   }else setU(P,'uHookFish',[0,0,0,0]);
+  const below=DeepShadow.active;
+  setU(P,'uDeep',below ? [...DeepShadow.local(),below.heading,DeepShadow.strength()] : [0,0,0,0]);
+  if (below) setU(P,'uDeepSwim',[below.depth,below.swim]);
   setU(P, 'uWhale', Whales.shadow());
   setU(P,'uWhaleGlow',Whales.nearGlow);setU(P,'uWhaleImpact',Whales.impact);
   oceanMesh.draw(templeVis>0 && templeReady ? PR.oceanTemple : P,State.opaque,oceanGridCenter[0],oceanGridCenter[1],Cam);

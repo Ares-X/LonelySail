@@ -33,7 +33,7 @@ const kinds=[
   {id:'passing-whale',weight:({W})=>(.35+.65*Weather.F.whale)*(1-.75*smooth(.38,.88,W.storm))},
   {id:'flying-fish-pass',weight:({W,light})=>(.2+.8*light)*(.25+W.warm)*(1-.82*smooth(.38,.89,W.storm))},
   {id:'feeding-terns',weight:({W,light})=>(.24+.76*light)*(.5+.5*W.fish)*(1-.70*smooth(.42,.86,W.storm))},
-  {id:'unmoored-lantern',weight:({W,light})=>DriftLantern.mode==='off'?0:.30+.8*W.fogA+.3*(1-light)}
+  {id:'unmoored-lantern',weight:({W,light})=>DriftLantern.mode==='off' || Activity.fogShip?0:.30+.8*W.fogA+.3*(1-light)}
 ];
 // Keep one sailing clock and the existing actors. The local sea only chooses
 // which kinds can begin; crossing a sea line never clears a passing actor.

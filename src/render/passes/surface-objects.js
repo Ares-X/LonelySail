@@ -15,7 +15,6 @@ import {
   Islands, bindCoastalSurvey, buildScrubMesh, coastalSurvey, collectMainlandBanks, collectShoreTurf, nearbyScenery, noRelief,
   needleSurveyMesh, polarSceneryView, prepareGroveWood, requestScenery
 } from '../../world/coastlines.js';
-import { lighthouseLensY } from '../../world/landmarks.js';
 import { Fish } from '../../wildlife/flying-fish.js';
 import { ReefSwimmers } from '../../wildlife/ice-and-reef.js';
 import { Schools } from '../../wildlife/schools.js';
@@ -35,7 +34,7 @@ import { boatCommon, drawOverboardSailor, drawVessel, vesselAnimationTime, works
 import { drawHarbourObjects } from '../harbour-pass.js';
 import { beamHeading, lighthouseBeacons } from '../lighthouse-beacons.js';
 import { MailboatRenderer } from './mailboat.js';
-import { FreeSeaEncounters, FogWater, CampLife, CampShore, FogVoyage, Cabin, FishingVisual, SailTrial, EncounterVessel, ShoreSalvage, MailRelay, Anchorage, OffshoreMail } from '../../voyage/aboard.js';
+import { FreeSeaEncounters, FogShip, FogWater, CampLife, CampShore, FogVoyage, Cabin, FishingVisual, SailTrial, EncounterVessel, ShoreSalvage, MailRelay, Anchorage, OffshoreMail, drawAdrift } from '../../voyage/aboard.js';
 
 function buildTrialBuoy(port) {
   const b = new MeshBuilder(), iron = [.105,.091,.072], oak = [.32,.193,.09];
@@ -121,14 +120,15 @@ function bindCampGround(P) {
   // The clearing and its litter are visible from sea, even before a visit.
   const site=CampShore.camp;
   if(!site)return; // The website observer has no campsite.
-  const sample=CampLife.sample();
+  const sample=CampLife.sample(), ashore=CampShore.active && CampShore.place;
+  setU(P,'uHandLamp',sample?.lantern || ashore && ashore.lantern || [0,0,0,0]);
+  setU(P,'uNightSight',ashore ? ashore.nightSight : 0);
   setU(P,'uCampSite',[Globe.dx(site.fire.x-Waves.originX),0,site.fire.z-Waves.originZ,sample?1:0]);
   setU(P,'uCampAxes',site.axes);
   if(!sample)return;
   const {firePoint:p,weather,light}=sample,roof=CampLife.roof;
   setU(P,'uCampRoof',[roof.uMin,roof.uMax,roof.vMin,roof.vMax]); setU(P,'uCampRoofY',sample.roofHeights);
   setU(P,'uCampRain',[weather.wetOpen,weather.wetCovered,weather.rain,sample.elapsed]);
-  setU(P,'uHandLamp',sample.lantern);
   setU(P,'uCampFire',[p[0]+light.localX,p[1]+light.localY,p[2]+light.localZ,light.intensity]);
   setU(P,'uCampGlow',[light.red,light.green,light.blue,light.coalHeat]);
 }
@@ -275,7 +275,8 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
       const relief=I.kind===tabletSite.kind && d<900 && nearbyScenery.get(tabletSite.id)?.mesh;
       props.push(relief || I.scenery);
     }
-    else if(!I.scenery && I.bedrock && I.R<=1250 && (I.sandCay?d<I.R+970:I.H>10 && d<I.R+3400)){
+    if(I.outwork && d<8000)props.push(I.outwork);
+    if(!I.scenery && I.bedrock && I.R<=1250 && (I.sandCay?d<I.R+970:I.H>10 && d<I.R+3400)){
       const scrub=nearbyScenery.get(I.s) ||
         requestScenery(I.s,I.x,I.z,I.R+(I.sandCay?1800:4500),buildScrubMesh(I));
       if(scrub.mesh?.count)props.push(scrub.mesh);
@@ -290,7 +291,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
   P=PR.boat; bindScenery(P,vp,eye,lightVP,lanternPos,mirrored);
   if(!mirrored)drawPlayerShip(P,false);
   Anchorage.draw(P);
-  drawOverboardSailor(P);
+  drawOverboardSailor(P); drawAdrift(P);
   const convoyLamp=FogWater.draw(P,vp,eye,FogVoyage.companion,!mirrored);
   if (convoyLamp) {
     if (!mirrored && convoyLamp.intensity>.05) lights.push(convoyLamp);
@@ -307,6 +308,11 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
   if (packetLamp) {
     if (!mirrored && packetLamp.intensity>.05) lights.push(packetLamp);
     setU(P,'uLanternPos',lanternPos); setU(P,'uLanternOn',S.lanternOn); setU(P,'uLanternCol',[1,.6,.26]);
+  }
+  const fogLamp=FogShip.draw(P,vp,eye);
+  if (fogLamp) {
+    if (!mirrored && fogLamp.intensity>.01) lights.push(fogLamp);
+    setU(P,'uLanternPos',lanternPos); setU(P,'uLanternOn',S.lanternOn); setU(P,'uLanternCol',[1,.6,.26]); setU(P,'uWet',Boat.wet);
   }
   drawKelp(P,vp);
   ShoreSalvage.draw(P);
@@ -376,9 +382,10 @@ function drawNavigationLights(W, lights, lanternPos) {
         continue;
       }
       if (L.mesh && !L.power) continue;
-      const gp=[L.p[0],L.p[1]+lighthouseLensY,L.p[2]];
+      const gp=[L.p[0],L.lens,L.p[2]];
       const towardEye=norm3([Cam.pos[0]-gp[0],Cam.pos[1]-gp[1],Cam.pos[2]-gp[2]]);
-      setU(P,'uP',add3(gp,scale3(towardEye,1.4)));
+      // Clear of the eaves and the gallery rail, which would cut the glow to pieces.
+      setU(P,'uP',add3(gp,scale3(towardEye,2.7)));
       const wickPixels=RT.h*.45/(Math.tan(Cam.fov*.5)*Math.max(20,L.d));
       setU(P,'uSize',Math.max(2,Math.min(10,wickPixels)+(8.+9.*haze)*RT.h/900));
       setU(P,'uCol',scale3([1,.79,.48],1.65*L.power*L.flame*Math.exp(-L.d*W.fog*.8)));

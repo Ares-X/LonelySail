@@ -18,7 +18,7 @@ export const PROVISIONS_ITEMS = Object.freeze({
     kg: 5,
     get note() { return t('storage','firestarterNote'); },
   }),
-  // What the dark tower in the Turnsail Basin needs. A captain carries one of each, and only until it is lit.
+  // For the dark lighthouses: sold only while one of them still needs it.
   lampOil: Object.freeze({
     id: 'lampOil',
     name: original['supply-lampOil'],
@@ -69,7 +69,7 @@ export const provisionsRecord = {
       throw Error(t('storage','firestarterRecordInvalid'));
     }
     for (const id of ['lampOil','lampGlass']) {
-      if (provisions[id]!==undefined && provisions[id]!==0 && provisions[id]!==1) throw Error(t('storage','towerSupplyInvalid'));
+      if (provisions[id]!==undefined && (!Number.isSafeInteger(provisions[id]) || provisions[id]<0)) throw Error(t('storage','towerSupplyInvalid'));
     }
     if (this.slotsUsed(provisions)>PROVISIONS_SLOT_CAPS.at(-1)) throw Error(t('storage','provisionSlotsLimit'));
     if (!Array.isArray(provisions.meals) || provisions.meals.length > PROVISIONS_MEAL_LIMIT) {

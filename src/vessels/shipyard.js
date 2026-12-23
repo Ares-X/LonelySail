@@ -28,7 +28,7 @@ function yardError(key,values) {
   return Object.assign(new Error(originalYardText(key,values)),{yardKey:key,yardValues:values});
 }
 
-const standardFit={helm:0, rig:0, hull:0, lamp:0, condition:100, dye:'original', wardrobe:[], policy:null};
+const standardFit={helm:0, rig:0, hull:0, lamp:0, condition:100, dye:'original', wardrobe:[], policy:null, torn:null};
 const sailDyes={
     original:{name:/* @__PURE__ */ originalYardText('cloth-original'), price:0},
     indigo:{name:/* @__PURE__ */ originalYardText('cloth-indigo'), price:28, cloth:[.068,.22,.32], jib:[.21,.37,.42]},
@@ -315,7 +315,7 @@ const Shipyard = {
         loan=Treasury.issueSalvageLoan(draft,shortfall,shipId,name);
       }
       Treasury.post(draft,-record.fee,originalYardText('shipLedgerSalvage',{name}));
-      const restored={...this.standard, ...record.fit, leakSealed:false, condition:25, policy:null};
+      const restored={...this.standard, ...record.fit, leakSealed:false, condition:25, policy:null, torn:null};
       draft.fleet.owned[shipId]=true;
       draft.shipyard[shipId]=restored;
       delete draft.fleet.salvage[shipId];
@@ -432,6 +432,7 @@ const Shipyard = {
   fit:shipFit,
   impactFactor(shipId=Boat.ship.id, yard=Ledger.state?.shipyard) { return 1/(1+.4*this.fit(shipId,yard).hull); },
   repairPrice(condition, ship=Boat.ship) { return Math.ceil((100-condition)*.45*this.gradeScale[ship.grade]); },
+  canvasPrice(torn, ship=Boat.ship) { return Math.ceil(24*torn.size*this.gradeScale[ship.grade]); },
   async strike(shipId, closing) {
     const epoch=Ledger.state.navigation.epoch;
     try {
@@ -522,6 +523,17 @@ const Shipyard = {
     const meter=document.createElement('meter');
     meter.className='yard-condition'; meter.min=0; meter.max=100; meter.low=70; meter.optimum=100; meter.value=fit.condition;
     meter.setAttribute('aria-label',fittingWord('repairMeter')); conditionTitle.append(meter);
+
+    const torn=fit.torn;
+    if (torn) {
+      const price=this.canvasPrice(torn,ship), title=fittingWord(torn.mended?'sailSewn':'sailTorn');
+      row(repairs,'canvas',officeIcon('sail'),originalFitting('sailCanvas'),fittingWord('sailNote'),
+        fittingWord('sailPrice',{price}),price,true,current=>{
+          if (current.torn?.size!==torn.size || current.torn.mended!==torn.mended) throw Error(fittingWord('repairRequote'));
+          return {...current,torn:null};
+        },{title,dockOnly:fittingWord('repairDockOnly'),insufficient:fittingWord('insufficient'),
+          wrongPort:fittingWord('repairWrongPort'),success:fittingWord('sailPaid',{ship:repairShip,price})});
+    }
 
     const val=this.valuation(ship);
     const insBox=document.createElement('section'); insBox.className='yard-policy-card'; insBox.lang=lang;

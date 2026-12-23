@@ -13,8 +13,10 @@ export default {
   group:' (every {period} seconds)',
   ruin:'No light at the ruins. Former light pattern: ',
   unlit:'Unlit. Light pattern: ',
-  lit:'Light pattern: ',
   relit:'You lit it. Light pattern: ',
-  landingMark:'. The bottom off the tower is sand. In a low swell you can anchor and go ashore.',
-  offshoreMark:'. The chart mark is in the water off the tower.'
+  'berth-flying-fish':'. The swell in front of the tower is too heavy to lie in. There is a channel about 700 m south. In a low swell you can anchor there, go ashore and walk north along the beach.',
+  'berth-squall-passage':'. An old stone mole stands below the tower. You can anchor and go ashore from inside it. It opens to the east. The chart mark is west of the mole.',
+  'berth-polar-drift':'. The water at the chart mark is too deep. Cliffs shelter the shore northeast of the tower. In a low swell you can anchor there and go ashore.',
+  landingMark:'. The water off the tower is shallow. In a low swell you can anchor and go ashore.',
+  'berth-star-tide':'. The water at the chart mark is too deep to anchor. About 90 m closer in, under the tower, it shoals. In a low swell you can anchor there and go ashore.',
 };

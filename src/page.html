@@ -76,6 +76,7 @@
     <button type="button" id="fleet-open" class="hud-button" autofocus aria-haspopup="dialog" title="Boatyard (B)" data-page-title="boatyardKey"><svg class="icon" aria-hidden="true"><use href="#pi-ship"/></svg><span class="tool-label" data-page-copy="boatyard">Boatyard</span> <kbd class="shortcut" aria-hidden="true">B</kbd></button>
     <button type="button" id="anchor-drop" class="hud-button" lang="en" hidden><svg class="icon" aria-hidden="true"><use href="#pi-anchor"/></svg><span>Drop anchor</span></button>
     <button type="button" id="deck-camera" class="hud-button" lang="en"><svg class="icon" aria-hidden="true"><use href="#pi-zoom"/></svg><span class="tool-label">Raise spyglass</span> <kbd class="shortcut" aria-hidden="true">P</kbd></button>
+    <button type="button" id="provision-mend" class="hud-button" hidden><svg class="icon" aria-hidden="true"><use href="#pi-sail"/></svg><span class="tool-label" data-page-copy="mendSail">Sew the torn sail</span></button>
     <button type="button" id="provision-repair" class="hud-button" hidden><svg class="icon" aria-hidden="true"><use href="#pi-repair"/></svg><span class="tool-label" data-page-copy="patchLeak">Patch the leak</span></button>
     <button type="button" id="provision-meal" class="hud-button" hidden><svg class="icon" aria-hidden="true"><use href="#pi-soup"/></svg><span class="tool-label" data-page-copy="eatGrilledFish">Eat grilled fish</span></button>
     <button type="button" id="home-bay-open" class="hud-button"><svg class="icon" aria-hidden="true"><use href="#i-lighthouse"/></svg><span data-camp-text="homeBayTitle">Home Anchorage</span></button>
@@ -214,7 +215,7 @@
 </div>
 <!-- Urgent navigational warnings remain visible even with the cinematic HUD hidden. -->
 <div id="crest-position" aria-hidden="true" hidden></div>
-<div id="voyage-danger" hidden><span id="wave-orders"></span><button id="bail" type="button" data-steer="KeyO" aria-keyshortcuts="O" hidden></button></div>
+<div id="voyage-danger" hidden><span id="wave-orders"></span><button id="bail" type="button" data-steer="KeyO" aria-keyshortcuts="O" hidden></button><button id="heave-cargo" type="button" data-steer="KeyJ" aria-keyshortcuts="J" hidden></button><button id="heave-catch" type="button" data-steer="KeyN" aria-keyshortcuts="N" hidden></button></div>
 <button type="button" class="hud-button" id="deck-show-hud" lang="en">Show interface</button>
 <template id="keeper-letter">
   <article class="keeper-letter">

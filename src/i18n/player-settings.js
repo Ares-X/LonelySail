@@ -99,6 +99,7 @@ export function initializeLanguageSettings() {
       ['helm-look-camera','helmLookCamera'], ['helm-look-boatyard','helmLookBoatyard'],
       ['helm-look-dive','helmLookDive'], ['helm-rest-aboard','helmRestAboard'],
       ['helm-rest-exit','helmRestExit'], ['helm-wave-rescue','helmWaveRescue'],
+      ['helm-storm-canvas','helmStormCanvas'], ['helm-storm-cargo','helmStormCargo'],
       ['helm-chart-heading','helmChartHeading'], ['helm-chart-open','helmChartOpen'],
       ['helm-chart-route','helmChartRoute'], ['helm-chart-or','helmChartOr'],
       ['helm-chart-takeover','helmChartTakeover'], ['helm-trial-heading','helmTrialHeading'],

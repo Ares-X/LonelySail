@@ -217,13 +217,32 @@ fn rustedIron(N: vec3f) -> AgedTimber {
     let pit = mix(.5f, agedNoise(q * 118f + 2f * scale), 1f - smoothstep(.002f, .009f, pixel));
     let rust = smoothstep(.36f, .64f, .58f * scale + .42f * pit);
     var albedo = mix(vec3f(.040f, .037f, .034f), mix(vec3f(.046f, .023f, .014f), vec3f(.115f, .056f, .029f), pit * pit), .92f * rust);
+    // Painted plate brings its colour; bare iron is grey. The coat lifts in sheets, and rust weeps down from every seam.
+    // Each octave is turned and bent, or the edges of the flakes would follow the lattice of the noise.
+    var bare = rust;
+    let tint = max(vC_1.x, max(vC_1.y, vC_1.z)) - min(vC_1.x, min(vC_1.y, vC_1.z));
+    if (tint > .06f) {
+        // Laid round the tower. The cut comes 15 degrees off the back, under one of the ribs of the iron cone.
+        let wrap = vec2f(1.9f * atan2(.966f * here.z + .259f * here.x, .966f * here.x - .259f * here.z), here.y);
+        let bend = wrap + .16f * vec2f(agedNoise(wrap * 3.1f + 4f), agedNoise(wrap.yx * 2.7f + 11f));
+        let turned = vec2f(.80f * bend.x - .60f * bend.y, .60f * bend.x + .80f * bend.y);
+        let again = vec2f(.28f * bend.x + .96f * bend.y, -.96f * bend.x + .28f * bend.y);
+        let sheet = .50f * agedNoise(bend * 1.3f + 7f) + .24f * agedNoise(turned * 4.3f) + .14f * agedNoise(again * 11.9f)
+            + .08f * agedNoise(turned * 31f) + .04f * agedNoise(again * 73f);
+        let weep = agedNoise(wrap * vec2f(9f, .55f));
+        let gone = smoothstep(-.016f, .016f, sheet - .60f);
+        let stain = max(.55f * smoothstep(.62f, .85f, weep), .6f * smoothstep(-.09f, 0f, sheet - .60f));
+        let coat = vC_1 * (.74f + .26f * agedNoise(turned * 2.3f) + .10f * agedNoise(again * 41f));
+        albedo = mix(mix(coat, vec3f(.105f, .043f, .021f), stain), albedo * 1.35f, gone);
+        bare = mix(.55f, rust, gone);
+    }
     let wet = unnamed.uWet;
     albedo *= 1f - .45f * wet;
-    let relief = .0014f * rust + .0013f * pit;
+    let relief = .0014f * bare + .0013f * pit;
     let px = dpdx(vW_1);
     let a = cross(dpdy(vW_1), N);
     let b = cross(N, px);
     let det = dot(px, a);
     let slope = (a * dpdx(relief) + b * dpdy(relief)) * sign(det) / max(abs(det), 1e-8f);
-    return AgedTimber(albedo, mix(mix(26f, 9f, rust), 80f, .7f * wet), normalize(N - slope / (1f + 1.5f * length(slope))), mix(mix(.42f, .05f, rust), .3f, .6f * wet), .25f * wet);
+    return AgedTimber(albedo, mix(mix(26f, 9f, bare), 80f, .7f * wet), normalize(N - slope / (1f + 1.5f * length(slope))), mix(mix(.42f, .05f, bare), .3f, .6f * wet), .25f * wet);
 }
