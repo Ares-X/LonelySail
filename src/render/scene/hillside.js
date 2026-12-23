@@ -2,6 +2,10 @@
 // stones from each door to the lane, and the field walls above the last houses.
 import sceneLabels from '../../core/scene-identifiers.js';
 import {ground,inChurchyard,nearestLane,nearestPlot} from '../../world/port-shores.js';
+import {inYard} from '../../world/home-farms.js';
+import {farms} from './port/farms.js';
+import {lookout} from './port/lookout.js';
+import {saltAir} from './port/weathering.js';
 
 const at=(x,z)=>ground('home',x,z);
 const course=.34;
@@ -122,15 +126,20 @@ function doorstep(K,g,plan,{at:[a,sill,c],width,yaw}) {
   }
 }
 
-// Sheep walls over the upper hill, in x and metres south of the berth. Winters have opened gaps in them.
+// Walls round the worked ground and over the upper hill, in x and metres south of the berth. Winters have opened gaps in them.
 const fields=[
   [[-13,113.5],[-8,112],[-3,113]],
   [[-11,100.5],[-6,99.5],[0,101]],
-  [[-101,142],[-84,139],[-68,146]],
-  [[31,141],[47,149],[61,145],[79,156]],
-  [[-8,197],[13,190],[38,197],[63,188]],
+  [[-105,146],[-90,146]],
+  [[-90,140],[-75.5,140],[-68,146]],
+  [[-47,156],[-30,157],[-14,157]],
+  [[-47,169],[-30,169.5],[-14,169]],
+  [[43,154],[56.5,154],[57,149.2],[69,149]],
+  [[43,168],[56,168],[69,162]],
+  [[61,145],[70,148],[79,156]],
+  [[69,150],[69,162],[63,188]],
+  [[-8,198],[8,197],[24,197],[38,198.5],[63,189]],
   [[-81,185],[-95,181],[-113,188]],
-  [[62,145],[59,163],[63,188]],
 ];
 function fieldWall(K,g,line) {
   let run=[];
@@ -146,7 +155,7 @@ function fieldWall(K,g,line) {
     const [x,d]=line[i-1],[u,e]=line[i],n=Math.round(Math.hypot(u-x,e-d)/.95);
     for(let j=i>1?1:0;j<=n;j++) {
       const t=j/n,px=x+t*(u-x)+.5*Math.sin(t*7+x),pz=-(d+t*(e-d)+.5*Math.sin(t*9+d)),y=at(px,pz);
-      if(nearestLane('home',px,pz).nearest<2.4 || Math.sin(px*.31+pz*.17)>.965){build();continue;}
+      if(nearestLane('home',px,pz).nearest<2.4 || nearestPlot('home',px,pz).margin<1.5 || inYard(px,pz,.3) || Math.sin(px*.31+pz*.17)>.965){build();continue;}
       run.push([px,pz,y-.4,y+.86+.08*Math.sin(px*1.3)]);
     }
   }
@@ -165,9 +174,14 @@ function forecourt(K,g) {
 }
 
 export function* earthworks(kit,K,plan) {
-  const g=K.group(null,sceneLabels['stone-platform']);
+  let g=K.group(null,sceneLabels['stone-platform']);
   forecourt(K,g);
-  for(const lot of plan.lots) {
+  for(const [i,lot] of plan.lots.entries()) {
+    if(i && i%9===0) {
+      kit.include(g);
+      g=K.group(null,sceneLabels['stone-platform']);
+      yield;
+    }
     if(lot.at[1]>2)doorstep(K,g,plan,lot);
     plotWalls(K,g,lot);
   }
@@ -176,4 +190,11 @@ export function* earthworks(kit,K,plan) {
   const upland=K.group(null,sceneLabels['stone-platform']);
   for(const line of fields)fieldWall(K,upland,line);
   kit.include(upland);
+  yield;
+  K.weather(saltAir(977));
+  yield* farms(kit,K);
+  yield;
+  const tower=K.group(null,'lookout');
+  lookout(K,tower);
+  kit.include(tower);
 }
