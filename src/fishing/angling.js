@@ -1604,7 +1604,7 @@ const Fishing = {
     let pullX=-dx/span,pullZ=-dz/span;
     const hullX=this.target.x-Waves.originX-Boat.x, hullZ=this.target.z-Waves.originZ-Boat.z;
     const farSide=sx*hullX+sz*hullZ, along=-sz*hullX+sx*hullZ;
-    if (towing && farSide<.10 && range<Boat.ship.length && this.stamina<.35) {
+    if (farSide<.10 && range<Boat.ship.length && this.stamina<.35) {
       // Lead a tired fish on the far side around the nearer end. The direct
       // chord to the port-side grip would reel it through the hull.
       const margin=.30+.20*fish.length, end=Boat.ship.length*.5;
@@ -1759,13 +1759,18 @@ const Fishing = {
     // Only the roll is scripted. Reach, depth and line still have to hold at contact.
     return !this.rodLanding && this.canLand && !Number.isFinite(r.netAge) && flankOpen(r,railRoll(r,r.age+NET_ENTRY));
   },
+  // On the side away from the angler, with the boat between them.
+  get behindHull() {
+    const x=this.target.x-Waves.originX-Boat.x, z=this.target.z-Waves.originZ-Boat.z, sin=Math.sin(Boat.heading), cos=Math.cos(Boat.heading);
+    return cos*x-sin*z<0 && Math.abs(sin*x+cos*z)<Boat.ship.length*.5;
+  },
   updateRail(dt,reach) {
     let r=this.rail;
     const fish=this.catchFish;
     // A fresh fish reaching the hull spends its remaining strength on a
     // longer escape. Do not keep reeling it through the angler's feet.
     const alongside=this.alongside(fish);
-    if (!r && (this.stamina<.29 || (alongside && this.runNumber>1 && this.distance<reach)) && this.distance<reach+.90 && this.fishDepth<.72 && this.leap<.10) {
+    if (!r && (this.stamina<.29 || (alongside && this.runNumber>1 && this.distance<reach)) && this.distance<reach+.90 && this.fishDepth<.72 && this.leap<.10 && !this.behindHull) {
       const strong=fish.length>=.8 || fish.weight>=4;
       r=this.rail={stage:strong?'turn':'settle',age:0,roll:0,sign:this.runSide,strong,
         rollRate:(2.95-.94*smooth(.18,1.2,fish.length))*(.92+.35*this.stamina),
