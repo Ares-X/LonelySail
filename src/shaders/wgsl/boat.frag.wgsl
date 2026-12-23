@@ -4,6 +4,7 @@ diagnostic(off, derivative_uniformity);
 //!include pine-bark.wgsl
 //!include aged-timber.wgsl
 //!include aged-canvas.wgsl
+//!include aged-masonry.wgsl
 struct gl_DefaultUniformBlock {
     uLightVP: mat4x4<f32>,
     uWorksLightVP: mat4x4<f32>,
@@ -1214,32 +1215,7 @@ fn shadeVessel() {
     var stoneNoiseP62: vec2<f32>;
     var film_4: f32;
     var stoneNoiseP63: vec2<f32>;
-    var uv_14: vec2<f32>;
-    var red: f32;
-    var wash_1: f32;
-    var stoneNoiseP64: vec2<f32>;
-    var bloom_1: f32;
-    var stoneNoiseP65: vec2<f32>;
-    var runs_1: f32;
-    var stoneNoiseP66: vec2<f32>;
-    var runEdge: f32;
-    var stoneNoiseP67: vec2<f32>;
-    var streak_1: f32;
-    var belowGallery: f32;
     var foot: f32;
-    var soot_1: f32;
-    var stoneNoiseP68: vec2<f32>;
-    var stoneNoiseP69: vec2<f32>;
-    var trowel: f32;
-    var stoneNoiseP70: vec2<f32>;
-    var grit: f32;
-    var stoneNoiseP71: vec2<f32>;
-    var cut_4: f32;
-    var dxT: vec3<f32>;
-    var dyT: vec3<f32>;
-    var txT: vec3<f32>;
-    var tyT: vec3<f32>;
-    var detT: f32;
     var strength: f32;
     var local_11: f32;
     var glass_1: vec3<f32>;
@@ -1560,7 +1536,7 @@ fn shadeVessel() {
     emit = vec3<f32>(0f, 0f, 0f);
     rubbedOak = (vM_1 == 36f) || (vM_1 == 37f);
     let oldWood = (vM_1 > 46.5f) && (vM_1 < 51.5f);
-    let agedKind = (vM_1 > 46.5f) && (vM_1 < 53.5f);
+    let agedKind = (vM_1 > 46.5f) && (vM_1 < 60f);
     if richVessel {
         if (vM_1 == 52f) {
             // Hand-laid hemp: three strands round the line, their fibres broken and grey on the crowns.
@@ -1574,8 +1550,10 @@ fn shadeVessel() {
             var surface: AgedTimber;
             if oldWood {
                 surface = agedTimber(vM_1, N_2);
-            } else {
+            } else if (vM_1 < 53.5f) {
                 surface = rustedIron(N_2);
+            } else {
+                surface = agedMasonry(vM_1, N_2);
             }
             alb_1 = surface.albedo;
             N_2 = surface.normal;
@@ -2532,62 +2510,6 @@ fn shadeVessel() {
             specK_1 = mix(mix(0.03f, 0.1f, paint), 0.52f, film_4);
             hullFilm = film_4;
             envK = mix(0.5f, 1f, paint);
-        } else if (vM_1 == 44f) {
-            uv_14 = vUV_1;
-            red = 1f - smoothstep(0.14f, 0.4f, vC_1.y);
-            stoneNoiseP64 = uv_14 * vec2<f32>(0.55f, 0.21f);
-            let stoneNoiseSample64 = stoneNoise(&stoneNoiseP64);
-            wash_1 = stoneNoiseSample64;
-            stoneNoiseP65 = uv_14 * vec2<f32>(3.1f, 1.7f) + vec2(2.2f * wash_1);
-            let stoneNoiseSample65 = stoneNoise(&stoneNoiseP65);
-            bloom_1 = stoneNoiseSample65;
-            stoneNoiseP66 = uv_14 * vec2<f32>(11f, 0.42f) + vec2(0.61f * wash_1);
-            let stoneNoiseSample66 = stoneNoise(&stoneNoiseP66);
-            runs_1 = stoneNoiseSample66;
-            stoneNoiseP67 = uv_14 * vec2<f32>(23f, 0.9f) + vec2(1.3f * runs_1);
-            let stoneNoiseSample67 = stoneNoise(&stoneNoiseP67);
-            runEdge = stoneNoiseSample67;
-            streak_1 = smoothstep(0.52f, 0.8f, 0.46f * runs_1 + 0.3f * runEdge + 0.24f * wash_1);
-            belowGallery = smoothstep(12.6f, 17.6f, uv_14.y) * (1f - smoothstep(17.9f, 18.2f, uv_14.y));
-            foot = 1f - smoothstep(0.6f, 3.4f, uv_14.y);
-            stoneNoiseP68 = uv_14 * vec2<f32>(1.3f, 2.9f) + vec2(7f);
-            let stoneNoiseSample68 = stoneNoise(&stoneNoiseP68);
-            soot_1 = smoothstep(0.46f, 0.78f, stoneNoiseSample68);
-            let vC1Value2 = vC_1;
-            let bloom1Value = bloom_1;
-            let wash1Value = wash_1;
-            let redValue = red;
-            stoneNoiseP69 = uv_14 * vec2<f32>(2f, 9f);
-            let stoneNoiseSample69 = stoneNoise(&stoneNoiseP69);
-            alb_1 = vC1Value2 * (0.9f + 0.13f * bloom1Value + 0.07f * (wash1Value - 0.5f)) * (1f - 0.05f * redValue * stoneNoiseSample69);
-            alb_1 = mix(alb_1, vec3<f32>(0.235f, 0.128f, 0.066f), vec3(streak_1 * (0.12f + 0.46f * belowGallery) * (1f - 0.55f * red)));
-            alb_1 = mix(alb_1, vec3<f32>(0.036f, 0.037f, 0.034f), vec3(soot_1 * belowGallery * 0.38f * (1f - red)));
-            alb_1 = alb_1 * mix(vec3<f32>(1f, 1f, 1f), vec3<f32>(0.7f, 0.74f, 0.68f), vec3(foot * (0.55f + 0.45f * wash_1)));
-            stoneNoiseP70 = mat2x2<f32>(vec2<f32>(0.76f, -0.65f), vec2<f32>(0.65f, 0.76f)) * uv_14 * vec2<f32>(2.3f, 5.1f) + vec2(2.2f * bloom_1);
-            let stoneNoiseSample70 = stoneNoise(&stoneNoiseP70);
-            // Turned octaves of trowel grain: no single lattice reads as courses.
-            trowel = stoneNoiseSample70;
-            stoneNoiseP71 = mat2x2<f32>(vec2<f32>(0.42f, 0.91f), vec2<f32>(-0.91f, 0.42f)) * uv_14 * vec2<f32>(17f, 13f) + vec2(1.3f * trowel);
-            let stoneNoiseSample71 = stoneNoise(&stoneNoiseP71);
-            grit = stoneNoiseSample71;
-            // Thin limewash follows the dressed stone. Rain exposes the
-            // joints near the foot, while salt leaves the top mottled.
-            let courses = uv_14 * vec2f(1.36, 3.0) + .037 * vec2f(trowel, bloom_1);
-            let course = vec2f(courses.x+.5*floor(courses.y), courses.y);
-            let joint = abs(fract(course)-.5);
-            let mortar = smoothstep(.463,.495,max(joint.x,joint.y))*(1.0-smoothstep(.04,.29,length(fwidth(uv_14))));
-            let exposed = .1+.73*foot+.17*wash_1;
-            alb_1 *= (.52+.29*bloom_1+.16*trowel+.085*grit)*(1.0-.37*exposed*mortar-.12*streak_1);
-            cut_4 = 0.0016f * bloom_1 + 0.001f * wash_1 + 0.0015f * trowel + 0.0007f * grit - .0025*exposed*mortar;
-            dxT = dpdx(vW_1);
-            dyT = dpdy(vW_1);
-            txT = cross(dyT, N_2);
-            tyT = cross(N_2, dxT);
-            detT = dot(dxT, txT);
-            N_2 = normalize(N_2 - (txT * dpdx(cut_4) + tyT * dpdy(cut_4)) * sign(detT) / vec3(max(0.00001f, abs(detT))));
-            gloss_1 = mix(34f, 22f, foot);
-            specK_1 = mix(0.075f, 0.03f, foot);
-            envK = 1f;
         } else if (vM_1 > 2.5f) && (vM_1 < 3.5f) {
             if (vM_1 == 3.25f) {
                 local_11 = unnamed.uSecondLamp.w;
@@ -3107,7 +3029,7 @@ fn shadeVessel() {
     col = alb_1 * lit_1;
     let phi9560Value = ((((((vM_1 == 17f) || (vM_1 == 18f)) || (vM_1 == 24f)) || (vM_1 == 25f)) || (vM_1 == 45f)) || (vM_1 == 5f)) || (vM_1 == 15f);
     let rubbedOakValue = rubbedOak;
-    vesselHull = (phi9560Value || rubbedOakValue || agedKind);
+    vesselHull = (phi9560Value || rubbedOakValue || (agedKind && (vM_1 < 53.5f)));
     let sampleValue = (vesselHull || cloth);
     let conditionValue86 = sampleValue && (vW_1.y > -0.6f);
     if conditionValue86 && (vW_1.y < 8.5f) {

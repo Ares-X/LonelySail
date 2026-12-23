@@ -15,7 +15,7 @@ import {
   Islands, bindCoastalSurvey, buildScrubMesh, coastalSurvey, collectMainlandBanks, collectShoreTurf, nearbyScenery, noRelief,
   needleSurveyMesh, polarSceneryView, prepareGroveWood, requestScenery
 } from '../../world/coastlines.js';
-import { lighthouseLensY } from '../../world/landmarks.js';
+import { lighthouseLensY } from '../../world/lighthouse-mesh.js';
 import { Fish } from '../../wildlife/flying-fish.js';
 import { ReefSwimmers } from '../../wildlife/ice-and-reef.js';
 import { Schools } from '../../wildlife/schools.js';
@@ -121,14 +121,15 @@ function bindCampGround(P) {
   // The clearing and its litter are visible from sea, even before a visit.
   const site=CampShore.camp;
   if(!site)return; // The website observer has no campsite.
-  const sample=CampLife.sample();
+  const sample=CampLife.sample(), ashore=CampShore.active && CampShore.place;
+  setU(P,'uHandLamp',sample?.lantern || ashore && ashore.lantern || [0,0,0,0]);
+  setU(P,'uNightSight',ashore ? ashore.nightSight : 0);
   setU(P,'uCampSite',[Globe.dx(site.fire.x-Waves.originX),0,site.fire.z-Waves.originZ,sample?1:0]);
   setU(P,'uCampAxes',site.axes);
   if(!sample)return;
   const {firePoint:p,weather,light}=sample,roof=CampLife.roof;
   setU(P,'uCampRoof',[roof.uMin,roof.uMax,roof.vMin,roof.vMax]); setU(P,'uCampRoofY',sample.roofHeights);
   setU(P,'uCampRain',[weather.wetOpen,weather.wetCovered,weather.rain,sample.elapsed]);
-  setU(P,'uHandLamp',sample.lantern);
   setU(P,'uCampFire',[p[0]+light.localX,p[1]+light.localY,p[2]+light.localZ,light.intensity]);
   setU(P,'uCampGlow',[light.red,light.green,light.blue,light.coalHeat]);
 }

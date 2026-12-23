@@ -10,7 +10,7 @@ export const PineCamp={
   site:PineCampSite, name:'pine', title:'campTitle', area:'campArea', reach:25, pace:SHORE_WALK_SPEED,
   seat:{u:campBenchSeat.u,v:campBenchSeat.v,look:PineCampSite.fire,pitch:-.27},
   rest:{ask:'rest',confirm:'restConfirm'},
-  lantern:null, // CampLife carries it: the clearing's own ground shader reads it there.
+  nightSight:0, lantern:null, // CampLife carries it: the clearing's own ground shader reads it there.
   enter() {
     this.canvasHeight=campCanvasHeight(CampLife.roof,(u,v)=>this.site.ground(u,v));
     CampLife.enter(this.site);

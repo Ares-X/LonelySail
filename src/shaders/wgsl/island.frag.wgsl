@@ -67,6 +67,7 @@ struct gl_DefaultUniformBlock {
     uCampFire: vec4<f32>,
     uCampGlow: vec4<f32>,
     uHandLamp: vec4<f32>,
+    uNightSight: f32,
     uCampRoofY: vec2<f32>,
     uCamPos: vec3<f32>,
     uLandRange: f32,
@@ -3271,7 +3272,13 @@ fn shadeLand() {
         let clearing = (.24f+.18f*traffic+.14f*n2_)*campArea*(1f-.85f*campRoof);
         let openSand = max(beach,clearing)*max(0f,N_2.y);
         let moon = unnamed.uMoonCol * clouds.y * smoothstep(.01f,.21f,unnamed.uMoonDir.y);
-        lit_6 += openSand*moon*vec3(2.2f,2.7f,3.6f) + handLamp(unnamed.uHandLamp.xyz-vW_1,N_2);
+        lit_6 += openSand*moon*vec3(2.2f,2.7f,3.6f);
+    }
+    if (unnamed.uHandLamp.w > 0f) { lit_6 += handLamp(unnamed.uHandLamp.xyz-vW_1,N_2); }
+    // Someone who has walked ashore sees the ground about them by the sky alone, though not its colours.
+    if (unnamed.uNightSight > 0f) {
+        let close = unnamed.uNightSight * unnamed.uNight * (1f-smoothstep(30f,190f,length(vW_1-unnamed.uCamPos)));
+        lit_6 += close * skyVisibility * (1f-foam) * (.35f+.65f*max(0f,N_2.y)) * (moonlight*3.6f + unnamed.uAmbTop*vec3(2.5f,2.1f,1.7f));
     }
     // At sea the wet lower rock catches the reflected sky even on the
     // lee of the headland. Keep the higher silhouette and inland shade.

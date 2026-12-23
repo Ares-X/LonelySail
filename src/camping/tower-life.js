@@ -30,6 +30,7 @@ export const TowerLife={
   seat:{u:seatU,v:seatV,look:TowerSite.world(...along(400)),pitch:-.03},
   rest:{ask:'towerRest',confirm:'towerRestConfirm'},
   mark:keepersMark,
+  nightSight:1,
   up:false, climb:null, work:null, controls:null, lantern:null, lighting:false,
   get pace() { return this.up ? 1.2 : 2.6; },
 
@@ -52,7 +53,7 @@ export const TowerLife={
     const {player}=CampShore, lamp=this.lantern, uv=this.site.local(player.x,player.z);
     poseHandLamp(lamp,Globe.dx(player.x-Waves.originX),this.floor(uv),player.z-Waves.originZ,CampShore);
     // By the burning lamp the captain needs no lantern.
-    lamp[3]=this.up && keepersTower.lit ? 0 : .55*(1-smooth(-.16,.075,Sky.sunDir[1]));
+    lamp[3]=this.up && keepersTower.lit ? 0 : .8*(1-smooth(-.16,.075,Sky.sunDir[1]));
     this.syncControls();
   },
 

@@ -45,7 +45,7 @@ function fixture({lit=true}={}){
   const scene={worldLand,active:[]};
   const host={
     Globe,Sky,Waves,S,TAU,inView,islHeightJ,northernTowers,towerState,lighthouseLensY:19.4,Islands:scene,
-    buildLighthouse(state){assert.equal(state,'unlit');return meshes[0]={closed:true};},
+    buildLighthouse(){return meshes[0]={closed:true};},
     buildLighthouseRuin(){return meshes[1]={ruin:true};},
     keepersTower:{install(light,flash){light.power=()=>flash(S.simT);}}
   };

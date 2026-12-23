@@ -1,7 +1,7 @@
 import { Globe } from './geography.js';
 import { northernTowers, towerState } from './northern-lighthouse-sites.js';
 import { Islands, islHeightJ } from './coastlines.js';
-import { buildLighthouse, buildLighthouseRuin } from './landmarks.js';
+import { buildLighthouse, buildLighthouseRuin } from './lighthouse-mesh.js';
 import { keepersTower } from './keepers-tower.js';
 import { Sky } from './sky.js';
 import { S } from '../voyage/state.js';
@@ -21,7 +21,7 @@ function towerFlash(tower,time) {
 
 // Only a playing voyage needs the extra coastal models and placements.
 function installNorthernLighthouses() {
-  const closed=buildLighthouse('unlit'), ruin=buildLighthouseRuin();
+  const closed=buildLighthouse(), ruin=buildLighthouseRuin();
   for(const tower of northernTowers) {
     const shore=Islands.worldLand.find(I=>I.id===tower.owner);
     const lx=Globe.dx(tower.x-shore.x), lz=tower.z-shore.z;

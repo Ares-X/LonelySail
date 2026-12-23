@@ -7,6 +7,7 @@ import { M4, TAU, add3, clamp, lerp, mix3, mulberry32, norm3, scale3, smooth } f
 import { coastMaterial, farPierLens, pearlFinish, shoreCanvas } from '../shaders/vessels.js';
 import { pearlDeckMaterial, vesselMaterial } from '../vessels/materials.js';
 import { PINE_HEIGHT_WIDTH } from '../shaders/composite.js';
+import { addShoreOilBurner } from './lighthouse-mesh.js';
 import { Waves } from './waves.js';
 import { addCapeStageDeck, addCapeGangwayDeck } from '../vessels/parts/cape-deck.js';
 import { addCapeCrossBrace, addCapePileCollar, addCapePileKnee } from '../vessels/parts/cape-pile-braces.js';
@@ -16,84 +17,12 @@ import { fbmJ, vnJ } from '../core/noise.js';
 import { needleSpires } from './needle-rock.js';
 import { Islands, WoodlandMesh, addIslandScrub, finishScenery, islHeightJ, islShapeJ } from './coastlines.js';
 
-/* ---------------- Whale & lighthouse geometry ---------------- */
+/* ---------------- Whale geometry ---------------- */
 function buildWhale() {
   const mesh = new MeshBuilder();
   addWhale(mesh);
   return mesh.build();
 }
-const lighthouseLensY=19.4;
-function addShoreOilBurner(mesh,x,y,z,radius,wickMaterial=3){
-  const brass=[.33,.211,.093], soot=[.093,.062,.034];
-  mesh.cyl([x,y-radius*1.26,z],[x,y-radius*.74,z],radius,radius*.86,10,brass,pearlFinish.bronze,true);
-  mesh.cyl([x,y-radius*.74,z],[x,y-radius*.28,z],radius*.37,radius*.29,8,soot,2,true);
-  mesh.cyl([x,y-radius*.28,z],[x,y+radius*.52,z],radius*.19,radius*.075,7,[.84,.56,.24],wickMaterial,true);
-}
-
-const lighthouseLimewash=[.76,.70,.57];
-function addLighthouseShaft(B,courses){
-  const {towerPaint}=vesselMaterial,ochre=[.49,.14,.075];
-  for (let i = 0; i < courses; i++) {
-    const y0=i*3, y1=y0+3;
-    B.cyl([0,y0,0],[0,y1,0],2.3-i*.14,2.3-(i+1)*.14,20,i===3||i===4?ochre:scale3(lighthouseLimewash,.90+.019*i),towerPaint);
-  }
-}
-function buildLighthouseRuin(){
-  const B=new MeshBuilder(),{towerPaint}=vesselMaterial,limewash=lighthouseLimewash;
-  addLighthouseShaft(B,3);
-  // Broken masonry, no room left for a lantern or its iron balcony.
-  const rim=[9,9,9.4,10.1,10.7,10.4,9.8,9.2,9,9,9,9,9,9.5,10.2,10.5,10,9.6,9.25,9];
-  for(let i=0;i<rim.length;i++){
-    const k=(i+1)%rim.length;
-    if(rim[i]===9 && rim[k]===9) continue;
-    const at=(j,r,y)=>[r*Math.cos(j*TAU/rim.length),y,r*Math.sin(j*TAU/rim.length)];
-    const a=at(i,1.88,rim[i]), b=at(k,1.88,rim[k]);
-    const innerA=at(i,1.44,Math.max(9,rim[i]-.2)),innerB=at(k,1.44,Math.max(9,rim[k]-.2));
-    B.quad(at(i,1.88,9),a,b,at(k,1.88,9),scale3(limewash,.68),towerPaint);
-    B.quad(a,innerA,innerB,b,scale3(limewash,.56),towerPaint);
-    B.quad(at(i,1.44,9),at(k,1.44,9),innerB,innerA,scale3(limewash,.52),towerPaint);
-  }
-  B.box(-3,-1,-3,3,.2,3,[.40,.35,.28],coastMaterial.quayStone);
-  return B.build();
-}
-// furnish adds what only one tower has (keepers-tower.js) before the mesh is built.
-function buildLighthouse(state='lit',furnish) {
-  const B=new MeshBuilder(),{towerPaint,forgedIron}=vesselMaterial,limewash=lighthouseLimewash;
-  addLighthouseShaft(B,6);
-  B.cyl([0, 18, 0], [0, 18.4, 0], 2.2, 2.2, 14, [0.08, 0.08, 0.08], forgedIron);
-  const iron = [0.047, 0.061, 0.061];
-  B.cyl([0,18.40,0],[0,18.71,0],1.28,1.19,16,iron,forgedIron,true);
-  B.cyl([0,18.70,0],[0,18.94,0],.30,.34,10,iron,forgedIron,true);
-  // The new towers' flashes use the shared glow; a closed shutter must not leave a luminous wick mesh.
-  if(state==='lit') addShoreOilBurner(B,0,lighthouseLensY,0,.36);
-  // A brass backplate reflects the oil flame through the seaward opening.
-  B.cyl([0,19.39,-.47],[0,19.39,-.34],.48,.56,14,[.38,.25,.116],pearlFinish.bronze,true);
-  // Recessed landings follow the stairs around the limewashed shaft.
-  for(let i=0;i<4;i++){
-    const y=3.1+3.6*i, a=.47+i*1.79, rad=2.3-.14*y/3+.012;
-    const wall=(side,height)=>[(rad-.0467*height)*Math.cos(a)+side*Math.sin(a),y+height,
-      (rad-.0467*height)*Math.sin(a)-side*Math.cos(a)];
-    B.quad(wall(-.24,0),wall(.24,0),wall(.24,.71),wall(-.24,.71),iron,forgedIron);
-  }
-  for (let i = 0; i < 8; i++) {
-    const phi = i / 8 * TAU, x = 1.28 * Math.cos(phi), z = 1.28 * Math.sin(phi);
-    B.cyl([x,18.3,z], [x,20.5,z], 0.095, 0.095, 4, iron, forgedIron);
-    const rail=[2.04*Math.cos(phi),19.03,2.04*Math.sin(phi)];
-    B.cyl([rail[0],18.33,rail[2]],rail,.046,.046,5,iron,forgedIron);
-    B.cyl(rail,[2.04*Math.cos(phi+TAU/8),19.03,2.04*Math.sin(phi+TAU/8)],.053,.053,5,iron,forgedIron);
-  }
-  B.cyl([0, 20.4, 0], [0, 21.8, 0], 1.45, 0.15, 12, [0.08, 0.08, 0.08], forgedIron);
-  B.cyl([0, 21.7, 0], [0, 22.7, 0], .09, .035, 6, iron, forgedIron);
-  B.box(-3, -1, -3, 3, 0.2, 3, [0.40, 0.35, 0.28], coastMaterial.quayStone);
-  B.box(1.5, 0, -1.4, 5.5, 3.2, 1.4, limewash, towerPaint);
-  const roof = [0.27,0.09,0.067];
-  B.quad([1.2,3.15,-1.7], [1.2,4.35,0], [5.8,4.35,0], [5.8,3.15,-1.7], roof, towerPaint);
-  B.quad([5.8,3.15,1.7], [5.8,4.35,0], [1.2,4.35,0], [1.2,3.15,1.7], roof, towerPaint);
-  B.tri([5.55,3.2,-1.4], [5.55,4.22,0], [5.55,3.2,1.4], [0.72,0.67,0.57], towerPaint);
-  furnish?.(B);
-  return B.build();
-}
-
 // Fixed landing stages use metres relative to their charted mooring. The
 // centre of each mooring stays clear for a frigate to swing alongside.
 const harbourWorks = {
@@ -1204,8 +1133,8 @@ function buildCoastalPines(I,site) {
 }
 
 export {
-  addCliffFall, addQuayArmour, addShoreBoulder, addShoreOilBurner, addShorePennant, addShoreRocks, buildCapeScenery,
-  buildCoastalPines, buildDagonTablet, buildHarbourWorks, buildLighthouse, buildLighthouseRuin, buildReefRemains,
+  addCliffFall, addQuayArmour, addShoreBoulder, addShorePennant, addShoreRocks, buildCapeScenery,
+  buildCoastalPines, buildDagonTablet, buildHarbourWorks, buildReefRemains,
   buildStoneArch, buildWhale, collisionPiers, harbourContact, harbourModel, harbourWorks,
-  homeBayPier, lighthouseLensY, placeShoreRocks
+  homeBayPier, placeShoreRocks
 };

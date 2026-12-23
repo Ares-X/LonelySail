@@ -1,7 +1,7 @@
 import { inView, TAU } from '../core/math.js';
 import { Islands } from '../world/coastlines.js';
 import { Waves } from '../world/waves.js';
-import { lighthouseLensY } from '../world/landmarks.js';
+import { lighthouseLensY } from '../world/lighthouse-mesh.js';
 import { S } from '../voyage/state.js';
 
 // Every beacon in the requested view. The glow, the tower mesh and its shadow
