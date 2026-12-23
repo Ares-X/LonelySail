@@ -21,6 +21,7 @@ html[data-ashore] #fish-lesson-start {display:none}
 }
 #shore-controls button:hover {background:#344c5a}
 #shore-controls button:disabled {opacity:.55}
+#tower-stair {position:absolute;inset:0;background:#07090a;opacity:0}
 #shore-walk-hint {
   position:absolute;left:var(--camp-edge);top:calc(max(13px,env(safe-area-inset-top)) + 44px);
   margin:7px 0;color:#fff5df;font-size:12px;text-shadow:0 1px 3px #001019,0 0 5px #001019
@@ -32,7 +33,7 @@ html[data-ashore] #fish-lesson-start {display:none}
   display:grid;gap:5px;max-width:min(395px,calc(100vw - 155px));
 }
 #camp-actions > div {display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:4px}
-#camp-actions :is(#camp-cook-status,#camp-fire-status) {
+#camp-actions :is(#camp-cook-status,#camp-fire-status,#tower-status) {
   flex:1 0 100%;max-width:100%;text-align:right;color:#fff6e7;font-size:12px;line-height:1.5;
   text-shadow:0 1px 3px #001018,0 0 4px #001018
 }

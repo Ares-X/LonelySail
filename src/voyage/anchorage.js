@@ -1,4 +1,4 @@
-import { advanceNight, restByFire } from '../camping/night.js';
+import { advanceNight, restAshore } from '../camping/night.js';
 import { applyCampText, campText } from '../camping/text.js';
 import { CampLife, CampCooking, VoyageLog, HelmAssist } from './aboard.js';
 import { navigationText } from '../navigation/text.js';
@@ -245,9 +245,12 @@ const Anchorage = {
   },
   // An open berth takes the whole sea, so it needs calmer weather than one behind a ridge.
   // At the surveyed landing a crew can stay aboard on anchor watch in a moderate swell.
+  // Off the keeper's tower the sand holds and the beach is long: an open sea there is judged like a sheltered one.
   roughness(point,waiting=false) {
-    const W=Weather.cur, transmission=this.transmission(point), open=transmission===1;
+    const W=Weather.cur;
     if (W.storm>.50) return {kind:'Storm'};
+    const transmission=this.transmission(point);
+    const open=transmission===1 && !(CampShore.place.holds && CampShore.nearLanding(point));
     // The renderer and hull already see the attenuation at the current berth.
     const height=Waves.Hs*transmission/Waves.transmission;
     const swell=Waves.surge ? Math.max(height,Waves.Hs) : height, calm=open && !waiting ? 1.45 : 2.3;
@@ -335,12 +338,12 @@ const Anchorage = {
     if (!point || !VoyageSurvival.canAct || modalPaused(PassagePilot.target)) return;
     if (this.exposed(point)) { localizedToast(campText('anchorRestExposed'),byId('anchor-watch').lang); return; }
     const ashore=CampShore.active;
-    if (ashore && (!CampLife.inReach() || CampLife.sample().fire.state==='out')) return;
+    if (ashore && !CampShore.place.canRest()) return;
     if (ashore && CampCooking.round) { toast(campText('putAwayBeforeRest')); return; }
     const dialog=byId('decision');
     if (!ashore) dialog.lang=byId('anchor-watch').lang;
     const confirmed=ashore
-      ? await confirmAction(campText('rest'),campText('restConfirm'),campText('restButton'))
+      ? await confirmAction(campText(CampShore.place.rest.ask),campText(CampShore.place.rest.confirm),campText('restButton'))
       : await confirmAction(campText('anchorRest'),campText('anchorRestConfirm'),campText('restButton'));
     if (!ashore) dialog.removeAttribute('lang');
     if (!confirmed) return;
@@ -350,7 +353,7 @@ const Anchorage = {
     const dawn=6.1;
     const hours=(dawn-Weather.hour+24)%24;
     const finish=()=>this.wake(dawn,hours);
-    if (ashore) restByFire(hours,finish);
+    if (ashore) restAshore(hours,finish);
     else finish();
   },
   wake(dawn,hours) {
@@ -360,6 +363,7 @@ const Anchorage = {
     Object.assign(Weather.cur,Weather.compute(Weather.F));
     this.refreshDawnSky();
     CampLife.rest(hours);
+    if (CampShore.active) CampShore.place.wake?.();
     VoyageLog.update(true);
     this.save();
     localizedToast(campText('anchorDawn'),byId('anchor-watch').lang);

@@ -37,7 +37,7 @@ import { MirrorView, beginMirror, finishMirror } from './mirror-target.js';
 import { shoreBreakers } from './passes/shore-breakers.js';
 import { finishScene, resolveSceneDepth, sceneAir, scenePass } from './passes/composite.js';
 import { CampFirePass } from './passes/camp-fire.js';
-import { CampLife, Fishing, HomeBay } from '../voyage/aboard.js';
+import { CampLife, CampShore, Fishing, HomeBay } from '../voyage/aboard.js';
 
 // The mirror and main view share simulation poses, the coast streaming deadline and one GPU device.
 const mirrorProjectionScale = .84;
@@ -137,7 +137,7 @@ function drawVoyageFrame(omit, timer) {
     endPass();
   }
   // The sea mist, the camp fire and the composite's air read the scene depth, which only the pass that draws it can store.
-  const onFoot=sceneParts.land && (shore || CampLife.sample());
+  const onFoot=sceneParts.land && (shore || CampLife.sample() || CampShore.active);
   const mist=seaMistWeather(W,shore?0:forest), fire=CampFirePass.plan(), spray=sceneParts.ocean && sceneParts.effects && !shore, resolved=!!(mist || fire || onFoot || spray), readsDepth=resolved || sceneAir(W)>0;
   scenePass('scene',readsDepth,true);
   // Copy the opaque islands before the water or the overlapping ridges behind

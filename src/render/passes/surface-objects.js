@@ -119,7 +119,7 @@ const trialBuoys = {
 const sceneryBatches=[];
 function bindCampGround(P) {
   // The clearing and its litter are visible from sea, even before a visit.
-  const site=CampShore.site;
+  const site=CampShore.camp;
   if(!site)return; // The website observer has no campsite.
   const sample=CampLife.sample();
   setU(P,'uCampSite',[Globe.dx(site.fire.x-Waves.originX),0,site.fire.z-Waves.originZ,sample?1:0]);
@@ -337,7 +337,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
         setU(program,'uWet',W.rain*.65);
         setU(program,'uPineClose',CampLife.sample()?1:0);
         // The lantern in the sailor's hand reaches the trunks as it does their roots and the ground (hand-lamp.wgsl).
-        setU(program,'uSecondLamp',CampLife.sample()?.lantern??[0,0,0,0]);
+        setU(program,'uSecondLamp',CampLife.sample()?.lantern ?? (CampShore.active && CampShore.place.lantern || [0,0,0,0]));
         trees=true;
       }
       if(bound!==program){
