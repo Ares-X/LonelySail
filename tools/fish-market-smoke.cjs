@@ -43,7 +43,7 @@ async function checkPrices(browser) {
     fishMarket.hold={sardine:{count:6,value:60,kg:1.8},scad:{count:2,value:20,kg:1.1},
       'black-bream':{count:5,value:50,kg:4.5},mackerel:{count:2,value:20,kg:1.4}};
   }));
-  assert.equal(await page.locator('.market-menu .market-row button').first().getAttribute('id'),'market-order-grill','舱内鱼可做的招牌菜排在鱼汤前');
+  assert.equal(await page.locator('.market-menu [id^=market-order-]').first().getAttribute('id'),'market-order-grill','舱内鱼可做的招牌菜排在鱼汤前');
   const staleContract=await page.locator('#market-order-grill').elementHandle();
   await market(page,'fishhold');
   const sardines=page.locator('.market-hold .market-row').filter({hasText:'沙丁鱼'});
@@ -301,7 +301,7 @@ async function checkMarketVoyage(browser) {
     }));
     await market(page);
     assert.deepEqual(await page.evaluate(()=>sailQA.Ledger.state.fishMarket.hold),{},'鱼谱记录不兑换成货物');
-    assert.match(await page.locator('.market-menu .market-row').first().innerText(),/给刚靠岸的船工煮锅热汤/);
+    assert.match(await page.locator('.market-menu .market-row').filter({has:page.locator('[id^=market-order-]')}).first().innerText(),/给刚靠岸的船工煮锅热汤/);
     await page.locator('#market-order-soup').click();
     await page.waitForFunction(()=>sailQA.Ledger.state.fishMarket.order?.recipe==='soup');
     assert.ok(await page.locator('#market-deliver').isDisabled(),'缺少原料时不能交付');

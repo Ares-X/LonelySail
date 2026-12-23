@@ -153,6 +153,9 @@ export const AccountSchema = {
     for (const [id,lot] of Object.entries(saved.fishMarket.hold)) {
       if (!record(lot) || !Number.isFinite(lot.kg) || lot.kg<0) throw Error(t('storage','catchWeightInvalid',{fish:id}));
     }
+    const lashed=saved.fishMarket.lashed;
+    if (lashed!==undefined && (!record(lashed) || typeof lashed.species!=='string' ||
+        ![lashed.kg,lashed.length].every(n=>Number.isFinite(n) && n>0))) throw Error(t('storage','catchWeightInvalid',{fish:lashed?.species}));
     validateHomeBay(saved.homeBay);
     validateSurvey(saved.exploration);
     storyRecord.validate(saved.story);

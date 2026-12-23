@@ -20,6 +20,8 @@ export const fishRecord={
     lot.kg*=(lot.count-quantity)/lot.count;
     lot.count-=quantity; lot.value-=value;
     if (!lot.count) delete market.hold[id];
+    // The one in the water is the first to be handed over.
+    if (market.lashed?.species===id) delete market.lashed;
   }
 };
 

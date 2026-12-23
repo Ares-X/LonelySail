@@ -34,7 +34,8 @@ export let
   isDeparturePreview=()=>false,
   keyHalyard={rate:.3},
   permitsShoalFeedingSign=()=>false,
-  refreshDepartureWeather=nothing;
+  refreshDepartureWeather=nothing,
+  workedWaterNear=()=>null;
 // Only a played voyage reaches these.
 export let
   Archaeology, CampCooking, ChartSurvey, FishMarket, FishingEcology, FishingHUD, FishingRodMotion, FishingStation,
@@ -50,6 +51,6 @@ export function comeAboard(crew) {
     PortOffice, Provisions, SailTrial, ShoreSalvage, Snd, StoryCutscene, StoryEvents, StoryPlaces, TempleView, Treasury, UI, VoyageLog, VoyageSurvival,
     advanceWorldCircuit, drawFrontSpray, campScene, portLightPool, clearGraphicsVoyage, crossPolarFrame, departureSailArea, feedingCell, feedingTurn, fishingGroundAt,
     frame, input, isDeparturePreview, keyHalyard, keyHelm, modalPaused, readGraphicsVoyage,
-    permitsShoalFeedingSign, refreshDepartureWeather, resetVoyageClock, schoolProfile, setSail, stopAnimationLoop, strikeGrounding, voyageRate
+    permitsShoalFeedingSign, refreshDepartureWeather, resetVoyageClock, schoolProfile, setSail, stopAnimationLoop, strikeGrounding, voyageRate, workedWaterNear
   }=crew);
 }

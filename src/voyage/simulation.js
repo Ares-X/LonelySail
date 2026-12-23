@@ -26,7 +26,7 @@ import { Cam } from './camera.js';
 import { S, underway } from './state.js';
 import { advanceSeaState } from './sea-state.js';
 import { ElderGaze } from '../render/passes/apparitions.js';
-import { Anchorage, SeaWatch, HelmAssist, UI, Snd, TempleView, Fishing, FishingStation, Freight, crossPolarFrame, advanceWorldCircuit, CampShore, SailTrial, VoyageSurvival, HomeBay, keyHalyard, ChartSurvey, isDeparturePreview, DeckWalk, PassagePilot, departureSailArea, modalPaused, Keys, input, keyHelm, VoyageLog, FishingRodMotion, FishingHUD, HarbourContracts, StoryCutscene, StoryPlaces } from './aboard.js';
+import { Anchorage, SeaWatch, HelmAssist, UI, Snd, TempleView, Fishing, FishingStation, Freight, crossPolarFrame, advanceWorldCircuit, CampShore, SailTrial, VoyageSurvival, HomeBay, keyHalyard, ChartSurvey, isDeparturePreview, DeckWalk, PassagePilot, departureSailArea, modalPaused, Keys, input, keyHelm, VoyageLog, FishingRodMotion, FishingHUD, HarbourContracts, StoryCutscene, StoryPlaces, FishMarket } from './aboard.js';
 
 function step(dt, presentDt=dt, helmDt=dt, viewDt=helmDt) {
   if (modalPaused(PassagePilot.target) || (CampShore.active && Anchorage.advanceNight(viewDt))) return;
@@ -101,10 +101,12 @@ const passageClockLimit=3;
 function simulateVoyage(dt, helmDt, viewDt, travelDt=dt, watchDt=travelDt) {
   Weather.clockPace=Math.min(1,passageClockLimit*travelDt/dt);
   if (underway) Weather.firstWatch+=travelDt;
+  Boat.lashed=FishMarket?.lashedFish() ?? null;
   let wind=advanceVoyageSea(dt); const W=Weather.cur;
   if(underway)Weather.events?.sail(dt);
   input.steer = keyHelm.sample(helmDt);
   input.sail = keyHalyard.sample(helmDt);
+  if (Fishing.fightHelm) input.steer = Fishing.chaseHelm(input.sail);
   input.sheet = (Keys.KeyE ? 1 : 0) - (Keys.KeyQ ? 1 : 0);
   input.spill = !!Keys.KeyX;
   // A story cutscene holding the helm sets the player's orders aside; the assist keeps the heading.
@@ -121,7 +123,7 @@ function simulateVoyage(dt, helmDt, viewDt, travelDt=dt, watchDt=travelDt) {
   PassagePilot.steer(dt);
   // The passage watch always sails with the hands at the sweeps.
   input.crew=underway && (HelmAssist.crew || !!PassagePilot.target) && Activity.survival==='aboard' &&
-    Activity.fishing==='off' && !Freight.hauling;
+    (Activity.fishing==='off' || Fishing.fightHelm && Fishing.chasing) && !Freight.hauling;
   if (input.sheet) Boat.autoTrim = false;
   const x0=Weather.absX(),z0=Weather.absZ();
   const {slam,landing}=advanceVoyageHull(dt,helmDt,W,input,false,dt>travelDt || !!PassagePilot.target && PassagePilot.effectiveRate>1);

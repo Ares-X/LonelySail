@@ -16,6 +16,15 @@ import { S } from '../voyage/state.js';
 // Clear the harbour shore and the 170 m reef edge through the whole arrival circle.
 const tideLine={kind:'sounding',id:'tide-line',symbol:'fish-rod',name:genericFishingGrounds.offshore.name,x:DEPARTURE.x-550,z:DEPARTURE.z-300,R:8,radius:40,
   get description(){return anglingText('tideLine');}};
+// Water where the same hunters come back to work the bait. Terns mark it from
+// a distance while the fish are feeding.
+const workedWaters=[{place:tideLine,ground:'offshore',hunter:'bluefin'}];
+function workedWaterNear(x,z) {
+  const water=workedWaters.find(({place})=>Math.hypot(Globe.dx(place.x-x),place.z-z)<620);
+  if (!water) return null;
+  const {place:{id,x:px,z:pz},ground}=water, hunter=fishingSpecies.find(f=>f.id===water.hunter);
+  return {id,dx:Globe.dx(px-x),dz:pz-z,ground,seed:feedingCell(px,pz),hunter,feeding:feedingWeight(hunter,ground)>0};
+}
 // Guide order is independent of the sea order used by weather and the renderer.
 const seaFishingGrounds=places.filter(place=>place.kind==='sea')
   .map(({id,name,ecology})=>[id,{name,...(ecology??southernFishingGrounds[id])}])
@@ -240,7 +249,7 @@ function feedingTurn(school,index,time,r=school.radius) {
 export {
   FLOAT_HOOK_DROP, FLOAT_TRIM, feedingCell, feedingTurn, feedingWeight, fishBehaviour,
   fishBehaviourNotes, fishRetrieveHint, fishingBedAt, fishingBedNames, fishingBottomWeight,
-  fishingConditions, fishingGroundAt, fishingGrounds, fishingHours, tideLine, fishingLayerWeight,
+  fishingConditions, fishingGroundAt, fishingGrounds, fishingHours, tideLine, workedWaterNear, fishingLayerWeight,
   fishingPeriods, fishingRarities, fishingWeathers, lurePresentations, permitsShoalFeedingSign, pickFeedingFish,
   schoolProfile
 };

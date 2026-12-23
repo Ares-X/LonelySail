@@ -85,6 +85,10 @@ const sailingKeySources = new Map();
 const trollingShortcut=Symbol('trolling helm'), trollingShortcuts=new Set(), retiredTrollingKeys=new Set();
 const trollingPointers=new Map();
 const trollingHeld=source=>source===trollingShortcut || trollingPointers.has(source);
+// Under tow every sailing key is live. With a big fish on, A and D work the
+// rod, so only the halyard answers.
+const towingOrder=code=>Fishing.fightHelm ? code==='KeyW' || code==='KeyS' : Fishing.towingHelm && helmKeys.has(code);
+let fightOrders=false;
 const towingTouch=()=>Fishing.towingHelm && matchMedia('(pointer:coarse)').matches;
 function releaseTrollingPointer(pointer) {
   const {button,code}=trollingPointers.get(pointer);
@@ -93,7 +97,8 @@ function releaseTrollingPointer(pointer) {
   if (button.hasPointerCapture(pointer)) button.releasePointerCapture(pointer);
 }
 function releaseInactiveTrollingHelm() {
-  if ((trollingShortcuts.size || trollingPointers.size || TouchHelm.trolling) && !Fishing.towingHelm) releaseTrollingHelm();
+  if ((trollingShortcuts.size || trollingPointers.size || TouchHelm.trolling) && (!Fishing.towingHelm || Fishing.fightHelm!==fightOrders)) releaseTrollingHelm();
+  fightOrders=Fishing.fightHelm;
 }
 function releaseTrollingHelm() {
   for (const code of trollingShortcuts) {
@@ -290,7 +295,7 @@ function onHelmKeyDown(e) {
   if (e.target.isContentEditable || e.target.closest?.('select, textarea, input:not([type=range]):not([type=button]):not([type=checkbox])')) return;
   if (byId('fish-book').open || byId('galley').open) return;
   if (PortOffice.panel.open && byId('chart').open && k !== 'g') return;
-  const towing=Fishing.towingHelm && helmKeys.has(e.code);
+  const towing=towingOrder(e.code);
   // A repeat may continue the towing order, but must not start one from the rod controls.
   if (towing && e.repeat && !trollingShortcuts.has(e.code)) { e.preventDefault(); return; }
   if (Activity.fishing !== 'off' && !towing) {
@@ -310,6 +315,8 @@ function onHelmKeyDown(e) {
       FishingHUD.sideKey(e.code,true);
     } else if (e.code==='KeyN' && Activity.fishing==='fight') {
       if (!e.repeat) Fishing.tryLand();
+    } else if (k==='r' && Fishing.keepPlan) {
+      if (!e.repeat) Fishing.releaseCatch();
     } else if (k==='p' && Activity.fishing==='ready') {
       if (!e.repeat) FishingLead.start();
     } else if (k === 'c') {
