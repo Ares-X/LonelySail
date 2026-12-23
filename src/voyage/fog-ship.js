@@ -66,7 +66,7 @@ export const FogShip={
     e.bank=Math.min(bank,e.bank+dt*.013);
     Weather.fogBank=e.bank;
     const range=this.range(e);
-    if (!e.leaving && (range<64 || range>470 || e.watched>(PassagePilot.target?75:165) || e.age>460 ||
+    if (!e.leaving && (range<64 || range>470 || (e.watched>6 && range>e.nearest+90) || e.watched>(PassagePilot.target?75:165) || e.age>460 ||
         Weather.ovr>=0 || W.storm>.4 || Activity.survival!=='aboard')) this.leave(e);
     if (e.leaving) e.clear=Math.min(e.clear-dt/42,smooth(26,62,range));
     else if (e.age>24) e.clear=Math.min(1,e.clear+dt/48);
