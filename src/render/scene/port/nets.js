@@ -67,7 +67,7 @@ export function canvasLoad(K, g, x, y, z) {
     );
   }
   sheet.computeVertexNormals();
-  mesh(g, sheet, 'cloth', 0xad946a, x, y, z);
+  mesh(g, sheet, 'cloth', K.aged ? 0x766e58 : 0xad946a, x, y, z);
 }
 
 // A storm fly tied to the lamp post. Both end battens follow the slope.

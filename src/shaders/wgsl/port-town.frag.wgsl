@@ -121,7 +121,7 @@ fn rainRing(p:vec2f,t:f32)->f32 {
     let band=1.0-smoothstep(.004,.038,abs(d-.204*age));
     return band*detailWeight(grid*7.0)*smoothstep(0.0,.09,age)*(1.0-age);
 }
-fn wetDeck(light:vec3f,p:vec3f,n:vec3f,eye:vec3f,cut:vec4f,screen:vec3f,albedo:f32,rough:f32,visibility:f32)->vec3f {
+fn wetDeck(light:vec3f,p:vec3f,n:vec3f,eye:vec3f,range:f32,cut:vec4f,screen:vec3f,albedo:f32,rough:f32,visibility:f32)->vec3f {
     var colour=light;
     let top=smoothstep(.4,.8,n.y);
     let wet=unnamed.sceneWet;
@@ -146,7 +146,8 @@ fn wetDeck(light:vec3f,p:vec3f,n:vec3f,eye:vec3f,cut:vec4f,screen:vec3f,albedo:f
     let nail=1.0-smoothstep(.009,.014,radius);
     let rust=1.0-smoothstep(.01,.036+.011*grain,radius);
     let metal=detailWeight(pin*53.0)*(1.0-smoothstep(.002,.006,abs(radius-.009)))*smoothstep(-.004,.007,pin.y);
-    let weathered=wear*(.28+.62*flake);
+    // Worn arrises are thinner than a pixel across the quay. Do not outline every board there.
+    let weathered=wear*(.28+.62*flake)*.02/(.012+span);
     colour*=mix(vec3f(1),vec3f(.6,.34,.24),rust)*(.89+.16*grain+.06*pores);
     colour+=top*(weathered*(colour*.75+vec3f(.018,.014,.009))+.12*metal);
 
@@ -159,7 +160,8 @@ fn wetDeck(light:vec3f,p:vec3f,n:vec3f,eye:vec3f,cut:vec4f,screen:vec3f,albedo:f
     // each board, with sub-pixel breaks fading along the line of sight.
     let streak=fibreNoise(vec2f(along*12.0+grain*1.7,seed*19.0+fibre*3.1));
     let film=.61*blot+.22*wash+.17*grain-(p.y-height)*14.0;
-    let pool=smoothstep(.31,.66,film+.16*relief+.24*(run-.5)+.17*(streak-.5));
+    let far=smoothstep(16.0,42.0,range);
+    let pool=mix(smoothstep(.31,.66,film+.16*relief+.24*(run-.5)+.17*(streak-.5)),.42,.7*far);
     let ring=rainRing(p.xz,unnamed.uTime)*smoothstep(.6,1.0,wet)*smoothstep(.25,.8,pool);
     let slope=n.xz*(.91-.37*pool);
     let uv=screen.xy/screen.z*.5+.5+slope*vec2f(.11,.33)
@@ -167,6 +169,8 @@ fn wetDeck(light:vec3f,p:vec3f,n:vec3f,eye:vec3f,cut:vec4f,screen:vec3f,albedo:f
     var ref=vec3f(0);
     if(unnamed.uMirror>0.0) {
         ref=textureSampleLevel(uBoardMirror_image,uBoardMirror_sampler,uv,2.41-1.63*pool+.9*(rough-.58)).rgb/unnamed.sceneStorage;
+        // Old boards drink the grey of the sky. Lamps and lit windows still carry.
+        ref*=mix(.4,1.3,smoothstep(.07,.45,max(ref.r,max(ref.g,ref.b))));
     }
     let f=pow(max(0.0,1.0-abs(eye.y)),2.0);
     let r=wet*(.075+.98*f)*(.027+pool*1.21);
@@ -178,12 +182,12 @@ fn wetDeck(light:vec3f,p:vec3f,n:vec3f,eye:vec3f,cut:vec4f,screen:vec3f,albedo:f
         let delta=lamp.xyz-p;
         let halfV=normalize(eye+normalize(delta));
         let across=dot(halfV.xz,acrossView)+.031*(wash-.5)+.014*relief-.26*slope.x;
-        let lobe=1.0+422.0*across*across+12.0*dot(halfV.xz,halfV.xz);
+        let lobe=1.0+390.0*across*across+5.2*dot(halfV.xz,halfV.xz);
         amber+=lamp.w*select(1.0,visibility,i==0)/(lobe*lobe*(2.0+dot(delta,delta)));
     }
     let glint=vec3f(1,.32,.066)*amber*(21.8*broken)*unnamed.uLamp+vec3f(.045,.064,.081)*(f*.42*pool+.32*ring);
-    let sky=vec3f(.024,.041,.063)*f*(pool*.48+.026+.76*weathered);
-    colour=colour*(1.0-wet*(.54-.16*pool))+top*(r*ref+wet*((.13+pool)*glint+sky));
+    let sky=vec3f(.02,.031,.043)*f*(pool*.4+.026+.5*weathered);
+    colour=colour*(1.0-wet*(.62-.12*pool))+top*(r*ref+wet*((.13+pool)*glint+sky));
     colour*=mix(.52,1.0,top)*(1.0-.84*crack)*(1.0-.82*seam*top)*(1.0-.84*nail);
     let rim=1.0-smoothstep(.002,.009+span,abs(margin-.014));
     let lip=pow(max(0.0,1.0-abs(dot(eye,n))),3.0);
@@ -203,25 +207,59 @@ fn glazing(p:vec3f,n:vec3f,v:vec3f,surface:vec4f)->vec3f {
     let salt=fibreNoise(metre*vec2f(47,2.5));
     let wet=unnamed.sceneWet;
     let drop=fibreNoise(metre*vec2f(121,12)+vec2f(0,.93*unnamed.uTime*wet));
-    let behind=xy-(slope*.29+vec2f(.013*(salt-.5),.008*drop))/size;
-    let side=select(.47+.18*sin(seed*27.0),.69,size.x>3.0);
-    let lamp=(behind-vec2f(side,.66))*size;
-    let r=dot(lamp,lamp);
-    var flame=.012+1.34/(1.0+8.1*r)+2.52*exp(-42.0*r);
-    let curtains=.22+.87*smoothstep(.22,.69,turbulence(behind*vec2f(3.5,1.36)+seed));
-    let t=behind.x*size.x*5.0;
-    let jars=hashCell(vec2f(floor(t),seed));
-    let shelf=1.0-smoothstep(.012,.029,abs(behind.y-.226));
-    let jar=(1.0-smoothstep(.24,.3,abs(fract(t)-.5)))*step(.226,behind.y)*step(behind.y,.25+.29*jars);
-    let neck=(1.0-smoothstep(.085,.12,abs(fract(t)-.5)))*step(.26,behind.y)*step(behind.y,.31+.29*jars);
-    flame*=curtains*mix(1.0,.12,max(shelf*.7,max(jar,neck)*step(.28,jars)));
-    if(size.x>3.0) {
-        let body=(xy-vec2f(.65,.37))*size-slope*.62;
-        let head=length((body-vec2f(.015,.09))*vec2f(1,.83))-.102;
-        let coat=length((body+vec2f(0,.22))*vec2f(.85,.73))-.204;
-        flame*=mix(.038,1.0,smoothstep(-.018,.014,min(head,coat)));
-        flame+=.065*turbulence(behind*6.0);
+    // Metres from the centre of the opening, on planes farther into the room.
+    let centre=(xy-.5)*size-vec2f(.02*(salt-.5),.012*drop);
+    let sill=centre-slope*.2;
+    let table=centre-slope*.8;
+    let shelf=centre-slope*1.35;
+    let wall=centre-slope*2.1;
+    let broad=size.x>3.0;
+    let lamp=vec2f(select(.32*size.x*sin(seed*27.0),.2*size.x,broad),.17*size.y);
+    let r=dot(table-lamp,table-lamp);
+    let near=dot(shelf-lamp,shelf-lamp);
+    let far=dot(wall-lamp,wall-lamp);
+    // Planked back wall, falling off into the corners of the room.
+    let plank=hashCell(vec2f(floor(wall.x*5.5),seed));
+    var flame=(.035+.6/(1.0+3.3*far))*(.5+.42*plank)*(1.0-.5*smoothstep(.42,.5,abs(fract(wall.x*5.5)-.5)));
+    flame*=1.0-.75*smoothstep(.02,-.02,abs(wall.y-.52*size.y+.12)-.07);
+    // Two shelves of crocks. Those beside the lamp catch it on one side.
+    for(var i=0;i<2;i++) {
+        let y=shelf.y-size.y*(-.2+.3*f32(i));
+        let u=shelf.x*6.1+f32(i)*3.7;
+        let id=hashCell(vec2f(floor(u),seed+f32(i)*7.0));
+        let across=abs(fract(u)-.5);
+        let tall=.05+.17*id;
+        let body=(1.0-smoothstep(.3+.12*id,.35+.12*id,across))*step(0.0,y)*step(y,tall);
+        let neck=(1.0-smoothstep(.1,.15,across))*step(tall-.01,y)*step(y,tall+.05);
+        let crock=max(body,neck)*step(.2,id);
+        let glaze=(.04+.34*id*id/(1.0+4.0*near))*(.45+.9*fract(u));
+        flame=mix(flame,glaze,crock);
+        flame=mix(flame,.035+.11/(1.0+5.0*near),(1.0-smoothstep(.014,.024,abs(y+.016))));
     }
+    // Someone sits between the lamp and the glass in a few of the rooms.
+    let guest=hashCell(vec2f(seed,41));
+    if(broad || guest>.56) {
+        for(var i=0;i<select(1,3,broad);i++) {
+            let place=select(size.x*(guest-.78),size.x*(.33-.27*f32(i))+.11*f32(i*i),broad);
+            let q=table-vec2f(place,-.5*size.y+.3);
+            let head=length((q-vec2f(.02*sin(unnamed.uTime*.31+f32(i)*2.0),.21))*vec2f(1,.86))-.098;
+            let coat=length((q+vec2f(0,.13))*vec2f(.8,.7))-.19;
+            let edge=min(head,coat);
+            flame=mix(.02+.1*smoothstep(-.03,0.0,edge)/(1.0+3.0*r),flame,smoothstep(-.012,.012,edge));
+        }
+    }
+    flame+=.2/(1.0+11.0*r)+3.6*exp(-85.0*r);
+    // Bottles and a candle-end on the sill, close behind the glass.
+    let t=sill.x*5.2+seed;
+    let jars=hashCell(vec2f(floor(t),seed));
+    let base=sill.y+.5*size.y;
+    let jar=(1.0-smoothstep(.2,.27,abs(fract(t)-.5)))*step(base,.07+.16*jars);
+    let neck=(1.0-smoothstep(.07,.11,abs(fract(t)-.5)))*step(base,.14+.18*jars);
+    flame*=mix(1.0,.11,max(jar,neck)*step(.42,jars));
+    // Thin curtains, drawn back unevenly.
+    let drawn=.09+.17*hashCell(vec2f(seed,3))+.04*sin(metre.y*4.0+seed);
+    let cloth=select(1.0-smoothstep(drawn-.02,drawn+.015,min(xy.x,1.0-xy.x)),0.0,broad || size.y>2.0);
+    flame=mix(flame,(.1+.2/(1.0+3.0*r))*(.55+.45*sin(metre.x*62.0+2.0*sin(metre.y*3.0))),cloth*.86);
     let frame=min(xy,1.0-xy);
     let grime=smoothstep(.0,.075,min(frame.x,frame.y)+.054*(drop-.5));
     let glass=(.44+.56*grime)*(.74+.33*salt+.11*drop);
@@ -229,9 +267,11 @@ fn glazing(p:vec3f,n:vec3f,v:vec3f,surface:vec4f)->vec3f {
     // Different hearths catch at different stages of twilight. Seed from
     // the wall plane, never the camera or the individual pane.
     let hearth=hashCell(vec2f(seed,round(size.x*4.0)));
-    let glow=smoothstep(.01+.28*hearth,.8,unnamed.uLamp)*(.71+.55*hearth+.25*wet);
-    return mix(vec3f(1,.29,.066),vec3f(1,.399,.116),hearth)*flame*glass*glow+
-           vec3f(.036,.072,.1)*sky*(.42+salt*.7+wet*.34*drop);
+    let glow=smoothstep(.01+.28*hearth,.8,unnamed.uLamp)*(.95+.95*hearth+.25*wet);
+    return mix(vec3f(1,.27,.055),vec3f(1,.43,.135),smoothstep(.1,.9,flame))*flame*glass*glow+
+           // By day the old uneven panes hold a pale piece of the sky, brighter toward the top.
+           vec3f(.036,.072,.1)*sky*(.42+salt*.7+wet*.34*drop)+
+           vec3f(.09,.105,.113)*(1.0-smoothstep(0.0,.3,unnamed.uLamp))*step(size.y,2.0)*glass*smoothstep(-.15,.75,xy.y+.32*(hashCell(vec2f(floor(xy.x*4.0),seed))-.5)+.12*sin(metre.x*7.0+metre.y*3.0));
 }
 
 
@@ -241,7 +281,7 @@ struct Timber {
     rough: f32,
     sheen: vec3f,
 }
-fn oldTimber(colour:vec3f,pos:vec3f,n:vec3f,v:vec3f,cut:vec4f,seed:f32,rough:f32,teal:f32)->Timber {
+fn oldTimber(colour:vec3f,pos:vec3f,n:vec3f,v:vec3f,span:f32,cut:vec4f,seed:f32,rough:f32,teal:f32)->Timber {
     let wet=unnamed.sceneWet;
     let p=pos.xy+pos.z*vec2f(.655,.037);
     let dims=vec2f(cut.z-20.0,-cut.w-1.0);
@@ -251,29 +291,37 @@ fn oldTimber(colour:vec3f,pos:vec3f,n:vec3f,v:vec3f,cut:vec4f,seed:f32,rough:f32
     let shaped=step(.003,dims.y);
     var fibre=cut.xy+seed*vec2f(19,5);
     fibre.y+=.006*stain(fibre*vec2f(5,9))+.004*sin(7.0*fibre.x);
-    let grain=fibreNoise(fibre*vec2f(5,162));
-    let ripple=fibreNoise(fibre*vec2f(27,336));
-    let salt=turbulence(fibre*vec2f(2.8,19));
+    // Grain and chipped edges are finer than a pixel from the bay. Settle them to their mean
+    // there, or each step of the boat picks out a different scatter of bright fibres.
+    let near=1.0-smoothstep(.025,.075,span);
+    let grain=mix(.5,fibreNoise(fibre*vec2f(5,162)),near);
+    let ripple=mix(.5,fibreNoise(fibre*vec2f(27,336)),near);
+    let salt=mix(.5,turbulence(fibre*vec2f(2.8,19)),near);
     let flake=smoothstep(.36,.72,.38*grain+.23*ripple+.39*salt);
-    let seam=1.0-smoothstep(.001,.008,min(edge,end));
-    let lip=(1.0-smoothstep(0.0,.014+.026*flake,min(edge,end)))*shaped;
+    let seam=near*(1.0-smoothstep(.001,.008,min(edge,end)));
+    // The lit upper edge of a clapboard or shake is thinner than a pixel from the bay. Let it
+    // sink into the wall there instead of flickering in and out.
+    let speck=step(dims.y,.06)*smoothstep(.45,.8,n.y)*smoothstep(.5,1.6,span/max(.004,2.0*dims.y));
+    let lip=near*(1.0-smoothstep(0.0,.014+.026*flake,min(edge,end)))*shaped;
     let drops=stain(p*vec2f(23,1.4));
     let damp=smoothstep(.26,.78,.65*turbulence(p*1.97)+.35*drops);
     let scars=smoothstep(.56,.71,salt*.53+ripple*.21+grain*.26)*shaped;
-    let bare=max(.8*scars,smoothstep(.484,.678,.32*salt+.14*ripple+.13*grain+.13*lip+.19*damp+.048*teal)*shaped);
+    // Each member was cut, tarred or replaced in its own year, so not all of them show salt.
+    let years=.25+1.05*hashCell(vec2f(floor(seed*97.0),23));
+    let bare=years*max(.8*scars,smoothstep(.484,.678,.32*salt+.14*ripple+.13*grain+.13*lip+.19*damp+.048*teal)*shaped);
     let runoff=smoothstep(.63,.86,drops*.62+stain(p*vec2f(5,.7))*.38);
     let pin=vec2f(end-.107-.021*sin(seed*19.0),abs(cut.y)-dims.y*.48);
-    let hardware=smoothstep(.28,.52,dims.x)*smoothstep(.045,.075,dims.y)*(1.0-smoothstep(.16,.22,dims.y));
+    let hardware=near*smoothstep(.28,.52,dims.x)*smoothstep(.045,.075,dims.y)*(1.0-smoothstep(.16,.22,dims.y));
     let pinhole=(1.0-smoothstep(.006,.012,length(pin)))*hardware;
     let oxide=(1.0-smoothstep(.012,.068,length(pin*vec2f(1.8,.87))))*hardware;
     let split=abs(cut.y+.53*dims.y*sin(seed*141.0)+.006*grain+.004*sin(17.0*end));
     let crack=(1.0-smoothstep(.001,.004,split))*(1.0-smoothstep(.05,.45,end))*hardware;
     let base=smoothstep(-.1,.56,pos.y-unnamed.uDeckY+.22*drops);
-    var c=colour*mix(vec3f(1.24,1.2,1.18),vec3f(.76,1.39,1.28),teal);
+    var c=colour*mix(vec3f(1.2),vec3f(.95,1.24,1.32),teal);
     // Salt lifts the fibres on exposed faces. Keep cool painted boards
     // intact between chips rather than laying orange scratches over them.
     let silver=smoothstep(.22,.79,.59*damp+.41*salt);
-    let exposed=mix(vec3f(.19,.117,.074),vec3f(.26,.234,.19),silver);
+    let exposed=mix(vec3f(.135,.1,.075),vec3f(.225,.217,.2),silver);
     c=mix(c,exposed*(.71+.51*grain),bare*mix(.59,.32,teal));
     c*=mix(.43,1.0,base)*(.87+.28*grain-.26*runoff*wet);
     c*=mix(vec3f(1),vec3f(.6,.32,.2),oxide)*(1.0-.7*max(crack,pinhole))*(1.0-.48*seam*shaped);
@@ -285,11 +333,11 @@ fn oldTimber(colour:vec3f,pos:vec3f,n:vec3f,v:vec3f,cut:vec4f,seed:f32,rough:f32
     let sky=smoothstep(-.12,.55,reflect(-v,n).y);
     // A whole wet facade should not outline every board. Broad patches of
     // flaking paint expose silver edges, with most glints on upward faces.
-    let chips=smoothstep(.35,.74,.41*flake+.36*damp+.23*stain(fibre*vec2f(18,11)));
+    let chips=years*smoothstep(.35,.74,.41*flake+.36*damp+.23*stain(fibre*vec2f(18,11)));
     let rub=lip*chips*(.28+.72*max(up,rim));
-    c*=(1.0+rub*.52)*(1.0-wet*.57*up*rim);
+    c*=(1.0+rub*.52)*(1.0-wet*.57*up*rim)*(1.0-.97*speck);
     let bevel=rub*vec3f(.024,.017,.011)+wet*vec3f(.12,.19,.235)*rub*smoothstep(.45,.82,ripple)*(.12+.88*up);
-    let streak=wet*vec3f(.056,.093,.138)*sheen*((rim+.24*up)*sky+.16*rub+.09*runoff+.14*rub*smoothstep(.66,.88,ripple));
+    let streak=wet*mix(vec3f(.056,.093,.138),vec3f(.062,.072,.082),up)*sheen*((rim+.24*up)*sky+.16*rub+.09*runoff+.14*rub*smoothstep(.66,.88,ripple));
     return Timber(c,clamp(rough+.14-wet*(.13+.15*damp)+.11*bare,.365,.98),bevel+streak);
 }
 
@@ -314,7 +362,7 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
         let rgb=textureSample(uWood_image,uWood_sampler,st,0).rgb;
         albedo=select(pow((rgb+.055)/1.055,vec3f(2.4)),rgb/12.92,rgb<=vec3f(.04045));
         let bump=textureSample(uWood_image,uWood_sampler,st,1).rgb*2.0-1.0;
-        n=timberNormal(n,p,woodUV,bump,select(.56,.36-.115*unnamed.sceneWet,board));
+        n=timberNormal(n,p,woodUV,bump,select(.56,.36-.115*unnamed.sceneWet,board)*(1.0-.85*smoothstep(.025,.075,length(fwidth(p)))));
         rough=textureSample(uWood_image,uWood_sampler,st,2).g*select(1.07-.053*unnamed.sceneWet,.99-.1*unnamed.sceneWet,board);
     }
     let v=normalize(ray);
@@ -326,8 +374,12 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
     let patch=stain(plane*1.9);
     let wear=stain(plane*8.0);
     let uv=surface.xy;
+    let span=length(fwidth(p));
     let aa=length(fwidth(uv));
     let detail=1.0-smoothstep(0.02,0.12,aa);
+    // Paint covers the brown of the scan and keeps only its grain.
+    let teal=step(colour.r*1.62,colour.g)*step(colour.b,colour.g*1.2);
+    if(wood) {albedo=mix(albedo,vec3f(dot(albedo,vec3f(.28,.6,.12))),teal);}
     var base=colour*select(vec3f(.63+.4*patch+.18*wear),albedo,wood);
     let hall=material>=60.0;
     var shakeLight=0.0;
@@ -375,7 +427,7 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
     }
     var sheen=vec3f(0);
     if(timber) {
-        let aged=oldTimber(base,p,n,v,surface,woodUV.x-surface.x/3.7,rough,step(colour.r*1.62,colour.g));
+        let aged=oldTimber(base,p,n,v,span,surface,woodUV.x-surface.x/3.7,rough,teal);
         base=aged.diffuse;
         rough=aged.rough;
         sheen=aged.sheen;
@@ -403,9 +455,18 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
         let bump=textureSample(uCoastSurface_image,uCoastSurface_sampler,rockUV,3).rgb*2.0-1.0;
         let moss=textureSample(uCoastSurface_image,uCoastSurface_sampler,plane*.32,2).rgb;
         let lichen=smoothstep(.54,.78,patina+.18*(wear-.5)+.7*(moss.g-moss.r));
-        base*=stone*mix(.24+1.42*rock,moss*vec3f(1.35,1.85,1.22),lichen);
+        base*=stone*mix(.24+1.42*rock,moss*vec3f(1.25,1.45,1.0),lichen);
         base*=1.0-wet*(.24+.32*patina);
-        n=timberNormal(n,p,rockUV,bump,.51*detail);
+        // Splash and rising damp blacken the foot of a wall. Below the quay it is weed.
+        if(surface.w==0.0 && abs(n.y)<.4) {
+            let foot=p.y-unnamed.uDeckY-.5*patch-.24*wear;
+            let damp=(1.0-smoothstep(.05,.85,foot))*smoothstep(-.6,-.1,p.y-unnamed.uDeckY+.6);
+            let weed=1.0-smoothstep(-2.1,-1.0,foot);
+            let streaks=smoothstep(.56,.86,stain(plane*vec2f(6.2,.42)))*(.4+.6*patina);
+            base*=mix(vec3f(1),vec3f(.4,.44,.36),.8*damp)*mix(vec3f(1),vec3f(.3,.42,.25),weed)*(1.0-.4*streaks);
+        }
+        // Feet and wheels have worn the paving flat. Lamplight along it would comb the strata into fur.
+        n=timberNormal(n,p,rockUV,bump,mix(.51,.13,smoothstep(.8,.97,n.y))*detail);
     }
     let skylight=mix(unnamed.uGround,unnamed.uSky,0.48+0.49*n.y);
     // Open air above the lane catches blue skylight. Lower walls return
@@ -413,7 +474,8 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
     let openAir=smoothstep(-.55,.86,n.y);
     let horizon=1.0-smoothstep(.0,.32,abs(unnamed.uSunDir.y));
     let ambient=skylight*.318+vec3f(.082,.142,.227)*night*(1.0-wet)
-               +vec3f(.215,.266,.321)*(1.0-night)*(1.0-abs(n.y))
+               // Sunlit paving and the open bay light the fronts that stand in their own shade.
+               +vec3f(.4,.405,.4)*(1.0-night)*(1.0-wet*.3)*(1.0-abs(n.y))
                +openAir*(vec3f(.045,.079,.121)*wet+vec3f(.144,.101,.083)*horizon*(1.0-wet));
     let sun=unnamed.uSun*max(0.0,dot(n,unnamed.uSunDir));
     let moon=unnamed.uMoon*max(0.0,dot(n,unnamed.uMoonDir));
@@ -425,8 +487,9 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
         let value=dot(base,vec3f(.26,.62,.12));
         let salt=select(.33,.56,board)*(.72+.52*patch)*(1.0-.66*wet);
         let bare=smoothstep(.0,.29,(colour.r-colour.g)/max(.001,colour.r));
-        base=mix(base,value*vec3f(1.03,1.0,.94),salt*bare);
-        base*=mix(vec3f(1),vec3f(.66,.83,.96),wet);
+        base=mix(base,value*select(vec3f(1.03,1.0,.94),vec3f(.96,1.0,.9),board),salt*bare);
+        // Sun-bleached when it has been dry, and darker the longer it rains.
+        base*=mix(vec3f(1.75-.65*night-.6*teal*(1.0-night)),vec3f(.7,.83,.92),wet);
     }
     // Wet canvas and rain-soaked masonry stay darker than the window light.
     if(material==5.0 && surface.w>0.0) {
@@ -440,7 +503,7 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
     } else if(material==5.0 || material==7.0) {
         let soak=smoothstep(.24,.76,.65*patch+.35*stain(plane*vec2f(13,2)));
         let weave=fibreNoise(uv*vec2f(90,54));
-        base*=mix(vec3f(1),vec3f(.29,.34,.39),wet*(.73+.27*soak))*(.69+.39*weave-.24*soak);
+        base*=mix(vec3f(1),vec3f(.29,.34,.39),wet*(.73+.27*soak))*(.8+.2*weave-.16*soak);
     }
     if(material==1.0){
         let tarnish=smoothstep(.49,.76,.67*wear+.33*stain(plane*26.0));
@@ -450,9 +513,9 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
     let key=keyVisibility(p,n);
     let visibility=lampVisibility(p,n);
     var result=base*(ambient*(.72+.28*key)+.318*(sun+moon)*key)*fill*(1.0-.29*wet);
-    let gold=mix(vec3f(.79,.344,.13),vec3f(1.07,.359,.086),wet);
+    let gold=mix(vec3f(.79,.37,.15),vec3f(1.03,.43,.135),wet);
     let hard=material==1.0;
-    let pool=select((.04+wet)*smoothstep(.52,.94,n.y)*(.36+.67*patch),0.0,board || timber || gritty || hall);
+    let pool=select((.04+wet)*smoothstep(.52,.94,n.y)*(.36+.67*patch),0.0,board || timber || gritty || hall || material==5.0);
     let fresnel=pow(1.0-clamp(dot(n,v),0.0,1.0),4.0);
     result+=pool*(.54+.46*key)*(.019+.058*fresnel)*(ambient+unnamed.uSky*0.17);
     if(hard) {
@@ -505,8 +568,9 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
     }
     else if(surface.z>10.0) { result=result*.42+glazing(p,n,v,surface)*mix(vec3f(1),vec3f(1.08,.81,.58),night*wet); }
     else if(material==3.0) {
+        // Unlit panes are dark from outside, day or night.
         let flame=exp(-4.5*dot(uv-0.46,uv-0.46));
-        result+=gold*lit*(0.09+flame*(0.45+patch*0.54));
+        result=result*.3+gold*lit*(0.09+flame*(0.45+patch*0.54));
     }
     else if(material==4.0) {
         // Clear glass reveals the wick through the centre. Keep the sky
@@ -526,7 +590,7 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
                         +vec3f(10.2,4.6,1.34)*core);
     }
     if(board) {
-        result=wetDeck(result,p,n,v,surface,screen,albedo.r,rough,visibility);
+        result=wetDeck(result,p,n,v,range,surface,screen,albedo.r,rough,visibility);
     }
     let contact=unnamed.uContactAt;
     if(contact.y>0.0 && (board || material==2.0) && abs(p.y-contact.y)<.16 && n.y>.4) {
@@ -545,7 +609,8 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
     let haze=range*unnamed.uHaze*(1.0+.14*smoothstep(24.0,56.0,range));
     // The lantern-lit mist is local. Beyond the quay use marine visibility
     // rather than extrapolating the squared falloff to the entire headland.
-    let localHaze=haze/(1.0+.7*haze);
+    // The island behind has none of it, so from the bay the town would stand out as a pale ghost.
+    let localHaze=haze/(1.0+.7*haze)*(1.0-smoothstep(110.0,210.0,range));
     let shelter=1.0-.73*night*wet*(1.0-smoothstep(23.0,64.0,range));
     let fog=1.0-exp(-shelter*(unnamed.sceneFog*range+localHaze*localHaze*(night*wet+.09*wet+.11*horizon)));
     return vec4f(mix(result,unnamed.sceneFogColor,fog)*unnamed.sceneStorage,1.0);
