@@ -1074,6 +1074,7 @@ const FishingHUD = {
     };
     byId('fish-sinker').onchange = e => { Fishing.sinkerGrams=Number(e.target.value); this.update(0); };
     byId('fish-use-lure').onclick = () => {
+      if (Fishing.rigAdvice) { Fishing.takeAdvice(); action.focus({preventScroll:true}); this.update(0); return; }
       Fishing.replaceEmptyBait(true); action.focus({preventScroll:true}); this.update(0);
     };
     byId('fish-kit').onclick = () => this.openBook(true);
@@ -1357,13 +1358,15 @@ const FishingHUD = {
       Fishing.castBaitFailure=null;
     }
     const empty=ready && Fishing.outOfBait, spare=empty && Fishing.spareBait;
-    byId('fish-use-lure').hidden=!spare;
-    byId('fish-use-lure').textContent=j('useLure');
+    const advice=ready && Fishing.rigAdvice;
+    byId('fish-use-lure').hidden=!spare && !advice;
+    byId('fish-use-lure').textContent=advice ? j('useBait',{bait:baitName(advice.bait)}) : j('useLure');
     // A rejected sounding is about the planned point, not a persistent cast failure.
     if (ready && Fishing.castError===soundingOnShore && Fishing.overWater(Fishing.castPoint())) Fishing.castError='';
     const castError=Fishing.castError===soundingOnShore?j('drySound'):
       shortage && Fishing.castError===shortage.message?anglingText('outOfBait',{bait:baitName(shortage.bait)}):anglingReadout(Fishing.castError);
-    const message = taught ? '' : empty ? anglingText('outOfBait',{bait:baitName(Fishing.bait)}) : ready ? castError || (Fishing.pendingCast ?
+    const message = taught ? '' : empty ? anglingText('outOfBait',{bait:baitName(Fishing.bait)}) : ready ? castError || (advice ?
+      anglingText(advice.party?'partyBait':'schoolBait',{fish:fishName(advice.fish),bait:baitName(Fishing.bait),try:baitName(advice.bait)}) : Fishing.pendingCast ?
       j('castLocked',{range:Number(Fishing.pendingCast.range.toFixed(1))}) : Fishing.measuringCast ?
       j('castEstimate',{range:Fishing.plannedRange.toFixed(1)}) : FishingStation.aimHint()) : (display==='wait' || display==='retrieve') ? fishingWaterMessage() : anglingReadout(Fishing.fightTensionHint || Fishing.message);
     const load=landed && catchFish?.loadWarning;
@@ -1397,7 +1400,7 @@ const FishingHUD = {
       const slack=Fishing.looseLine>0 && rail?.stage!=='scoop';
       byId('fish-line-slack').hidden=!slack;
       gauge.style.setProperty('--load', load + '%');
-      gauge.style.setProperty('--break', Math.round(heavy ? Fishing.breakingLoad*100 : 86)+'%'); gauge.setAttribute('aria-valuenow', String(load));
+      gauge.style.setProperty('--break', Math.round(Fishing.breakingLoad*100)+'%'); gauge.setAttribute('aria-valuenow', String(load));
       gauge.setAttribute('aria-valuetext',load+'%'+(slack?j('slack'):''));
       byId('fish-force').textContent = rail ? load+'%' : load+j('stamina')+Math.round(Fishing.stamina*100)+'%';
     }

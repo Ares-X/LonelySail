@@ -135,9 +135,9 @@ const Fishing = {
   lineOut:0, towLoad:0, towedMetres:0, runHeading:0, rodLift:0, liftTarget:0,
   lineWarning:null, warningAge:0, headShake:0,
   linePull:0, lineSlope:0, looseLine:0, windRate:0, payoutRate:0,
-  sideTarget:0, sidePressure:0, reefHold:0, hookWear:0, lineWear:0, keelRub:0, chasing:false, rail:null,
-  // A frayed line parts under a load a fresh one would carry.
-  get breakingLoad() { return .91-.40*this.lineWear; },
+  sideTarget:0, sidePressure:0, reefHold:0, hookWear:0, lineWear:0, hookTear:0, keelRub:0, chasing:false, rail:null,
+  // A frayed line, or a hook hole torn wide, gives way under a load a fresh one would carry.
+  get breakingLoad() { return .91-.40*Math.max(this.lineWear,this.hookTear); },
   get rodLiftAngle() { return .54*this.rodLift; },
   get fightClass() {
     const weight=this.catchFish?.weight || 0;
@@ -164,6 +164,24 @@ const Fishing = {
   get outOfBait() { return ['off','ready','lost'].includes(this.phase) && this.bait.method==='float' && Ledger.state?.fishMarket.bait[this.baitId]===0; },
   // What the same rig can still be baited with. A live fish is never put on unasked.
   get spareBait() { return this.baits.find(b=>this.baitFits(b,this.method) && !b.entryImpact && this.baitInStock(b)); },
+  // The fish in front of the rail and a bait they would take, when the one on the hook is not.
+  get rigAdvice() {
+    if (this.phase!=='ready' || this.trollSelected || this.held || this.pendingCast || this.outOfBait) return null;
+    const {x,z}=this.castPoint(), eats=fish=>fish?.food.includes(this.baitId);
+    const party=Schools.list.find(s=>s.party && s.k>.5 && Math.hypot(s.x+Waves.originX-x,s.z+Waves.originZ-z)<90);
+    const near=party ?? this.closestSchool(x,z,s=>Math.hypot(Globe.dx(s.x-x),s.z-z)<this.rod.range+12);
+    const fish=party ? party.predator : near?.species;
+    if (!fish || eats(fish) || (!party && eats(near.predator))) return null;
+    const choices=this.baits.filter(b=>fish.food.includes(b.id) && this.baitInStock(b));
+    const bait=choices.find(b=>b.method==='lure') ?? choices.find(b=>this.baitFits(b,this.method)) ?? choices[0];
+    return bait ? {fish,bait,party:!!party} : null;
+  },
+  takeAdvice() {
+    const {bait}=this.rigAdvice ?? {};
+    if (!bait) return;
+    if (!this.baitFits(bait,this.method)) this.setMethod(bait.method);
+    this.chooseBait(bait.id);
+  },
   replaceEmptyBait(lure=false) {
     if (this.phase!=='ready' || this.pendingCast || !this.outOfBait) return;
     const spare=!lure && this.spareBait;
@@ -739,7 +757,7 @@ const Fishing = {
     // does it break for the reef, so its take window and diet stay intact.
     this.fightStyle=this.fightClass!=='small' && species.id==='giant-trevally'?'reef':fishBehaviour(species);
     this.chasing=false;
-    this.sideTarget=this.sidePressure=this.reefHold=this.hookWear=this.lineWear=this.keelRub=this.runNumber=0;
+    this.sideTarget=this.sidePressure=this.reefHold=this.hookWear=this.lineWear=this.hookTear=this.keelRub=this.runNumber=0;
     this.fightResponse=''; this.recoveringSlack=false;
     this.liftTravel=this.leadSpeed=0;
     this.newRun();
@@ -1498,6 +1516,9 @@ const Fishing = {
       this.keelRub=r ? 0 : this.keelContact(grip,water);
       this.lineWear=clamp(this.lineWear+dt*(.065*smooth(.50,.95,this.tension)+.16*this.keelRub*smooth(.05,.4,this.linePull)),0,1);
     }
+    // Cranking against a running fish tears the hook hole. A few hundred grams hardly pull at it.
+    if (!towing && !this.lineAssist && winding)
+      this.hookTear=clamp(this.hookTear+dt*this.burst*smooth(.48,.82,this.tension)*(.10+.34*smooth(.2,3,fish.weight))*smooth(.06,.3,fish.weight),0,1);
     const limit=this.breakingLoad;
     this.strain=this.tension>limit ? this.strain+dt : Math.max(0,this.strain-dt*2);
     this.slack=loose ? this.slack+dt : Math.max(0,this.slack-dt*(winding?2:.24));
@@ -1513,7 +1534,11 @@ const Fishing = {
     if (this.warningAge>=1.32) {
       if (this.lineWarning==='taut') {
         if (clear && highHook && this.hookWear>=1) { this.lose(cues.jumpLost); return; }
-        if (this.strain>.62 && this.tension>limit) { this.lose(this.lineWear>.4?cues.lineWorn:cues.lineSnapped,'snap'); return; }
+        if (this.strain>.62 && this.tension>limit) { 
+          if (this.hookTear>.2) this.lose(cues.hookTorn);
+          else this.lose(this.lineWear>.4?cues.lineWorn:cues.lineSnapped,'snap');
+          return;
+        }
       }
       if (this.lineWarning==='slack' && this.slack>4.3) {
         FishingVisual.departOnSlack(fish,this.runSide);
@@ -1522,7 +1547,7 @@ const Fishing = {
     }
     if (this.lineOut>this.lineCapacity) { this.lose(cues.spooled); return; }
 
-    if (towing && !r && dt>0) this.cutWater(grip,water,dt);
+    if ((towing || fish.weight>.4) && !r && dt>0) this.cutWater(grip,water,dt);
     if (dt>0) FishingSound.spool(this.windRate,this.linePull,this.payoutRate);
     const pace=this.cover?3.3:this.inbound?3.1:this.fightStyle==='glide'?2.2:type==='dive'?1.08:1.45;
     const surge=!towing && !r && !this.cover && !crossing && !this.inbound && type!=='jump' ?
@@ -1630,7 +1655,8 @@ const Fishing = {
     const progress=(towing || soundingRun) && this.windRate>0 ? Math.max(0,1-this.payoutRate/this.windRate) : 1-raising;
     const escape=r?.stage==='run' && towing ? this.burst*smooth(.29,.60,this.stamina)*.55 : 0;
     const fatigue=.003+escape+(working?.071*progress*purchase:0)+this.burst*(this.fightStyle==='shoal'?.065:.028)+counter*.032;
-    const reserve=towing ? this.reserve : 0;
+    // Two kilos last about half as long again as a pan fish, and ten nearly three times.
+    const reserve=towing ? this.reserve : .62*Math.log1p(1.6*Math.max(0,fish.weight-.4));
     const recovery=towing && !working && !r && !this.burst && stretch<.12 ?
       .012*(1-smooth(150,210,this.age)) : 0;
     this.stamina=clamp(this.stamina+dt*recovery-(dt*fatigue+pumpWork+towLift*.38)/(endurance*(1-.58*lightness+2*bulk)+reserve),0,1);
@@ -1674,7 +1700,7 @@ const Fishing = {
   // A line dragged sideways through the sea throws up a thin sheet of spray
   // where it goes in. It shows which way the fish is running from across the water.
   cutWater(grip,water,dt) {
-    const fish=this.catchFish, rush=this.burst*smooth(.1,.4,this.linePull)*smooth(.1,.5,this.lineOut-4);
+    const fish=this.catchFish, rush=this.burst*smooth(.1,.4,this.linePull)*smooth(.1,.5,this.lineOut-4)*lerp(.55,1,smooth(.4,9,fish.weight));
     const tick=Math.floor(this.age/.09);
     if (rush<.22 || tick===Math.floor((this.age-dt)/.09)) return;
     const top=grip[1]+1.6-water, t=clamp(top/(top+Math.max(.05,this.fishDepth)),0,.97);
