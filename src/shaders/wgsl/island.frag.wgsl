@@ -982,6 +982,14 @@ fn ledgeBlocks(p: vec2<f32>, px: f32, gape: f32) -> vec4<f32> {
     return vec4<f32>(open, lean.z - 0.5f, lean.xy - vec2<f32>(0.5f)) * vec4<f32>(fine) + vec4<f32>(0f, 0.5f, 0f, 0f);
 }
 
+// The same blocks on a bank of any steepness: seen from the side the ground faces, so that none is drawn out.
+fn looseStone(at: vec3<f32>, up: vec3<f32>, px: f32, gape: f32) -> vec4<f32> {
+    var side = up * up;
+    side = side * side;
+    side = side / dot(side, vec3<f32>(1f));
+    return side.x * ledgeBlocks(at.zy, px, gape) + side.y * ledgeBlocks(at.xz, px, gape) + side.z * ledgeBlocks(at.xy, px, gape);
+}
+
 // The ledge is the cut-off top of tilted beds. Where each crops out, its broken end stands as a low riser over a dark
 // seam and its back slopes away behind. The outcrops follow the lie of the ground, and carry the stone's grain to where
 // single blocks are too small to see. Returns the seam, the riser and the bed's own shade (0 to 1).
@@ -1699,18 +1707,71 @@ fn coastalSurface(alb: ptr<function, vec3<f32>>, normal_6: ptr<function, vec3<f3
         // A hard sandstone bed resurfaces on the convex side of a terrace,
         // even on a sheltered slope; its dips keep pockets of deeper turf.
         outcrop = smoothstep(0.47f, 0.7f, stratum + 0.24f * (fracture_1 - 0.48f) + 0.2f * (fold_3 - 0.5f) - 0.36f * hollow);
-        bare = max(bare, 0.9f * outcrop * smoothstep(0.25f, 0.67f, grade - 0.52f * hollow));
+        bare = max(bare, 0.9f * outcrop * smoothstep(0.36f, 0.70f, grade - 0.4f * hollow));
+        // Turf gives out on a face steeper than it can root in, and under the walls where stones still come down.
+        let ragged = 0.16f * (tussock - 0.48f) + 0.10f * (clump_1 - 0.5f) + 0.10f * (fold_3 - 0.5f);
+        let rubble = smoothstep(0.10f, 0.27f, hollow + ragged) * smoothstep(9.5f, 5f, vH_1 + 6f * ragged);
+        bare = max(max(bare, smoothstep(0.60f, 0.76f, grade + ragged)), rubble);
         spray = 1.9f + 1.22f * windward + 1.15f * (fold_3 - 0.5f) + 0.72f * (sweeps - 0.5f);
         wrackLine = smoothstep(spray - 0.47f, spray + 1.45f, vH_1);
+        // Close-bitten turf on the open top, rank grass in the hollows, heath in dark patches, straw where the wind dries it.
         fresh = smoothstep(-0.26f, 0.5f, 1.25f * hollow - 0.26f * windward + 0.76f * (sweeps - 0.45f));
-        bent = mix(vec3<f32>(0.069f, 0.101f, 0.033f), vec3<f32>(0.036f, 0.076f, 0.03f), vec3(fresh));
-        thatch = smoothstep(0.54f, 0.82f, sweeps + 0.16f * windward - 0.32f * hollow);
-        bent = mix(bent, vec3<f32>(0.125f, 0.129f, 0.052f), vec3(0.62f * thatch));
+        bent = mix(vec3<f32>(0.084f, 0.088f, 0.036f), vec3<f32>(0.041f, 0.062f, 0.024f), vec3(fresh));
+        var heathAt = vLP_1 * 0.085f + vec2(1.4f * fold_3);
+        let heathField = fbm3(&heathAt);
+        let heath = smoothstep(0.47f, 0.60f, heathField + 0.22f * (tussock - 0.48f) + 0.12f * (clump_1 - 0.5f)) * smoothstep(3f, 7f, vH_1);
+        thatch = smoothstep(0.42f, 0.74f, sweeps + 0.2f * windward - 0.45f * hollow + 0.3f * (tussock - 0.45f));
+        bent = mix(bent, vec3<f32>(0.172f, 0.142f, 0.072f), vec3(0.72f * thatch));
+        bent = mix(bent, mix(vec3<f32>(0.030f, 0.036f, 0.019f), vec3<f32>(0.072f, 0.047f, 0.040f), vec3(clump_1)), vec3(0.8f * heath));
         blades = dot(turf, vec3<f32>(0.21f, 0.72f, 0.07f));
-        soil = bent * (0.44f + 0.68f * blades + 0.37f * fold_3 + 0.38f * stratum + 0.21f * tussocks);
-        soil = mix(soil, ledge * vec3<f32>(0.45f, 0.6f, 0.39f), vec3(0.65f * smoothstep(0.12f, 0.76f, bare)));
-        ledge = ledge * mix(vec3<f32>(0.34f, 0.44f, 0.44f), vec3<f32>(0.83f, 0.85f, 0.78f), vec3(smoothstep(spray - 1f, spray + 4.8f,
-            vH_1)));
+        soil = bent * (0.40f + 0.95f * blades + 0.30f * fold_3 + 0.30f * stratum + 0.30f * tussocks);
+        // Gully sides and the ragged edge of the turf show earth.
+        let earth = smoothstep(0.40f, 0.58f, grade + ragged) * (1f - bare);
+        soil = mix(soil, vec3<f32>(0.098f, 0.070f, 0.043f) * (0.5f + 1.1f * blades), vec3(0.75f * earth));
+        // The beds of cape-relief.js: each its own tone, parted by a dark, undercut line.
+        let bed = (vH_1 + 0.085f * vLP_1.x - 0.045f * vLP_1.y) / 3.1f + 0.07f * (fold_3 - 0.5f);
+        let bedPixel = fwidth(bed);
+        var bedKey = vec2<f32>(floor(bed), 5.1f);
+        let parting = (1f - smoothstep(0.03f, 0.09f + bedPixel, abs(fract(bed) - 0.12f))) * (1f - smoothstep(0.15f, 0.6f, bedPixel));
+        let lamina = sin(6.2831855f * (5f * bed + 0.8f * mass_6)) * (1f - smoothstep(0.03f, 0.10f, bedPixel));
+        let stoneLight = dot(ledge, vec3<f32>(0.21f, 0.72f, 0.07f));
+        ledge = mix(ledge, stoneLight * vec3<f32>(1.16f, 1f, 0.80f), vec3(0.68f)) * (1.08f + 0.46f * hash12(&bedKey) + 0.09f * lamina)
+            * (1f - 0.42f * parting * smoothstep(0.5f, 0.75f, grade));
+        // Fallen and wave-worn stone lies in blocks, with shadow down between them.
+        let broken = max(rubble, smoothstep(4.2f, 2.2f, vH_1));
+        // Close to, the cracked face of the cliff scan again at the scale of a stride.
+        var faceOn = (*normal_6) * (*normal_6);
+        faceOn = faceOn * faceOn;
+        faceOn = faceOn / dot(faceOn, vec3<f32>(1f));
+        let close = vec3<f32>(vLP_1.x, vH_1, vLP_1.y) / 2.3f;
+        let grainScan = textureSample(uCoastSurface_image, uCoastSurface_sampler, close.zy, 0).xyz * faceOn.x
+            + textureSample(uCoastSurface_image, uCoastSurface_sampler, close.xz, 0).xyz * faceOn.y
+            + textureSample(uCoastSurface_image, uCoastSurface_sampler, close.xy, 0).xyz * faceOn.z;
+        let grit = dot(grainScan, vec3<f32>(0.21f, 0.72f, 0.07f)) / 0.555f;
+        let gritty = 1f - smoothstep(0.05f, 0.2f, scaleOfPixel);
+        ledge = ledge * mix(1f, grit * grit, 0.9f * gritty);
+        let pitX = textureSample(uCoastSurface_image, uCoastSurface_sampler, close.zy, 3).xy * 2f - vec2(1f);
+        let pitY = textureSample(uCoastSurface_image, uCoastSurface_sampler, close.xz, 3).xy * 2f - vec2(1f);
+        let pitZ = textureSample(uCoastSurface_image, uCoastSurface_sampler, close.xy, 3).xy * 2f - vec2(1f);
+        (*normal_6) = normalize(*normal_6 - 0.9f * gritty * smoothstep(0.3f, 0.8f, bare) * vec3<f32>(faceOn.y * pitY.x + faceOn.z * pitZ.x,
+            faceOn.x * pitX.y + faceOn.z * pitZ.y, faceOn.x * pitX.x + faceOn.y * pitY.y));
+        let blocky = broken * smoothstep(0.28f, 0.62f, fracture_1 + 0.1f);
+        if (blocky > 0.01f) {
+            let at = vec3<f32>(vLP_1.x, vH_1, vLP_1.y);
+            let rocks = looseStone(at * 0.8f, *normal_6, 0.8f * scaleOfPixel, 0.07f);
+            let cobbles = looseStone(at * 3.1f, *normal_6, 3.1f * scaleOfPixel, 0.12f);
+            ledge = ledge * mix(1f, (0.80f + 0.40f * rocks.y) * (1f - 0.45f * rocks.x) * (0.88f + 0.24f * cobbles.y) * (1f - 0.2f * cobbles.x), blocky);
+            let lean = (0.15f * rocks.zw + 0.2f * cobbles.zw) * blocky;
+            (*normal_6) = normalize(*normal_6 + vec3<f32>(lean.x, 0f, lean.y));
+        }
+        // Lichen greys the dry stone, black below, ochre in a broken belt over it.
+        // Patches are laid over the face with its height, so that a wall shows blotches and not runs of paint.
+        var crustAt = vec2<f32>(0.62f * vLP_1.x + 0.48f * vLP_1.y + 0.3f * vH_1, 0.9f * vH_1 + 0.21f * (vLP_1.x - vLP_1.y));
+        let crust = fbm3(&crustAt);
+        let lichenAt = vH_1 - spray + 2.2f * (crust - 0.45f);
+        ledge = ledge * mix(vec3<f32>(0.40f, 0.43f, 0.41f), vec3<f32>(1f, 1f, 0.97f), vec3(smoothstep(-0.9f, 1.7f, lichenAt)));
+        ledge = mix(ledge, vec3<f32>(0.205f, 0.128f, 0.035f), vec3(0.34f * smoothstep(0.50f, 0.66f, crust + 0.12f * (clump_1 - 0.5f))
+            * smoothstep(1.6f, 2.8f, lichenAt) * smoothstep(6.5f, 3.6f, lichenAt)));
     }
     if sandstone {
         strike_1 = vec2<f32>(0.83f, -0.56f);
@@ -1744,6 +1805,8 @@ fn coastalSurface(alb: ptr<function, vec3<f32>>, normal_6: ptr<function, vec3<f3
         (*normal_6) = normalize(*normal_6 + vec3<f32>(lip_4.x, 0f, lip_4.y) * 0.34f);
     }
     gravel = smoothstep(0.19f, 0.47f, grade + 0.25f * fold_3 + 0.12f * mass_6);
+    // The seas that cut the cape leave cobbles and scoured rock in the coves, and little sand.
+    gravel = max(gravel, unnamed.uKeeperCape * (0.72f + 0.28f * smoothstep(0.3f, 0.6f, tussock)));
     // Dry sand lies in low wind ripples a hand apart. Below the reach of the last tide it is packed smooth and dark,
     // and dries out gradually up the slope.
     let beachGrade = grade / max((*normal_6).y, 0.1f);

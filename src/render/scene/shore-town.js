@@ -31,7 +31,7 @@ function road(kit,{points,width,flight,posts},timber,detail,cape) {
         box(timber?(wear>.4?0x89654a:oak):(wear>.48?stone:0x817a70),
           .014*wear,rise*(j+1)/steps-(timber?.1:.17),(j+.5)*run,width,.5-(timber?.3:0),run-(timber?.008:0),.003*wear);
       }
-    } else box(timber?oak:stone,0,rise/2-.22,length/2,width,.48,Math.hypot(length,rise),0,0,-Math.atan2(rise,length));
+    } else box(timber?oak:cape?0x5f5a51:stone,0,rise/2-.22,length/2,width,.48,Math.hypot(length,rise),0,0,-Math.atan2(rise,length));
     for(const s of [-1,1]) {
       const rail=s*(width/2-.13);
       if(timber)box(tar,rail,rise/2-.32,length/2,.22,.39,Math.hypot(length,rise),0,0,-Math.atan2(rise,length));
