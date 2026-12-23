@@ -387,8 +387,17 @@ const VoyageSurvival = {
     const rig=Boat.airRig;
     if (!rig?.strain) return;
     const exposed=this.phase==='aboard' && SeaRisk.current?.level>=2 && !Weather.sheltered() && !Anchorage.point && !harbourAt();
-    const sail=RigStrain.wear(rig,dt,exposed);
-    if (sail>=0) this.tearSail(sail);
+    // Canvas works loose while it carries more than the rig is rated for, and recovers once it is
+    // eased. Half as much again parts it in about sixteen seconds.
+    for (const mast of rig.strain.masts) {
+      const over=mast.use-1;
+      mast.fatigue=exposed ? clamp(mast.fatigue+dt*(over>0 ? Math.min(over,.6)/8 : over*.12),0,1) : 0;
+      if (mast.fatigue<1) continue;
+      mast.fatigue=.35;
+      const pull=panel=>panel.mast===mast ? Math.abs(panel.pressure)*panel.plan.area*panel.open : 0;
+      const loads=rig.loads.map(pull);
+      this.tearSail(loads.indexOf(Math.max(...loads)));
+    }
   },
   get strained() { return !!Boat.airRig?.strain?.masts.some(mast=>RigStrain.warning(mast)>0); },
   // The live tear leads the ledger until the write lands. A practice sail keeps it to herself.

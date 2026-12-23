@@ -1,8 +1,5 @@
 import { clamp, lerp, mulberry32, smooth } from '../core/math.js';
 
-// Canvas asked for half as much again as the rig is rated for parts in about sixteen seconds.
-const tearingLoad=8;
-
 /* Transient spar and rope response. Hull force still comes from sailForces. */
 const RigStrain = {
   enabled:new URLSearchParams(location.search).get('rigload')!=='off',
@@ -63,23 +60,6 @@ const RigStrain = {
   },
   // A tear mended at sea holds, but the seam still spills a little wind.
   hole:torn=>torn ? torn.size*(torn.mended ? .18 : 1) : 0,
-  // Canvas works loose while it carries more than the rig is rated for, and recovers once it is
-  // eased. Returns the sail that gives way, by its place in the rig, or -1.
-  wear(rig,dt,exposed) {
-    let parted=-1;
-    for (const mast of rig.strain.masts) {
-      const over=mast.use-1;
-      mast.fatigue=exposed ? clamp(mast.fatigue+dt*(over>0 ? Math.min(over,.6)/tearingLoad : over*.12),0,1) : 0;
-      if (mast.fatigue<1) continue;
-      let pull=0;
-      rig.loads.forEach((panel,i)=>{
-        const load=panel.mast===mast ? Math.abs(panel.pressure)*panel.plan.area*panel.open : 0;
-        if (load>pull) {pull=load; parted=i;}
-      });
-      mast.fatigue=.35;
-    }
-    return parted;
-  },
   // How far the warning has come: the canvas shakes and the ropes and timber complain from here on.
   // Easing the sail quiets them at once, though the cloth takes longer to recover.
   warning:mast=>mast ? smooth(.12,.8,mast.fatigue)*smooth(.6,1,mast.load) : 0,
