@@ -977,6 +977,7 @@ const FishingHUD = {
       if (book.open && !byId('fish-fitting').hidden) this.fillKit();
       this.update(0);
     });
+    byId('fish-release').onclick=()=>{ Fishing.releaseCatch(); action.focus({preventScroll:true}); this.update(0); };
     byId('fish-speed').onclick = () => {
       Fishing.reelGear=(Fishing.reelGear+1)%3; action.focus({preventScroll:true}); this.update(0);
     };
@@ -1276,6 +1277,9 @@ const FishingHUD = {
       const label=challenge.disabled ? anglingText('chasingBest',{weight:this.weight(FishGuide.targetWeight)}) : j('beatRecord');
       if (challenge.textContent!==label) challenge.textContent=label;
     }
+    const release=byId('fish-release');
+    release.hidden=!Fishing.keepPlan;
+    release.textContent=j('releaseFish')+' R';
     const save=byId('fish-save-catch');
     save.hidden=!landed || !catchFish?.note;
     if (landed) {
@@ -1298,9 +1302,6 @@ const FishingHUD = {
       const drag = byId('fish-drag'), setting = [j('loose'),j('medium'),j('tight')][Fishing.dragIndex];
       drag.value = Fishing.dragIndex; drag.setAttribute('aria-valuetext',setting);
       byId('fish-drag-read').value = setting;
-      byId('fish-haul').textContent = Fishing.towedMetres.toFixed(1) + j('m');
-      const heel = Math.round(Boat.roll*180/Math.PI);
-      byId('fish-heel').textContent = (heel > 0 ? j('starboardHeel') : heel < 0 ? j('portHeel') : j('heel')) + Math.abs(heel) + '°';
     }
     this.landingCue=cue;
     const land=byId('fish-land');
@@ -1321,9 +1322,9 @@ const FishingHUD = {
     if (retrieving) speedButton.textContent=j('reelSpeed')+[j('slow'),j('mediumSpeed'),j('fast')][Fishing.reelGear];
     const stock=Ledger.state?.fishMarket.bait[Fishing.baitId];
     // The camera faces astern. Show the bow bearing while the helm is live.
-    const tow = Fishing.towingHelm
+    const tow = Fishing.troll
       ? j('bow')+bearingText(bearingDeg(-Boat.heading))+' · '+speedReading()+j('knSail')+Math.round(Boat.area*100)+'%' : '';
-    byId('fish-rig').textContent = rodName(Fishing.rod) + ' · ' + baitName(Fishing.bait) +
+    byId('fish-rig').textContent = Fishing.fightHelm ? j('chaseKeys')+speedReading()+j('knots') : rodName(Fishing.rod) + ' · ' + baitName(Fishing.bait) +
       (Fishing.bait.method==='float' && stock!==undefined ? ' ×'+stock : '')+(bottom?' · '+Fishing.sinkerGrams+j('sinkerGram'):'')+tow;
     let reading='';
     if (landed && catchFish) reading=Math.round(catchFish.length*100)+j('cmSep')+this.weight(catchFish.weight);
@@ -1395,7 +1396,8 @@ const FishingHUD = {
       const load = Math.round(Fishing.tension * 100), gauge = byId('fish-load').querySelector('[role=meter]');
       const slack=Fishing.looseLine>0 && rail?.stage!=='scoop';
       byId('fish-line-slack').hidden=!slack;
-      gauge.style.setProperty('--load', load + '%'); gauge.setAttribute('aria-valuenow', String(load));
+      gauge.style.setProperty('--load', load + '%');
+      gauge.style.setProperty('--break', Math.round(heavy ? Fishing.breakingLoad*100 : 86)+'%'); gauge.setAttribute('aria-valuenow', String(load));
       gauge.setAttribute('aria-valuetext',load+'%'+(slack?j('slack'):''));
       byId('fish-force').textContent = rail ? load+'%' : load+j('stamina')+Math.round(Fishing.stamina*100)+'%';
     }
@@ -1407,7 +1409,7 @@ const FishingHUD = {
     else if (taught) byId('fish-verb').textContent=Fishing.held?j('releaseStrike'):j('strike');
     else if (phase==='sound') { byId('fish-verb').textContent=FishingLead.stage==='haul'?j('hauling'):j('haulLead'); action.disabled=FishingLead.stage==='haul'; }
     else if (netBusy) byId('fish-verb').textContent=rail.stage==='scoop' ? (handling?j('measure'):j('liftNet')) : (handling?j('steadying'):j('netting'));
-    else if (phase!=='fight') byId('fish-verb').textContent = landed && Fishing.alongside(catchFish) ? j('releaseFish') : verbs[display];
+    else if (phase!=='fight') byId('fish-verb').textContent = landed && Fishing.alongside(catchFish) ? j({hoist:'hoistFish',lash:'lashFish'}[Fishing.keepPlan] ?? 'releaseFish') : verbs[display];
   }
 };
 

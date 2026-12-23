@@ -329,6 +329,15 @@ function fishingSplash(worldX, worldZ, strength, contact, heading=Fishing.angle,
   return ring;
 }
 
+function lineSpray(x,z,heading,strength) {
+  const y=Waves.height(x,z)+.03;
+  for (let i=0;i<4;i++) {
+    const drift=.5+1.6*fishingSprayRandom(), side=(fishingSprayRandom()-.5)*.7;
+    Spray.emit([x,y,z],[Math.sin(heading)*drift+Math.cos(heading)*side,(.9+1.5*fishingSprayRandom())*strength,Math.cos(heading)*drift-Math.sin(heading)*side],
+      .12,.34+.25*strength,1,(.03+.045*fishingSprayRandom())*(.6+strength),fishingSpraySpreadRandom);
+  }
+}
+
 // Resonance of the blank and the reel casing are independent of spool RPM.
 const timbres={
   shore:   {blank:1,   shell:1,   ring:.85},
@@ -622,4 +631,4 @@ function toggleFishing() {
   Cam.update(0);
 }
 
-export { FishingSound, FishingStation, fishingSplash, toggleFishing };
+export { FishingSound, FishingStation, fishingSplash, lineSpray, toggleFishing };

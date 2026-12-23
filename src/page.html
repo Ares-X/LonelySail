@@ -193,7 +193,6 @@
     <div class="fish-line-track" role="meter" aria-label="Rod load" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-page-aria="rodLoad"><i></i></div>
   </div>
   <div id="fish-tow" hidden>
-    <div class="fish-gauge-label"><span title="Distance moved in the direction of the pull while the line was taut." data-page-title="towHelp" data-page-copy="towDistance">Distance pulled <b id="fish-haul" data-page-copy="zeroMeters">0 m</b></span><span id="fish-heel"></span></div>
     <label for="fish-drag"><span title="Lower drag lets the fish take line; higher drag makes it easier to reel in." data-page-title="reelDragHelp" data-page-copy="reelDrag">Reel drag</span><input id="fish-drag" type="range" min="0" max="2" step="1" value="1" aria-label="Reel drag" data-page-aria="reelDrag"><output for="fish-drag" id="fish-drag-read" data-page-copy="medium">Medium</output></label>
   </div>
   <div class="fish-controls">
@@ -202,6 +201,7 @@
     <button type="button" id="fish-speed" title="Change retrieve speed (← / →)" hidden data-page-title="reelSpeedHelp" data-page-copy="reelSpeedMedium">Retrieve speed · Medium</button>
     <button type="button" id="fish-twitch" title="Twitch rod tip (J)" aria-keyshortcuts="J" hidden data-page-title="twitchRodKey" data-page-copy="twitchRod">Twitch rod</button>
     <button type="button" id="fish-use-lure" hidden></button>
+    <button type="button" id="fish-release" aria-keyshortcuts="R" hidden></button>
     <button type="button" id="fish-challenge" hidden></button>
     <button type="button" id="fish-action" aria-keyshortcuts="Space"><span id="fish-verb"></span><kbd aria-hidden="true" data-page-copy="space">Space</kbd></button>
   </div>

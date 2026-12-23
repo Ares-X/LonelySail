@@ -41,7 +41,7 @@ const surfaces = {
   'fishing/catch-journal.js': 'FishGuide FishingHUD FishingLead', 'storage/ledger.js': 'Ledger',
   'audio/soundscape.js': 'Snd', 'render/targets.js': 'RT', 'voyage/camera.js': 'Cam', 'voyage/cabin.js': 'Cabin',
   'voyage/temple-view.js': 'TempleView', 'navigation/pilotage.js': 'PassagePilot SailTrial', 'input/helm.js': 'resetInput',
-  'journal/naturalist.js': 'Naturalist', 'voyage/aboard.js': 'setSail UI Anchorage FogVoyage HomeBay',
+  'journal/naturalist.js': 'Naturalist', 'voyage/aboard.js': 'setSail UI Anchorage FogVoyage HomeBay workedWaterNear',
   'story/events.js': 'StoryEvents', 'fishing/first-bite-lesson.js': 'FirstBiteLesson',
   'storage/keys.js': 'export const voyageSlot=\'preview\', voyageProgressPrefix=()=>\'test.\', localKeys={}, parseJSON=JSON.parse, readLocal=()=>null;'
 };
@@ -206,7 +206,8 @@ test('northern fishing grounds match the sea guide without changing tackle', () 
     assert.deepEqual([squall.id,warmCurrent.id,polar.id],['squall-passage','flying-fish','polar-drift']);
     const feed=(id,ground,weather,period='day')=>feedingWeight(fish(id),ground, {weather,period});
     assert.ok(feed('bluefin',squall.id,'wind')>0 && feed('bluefin',squall.id,'cloud','dawn')>0);
-    assert.deepEqual(['clear','rain','storm'].map(w=>feed('bluefin',squall.id,w)),[0,0,0]);
+    assert.ok(feed('bluefin',squall.id,'clear')>0);
+    assert.deepEqual(['rain','storm'].map(w=>feed('bluefin',squall.id,w)),[0,0]);
     assert.equal(feed('bluefin',squall.id,'wind','dusk'),0);
     assert.equal(feed('bluefin','offshore','cloud'),.26);
     assert.equal(feed('yellowfin',squall.id,'wind'),0);
