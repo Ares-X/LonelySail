@@ -18,6 +18,8 @@ import enFishSales from './fish-sales.en.js';
 import zhFishSales from './fish-sales.zh.js';
 import enWeatherSurvey from './weather-survey.en.js';
 import zhWeatherSurvey from './weather-survey.zh.js';
+import enTowers from './towers.en.js';
+import zhTowers from './towers.zh.js';
 import enProvisions from './provisions.en.js';
 import zhProvisions from './provisions.zh.js';
 import enPortOffice from './port-office.en.js';
@@ -38,8 +40,8 @@ import enVoyageWarning from './voyage-warning.en.js';
 import zhVoyageWarning from './voyage-warning.zh.js';
 
 const messages = {
-  en:{settings:enSettings, lighthouses:enLighthouses, storage:enStorage, community:enCommunity, camping:enCamping, journal:enJournal, page:enPage, navigation:enNavigation, 'fish-sales':enFishSales, 'weather-survey':enWeatherSurvey, provisions:enProvisions, 'port-office':enPortOffice, 'cabin-notebook':enCabinNotebook, 'swim-rescue':enSwimRescue, 'deck-stations':enDeckStations},
-  zh:{settings:zhSettings, lighthouses:zhLighthouses, storage:zhStorage, community:zhCommunity, camping:zhCamping, journal:zhJournal, page:zhPage, navigation:zhNavigation, 'fish-sales':zhFishSales, 'weather-survey':zhWeatherSurvey, provisions:zhProvisions, 'port-office':zhPortOffice, 'cabin-notebook':zhCabinNotebook, 'swim-rescue':zhSwimRescue, 'deck-stations':zhDeckStations}
+  en:{settings:enSettings, lighthouses:enLighthouses, towers:enTowers, storage:enStorage, community:enCommunity, camping:enCamping, journal:enJournal, page:enPage, navigation:enNavigation, 'fish-sales':enFishSales, 'weather-survey':enWeatherSurvey, provisions:enProvisions, 'port-office':enPortOffice, 'cabin-notebook':enCabinNotebook, 'swim-rescue':enSwimRescue, 'deck-stations':enDeckStations},
+  zh:{settings:zhSettings, lighthouses:zhLighthouses, towers:zhTowers, storage:zhStorage, community:zhCommunity, camping:zhCamping, journal:zhJournal, page:zhPage, navigation:zhNavigation, 'fish-sales':zhFishSales, 'weather-survey':zhWeatherSurvey, provisions:zhProvisions, 'port-office':zhPortOffice, 'cabin-notebook':zhCabinNotebook, 'swim-rescue':zhSwimRescue, 'deck-stations':zhDeckStations}
 };
 messages.en.fleet = enFleet;
 messages.zh.fleet = zhFleet;

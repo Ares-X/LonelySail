@@ -40,6 +40,12 @@ const Treasury = {
     book.entries.unshift({turn:book.turn,label,amount,balance});
     if (book.entries.length>32) book.entries.pop();
   },
+  // Goods given to the sea move no silver, but the book says where they went.
+  writeOff(draft,label) {
+    const {turn,entries}=draft.finance;
+    entries.unshift({turn,label,amount:0,balance:draft.coins});
+    if (entries.length>32) entries.pop();
+  },
   payDebt(draft,amount,label) {
     const book=draft.finance;
     this.post(draft,-amount,label,false);

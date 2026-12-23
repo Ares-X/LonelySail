@@ -37,13 +37,14 @@ for (const [format,slot,keys] of entryTypes) for (const key of keys) {
 }
 // Older accounts store the issued description as written. Decode only formats
 // owned by the bank, and copy the name on a salvage loan back verbatim.
-const bankEntries=['entry.shareMature','entry.shareExit','entry.loanBorrow','entry.loanSalvage'].map(key=>{
+const bankEntries=['entry.shareMature','entry.shareExit','entry.loanBorrow','entry.loanSalvage',
+  'entry.jettisonCargo','entry.jettisonCatch','entry.sweptCargo'].map(key=>{
   const slots=[];
   const fragments=zh[key].split(/(\{\w+\})/g).map((fragment,i)=>{
     if (i%2===0) return fragment.replace(/[.*+?^$${}()|[\]\\]/g,'\\$&');
     const slot=fragment.slice(1,-1);
     slots.push(slot);
-    return slot==='ship'?'(.+)':'(\\d+)';
+    return slot==='ship' || slot==='cargo'?'(.+)':'(\\d+)';
   });
   return {key,slots,pattern:new RegExp('^'+fragments.join('')+'$','u')};
 });
@@ -67,9 +68,14 @@ export function contractEntry(value,locale=language()) {
   if (repair) {
     return fittingsEn.repairEntry.replace('{condition}',repair[2]).replace('{ship}',()=>fleetNames.get(repair[1]) ?? repair[1]);
   }
+  const canvas=' · '+fittingsZh.sailCanvas;
+  if (value.endsWith(canvas)) {
+    const ship=value.slice(0,-canvas.length);
+    return (fleetNames.get(ship) ?? ship)+' · '+fittingsEn.sailCanvas;
+  }
   for (const {key,slots,pattern} of bankEntries) {
     const match=pattern.exec(value);
-    if (match) return contractWord(key,Object.fromEntries(slots.map((slot,i)=>[slot,match[i+1]])),'en');
+    if (match) return contractWord(key,Object.fromEntries(slots.map((slot,i)=>[slot,slot==='cargo'?contractRecord(match[i+1],locale):match[i+1]])),'en');
   }
   return entryLabels.get(value) ?? contractRecord(marketEntryLabel(boatyardLedgerText(value,locale)),locale);
 }

@@ -190,6 +190,11 @@ const VoyageLog = {
     this.begin();
     const p=this.position();
     return this.snapshot([{...p,id:'fish:'+key,label}]);
+  },
+  // For an entry that must land in the same transaction as what it tells of.
+  seaEvent(id,key,values) {
+    this.begin();
+    return this.snapshot([{...this.position(),id,label:savedJournalLabel(key,values)}]);
   }
 };
 

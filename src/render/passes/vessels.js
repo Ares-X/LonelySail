@@ -4,7 +4,6 @@ import { CrewMotion } from '../../vessels/crew-motion.js';
 import { M4, TAU, add3, cross3, dot3, mix3, norm3, scale3, smooth } from '../../core/math.js';
 import { State, beginPass, bindTexture, draw, endPass, setU } from '../gpu.js';
 import { rigSpanMesh } from '../../vessels/vessel-mesh.js';
-import { pearlFinish } from '../../shaders/vessels.js';
 import { vesselMaterial } from '../../vessels/materials.js';
 import { bindShoreWind } from '../voyage-uniforms.js';
 import { Islands, nearbyScenery } from '../../world/coastlines.js';
@@ -25,7 +24,7 @@ import { Storm } from '../../world/storm.js';
 import { Cam } from '../../voyage/camera.js';
 import { S } from '../../voyage/state.js';
 import { drawHarbourShadow, harbourCargoCasters } from '../harbour-pass.js';
-import { Ledger, Freight, VoyageSurvival } from '../../voyage/aboard.js';
+import { VoyageSurvival, drawDeckCargo } from '../../voyage/aboard.js';
 
 // The pennant's two rates are 8.1 and 18.63 rad/s. The lamp and water
 // glints use tenths of a radian/s. Their shared phase repeats at 100 turns.
@@ -48,82 +47,6 @@ function boatCommon(P, W, lanternPos) {
   setU(P,'uWorksLightVP',worksLightVP); setU(P,'uWorksReady',worksReady); setU(P,'uWorksTexel',worksTexel); setU(P,'uWorksDepth',worksDepth);
 }
 const dryWash=new Float32Array(5*4).fill(-8), plainCanvas=[0,0];
-// Freight is loaded into the hull model's local frame. One immutable mesh per
-// parcel serves the water reflection, the sun shadow and the player's boat.
-const freightMeshes=new Map();
-function deckParcel(kind) {
-  if (freightMeshes.has(kind)) return freightMeshes.get(kind);
-  const b=new MeshBuilder(), wood=[.28,.14,.06], end=[.18,.082,.032];
-  const rope=[.39,.28,.14], brass=[.36,.222,.078], rim=[.165,.113,.058];
-  const cord=(a,c,r=.012)=>b.cyl(a,c,r,r,6,rope,0);
-  // A lathed rim can turn inwards across the lip. Its slope supplies the
-  // normals for the metal rims and the curved shoulders of a float.
-  const stave=(y0,y1,r0,r1,color,mat=pearlFinish.bronze)=>{
-    for (let j=0;j<32;j++) {
-      const a=j*TAU/32,c=(j+1)*TAU/32;
-      const point=(angle,y,r)=>[r*Math.cos(angle),y,r*Math.sin(angle)];
-      const normal=angle=>norm3([(y1-y0)*Math.cos(angle),r0-r1,(y1-y0)*Math.sin(angle)]);
-      const p=point(a,y0,r0),q=point(c,y0,r0),u=point(a,y1,r1),v=point(c,y1,r1),n=normal(a),m=normal(c);
-      b.tri(p,u,v,color,mat,[n,n,m]); b.tri(p,v,q,color,mat,[n,m,m]);
-    }
-  };
-  if (kind==='mail') {
-    // Waxed chart case with a rolled seam, two tie straps and a sealed docket.
-    b.box(-.25,0,-.16,.25,.115,.16,[.33,.125,.046],vesselMaterial.oilskin);
-    b.box(-.26,.095,-.157,.26,.128,.045,[.50,.236,.075],vesselMaterial.oilskin);
-    b.box(-.09,.128,-.072,.099,.136,.12,[.74,.64,.43],0);
-    b.cyl([.04,.136,.078],[.04,.146,.078],.031,.027,12,[.38,.03,.018],0,true);
-    for (const x of [-.17,.17]) {
-      cord([x,.014,-.166],[x,.135,-.151]); cord([x,.135,-.151],[x,.130,.156]); cord([x,.130,.156],[x,.014,.163]);
-    }
-  } else {
-    // Open-sided wooden carrier: the glass is visible between the uprights.
-    b.box(-.30,.005,-.28,.30,.075,.28,wood,15);
-    for (const x of [-.27,.27]) for (const z of [-.25,.25]) {
-      b.box(x-.025,.014,z-.025,x+.025,.345,z+.025,end,15);
-    }
-    for (const z of [-.253,.253]) b.box(-.29,.158,z-.023,.29,.219,z+.023,wood,15);
-    for (const x of [-.271,.271]) b.box(x-.024,.105,-.275,x+.024,.167,.275,wood,15);
-    if (kind==='lens') {
-      stave(.075,.154,.195,.230,rim); stave(.154,.184,.233,.235,brass);
-      const glass=[.33,.62,.46], corner=.149;
-      const panes=[[-corner,-corner],[corner,-corner],[corner,corner],[-corner,corner]];
-      for (let i=0;i<panes.length;i++) {
-        const [x,z]=panes[i], [a,c]=panes[(i+1)%panes.length];
-        b.quad([x,.188,z],[a,.188,c],[a,.501,c],[x,.501,z],glass,vesselMaterial.parcelGlass);
-        b.cyl([x,.174,z],[x,.519,z],.018,.017,7,brass,pearlFinish.bronze);
-      }
-      stave(.501,.529,.221,.231,brass);
-      stave(.529,.589,.231,.122,rim);
-      b.cyl([0,.589,0],[0,.616,0],.122,.109,14,brass,pearlFinish.bronze,true);
-      for (let i=0;i<14;i++) {
-        const bail=a=>[.04,.548+.147*Math.sin(a),.20*Math.cos(a)];
-        b.cyl(bail(i*Math.PI/14),bail((i+1)*Math.PI/14),.011,.011,7,rim,pearlFinish.bronze);
-      }
-    } else {
-      const radius=.222, middle=.298;
-      const at=(lat,lon,r=radius)=>[r*Math.cos(lat)*Math.cos(lon),middle+r*Math.sin(lat),r*Math.cos(lat)*Math.sin(lon)];
-      for (let i=0;i<12;i++) {
-        const a=(i/12-.5)*Math.PI,c=((i+1)/12-.5)*Math.PI;
-        stave(middle+radius*Math.sin(a),middle+radius*Math.sin(c),radius*Math.cos(a),radius*Math.cos(c),[.11,.54,.37],vesselMaterial.parcelGlass);
-      }
-      // Knotted diamond net hugs the sphere down to its supporting tray.
-      for (let band=0;band<4;band++) for (let j=0;j<8;j++) {
-        const a=(band-2)*.55,angle=(j+(band%2)*.5)*TAU/8;
-        for (const sign of [-1,1]) {
-          const to=angle+sign*TAU/16, half=at(a+.275,(angle+to)/2,radius+.007);
-          cord(at(a,angle,radius+.007),half,.0075); cord(half,at(a+.55,to,radius+.007),.0075);
-        }
-      }
-      stave(.512,.536,.053,.044,[.10,.29,.20],4);
-    }
-    for (const z of [-.24,.24]) {
-      cord([-.325,.006,z],[0,.160,z+.03]); cord([0,.160,z+.03],[.325,.006,z]);
-    }
-  }
-  const mesh=b.build(); freightMeshes.set(kind,mesh); return mesh;
-}
-
 // The pole is planted outboard, beside the helmsman's free hand. Rotate
 // around the grip as the crew leans in and lifts for the next stroke.
 let settingPole;
@@ -190,12 +113,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
   if(pushing) drawPole(P,state,crew,phase,render);
   if (mastCount) setU(P,'uRigFlexTransform',rigidSpars);
   if(state.ship.id==='junk') CabinFittings.draw(P,state,render);
-  const cargo=state===Boat && Ledger.state?.freight.cargo;
-  if (cargo && cargo.id!==Freight.lostCargoId && cargo.owner===Freight.owner && Activity.survival!=='wrecked') {
-    const parcel=deckParcel(cargo.kind==='mail' || cargo.kind==='survey'?'mail':cargo.origin==='home'?'lens':'float');
-    setU(P,'uModel',M4.mul(model,M4.trs(parts.attach['cargo.bed'].at,0,0,0)));
-    draw(P,parcel,render);
-  }
+  if (state===Boat) drawDeckCargo(P,parts,render);
   for (const part of parts.helmParts) {
     const angle = state.rudder * part.gain;
     const [x,y,z] = part.pivot;
@@ -221,6 +139,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
     }
     setU(P,'uSailSpray',contacts);
   }
+  const torn=state===Boat ? state.torn : null;
   const dye=state.canvasDye || sailDyes[fit.dye];
   for (const [i,sail] of parts.sails.entries()) {
     // Take the upper canvas in first, leaving the courses drawing in a rising wind.
@@ -239,17 +158,20 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
     }
     setU(P, 'uJib', jib ? [stayAngle(state, sail), sail.headZ, sail.headY] : [sail.tackZ || 0,0,0]);
     setU(P, 'uBillow', (load?.billow ?? (jib ? state.jibBillow : state.billow)) * area);
-    setU(P, 'uLuff', (load?.luff ?? (jib ? state.jibLuff : state.luff)) * area);
+    setU(P, 'uLuff', (load?.luff ?? (jib ? state.jibLuff : state.luff)) * area
+      // Overdriven canvas shakes at the leech well before it parts.
+      + .5*area*RigStrain.warning(load?.mast));
     setU(P, 'uSailFlow', load ? [load.twist*area,load.phase,load.crossFlow] : [0,0,0]);
     if(sail.gaskets) setU(P,'uGaskets',sail.gaskets);
     setU(P, 'uSailSize', sail.cutSize);
+    setU(P, 'uRent', torn?.mended && torn.sail===i ? [0,torn.size] : [load?.tear || 0,0]);
     setU(P, 'uCanvasMetres', sail.clothSize || plainCanvas);
     setU(P, 'uCanvasColor', (jib ? dye.jib : dye.cloth) || sail.color);
     setU(P, 'uClothSeed', sail.z*.91+sail.footY*.67);
     const spars=sail.mast?.range.spars;
     draw(P,sail.mesh,render,0,spars ? spars.first+spars.count : sail.mesh.count);
   }
-  setU(P, 'uRigKind', -1); setU(P, 'uModel', model);
+  setU(P, 'uRigKind', -1); setU(P, 'uModel', model); setU(P, 'uRent', plainCanvas);
   if (mastCount) setU(P,'uRigFlexTransform',[1,0,0,mastCount]);
   if (!filtered && rig.mesh!==parts.hull) draw(P,rig.mesh,render);
   if (mastCount) setU(P,'uRigFlexTransform',rigidSpars);

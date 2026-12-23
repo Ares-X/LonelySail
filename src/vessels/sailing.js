@@ -25,7 +25,7 @@ function rigAirState(sails, ship, mastPlan) {
   const loads=sails.map(sail=>{
     const p=sail.plan;
     if(byPlan.has(p)) return byPlan.get(p);
-    const panel={sail,plan:p,pressure:0,billow:0,luff:0,twist:0,phase:panels.length*2.4};
+    const panel={sail,plan:p,pressure:0,billow:0,luff:0,twist:0,tear:0,phase:panels.length*2.4};
     panels.push(panel); byPlan.set(p,panel);
     area+=p.area; height+=p.area*p.y; balanceZ+=p.area*(sail.z+p.z);
     return panel;
@@ -86,7 +86,10 @@ function sailForces(boat,sails,windX,windZ,dt,mastPlan) {
     p.incidence=clamp(p.nx*p.ux+p.nz*p.uz,-1,1);
     p.crossFlow=clamp(p.cx*p.ux+p.cz*p.uz,-1,1);
   }
-  let side=0,drive=0,vertical=0,heel=0,yaw=0,billow=0,luff=0,alpha=0,jibBillow=0,jibLuff=0,jibArea=0,openArea=0;
+  // The rent runs through the cloth in a second or so, and closes as it is sewn.
+  const torn=boat.torn && rig.loads[boat.torn.sail], hole=RigStrain.hole(boat.torn);
+  for(const p of rig.panels) p.tear+=clamp((p===torn ? hole : 0)-p.tear,-dt,dt*1.4);
+  let side=0,drive=0,vertical=0,heel=0,yaw=0,billow=0,luff=0,alpha=0,jibBillow=0,jibLuff=0,jibArea=0,openArea=0,rent=0;
   for(const p of rig.panels) {
     const s=p.sail, cut=p.plan;
     // A windward sail takes momentum out of the air reaching a second sail.
@@ -122,6 +125,8 @@ function sailForces(boat,sails,windX,windZ,dt,mastPlan) {
       normal=cl*chord*Math.sign(inc)+cd*inc;
       tangent=-cl*Math.abs(inc)+cd*chord;
     }
+    // Wind blows through a rent. The cloth still drags, but it no longer lifts.
+    normal*=1-.55*p.tear; tangent*=1-.85*p.tear;
     const target=p.open>.002?qAir*normal:0;
     // A backed membrane spills its old load before drawing on the other face.
     // The fill time scales with the distance the air has to cross.
@@ -131,7 +136,7 @@ function sailForces(boat,sails,windX,windZ,dt,mastPlan) {
     const transit=cut.chord/Math.max(2,speed);
     const lag=unloading ? .07+.14*transit : .13+.48*transit;
     p.pressure+=(target-p.pressure)*-Math.expm1(-dt/lag);
-    const loose=Math.max(.86*snap,1-smooth(.026,.24,angle))*smooth(.22,3.2,speed)*smooth(0,.07,p.open);
+    const loose=Math.max(.86*snap,.8*p.tear,1-smooth(.026,.24,angle))*smooth(.22,3.2,speed)*smooth(0,.07,p.open);
     p.luff+=(loose-p.luff)*-Math.expm1(-dt*7);
     p.billow=1.65*p.pressure/(125+Math.abs(p.pressure))*(1-.85*p.luff);
     p.twist=-.34*p.pressure/(45+Math.abs(p.pressure))*(s.rig==='square'?chord:.72+.28*chord);
@@ -144,7 +149,7 @@ function sailForces(boat,sails,windX,windZ,dt,mastPlan) {
     side+=cr*fx; drive+=cp*fz+sr*sp*fx; vertical+=cp*sr*fx-sp*fz;
     heel+=fx*p.y/rig.height;
     yaw+=(p.z-rig.balanceZ-.018*ship.length)*fx-p.x*fz;
-    openArea+=areaShare;
+    openArea+=areaShare; rent+=areaShare*p.tear;
     billow+=areaShare*p.billow; luff+=areaShare*p.luff; alpha+=areaShare*angle;
     if(s.rig==='jib'||s.rig==='lateen') {
       jibArea+=areaShare; jibBillow+=areaShare*p.billow; jibLuff+=areaShare*p.luff;
@@ -153,7 +158,7 @@ function sailForces(boat,sails,windX,windZ,dt,mastPlan) {
   if (strain) RigStrain.finish(strain,dt);
   boat.billow=billow/Math.max(.001,openArea); boat.luff=luff/Math.max(.001,openArea);
   boat.jibBillow=jibBillow/Math.max(.001,jibArea); boat.jibLuff=jibLuff/Math.max(.001,jibArea);
-  boat.alpha=alpha/Math.max(.001,openArea); boat.sailLoadRevision++;
+  boat.alpha=alpha/Math.max(.001,openArea); boat.rent=rent/Math.max(.001,openArea); boat.sailLoadRevision++;
   return {side,drive,vertical,heel,yaw};
 }
 function keelContact(x, z, sinH, cosH, ship, sections, extraDraft=0) {
@@ -227,7 +232,8 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
   }
   const lee = boat.lee, ship = boat.ship, fit=shipFit(ship.id), anchored=!!Anchorage.point;
   const sections = waterplanes.get(ship), sameHull = boat.waterShip === ship;
-  const waterKg = VoyageSurvival.flood*sections.hydro.dryMassKg*.30;
+  // A laden boat rides lower and ships more of the same sea, so throwing goods over sheds water too.
+  const waterKg = VoyageSurvival.flood*sections.hydro.dryMassKg*.30*(1+1.2*clamp(Freight.cargoKg/ship.capacityKg,0,1));
   const cargoKg = Freight.cargoKg+waterKg;
   const massKg = boat.massKg = sections.hydro.dryMassKg + cargoKg;
   // Horizontal force coefficients are calibrated at the design displacement.
@@ -280,6 +286,7 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
     boat.yard += (yard - boat.yard) * haul;
     boat.headYard += (head - boat.headYard) * haul;
   }
+  boat.torn=VoyageSurvival.torn;
   const rigForce=sailForces(boat,vessel.sails,tw[0]*sx[0]+tw[1]*sx[1],tw[0]*f[0]+tw[1]*f[1],dt,vessel.flexMasts);
   // Compare the rig's heeling moment with the most the hull can stand up to. A press
   // above 1 lies her over: she drags her lee side and digs in the rudder, so past a
@@ -317,6 +324,9 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
     lineRoll=-.70*Math.tanh((armY*lineSide+armX*lineDown)*.23*ship.heel/breadth);
     linePitch=.27*Math.tanh((armY*lineFore+armZ*lineDown)*.45/ship.length);
   }
+  // A load gone to one side holds that rail down and drags the bow away from it.
+  const list=boat.list=Freight.list;
+  lineRoll-=.22*list;
   const waveResistance=sampleHullFlow(boat,sections,f[0],f[1],Waves,Waves.surge?NW:SURGE_WAVE);
   const flow=boat.waterFlow, accel=boat.waterAcceleration;
   // The stern moves sideways as the hull yaws. Water pressure normal to the
@@ -371,10 +381,12 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
     const way=lerp(.9,.5+reach*drawing,windLoad);
     // A better cut of sail tells most where canvas is weakest, with the wind ahead.
     const pointing=.13*fit.rig*windLoad*(1-following);
+    // A rent costs way on every heading and most of it to windward, but never all of it.
+    const whole=1-boat.rent*lerp(.42,.22,following);
     // In a big sea nobody drives her: a boat pushed off the crests at full pace goes over.
     // Stiffer ribs let the crew keep more of the pace. Sweeps cannot make up for too much sail.
     // Hands on the high rail can relieve part of the drag from a buried lee rail.
-    const pace=hullSpeed*Math.sqrt(boat.area)*(way+pointing)*
+    const pace=hullSpeed*Math.sqrt(boat.area)*(way+pointing)*whole*
       (1-(.25-.07*fit.hull)*smooth(2,4.5,Waves.Hs))/Math.sqrt(lerp(1,buried,.8));
     crewForce=Math.max(0,drag-Fz+clamp(.7*(pace-(u-meanAhead)),-1.5,1.5)*ship.inertia)*
       smooth(0,.08,boat.area)*Math.min(wetHull,1)*(1-boat.spill);
@@ -388,12 +400,14 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
   const rigMoment=rigForce.yaw;
   const weatherMoment = -.13 * wetHull * heel * Math.abs(heel) * Math.max(u, 0) ** 2;
   const yawDamping = wetHull*(.21+.20*Math.abs(keelAhead)+.08*lever*Math.abs(boat.yawRate))*boat.yawRate;
-  boat.yawRate += massRatio*(((rigMoment+weatherMoment+lineYaw-lever*rudderSide)/yawInertia-yawDamping)/ship.inertia+
+  boat.yawRate += massRatio*(((rigMoment+weatherMoment+lineYaw-lever*rudderSide)/yawInertia-.0035*list*Math.max(u,0)-yawDamping)/ship.inertia+
                    waterMoment/yawInertia)*dt;
   // Sweeps and backed sails bring the bow round at a steady rate even without way.
   // The blade alone turns her only when she is already moving fast.
   if (crewed && order) {
-    const rate=order*.25*ship.helm*(1+.22*fit.helm)/Math.sqrt(ship.length/7)*(.6+.4*smooth(0,2,Math.abs(u-meanAhead)));
+    // Water below and a load on the low side both make her slow to answer, most of all toward that side.
+    const heavy=(1-.5*Math.max(0,order*list))/(1+1.6*waterKg/sections.hydro.dryMassKg);
+    const rate=order*.25*ship.helm*(1+.22*fit.helm)/Math.sqrt(ship.length/7)*(.6+.4*smooth(0,2,Math.abs(u-meanAhead)))*heavy;
     const short=rate-boat.yawRate;
     if (short*order>0) boat.yawRate+=short*-Math.expm1(-2.4*dt);
   }

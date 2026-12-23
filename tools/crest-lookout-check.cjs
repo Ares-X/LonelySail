@@ -131,7 +131,7 @@ async function warningFrame({pilot=true,warning=true}={}) {
   ]);
   const nodes=new Map(), frames=[], orders=[], crest={};
   const host={
-    Activity:{survival:'aboard'}, Boat:{...boat,yawRate:0,waterFlow:new Float32Array(6),ship:{...sloop,id:'sloop'},roll:0,v:0},
+    Activity:{survival:'aboard'}, Keys:{}, Freight:{voyage:null,current:()=>null}, FishMarket:{basket:()=>null}, Boat:{...boat,yawRate:0,waterFlow:new Float32Array(6),ship:{...sloop,id:'sloop'},roll:0,v:0},
     CampShore:{active:false}, HomeBay:{held:false}, underway:true, voyageProgressPrefix:()=> 'test.',
     Shipyard:{fit:()=>({condition:100}),floodThreshold:()=>70},
     Cam:{}, SeaRisk:{}, Waves:{Hs:3}, t:(_part,key)=>key, Fishing:{phase:'off'}, CompassTape:{mark(){}},
@@ -143,7 +143,7 @@ async function warningFrame({pilot=true,warning=true}={}) {
     },
     setReadout(el,text){el.textContent=text;},setReadoutAttribute(el,key,value){el[key]=value;},
     Sky:{updateLighting(){}},S:{},Anchorage:{point:null},modalPaused:()=>false,
-    SeaWatch:{remaining:0}, manualPace:{fast:!pilot,available:()=>true},
+    SeaWatch:{remaining:0}, DeepShadow:{holdsPace:false}, FogShip:{holdsPace:false}, manualPace:{fast:!pilot,available:()=>true},
     PassagePilot:{target:pilot?{id:'cape'}:null,rate:24,
       get effectiveRate() { return host.VoyageSurvival.stormWatch ? 1 : this.rate; },
       stop(reason){if(this.target)orders.push(reason);this.target=null;}}

@@ -30,8 +30,7 @@ const original=(key,values)=>values ? fishSalesOriginal[key].replace(/\{(\w+)\}/
 const gearName=item=>item.packPrice!==undefined ? baitName(item) : journalChoice('rod',item.id,item.name);
 import { Freight } from './freight.js';
 import { Shipyard } from '../vessels/shipyard.js';
-import { keepersMark } from '../navigation/northern-lighthouse-marks.js';
-import { keepersTower } from '../world/keepers-tower.js';
+import { innTalk } from './tower-talk.js';
 
 const baitPackCounts=[1,2,4];
 
@@ -48,6 +47,14 @@ const FishMarket = {
   // A fish lashed alongside floats. It slows the boat without filling the hold.
   holdKg(market) {
     return Object.values(market.hold).reduce((kg,lot)=>kg+lot.kg,0)-(this.lashedFish(market)?.kg ?? 0);
+  },
+  // A basketful from the heaviest lot below, enough to tell when it goes over the side.
+  basket(market=Ledger.state?.fishMarket) {
+    const lashed=market && this.lashedFish(market)?.species;
+    const [id,lot]=Object.entries(market?.hold ?? {}).filter(([species])=>species!==lashed).sort((a,b)=>b[1].kg-a[1].kg)[0] ?? [];
+    if (!lot || lot.kg<8) return null;
+    const quantity=Math.min(lot.count,Math.ceil(25*lot.count/lot.kg));
+    return {id,quantity,kg:lot.kg*quantity/lot.count,value:Math.round(lot.value*quantity/lot.count)};
   },
   // It is sold, cooked or lost with the rest of its species.
   lashedFish(market=Ledger.state?.fishMarket) {
@@ -354,10 +361,9 @@ const FishMarket = {
       if (eclipse && eclipse.days<=3 && eclipse.kind!=='partial')
         recipes.before(el('p',marketText(eclipse.kind==='solar'?'sunTalk':'moonTalk'),'market-explain'));
       if (port) {
-        // A dark tower is worth a mark on the chart. Once it burns, the talk is only talk.
-        const talk=el('div','','port-row market-row');
-        talk.append(el('p',marketText(keepersTower.lit?'towerLitTalk':'towerDarkTalk'),'market-explain'));
-        if (!keepersTower.lit) button(talk,marketText('wantedMark'),()=>PortOffice.mark(keepersMark),false,'market-tower-mark');
+        const {words,mark}=innTalk(portId), talk=el('div','','port-row market-row');
+        talk.append(el('p',words,'market-explain'));
+        if (mark) button(talk,marketText('wantedMark'),()=>PortOffice.mark(mark),false,'market-tower-mark');
         recipes.before(talk);
       }
       const lastDish=market.lastDish?.[portId];

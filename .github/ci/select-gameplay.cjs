@@ -56,6 +56,7 @@ const scenarios = {
   'deep-drop': ['src/fishing/deep-line.js', 'src/fishing/deep-soundings.js', 'src/world/seabed.js'],
   sounding: ['src/fishing/catch-journal.js', 'src/fishing/tackle-renderer.js', 'src/vessels/parts/sounding-lead.js'],
   'harbour-freight': ['src/harbour/'],
+  'storm-rescue': ['src/vessels/rig-strain.js', 'src/voyage/survival.js', 'tools/storm-rescue-smoke.cjs'],
   'weather-survey': [
     'src/harbour/contracts.js', 'src/harbour/contract-catalog.js',
     'src/harbour/weather-survey.js', 'src/harbour/port-office.js', 'src/views/port-office.html',

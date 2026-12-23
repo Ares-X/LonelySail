@@ -85,6 +85,9 @@ export const AccountSchema = {
     for (const [id,fit] of Object.entries(saved.shipyard)) {
       if (!record(fit)) throw Error(t('storage','shipyardInvalid',{ship:id}));
       if (fit.leakSealed!==undefined && typeof fit.leakSealed!=='boolean') throw Error(t('storage','hullRepairInvalid'));
+      const torn=fit.torn;
+      if (torn!=null && (!record(torn) || !Number.isInteger(torn.sail) || torn.sail<0 || typeof torn.mended!=='boolean' ||
+          !(torn.size>0 && torn.size<=1))) throw Error(t('storage','shipyardInvalid',{ship:id}));
       if (fit.sternLanternCover!==false || (id!=='sloop' && id!=='junk')) delete fit.sternLanternCover;
       if (Object.hasOwn(fit,'name')) {
         const name=shipRecord.cleanName(fit.name);
@@ -112,6 +115,9 @@ export const AccountSchema = {
           !Number.isFinite(item.x) || !Number.isFinite(item.z))
         throw Error(t('storage','salvageInvalid',{ship:id}));
     }
+    const cargo=saved.freight.cargo;
+    if (record(cargo) && ((cargo.lost!==undefined && (!Number.isSafeInteger(cargo.lost) || cargo.lost<0)) ||
+        (cargo.shift!==undefined && !(Math.abs(cargo.shift)<=1)))) throw Error(t('storage','ledgerFieldInvalid',{field:'freight.cargo'}));
     const nav=saved.navigation, position=nav.position, trip=nav.tradeTrip;
     if (Object.hasOwn(nav,'tradeTrip') && (!record(trip) || !Number.isSafeInteger(trip.count) || trip.count<0 ||
         !HARBOURS.some(port=>port.id===trip.origin) || typeof trip.away!=='boolean'))

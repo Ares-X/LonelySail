@@ -9,7 +9,6 @@ import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
 import { SeaTurtle } from '../wildlife/sea-turtle.js';
 import { Weather } from '../world/weather.js';
-import { lighthouseLensY } from '../world/landmarks.js';
 import { waterplanes } from '../vessels/hull-dynamics.js';
 import { lightMesh } from './scene-resources.js';
 import { HarbourScene, visibleHarbourPort, worldPropCollectors } from './harbour-scene.js';
@@ -43,8 +42,18 @@ function lightHarbourPort(object) {
   }
 }
 
+// Light thrown back up from the turf round a lighthouse. Everything else here stands over the sea and has its glint from below.
+const turf=[.105,.098,.062];
+function bindGroundLight(P,inland) {
+  if (P.inland===inland) return;
+  P.inland=inland;
+  const high=Math.max(0,Sky.sunDir[1]);
+  setU(P,'uAmbBot',inland ? Sky.solidSky.map((c,i)=>.16*c+turf[i]*(c+Sky.sunCol[i]*high)) : Sky.ambBot);
+}
+
 function bindHarbourObject(P,object) {
   const {model,light}=object;
+  bindGroundLight(P,!!object.inland);
   const wet=object.wet ?? Weather.cur.rain*.65;
   if (P.propWet!==wet) { setU(P,'uWet',wet); P.propWet=wet; }
   setU(P,'uModel',model); setU(P,'uLanternCol',light.colour);
@@ -63,7 +72,7 @@ function bindHarbourPass(P,pass) {
   setU(P,'uWashStation',1/waterplanes.get(Boat.ship)[0].z);
   setU(P,'uHullWash',Boat.hullWash || dryWash);
   setU(P,'uBreakerReach',.36+.65*Math.min(Waves.Hs,3.8));
-  P.propWet=null;
+  P.propWet=null; P.inland=false;
   setU(P,'uSurfaceReady',+coastMaterials.ready);
   bindTexture(P,'uBoatShadow',shadowTex); bindTexture(P,'uSkyReflection',reflectionTex); bindTexture(P,'uCoastSurface',coastMaterials.texture); bindTexture(P,'uWood',coastMaterials.wood);
   bindTexture(P,'uIslandReliefMap',noRelief()); bindTexture(P,'uLastReliefMap',noRelief());
@@ -110,10 +119,10 @@ function collectHarbourObjects(eye,vp,frameTime,lights=[],mirrored=true) {
   }
   for (const beacon of lights) {
     if (beacon.harbour || beacon.vessel) continue;
-    const [x,y,z]=beacon.p;
+    const [x,,z]=beacon.p;
     beacon.flame=1+.048*Math.sin(S.t*6.3+beacon.ph)+.019*Math.sin(S.t*10.7+beacon.ph);
-    objects.push({key:beacon.key,name:sceneLabels["lighthouse"],mesh:beacon.mesh||lightMesh,model:M4.trs(beacon.p,0,0,0),
-      light:{colour:towerLight,lamp:[x,y+lighthouseLensY,z],intensity:1.05*beacon.power*beacon.flame,secondLamp:beacon.near || unlitSecondLamp}});
+    objects.push({key:beacon.key,name:sceneLabels["lighthouse"],mesh:beacon.mesh||lightMesh,inland:true,model:M4.trs(beacon.p,0,0,0),
+      light:{colour:towerLight,lamp:[x,beacon.lens,z],intensity:1.05*beacon.power*beacon.flame,secondLamp:beacon.near || unlitSecondLamp}});
   }
   return objects;
 }

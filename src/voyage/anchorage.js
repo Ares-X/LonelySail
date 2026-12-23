@@ -21,6 +21,7 @@ import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { WMap, Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
 import { harbourContact } from '../world/landmarks.js';
+import { oldMole } from '../world/old-mole.js';
 import { seaDensity, waterplanes } from '../vessels/hull-dynamics.js';
 import { Snd } from '../audio/soundscape.js';
 import { showerCapture } from '../render/static-targets.js';
@@ -227,7 +228,7 @@ const Anchorage = {
     let shade=0, ridge=0;
     for (const i of [0,-1,1,-2,2]) {
       const a=angle+i*.24, dx=Math.sin(a), dz=Math.cos(a);
-      let slope=0;
+      let slope=oldMole.skyline(point,-dx,-dz);
       for (let d=20;d<=245 && slope<.12;d+=15) {
         slope=Math.max(slope,(Islands.chartDepth(point.x-d*dx,point.z-d*dz)-1)/d);
       }
@@ -255,7 +256,7 @@ const Anchorage = {
     const height=Waves.Hs*transmission/Waves.transmission;
     const swell=Waves.surge ? Math.max(height,Waves.Hs) : height, calm=open && !waiting ? 1.45 : 2.3;
     if (swell>=calm) return {kind:'Swell',height:swell.toFixed(1),limit:calm};
-    const breeze=open ? 10 : 15;
+    const breeze=open ? 10 : oldMole.shelters(point) ? 18 : 15;
     return W.wind>=breeze ? {kind:'Wind',wind:W.wind.toFixed(1),limit:breeze} : null;
   },
   exposureWarning(point,waiting=false) {

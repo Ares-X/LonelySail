@@ -8,6 +8,7 @@ export default {
   boatyardKey:"船坞（B）",
   boatyard:"船坞",
   patchLeak:"堵漏修补",
+  mendSail:"缝补破帆",
   eatGrilledFish:"吃烤鱼",
   rainGuide:"雨中的灯塔试航",
   rainTitle:"雨中的灯塔 · 序章试航",
