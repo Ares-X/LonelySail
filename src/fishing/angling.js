@@ -1108,13 +1108,14 @@ const Fishing = {
     // Count the same eligible neighbours as the picker, including a group
     // that swims up to a waiting hook after the initial survey.
     const feeding=this.feedingSchool(feed.pool) || this.lateFeedingSchool(feed.pool);
-    // A scattered school still marks the water, but its fish are fleeing.
+    // A cast into the middle scatters the school. Most of it flees for a
+    // few seconds, though a bold fish can still turn back to the bait.
     // A deep presentation can still reach the hunter below the forage.
     const startled=feeding ? Math.max(feeding.alarm || 0,feeding.source?.boatAlarm || 0) : 0;
     const contact=feeding ? Math.max(
       feed.pool.includes(feeding.species) ? this.schoolContact(feeding,feeding.species,this.hookDepth) : 0,
       feed.pool.includes(feeding.predator) ? this.schoolContact(feeding,feeding.predator,this.hookDepth) : 0) : 0;
-    const feedingNear=this.nearness(feeding)*(1-smooth(0,.65,startled))*contact;
+    const feedingNear=this.nearness(feeding)*(1-.55*smooth(0,.65,startled))*contact;
     // A cast just outside a recent surface break reaches an active shoal.
     // Do not reward splashing into the school or presenting an inedible bait.
     const surfaceRun=feeding && feed.pool.includes(feeding.species) ? this.surfaceFeed(feeding) : 0;
@@ -1390,7 +1391,8 @@ const Fishing = {
     const loadedRate=(this.rod.reel+1.4*this.leadSpeed)*(1-raising)*purchase*(1+.24*drag)*crank/(1+.48*resistanceAtReel);
     // When a big fish doubles back the handle spins free. Blend back into
     // the selected drag as the belly straightens, before the line loads.
-    const slackPickup=towing ? smooth(.25,1,this.lineOut-span) : 0;
+    // One boring into the reef only jerks the line: it has not turned.
+    const slackPickup=towing && !this.cover ? smooth(.25,1,this.lineOut-span) : 0;
     const gain=lerp(loadedRate,2.25*this.rod.reel,slackPickup);
     const previousLine=this.lineOut;
     // Raising the rod stores only the part of its sweep worked against
