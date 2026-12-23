@@ -397,7 +397,7 @@ async function checkTouchStrike(page) {
 // A real cast and net first: a synthetic landed phase cannot reveal a broken return to the helm.
 async function checkCatchInspection(page) {
   await enter(page); await cast(page,'float'); await findBite(page,'float'); await land(page);
-  await advance(page,1.3); // past the automatic glance
+  await advance(page,2.7); // past the automatic glance
   const read=()=>page.evaluate(()=>{
     const {Fishing:f,Cam,render}=sailQA, fish=f.catchFish;
     return {id:fish.species.id,seed:fish.visualSeed,receipt:fish.voyageReceipt,count:f.records[fish.species.id].count,

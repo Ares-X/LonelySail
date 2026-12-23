@@ -5,6 +5,7 @@ export default {
   "moonTalk": "有个水手说：“我见过一回月全食，月亮跟那口旧铜锅一个颜色。”",
   "rodLiftOffer": "小鱼靠舷了。按住收线，抬竿提上船，也可以抄网。",
   "rodLiftHaul": "稳住竿，继续收线。压竿可把鱼放回水里。",
+  "rodLiftSwing": "鱼已提起。稳住竿，让它越过船舷。",
   "rodLiftLower": "鱼正回到水里，等它侧身再抄。",
   "rodLiftFailed": "鱼没能带回舷边。重新下钩。",
   "rodLiftLanded": "鱼落上甲板了，正在记入鱼舱。",
