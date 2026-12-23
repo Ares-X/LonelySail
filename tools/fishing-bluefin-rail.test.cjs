@@ -20,7 +20,7 @@ const stubs={
   'render/programs.js': 'PR', 'render/static-targets.js':'reflectionTex', 'render/targets.js':'RT renderProfiles',
   'render/mirror-target.js':'MirrorView', 'vessels/tiller-sleeve.js':'poseSeatedCrew uploadTillerSleeve',
   'vessels/shipyard.js':'Shipyard shipFit sailArea', 'vessels/deck-wash.js':'DeckWash', 'vessels/rig-strain.js':'RigStrain',
-  'world/landmarks.js':'harbourContact addShoreBoulder buildDagonTablet placeShoreRocks',
+  'world/landmarks.js':'harbourContact addCliffFall addQuayArmour addShoreBoulder buildDagonTablet placeShoreRocks',
   'world/sky.js':'Sky', 'world/coastlines.js': 'export const Islands={shoalDepth:()=>999}, SleeperPassage={strength:0}, islHeightJ=()=>0;',
   'world/shore-propagation.js':'export const ShorePropagation={correction:()=>0};',
   'wildlife/schools.js':'export const Schools={list:[]};', 'startup/cover-state.js':'export const bootQuery=new URLSearchParams();',

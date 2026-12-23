@@ -10,8 +10,8 @@ import {distantTimber,houses,limewash,saltAir,silverHouse} from './port/weatheri
 import {bollard,cargo,lantern,winch} from './port/fittings.js';
 import {glassFloat,fishBox,fishRack,gull} from './port/harvest.js';
 import {hangingNet,canvasLoad,creel,tarpaulin} from './port/nets.js';
-import {upperStreet,pine} from './port/upper-street.js';
-import {ground} from '../../world/port-shores.js';
+import {upperStreet} from './port/upper-street.js';
+import {earthworks} from './hillside.js';
 import {thrift} from './port/patina.js';
 import {bridgeStores,quayStores} from './port/stores.js';
 import {capeLanding,keeperFront} from './port/cape.js';
@@ -165,28 +165,6 @@ export function dockWorkers(kit,look) {
   look.crew={poses,feet,update:t=>{for(const fn of animate)fn(t);}};
 }
 
-// Quarried fronts break the long cut below the houses. The downhill side
-// gets a guard rail; the opening at the other end faces the adjoining stair.
-function terrace(K,g,{at:[x,y,z],width,yaw}) {
-  const sill=K.group(g,sceneLabels["stone-platform"],x,y,z,yaw);
-  const side=yaw>0?-1:1;
-  const w=width+.35;
-  K.box(sill,'rock',0x887d6e,0,-1.5,1.48,w,3.12,3.12);
-  const n=Math.ceil(w/.89);
-  for(let i=0;i<n;i++) {
-    K.box(sill,'rock',0xb3a691,((i+.5)/n-.5)*w,.057,2.9,w/n-.015,.24,.55,
-      [0,K.rand(-.02,.02),0],K.rand(.65,1.09));
-  }
-  const rail=w*.62;
-  for(let i=0;i<=3;i++) {
-    const u=side*(w*.46-rail*i/3);
-    K.box(sill,'oak',trim,u,.56,2.89,.138,1.01,.14);
-  }
-  for(const h of [.52,.94])
-    K.box(sill,'oak',oak,side*(w*.46-rail/2),h,2.89,rail+.22,.097,.113);
-  cargo(K,sill,side*(w*.42),.06,.8,x*.17,'code',yaw>0?'barrel':'crate');
-}
-
 function lampPoints(K,threshold=2) {
   return K.lightPoints.filter(({energy})=>energy>threshold).map(({at,energy})=>{
     at.updateWorldMatrix(true,false);
@@ -200,18 +178,10 @@ export function* hillside(kit,plan,look) {
   const g=K.group(null,sceneLabels["hillside-town"]);
   K.lightPoints=[];
   for(const {flight} of plan.walks)if(flight)upperStreet(K,g,flight);
-  for(const [x,d,h] of [
-    [-24,134,6],[-22,137,8],[-35,141,5],[4,86,5],[6,88,6.7],[44,97,8],[46,99,4.8],[12,122,7],[9,124,6],
-    [35,117,6],[33,121,9],[-43,111,7],[-45,113,9],[-14,103,5],
-    [-40,132,7],[-42,134,8],[-16,146,8],[-5,154,7],[27,157,9]
-  ])pine(K,g,x,d,h,K.rand,ground('home',x,-d));
-  for(const lot of plan.lots)if(lot.at[1]>2 && lot.at[1]<14)terrace(K,g,lot);
   for(const [x,z,type] of [[-30.86,-105,'barrel'],[-30.1,-104.7,'crate'],
     [-12.1,-66.7,'crate'],[-4.42,-67.3,'barrel'],[-4.93,-66.5,'crate'],[26.74,-63.8,'barrel'],[27.4,-63.7,'barrel']])
     cargo(K,g,x,z<-100?5.66:2.05,z,x*.37,'code',type);
-  // The lower forecourt and short side walls catch the light at the
-  // mouth of the east lane, where the grass previously reached the doors.
-  K.box(g,'rock',0x807669,-27,5.49,-103,10.45,.34,8.04);
+  // Short side walls catch the light at the mouth of the east lane.
   for(const side of [-1,1]) {
     for(let i=0;i<4;i++) {
       const x=-27+side*(2.8+i*.94);
@@ -228,6 +198,7 @@ export function* hillside(kit,plan,look) {
     thrift(K,g,-27+side*K.rand(3.68,5.08),6.42,K.rand(-107.9,-107.17),K.rand(.18,.41),j+286);
   }
   kit.include(g);
+  yield* earthworks(kit,createParts(slots,seeded(1449)),plan);
   const street=lampPoints(K,0);
   look.lightSources.push(...street);
   yield;

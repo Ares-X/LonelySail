@@ -7,7 +7,7 @@ const hostSource={
   'world/sky.js':'export const Sky={sunDir:[0,1,0]};',
   'ui/dom.js':'toast',
   'render/gpu.js':'bindTexture linear makeIndex makeMesh makeTexture setU writeTexture',
-  'world/landmarks.js':'addShoreBoulder buildDagonTablet placeShoreRocks',
+  'world/landmarks.js':'addCliffFall addQuayArmour addShoreBoulder buildDagonTablet placeShoreRocks',
   'world/shore-propagation.js':'export const ShorePropagation={correction:()=>0};',
   'vessels/geometry.js':'MeshBuilder',
 };
