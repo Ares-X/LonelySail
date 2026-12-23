@@ -170,7 +170,10 @@ async function aimAtSchool(page,id) {
       const x=s.x-origin.x, z=s.z-origin.z, distance=Math.hypot(x,z);
       const bearing=Math.atan2(x,z);
       if (Math.abs(angWrap(bearing-t.bearing-t.aim))>1.08 || distance>f.rod.range+s.radius) continue;
-      return {id:s.schoolId,range:Math.round(distance),steps:Math.round(angWrap(bearing-t.bearing)*24/Math.PI)};
+      // Land just inside the near edge, as the rail hint advises. A splash in
+      // the middle scatters the shoal.
+      const edge=Math.max(5,distance-.95*s.radius);
+      return {id:s.schoolId,range:Math.round(edge),steps:Math.round(angWrap(bearing-t.bearing)*24/Math.PI)};
     }
   },id);
   if (!sign) return null;
@@ -397,7 +400,7 @@ async function checkTouchStrike(page) {
 // A real cast and net first: a synthetic landed phase cannot reveal a broken return to the helm.
 async function checkCatchInspection(page) {
   await enter(page); await cast(page,'float'); await findBite(page,'float'); await land(page);
-  await advance(page,1.3); // past the automatic glance
+  await advance(page,2.7); // past the automatic glance
   const read=()=>page.evaluate(()=>{
     const {Fishing:f,Cam,render}=sailQA, fish=f.catchFish;
     return {id:fish.species.id,seed:fish.visualSeed,receipt:fish.voyageReceipt,count:f.records[fish.species.id].count,

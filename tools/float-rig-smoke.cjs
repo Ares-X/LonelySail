@@ -68,6 +68,8 @@ runBrowserSmoke(async browser=>{
     });
     assert.ok(layers.surface[0]>layers.surface[1]*2 && layers.deep[1]>layers.deep[0]*2 && layers.bed[0]>layers.bed[1]*2);
     const bite=await page.evaluate(()=>{
+      // The hook has settled. Return to a natural wait below the shoal.
+      sailQA.Fishing.threshold=sailQA.Fishing.interest+4;
       for (let i=0;i<2400 && sailQA.Fishing.phase==='wait';i++) sailQA.step(1/30);
       if (sailQA.Fishing.phase!=='bite') throw Error('实钓未中鱼');
       sailQA.warm(.18);return {depth:sailQA.Fishing.biteDepth,record:sailQA.Fishing.catchFish.bite.depth};

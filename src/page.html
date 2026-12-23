@@ -178,7 +178,7 @@
     <div id="helm-axis" role="slider" tabindex="0" aria-label="Steer left or right. Release to center." aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" aria-valuetext="Centered"><span id="helm-rail" aria-hidden="true"></span></div>
     <button type="button" data-steer="KeyD" aria-label="Steer right">▶</button></div>
 <section id="fishing-hud" aria-label="Fishing" hidden data-page-aria="fishingHud">
-  <div class="fish-logline"><span id="fish-water"></span><div class="fish-tools"><button type="button" id="fish-kit" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#pi-rod"/></svg><span id="fish-kit-label" lang="en">Tackle</span></button><button type="button" id="fish-journal" aria-haspopup="dialog" title="Open fish guide" data-page-title="openFishGuide" data-page-copy="fishGuideShort"><svg class="icon" aria-hidden="true"><use href="#pi-book"/></svg>Fish guide</button></div></div>
+  <div class="fish-logline"><span id="fish-water"></span><div class="fish-tools"><button type="button" id="fish-kit" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#pi-rod"/></svg><span id="fish-kit-label" lang="en">Tackle</span></button><button type="button" id="fish-save-catch" hidden></button><button type="button" id="fish-journal" aria-haspopup="dialog" title="Open fish guide" data-page-title="openFishGuide" data-page-copy="fishGuideShort"><svg class="icon" aria-hidden="true"><use href="#pi-book"/></svg>Fish guide</button></div></div>
   <div class="fish-heading"><h2 id="fish-stage" aria-live="polite" aria-atomic="true"></h2><span id="fish-reading"></span></div>
   <span id="fish-rig"></span>
   <p id="fish-first-bite" role="status" hidden></p>
@@ -202,6 +202,7 @@
     <button type="button" id="fish-speed" title="Change retrieve speed (← / →)" hidden data-page-title="reelSpeedHelp" data-page-copy="reelSpeedMedium">Retrieve speed · Medium</button>
     <button type="button" id="fish-twitch" title="Twitch rod tip (J)" aria-keyshortcuts="J" hidden data-page-title="twitchRodKey" data-page-copy="twitchRod">Twitch rod</button>
     <button type="button" id="fish-use-lure" hidden></button>
+    <button type="button" id="fish-challenge" hidden></button>
     <button type="button" id="fish-action" aria-keyshortcuts="Space"><span id="fish-verb"></span><kbd aria-hidden="true" data-page-copy="space">Space</kbd></button>
   </div>
   <span id="fish-reel-status" role="status"></span>

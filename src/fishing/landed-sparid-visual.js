@@ -5,7 +5,7 @@ import {fishCoat} from './fish-coat.js';
 import {retainFishMouth} from './fish-mesh-surface.js';
 import {appendFinFilament} from './fish-fin-filament.js';
 import {sparidPaint} from './fish-appearance.js';
-// Two adult forks and a common continuous-dorsal hull; native landed view only.
+// Two adult forks and a common continuous-dorsal hull; shared by the catch view and journal.
 const blackStations=[
  // z, halfwidth, dorsal radius, ventral radius, axis y.
  [.500,.006,.006,.003,.013],[.486,.019,.022,.010,.012],
@@ -390,12 +390,17 @@ return function build(near){
   base+=size;
   g.dispose();
  }
- const mesh=vesselMesh([p,n,c,m].map((data,loc)=>({loc,size:loc===3?1:3,data})),indices);
- if(PROFILE.hookedMesh)mesh.mouth=retainFishMouth(p,[mouthVertex]);
- return mesh;
+ return {p,n,c,m,index:indices,mouthVertex};
 };
 }
 
 export const landedSparidProfiles=Object.freeze({'black-bream':blackBream,'yellowfin-seabream':yellowfinBream,'red-bream':redBream,'threadfin-porgy':threadfinPorgy});
 const landedSparids=new Map(Object.entries(landedSparidProfiles).map(([id,data])=>[id,makeBreamFamily(data)]));
-export const buildLandedSparid=(id,near)=>landedSparids.get(id)(near);
+export const buildSparidSurface=(id,near)=>landedSparids.get(id)(near);
+
+export function buildLandedSparid(id,near){
+ const {p,n,c,m,index,mouthVertex}=buildSparidSurface(id,near);
+ const mesh=vesselMesh([p,n,c,m].map((data,loc)=>({loc,size:loc===3?1:3,data})),index);
+ if(landedSparidProfiles[id].hookedMesh)mesh.mouth=retainFishMouth(p,[mouthVertex]);
+ return mesh;
+}
