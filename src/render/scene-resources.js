@@ -156,7 +156,7 @@ function buildScenery() {
       I.scenery=ledges.build();
       if(voyage?.mythSite===I) requestScenery(I.id,I.x,I.z,1100,ReefSwimmers.modelRows(),true);
     }
-    if (I.kind === 'pines') I.scenery = buildCoastalPines(I,CampShore.site);
+    if (I.kind === 'pines') I.scenery = buildCoastalPines(I,CampShore.camp);
     if (I.kind === 'rlyeh' || I.kind === 'dagon') I.scenery = buildReefRemains(I);
     if (I.kind === 'needles') I.needleHorizon=finishScenery(needleIslandRows(I,2));
     if (I.kind === 'needles' || I.kind === 'lighthouse') I.scenery=buildCapeScenery(I);

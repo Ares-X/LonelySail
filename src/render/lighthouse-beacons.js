@@ -15,7 +15,7 @@ function lighthouseBeacons(eye,vp) {
     const {mesh,ph,h}=I.light,x=lx+I.light.lx,z=lz+I.light.lz;
     // Legacy Cape reach is measured from the headland, not the lamp foot.
     const d=Math.hypot((mesh?x:lx)-eye[0],(mesh?z:lz)-eye[2]);
-    lights.push({key:I.light,p:[x,h,z],ph,d,mesh,power:mesh?I.light.power():S.lanternOn});
+    lights.push({key:I.light,p:[x,h,z],ph,d,mesh,power:mesh?I.light.power():S.lanternOn,near:I.light.near?.()});
   }
   return lights;
 }

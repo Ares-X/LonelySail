@@ -113,7 +113,7 @@ function collectHarbourObjects(eye,vp,frameTime,lights=[],mirrored=true) {
     const [x,y,z]=beacon.p;
     beacon.flame=1+.048*Math.sin(S.t*6.3+beacon.ph)+.019*Math.sin(S.t*10.7+beacon.ph);
     objects.push({key:beacon.key,name:sceneLabels["lighthouse"],mesh:beacon.mesh||lightMesh,model:M4.trs(beacon.p,0,0,0),
-      light:{colour:towerLight,lamp:[x,y+lighthouseLensY,z],intensity:1.05*beacon.power*beacon.flame,secondLamp:unlitSecondLamp}});
+      light:{colour:towerLight,lamp:[x,y+lighthouseLensY,z],intensity:1.05*beacon.power*beacon.flame,secondLamp:beacon.near || unlitSecondLamp}});
   }
   return objects;
 }

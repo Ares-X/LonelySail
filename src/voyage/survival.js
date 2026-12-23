@@ -54,6 +54,7 @@ import { provisionsRecord } from '../storage/provisions-record.js';
 import { Freight } from '../harbour/freight.js';
 import { damageSpecialty, specialtyCargo } from '../harbour/specialty-cargo.js';
 import { PortOffice } from '../harbour/port-office.js';
+import { hearOfTheTower } from '../harbour/tower-talk.js';
 import {
   clearGraphicsVoyage, readGraphicsVoyage, returnToVoyage, voyageCheckpoint, voyagePosition
 } from './position.js';
@@ -287,7 +288,7 @@ const VoyageSurvival = {
       if (tripChanged && savedTrip.count===trip.count && savedTrip.away===trip.away && savedTrip.origin===trip.origin)
         nav.tradeTrip=advanceHarbourTrip(savedTrip,position.x,position.z,arrived);
       const returns=harbourTrip(draft).count;
-      if (returns>savedTrip.count) landfall={returns,heard:ChartSurvey.hear(draft,HARBOURS.find(port=>port.id===arrived))};
+      if (returns>savedTrip.count) landfall={returns,heard:ChartSurvey.hear(draft,HARBOURS.find(port=>port.id===arrived)),relit:hearOfTheTower(draft.story,arrived)};
       Object.assign(nav,{position,berth,weatherTime:position.weatherTime});
       const onboard=draft.freight.cargo;
       if (cargo && onboard?.id===cargo.id && onboard.owner===Freight.owner) Object.assign(onboard,cargo);

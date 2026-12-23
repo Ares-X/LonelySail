@@ -13,6 +13,7 @@ import {
   PROVISIONS_ITEMS, PROVISIONS_MEAL_LIMIT, PROVISIONS_REPAIR_CAP, PROVISIONS_REPAIR_DURATION,
   PROVISIONS_REPAIR_GAIN, PROVISIONS_REPAIR_MAX_SPEED, provisionsRecord
 } from '../storage/provisions-record.js';
+import { keepersTower } from '../world/keepers-tower.js';
 import { Anchorage, CampShore, Fishing, Freight, Ledger, PortOffice, Treasury, VoyageSurvival } from '../voyage/aboard.js';
 
 const supplyName = id => t('provisions','supply-'+id);
@@ -44,6 +45,7 @@ const Provisions = {
     return Ledger.change(draft => {
       requireHarbour(portId);
       Shipyard.requireVoyage(draft);
+      if (item.forTower && draft.provisions[itemId]) throw Error(t('provisions','oneAboard'));
       const ship = Shipyard.active(draft);
       const cap = provisionsRecord.slotCap(ship);
       if (provisionsRecord.slotsUsed(draft.provisions) + 1 > cap) {
@@ -55,7 +57,7 @@ const Provisions = {
         throw Error(t('provisions','noLoad',{kg:ship.capacityKg}));
       }
       Treasury.post(draft, -item.price, original.entrySupply.replace('{item}',()=>item.name));
-      draft.provisions[itemId]++;
+      draft.provisions[itemId]=(draft.provisions[itemId] || 0)+1;
       return t('provisions','purchaseReceipt',{item:supplyName(itemId),count:1,aboard:draft.provisions[itemId]});
     });
   },
@@ -223,6 +225,8 @@ const Provisions = {
     const list = el('div', '', 'port-list provisions-list');
     for (const item of Object.values(PROVISIONS_ITEMS)) {
       const owned = prov[item.id] || 0;
+      if (item.forTower && !owned && keepersTower.lit) continue;
+      const enough = item.forTower && owned > 0;
       const line = el('article', '', 'port-row provisions-row');
       line.lang = lang;
       const copy = el('div', '', 'port-copy');
@@ -233,8 +237,9 @@ const Provisions = {
       const fullSlots = slotsUsed >= slotCap;
       const overweight = !Shipyard.canLoad(ship, freightKg + item.kg, state);
       const shortfall = item.price - state.coins;
-      const disabled = !port || shortfall > 0 || fullSlots || overweight;
+      const disabled = !port || enough || shortfall > 0 || fullSlots || overweight;
       const label = !port ? t('provisions','shopDockOnly')
+        : enough ? t('provisions','shopReady')
         : fullSlots ? t('provisions','shopSlotsFull')
         : overweight ? t('provisions','shopOverweight')
         : shortfall > 0 ? t('provisions','purchaseShortfall',{silver:shortfall})

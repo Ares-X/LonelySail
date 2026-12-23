@@ -1,8 +1,11 @@
 {
   "places": [],
   "facts": {
-    "fishing_first_swallow": "鱼吞饵时的动静"
+    "fishing_first_swallow": "鱼吞饵时的动静",
+    "rose_swell_light": "回帆海盆的灯塔重新亮了"
   },
-  "claims": {},
+  "claims": {
+    "rose_swell_seen": "码头上说回帆海盆的灯塔又亮了"
+  },
   "people": {}
 }
