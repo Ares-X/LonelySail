@@ -10,7 +10,7 @@ export function towerSite(keeper) {
     // Try the whole step, then either half of it, so a wall is walked along and not stuck to.
     step(from,to) {
       for (const [u,v] of [[to.u,to.v],[to.u,from.v],[from.u,to.v]]) {
-        if (!form.solid(u,v,shoulder) && Math.hypot(u,v)<230 && keeper.ground(u,v)>=.55) return {u,v};
+        if (!form.solid(u,v,shoulder) && Math.hypot(u,v)<form.landing[0]+90 && keeper.ground(u,v)>=.55) return {u,v};
       }
       return null;
     },

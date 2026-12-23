@@ -161,9 +161,9 @@ export function plankDoor(B,{x,sill,z=-.40,seed,coat=.66}) {
 }
 
 /** A round roof of split shingles, or a skirt of them: from the eave ring up to a smaller ring. */
-export function roundShingles(B,{y0,r0,y1,r1,seed,row=.34,wide=.23,missing=.05,sides=16,stock=.1}) {
+export function roundShingles(B,{y0,r0,y1,r1,seed,row=.34,wide=.23,missing=.05,sides=16,stock=.1,lining=true}) {
   const slope=Math.hypot(y1-y0,r0-r1), up=(y1-y0)/slope, back=(r0-r1)/slope, rows=Math.ceil(slope/row);
-  B.cyl([0,y0-.05*back,0],[0,y1-.05*back,0],r0-.05*up,Math.max(.01,r1-.05*up),sides,[.016,.014,.012],0);
+  if(lining) B.cyl([0,y0-.05*back,0],[0,y1-.05*back,0],r0-.05*up,Math.max(.01,r1-.05*up),sides,[.016,.014,.012],0);
   for(let j=0;j<rows;j++) {
     const low=j*row-.05, r=r0-back*low, count=Math.max(5,Math.round(TAU*r/wide)), long=Math.min(row*1.45,slope-low);
     for(let i=0;i<count;i++) {

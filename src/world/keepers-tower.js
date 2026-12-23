@@ -2,6 +2,7 @@ import { Globe } from './geography.js';
 import { Islands, islHeightJ } from './coastlines.js';
 import { northernTowers, towerState } from './northern-lighthouse-sites.js';
 import { lighthouseForms } from './lighthouse-forms.js';
+import { contactPiers } from './landmarks.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { CampShore } from '../voyage/aboard.js';
 import { Waves } from './waves.js';
@@ -55,6 +56,10 @@ class KeepersTower {
       const {u,v}=this.local(shore.x+x,shore.z+z);
       return Math.hypot(u-Math.min(form.landing[0],Math.max(0,u)),v);
     };
+    if (form.outwork) {
+      shore.outwork=form.outwork.build((x,z)=>islHeightJ(shore,x,z),shore);
+      contactPiers.push(form.outwork.pier);
+    }
     light.lens=form.lens;
     Object.defineProperties(light,{
       mesh:{get:()=>this.mesh()},
@@ -69,4 +74,4 @@ class KeepersTower {
   }
 }
 
-export const keepersTowers=northernTowers.filter(tower=>tower.relight).map(tower=>new KeepersTower(tower));
+export const keepersTowers=northernTowers.map(tower=>new KeepersTower(tower));

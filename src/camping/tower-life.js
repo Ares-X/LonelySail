@@ -21,7 +21,7 @@ const climbTime=1.7;
 // Come out opposite the middle of one of the lights, clear of the lantern's posts.
 const stairhead=form=>[form.ring[1]*Math.cos(1.178),form.ring[1]*Math.sin(1.178)];
 // Work that needs nothing from the shop, and stays done when the captain rows away for the rest.
-const byHand=['nests','vines'];
+const byHand=['nests','vines','salt'];
 const towerText=(tower,key,values)=>t('towers',tower.sea+'-'+key,values);
 
 // One of the northern towers: walk up from the beach, climb to the lamp, mend and light it, sleep under it.
@@ -31,6 +31,8 @@ const towerLife=keeper=>{ const {tower,form}=keeper, {bench,door}=form, site=tow
   rest:{ask:'towerRest',confirm:'towerRestConfirm'},
   mark:lighthouseBerth(tower),
   nightSight:1,
+  // The approach card opens in reach of the chart mark, which may lie well away from the berth.
+  hail:450+Math.hypot(Globe.dx(tower.water[0]-keeper.berth[0]),tower.water[1]-keeper.berth[1]),
   up:false, climb:null, work:0, controls:null, lantern:null, lighting:false,
   get pace() { return this.up ? 1.2 : 2.6; },
 

@@ -56,6 +56,7 @@ const bridgeWork={x:startX,z:(startZ+endZ)/2,halfWidth:bridge.width/2,halfLength
 const dory=shores.home.dory;
 bridgeWork.fenders.push({x:dory.x-startX,z:dory.z-bridgeWork.z,width:2.42,length:1.24});
 bridgeWork.halfWidth=dory.x-startX+2.42;
+// A work that brings its own fenders carries them as work (keepers-tower.js adds the old mole).
 const contactPiers=[...collisionPiers,bridgePier];
 
 // Test the oriented waterline against each fender face. Chart soundings use
@@ -63,7 +64,7 @@ const contactPiers=[...collisionPiers,bridgePier];
 function harbourContact(wx,wz,sinH,cosH,halfLength,halfBeam){
   const reach=halfLength+halfBeam;
   for(const port of contactPiers){
-    const work=port===bridgePier?bridgeWork:port===homeBayBerth?homeBayPier:harbourWorks[port.id];
+    const work=port.work??(port===bridgePier?bridgeWork:port===homeBayBerth?homeBayPier:harbourWorks[port.id]);
     const x=Globe.dx(wx-port.x)-work.x,z=wz-port.z-work.z;
     if(Math.abs(z)>work.halfLength+reach || x>work.halfWidth+reach || x < -Math.max(work.halfWidth,work.gangway)-reach) continue;
     for(const box of work.fenders){
@@ -1135,6 +1136,6 @@ function buildCoastalPines(I,site) {
 export {
   addCliffFall, addQuayArmour, addShoreBoulder, addShorePennant, addShoreRocks, buildCapeScenery,
   buildCoastalPines, buildDagonTablet, buildHarbourWorks, buildReefRemains,
-  buildStoneArch, buildWhale, collisionPiers, harbourContact, harbourModel, harbourWorks,
+  buildStoneArch, buildWhale, collisionPiers, contactPiers, harbourContact, harbourModel, harbourWorks,
   homeBayPier, placeShoreRocks
 };

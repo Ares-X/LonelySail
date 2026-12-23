@@ -5,13 +5,19 @@
     "rose_swell_light": "回帆海盆的灯塔重新亮了",
     "star_tide_light": "星潮海的灯塔重新亮了",
     "lantern_gyre_light": "南回海盆的灯塔重新亮了",
-    "verdant_atoll_light": "浮翠环礁的灯塔重新亮了"
+    "verdant_atoll_light": "浮翠环礁的灯塔重新亮了",
+    "flying_fish_light": "长屿水道的灯塔重新亮了",
+    "squall_passage_light": "风暴海峡的灯塔重新亮了",
+    "polar_drift_light": "北冕冰缘的灯塔重新亮了"
   },
   "claims": {
     "rose_swell_seen": "码头上说回帆海盆的灯塔又亮了",
     "star_tide_seen": "码头上说星潮海的灯塔又亮了",
     "lantern_gyre_seen": "码头上说南回海盆的灯塔又亮了",
-    "verdant_atoll_seen": "码头上说浮翠环礁的灯塔又亮了"
+    "verdant_atoll_seen": "码头上说浮翠环礁的灯塔又亮了",
+    "flying_fish_seen": "码头上说长屿水道的灯塔又亮了",
+    "squall_passage_seen": "码头上说风暴海峡的灯塔又亮了",
+    "polar_drift_seen": "码头上说北冕冰缘的灯塔又亮了"
   },
   "people": {}
 }

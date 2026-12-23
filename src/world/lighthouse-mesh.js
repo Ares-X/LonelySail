@@ -26,8 +26,8 @@ function addTowerFoot(B,stone) {
   course(B,.60,.86,2.42,stone);
 }
 
-function buildLighthouseRuin(){
-  const B=new MeshBuilder(), stone=stoneKinds.basalt, wall=masonry(stone,.875);
+function addRuin(B){
+  const stone=stoneKinds.basalt, wall=masonry(stone,.875);
   shaft(B,{...shaftShape,material:wall,lifts:[[3,limewash],[6,limewash],[9,limewash]]});
   addTowerFoot(B,stone);
   // Broken masonry, no room left for a lantern or its iron balcony.
@@ -42,7 +42,6 @@ function buildLighthouseRuin(){
     B.quad(a,innerA,innerB,b,limewash,wall);
     B.quad(at(i,1.44,9),at(k,1.44,9),innerB,innerA,limewash,wall);
   }
-  return B.build();
 }
 
 // The iron gallery and lantern room of the open-shore lights, moved up by `up` and scaled about the axis by `k`.
@@ -54,7 +53,7 @@ export function addGallery(B,{stone,up=0,k=1,inner=shaftAt(17.8)}) {
   addRail(B,{y:18.28+up,r:2.09*k,count:16});
 }
 
-function addRail(B,{y,r,count}) {
+export function addRail(B,{y,r,count}) {
   const turn=(i,radius,h)=>[radius*Math.cos(i/count*TAU),h,radius*Math.sin(i/count*TAU)];
   for(let i=0;i<count;i++) {
     const foot=turn(i,r,y), head=turn(i,r-.03,y+1);
@@ -166,4 +165,4 @@ function buildLighthouse({burner=false,stone=stoneKinds.sandstone,gone=.25,furni
   return on || B.build();
 }
 
-export { addShoreOilBurner, buildLighthouse, buildLighthouseRuin, lighthouseLensY };
+export { addRuin, addShoreOilBurner, buildLighthouse, lighthouseLensY };

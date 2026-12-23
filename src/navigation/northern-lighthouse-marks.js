@@ -2,7 +2,7 @@ import { t } from '../i18n/language.js';
 import { northernTowers, towerState } from '../world/northern-lighthouse-sites.js';
 
 const northernLighthouseMarks=northernTowers.map(tower=>{
-  const {sea,water:[x,z],signal,period,relight,berth}=tower;
+  const {sea,water:[x,z],signal,period,berth}=tower;
   return {
   id:sea+'-lighthouse',kind:'sounding',symbol:'lighthouse',x,z,R:8,radius:12,
   // Read words at display time. Chart discovery and shared coordinates keep the same mark ID across languages.
@@ -10,7 +10,7 @@ const northernLighthouseMarks=northernTowers.map(tower=>{
   get description(){
     const flashes=Array.from(signal,flash=>t('lighthouses',flash)).join(t('lighthouses','flashJoin'));
     const light=flashes+t('lighthouses','group').replace('{period}',period);
-    return t('lighthouses',towerState(tower))+light+t('lighthouses',berth?'berth-'+sea:relight?'landingMark':'offshoreMark');
+    return t('lighthouses',towerState(tower))+light+t('lighthouses',berth?'berth-'+sea:'landingMark');
   }
 };});
 

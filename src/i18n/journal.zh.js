@@ -166,4 +166,7 @@ export default {
   "dailyFact.star_tide_light": "星潮海的灯塔重新亮了",
   "dailyFact.lantern_gyre_light": "南回海盆的灯塔重新亮了",
   "dailyFact.verdant_atoll_light": "浮翠环礁的灯塔重新亮了",
+  "dailyFact.flying_fish_light": "长屿水道的灯塔重新亮了",
+  "dailyFact.squall_passage_light": "风暴海峡的灯塔重新亮了",
+  "dailyFact.polar_drift_light": "北冕冰缘的灯塔重新亮了",
 };

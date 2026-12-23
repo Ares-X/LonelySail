@@ -73,7 +73,10 @@ async function climb(page) {
 const towers = [
   ['star-tide', ['清掉鸟窝', '添灯油', '点灯'], ['lampOil']],
   ['lantern-gyre', ['修遮光板', '添灯油', '点灯'], ['repairKit', 'lampOil']],
-  ['verdant-atoll', ['割开藤蔓', '换廊板', '添灯油', '点灯'], ['repairKit', 'lampOil']]
+  ['verdant-atoll', ['割开藤蔓', '换廊板', '添灯油', '点灯'], ['repairKit', 'lampOil']],
+  ['flying-fish', ['刮净灯窗', '嵌上玻璃', '添灯油', '点灯'], ['lampGlass', 'lampOil']],
+  ['squall-passage', ['补棚顶', '嵌上玻璃', '添灯油', '点灯'], ['repairKit', 'lampGlass', 'lampOil']],
+  ['polar-drift', ['生火化冰', '添灯油', '点灯'], ['firestarter', 'lampOil']]
 ];
 
 async function relight(page, sea, work, spent) {
@@ -117,8 +120,11 @@ runBrowserSmoke(async browser => {
   await page.keyboard.press('k');
   await page.locator('button[data-office="tackle"]').click();
   await buy(page, 'lampGlass');
-  assert.equal(await page.locator('#provision-buy-lampGlass').isDisabled(), true, 'only one tower wants glass');
+  // The other two that want glass are lit for the length of this question.
+  assert.equal(await page.locator('#provision-buy-lampGlass').isDisabled(), false, 'three towers want glass');
+  await page.evaluate(() => sailQA.Ledger.change(draft => { for (const id of ['flying_fish_light', 'squall_passage_light']) draft.story.facts[id] = {at:1, from:['tower:x']}; }));
   assert.equal(await page.evaluate(() => sailQA.Provisions.buy('lampGlass', 'home').catch(error => error.message)), '船上的已经够用了。');
+  await page.evaluate(() => sailQA.Ledger.change(draft => { delete draft.story.facts.flying_fish_light; delete draft.story.facts.squall_passage_light; }));
   await page.keyboard.press('Escape');
 
   // The tower is dark. With the glass alone nothing can be mended.
@@ -182,6 +188,18 @@ runBrowserSmoke(async browser => {
   await page.locator('#shore-return').click();
 
   for (const [sea, work, spent] of towers) await relight(page, sea, work, spent);
+
+  // In the strait a rough sea still leaves a boat in peace behind the old mole, and nowhere else around it.
+  await choose(page, 'squall-passage');
+  await anchorOffTheTower(page);
+  assert.deepEqual(await page.evaluate(() => {
+    const {Anchorage, Waves, Weather} = sailQA, {x, z} = life.mark, was = [Waves.Hs, Waves.windAng];
+    // Four metres outside, from the west-south-west, as on most days there. The berth already sees its own share of it.
+    Object.assign(Waves, {Hs:4.2*Waves.transmission, windAng:-68*Math.PI/180});
+    const refused = [[0, 0], [70, -20], [-60, 0]].map(([dx, dz]) => Anchorage.exposed({x:x + dx, z:z + dz}));
+    [Waves.Hs, Waves.windAng] = was;
+    return refused;
+  }), [false, true, true]);
   const before = await page.evaluate(() => sailQA.Ledger.state.provisions);
 
   // Close the page and come back through the start page.

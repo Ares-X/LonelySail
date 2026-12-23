@@ -18,11 +18,11 @@ import {Islands,islHeightJ,islandSightRange} from './chart-survey-host.mjs';
 const exact=[
   ['charted-red-coast-0',-268598,47565,'S',6],
   ['charted-basalt-chain-0',-266832,59430,'SL',8],
-  ['charted-basalt-chain-3',-263025,61822,'',11],
+  ['charted-basalt-chain-3',-263025,61822,'LSS',11],
   ['charted-wind-chain-0',-289103,48295,'LS',8],
   ['charted-wind-chain-1',-287826,49789,'SSL',10],
   ['charted-verdant-grove-1',-294453,54281,'SSSS',11],
-  ['charted-twin-ridge-glacier',-279182,70207,'',9],
+  ['charted-twin-ridge-glacier',-279182,70207,'SS',9],
 ];
 const source=path=>readFileSync(new URL('../src/'+path,import.meta.url),'utf8');
 function headless(path,host){
@@ -34,45 +34,42 @@ function headless(path,host){
 
 const cape=Islands.landmarks.find(I=>I.id==='charted-lighthouse');
 // Towers that can be mended start dark. Each light is one fact in the captain's account.
-const mended=northernTowers.filter(tower=>tower.relight), all=Object.fromEntries(mended.map(tower=>[tower.relight,{at:1,from:['tower:'+tower.sea]}]));
+const all=Object.fromEntries(northernTowers.map(tower=>[tower.relight,{at:1,from:['tower:'+tower.sea]}]));
 const account=facts=>comeAboard({Ledger:{state:{story:{facts}}}});
 
 function fixture(facts=all){
   account(facts);
   // Keep the actual generated coastline. The frame host only substitutes GPU object handles.
-  const meshes=[],worldLand=Islands.worldLand.map(I=>({...I}));
+  const worldLand=Islands.worldLand.map(I=>({...I}));
   const S={simT:0,lanternOn:0},Sky={night:1},Waves={originX:DEPARTURE.x,originZ:DEPARTURE.z};
   const scene={worldLand,active:[]};
   const host={
     Globe,Sky,Waves,S,TAU,inView,islHeightJ,northernTowers,towerState,lighthouseLensY:19.4,Islands:scene,
-    buildLighthouse(){return meshes[0]={closed:true};},
-    buildLighthouseRuin(){return meshes[1]={ruin:true};},
-    keepersTowers:mended.map(tower=>({tower,install(light,flash){light.power=()=>flash(S.simT);}}))
+    keepersTowers:northernTowers.map(tower=>({tower,shore:worldLand.find(I=>I.id===tower.owner),install(light,flash){light.mesh=tower.sea;light.power=()=>flash(S.simT);}}))
   };
   const beacons=headless('render/lighthouse-beacons.js',host);
   const {installNorthernLighthouses}=headless('world/ancient-lighthouses.js',host);
   installNorthernLighthouses();
-  return {...beacons,meshes,Waves,S,Sky,scene};
+  return {...beacons,Waves,S,Sky,scene};
 }
 
-test('seven northern towers attach to actual authored dry owners, two shared meshes, and no Cape replacement',()=>{
+test('seven northern towers attach to actual authored dry owners, each its own building, and no Cape replacement',()=>{
   const old=cape.light, f=fixture();
   const actual=f.scene.worldLand.filter(I=>I.light);
   assert.equal(actual.length,7);
-  assert.equal(f.meshes.length,2);
-  for(const [id,x,z] of exact){
+  for(const [n,[id,x,z]] of exact.entries()){
     const I=actual.find(site=>site.id===id), bed={};
     assert.equal(I.x+I.light.lx,x);
     assert.equal(I.z+I.light.lz,z);
     assert.equal(Islands.chartDepth(x,z,bed),I.light.h+.35);
     assert.ok(I.light.h>0 && bed.site.id===id);
-    assert.equal(I.light.mesh,id==='charted-basalt-chain-3'?f.meshes[1]:f.meshes[0]);
+    assert.equal(I.light.mesh,northernTowers[n].sea);
   }
   assert.equal(cape.light,old);
   assert.deepEqual([cape.x+old.lx,cape.z+old.lz],[-277880,55267]);
 });
 
-test('five regional lamps keep the original short and long groups, independent of the ship lantern',()=>{
+test('the regional lamps keep their short and long groups, independent of the ship lantern',()=>{
   const f=fixture();
   for(const [id,x,z,signal,period] of exact){
     const I=f.scene.worldLand.find(site=>site.id===id);
@@ -100,8 +97,7 @@ test('five regional lamps keep the original short and long groups, independent o
 });
 
 test('a tower that can be mended is dark until its own fact is learned; no other tower reads it',()=>{
-  assert.deepEqual(northernTowers.map(tower=>[tower.state,!!tower.relight]),
-    [['unlit',true],['unlit',true],['ruin',false],['unlit',true],['lit',false],['unlit',true],['unlit',false]]);
+  assert.deepEqual(northernTowers.map(tower=>tower.state),['unlit','unlit','ruin','unlit','unlit','unlit','unlit']);
   const reading=facts=>{
     const f=fixture(facts);
     f.S.simT=.2;
@@ -110,19 +106,19 @@ test('a tower that can be mended is dark until its own fact is learned; no other
       return Boolean(f.nearestBeacon([x-f.Waves.originX,2.4,z-f.Waves.originZ]));
     });
   };
-  const dark=northernTowers.map(tower=>tower.state==='lit');
+  const dark=northernTowers.map(()=>false);
   assert.deepEqual(reading({}),dark);
   account({});
   const words=northernLighthouseMarks.map(mark=>mark.description);
-  for(const tower of mended){
-    const n=northernTowers.indexOf(tower), fact={[tower.relight]:all[tower.relight]};
+  for(const [n,tower] of northernTowers.entries()){
+    const fact={[tower.relight]:all[tower.relight]};
     assert.deepEqual(reading(fact),dark.with(n,true),tower.sea);
     account(fact);
     assert.deepEqual(northernLighthouseMarks.map((mark,i)=>mark.description!==words[i]),dark.map((_,i)=>i===n));
   }
 });
 
-test('the original Cape beams and sea reach are unchanged; unlit and ruined sites cannot win',()=>{
+test('the original Cape beams and sea reach are unchanged; dark sites cannot win',()=>{
   const f=fixture(), S=f.S, eye=[cape.x-f.Waves.originX+130,2.4,cape.z-f.Waves.originZ+170];
   f.scene.active=[cape];
   S.simT=21.3;
@@ -140,11 +136,11 @@ test('the original Cape beams and sea reach are unchanged; unlit and ruined site
     assert.equal(light.lens,light.p[1]+19.4);
   }
   f.Sky.night=1;
-  for(const [id,x,z,signal] of exact.filter(t=>!t[3])){
+  account({});
+  for(const [id,x,z] of exact){
     f.scene.active=[f.scene.worldLand.find(I=>I.id===id)];
     const eye=[x-f.Waves.originX,2.4,z-f.Waves.originZ];
     S.simT=.2;
-    assert.equal(signal,'');
     assert.ok(f.lighthouseBeacons(eye)[0].mesh,'unlit structure is still submitted');
     assert.equal(f.nearestBeacon(eye),null);
   }

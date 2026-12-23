@@ -166,4 +166,7 @@ export default {
   "dailyFact.star_tide_light": "that the Startide Sea light is burning again",
   "dailyFact.lantern_gyre_light": "that the Capricorn Basin light is burning again",
   "dailyFact.verdant_atoll_light": "that the Jadefloat Atoll light is burning again",
+  "dailyFact.flying_fish_light": "that the Longisle Channel light is burning again",
+  "dailyFact.squall_passage_light": "that the Storm Strait light is burning again",
+  "dailyFact.polar_drift_light": "that the Northcrown Ice-Edge light is burning again",
 };

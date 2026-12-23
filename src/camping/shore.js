@@ -135,7 +135,7 @@ const CampShore = {
     const water=this.site.landingWater;
     const distance=Math.hypot(Globe.dx(Weather.absX()-water.x),Weather.absZ()-water.z);
     const guiding=PassagePilot.target===this.mark, {anchorage}=this;
-    if (!can && !this.active && underway && distance<=(point ? 72 : 450) && (guiding || this.idle())) {
+    if (!can && !this.active && underway && distance<=(point ? 72 : this.place.hail ?? 450) && (guiding || this.idle())) {
       const range=campText('shoreRange',{anchorage,metres:Math.ceil(distance)});
       if (guiding || distance>this.place.reach && !point) {
         advice=range;

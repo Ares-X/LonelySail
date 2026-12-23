@@ -287,7 +287,7 @@ test('the same lighthouse mark can change language without changing its location
     setLanguage('zh');
     assert.deepEqual(marks.map(m=>m.name),['回帆海盆灯塔','星潮海灯塔','风暴海峡灯塔废墟','南回海盆灯塔',
       '长屿水道灯塔','浮翠环礁灯塔','北冕冰缘灯塔']);
-    assert.equal(marks[4].description,'灯质：短闪、短闪、长闪（10 秒一组）。航标在塔外水面。');
+    assert.match(marks[4].description,/^目前未点亮。灯质：短闪、短闪、长闪（10 秒一组）。.*塔南约 700 米有条水道/);
     assert.match(marks[1].description,/^目前未点亮。灯质：短闪、长闪（8 秒一组）。.*再往塔下驶近约 90 米/);
     assert.match(marks[2].description,/^废墟不发光。旧灯质：长闪、短闪、短闪（11 秒一组）/);
     assert.match(marks[6].description,/^目前未点亮。灯质：短闪、短闪（9 秒一组）/);
@@ -682,7 +682,7 @@ test('anchorage, berth, hull and temple readouts change language without changin
     worldPropCollectors:new Set(),Globe:{dx:x=>x,xNear:x=>x},
     CompassTape:{mark(){}},FLEET:[ship,cutter],Shipyard:{fit:()=>({condition:90}),floodThreshold:()=>threshold},
     voyageProgressPrefix:()=> 'test.',isVoyagePreview:()=>false,readLocalJSON:()=>null,vesselMaterial:{},
-    Fishing:{phase:'off'},Waves:{windAng:0,Hs:.6,transmission:1},DEPARTURE:{x:42},Islands:{chartDepth:()=>-32},fishingBedAt:()=>bed,PassagePilot:{},modalPaused:()=>false,harbourAt:()=>null,underway:true,
+    Fishing:{phase:'off'},Waves:{windAng:0,Hs:.6,transmission:1},DEPARTURE:{x:42},Islands:{chartDepth:()=>-32},oldMole:(await import('../src/world/old-mole.js')).oldMole,fishingBedAt:()=>bed,PassagePilot:{},modalPaused:()=>false,harbourAt:()=>null,underway:true,
     Cabin:{close(){}},Cam:{},CampShore:{place:{}},SailTrial:{stop(){trialStops++;}},
     FogVoyage:{},OffshoreMail:{},MailRelay:{}};
   for (const path of ['home-bay','anchorage','survival','temple-view']) {
