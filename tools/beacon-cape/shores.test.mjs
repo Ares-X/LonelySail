@@ -49,7 +49,7 @@ for (const [id, { origin, sites, lots, walks }] of Object.entries(shores)) {
     for (let x = -port.radius; x <= port.radius; x++)
       for (let z = -port.radius; z <= port.radius; z++)
         if (Math.hypot(x, z) <= port.radius) assert.ok(ground(id, x, z) <= -3);
-    assert.equal(lots.length, id === 'home' ? 26 : 3);
+    assert.equal(lots.length, id === 'home' ? 44 : 3);
     for (const {
       name,
       at: [x, y, z],
