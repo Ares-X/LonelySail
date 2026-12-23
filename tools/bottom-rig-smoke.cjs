@@ -150,7 +150,7 @@ runBrowserSmoke(async browser=>{
 
     const deep=await cast(browser,{scene:'flying-fish',grams:90,wind:false,touch:true});
     const short=await fall(deep.page);
-    assert.equal(short.state,'short'); assert.ok(short.depth<=short.capacity && short.bed.kind==='deep');
+    assert.equal(short.state,'short'); assert.ok(short.depth<=short.capacity && short.bed.depth>short.capacity);
     await deep.page.evaluate(()=>sailQA.warm(20));
     assert.ok(await deep.page.evaluate(()=>sailQA.Fishing.phase==='wait' && !sailQA.Fishing.take && !sailQA.Fishing.catchFish),'够不到海床时不会出现底鱼咬口');
     await deep.page.locator('#fish-action').tap();

@@ -17,7 +17,7 @@ import { Fish } from '../wildlife/flying-fish.js';
 import { Schools } from '../wildlife/schools.js';
 import { VoyageLog } from '../journal/voyage-log.js';
 
-import { fishingBaits, fishingSpecies } from './species.js';
+import { fishingBaits, fishingSpecies, specimenVisualSeed } from './species.js';
 import {
   FLOAT_HOOK_DROP, FLOAT_TRIM, WIDE_HOOK_OPENING, feedingCell, feedingWeight, fishBehaviour, fishBehaviourNotes,
   fishingBedAt, fishingBottomWeight, fishingConditions, fishingGroundAt, fishingGrounds,
@@ -31,6 +31,7 @@ import { vessel } from '../render/scene-resources.js';
 import { FishingRodMotion, FishingVisual } from './tackle-renderer.js';
 import { FishingSound, FishingStation, fishingSplash, lineSpray } from './station-and-sound.js';
 import { FishGuide, FishingHUD, FishingLead } from './catch-journal.js';
+import { DEEP_LINE, DeepLine, STRING_HOOKS } from './deep-line.js';
 import { S, underway } from '../voyage/state.js';
 import { Ledger } from '../storage/ledger.js';
 import { voyageSlot } from '../storage/keys.js';
@@ -61,16 +62,6 @@ function flankOpen(r,roll) {
 
 const LURE_PICKUP_REACH=1.4;
 
-function specimenVisualSeed(sample) {
-  if (!sample) return undefined;
-  if (Number.isInteger(sample.visualSeed) && sample.visualSeed>=0 && sample.visualSeed<=0xffffffff) return sample.visualSeed;
-  // Old field notes retain these measurements even across backup and recovery.
-  const key=[sample.length,sample.weight,sample.at || 0].join('/');
-  let hash=2166136261;
-  for (let i=0;i<key.length;i++) hash=Math.imul(hash^key.charCodeAt(i),16777619);
-  return hash>>>0;
-}
-
 function newerFishSample(candidate,previous) {
   return candidate && (!Number.isSafeInteger(previous?.at) || candidate.at>previous.at ||
     (candidate.at===previous.at && specimenVisualSeed(candidate)>specimenVisualSeed(previous)));
@@ -97,6 +88,10 @@ const Fishing = {
   species:fishingSpecies,
   reelGear:1, lureDrive:0, jerkAge:1, pursuit:null, hookAttitude:null, lureHaul:false,
   trollSelected:false, troll:null,
+  // Deep dropping fishes the bottom rig straight down from the winch rod.
+  deepDrop:false, floated:0, lightRig:null,
+  get offersDeepDrop() { return !!Ledger.state?.fishMarket.rods.includes('deep'); },
+  get deepWaiting() { return this.deepDrop && this.phase==='wait'; },
   get offersTroll() { return voyageSlot!=='story' && !rainLighthouseTrial; },
   get trollingWaterOpen() {
     return underway && Activity.survival==='aboard' && !Boat.ground && !Anchorage.point && !HomeBay.held && !FogVoyage.holding && !harbourAt();
@@ -146,11 +141,11 @@ const Fishing = {
     return weight>=65 ? 'giant' : weight>=12 ? 'large' : 'small';
   },
   get rod() { return this.rods.find(r=>r.id===this.rodId); },
-  get castRange() { return clamp(Math.round(this.castRangeSetting ?? this.rod.range), 5, this.rod.range); },
+  get castRange() { return this.deepDrop ? 5 : clamp(Math.round(this.castRangeSetting ?? this.rod.range), 5, this.rod.range); },
   setRange(metres) { this.castRangeSetting=clamp(metres, 5, this.rod.range); },
   // A tap throws to the set distance. After the short tap window the sailor
   // can feather the cast anywhere between the rail and that mark.
-  get measuringCast() { return this.phase==='ready' && this.held && this.castPressAge>=.22; },
+  get measuringCast() { return this.phase==='ready' && this.held && !this.deepDrop && this.castPressAge>=.22; },
   get chargeProgress() { return smooth(.22,1.20,this.castPressAge); },
   get plannedRange() { return this.pendingCast?.range ?? (this.measuringCast ? lerp(5,this.castRange,this.chargeProgress) : this.castRange); },
   get castLoad() {
@@ -173,7 +168,7 @@ const Fishing = {
     if (spare) this.chooseBait(spare.id);
     else this.setMethod('lure');
   },
-  get lineCapacity() { return this.phase==='fight' && this.fightClass!=='small' ? 135 : this.rod.range+50; },
+  get lineCapacity() { return this.deepDrop ? DEEP_LINE : this.phase==='fight' && this.fightClass!=='small' ? 135 : this.rod.range+50; },
   bottomReach(point) {
     const [x,y,z]=FishingStation.grip, dx=point.x-Waves.originX, dz=point.z-Waves.originZ;
     const range=Math.hypot(dx-x,dz-z), aboveWater=y-Waves.height(dx,dz);
@@ -227,6 +222,7 @@ const Fishing = {
       this.bottomState='sinking'; this.bottomExposed=false;
       this.sinkerY=Waves.height(this.target.x-Waves.originX,this.target.z-Waves.originZ);
     }
+    if (phase==='wait' && this.deepDrop) DeepLine.begin(this,FishingStation,FishingSound,this.baitedHooks);
     if (phase==='wait' && this.method==='float') this.floatDepth=Math.min(FLOAT_HOOK_DROP-FLOAT_TRIM,this.floatSetting,Math.max(0,this.waterColumn-.10));
     this.phase=phase; this.age=0; this.message=message;
   },
@@ -277,16 +273,18 @@ const Fishing = {
   },
   get discovery() { return this.phase==='landed' ? this.catchFish?.discovery : null; },
   // What this player's own catches have shown about a species.
-  learn(known,{bait,period,weather,waterC}) {
-    this.learnAll(known,{bait:[bait],period:[period],weather:[weather],waterC:[waterC,waterC]});
+  learn(known,{bait,period,weather,waterC,deep,depth}) {
+    this.learnAll(known,{bait:[bait],period:[period],weather:[weather],waterC:[waterC,waterC],depth:deep ? [depth,depth] : null});
   },
   learnAll(known,seen) {
     for (const [key,valid] of [['bait',id=>this.baits.some(b=>b.id===id)],['period',id=>Object.hasOwn(fishingPeriods,id)],
          ['weather',id=>Object.hasOwn(fishingWeathers,id)]])
       if (Array.isArray(seen?.[key])) for (const id of seen[key]) if (valid(id) && !known[key].includes(id)) known[key].push(id);
-    const [low,high]=Array.isArray(seen?.waterC) ? seen.waterC : [];
-    if (Number.isFinite(low) && Number.isFinite(high))
-      known.waterC=[Math.min(low,known.waterC?.[0] ?? low),Math.max(high,known.waterC?.[1] ?? high)];
+    for (const key of ['waterC','depth']) {
+      const [low,high]=Array.isArray(seen?.[key]) ? seen[key] : [];
+      if (Number.isFinite(low) && Number.isFinite(high))
+        known[key]=[Math.min(low,known[key]?.[0] ?? low),Math.max(high,known[key]?.[1] ?? high)];
+    }
   },
   addSpecimen(log,id,note) {
     const r=log[id] ||= {count:0,bestLength:0,bestWeight:0,first:note,heaviest:null};
@@ -553,9 +551,20 @@ const Fishing = {
     if (this.baitInStock(bait)) this.readyBaitChoices[bait.method]=bait;
   },
   setMethod(method) {
-    if (!['ready','off'].includes(this.phase) || this.pendingCast || !['float','lure','bottom','troll'].includes(method) ||
+    if (!['ready','off'].includes(this.phase) || this.pendingCast || !['float','lure','bottom','troll','deep'].includes(method) ||
+        (method==='deep' && !this.offersDeepDrop) ||
         (method==='troll' && (!this.offersTroll || this.held || this.phase!=='ready'))) return;
     this.trollSelected=method==='troll';
+    if (method==='deep') {
+      if (this.deepDrop) return;
+      this.lightRig={rod:this.rodId,sinker:this.sinkerGrams};
+      this.setMethod('bottom');
+      this.deepDrop=true; this.rodId='deep'; this.sinkerGrams=500;
+      return;
+    }
+    if (this.deepDrop) {
+      this.deepDrop=false; this.rodId=this.lightRig.rod; this.sinkerGrams=this.lightRig.sinker;
+    }
     if (this.trollSelected) {
       this.method='lure';
       this.chooseBait('minnow');
@@ -624,7 +633,9 @@ const Fishing = {
       }
       // The accepted throw and its debit start together. While the store commits,
       // the line may fly but the hook cannot start fishing.
-      draft.fishMarket.bait[bait.id]--;
+      const portions=this.deepDrop ? Math.min(STRING_HOOKS,draft.fishMarket.bait[bait.id]) : 1;
+      draft.fishMarket.bait[bait.id]-=portions;
+      this.baitedHooks=portions; this.currentFeed=null;
       this.beginCast(attempt,'baited');
     }).catch(error=>{
       if (this.pendingCast===attempt) {
@@ -642,9 +653,12 @@ const Fishing = {
     if (this.phase==='off' || this.phase==='cast' || this.held || this.pendingCast ||
         (this.phase==='retrieve' && this.troll)) return;
     if (this.phase==='ready' && this.outOfBait) { this.replaceEmptyBait(); return; }
+    if (this.deepWaiting && DeepLine.running) { DeepLine.brake(); return; }
     this.held=true;
     if (this.phase==='ready') {
       this.castPressAge=0;
+    } else if (this.deepWaiting) {
+      this.message=cues.deepWind;
     } else if (this.phase==='wait') {
       if (this.take?.elapsed<0) { this.held=false; return; }
       if (this.take && this.retryBait(true)) return;
@@ -690,6 +704,7 @@ const Fishing = {
     this.reset();
   },
   get waterColumn() {
+    if (this.deepDrop) return fishingBedAt(this.target).depth;
     const x=this.target.x-Waves.originX, z=this.target.z-Waves.originZ;
     return Math.max(0,Waves.height(x,z)-Islands.heightAt(x,z));
   },
@@ -718,7 +733,7 @@ const Fishing = {
       this.scopedLureWater?.column ?? this.waterColumn;
     return bedLimitedDepth(this.method==='bottom'?Math.max(0,depth):depth,column);
   },
-  get strikeBlend() { return 1-smooth(0,1.2+.65*Math.max(0,this.strikeDepth-1),this.age); },
+  get strikeBlend() { return 1-smooth(0,1.2+.65*clamp(this.strikeDepth-1,0,8),this.age); },
   setHook() {
     const fish=this.catchFish, school=this.school, near=this.nearness();
     const point=FishingRodMotion.waterPoint(), [x,water,z]=point;
@@ -759,7 +774,7 @@ const Fishing = {
     this.chasing=false;
     this.sideTarget=this.sidePressure=this.reefHold=this.hookWear=this.lineWear=this.hookTear=this.keelRub=this.runNumber=0;
     this.fightResponse=''; this.recoveringSlack=false;
-    this.liftTravel=this.leadSpeed=0;
+    this.liftTravel=this.leadSpeed=0; this.floated=0;
     this.newRun();
     // Bind the visible line once at the strike. A fish turning across the
     // leader must not move a hook from one lip to the other.
@@ -767,7 +782,7 @@ const Fishing = {
     const [rightX,rightY,rightZ]=M4.trs([0,0,0],yaw,pitch,roll);
     this.catchFish.visualMouthSlot=(grip[0]-x)*rightX+(grip[1]-water+this.strikeDepth)*rightY+
       (grip[2]-z)*rightZ>0?1:0;
-    this.transition('fight',this.lineAssist?cues.hookedAssist:cues.hookedManual);
+    this.transition('fight',this.deepDrop?cues.deepHooked:this.lineAssist?cues.hookedAssist:cues.hookedManual);
     if (school?.predator===species) Schools.breakParty(school.source,240);
     // A submerged take still pulls the float through the surface on the strike.
     if (this.method==='float' || this.strikeDepth<.22)
@@ -779,6 +794,7 @@ const Fishing = {
       if (this.phase==='ready') this.requestCast();
       else if (this.phase==='bite') this.setHook();
     }
+    if (this.held && this.deepWaiting) FishingSound.stopSpool();
     if (this.held && this.phase==='retrieve') {
       if (this.reelAge>.32) this.flash=1;
       FishingSound.stopSpool();
@@ -793,6 +809,9 @@ const Fishing = {
   },
   biteWeight(species,ground,conditions,school,near,edge,motion='',depth,column,bedKind) {
     if (!species.food.includes(this.baitId)) return 0;
+    if (this.deepDrop) return feedingWeight(species,ground,conditions,true)*
+      (species.substrate ? fishingBottomWeight(species,bedKind) : column-depth<3 ? .3 : 1)*
+      (depth===undefined ? 1 : fishingLayerWeight(species,depth,column,conditions.period));
     const feedingNear=near*(1-.85*(school?.alarm || 0));
     const contact=school ? this.schoolContact(school,species,depth) : 1;
     const shoal=school?.species===species ? 1+12*feedingNear*contact : school?.predator===species ?
@@ -807,14 +826,16 @@ const Fishing = {
   feedingWindow(bed=this.method==='bottom' ? fishingBedAt(this.target) : null, point=this.target) {
     // In a long drift or retrieve the hook can cross a boundary. Only rescan the
     // roster when the ground, tackle or feeding conditions actually change.
-    const ground=fishingGroundAt(point), c=fishingConditions(), prev=this.currentFeed;
-    this.waterGround=ground;
+    const water=fishingGroundAt(point), deep=this.deepDrop, c=fishingConditions(), prev=this.currentFeed;
+    this.waterGround=water;
+    // Fish on the polar slope stay put when the ice above them draws back.
+    const ground=deep && water.id==='south-polar-open-water' ? 'south-polar-drift' : water.id;
     this.nextFeedCheck=this.age+1;
     const bedKind=bed?.kind ?? null;
-    if (prev && prev.ground===ground.id && prev.bait===this.baitId && prev.method===this.method && prev.bedKind===bedKind &&
+    if (prev && prev.ground===ground && prev.bait===this.baitId && prev.method===this.method && prev.deep===deep && prev.bedKind===bedKind &&
         prev.conditions.period===c.period && prev.conditions.weather===c.weather && prev.conditions.waterC===c.waterC) return prev;
-    const pool=this.species.filter(f=>this.biteWeight(f,ground.id,c,null,0,0,'',undefined,undefined,bedKind)>0);
-    return this.currentFeed={ground:ground.id,bait:this.baitId,method:this.method,bedKind,conditions:c,pool};
+    const pool=this.species.filter(f=>this.biteWeight(f,ground,c,null,0,0,'',undefined,undefined,bedKind)>0);
+    return this.currentFeed={ground,bait:this.baitId,method:this.method,deep,bedKind,conditions:c,pool};
   },
   schoolContact(school,species,depth) {
     if (depth===undefined || this.method==='bottom') return 1;
@@ -1040,7 +1061,7 @@ const Fishing = {
     this.dismissPursuit(); this.take=null; this.interest=0;
   },
   usesWideHook(method=this.method) {
-    return this.wideHook && method!=='lure' && !FirstBiteLesson.session;
+    return this.wideHook && !this.deepDrop && method!=='lure' && !FirstBiteLesson.session;
   },
   wideHookBlocks(species,length,method=this.method) {
     return this.usesWideHook(method) && species.hookGape!==undefined && length*species.hookGape<WIDE_HOOK_OPENING;
@@ -1077,6 +1098,7 @@ const Fishing = {
     if (this.wideHookBlocks(species,length)) {
       this.take=null; this.interest=0; return;
     }
+    if (this.deepDrop) { DeepLine.hookUp(take); return; }
     const depth=this.hookDepth, recordedDepth=sideWater===null ? depth : bedLimitedDepth(depth,sideWater);
     this.take.lastSide=this.takeCue().side;
     const learning=voyageSlot==='free' && Object.values(this.records).reduce((n,r)=>n+r.count,0)<3;
@@ -1141,7 +1163,7 @@ const Fishing = {
     if (this.pursuit) this.swimPursuit(dt,hookPoint);
     if (!feed.pool.length && !this.take) {
       this.interest=0;
-      this.message=journalZh['noFish'];
+      if (!this.deepDrop) this.message=journalZh['noFish'];
       return;
     }
     if (this.take) {
@@ -1160,7 +1182,7 @@ const Fishing = {
     const near=this.nearness(), school=this.school;
     // Count the same eligible neighbours as the picker, including a group
     // that swims up to a waiting hook after the initial survey.
-    const feeding=this.feedingSchool(feed.pool) || this.lateFeedingSchool(feed.pool);
+    const feeding=this.deepDrop ? null : this.feedingSchool(feed.pool) || this.lateFeedingSchool(feed.pool);
     // A cast into the middle scatters the school. Most of it flees for a
     // few seconds, though a bold fish can still turn back to the bait.
     // A deep presentation can still reach the hunter below the forage.
@@ -1173,7 +1195,7 @@ const Fishing = {
     // Do not reward splashing into the school or presenting an inedible bait.
     const surfaceRun=feeding && feed.pool.includes(feeding.species) ? this.surfaceFeed(feeding) : 0;
     const affinity=lerp(.90,1.20,feedingNear)+.48*feedingNear*surfaceRun;
-    let attraction=this.method==='bottom' && this.bottomState==='rolling'?.56:1;
+    let attraction=this.deepDrop ? DeepLine.presentation : this.method==='bottom' && this.bottomState==='rolling'?.56:1;
     const drawing=this.troll ? this.troll.waterSpeed>0 : this.held;
     if (this.method==='lure') {
       if (this.baitId==='popper') {
@@ -1383,17 +1405,20 @@ const Fishing = {
       const run=smooth(0,.24,r.age)*(1-smooth(.56,1,r.age/r.runTime));
       this.burst=r.stage==='run'?run*.92:r.stage==='turn'?.13*smooth(.35,1,r.age):.035;
     }
+    if (this.deepDrop) DeepLine.ascent(fish,dt);
+    // Far below the keel a run is a dive against the line, not a sprint along the surface.
+    const plumb=this.deepDrop && !r ? .88*smooth(6,26,this.fishDepth) : 0;
     const wasClear=this.leap>Math.max(0,this.fishDepth);
     // A heavy billfish accelerates under water, breaches, then keeps travelling after re-entry.
     // A long run is not a slow-motion jump.
     const leapAt=fish.species.id==='sailfish' && this.runClock>5 ? 5.4 : 1.65;
     const air=opening ? clamp((this.runClock-leapAt)/1.48,0,1) : clamp((cycle-.14)/.54,0,1);
     const lift=towing?4*air*(1-air)*this.stamina:this.burst;
-    this.leap=type==='jump' && !r && (!towing || this.breach) ? lift*(.52+.75*fish.length)*smooth(.12,.28,this.stamina) : 0;
+    this.leap=type==='jump' && !r && !plumb && (!towing || this.breach) ? lift*(.52+.75*fish.length)*smooth(.12,.28,this.stamina) : 0;
     // The head swings from cheek to cheek without steering the whole run.
     this.headShake=this.leap>0 ? this.burst*1.2*Math.sin(3*TAU*(opening?air:cycle)) : 0;
     const wx=this.target.x-Waves.originX, wz=this.target.z-Waves.originZ, water=Waves.height(wx,wz);
-    const bottom=Math.max(0,water-Islands.heightAt(wx,wz)-.10);
+    const bottom=Math.max(0,(this.deepDrop ? fishingBedAt(this.target,water).depth : water-Islands.heightAt(wx,wz))-.10);
     const dive=this.cover?bottom:type==='dive'?1.4+2.1*bulk:type==='jump'?0:.34+.62*bulk;
     const circleDepth=this.circling ? Math.min(3.2,.30*this.distance)*this.stamina : 0;
     const runDepth=.12+circleDepth+dive*Math.min(1,this.burst*(this.cover?1.65:1));
@@ -1450,7 +1475,7 @@ const Fishing = {
     const highLoad=(type==='dive' || crossing) ? this.rodLift*smooth(.18,.55,this.linePull) : 0;
     const purchase=(1-.78*digging)*(1-.72*resistanceAcross)*(1-.62*highLoad);
     const crank=1-.55*this.burst+1.25*this.burst*inwardRun;
-    const loadedRate=(this.rod.reel+1.4*this.leadSpeed)*(1-raising)*purchase*(1+.24*drag)*crank/(1+.48*resistanceAtReel);
+    const loadedRate=(this.rod.reel*(this.deepDrop?1.6:1)+1.4*this.leadSpeed)*(1-raising)*purchase*(1+.24*drag)*crank/(1+.48*resistanceAtReel);
     // When a big fish doubles back the handle spins free. Blend back into
     // the selected drag as the belly straightens, before the line loads.
     // One boring into the reef only jerks the line: it has not turned.
@@ -1573,7 +1598,7 @@ const Fishing = {
       // The bluefin trades forward speed for depth, then turns under
       // load. The vertical pull of the very same line brings it back.
       const diveSpeed=type==='dive'?.85+1.55*bulk:sounding && !r ? (opening?1.23:.68) : .20;
-      const downward=this.burst*(r?.stage==='run'?.65:this.stamina)*diveSpeed*thrust;
+      const downward=this.burst*(r?.stage==='run'?.65:this.stamina)*diveSpeed*thrust*(1-plumb)+plumb*swim*.62;
       this.fishDepth=clamp(this.fishDepth+dt*(downward-Math.max(0,drop)/span*give),0,bottom);
     }
     // Right on the angler's view is counterclockwise in the chart coordinates.
@@ -1613,8 +1638,9 @@ const Fishing = {
     // would rob a breaching fish of its forward momentum.
     const acrossLine=sideways-.42*swim*this.headShake;
     const glide=give*(1-.90*settled);
-    const next={x:this.target.x+dt*(Math.sin(this.runHeading)*swim+pullX*glide-Math.cos(this.angle)*acrossLine),
-                z:this.target.z+dt*(Math.cos(this.runHeading)*swim+pullZ*glide+Math.sin(this.angle)*acrossLine)};
+    const stride=swim*(1-plumb);
+    const next={x:this.target.x+dt*(Math.sin(this.runHeading)*stride+pullX*glide-Math.cos(this.angle)*acrossLine),
+                z:this.target.z+dt*(Math.cos(this.runHeading)*stride+pullZ*glide+Math.sin(this.angle)*acrossLine)};
     // A fish returning towards the reel still has to pass outside the gunwale.
     const rx=next.x-(Boat.x+Waves.originX), rz=next.z-(Boat.z+Waves.originZ);
     const fore=-sz*rx+sx*rz, across=sx*rx+sz*rz;
@@ -1637,6 +1663,11 @@ const Fishing = {
         this.fightResponse='clear-cover';
       const contact=(1-smooth(.65,1.85,gap))*(1-smooth(.25,1,bottom-this.fishDepth));
       this.reefHold=clamp(this.reefHold+dt*(contact*.67-(1-contact)*.74),0,1);
+      if (this.reefHold>=1) { this.lose(cues.reefParted,'snap'); return; }
+    } else if (this.deepDrop && this.catchFish.species.fight==='dive' && fishingBedAt(this.target).kind==='rock') {
+      // Until it is clear of the ledges a bottom fish can wedge itself or saw the leader.
+      const low=1-smooth(1.5,4,bottom-this.fishDepth);
+      this.reefHold=clamp(this.reefHold+dt*(low*(.10+.18*this.burst)-(1-low)*.6),0,1);
       if (this.reefHold>=1) { this.lose(cues.reefParted,'snap'); return; }
     } else this.reefHold=0;
     // The filtered rod load can outlast the taut line that transmits the angler's work.
@@ -1687,6 +1718,7 @@ const Fishing = {
     const slackHint=looseLine>0?cues.takeUpSlack:
       this.lineWarning==='slack' && !this.held?cues.lowTension:cues.steadyLine;
     this.message=this.assistSlipping?cues.reelSlipping:this.fightTensionHint ||
+      (this.floated>.6 && looseLine>0?cues.fishFloats:'') ||
       (this.slack>1.6 || (towing && looseLine>.10)?slackHint:this.fightCue()?.text || (this.rodLift-this.liftTarget>.10?cues.windOnDrop:
       this.rodLift>.5?cues.highRod:this.tension<.24?slackHint:
       this.age<.28?this.message:steady?cues.windSteady:cues.easeOff));
@@ -1797,7 +1829,7 @@ const Fishing = {
   },
   canLiftAboard() {
     const fish=this.catchFish;
-    return this.rail?.stage==='settle' && !Number.isFinite(this.rail.netAge) &&
+    return !this.deepDrop && this.rail?.stage==='settle' && !Number.isFinite(this.rail.netAge) &&
       (this.method==='float' || this.method==='bottom') && !fish.bite?.trolling &&
       fish.length<=.38 && fish.weight<=.55 && this.distance<=this.landingReach &&
       this.fishDepth<.38 && this.tension<=.74 &&
@@ -1948,6 +1980,13 @@ const Fishing = {
       if (kept && this.catchFish===fish && this.phase==='landed') this.message=cues.catchStoreUnconfirmed;
       toast(anglingText('catchNotSaved',{error:error.message}));
     });
+    // The rest of the string comes over the rail with the first fish.
+    for (const mate of fish.mates ?? []) {
+      const entry=this.logCatch(mate);
+      FishMarket.recordCatch(entry.key,mate,entry.note,mate.weight<=Math.max(14,Boat.ship.hoistKg)).then(()=>{
+        this.pendingNotes.delete(entry.key); this.readLog();
+      }).catch(error=>toast(anglingText('catchNotSaved',{error:error.message})));
+    }
   },
   holdFloatRange(grip=FishingStation.grip) {
     const [gx,gy,gz]=grip, [x,y,z]=FishingRodMotion.waterPoint();
@@ -2089,6 +2128,8 @@ const Fishing = {
         this.splashSchool(impact);
         if (this.waterColumn>0) fishingSplash(this.target.x,this.target.z,.29+.34*impact);
       }
+    } else if (this.deepWaiting) {
+      DeepLine.update(dt);
     } else if (this.phase==='wait' && this.method==='bottom') {
       this.updateBottom(dt);
     } else if (this.phase==='wait') {
@@ -2234,4 +2275,4 @@ const Fishing = {
   }
 };
 
-export { Fishing, specimenVisualSeed };
+export { Fishing };

@@ -36,7 +36,7 @@ Make a living as a sea captain, an angler or a merchant. Or drop anchor off an u
 | 🌊 **Ocean simulation** | Trim the sails, watch the hull rise with the swell and feel the bow dip as white water spills across the deck. |
 | ⛈️ **Weather and sky** | Watch clouds gather into thunderstorms, sail through driving rain and heavy seas, and follow the sky from daylight to aurora. |
 | 🧭 **Circumnavigation** | Plot a course across twelve connected seas and through polar passages, all the way back to your home port. |
-| 🎣 **Fishing** | Discover 128 species. Fish with floats, lures or bottom rigs, troll under sail and keep a record of each unique catch. |
+| 🎣 **Fishing** | Discover 138 species. Fish with floats, lures, bottom rigs or a deep line, troll under sail and keep a record of each unique catch. |
 | ⚓ **Seafaring** | Trade between ports, carry freight and mail, chart distant reefs and recover lost cargo. |
 | ⛵ **Boats and upgrades** | Buy a boat, upgrade the rudder and rig, reinforce the hull and dye the sails indigo or madder red. |
 | 🏝️ **Island camping** | Go ashore, take shelter from the rain and grill your catch over a fire. Sleep under the pines within earshot of the surf. |
@@ -86,7 +86,7 @@ Watch the bow as the swell rolls under it. A crest can hide the next wave until 
 
 **Work the coast.** The Egret and 120 silver are yours. Carry mail, salvage cargo or take offshore weather readings. Spend your earnings on a stronger hull, a different rig or a new boat.
 
-**Follow the terns.** When they dive, slow down and press **F**. Fish with a float, a lure or a bottom rig. The log records 128 species, with a patterned portrait of each catch and a keepsake card for your biggest fish.
+**Follow the terns.** When they dive, slow down and press **F**. Fish with a float, a lure or a bottom rig. The log records 138 species, with a patterned portrait of each catch and a keepsake card for your biggest fish.
 
 **Sleep ashore.** [Anchor off Windswept Pine Island](https://lonelysail.app/?practice&scene=pine-camp). Walk up from the beach, shelter from the rain and grill the catch over a fire. Your boat will be where you left it in the morning.
 
