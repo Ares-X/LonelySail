@@ -170,7 +170,10 @@ async function aimAtSchool(page,id) {
       const x=s.x-origin.x, z=s.z-origin.z, distance=Math.hypot(x,z);
       const bearing=Math.atan2(x,z);
       if (Math.abs(angWrap(bearing-t.bearing-t.aim))>1.08 || distance>f.rod.range+s.radius) continue;
-      return {id:s.schoolId,range:Math.round(distance),steps:Math.round(angWrap(bearing-t.bearing)*24/Math.PI)};
+      // Land just inside the near edge, as the rail hint advises. A splash in
+      // the middle scatters the shoal.
+      const edge=Math.max(5,distance-.95*s.radius);
+      return {id:s.schoolId,range:Math.round(edge),steps:Math.round(angWrap(bearing-t.bearing)*24/Math.PI)};
     }
   },id);
   if (!sign) return null;
