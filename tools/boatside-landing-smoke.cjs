@@ -63,14 +63,15 @@ runBrowserSmoke(async browser=>{
     assert.ok(!early.canLand); assert.deepEqual(await count(page,giant.name),before,'近舷太早伸手不会结算');
     await seek(page,'run',4);
     const first=await seek(page,'open');
-    assert.equal(first.runCount,1); assert.ok(first.turnRoll>.1 && first.runRange>.2 &&
+    // A fish with strength left may bolt from the hull more than once before it settles.
+    assert.ok(first.runCount>=1 && first.turnRoll>.1 && first.runRange>.2 &&
       first.runPayout>.1 && first.runPull>.015,JSON.stringify(first));
     await page.keyboard.down('n'); // Native key repeat cannot turn a missed sweep into a catch.
     await seek(page,'closed',8);
     await page.keyboard.up('n');
     assert.deepEqual(await count(page,giant.name),before,'错过机会时仍由线牵住鱼');
     const second=await seek(page,'open',25);
-    assert.equal(second.runCount,1,'错过窗口不让大鱼重放最后一次冲刺');
+    assert.equal(second.runCount,first.runCount,'错过窗口不让大鱼重放最后一次冲刺');
     await page.keyboard.press('n');
     assert.deepEqual(await count(page,giant.name),before,'刚伸手时未登记');
     await seek(page,'scoop',2);
@@ -85,7 +86,7 @@ runBrowserSmoke(async browser=>{
     });
     assert.ok(Number.isInteger(markings.seed));
     assert.deepEqual(markings.actual,markings.expected,'船舷称量时，鱼皮着色器使用这尾鱼的纹样');
-    await page.locator('#fish-action').click(); await page.keyboard.press('n');
+    await page.locator('#fish-release').click(); await page.keyboard.press('n');
     assert.equal(await page.evaluate(()=>sailQA.Fishing.phase),'ready');
     const released=await page.evaluate(()=>{
       sailQA.render();

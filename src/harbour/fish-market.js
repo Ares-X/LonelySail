@@ -45,13 +45,22 @@ const FishMarket = {
     {id:'stew',name:original('recipe-stew'),species:'mackerel',quantity:2,bonus:40},
   ],
   receiptPrefix:voyageProgressPrefix()+'pending-fish.',
+  // A fish lashed alongside floats. It slows the boat without filling the hold.
   holdKg(market) {
-    return Object.values(market.hold).reduce((kg,lot)=>kg+lot.kg,0);
+    return Object.values(market.hold).reduce((kg,lot)=>kg+lot.kg,0)-(this.lashedFish(market)?.kg ?? 0);
   },
-  recordCatch(key,fish,note,kept) {
-    const species=fish.species.id, kg=fish.weight, value=this.baseValue[fish.species.rarity]+Math.round(4*kg);
+  // It is sold, cooked or lost with the rest of its species.
+  lashedFish(market=Ledger.state?.fishMarket) {
+    return market?.lashed && market.hold[market.lashed.species] ? market.lashed : null;
+  },
+  // The first fourteen kilos fetch the full rate. A giant sells by the side, not the fillet.
+  worth(species,kg) {
+    return this.baseValue[species.rarity]+Math.round(4*Math.min(kg,14)+.5*Math.max(0,kg-14));
+  },
+  recordCatch(key,fish,note,kept,lash=false) {
+    const species=fish.species.id, kg=fish.weight, value=this.worth(fish.species,kg);
     const log=kept ? VoyageLog.fishEvent(key,original('entryRetained',{fish:fish.species.name})) : null;
-    const slip={species,value,kg,note,kept,log,cargoLoss:Ledger.state.navigation.cargoLoss,archiveId:Ledger.state?.archiveId};
+    const slip={species,value,kg,note,kept,log,...(lash && {lashed:{length:fish.length,visualSeed:fish.visualSeed}}),cargoLoss:Ledger.state.navigation.cargoLoss,archiveId:Ledger.state?.archiveId};
     if (!writeLocal(key,JSON.stringify(slip))) {
       // With no localStorage slip, retire the optimistic note at commit before
       // the open guide combines the new ledger with this tab's pending catches.
@@ -75,7 +84,9 @@ const FishMarket = {
   credit(market,slip,navigation=Ledger.state.navigation) {
     if (slip.note) Fishing.addSpecimen(market.log ||= {},slip.species,slip.note);
     if (slip.kept===false || (slip.cargoLoss ?? 0)!==navigation.cargoLoss || navigation.casualty) return false;
+    if (!this.lashedFish(market)) delete market.lashed;
     const {species,value}=slip, lot=market.hold[species] ||= {count:0,value:0,kg:0};
+    if (slip.lashed) market.lashed={species,kg:slip.kg,...slip.lashed};
     lot.kg+=this.lotKg(species,{count:1,value,kg:slip.kg});
     lot.count++; lot.value+=value;
     return true;

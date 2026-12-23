@@ -1,5 +1,6 @@
 import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
+import { hullData } from '../vessels/hull-data.js';
 import { Globe } from '../world/geography.js';
 import { M4, TAU, add3, angWrap, clamp, cross3, lerp, mix3, norm3, scale3, smooth } from '../core/math.js';
 import { State, bindTexture, draw as drawMesh, setU, updateBuffer } from '../render/gpu.js';
@@ -1169,6 +1170,22 @@ const FishingVisual = {
     return this.transferPose({p:pos,yaw,pitch:clamp(-Math.atan2(nose-tail,L*.64),-.48,.48),
       roll:-.38+.10*Math.sin(Fishing.age*1.29),species:fish.species,length:L,visualSeed:fish.visualSeed});
   },
+  // Head forward against the starboard side, half awash, held by two ropes.
+  lashedPose(fish){
+    const ship=Boat.ship,L=fish.length,lines=hullData(ship);
+    const a=Boat.heading,side=[-Math.cos(a),0,Math.sin(a)],fore=[Math.sin(a),0,Math.cos(a)];
+    const z=-.06*ship.length, out=ship.hullOffset+lines.halfBeam(z)+.09*L;
+    const at=(along,across)=>add3(add3([Boat.x,0,Boat.z],scale3(side,across)),scale3(fore,z+along));
+    const p=at(0,out),head=at(.33*L,out),tail=at(-.33*L,out);
+    const h=Waves.height(head[0],head[2]),t=Waves.height(tail[0],tail[2]);
+    p[1]=(h+t)*.5+.012*L;
+    const ropes=[.24,-.36].map(k=>{
+      const cleat=M4.xform(Boat.model,[-(ship.hullOffset+lines.halfBeam(z+k*L)-.03),lines.deck(z+k*L)+.12,z+k*L]);
+      const girth=at(k*L,out); girth[1]=lerp(t,h,(k+.33)/.66)+(k>0?.06:.01)*L;
+      return [cleat,girth];
+    });
+    return {p,yaw:a,pitch:-Math.atan2(h-t,.66*L),roll:1.15,ropes};
+  },
   trophyCamera(pose=this.specimenPose()){
     // Stand off the port quarter so the real hull and waterline give the animal scale.
     const L=pose.length,a=Boat.heading;
@@ -1518,7 +1535,8 @@ const FishingVisual = {
   },
   draw(mirrored,vp,eye){
     const f=Fishing,m=f.phase;
-    if(m!=='off' && !this.rigs)this.buildTackle();
+    const lashed=Boat.lashed;
+    if((m!=='off' || lashed) && !this.rigs)this.buildTackle();
     const P=PR.tackle;
     bindTexture(P,'uSkyReflection',reflectionTex);
     setU(P,'uVP',vp);setU(P,'uEye',eye);setU(P,'uMirror',+mirrored);
@@ -1543,12 +1561,12 @@ const FishingVisual = {
       const mesh=this.baitRig();
       draw(mesh,pos,yaw,pitch,roll,1,0,[0,0,1,0],0,m==='ready' && f.outOfBait?mesh.hookCount:mesh.count);
     };
-    const segment=(mesh,start,end)=>{
+    const segment=(mesh,start,end,girth=1)=>{
       setU(P,'uKind',0);
       const d=end.map((v,i)=>v-start[i]),length=Math.hypot(...d);
       const yaw=Math.atan2(d[0],d[2]), pitch=-Math.atan2(d[1],Math.hypot(d[0],d[2]));
       const model=M4.trs(start,yaw,pitch,0);
-      for(let i=8;i<11;i++)model[i]*=length;
+      for(let i=0;i<11;i++)model[i]*=i<8?girth:length;
       setU(P,'uModel',model);drawMesh(P,mesh,State.opaque,0,mesh.count);
     };
     const gear=(pose,arm)=>{
@@ -1651,6 +1669,14 @@ const FishingVisual = {
       drawModel(mesh,model,1,[amplitude,eel?S.simT:swim,+eel,0],pattern);
       if(mouth)return {mouth:mesh.mouth,model};
     };
+    if(lashed){
+      const fish={species:Fishing.species.find(f=>f.id===lashed.species),length:lashed.length,visualSeed:lashed.visualSeed};
+      if(fish.species){
+        const {p,yaw,pitch,roll,ropes}=this.lashedPose(fish);
+        drawFish(fish,p,yaw,pitch,roll,fish.length,0,.03);
+        for(const [cleat,girth] of ropes)segment(this.netPole,cleat,girth,.34);
+      }
+    }
     if(m!=='landed'){
       // Preserve draw order. Adjacent fish share a species mesh and skin, but
       // each instance keeps its own model, tail phase and local waterline.
@@ -1675,6 +1701,8 @@ const FishingVisual = {
         const mesh=this.fish(species);
         drawMesh(P,mesh,State.opaque,0,mesh.count,n);
       }
+      const leap=Schools.leap;
+      if(leap)drawFish(leap,leap.p,leap.yaw,leap.pitch,leap.roll,leap.length,leap.swim,leap.amplitude);
       if(m==='off')return;
       if(m!=='fight'){
         const fish=this.freeSwimmer();

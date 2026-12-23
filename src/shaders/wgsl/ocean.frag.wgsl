@@ -2597,6 +2597,13 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
             flash = shadow * sideFlash * abs(unnamed.uSwimmerLight.y) * smoothstep(-0.34f, -0.15f, q_14.x) * (1f - smoothstep(0.19f,
                 0.37f, q_14.x));
             body = body + (amb * 0.85f + sunlight * 0.31f) * flash;
+            // A big pelagic fish lights up when it hunts. The blue back carries up
+            // through a few metres of water, softer at the edge the deeper it runs.
+            let blur = 0.03f + 0.05f * max(depth_7, 0f);
+            let lit = (1f - smoothstep(-blur, blur, abs(q_14.y) - 0.86f * max(girth, tail))) * smoothstep(-0.58f, -0.46f, q_14.x)
+                * (1f - smoothstep(0.42f, 0.52f, q_14.x)) * exp(-max(depth_7, 0f) * 0.42f) * smoothstep(-0.02f, 0.14f, depth_7);
+            body = body + (amb * 0.42f + sunlight * 0.13f) * vec3<f32>(0.13f, 0.42f, 0.54f) * lit * unnamed.uSwimmerLight.x
+                * smoothstep(1f, 1.5f, unnamed.uHookFish.w);
             breaking_2 = 1f - smoothstep(0.07f, 0.3f, abs(depth_7) / unnamed.uHookFish.w);
             seam = abs(abs(q_14.y) - girth - 0.013f * sin(22f * q_14.x + unnamed.uWorldT * 2.2f));
             chop = smoothstep(0.4f, 0.65f, textureSample(uSeaFilm_image, uSeaFilm_sampler, fract(vWorld_1.xz * 1.45f)).x);

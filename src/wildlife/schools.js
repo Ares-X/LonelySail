@@ -15,7 +15,7 @@ import { Cam } from '../voyage/camera.js';
 import { S } from '../voyage/state.js';
 import { voyageRandom } from '../core/voyage-seed.js';
 import { writeSubmergedSchoolMotion } from './submerged-school-motion.js';
-import { Fishing, FishingVisual, feedingCell, feedingTurn, fishingGroundAt, permitsShoalFeedingSign, schoolProfile, FishingEcology } from '../voyage/aboard.js';
+import { workedWaterNear, Fishing, FishingVisual, feedingCell, feedingTurn, fishingGroundAt, permitsShoalFeedingSign, schoolProfile, FishingEcology } from '../voyage/aboard.js';
 
 /* ---------------- lantern jelly bloom ---------------- */
 // Each patch samples a submerged animal through its own piece of moving water.
@@ -197,10 +197,59 @@ const Schools = {
     const profile=schoolProfile(ground,feedingCell(Math.floor(gx),Math.floor(gz)),random()<.43);
     return {...profile,course:profile.heading,schoolId:FishingEcology.roamingId(gx,gz)};
   },
+  // A party of hunters holds bait against the top of a worked water, with
+  // terns over it, for as long as those fish are feeding.
+  gatherHunters() {
+    const water=workedWaterNear(Weather.absX(),Weather.absZ());
+    if (!water) return false;
+    const {id,dx,dz,hunter:predator}=water, x=Boat.x+dx, z=Boat.z+dz;
+    if (water.feeding && this.list.length<3 && Math.hypot(dx,dz)>70 && S.simT>=(this.partyRest.get(id) ?? 0) &&
+        !this.list.some(s=>s.party===id)) {
+      const s={...schoolProfile(water.ground,water.seed,true),predator,formation:'ball',count:10,party:id,x,z,R:11,
+        cruise:.32,weave:.35,vx:0,vz:0,life:900,t:0,k:0,schoolId:FishingEcology.roamingId(x+Waves.originX,z+Waves.originZ)};
+      this.list.push(s);
+      Birds.spawnHunters(s);
+    }
+    return true;
+  },
+  // The bait scatters and the birds drift off once one of the party is hooked.
+  breakParty(s,rest) {
+    if (!s?.party) return;
+    this.partyRest.set(s.party,S.simT+rest);
+    s.life=Math.min(s.life,s.t+45);
+  },
+  partyRest:new Map(),
+  leap:null,
+  // One hunter at a time drives up through the bait and clears the water.
+  leapHunter(s,dt) {
+    // The bait showers away from whatever is under it.
+    const tick=Math.floor(s.t/.42);
+    if (s.k>.3 && s.boatAlarm<.42 && tick!==Math.floor((s.t-dt)/.42)) {
+      const random=mulberry32(Math.imul(tick,0x9e3779b1)^Math.floor(s.seed*1e6)), a=random()*TAU, r=s.R*.42*Math.sqrt(random());
+      splash(s.x+r*Math.cos(a),s.z+r*Math.sin(a),6+Math.floor(6*random()),.9+random(),.8,.5,.055,s,random);
+    }
+    const period=9.4, clock=s.t+s.seed*1.7, turn=Math.floor(clock/period), age=clock-turn*period, air=1.12;
+    if (s.k<.3 || s.boatAlarm>.42 || age>air+.12) return;
+    const random=mulberry32(Math.imul(turn+1,0x5bd1e995)^Math.floor(s.seed*1e6));
+    const species=s.predator, length=lerp(species.length[0],species.length[1],.12+.5*random());
+    const round=random()*TAU, yaw=round+1.2+.7*random(), speed=5.4, high=.62*length+.35;
+    const x0=s.x+2.6*Math.sin(round), z0=s.z+2.6*Math.cos(round), u=clamp(age/air,0,1);
+    const run=speed*(age-air*.5), x=x0+Math.sin(yaw)*run, z=z0+Math.cos(yaw)*run;
+    if (Islands.heightAt(x,z)>-1.5) return;
+    const y=Waves.height(x0,z0)-.22*length+4*high*u*(1-u);
+    this.leap={species,p:[x,y,z],yaw,pitch:-Math.atan2(4*high*(1-2*u)/air,speed),roll:.5*(random()-.5),length,
+      swim:S.t*16,amplitude:.17,visualSeed:turn};
+    const before=age-dt;
+    if (before<.06 && age>=.06 || before<air && age>=air) {
+      const entry=age>=air;
+      splash(x,z,entry?26:12,entry?1.9:1.2,.35*length,.62,.075,s,mulberry32(turn*2+Number(entry)));
+      Fish.surfaceRing(x,z,Math.sin(yaw),Math.cos(yaw),1,S.simT,entry?2.1:1.3,s.schoolId);
+    }
+  },
   update(dt, W) {
-    this.timer -= dt;
+    this.timer -= dt; this.leap=null;
     const day = Sky.sunDir[1] > 0.02;
-    if (this.timer <= 0) {
+    if (!this.gatherHunters() && this.timer <= 0) {
       this.timer = 24 + voyageRandom() * 42;
       if (this.list.length < 3 && W.storm < .67 && voyageRandom() < (day || W.bio>.4 ? .72 : .36)+.18*W.warm) {
         const f = Boat.fwd(), a = (voyageRandom() - 0.5) * 2.2, d = 32 + voyageRandom() * 96;
@@ -271,6 +320,7 @@ const Schools = {
           this.waterContacts(s,dt,false,this.visiblePose(s,false));
       }
       this.feedingSigns(s,W,range,contacts);
+      if (s.predator?.shape==='tuna' && range<190 && dt>0) this.leapHunter(s,dt);
     }
   },
   feedingSigns(s,W,range,contacts=0) {
