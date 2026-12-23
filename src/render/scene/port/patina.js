@@ -20,7 +20,7 @@ export function thrift(K, g, x, y, z, radius, seed) {
       y,
       z + v * radius * 0.67,
       [0, rand(0, pi), 0],
-      rand(1.24, 2.47),
+      rand(1.24, 2.47) * (K.aged ? 0.5 : 1),
     );
   }
 }
