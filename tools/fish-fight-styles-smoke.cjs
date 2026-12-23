@@ -26,7 +26,7 @@ async function trial(page,id,play,rod='shore') {
     // Start the duel at rest, without flying-fish's full sail and inherited headway.
     Object.assign(sailQA.Boat,{area:0,u:0,v:0,speed:0,yawRate:0});
     const species=f.species.find(s=>s.id===id);
-    const length={'giant-trevally':1.65,grouper:.60,mahi:play==='high-line'?1.30:play==='slack-jump'?1.04:1.10,scad:.30,'pacific-saury':.30}[id];
+    const length={'giant-trevally':1.65,grouper:.60,'black-bream':.45,mahi:play==='high-line'?1.30:play==='slack-jump'?1.04:1.10,scad:.30,'pacific-saury':.30}[id];
     f.catchFish={species,length,weight:species.mass*length**3,
       bite:{...sailQA.fishingConditions(),ground:'coast',hour:12,rod:f.rodId,bait:f.baitId,method:f.method}};
     if ((id==='grouper' || id==='giant-trevally') && play!=='deep') {
@@ -75,9 +75,9 @@ async function trial(page,id,play,rod='shore') {
       return {phase:f.phase,air:f.leap-f.fishDepth,loose:f.looseLine,pull:f.linePull,tension:f.tension,wear:f.hookWear};
     }
     const cues=new Set(); let selected=0,elapsed=0,peakHold=0,peakWear=0,peakSide=0,slackFrames=0,readAt=null,openedSpool=false;
-    const max=play==='deep'?2:32;
-    // Late is still in time only for a hand that eases off a run. Grinding on tears the hook out.
-    const eases=play==='recover';
+    const max=play==='deep'?2:48;
+    // Working the rod saves a fish only for a hand that also eases off a run. Grinding on tears the hook out.
+    const eases=play==='recover' || play==='lower';
     for(let n=0;n<max/dt && f.phase==='fight';n++) {
       if (f.canLand && !Number.isFinite(f.rail.netAge)) document.getElementById('fish-land').click();
       const cue=f.fightCue();
@@ -100,7 +100,7 @@ async function trial(page,id,play,rod='shore') {
         }
       }
       if(id==='mahi' && n===0) key('ArrowUp','ArrowUp',true);
-      if(id==='mahi' && readAt!==null && (play==='lower' || (play.startsWith('recover') && elapsed-readAt>=1)))
+      if(id==='mahi' && readAt!==null && (play==='lower' || (play==='recover' && elapsed-readAt>=1)))
         key('ArrowDown','ArrowDown',true);
       sailQA.step(dt); elapsed+=dt;
       if (f.looseLine>.08) {
@@ -298,8 +298,8 @@ runBrowserSmoke(async browser=>{
     assert.ok(high.phase==='lost' && high.message.includes('跃') && lower.phase==='landed' && lower.response==='low-jump','跃水随鱼降竿可保住鱼');
     assert.equal(high.title,'空钩','跃水甩脱而未断线时仍是空钩');
     assert.ok(lower.peakWear<high.peakWear);
-    const ground=await trial(page,'mahi','recover-ground');
-    assert.ok(ground.phase==='lost' && ground.title==='空钩' && ground.message.includes('钩口'),'鱼冲时一直硬收会撕开钩口：'+JSON.stringify(ground));
+    const grind=await trial(page,'black-bream','grind');
+    assert.ok(grind.phase==='lost' && grind.title==='空钩' && grind.message.includes('钩口'),'鱼冲时一直硬收会撕开钩口：'+JSON.stringify(grind));
     assert.ok(recoveredJump.phase==='landed' && recoveredJump.peakWear>lower.peakWear,'读到冲出水面约一秒时落竿可救鱼，已有钩伤仍然存在');
     for (const rod of ['shore','deep']) {
       const slackJump=await trial(page,'mahi','slack-jump',rod);

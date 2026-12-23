@@ -140,7 +140,8 @@ runBrowserSmoke(async browser => {
       lively=chase;
       const result=await fight(page);
       console.log(JSON.stringify({seed,chase,result}));
-      if (result.phase==='landed') landed=result;
+      // The odd small one can be hoisted. The tow needs a fish too heavy for the sloop.
+      if (result.phase==='landed' && result.plan==='lash') landed=result;
     }
     if (!landed) await page.evaluate(()=>{ sailQA.Fishing.exit(); sailQA.Schools.list.length=0; sailQA.Schools.partyRest?.clear(); });
   }
