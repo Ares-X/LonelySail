@@ -3,7 +3,7 @@ import { shapeFoley } from './foley.js';
 import { grillSizzle } from './scene-effects.js';
 import { rainSheet, rustle } from './weather-texture.js';
 import { Activity } from '../voyage/activity.js';
-import { Cabin, CampLife, EncounterVessel, input } from '../voyage/aboard.js';
+import { Cabin, CampLife, CampShore, EncounterVessel, input } from '../voyage/aboard.js';
 import { Boat } from '../vessels/boat-state.js';
 import { readAssetFile, takeEarlyVoyageAudio } from '../startup/cover-state.js';
 import { runtimeHalted, voyageStopSignal } from '../startup/runtime-status.js';
@@ -654,8 +654,9 @@ const Snd = {
     if (this.mixClock >= .040) {
       const camp=CampLife.sample();
       CampAudio.update(camp);
-      this.mixDeckWater(Boolean(camp));
-      this.mixPeerWake(Boolean(camp));
+      const ashore=Boolean(camp) || CampShore.active;
+      this.mixDeckWater(ashore);
+      this.mixPeerWake(ashore);
       this.mixHarbour(H,s.sunHeight);
       const roof = camp?.listener.roof || 0;
       const cabin = this.cabinCover(M4.xform(Boat.inv, Cam.pos));

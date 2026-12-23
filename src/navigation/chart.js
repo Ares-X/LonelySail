@@ -753,7 +753,7 @@ const Chart = {
     p.directRange=nav.range;
     // A boat swings around its anchor and can leave the chart mark's
     // arrival circle. Do not plot another leg to the berth it occupies.
-    p.anchored=I===woodlandAnchorage && !!Anchorage.point && CampShore.nearLanding(Anchorage.point);
+    p.anchored=I===CampShore.mark && !!Anchorage.point && CampShore.nearLanding(Anchorage.point);
     const fixedPoint=I.kind==='harbour' || I.kind==='sounding' || I.kind==='waypoint';
     const closeEnough=I===templeSite ? TempleView.near : fixedPoint ? nav.range<=I.radius :
       I.kind!=='sea' && nav.range<islandSightRange(I);
@@ -1024,7 +1024,7 @@ const Chart = {
       let route = bearingText(p.nav.bearing) + ' · ' + remaining;
       if (p.anchored) {
         route=navigationText('chartAnchorRoute');
-        note=navigationText('chartAnchorAdvice');
+        note=navigationText('chartAnchorAdvice',{anchorage:CampShore.anchorage});
       } else if (p.mode === 'arrived') {
         route = p.nav.core ? navigationText('chartNearRoute') : navigationText('chartArrivedRoute',{distance:distanceText(p.nav.range)});
         if (I.kind==='waypoint') note=navigationText('chartWaypointArrived');

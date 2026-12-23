@@ -682,7 +682,7 @@ test('anchorage, berth, hull and temple readouts change language without changin
     CompassTape:{mark(){}},FLEET:[ship,cutter],Shipyard:{fit:()=>({condition:90}),floodThreshold:()=>threshold},
     voyageProgressPrefix:()=> 'test.',isVoyagePreview:()=>false,readLocalJSON:()=>null,vesselMaterial:{},
     Fishing:{phase:'off'},Waves:{windAng:0,Hs:.6,transmission:1},DEPARTURE:{x:42},Islands:{chartDepth:()=>-32},fishingBedAt:()=>bed,PassagePilot:{},modalPaused:()=>false,harbourAt:()=>null,underway:true,
-    Cabin:{close(){}},Cam:{},SailTrial:{stop(){trialStops++;}},
+    Cabin:{close(){}},Cam:{},CampShore:{place:{}},SailTrial:{stop(){trialStops++;}},
     FogVoyage:{},OffshoreMail:{},MailRelay:{}};
   for (const path of ['home-bay','anchorage','survival','temple-view']) {
     const name='src/voyage/'+path+'.js';

@@ -18,6 +18,23 @@ export const PROVISIONS_ITEMS = Object.freeze({
     kg: 5,
     get note() { return t('storage','firestarterNote'); },
   }),
+  // What the dark tower in the Turnsail Basin needs. A captain carries one of each, and only until it is lit.
+  lampOil: Object.freeze({
+    id: 'lampOil',
+    name: original['supply-lampOil'],
+    price: 14,
+    kg: 9,
+    forTower: true,
+    get note() { return t('storage','lampOilNote'); },
+  }),
+  lampGlass: Object.freeze({
+    id: 'lampGlass',
+    name: original['supply-lampGlass'],
+    price: 24,
+    kg: 7,
+    forTower: true,
+    get note() { return t('storage','lampGlassNote'); },
+  }),
 });
 
 export const PROVISIONS_MEAL_LIMIT = 3;
@@ -35,11 +52,13 @@ export const provisionsRecord = {
   slotCap(ship) {
     return PROVISIONS_SLOT_CAPS[ship.grade];
   },
-  slotsUsed({repairKit,firestarter}) {
-    return repairKit+firestarter;
+  // An account without the tower's materials aboard does not carry their fields.
+  slotsUsed({repairKit,firestarter,lampOil=0,lampGlass=0}) {
+    return repairKit+firestarter+lampOil+lampGlass;
   },
-  weightKg({repairKit,firestarter,meals}) {
+  weightKg({repairKit,firestarter,lampOil=0,lampGlass=0,meals}) {
     return repairKit*PROVISIONS_ITEMS.repairKit.kg + firestarter*PROVISIONS_ITEMS.firestarter.kg +
+      lampOil*PROVISIONS_ITEMS.lampOil.kg + lampGlass*PROVISIONS_ITEMS.lampGlass.kg +
       meals.reduce((kg,meal)=>kg+meal.kg,0);
   },
   validate(provisions) {
@@ -48,6 +67,9 @@ export const provisionsRecord = {
     }
     if (!Number.isSafeInteger(provisions.firestarter) || provisions.firestarter < 0) {
       throw Error(t('storage','firestarterRecordInvalid'));
+    }
+    for (const id of ['lampOil','lampGlass']) {
+      if (provisions[id]!==undefined && provisions[id]!==0 && provisions[id]!==1) throw Error(t('storage','towerSupplyInvalid'));
     }
     if (this.slotsUsed(provisions)>PROVISIONS_SLOT_CAPS.at(-1)) throw Error(t('storage','provisionSlotsLimit'));
     if (!Array.isArray(provisions.meals) || provisions.meals.length > PROVISIONS_MEAL_LIMIT) {

@@ -162,4 +162,5 @@ export default {
   "dailySaw": "Met {names}.",
   "dailyLearned": "Noted {names}.",
   "dailyFact.fishing_first_swallow": "what it feels like when a fish swallows the bait",
+  "dailyFact.rose_swell_light": "that the Turnsail Basin light is burning again",
 };

@@ -16,7 +16,7 @@
 | 风浪、岛岸、船体和生物 | `src/world/`、`src/vessels/`、`src/wildlife/`；`src/core/math.js` 提供共享数学函数 |
 | 航线、掌舵、镜头和海图 | `src/voyage/`、`src/input/`、`src/navigation/` |
 | 港务、鱼市、垂钓、相册及存档 | `src/harbour/`、`src/fishing/`、`src/journal/`、`src/storage/` |
-| 登岸、步行、营火与烤鱼 | `src/camping/` 定义营地位置、交互和燃烧状态，`src/voyage/anchorage.js` 判定泊位，`src/audio/camp-ambience.js` 处理营火和天幕雨声 |
+| 登岸、步行、营火与烤鱼 | `src/camping/` 定义营地位置、交互和燃烧状态，`shore.js` 只管登岸和步行，可登岸的地点各自提供地形、阻挡、座位和操作（`pine-camp.js`、`tower-life.js`），`src/voyage/anchorage.js` 判定泊位，`src/audio/camp-ambience.js` 处理营火和天幕雨声 |
 | 环境声、航行配乐和材质原图 | `src/audio/` 生成声音，`assets/` 恢复游戏锁定的正式素材 |
 
 ## 新增港务委托
@@ -81,6 +81,8 @@
 以起航港的打捞物为例，航簿保存玩家归还了哪些物品。打捞模块从物品类型取得共享网格，按陈列位置生成稳定键，把局部姿态乘以当前浮驳的变换，再将实例交给港口场景。场景按键复用节点，依次提交至倒影与主画面，码头夜灯也照亮架上的物品。这个入口接受由 MeshBuilder 创建、使用船体材质的网格，几何资源与实例键分别管理。新增同类内容只需在玩法模块里组装实例，可沿用同一套相机、遮挡与资源释放流程。[已有物件示例](../src/harbour/shore-salvage.js) · [港口通道](../src/render/harbour-pass.js) · [灯岬实景](https://lonelysail.app/?scene=01)
 
 风剪松岛的「林边锚地」同时是海图航标和手册里的场景航线。船在沙底抛锚后，登岸按钮切换到步行镜头。营地直接使用海岛地形，`CampLife` 按航行时钟更新火势、风雨和遮蔽。近景物件、火焰通道、声音与烤鱼共用这份模拟状态。登岸时营地按需解析火塘 GLB，字节来自文档保留的文件。再次登岸可以从已保留的模型数据重建。返船时营地取消在途请求，释放自有几何、材质与纹理，移除火焰渲染目标和程序。[营地交互](../src/camping/shore.js) · [场景与资源生命周期](../src/render/scene/camp.js) · [素材来源](https://github.com/Ares-X/LonelySail-Assets/blob/main/docs/asset-library.md)
+
+回帆海盆灯塔开局熄灭。是否点亮只看账本里的剧情事实 `rose_swell_light`，点灯时和扣除灯油、玻璃在同一次事务写入。灯质、海图注记、港里人的话和过夜都读 `towerState()`，另外六座塔不读这条事实。塔的门廊、灯室和白石堆由 [keepers-tower.js](../src/world/keepers-tower.js) 生成，登岸后的动作在 [tower-life.js](../src/camping/tower-life.js)。
 
 日影使用一张三层的深度纹理数组（[static-targets.js](../src/render/static-targets.js)，每层 512×512）：第 0 层是船体投影，第 1 层是附近港口物件、灯塔和树冠的投影，第 2 层另给船灯照雾时的船体遮挡使用。[drawWorksShadow](../src/render/passes/vessels.js) 选择相机附近的一组投影物；船停靠在旁边时，第 1 层的范围会纳入船体，但船在日月光下的投影仍画在第 0 层。没有参与投影的树冠时，深度缓存仍有效、目标和泊位货具及世界原点没变、光向未偏出阈值且原拟合仍覆盖当前范围，就复用第 1 层。附近树冠参与投影时会随岸风更新这一层；离开树冠后也会先重绘一次，再恢复静态缓存。船体、港口、岛屿和海面着色器通过 `solidLightAt` 读取同一张图，所以浮驳的立柱、货箱和遮阳篷会在甲板与海面上留下影子，灯塔把影子铺到草坡上。接收面沿法线退后一个纹素，并按受光斜率加大深度偏置，圆柱形的塔身和竖直的板墙在受光面不再出现自阴影条纹。附近没有可用的投影物或日月都未升出地平线时，`uWorksReady` 让接收面不取样第 1 层；缓存仍有效时，一帧没有重新绘制并不表示没有阴影。起航港泊位上的 GLTF 货具两头都接上这一层：木桶、果箱、船箱等在场景渲染器里用一层只写深度的材质补画进第 1 层（Three 的相机直接带上拟合好的光线矩阵，模型矩阵不用再传一套），它们的 PBR 材质经 `shadeVoyageObject` 用同一套 `solidLightAt` 读取两层，所以邻箱和遮阳篷的影子会落到货具上，货具也在甲板与海面上留影；缆绳、抄网这类细件的影子小于一个纹素，分辨不出。风剪松岛营地和漂流灯等世界物件保留各自的着色器，不参与这一层。
 

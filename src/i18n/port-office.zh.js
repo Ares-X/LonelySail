@@ -19,6 +19,7 @@ export default {
   "closeLetter": "收起信纸",
   "balance": "{coins} 银币",
   "loading": "正在读取航海账本…",
+  "towerTalk": "码头上有人说，回帆海盆那座塔又亮了，六秒一闪。",
   "quayTalk": "码头上听来：{place}。{note}已记到海图上。",
   "newDesks": "{desks}开始接待你了。",
   "deskJoin": "、",

@@ -13,5 +13,7 @@ export default {
   ruin:'废墟不发光。旧灯质：',
   unlit:'目前未点亮。灯质：',
   lit:'灯质：',
+  relit:'你点亮了它。灯质：',
+  landingMark:'。塔外是砂底，浪小时可以抛锚登岸。',
   offshoreMark:'。航标在塔外水面。'
 };

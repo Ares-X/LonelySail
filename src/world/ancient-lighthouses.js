@@ -1,13 +1,14 @@
 import { Globe } from './geography.js';
-import { northernTowers } from './northern-lighthouse-sites.js';
+import { northernTowers, towerState } from './northern-lighthouse-sites.js';
 import { Islands, islHeightJ } from './coastlines.js';
 import { buildLighthouse, buildLighthouseRuin } from './landmarks.js';
+import { keepersTower } from './keepers-tower.js';
 import { Sky } from './sky.js';
 import { S } from '../voyage/state.js';
 
 // Keep the original group timing, with the dark interval before it repeats.
 function towerFlash(tower,time) {
-  if(tower.state!=='lit') return 0;
+  if(!['lit','relit'].includes(towerState(tower))) return 0;
   let remaining=time%tower.period;
   for(const flash of tower.signal) {
     const duration=flash==='S'?.65:1.85;
@@ -26,6 +27,7 @@ function installNorthernLighthouses() {
     const lx=Globe.dx(tower.x-shore.x), lz=tower.z-shore.z;
     shore.light={lx,lz,h:islHeightJ(shore,lx,lz)-.35,ph:0,
       mesh:tower.state==='ruin'?ruin:closed, power:()=>Math.min(1,Sky.night*1.1)*towerFlash(tower,S.simT)};
+    if(tower.relight) keepersTower.install(shore.light,time=>Math.min(1,Sky.night*1.1)*towerFlash(tower,time));
   }
 }
 

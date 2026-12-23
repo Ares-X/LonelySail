@@ -9,7 +9,7 @@ import suppliesZh from './provisions.zh.js';
 
 const fishNames=new Map(Object.keys(speciesZh).filter(key=>key.startsWith('fish.')).map(key=>[speciesZh[key],speciesEn[key]]));
 const marketNames=new Map(Object.keys(gearZh).filter(key=>/^(bait|rod)\./.test(key)).map(key=>[gearZh[key],gearEn[key]]));
-const stock=new Map(['repairKit','firestarter'].map(id=>[suppliesZh['supply-'+id],suppliesEn['supply-'+id]]));
+const stock=new Map(['repairKit','firestarter','lampOil','lampGlass'].map(id=>[suppliesZh['supply-'+id],suppliesEn['supply-'+id]]));
 const dishes=new Map(['soup','grill','stew'].map(id=>[zh['recipe-'+id],en['recipe-'+id]]));
 const [soupField,soupEnd]=zh.recordedSoup.split('{fish}');
 function parts(text,word,field) {
