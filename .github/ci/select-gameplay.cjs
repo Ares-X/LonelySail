@@ -55,6 +55,7 @@ const scenarios = {
   'tide-line-bluefin': ['src/fishing/angling.js', 'src/wildlife/schools.js', 'src/harbour/fish-market.js'],
   sounding: ['src/fishing/catch-journal.js', 'src/fishing/tackle-renderer.js', 'src/vessels/parts/sounding-lead.js'],
   'harbour-freight': ['src/harbour/'],
+  'storm-rescue': ['src/vessels/rig-strain.js', 'src/voyage/survival.js', 'tools/storm-rescue-smoke.cjs'],
   'weather-survey': [
     'src/harbour/contracts.js', 'src/harbour/contract-catalog.js',
     'src/harbour/weather-survey.js', 'src/harbour/port-office.js', 'src/views/port-office.html',

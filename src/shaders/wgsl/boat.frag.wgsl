@@ -4,6 +4,7 @@ diagnostic(off, derivative_uniformity);
 //!include pine-bark.wgsl
 //!include aged-timber.wgsl
 //!include aged-canvas.wgsl
+//!include torn-canvas.wgsl
 struct gl_DefaultUniformBlock {
     uLightVP: mat4x4<f32>,
     uWorksLightVP: mat4x4<f32>,
@@ -45,6 +46,7 @@ struct gl_DefaultUniformBlock {
     uCanvasMetres: vec2<f32>,
     uReef: vec2<f32>,
     uSailSize: vec2<f32>,
+    uRent: vec2<f32>,
     uModel: mat4x4<f32>,
     uT: f32,
     uLeanShare: f32,
@@ -1561,6 +1563,15 @@ fn shadeVessel() {
     rubbedOak = (vM_1 == 36f) || (vM_1 == 37f);
     let oldWood = (vM_1 > 46.5f) && (vM_1 < 51.5f);
     let agedKind = (vM_1 > 46.5f) && (vM_1 < 53.5f);
+    var rent = Rent(1f, 1f, 0f);
+    // The claw sail keeps its reach along and up the cloth in the vertex colour.
+    let clothUV = select(vUV_1, vC_1.xy, unnamed.uRigKind == 4f);
+    if (unnamed.uRent.x > 0.01f && ((vM_1 > 0.5f && vM_1 < 1.5f) || vM_1 == 14f)) {
+        rent = canvasRent(clothUV);
+        if (rent.edge < 0f) {
+            discard;
+        }
+    }
     if richVessel {
         if (vM_1 == 52f) {
             // Hand-laid hemp: three strands round the line, their fibres broken and grey on the crowns.
@@ -2977,6 +2988,15 @@ fn shadeVessel() {
         alb_1 = vec3<f32>(0.3f, 0.26f, 0.21f);
         if (vM_1 > 0.5f) && (vM_1 < 1.5f) {
             alb_1 = vec3<f32>(0.62f, 0.57f, 0.48f);
+        }
+    }
+    if (unnamed.uRent.x > 0.01f || unnamed.uRent.y > 0f) {
+        if ((vM_1 > 0.5f && vM_1 < 1.5f) || vM_1 == 14f) {
+            var cloth = AgedCanvas(alb_1, trans, relief);
+            tornCloth(&cloth, clothUV, rent);
+            alb_1 = cloth.albedo;
+            trans = cloth.trans;
+            relief = cloth.relief;
         }
     }
     if ((((((((((vM_1 == 1f) && (unnamed.uCanvasMetres.x == 0f)) || (vM_1 == 5f)) || (vM_1 == 15f)) || (vM_1 == 40f)) || (vM_1 == 46f)) || (vM_1 == 31f)) || (vM_1 == 17f)) || (vM_1 == 18f)) || (vM_1 == 19f)) || (vM_1 == 22f) {

@@ -35,7 +35,7 @@ import { boatCommon, drawOverboardSailor, drawVessel, vesselAnimationTime, works
 import { drawHarbourObjects } from '../harbour-pass.js';
 import { beamHeading, lighthouseBeacons } from '../lighthouse-beacons.js';
 import { MailboatRenderer } from './mailboat.js';
-import { FreeSeaEncounters, FogWater, CampLife, CampShore, FogVoyage, Cabin, FishingVisual, SailTrial, EncounterVessel, ShoreSalvage, MailRelay, Anchorage, OffshoreMail } from '../../voyage/aboard.js';
+import { FreeSeaEncounters, FogWater, CampLife, CampShore, FogVoyage, Cabin, FishingVisual, SailTrial, EncounterVessel, ShoreSalvage, MailRelay, Anchorage, OffshoreMail, drawAdrift } from '../../voyage/aboard.js';
 
 function buildTrialBuoy(port) {
   const b = new MeshBuilder(), iron = [.105,.091,.072], oak = [.32,.193,.09];
@@ -290,7 +290,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
   P=PR.boat; bindScenery(P,vp,eye,lightVP,lanternPos,mirrored);
   if(!mirrored)drawPlayerShip(P,false);
   Anchorage.draw(P);
-  drawOverboardSailor(P);
+  drawOverboardSailor(P); drawAdrift(P);
   const convoyLamp=FogWater.draw(P,vp,eye,FogVoyage.companion,!mirrored);
   if (convoyLamp) {
     if (!mirrored && convoyLamp.intensity>.05) lights.push(convoyLamp);

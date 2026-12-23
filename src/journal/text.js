@@ -7,6 +7,7 @@ import waterZh from '../i18n/fishing-journal.zh.js';
 import { seaEncounterNames, seaEncounterText } from '../world/sea-encounter-text.js';
 import zhNavigation from '../i18n/navigation.zh.js';
 import zhPorts from '../i18n/port-office.zh.js';
+import { contractRecord } from '../i18n/harbour-contracts.js';
 import { linesPerSight, timesSeenBefore } from './sea-sights.js';
 import zhSettings from '../i18n/settings.zh.js';
 
@@ -95,6 +96,12 @@ export function voyageEventText({id,label}) {
       if (distance===savedJournalLabel(key,{number}) || distance===number+' '+(metric[1]?'m':'nm'))
         return journalText('sailedDistance',{distance:journalText(key,{number})});
     }
+  } else if (id.startsWith('torn:') && label===zhJournal.sailTorn) {
+    return journalText('sailTorn');
+  } else if (id.startsWith('jettison:')) {
+    if (label===zhJournal.catchJettisoned) return journalText('catchJettisoned');
+    const cargo=savedField(label,'cargoJettisoned');
+    if (cargo) return journalText('cargoJettisoned',{cargo:contractRecord(cargo)});
   } else if (id.startsWith('wreck:')) {
     const reason=savedField(label,'oldWreck');
     if (reason) return journalText('oldWreck',{reason:wreckCauseText(reason)});

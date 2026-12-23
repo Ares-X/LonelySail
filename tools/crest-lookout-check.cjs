@@ -131,7 +131,7 @@ async function warningFrame({pilot=true,warning=true}={}) {
   ]);
   const nodes=new Map(), frames=[], orders=[], crest={};
   const host={
-    Activity:{survival:'aboard'}, Boat:{...boat,yawRate:0,waterFlow:new Float32Array(6),ship:{...sloop,id:'sloop'},roll:0,v:0},
+    Activity:{survival:'aboard'}, Keys:{}, Freight:{voyage:null,current:()=>null}, FishMarket:{basket:()=>null}, Boat:{...boat,yawRate:0,waterFlow:new Float32Array(6),ship:{...sloop,id:'sloop'},roll:0,v:0},
     CampShore:{active:false}, HomeBay:{held:false}, underway:true, voyageProgressPrefix:()=> 'test.',
     Shipyard:{fit:()=>({condition:100}),floodThreshold:()=>70},
     Cam:{}, SeaRisk:{}, Waves:{Hs:3}, t:(_part,key)=>key, Fishing:{phase:'off'}, CompassTape:{mark(){}},

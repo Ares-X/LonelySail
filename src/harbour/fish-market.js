@@ -49,6 +49,14 @@ const FishMarket = {
   holdKg(market) {
     return Object.values(market.hold).reduce((kg,lot)=>kg+lot.kg,0)-(this.lashedFish(market)?.kg ?? 0);
   },
+  // A basketful from the heaviest lot below, enough to tell when it goes over the side.
+  basket(market=Ledger.state?.fishMarket) {
+    const lashed=market && this.lashedFish(market)?.species;
+    const [id,lot]=Object.entries(market?.hold ?? {}).filter(([species])=>species!==lashed).sort((a,b)=>b[1].kg-a[1].kg)[0] ?? [];
+    if (!lot || lot.kg<8) return null;
+    const quantity=Math.min(lot.count,Math.ceil(25*lot.count/lot.kg));
+    return {id,quantity,kg:lot.kg*quantity/lot.count,value:Math.round(lot.value*quantity/lot.count)};
+  },
   // It is sold, cooked or lost with the rest of its species.
   lashedFish(market=Ledger.state?.fishMarket) {
     return market?.lashed && market.hold[market.lashed.species] ? market.lashed : null;

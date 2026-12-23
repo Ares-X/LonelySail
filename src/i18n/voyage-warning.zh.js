@@ -1,6 +1,8 @@
 export default {
   bail: '按住 O 舀水',
   bailing: '正在舀水',
+  'heave-cargo': '按住 J 推一件货下海',
+  'heave-catch': '按住 N 倒一筐鱼下海',
   bucketActive: '船舱积水 {percent}%',
   needPatch: '船舱进水 {percent}% · 舀水后用修补包堵漏',
   turnBack: '船况 {percent}% · 前方风暴，建议转向避开',

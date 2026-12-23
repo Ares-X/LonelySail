@@ -322,7 +322,7 @@ const PortOffice = {
             return receipt;
           },undefined,describeError),!live || port!==dest || station));
       if (cargo.kind==='trade') {
-        const {cost,premium}=cargo.terms, {sale,claim,profit}=Freight.proceeds(cargo.terms,cargo.condition);
+        const {cost,premium}=cargo.terms, {sale,claim,profit}=Freight.proceeds(cargo.terms,cargo.condition,Freight.aboardShare(cargo));
         const note=document.createElement('p'); note.className='trade-terms';
         note.textContent=officeWord(profit>=0?'tradeProfit':'tradeLoss',{cost,premium,sale,claim,delta:Math.abs(profit)});
         root.append(note);

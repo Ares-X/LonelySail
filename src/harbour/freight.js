@@ -23,6 +23,9 @@ import { Chart, courseTo } from '../navigation/chart.js';
 
 import { fishingBedAt } from '../fishing/grounds-and-gear.js';
 
+import { Anchorage } from '../voyage/aboard.js';
+import { VoyageLog } from '../journal/voyage-log.js';
+import { Waves } from '../world/waves.js';
 import { FishMarket } from './fish-market.js';
 import { VoyageSurvival } from '../voyage/survival.js';
 import { S, underway } from '../voyage/state.js';
@@ -94,7 +97,15 @@ const Freight = {
     return {mail:navOriginal.quayHandoverMail,trade:navOriginal.quayHandoverGlass,offshore:navOriginal.quayHandoverSupplies,survey:navOriginal.quayHandoverSurvey}[cargo.kind] ||
       (cargo.origin==='home'?navOriginal.quayHandoverLamps:navOriginal.quayHandoverFloats);
   },
-  manifestKg(cargo,account=Ledger.state) {
+  cargoName(cargo) {
+    return specialtyCargo[cargo.kind]?.name ?? original({mail:'cargo.mail',trade:'cargo.glassLot',offshore:'cargo.supplies',survey:'cargo.survey'}[cargo.kind] ||
+      (cargo.origin==='home'?'cargo.pilotLamps':'cargo.floats'));
+  },
+  // A consignment is lashed down in pieces two hands can shift.
+  pieces(cargo) { return Math.ceil((specialtyCargo[cargo.kind]?.kg ?? this.bookedKg(cargo))/75); },
+  aboardShare(cargo) { return 1-(cargo.lost || 0)/this.pieces(cargo); },
+  manifestKg(cargo,account=Ledger.state) { return this.bookedKg(cargo,account)*this.aboardShare(cargo); },
+  bookedKg(cargo,account=Ledger.state) {
     if (specialtyCargo[cargo.kind]) return specialtyMass(cargo);
     return cargo.kind==='trade' ? this.lots[cargo.terms.size].kg : this.job(cargo.kind,cargo.origin,account).kg;
   },
@@ -124,15 +135,20 @@ const Freight = {
       premium:insured?lot.premium:0,limit:insured?lot.limit:0,deductible:10};
   },
   damageNote(cargo) {
-    return cargo.damageCause && Math.round(cargo.condition*100)<100 ? ' · '+record(cargo.damageCause) : '';
+    return this.missingNote(cargo)+(cargo.damageCause && Math.round(cargo.condition*100)<100 ? ' · '+record(cargo.damageCause) : '');
   },
-  proceeds(terms,condition) {
+  missingNote(cargo) {
+    return cargo.lost ? ' · '+w('piecesMissing',{lost:cargo.lost,pieces:this.pieces(cargo)}) : '';
+  },
+  // The policy covers breakage. Pieces that went over the side are neither sold nor claimed for.
+  proceeds(terms,condition,share=1) {
     const sale=terms.salvage+Math.round((terms.full-terms.salvage)*condition);
     // Base the indemnity on the rounded sale value: another broken pane can never increase the total payout.
     const coveredValue=Math.round((terms.full-terms.salvage)*(1-terms.deductible/100));
     const insuredLoss=Math.max(0,terms.salvage+coveredValue-sale);
     const claim=Math.round(terms.limit*insuredLoss/coveredValue);
-    return {sale,claim,gross:sale+claim,profit:sale+claim-terms.cost-terms.premium};
+    const gross=Math.round(share*(sale+claim)), sold=Math.round(share*sale);
+    return {sale:sold,claim:gross-sold,gross,profit:gross-terms.cost-terms.premium};
   },
   breakEven(terms) {
     let percent=0;
@@ -140,14 +156,15 @@ const Freight = {
     return percent;
   },
   payment(cargo, account=Ledger.state) {
-    if (specialtyCargo[cargo.kind]) return specialtyPay(cargo);
+    const share=this.aboardShare(cargo);
+    if (specialtyCargo[cargo.kind]) return Math.round(share*specialtyPay(cargo));
     if (this.routes[cargo.kind]) {
       const {minPay,pay}=this.job(cargo.kind,cargo.origin,account);
-      return Math.round(lerp(minPay,pay,cargo.condition));
+      return Math.round(share*lerp(minPay,pay,cargo.condition));
     }
-    if (cargo.kind==='trade') return this.proceeds(cargo.terms,cargo.condition).gross;
+    if (cargo.kind==='trade') return this.proceeds(cargo.terms,cargo.condition,share).gross;
     if (cargo.kind==='mail') return cargo.elapsed<=this.mailMinutes*60 ? 36 : 20;
-    const base=16+Math.round(32*cargo.condition);
+    const base=Math.round(share*(16+Math.round(32*cargo.condition)));
     const bonus=cargo.kind==='glass' && cargo.destination==='cape' && cargo.condition>=.60 && !account?.freight?.lensInstalled
       ? this.firstLightBonus : 0;
     return base+bonus;
@@ -290,6 +307,7 @@ const Freight = {
     const c=this.current();
     if (!c || !underway) return;
     this.watchBerth(c);
+    this.slide(c,dt);
     const previous=c.condition;
     c.elapsed+=dt;
     if (specialtyCargo[c.kind]) wearSpecialty(c,dt,Boat,VoyageSurvival.flood);
@@ -324,15 +342,83 @@ const Freight = {
     this.sinceSave+=dt;
     if (this.sinceSave>=10) this.checkpoint();
   },
+  // Which way the deck load lies, from -1 hard against the starboard rail to 1 hard against
+  // the port one, weighed against what this hull is built to carry.
+  get list() {
+    const c=this.voyage?.shift && this.current();
+    return c ? c.shift*Math.sqrt(clamp(this.manifestKg(c)/Boat.ship.capacityKg,0,1)) : 0;
+  },
+  // A sea on the beam throws the load at the low side.
+  shove(side,force) {
+    const c=this.current();
+    if (c && this.manifestKg(c)>=40) c.slideTo=clamp((c.shift || 0)+side*force,-1,1);
+  },
+  slide(c,dt) {
+    const at=c.shift || 0, gap=(c.slideTo ?? at)-at;
+    if (gap) {
+      c.slideRate=Math.min(2.6,(c.slideRate || 0)+5*dt);
+      c.shift=Math.abs(gap)<=c.slideRate*dt ? c.slideTo : at+Math.sign(gap)*c.slideRate*dt;
+      if (c.shift!==c.slideTo) return;
+      if (Snd.ready && Snd.ctx.state==='running') Snd.thud(clamp(.35+.3*c.slideRate,0,1),c.slideRate,-.5*Math.sign(gap));
+      c.slideRate=0;
+    } else if (at && VoyageSurvival.danger<=0 && Math.abs(Boat.roll)<.35 && (Anchorage.point || Waves.Hs<2.4)) {
+      // Once the deck is steady enough to stand on, the crew work it back amidships.
+      const haul=dt*(Anchorage.point ? .08 : .035);
+      c.shift=c.slideTo=Math.abs(at)<=haul ? 0 : at-Math.sign(at)*haul;
+    }
+  },
+  // One piece over the side: the manifest, the books and the commission change in the caller's transaction.
+  losePiece(draft,live,lost,entryKey) {
+    const saved=draft.freight.cargo;
+    if (saved?.id!==live.id || saved.owner!==this.owner || (saved.lost || 0)!==lost-1) throw Error(w('jobChanged'));
+    const pieces=this.pieces(saved), kg=Math.round(this.bookedKg(saved,draft)/pieces);
+    saved.condition=Math.min(saved.condition,live.condition);
+    const due=this.payment(saved,draft);
+    saved.lost=lost;
+    const silver=due-(lost<pieces ? this.payment(saved,draft) : 0);
+    Treasury.writeOff(draft,w(entryKey,{cargo:this.cargoName(saved),kg,silver},'zh'));
+    if (lost>=pieces) draft.freight.cargo=null;
+  },
+  // Take a piece off the live manifest at once; the ledger follows. Returns the way back if it cannot.
+  dropPiece(live) {
+    const lost=(live.lost || 0)+1, {shift,slideTo}=live;
+    if (lost>=this.pieces(live)) this.lostCargoId=live.id;
+    else live.lost=lost;
+    this.weighedAccount=null;
+    return {lost,undo:()=>{
+      if (this.lostCargoId===live.id) this.lostCargoId=null;
+      Object.assign(live,{lost:lost-1,shift,slideTo});
+      this.weighedAccount=null;
+    }};
+  },
+  // Give a piece of cargo or a basket of the catch to the sea so the boat may live.
+  jettison(kind) {
+    const live=kind==='cargo' && this.current(), epoch=VoyageSurvival.epoch, ship=Boat.ship.id;
+    const drop=live && this.dropPiece(live), id='jettison:'+Date.now();
+    // What is left stands easier once the weight on the low rail is gone.
+    if (live && live.shift) live.slideTo=.45*live.shift;
+    const log=VoyageLog.seaEvent(id,live ? 'cargoJettisoned' : 'catchJettisoned',live && {cargo:this.cargoName(live)});
+    return Ledger.change(draft=>{
+      if (draft.navigation.epoch!==epoch || draft.navigation.casualty || draft.fleet.active!==ship) throw Error(w('jobChanged'));
+      if (live) this.losePiece(draft,live,drop.lost,'entry.jettisonCargo');
+      else {
+        const basket=FishMarket.basket(draft.fishMarket);
+        if (!basket) throw Error(w('jobChanged'));
+        FishMarket.take(draft.fishMarket,basket.id,basket.quantity,basket.value);
+        Treasury.writeOff(draft,w('entry.jettisonCatch',{kg:Math.round(basket.kg),silver:basket.value},'zh'));
+      }
+      VoyageLog.merge(draft.logbook,log);
+    }).catch(error=>{drop?.undo(); toast(error.message);});
+  },
   checkpoint() {
     const live=this.current();
     if (!live || this.saving || this.sinceSave<=0) return;
     this.saving=true; this.sinceSave=0;
-    const {id,x,z,elapsed,condition,damageCause}=live;
+    const {id,x,z,elapsed,condition,damageCause,shift=0}=live;
     Ledger.change(d=>{
       const c=d.freight.cargo;
       if (c?.id===id && c.owner===this.owner) {
-        Object.assign(c,{x,z,elapsed,condition});
+        Object.assign(c,{x,z,elapsed,condition,shift});
         if (damageCause) c.damageCause=damageCause;
       }
     }).catch(err=>toast(w('progressSave',{reason:err.message}))).finally(()=>{this.saving=false;});
@@ -360,7 +446,7 @@ const Freight = {
       const route=this.routes[saved.kind];
       if (route && (!this.hasStation(saved) || Boat.ship.grade<route.grade)) throw Error(w('useRightBoat'));
       const goods=specialtyCargo[saved.kind];
-      const trade=saved.kind==='trade' && this.proceeds(saved.terms,live.condition);
+      const trade=saved.kind==='trade' && this.proceeds(saved.terms,live.condition,this.aboardShare(live));
       const lit=saved.kind==='glass' && saved.destination==='cape' && live.condition>=.60;
       const firstLight=lit && !d.freight.lensInstalled;
       const receipt=Treasury.settle(d,trade?trade.gross:this.payment(live,d),
@@ -374,9 +460,9 @@ const Freight = {
       const amount=trade?w(trade.profit>=0?'tradeProfit':'tradeLoss',{sale:trade.sale,claim:trade.claim,delta:Math.abs(trade.profit)}):
         w(firstLight?'lampPay':'freightPay',{gross:receipt.gross,bonus:this.firstLightBonus});
       const damage=goods && goods.pay-receipt.gross;
-      const lossNote=!goods && live.damageCause && live.condition<1 ?
-        ' · '+w('freightLoss',{percent:Math.round(live.condition*100),cause:record(live.damageCause)}) : '';
-      const payment=damage>0 ? w('damagePaid',{quoted:goods.pay,cause:live.damageCause?record(live.damageCause):w('waveDamage'),damage,amount}) : amount+lossNote;
+      const lossNote=this.missingNote(live)+(!goods && live.damageCause && live.condition<1 ?
+        ' · '+w('freightLoss',{percent:Math.round(live.condition*100),cause:record(live.damageCause)}) : '');
+      const payment=damage>0 ? w('damagePaid',{quoted:goods.pay,cause:live.damageCause?record(live.damageCause):w('waveDamage'),damage,amount})+this.missingNote(live) : amount+lossNote;
       let words;
       if (goods) words=w('goodsDelivered',{cargo:record(goods.name)});
       else if (firstLight) words=w('paidLamps');

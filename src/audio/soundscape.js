@@ -811,7 +811,9 @@ const Snd = {
       this.strainEventId=event?.id || 0;
       return;
     }
-    if (!event || event.id===this.strainEventId) return;
+    if (!strain) return;
+    this.soundOverdrive(strain);
+    if (event.id===this.strainEventId) return;
     this.strainEventId=event.id;
     if (strain.time-event.time>.85 || Boat.area<.04) return;
     this.soundRigStrain(strain,event);
@@ -825,6 +827,37 @@ const Snd = {
     this.burst(this.pink,t,.093,750*pitch,1.4,level,'bandpass',out,.008,410*pitch,strain.random());
     const ring=this.tone(t+.011,.126,284*pitch,196*pitch,.22*level,out,'triangle',.004);
     ring.onended=()=>out.disconnect();
+  },
+  // Canvas worked past its strength complains again and again, quicker as it nears parting.
+  soundOverdrive(strain) {
+    const now=this.ctx.currentTime, warning=Boat.area<.04 ? 0 : Math.max(...strain.masts.map(mast=>RigStrain.warning(mast)));
+    if (!warning) { this.nextGroan=now+.35; return; }
+    if (now<(this.nextGroan ?? 0)) return;
+    this.nextGroan=now+lerp(2.3,.55,warning)*(.8+.4*audioRandom());
+    const mast=strain.masts.reduce((worst,m)=>m.fatigue>worst.fatigue ? m : worst);
+    const [distance,pan]=this.location(...M4.xform(Boat.model,[0,lerp(mast.base,mast.top,.5),mast.z]));
+    const level=(.30+.45*warning)/(1+(distance/14)**1.35), out=this.fxPan(pan,.05,this.exterior), pitch=this.hullPitch();
+    // Timber under load, then the loose leech cracking.
+    this.playFoley('creakLoad',now,(.82+.25*warning+.12*audioRandom())*Math.sqrt(pitch),level,out);
+    const crack=now+.12+.2*audioRandom();
+    this.playFoley('sailFlutter',crack,.95+.35*warning,1.1*level,out);
+    this.tone(now,.34,(76+70*warning)*pitch,(66+48*warning)*pitch,.35*level,out,'triangle',.05);
+    setTimeout(()=>out.disconnect(),4000);
+  },
+  // Stitches let go one after another, then the whole seam, then the ends flog.
+  ripCanvas(panel) {
+    if (!this.ready || this.ctx.state!=='running' || document.hidden) return;
+    const t=this.ctx.currentTime, pitch=this.hullPitch(), {plan,sail}=panel;
+    const [distance,pan]=this.location(...M4.xform(Boat.model,[0,plan.y,sail.z+plan.z]));
+    const level=.95/(1+(distance/16)**1.35), out=this.fxPan(pan,.08,this.exterior);
+    for (let i=0,at=0;i<9;i++) {
+      this.burst(this.white,t+at,.045+.012*i,(1500+260*i)*pitch,1.1,(.25+.05*i)*level,'bandpass',out,.003,(2300+300*i)*pitch);
+      at+=.075-.006*i;
+    }
+    this.burst(this.white,t+.44,.52,2900*pitch,.7,.85*level,'bandpass',out,.02,820*pitch);
+    this.burst(this.brown,t+.46,.16,420*pitch,.8,1.1*level,'lowpass',out,.004,130*pitch);
+    for (let i=0;i<4;i++) this.playFoley('sailFlutter',t+.8+.34*i,1.2-.07*i,(.75-.1*i)*level,out);
+    setTimeout(()=>out.disconnect(),6000);
   },
   updateGrill(round, heat, reach, pan, contact=false) {
     if(contact)this.stopGrill();

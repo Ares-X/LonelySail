@@ -8,6 +8,7 @@ export default {
   boatyardKey:"Boatyard (B)",
   boatyard:"Boatyard",
   patchLeak:"Patch the leak",
+  mendSail:"Sew the torn sail",
   eatGrilledFish:"Eat grilled fish",
   rainGuide:"Lighthouse in Rain trial",
   rainTitle:"Lighthouse in Rain · Prologue trial",

@@ -13,6 +13,7 @@ import {
   PROVISIONS_ITEMS, PROVISIONS_MEAL_LIMIT, PROVISIONS_REPAIR_CAP, PROVISIONS_REPAIR_DURATION,
   PROVISIONS_REPAIR_GAIN, PROVISIONS_REPAIR_MAX_SPEED, provisionsRecord
 } from '../storage/provisions-record.js';
+import { Waves } from '../world/waves.js';
 import { keepersTower } from '../world/keepers-tower.js';
 import { Anchorage, CampShore, Fishing, Freight, Ledger, PortOffice, Treasury, VoyageSurvival } from '../voyage/aboard.js';
 
@@ -30,6 +31,9 @@ const Provisions = {
     this.repairCard = byId('provision-repair-card');
     this.repairText = byId('provision-repair-text');
     this.repairCancel = byId('provision-repair-cancel');
+    this.mendButton = byId('provision-mend');
+    this.mendLabel = this.mendButton.querySelector('.tool-label');
+    this.mendButton.onclick = () => { if (this.startMend()) closeDeckTools(); };
     this.repairButton.onclick = () => { if (this.startRepair()) closeDeckTools(); };
     this.mealButton.onclick = () => { closeDeckTools(); this.eatMeal(); };
     this.repairCancel.onclick = () => this.cancelRepair(t('provisions','cancelled'));
@@ -61,6 +65,22 @@ const Provisions = {
       return t('provisions','purchaseReceipt',{item:supplyName(itemId),count:1,aboard:draft.provisions[itemId]});
     });
   },
+  newJob(duration, sail = false) {
+    return {elapsed: 0, duration, sail, ship: Boat.ship.id, epoch: VoyageSurvival.epoch,
+      archiveId: Ledger.state.archiveId, committing: false};
+  },
+  // Sewing wants the sail down on a quiet deck: at anchor, out of the wind.
+  sewingWeather: () => !!Anchorage.point && Boat.aws < 11 && Waves.Hs < 2,
+  startMend() {
+    if (this.repair || isVoyagePreview() || !Ledger.loaded || !VoyageSurvival.canAct || CampShore.active) return false;
+    if (!this.sewingWeather()) {
+      toast(t('provisions',Anchorage.point ? 'mendTooRough' : 'mendAtAnchor'));
+      return false;
+    }
+    this.repair = this.newJob(24,true);
+    this.syncHud();
+    return true;
+  },
   startRepair() {
     if (this.repair) return false;
     if (isVoyagePreview() || !Ledger.loaded || !VoyageSurvival.canAct || CampShore.active) return false;
@@ -78,14 +98,7 @@ const Provisions = {
       toast(t('provisions','slowDown',{speed:PROVISIONS_REPAIR_MAX_SPEED}));
       return false;
     }
-    this.repair = {
-      elapsed: 0,
-      duration: PROVISIONS_REPAIR_DURATION,
-      ship: Boat.ship.id,
-      epoch: VoyageSurvival.epoch,
-      archiveId: Ledger.state.archiveId,
-      committing: false,
-    };
+    this.repair = this.newJob(PROVISIONS_REPAIR_DURATION);
     toast(t('provisions','started',{seconds:PROVISIONS_REPAIR_DURATION}));
     this.syncHud();
     return true;
@@ -96,13 +109,28 @@ const Provisions = {
     if (reason) toast(reason);
     this.syncHud();
   },
+  checkJob(job, draft) {
+    if (this.repair !== job || !VoyageSurvival.canAct || CampShore.active || draft.navigation.epoch !== job.epoch || draft.navigation.casualty ||
+        draft.fleet.active !== job.ship || draft.archiveId !== job.archiveId) {
+      throw Error(t('provisions',job.sail ? 'mendStopped' : 'staleJob'));
+    }
+  },
+  finishMend(job) {
+    job.committing = true;
+    Ledger.change(draft => {
+      this.checkJob(job,draft);
+      const fit = Shipyard.fit(job.ship, draft.shipyard);
+      if (!fit.torn) throw Error(t('provisions','mendStopped'));
+      draft.shipyard[job.ship] = {...fit, torn:{...fit.torn,mended:true}};
+    }).then(() => toast(t('provisions','mended'))).catch(error => toast(error.message)).finally(() => {
+      if (this.repair === job) this.repair = null;
+      this.syncHud();
+    });
+  },
   finishRepair(job) {
     job.committing = true;
     Ledger.change(draft => {
-      if (this.repair !== job || !VoyageSurvival.canAct || CampShore.active || draft.navigation.epoch !== job.epoch || draft.navigation.casualty ||
-          draft.fleet.active !== job.ship || draft.archiveId !== job.archiveId) {
-        throw Error(t('provisions','staleJob'));
-      }
+      this.checkJob(job,draft);
       if ((draft.provisions?.repairKit || 0) < 1) throw Error(t('provisions','kitGone'));
       const fit = Shipyard.fit(job.ship, draft.shipyard);
       if (fit.condition >= PROVISIONS_REPAIR_CAP && VoyageSurvival.flood <= 0) throw Error(t('provisions','alreadyRepaired'));
@@ -152,12 +180,14 @@ const Provisions = {
     const job = this.repair;
     if (job && !job.committing) {
       if (CampShore.active || Boat.ship.id !== job.ship || VoyageSurvival.epoch !== job.epoch) {
-        this.cancelRepair(t('provisions','interrupted'));
+        this.cancelRepair(t('provisions',job.sail ? 'mendStopped' : 'interrupted'));
+      } else if (job.sail && !this.sewingWeather()) {
+        this.cancelRepair(t('provisions','mendStopped'));
       } else if (!Anchorage.point && this.speedMs() > PROVISIONS_REPAIR_MAX_SPEED) {
         this.cancelRepair(t('provisions','tooFast',{speed:PROVISIONS_REPAIR_MAX_SPEED}));
       } else {
         job.elapsed = Math.min(job.duration, job.elapsed + dt);
-        if (job.elapsed >= job.duration) this.finishRepair(job);
+        if (job.elapsed >= job.duration) job.sail ? this.finishMend(job) : this.finishRepair(job);
       }
     }
     this.syncHud();
@@ -168,10 +198,14 @@ const Provisions = {
     const meals = p?.meals?.length || 0;
     const show = !isVoyagePreview() && Ledger.loaded && underway && Activity.survival === 'aboard' && !CampShore.active;
     const hideKit = !show || !kits, hideMeal = !show || !meals;
+    const torn = show && VoyageSurvival.torn, hideMend = !torn || torn.mended;
+    if (this.mendButton.hidden !== hideMend) this.mendButton.hidden = hideMend;
+    if (this.mendButton.disabled !== !!this.repair) this.mendButton.disabled = !!this.repair;
     if (this.repairButton.hidden !== hideKit) this.repairButton.hidden = hideKit;
     const tag = document.documentElement.dataset.gameLanguage === 'zh' ? 'zh-Hans' : 'en';
-    setReadoutAttribute(this.repairLabel,'lang',tag);
-    setReadout(this.repairLabel, this.repair ? t('provisions','patching') : t('provisions','patchReady',{kits}));
+    setReadoutAttribute(this.repairLabel,'lang',tag); setReadoutAttribute(this.mendLabel,'lang',tag);
+    setReadout(this.mendLabel, t('provisions',this.repair?.sail ? 'mending' : 'mendSail'));
+    setReadout(this.repairLabel, this.repair && !this.repair.sail ? t('provisions','patching') : t('provisions','patchReady',{kits}));
     if (this.repairButton.disabled !== !!this.repair) this.repairButton.disabled = !!this.repair;
     if (this.mealButton.hidden !== hideMeal) this.mealButton.hidden = hideMeal;
     setReadout(this.mealLabel,t('provisions','mealHud',{count:meals}));
@@ -183,7 +217,7 @@ const Provisions = {
       setReadoutAttribute(this.repairCard,'lang',tag);
       setReadoutAttribute(this.repairCard,'aria-label',t('provisions','repairPanel'));
       setReadout(this.repairCancel,t('provisions','stopRepair'));
-      setReadout(this.repairText, this.repair.committing ? t('provisions','committing') : t('provisions','progress',{seconds:left}));
+      setReadout(this.repairText, this.repair.sail ? t('provisions','mending') : this.repair.committing ? t('provisions','committing') : t('provisions','progress',{seconds:left}));
     }
   },
   render(root) {

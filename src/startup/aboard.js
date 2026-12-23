@@ -1,6 +1,7 @@
 // Hands the played voyage's owners to the scene, which otherwise sails empty (voyage/aboard.js).
 import { comeAboard } from '../voyage/aboard.js';
 import { Shipyard } from '../vessels/shipyard.js';
+import { drawAdrift, drawDeckCargo } from '../render/passes/deck-cargo.js';
 import { drawFrontSpray } from '../render/passes/front-spray.js';
 import { installFrontEvents } from '../world/front-events.js';
 import { installStormLookout } from '../world/waves.js';
@@ -65,7 +66,7 @@ export function boardVoyage() {
     Fishing, FishingEcology, FishingHUD, FishingRodMotion, FishingStation, FishingVisual, FogVoyage, FogWater, FreeSeaEncounters, SeaWatch,
     Freight, HarbourContracts, HelmAssist, HomeBay, Keys, Ledger, MailRelay, Naturalist, OffshoreMail, PassagePilot,
     PortOffice, Provisions, SailTrial, ShoreSalvage, Snd, StoryCutscene, StoryEvents, StoryPlaces, TempleView, Treasury, UI, VoyageLog, VoyageSurvival,
-    advanceWorldCircuit, drawFrontSpray, campScene, portLightPool, clearGraphicsVoyage, crossPolarFrame, departureSailArea, feedingCell, feedingTurn, fishingGroundAt,
+    advanceWorldCircuit, drawFrontSpray, drawDeckCargo, drawAdrift, campScene, portLightPool, clearGraphicsVoyage, crossPolarFrame, departureSailArea, feedingCell, feedingTurn, fishingGroundAt,
     frame, input, isDeparturePreview, keyHalyard, keyHelm, modalPaused, readGraphicsVoyage,
     permitsShoalFeedingSign, workedWaterNear, refreshDepartureWeather, resetVoyageClock, schoolProfile, setSail, stopAnimationLoop,
     strikeGrounding:(id,closing)=>Shipyard.strike(id,closing), voyageRate

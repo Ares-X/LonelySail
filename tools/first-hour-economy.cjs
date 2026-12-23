@@ -98,7 +98,7 @@ function repairReadout(){
  return {getAttribute:name=>attrs.get(name)??null,setAttribute(name,value){attrs.set(name,String(value));}};
 }
 function resetRepairHud(Provisions){
- Object.assign(Provisions,{repair:null,repairButton:{},repairLabel:repairReadout(),mealButton:{},repairCard:repairReadout(),repairCancel:{},repairText:{}});
+ Object.assign(Provisions,{repair:null,repairButton:{},repairLabel:repairReadout(),mealButton:{},mendButton:{},mendLabel:repairReadout(),repairCard:repairReadout(),repairCancel:{},repairText:{}});
 }
 
 function node(label){

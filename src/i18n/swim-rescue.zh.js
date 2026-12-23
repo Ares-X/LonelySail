@@ -5,7 +5,7 @@ export default {
   waveHelmReturned:"来浪逼近 · 已交还船舵",
   waveConditionLoss:"船况 −{loss}%",
   waveHoldFlooding:"船舱进水",
-  waveCargoLost:"破浪冲过甲板 · 货物已经落海",
+  waveCargoLost:"破浪冲过甲板 · 一件货被卷下了海",
   wreckEpitaph:"航行 {days} 天 · {waters}。这份硬核存档已经清空。",
   wreckWaters:"到过{waters}",
   wreckStayedAtSea:"未驶出公海",

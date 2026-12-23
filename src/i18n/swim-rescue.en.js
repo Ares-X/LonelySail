@@ -5,7 +5,7 @@ export default {
   waveHelmReturned:"A wave is closing in. Take the helm.",
   waveConditionLoss:"Hull condition −{loss}%",
   waveHoldFlooding:"Water is entering the hold",
-  waveCargoLost:"A wave broke over the deck. The cargo went overboard.",
+  waveCargoLost:"A wave broke over the deck and took a piece of cargo overboard.",
   wreckEpitaph:"Days at sea: {days} · {waters}. This Hardcore save has been erased.",
   wreckWaters:"Reached {waters}",
   wreckStayedAtSea:"Never left open water",

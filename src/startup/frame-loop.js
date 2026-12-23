@@ -25,7 +25,7 @@ let last = null, running = true, faultStreak = 0;
 const ecoFrameInterval=1000/30;
 let nextEcoFrame=-Infinity, lastSlowFrameEnd=null;
 function voyageRate() {
-  if (VoyageSurvival.forcedPace || SeaWatch.remaining>0) return 1;
+  if (VoyageSurvival.forcedPace || VoyageSurvival.strained || SeaWatch.remaining>0) return 1;
   if (PassagePilot.target) return PassagePilot.effectiveRate;
   return manualPace.fast && manualPace.available() ? 3 : 1;
 }
