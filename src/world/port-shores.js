@@ -326,6 +326,13 @@ export function inChurchyard(x,z) {
   return x >= -79 && x <= -62 && z <= -171 && z >= -190;
 }
 
+/** Whether the port has built, paved or planted here itself, with `room` metres to spare around it. */
+export function townGround(x,z,room=0) {
+  const quay=Math.abs(x)<58.5+room && z>-69.1-room;
+  const forecourt=Math.abs(x+27)<5.4+room && Math.abs(z+103)<4.2+room;
+  return quay || forecourt || inChurchyard(x,z) || nearestPlot('home',x,z).margin<.9+room || nearestLane('home',x,z).nearest<3+room;
+}
+
 // Every sill, lane and churchyard corner was laid on the hill as it lay. Between them its surface passes through
 // those levels, so that a plot is never dug far into the slope or built far out of it.
 let levels;

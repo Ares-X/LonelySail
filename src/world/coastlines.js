@@ -1,7 +1,7 @@
 import sceneLabels from '../core/scene-identifiers.js';
 import { seaClimateAt } from './climate.js';
 import { polarSeamWater, polarShelfBed } from './polar-passages.js';
-import { ground, inChurchyard, lighthouseFoot, nearestLane, nearestPlot, shores } from './port-shores.js';
+import { ground, lighthouseFoot, nearestLane, nearestPlot, shores, townGround } from './port-shores.js';
 import { homeIslandSurvey, openWaterClearings, placePoint, worldDatum } from './layout.js';
 import { Boat } from '../vessels/boat-state.js';
 import {
@@ -1201,7 +1201,7 @@ function* addIslandScrub(B,I){
       let patch=B,beside=false;
       if(town){
         const u=Globe.dx(I.x-origin.x)+x, v=I.z-origin.z+z;
-        const tended=town==='home' ? inChurchyard(u,v) || nearestPlot(town,u,v).margin<3.6 : Math.hypot(u+82,v-61)<21;
+        const tended=town==='home' ? townGround(u,v,1) || nearestPlot(town,u,v).margin<3.6 : Math.hypot(u+82,v-61)<21;
         const lane=nearestLane(town,u,v).nearest;
         beside=town==='home' && lane<12;
         if(tended || lane<4)patch=new WoodlandMesh();
@@ -1647,7 +1647,7 @@ function* buildShoreTurf(I,cx,cz,near){
     keep(x,z){
       if(!town)return true;
       const u=Globe.dx(I.x-town.x)+x,v=I.z-town.z+z;
-      return !inChurchyard(u,v) && nearestLane('home',u,v).nearest>3;
+      return !townGround(u,v);
     }},
     (r,x,y,z,w)=>coastalThicket(B,r,x,y-.05,z,w,wind,arid || town?.62:.36+.3*r()),
     (r,x,y,z,w)=>addShoreBoulder(B,I,r,x,y,z,w,w*(.6+.35*r()),w*(.5+.4*r()),stone,r()*TAU));

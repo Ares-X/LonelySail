@@ -38,7 +38,7 @@ function* addShoreTurf(B,{cx,cz,seed,heightAt,keep,wind,arid,near},addShrub,addS
       const patch=.62*vnJ(x*.085,z*.085,seed+3)+.38*vnJ(x*.29,z*.29,seed+9);
       // The foredune starts above the reach of storms, with straw-coloured clumps standing apart in the sand.
       const crest=smooth(1.15,2.7,y+1.3*(patch-.5)), inland=smooth(2.4,6.5,y);
-      if(y<1.9 && pick>1.012-.05*patch){addStone(r,x,y,z,.09+.30*r()*r());continue;}
+      if(y<1.9 && pick>1.012-.05*patch){if(keep(x,z))addStone(r,x,y,z,.09+.30*r()*r());continue;}
       const cover=crest*(.12+.5*smooth(.32,.6,patch)+.62*inland)*(arid?.55:1);
       if(pick>cover || !keep(x,z))continue;
       const grade=Math.hypot(heightAt(x+.8,z)-y,heightAt(x,z+.8)-y)/.8;

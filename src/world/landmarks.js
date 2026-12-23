@@ -1,6 +1,6 @@
 import sceneLabels from '../core/scene-identifiers.js';
 import { homeBank } from './home-relief.js';
-import { nearestLane, shores } from './port-shores.js';
+import { nearestLane, shores, townGround } from './port-shores.js';
 import { Globe, HARBOURS, homeBayBerth, moonGateSight } from './geography.js';
 import { makeTexture, writeTexture } from '../render/gpu.js';
 import { M4, TAU, add3, clamp, lerp, mix3, mulberry32, norm3, scale3, smooth } from '../core/math.js';
@@ -619,6 +619,7 @@ function* placeShoreRocks(B,I,color,seed,count,size=1) {
       const ground=islHeightJ(I,x,z);
       if(ground<-.6 || ground>10.3)continue;
       const w=width*(k?(.20+.32*r())*(1-.60*toe):1);
+      if(I.kind==='setsail' && townGround(Globe.dx(I.x-shores.home.origin.x)+x,I.z-shores.home.origin.z+z,1.15*w))continue;
       addShoreBoulder(B,I,r,x,ground,z,w,w*(.58+.34*r()),w*(.50+.42*r()),color,drift+.9*(r()-.5));
     }
   }
