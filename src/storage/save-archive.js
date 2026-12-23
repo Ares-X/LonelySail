@@ -118,7 +118,7 @@ const SaveArchive = {
   // A new story keeps this machine's settings and drops its progress. The old one is
   // kept in the same database, in the backup format, until the next new story.
   previousKey:'backup:previous-story',
-  progressKeys:['ship','fishing-log.','fishing-target','school-pressure','cabin-note'],
+  progressKeys:['ship','fishing-log.','fishing-target','deep-soundings','school-pressure','cabin-note'],
   async restartUnreadable() {
     // Only replace the unreadable record. Another tab may have restored a valid
     // account while the player was deciding. Keep the last good backup intact.

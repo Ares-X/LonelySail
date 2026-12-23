@@ -199,7 +199,8 @@ const Freight = {
   surveySounding(point) {
     if (SeaRisk.at(point.x,point.z).id!=='abyss') return {hint:w('wrongWater')};
     const bed=fishingBedAt(point,0);
-    if (bed.kind==='deep' || !Number.isFinite(bed.depth)) return {hint:w('noBottom')};
+    // The survey lead carries an ordinary line.
+    if (bed.kind==='deep' || !(bed.depth<=62)) return {hint:w('noBottom')};
     if (bed.kind==='dry') return {hint:w('dryReef')};
     return {station:{x:point.x,z:point.z,depth:Math.round(bed.depth)}};
   },

@@ -20,6 +20,7 @@ import { Naturalist } from '../journal/naturalist.js';
 import { Fishing } from '../fishing/angling.js';
 import { FishingSound, FishingStation, toggleFishing } from '../fishing/station-and-sound.js';
 import { FishingHUD, FishingLead } from '../fishing/catch-journal.js';
+import { DeepLine } from '../fishing/deep-line.js';
 import { VoyageSurvival } from '../voyage/survival.js';
 import { PortOffice } from '../harbour/port-office.js';
 import { CampShore } from '../camping/shore.js';
@@ -317,7 +318,7 @@ function onHelmKeyDown(e) {
       if (!e.repeat) Fishing.tryLand();
     } else if (k==='r' && Fishing.keepPlan) {
       if (!e.repeat) Fishing.releaseCatch();
-    } else if (k==='p' && Activity.fishing==='ready') {
+    } else if (k==='p' && Activity.fishing==='ready' && !Fishing.deepDrop) {
       if (!e.repeat) FishingLead.start();
     } else if (k === 'c') {
       if (!e.repeat) FishingStation.toggleView();
@@ -327,6 +328,9 @@ function onHelmKeyDown(e) {
       if (Activity.fishing === 'ready') {
         const range=Fishing.castRange+(e.code==='ArrowUp'?1:-1);
         if (range>=5 && range<=Fishing.rod.range) Fishing.setRange(range);
+      } else if (Fishing.deepWaiting) {
+        if (e.repeat) return;
+        if (e.code==='ArrowDown') DeepLine.payOut(); else DeepLine.brake();
       } else if (Activity.fishing==='fight') Fishing.liftTarget=e.code==='ArrowUp'?1:0;
     } else return;
     e.preventDefault(); FishingHUD.update(0); return;

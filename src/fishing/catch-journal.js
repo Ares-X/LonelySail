@@ -1,3 +1,4 @@
+import { DeepLine } from './deep-line.js';
 import { anglingReadout, anglingText } from '../i18n/angling.js';
 import { UI } from '../voyage/aboard.js';
 import { Activity } from '../voyage/activity.js';
@@ -16,7 +17,8 @@ import {
   fishingGroundAt, fishingGrounds, fishingHours, fishingPeriods, fishingRarities, fishingWeathers
 } from './grounds-and-gear.js';
 import { journalText as j, fishName, habitatNote, baitName, baitNote, journalChoice } from '../i18n/fishing-journal.js';
-import { Fishing, specimenVisualSeed } from './angling.js';
+import { Fishing } from './angling.js';
+import { specimenVisualSeed } from './species.js';
 import { MeshGeometry } from '../vessels/mesh-geometry.js';
 import { buildLandedCoastalSilver, landedSilverProfiles } from './sand-whiting-visual.js';
 import { buildSparidSurface, landedSparidProfiles } from './landed-sparid-visual.js';
@@ -34,7 +36,7 @@ import { readLocal, removeLocal, voyageProgressPrefix, writeLocal } from '../sto
 /* ---------- tackle, fishing controls and the catch journal ---------- */
 // The book says what a fish eats, never which bait to hang.
 const preyOf={shrimp:'shrimp',worm:'worm',sardine:'fish','live-scad':'fish',clam:'clam',squid:'squid'};
-const waterLayer=f=>f.layer!=='deep' ? f.layer || 'midwater' : f.substrate ? 'deepSlope' : f.periods.includes('night') ? 'deepRiser' : 'deep';
+const waterLayer=f=>f.layer==='bottom' && f.depths?.[0]>=60 ? 'deepGround' : f.layer!=='deep' ? f.layer || 'midwater' : f.substrate ? 'deepSlope' : f.periods.includes('night') ? 'deepRiser' : 'deep';
 function waterFeel({water:[cold,warm]}) {
   const middle=(cold+warm)/2;
   return middle<8 ? 'cold' : middle<16 ? 'cool' : middle<22 ? 'mild' : 'warm';
@@ -371,7 +373,8 @@ const FishGuide = {
     if (visible) this.syncSite(spot,summary ?? fishingConditionSummary(sea,conditions));
     const reachable=bed && !exposed && Fishing.canReachBed(point,bed);
     const bedKind=bed && (reachable?bed.kind:'deep');
-    const openAt=(f,g)=>Fishing.biteWeight(f,g,conditions,null,0,0,'',undefined,undefined,bedKind)>0;
+    const depth=reachable ? bed.depth : undefined;
+    const openAt=(f,g)=>Fishing.biteWeight(f,g,conditions,null,0,0,'',depth,depth,bedKind)>0;
     waters.disabled=now;
     if (now) waters.value=here;
     const ground=waters.value;
@@ -520,11 +523,12 @@ const FishGuide = {
     if (!note || note.trolling || Fishing.trollSelected || (ground && note.ground!==ground)) return null;
     const bait=Fishing.baits.find(b=>b.id===note.bait);
     if (!bait || !Fishing.baitInStock(bait)) return null;
-    const method=note.method;
+    const method=note.deep ? 'deep' : note.method;
+    if (note.deep && !Fishing.offersDeepDrop) return null;
     // Actual bite depth can differ from the stop setting in shoal water.
     const depth=method==='float' && [.5,1.5,3,6].includes(note.floatSetting) ? note.floatSetting : null;
-    const sinker=method==='bottom' && [15,45,90].includes(note.sinkerGrams) ? note.sinkerGrams : null;
-    if (Fishing.method===method && Fishing.bait===bait && (!depth || depth===Fishing.floatSetting) &&
+    const sinker=(note.deep ? [500,1000] : method==='bottom' ? [15,45,90] : []).includes(note.sinkerGrams) ? note.sinkerGrams : null;
+    if ((Fishing.deepDrop ? 'deep' : Fishing.method)===method && Fishing.bait===bait && (!depth || depth===Fishing.floatSetting) &&
         (!sinker || sinker===Fishing.sinkerGrams)) return null;
     const setup=[j(method),baitName(bait),depth?depth+j('m'):sinker?sinker+j('g'):''].filter(Boolean).join(' · ');
     return {method,bait,depth,sinker,label:anglingText('reuseRecord',{setup})};
@@ -566,7 +570,7 @@ const FishGuide = {
     const response=this.fightNote(n.response);
     const actions=[take && Number.isFinite(n.strikeDelay) ? j('strikeRecord',{take,seconds:n.strikeDelay.toFixed(1)}) : take,
       response,Number.isFinite(n.tow) && n.tow>=1 ? j('towRecord',{distance:n.tow}) : ''].filter(Boolean);
-    const method=n.trolling?j('troll'):{float:j('float'),lure:j('lure'),bottom:j('bottom')}[n.method];
+    const method=n.trolling?j('troll'):n.deep?j('deep'):{float:j('float'),lure:j('lure'),bottom:j('bottom')}[n.method];
     const sinker=n.method==='bottom' && Number.isFinite(n.sinkerGrams)?j('sinkerRecord',{grams:n.sinkerGrams}):'';
     const bed=n.method==='bottom' && ['rock','sand','silt'].includes(n.bedKind)?j('comma')+bedName(n.bedKind):'';
     return j('specimenEntry',{water:groundName(n.ground),time:shipClock(n.hour),weather:weatherName(n.weather),
@@ -608,6 +612,7 @@ const FishGuide = {
       const baits=known.bait.map(id=>Fishing.baits.find(b=>b.id===id));
       tried('bait',known.bait,f.food.length,id=>baitName(baits.find(b=>b.id===id)));
       if (known.waterC) add(j('waterSeen'),j('waterRange',{range:known.waterC[0]===known.waterC[1] ? known.waterC[0] : known.waterC.join('–')}));
+      if (known.depth) add(j('depthSeen'),j('depthRange',{range:known.depth[0]===known.depth[1] ? known.depth[0] : known.depth.join('–')}));
       const lure=baits.find(b=>b.id===Fishing.baitId && b.method==='lure') || baits.find(b=>b.method==='lure');
       if (lure) add(j('retrieve'),fishRetrieveHint(f,lure.id));
       const kind=fishBehaviour(f), behaviour=fishBehaviourNotes[kind];
@@ -839,6 +844,7 @@ const deployedLineLabel=span=>j('lineLength',{span:span.toFixed(1)});
 const soundingLineLabel=(depth,span)=>j('depthRead')+leadDepthLabel(depth)+' · '+deployedLineLabel(span);
 
 function fishingWaterMessage() {
+  if (Fishing.deepDrop) return anglingReadout(Fishing.message);
   if (FishingStation.pierInSight) return j('pierHint');
   if (Fishing.method==='bottom') {
     if (Fishing.bottomExposed) return j('dryWater');
@@ -924,6 +930,7 @@ const FishingHUD = {
       if (e.pointerType==='touch' && !e.isPrimary) { e.preventDefault(); useLandingGear(e.pointerId); }
     };
     const changeLift=()=>{
+      if (Fishing.deepWaiting) { DeepLine.payOut(); this.update(0); action.focus({preventScroll:true}); return; }
       if (Activity.fishing!=='fight') return;
       Fishing.liftTarget=Fishing.liftTarget>=.5?0:1; this.update(0); action.focus({preventScroll:true});
     };
@@ -977,6 +984,7 @@ const FishingHUD = {
       writeLocal(assistKey,e.target.value);
     };
     byId('fish-sinker').onchange = e => { Fishing.sinkerGrams=Number(e.target.value); this.update(0); };
+    byId('fish-deep-sinker').onchange = e => { Fishing.sinkerGrams=Number(e.target.value); this.update(0); };
     byId('fish-use-lure').onclick = () => {
       Fishing.replaceEmptyBait(true); action.focus({preventScroll:true}); this.update(0);
     };
@@ -984,7 +992,7 @@ const FishingHUD = {
     byId('fish-journal').onclick = () => this.openBook(false);
     byId('fish-book-close').onclick = byId('fish-kit-done').onclick = () => this.closeBook();
     book.oncancel = e => { e.preventDefault(); this.closeBook(); };
-    for (const method of ['float','lure','bottom','troll']) byId('fish-method-' + method).onclick = () => {
+    for (const method of ['float','lure','bottom','troll','deep']) byId('fish-method-' + method).onclick = () => {
       Fishing.castError=''; Fishing.setMethod(method); this.fillKit(); this.update(0);
     };
     byId('fish-method-troll').hidden=!Fishing.offersTroll;
@@ -1023,25 +1031,29 @@ const FishingHUD = {
       el.replaceChildren(...list.map(item => new Option(id==='fish-bait'?baitName(item):rodName(item), item.id)));
       el.value = selected;
     };
-    for (const method of ['float','lure','bottom','troll']) {
-      byId('fish-method-' + method).setAttribute('aria-pressed', String((Fishing.trollSelected?'troll':Fishing.method) === method));
+    const chosen=Fishing.trollSelected?'troll':Fishing.deepDrop?'deep':Fishing.method;
+    byId('fish-method-deep').hidden=!Fishing.offersDeepDrop;
+    for (const method of ['float','lure','bottom','troll','deep']) {
+      byId('fish-method-' + method).setAttribute('aria-pressed', String(chosen === method));
     }
-    select('fish-rod', Fishing.rods.filter(rod=>!rod.price || Ledger.state?.fishMarket.rods.includes(rod.id)), Fishing.rodId);
+    select('fish-rod', Fishing.rods.filter(rod=>Fishing.deepDrop ? rod.id==='deep' : !rod.price || Ledger.state?.fishMarket.rods.includes(rod.id)), Fishing.rodId);
     select('fish-bait', Fishing.baits.filter(bait => Fishing.baitFits(bait,Fishing.method)), Fishing.baitId);
     byId('fish-float-fitting').hidden=Fishing.method!=='float';
     byId('fish-float-weight-fitting').hidden=Fishing.method!=='float';
     byId('fish-float-weight').value=Fishing.heavyFloat?'heavy':'standard';
     byId('fish-float-depth').value=String(Fishing.floatSetting);
     byId('fish-line-assist').value=Fishing.lineAssist?'on':'off';
-    byId('fish-bottom-fitting').hidden=Fishing.method!=='bottom';
+    byId('fish-bottom-fitting').hidden=chosen!=='bottom';
+    byId('fish-deep-fitting').hidden=!Fishing.deepDrop;
+    byId('fish-deep-sinker').value=String(Fishing.sinkerGrams);
     byId('fish-sinker').value=String(Fishing.sinkerGrams);
-    byId('fish-hook-fitting').hidden=Fishing.method==='lure' || !!FirstBiteLesson.session;
+    byId('fish-hook-fitting').hidden=Fishing.method==='lure' || Fishing.deepDrop || !!FirstBiteLesson.session;
     byId('fish-hook-size').value=Fishing.wideHook?'wide':'standard';
     byId('fish-rod-note').textContent = j('landClock',{note:journalChoice('rodNote',Fishing.rod.id,Fishing.rod.note),length:Fishing.lineCapacity});
     const bait = Fishing.bait;
     byId('fish-bait-note').textContent = Fishing.trollSelected ?
       j('trollNote') :
-      (bait.method==='float' ? j('setUpBait',{stock:Ledger.state?.fishMarket.bait[bait.id]??'…'}) : j('reusable'))+baitNote(bait);
+      (bait.method==='float' ? j(Fishing.deepDrop?'setUpDeepBait':'setUpBait',{stock:Ledger.state?.fishMarket.bait[bait.id]??'…'}) : j('reusable'))+baitNote(bait);
     const water = Fishing.location();
     byId('fish-water-note').textContent = journalChoice('hint',water.id,water.hint);
     FishingLead.fillMarks();
@@ -1160,10 +1172,11 @@ const FishingHUD = {
     this.updateConditions();
     const ready = phase === 'ready', landed = phase === 'landed', result = landed || phase === 'lost';
     const bottom=Fishing.method==='bottom';
-    const waiting=bottom ? (Fishing.bottomExposed ? j('exposed') :
+    const deep=Fishing.deepDrop, paying=deep && DeepLine.running;
+    const waiting=deep ? j(paying?'deepRunning':Fishing.held?'deepWinding':'deepHolding') : bottom ? (Fishing.bottomExposed ? j('exposed') :
       {sinking:j('sinking'),holding:j('holding'),rolling:j('rolling'),short:j('short')}[Fishing.bottomState]) : j('watching');
-    const titles = {ready: Fishing.trollSelected?j('sternTroll'):bottom?j('bottom'):Fishing.method==='float'?j('floatCast'):j('lureCast'), cast:j('lineCast'), wait:waiting, retrieve:Fishing.troll?j('sternTroll'):j('drawFish'), fight:j('fight'), lost:Fishing.lineBroken?j('broken'):Fishing.recoveredLure?j('recovered'):j('emptyHook')};
-    const verbs = {ready:Fishing.held ? j('releaseCast') : j('chargeCast'), cast:j('paying'), wait:bottom && Fishing.bottomState==='short'?j('reposition'):j('lift'), retrieve:Fishing.troll?j('strikeLoad'):j('holdRetrieve'), fight:j('holdToReel'), landed:j('again'), lost:j('readyAgain')};
+    const titles = {ready: Fishing.trollSelected?j('sternTroll'):deep?j('deepTitle'):bottom?j('bottom'):Fishing.method==='float'?j('floatCast'):j('lureCast'), cast:deep?j('deepRunning'):j('lineCast'), wait:waiting, retrieve:Fishing.troll?j('sternTroll'):j('drawFish'), fight:j('fight'), lost:Fishing.lineBroken?j('broken'):Fishing.recoveredLure?j('recovered'):j('emptyHook')};
+    const verbs = {ready:deep ? j('deepDropVerb') : Fishing.held ? j('releaseCast') : j('chargeCast'), cast:j('paying'), wait:deep ? j(paying?'deepBrake':'deepWindUp') : bottom && Fishing.bottomState==='short'?j('reposition'):j('lift'), retrieve:Fishing.troll?j('strikeLoad'):j('holdRetrieve'), fight:j('holdToReel'), landed:j('again'), lost:j('readyAgain')};
     const catchFish = Fishing.catchFish;
     const heavy = FishingStation.heavyFight;
     const taught=phase==='bite' && !byId('fish-first-bite').hidden;
@@ -1233,7 +1246,8 @@ const FishingHUD = {
     else if (!ready && !result) {
       reading=Math.round(Fishing.distance)+j('m');
       if (retrieving || Fishing.troll) reading+=' · '+(Fishing.lureDepth<.05?j('surface'):j('lureDepth')+Fishing.lureDepth.toFixed(1)+j('m'));
-      if (display==='wait') {
+      if (deep) reading=j('deepOut')+Math.round(phase==='wait' ? DeepLine.out : Fishing.lineOut)+j('m');
+      else if (display==='wait') {
         if (bottom) reading=deployedLineLabel(deployedLineSpan(Fishing.target,Fishing.sinkerY));
         reading+=j('hookDepth')+Fishing.hookDepth.toFixed(1)+j('m');
       }
@@ -1268,9 +1282,11 @@ const FishingHUD = {
       j('castLocked',{range:Number(Fishing.pendingCast.range.toFixed(1))}) : Fishing.measuringCast ?
       j('castEstimate',{range:Fishing.plannedRange.toFixed(1)}) : FishingStation.aimHint()) : (display==='wait' || display==='retrieve') ? fishingWaterMessage() : anglingReadout(Fishing.fightTensionHint || Fishing.message);
     const load=landed && catchFish?.loadWarning;
+    const mates=landed && catchFish?.mates || [];
+    const string=mates.length ? '\n'+j('stringMates',{list:mates.map(m=>fishName(m.species)+' '+this.weight(m.weight)).join(j('listSep'))}) : '';
     const warning=load ? '\n'+anglingText('catchOverload',{load:Number(load.afterKg.toFixed(2)),limit:load.capacityKg}) : '';
-    byId('fish-message').textContent = (S.clockSlowed ? message+j('lowFrame') : message)+warning;
-    byId('fish-sound-row').hidden=!ready || empty;
+    byId('fish-message').textContent = (S.clockSlowed ? message+j('lowFrame') : message)+string+warning;
+    byId('fish-sound-row').hidden=!ready || empty || deep;
     byId('fish-sound').disabled=!!Fishing.pendingCast || Fishing.held;
     const sounded=ready && FishingLead.readingAt(Fishing.pendingCast?.point ?? Fishing.castPoint()), note=byId('fish-sound-note');
     note.hidden=!sounded;
@@ -1278,7 +1294,7 @@ const FishingHUD = {
       const retained=sounded===FishingLead.retainedMark;
       note.textContent=(retained?j('previous'):j('nearby'))+FishingLead.describe(sounded)+(retained?j('notBottom'):'');
     }
-    byId('fish-range-control').hidden = !ready;
+    byId('fish-range-control').hidden = !ready || deep;
     if (ready) {
       const range = byId('fish-range');
       range.max = Fishing.rod.range; range.value = Fishing.castRange;
@@ -1289,7 +1305,8 @@ const FishingHUD = {
     byId('fish-kit').disabled=byId('fish-journal').disabled=!!Fishing.pendingCast || (ready && Fishing.held);
     byId('fish-load').hidden = phase !== 'fight';
     const pump=byId('fish-pump');
-    pump.hidden=phase!=='fight';
+    pump.hidden=phase!=='fight' && !(Fishing.deepWaiting && !paying);
+    if (Fishing.deepWaiting) pump.textContent=j('deepPay');
     if (phase === 'fight') {
       pump.textContent=Fishing.liftTarget>=.5?j('lower'):j('raise');
       byId('fish-left').setAttribute('aria-pressed',String(Fishing.sideTarget<-.5));
