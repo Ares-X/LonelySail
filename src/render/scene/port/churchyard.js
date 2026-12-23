@@ -1,7 +1,7 @@
 import sceneLabels from '../../../core/scene-identifiers.js';
 import * as T from 'three';
 import {pi, seeded, V} from './kit.js';
-import {lantern} from './fittings.js';
+import {hemp, lantern} from './fittings.js';
 import {bench} from './joinery.js';
 import {thrift, grassTufts} from './patina.js';
 
@@ -36,6 +36,8 @@ function turf(K, g) {
   });
   for (let i = 0; i < 8; i++) {
     const z = 6.7 - i * .71, x = pathX(z);
+    // The paved court at the head of the stairs runs this far.
+    if (z > 4.5) continue;
     K.box(g, 'rock', 0xaea591, x, .037, z, rand(.79, 1.08), .118, rand(.45, .63),
       [0, rand(-.14, .14), .024 * Math.sin(i)], rand(.8, 1.12));
   }
@@ -50,12 +52,16 @@ function marker(K, parent, i, x, z) {
   K.box(g, 'rock', 0xb2aa98, 0, .105, 0, .82, .21, .5);
   K.box(g, 'rock', 0xc6bca6, 0, .223, 0, .74, .09, .39);
   const tablet = K.group(g, sceneLabels["headstone"], 0, .24, 0);
-  tablet.rotation.z = rand(-.063, .063);
+  tablet.rotation.z = rand(-.063, .063) * 1.9;
+  // The ground has let go of the older ones.
+  tablet.rotation.x = i === 7 ? -1.43 : i % 4 === 2 ? -.13 : .05 * Math.sin(i * 5);
+  if (i === 7) tablet.position.set(.05, .34, -.02);
   const rise = height - .19, shoulder = rise - (i % 3 === 0 ? .048 : .16);
   const slab = new T.Shape();
   slab.moveTo(-half, 0);
   slab.lineTo(half, 0);
-  slab.lineTo(half, shoulder);
+  if (i % 5 === 3) { slab.lineTo(half, shoulder * .66); slab.lineTo(half * .87, shoulder * .74); slab.lineTo(half * .62, shoulder); }
+  else slab.lineTo(half, shoulder);
   if (i % 3 === 1) slab.quadraticCurveTo(0, rise + .16, -half, shoulder);
   else {
     slab.lineTo(.43 * half, rise);
@@ -63,24 +69,34 @@ function marker(K, parent, i, x, z) {
     slab.lineTo(-half, shoulder);
   }
   slab.closePath();
-  const sign = new T.Path();
-  for (let j = 0; j < 8; j++) {
-    const a = j * pi / 4, r = j % 2 ? (i % 4 ? .034 : .061) : .092;
-    const u = r * Math.cos(a), v = rise - .19 + r * Math.sin(a);
-    if (j === 0) sign.moveTo(u, v);
-    else sign.lineTo(u, v);
-  }
+  // A compass star, a diamond or an anchor. Rain has taken the carving off the softer stones.
+  const worn = i % 4 === 2, sign = new T.Path(), top = rise - .19;
+  const outline = i % 7 === 3 || i % 7 === 5
+    ? [[-.014, .1], [-.014, .066], [-.05, .066], [-.05, .044], [-.014, .044], [-.014, -.058], [-.06, -.02], [-.078, -.05],
+      [0, -.11], [.078, -.05], [.06, -.02], [.014, -.058], [.014, .044], [.05, .044], [.05, .066], [.014, .066], [.014, .1]]
+    : Array.from({ length: 8 }, (_, j) => {
+      const r = j % 2 ? (i % 4 ? .034 : .061) : .092;
+      return [r * Math.cos(j * pi / 4), r * Math.sin(j * pi / 4)];
+    });
+  for (const [j, [u, v]] of outline.entries()) sign[j ? 'lineTo' : 'moveTo'](u, top + v);
   sign.closePath();
-  slab.holes.push(sign);
+  if (!worn) slab.holes.push(sign);
+  // Lines of lettering, broken into words. Some letters have filled with lichen.
   for (let j = 0; j < (rise > .58 ? 3 : 1); j++) {
-    const w = rand(.087, .17), y = rise - .35 - j * .066;
-    const cut = new T.Path();
-    cut.moveTo(-w, y); cut.lineTo(w, y); cut.lineTo(w, y - .024); cut.lineTo(-w, y - .024); cut.closePath();
-    slab.holes.push(cut);
+    const w = rand(.12, .19), y = rise - .35 - j * .066;
+    for (let u = -w; u < w - .03;) {
+      const end = Math.min(w, u + K.aged.rand(.03, .11));
+      if (K.aged.rand() > (worn ? .6 : .12)) {
+        const cut = new T.Path();
+        cut.moveTo(u, y); cut.lineTo(end, y); cut.lineTo(end, y - .019); cut.lineTo(u, y - .019); cut.closePath();
+        slab.holes.push(cut);
+      }
+      u = end + .017;
+    }
   }
   const geo = new T.ExtrudeGeometry(slab, {depth: .19, bevelSize: .006, bevelThickness: .014, bevelSegments: 1, curveSegments: 6});
-  const tint = [0x989387, 0xb3a894, 0x898b82, 0xafa99f][i % 4];
-  K.mesh(tablet, geo, 'plain', tint, 0, 0, -.095).userData.grit = .36;
+  const tint = [0x77705f, 0x8d816b, 0x6b6858, 0x857d6b][i % 4];
+  K.mesh(tablet, geo, 'plain', tint, 0, 0, -.095).userData.grit = .85;
   const {position: points, color} = geo.attributes;
   for (let v = 0; v < color.count; v++) {
     const p = points.getY(v) / rise;
@@ -89,6 +105,9 @@ function marker(K, parent, i, x, z) {
   }
   K.box(tablet, 'plain', 0x232420, 0, rise - .33, .067, .42, .522, .025);
   thrift(K, g, rand(-.31, .31), .061, .273, rand(.115, .19), i + 702);
+  // Somebody still comes: a ring of rope, or a lost float.
+  if (i === 1 || i === 12 || i === 19) K.hoop(g, 'plain', hemp, -.1, .33, .27, .12, .024, [-.25, 0, 0]);
+  if (i === 2 || i === 13) K.orb(g, 'plain', 0x4d3a2a, .22, .33, .16, .065, .065, .065);
 }
 
 // Fluted bark follows the lean, including where the trunk forks.

@@ -3,6 +3,12 @@ import { dressedBox } from './timber.js';
 import { thrift } from './patina.js';
 import { dark, iron, timber } from './fittings.js';
 
+// Keep the faces of a plain box that can be seen, numbered as Three.js builds them.
+function outward({ geometry }, faces) {
+  if (geometry.index.count !== 36) return;
+  geometry.setIndex(faces.flatMap((f) => Array.from(geometry.index.array.subarray(f * 6, f * 6 + 6))));
+}
+
 // A sawn board whose ends have rotted and split. lo and hi are how far each end may have gone, in metres.
 function tornBoard(K, g, tint, x, y, z, w, h, d, { lo = 0, hi = 0, rot = null, shade = 1 } = {}) {
   const { rand } = K.aged, grain = w > h ? 0 : 1, cross = 1 - grain, size = [w, h];
@@ -18,6 +24,9 @@ function tornBoard(K, g, tint, x, y, z, w, h, d, { lo = 0, hi = 0, rot = null, s
     p.setComponent(i, grain, p.getComponent(i, grain) + (along ? -loss : loss));
   }
   geo.deleteAttribute('along');
+  // The side against the sheathing comes last.
+  const { widthSegments: a, heightSegments: b } = geo.parameters;
+  geo.setIndex(Array.from(geo.index.array.subarray(0, geo.index.count - 6 * a * b)));
   geo.computeVertexNormals();
   return K.mesh(g, geo, 'oak', tint, x, y, z, rot, shade);
 }
@@ -44,6 +53,20 @@ export function clapboards(K, g, tint, y, z, w, h, shade) {
   }
 }
 
+// The same wall from across the valley: boards that change colour along their length, and gaps.
+export function laps(K, g, tint, y, z, w, h, shade) {
+  const { rand } = K.aged;
+  for (let a = -w / 2; a < w / 2 - 0.01;) {
+    const left = w / 2 - a, length = left < 2.6 ? left : rand(1.1, left - 1.1), u = rand();
+    if (u > 0.022) {
+      const board = K.box(g, 'oak', tint, a + length / 2, y - (u > 0.94 ? 0.03 : 0), z, length - 0.008, h, 0.07,
+        [-0.1, 0, u > 0.94 ? rand(-0.02, 0.02) : 0], shade * rand(0.74, 1.24));
+      outward(board, [2, 3, 4]);
+    }
+    a += length;
+  }
+}
+
 // Board and batten: a rotten foot, a few boards pulled short, daylight between others.
 export function uprights(K, g, tint, x, z, w, lo, hi, shade, foot = true) {
   const { rand } = K.aged, u = rand();
@@ -66,23 +89,23 @@ export function patch(K, g, x, y, z, w, h, roll = 0, metal = false) {
 }
 
 // Split shakes on a pitch. The face's local X runs down the slope and Y stands off the roof.
-// Each keeps the faces that can be seen from outside.
-export function shakes(K, face, side, { from, to, back, front, lift = 0, tint = dark, course = 0.21, gone = 0.03, shade = 1 }) {
+// Each keeps the faces that can be seen from outside. On a hipped roof head is the ridge's share of the eave.
+export function shakes(K, face, side, { from, to, back, front, lift = 0, tint = dark, course = 0.21, head = 1, gone = 0.03, shade = 1 }) {
   const { rand } = K.aged;
   const rows = Math.ceil((to - from) / course), step = (to - from) / rows;
   for (let i = 0; i < rows; i++) {
-    let z = back - rand(0, 0.12);
-    while (z < front - 0.03) {
-      const verge = z + 0.32 > front;
-      const w = Math.min(rand(0.1, 0.27), front + 0.05 - z), u = rand();
+    const reach = head + (1 - head) * (i + 1) / rows, edge = front * reach;
+    let z = back * reach - rand(0, 0.12);
+    while (z < edge - 0.03) {
+      const verge = z + 0.32 > edge;
+      const w = Math.min(rand(0.1, 0.27), edge + 0.05 - z), u = rand();
       if (u > gone * (verge ? 3 : 1)) {
         const slid = u > 0.95 ? rand(0.05, 0.2) : 0, length = step * rand(1.55, 2.05), t = rand(0.016, 0.034);
         const at = from + (i + 1) * step - length / 2 + rand(-0.03, 0.035) + slid;
         const curl = 0.085 + rand(-0.02, 0.05) + (u > 0.88 ? rand(0.03, 0.11) : 0);
         const shake = K.box(face, 'oak', tint, side * at, lift + 0.028 + rand(0, 0.014), z + w / 2 + (verge ? rand(-0.02, 0.06) : 0),
           length, t, w - rand(0.004, 0.02), [rand(-0.05, 0.05), rand(-0.045, 0.045) + slid * 0.7, side * curl], shade * rand(0.5, 1.35));
-        const index = shake.geometry.index.array;
-        shake.geometry.setIndex([2, side > 0 ? 0 : 1, 4, 5].flatMap((f) => Array.from(index.subarray(f * 6, f * 6 + 6))));
+        outward(shake, [2, side > 0 ? 0 : 1, 4, 5]);
       }
       z += w;
     }
