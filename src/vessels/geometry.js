@@ -3,6 +3,7 @@ import { destroyVesselMesh, vesselMesh } from './vessel-mesh.js';
 import { pearlHemp, wheelWood } from '../shaders/vessels.js';
 import { pearlCordMaterial } from './materials.js';
 import { MeshGeometry } from './mesh-geometry.js';
+import { padCuts } from './parts/to-mesh.js';
 import { batchSloopGeometry, buildSloopGeometry } from './sloop-geometry.js';
 import { poseSeatedCrew, uploadTillerSleeve } from './tiller-sleeve.js';
 
@@ -45,6 +46,10 @@ function uploadVesselGeometry(geometry, rigLayout) {
   }
   const attributes = [{ loc: 0, size: 3, data: new Float32Array(geometry.p) }, { loc: 1, size: 3, data: new Float32Array(geometry.n) },
   { loc: 2, size: 3, data: new Float32Array(geometry.c) }, { loc: 3, size: 1, data: new Float32Array(geometry.m) }];
+  if (geometry.cut) {
+    padCuts(geometry);
+    attributes.push({ loc: 4, size: 2, data: new Float32Array(geometry.cut) });
+  }
   const flex=geometry.battens ?? geometry.limbs;
   if (flex) attributes.push({ loc: 5, size: 2, data: flex });
   const m = {...vesselMesh(attributes), count:geometry.p.length / 3, solidCount};
@@ -65,6 +70,7 @@ function uploadVesselGeometry(geometry, rigLayout) {
     m.stays = rigSpans(new Float32Array(spans));
     geometry.p.length=geometry.n.length=geometry.c.length=solidCount*3;
     geometry.m.length=solidCount;
+    if (geometry.cut) geometry.cut.length=solidCount*2;
   }
   return m;
 }
