@@ -14,6 +14,7 @@ export default {
   unlit:'目前未点亮。灯质：',
   lit:'灯质：',
   relit:'你点亮了它。灯质：',
-  landingMark:'。塔外是砂底，浪小时可以抛锚登岸。',
+  landingMark:'。塔外水浅，浪小时可以抛锚登岸。',
+  'berth-star-tide':'。航标下水太深，锚挂不住。再往塔下驶近约 90 米，水浅下来，浪小时可以抛锚登岸。',
   offshoreMark:'。航标在塔外水面。'
 };

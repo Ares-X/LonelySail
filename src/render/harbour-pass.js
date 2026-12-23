@@ -9,7 +9,6 @@ import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
 import { SeaTurtle } from '../wildlife/sea-turtle.js';
 import { Weather } from '../world/weather.js';
-import { lighthouseLensY } from '../world/lighthouse-mesh.js';
 import { waterplanes } from '../vessels/hull-dynamics.js';
 import { lightMesh } from './scene-resources.js';
 import { HarbourScene, visibleHarbourPort, worldPropCollectors } from './harbour-scene.js';
@@ -120,10 +119,10 @@ function collectHarbourObjects(eye,vp,frameTime,lights=[],mirrored=true) {
   }
   for (const beacon of lights) {
     if (beacon.harbour || beacon.vessel) continue;
-    const [x,y,z]=beacon.p;
+    const [x,,z]=beacon.p;
     beacon.flame=1+.048*Math.sin(S.t*6.3+beacon.ph)+.019*Math.sin(S.t*10.7+beacon.ph);
     objects.push({key:beacon.key,name:sceneLabels["lighthouse"],mesh:beacon.mesh||lightMesh,inland:true,model:M4.trs(beacon.p,0,0,0),
-      light:{colour:towerLight,lamp:[x,y+lighthouseLensY,z],intensity:1.05*beacon.power*beacon.flame,secondLamp:beacon.near || unlitSecondLamp}});
+      light:{colour:towerLight,lamp:[x,beacon.lens,z],intensity:1.05*beacon.power*beacon.flame,secondLamp:beacon.near || unlitSecondLamp}});
   }
   return objects;
 }

@@ -27,7 +27,7 @@ export default {
   'supply-lampOil': 'Lighthouse oil',
   'supply-lampGlass': 'Lantern room glass',
   shopReady: 'Aboard',
-  oneAboard: 'You already have one aboard.',
+  oneAboard: 'You already have enough aboard.',
   shopOwned: '{item} · {count} aboard',
   shopWeight: '{note} ({kg} kg each)',
   shopDockOnly: 'Dock to buy',

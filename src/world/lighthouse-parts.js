@@ -111,13 +111,69 @@ export function shingles(B,{eave,along,up,seed,stock=.1,row=.36,wide=.24,missing
   }
 }
 
-/** Quoins up the corner of a flat-walled house. sx and sz point out of the walls. */
-export function quoins(B,{x,z,y0,y1,sx,sz,stone,gone=.875}) {
+/** Quoins up the corner of a flat-walled house. sx and sz point out of the walls, which may lean in by taper metres a metre. */
+export function quoins(B,{x:x0,z:z0,y0,y1,sx,sz,stone,gone=.875,taper=0}) {
   const m=masonry(stone,gone,true);
   let y=y0;
   for(let i=0;y<y1-.05;i++) {
-    const h=Math.min(.27+.09*chance(x*7+z*3+i),y1-y), long=i%2 ? .56 : .32, short=i%2 ? .30 : .52, proud=.028+.016*chance(i+z);
+    const x=x0-sx*taper*y, z=z0-sz*taper*y;
+    const h=Math.min(.27+.09*chance(x0*7+z0*3+i),y1-y), long=i%2 ? .56 : .32, short=i%2 ? .30 : .52, proud=.028+.016*chance(i+z);
     block(B,[x+sx*proud,y+.008,z+sz*proud],[-sx*long,0,0],[0,h-.016,0],[0,0,-sz*short],limewash,m);
     y+=h;
+  }
+}
+
+/** Four leaning walls around the axis: half the width at the foot, less taper for every metre up. */
+export function keep(B,{half,taper,foot=-1.2,lifts,material}) {
+  let low=foot;
+  for(const [top,colour] of lifts) {
+    const a=half-taper*low, b=half-taper*top;
+    const at=(k,r,y)=>[[r,y,-r],[r,y,r],[-r,y,r],[-r,y,-r]][k%4];
+    for(let k=0;k<4;k++) B.quad(at(k,a,low),at(k,b,top),at(k+1,b,top),at(k+1,a,low),colour,material);
+    low=top;
+  }
+}
+
+/** A plank door that faces +x at the plane x, in its frame, with a latch and the watch book on a nail beside it. */
+export function plankDoor(B,{x,sill,z=-.40,seed,coat=.66}) {
+  const {agedPaint}=vesselMaterial, tall=2.02;
+  for(const [dz,k] of [[-.54,1],[.43,2]]) board(B,[x-.04,sill,z+dz],[0,tall+.11,0],[0,0,.11],[.15,0,0],{seed:seed+k,coat:.35,rub:.1});
+  board(B,[x-.04,sill+tall+.06,z-.60],[0,0,1.20],[0,.13,0],[.16,0,0],{seed:seed+3,coat:.35});
+  for(let i=0;i<5;i++) board(B,[x+.005,sill+.012*(i%3),z-.428+.172*i],[0,tall,0],[0,0,.166],[.036+.004*(i%2),0,0],{seed:seed+10+i,coat:coat-.09*(i%3),rub:.12,material:agedPaint});
+  for(const up of [.36,1.48]) {
+    board(B,[x+.043,sill+up,z-.40],[0,0,.80],[0,.13,0],[.028,0,0],{seed:seed+20+up*10,coat:coat-.11,rub:.1,material:agedPaint});
+    block(B,[x+.071,sill+up+.04,z-.46],[0,0,.60],[0,.052,0],[.010,0,0],ironColour,rustedIron);
+  }
+  // Ring latch on its plate.
+  const latch=z+.337, up=sill+.94;
+  block(B,[x+.04,up-.12,latch-.037],[.010,0,0],[0,.18,0],[0,0,.075],ironColour,rustedIron);
+  B.cyl([x+.05,up,latch],[x+.10,up,latch],.013,.013,7,ironColour,rustedIron,true);
+  for(let i=0;i<10;i++) {
+    const at=k=>[x+.095,up-.055+.052*Math.cos(k*TAU/10),latch+.052*Math.sin(k*TAU/10)];
+    B.cyl(at(i),at(i+1),.008,.008,5,ironColour,rustedIron);
+  }
+  // The watch book hangs on a nail, under a little board that keeps the rain off.
+  const y=sill+1.35, side=z+.60;
+  board(B,[x,y,side],[0,0,.36],[.13,-.03,0],[0,.02,0],{seed:seed+31,rub:.1});
+  B.box(x,y-.37,side+.06,x+.045,y-.06,side+.28,[.060,.034,.023],vesselMaterial.cabinLeather);
+  B.box(x+.007,y-.362,side+.068,x+.038,y-.068,side+.287,[.36,.31,.22],2);
+  B.cyl([x+.022,y-.07,side+.17],[x+.005,y-.005,side+.17],.004,.004,4,ironColour,rustedIron);
+}
+
+/** A round roof of split shingles, or a skirt of them: from the eave ring up to a smaller ring. */
+export function roundShingles(B,{y0,r0,y1,r1,seed,row=.34,wide=.23,missing=.05,sides=16,stock=.1}) {
+  const slope=Math.hypot(y1-y0,r0-r1), up=(y1-y0)/slope, back=(r0-r1)/slope, rows=Math.ceil(slope/row);
+  B.cyl([0,y0-.05*back,0],[0,y1-.05*back,0],r0-.05*up,Math.max(.01,r1-.05*up),sides,[.016,.014,.012],0);
+  for(let j=0;j<rows;j++) {
+    const low=j*row-.05, r=r0-back*low, count=Math.max(5,Math.round(TAU*r/wide)), long=Math.min(row*1.45,slope-low);
+    for(let i=0;i<count;i++) {
+      const s=seed+j*41+i*7;
+      if(chance(s+.37)<missing) continue;
+      const a=(i+(j%2)*.5+.14*(chance(s)-.5))*TAU/count, out=[Math.cos(a),0,Math.sin(a)], w=TAU*r/count*(.90+.10*chance(s+5));
+      const side=[-out[2]*w,0,out[0]*w], n=[out[0]*up,back,out[2]*up], h=[-out[0]*back,up,-out[2]*back];
+      const foot=add3(scale3(out,r),add3([0,y0+up*(low+.05*(chance(s+2)-.5)),0],add3(scale3(side,-.5),scale3(n,.034+.012*chance(s)))));
+      const narrow=Math.min(1,Math.max(.25,(r-back*long)/r));
+      board(B,add3(foot,scale3(side,(1-narrow)*.25)),add3(scale3(h,long),scale3(n,-.036)),scale3(side,.5+.5*narrow),scale3(n,.019),{seed:s,rub:.1*chance(s),stock:stock+.16*chance(s+9)});
+    }
   }
 }

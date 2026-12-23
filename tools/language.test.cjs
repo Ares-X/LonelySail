@@ -287,7 +287,8 @@ test('the same lighthouse mark can change language without changing its location
     setLanguage('zh');
     assert.deepEqual(marks.map(m=>m.name),['回帆海盆灯塔','星潮海灯塔','风暴海峡灯塔废墟','南回海盆灯塔',
       '长屿水道灯塔','浮翠环礁灯塔','北冕冰缘灯塔']);
-    assert.equal(marks[1].description,'灯质：短闪、长闪（8 秒一组）。航标在塔外水面。');
+    assert.equal(marks[4].description,'灯质：短闪、短闪、长闪（10 秒一组）。航标在塔外水面。');
+    assert.match(marks[1].description,/^目前未点亮。灯质：短闪、长闪（8 秒一组）。.*再往塔下驶近约 90 米/);
     assert.match(marks[2].description,/^废墟不发光。旧灯质：长闪、短闪、短闪（11 秒一组）/);
     assert.match(marks[6].description,/^目前未点亮。灯质：短闪、短闪（9 秒一组）/);
     setLanguage('en');

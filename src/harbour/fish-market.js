@@ -30,8 +30,7 @@ const original=(key,values)=>values ? fishSalesOriginal[key].replace(/\{(\w+)\}/
 const gearName=item=>item.packPrice!==undefined ? baitName(item) : journalChoice('rod',item.id,item.name);
 import { Freight } from './freight.js';
 import { Shipyard } from '../vessels/shipyard.js';
-import { keepersMark } from '../navigation/northern-lighthouse-marks.js';
-import { keepersTower } from '../world/keepers-tower.js';
+import { innTalk } from './tower-talk.js';
 
 const baitPackCounts=[1,2,4];
 
@@ -354,10 +353,9 @@ const FishMarket = {
       if (eclipse && eclipse.days<=3 && eclipse.kind!=='partial')
         recipes.before(el('p',marketText(eclipse.kind==='solar'?'sunTalk':'moonTalk'),'market-explain'));
       if (port) {
-        // A dark tower is worth a mark on the chart. Once it burns, the talk is only talk.
-        const talk=el('div','','port-row market-row');
-        talk.append(el('p',marketText(keepersTower.lit?'towerLitTalk':'towerDarkTalk'),'market-explain'));
-        if (!keepersTower.lit) button(talk,marketText('wantedMark'),()=>PortOffice.mark(keepersMark),false,'market-tower-mark');
+        const {words,mark}=innTalk(portId), talk=el('div','','port-row market-row');
+        talk.append(el('p',words,'market-explain'));
+        if (mark) button(talk,marketText('wantedMark'),()=>PortOffice.mark(mark),false,'market-tower-mark');
         recipes.before(talk);
       }
       const lastDish=market.lastDish?.[portId];

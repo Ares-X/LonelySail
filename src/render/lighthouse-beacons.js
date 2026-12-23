@@ -15,7 +15,7 @@ function lighthouseBeacons(eye,vp) {
     const {mesh,ph,h}=I.light,x=lx+I.light.lx,z=lz+I.light.lz;
     // Legacy Cape reach is measured from the headland, not the lamp foot.
     const d=Math.hypot((mesh?x:lx)-eye[0],(mesh?z:lz)-eye[2]);
-    lights.push({key:I.light,p:[x,h,z],ph,d,mesh,power:mesh?I.light.power():S.lanternOn,near:I.light.near?.()});
+    lights.push({key:I.light,p:[x,h,z],lens:h+(I.light.lens ?? lighthouseLensY),ph,d,mesh,power:mesh?I.light.power():S.lanternOn,near:I.light.near?.()});
   }
   return lights;
 }
@@ -28,7 +28,7 @@ const beamHeading = () => S.simT*TAU/12;
 function nearestBeacon(eye) {
   let best=null;
   for (const beacon of lighthouseBeacons(eye)) if (beacon.d<2600 && (!beacon.mesh || beacon.power>0) && (!best || beacon.d<best.d)) best=beacon;
-  return best && [best.p[0],best.p[1]+lighthouseLensY,best.p[2],best.power];
+  return best && [best.p[0],best.lens,best.p[2],best.power];
 }
 
 export { beamHeading, lighthouseBeacons, nearestBeacon };

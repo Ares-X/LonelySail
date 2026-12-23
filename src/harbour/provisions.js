@@ -13,7 +13,7 @@ import {
   PROVISIONS_ITEMS, PROVISIONS_MEAL_LIMIT, PROVISIONS_REPAIR_CAP, PROVISIONS_REPAIR_DURATION,
   PROVISIONS_REPAIR_GAIN, PROVISIONS_REPAIR_MAX_SPEED, provisionsRecord
 } from '../storage/provisions-record.js';
-import { keepersTower } from '../world/keepers-tower.js';
+import { towersWanting } from '../world/northern-lighthouse-sites.js';
 import { Anchorage, CampShore, Fishing, Freight, Ledger, PortOffice, Treasury, VoyageSurvival } from '../voyage/aboard.js';
 
 const supplyName = id => t('provisions','supply-'+id);
@@ -45,7 +45,7 @@ const Provisions = {
     return Ledger.change(draft => {
       requireHarbour(portId);
       Shipyard.requireVoyage(draft);
-      if (item.forTower && draft.provisions[itemId]) throw Error(t('provisions','oneAboard'));
+      if (item.forTower && (draft.provisions[itemId] || 0)>=towersWanting(itemId,draft.story)) throw Error(t('provisions','oneAboard'));
       const ship = Shipyard.active(draft);
       const cap = provisionsRecord.slotCap(ship);
       if (provisionsRecord.slotsUsed(draft.provisions) + 1 > cap) {
@@ -225,8 +225,9 @@ const Provisions = {
     const list = el('div', '', 'port-list provisions-list');
     for (const item of Object.values(PROVISIONS_ITEMS)) {
       const owned = prov[item.id] || 0;
-      if (item.forTower && !owned && keepersTower.lit) continue;
-      const enough = item.forTower && owned > 0;
+      const wanted = item.forTower ? towersWanting(item.id) : Infinity;
+      if (!owned && !wanted) continue;
+      const enough = owned >= wanted;
       const line = el('article', '', 'port-row provisions-row');
       line.lang = lang;
       const copy = el('div', '', 'port-copy');

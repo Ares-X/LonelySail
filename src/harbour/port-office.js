@@ -34,6 +34,7 @@ import { serviceRecord } from '../i18n/harbour-services.js';
 import { S, underway } from '../voyage/state.js';
 import { StoryEvents } from '../story/events.js';
 import { t } from '../i18n/language.js';
+import { towerNews } from './tower-talk.js';
 import { contractWord as freightWord } from '../i18n/harbour-contracts.js';
 import { boatyardInsurance, boatyardText } from '../i18n/boatyard-card.js';
 import { pilotLampCondition, pilotLampError, pilotLampWord as lamps } from '../i18n/pilot-lamps.js';
@@ -105,7 +106,7 @@ const PortOffice = {
   landfall({returns,heard,relit}) {
     this.newDesks=desksOpenedBy(returns);
     const talk=[];
-    if (relit) talk.push(officeWord('towerTalk'));
+    if (relit) talk.push(towerNews(relit));
     if (heard) talk.push(officeWord('quayTalk',{place:chartedPlaceName(heard),note:chartedPlaceNote(heard).match(/^.*?[。.]/)[0]}));
     if (talk.length) toast(talk.join(' '));
   },

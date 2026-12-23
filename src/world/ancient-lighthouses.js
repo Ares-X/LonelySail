@@ -2,7 +2,7 @@ import { Globe } from './geography.js';
 import { northernTowers, towerState } from './northern-lighthouse-sites.js';
 import { Islands, islHeightJ } from './coastlines.js';
 import { buildLighthouse, buildLighthouseRuin } from './lighthouse-mesh.js';
-import { keepersTower } from './keepers-tower.js';
+import { keepersTowers } from './keepers-tower.js';
 import { Sky } from './sky.js';
 import { S } from '../voyage/state.js';
 
@@ -27,7 +27,7 @@ function installNorthernLighthouses() {
     const lx=Globe.dx(tower.x-shore.x), lz=tower.z-shore.z;
     shore.light={lx,lz,h:islHeightJ(shore,lx,lz)-.35,ph:0,
       mesh:tower.state==='ruin'?ruin:closed, power:()=>Math.min(1,Sky.night*1.1)*towerFlash(tower,S.simT)};
-    if(tower.relight) keepersTower.install(shore.light,time=>Math.min(1,Sky.night*1.1)*towerFlash(tower,time));
+    keepersTowers.find(keeper=>keeper.tower===tower)?.install(shore.light,time=>Math.min(1,Sky.night*1.1)*towerFlash(tower,time));
   }
 }
 

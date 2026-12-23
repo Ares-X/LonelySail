@@ -163,4 +163,7 @@ export default {
   "dailyLearned": "Noted {names}.",
   "dailyFact.fishing_first_swallow": "what it feels like when a fish swallows the bait",
   "dailyFact.rose_swell_light": "that the Turnsail Basin light is burning again",
+  "dailyFact.star_tide_light": "that the Startide Sea light is burning again",
+  "dailyFact.lantern_gyre_light": "that the Capricorn Basin light is burning again",
+  "dailyFact.verdant_atoll_light": "that the Jadefloat Atoll light is burning again",
 };

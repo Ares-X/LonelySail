@@ -27,7 +27,7 @@ export default {
   'supply-lampOil': '灯塔灯油',
   'supply-lampGlass': '灯窗玻璃',
   shopReady: '已备好',
-  oneAboard: '船上已经有一份了。',
+  oneAboard: '船上的已经够用了。',
   shopOwned: '{item} · 随船 {count} 份',
   shopWeight: '{note}（单份 {kg} kg）',
   shopDockOnly: '靠港购买',

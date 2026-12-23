@@ -15,6 +15,7 @@ export default {
   unlit:'Unlit. Light pattern: ',
   lit:'Light pattern: ',
   relit:'You lit it. Light pattern: ',
-  landingMark:'. The bottom off the tower is sand. In a low swell you can anchor and go ashore.',
+  landingMark:'. The water off the tower is shallow. In a low swell you can anchor and go ashore.',
+  'berth-star-tide':'. The water at the chart mark is too deep to anchor. About 90 m closer in, under the tower, it shoals. In a low swell you can anchor there and go ashore.',
   offshoreMark:'. The chart mark is in the water off the tower.'
 };

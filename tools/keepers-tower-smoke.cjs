@@ -1,5 +1,6 @@
-// The Turnsail Basin tower (#1448) from the player's side: a dark tower, supplies bought in port, a repair broken
-// off halfway, the lamp lit once, a night at its foot, and a light that still burns after the page is closed.
+// The old towers (#1448, #207) from the player's side. The Turnsail Basin one in full: a dark tower, supplies bought
+// in port, a repair broken off halfway, the lamp lit once, a night at its foot, and a light that still burns after
+// the page is closed. The others from the anchorage to the flame, over their own ground and with their own work.
 // Clock, weather and the long passage are set by the test. Everything else goes through the game's own controls.
 'use strict';
 
@@ -13,6 +14,10 @@ const account = page => page.evaluate(() => {
   const {coins, provisions, story} = sailQA.Ledger.state;
   return {coins, oil:provisions.lampOil || 0, glass:provisions.lampGlass || 0, fact:!!story.facts.rose_swell_light};
 });
+// Which tower the page helpers below speak of.
+const choose = (page, sea) => page.evaluate(sea => {
+  window.life = sailQA.TowerLives.find(({keeper}) => keeper.tower.sea === sea); window.keeper = window.life.keeper;
+}, sea);
 const status = page => page.locator('#tower-status').textContent();
 
 async function buy(page, id) {
@@ -20,10 +25,10 @@ async function buy(page, id) {
   await page.waitForFunction(id => sailQA.Ledger.state.provisions[id] === 1, id);
 }
 
-// Out on the chart mark, sails down, at night.
+// Out at the anchorage, sails down, at night.
 async function anchorOffTheTower(page) {
   await page.evaluate(() => {
-    const {TowerLife, returnToVoyage, Boat, Weather, step} = sailQA, {x, z} = TowerLife.mark;
+    const {returnToVoyage, Boat, Weather, step} = sailQA, {x, z} = life.mark;
     Weather.setOverride(0); Weather.paused = true;
     returnToVoyage({ship:Boat.ship.id, x, z, heading:0, u:0, v:0, area:0, sheet:.6, autoTrim:true, hour:21, hourTgt:null});
     for (let i = 0; i < 40; i++) step(.05, 0);
@@ -61,7 +66,39 @@ async function ashoreAtTheDoor(page) {
 
 async function climb(page) {
   await page.locator('#tower-climb').click();
-  await page.waitForFunction(() => sailQA.TowerLife.up && !sailQA.TowerLife.climb);
+  await page.waitForFunction(() => life.up && !life.climb);
+}
+
+// Each of the other towers: its work in order, and what it costs.
+const towers = [
+  ['star-tide', ['清掉鸟窝', '添灯油', '点灯'], ['lampOil']],
+  ['lantern-gyre', ['修遮光板', '添灯油', '点灯'], ['repairKit', 'lampOil']],
+  ['verdant-atoll', ['割开藤蔓', '换廊板', '添灯油', '点灯'], ['repairKit', 'lampOil']]
+];
+
+async function relight(page, sea, work, spent) {
+  await choose(page, sea);
+  await page.evaluate(spent => sailQA.Ledger.change(draft => { for (const id of spent) draft.provisions[id] = 2; }), spent);
+  await anchorOffTheTower(page);
+  await page.locator('#shore-land').click();
+  await page.waitForFunction(() => sailQA.CampShore.active && !sailQA.CampShore.crossing);
+  assert.equal(await page.evaluate(() => sailQA.CampShore.site.id), sea + '-tower');
+  // The whole way up on foot, with the clock hurried along.
+  await page.keyboard.down('w');
+  const reached = await page.evaluate(() => {
+    const {CampShore, step} = sailQA;
+    for (let i = 0; i < 4000 && !life.atDoor(); i++) { CampShore.face(CampShore.site.world(...keeper.form.door), -.05); step(.05); }
+    return life.atDoor();
+  });
+  await page.keyboard.up('w');
+  assert.ok(reached, sea + ': the captain can walk from the beach to the door');
+  assert.match(await status(page), /值守簿/);
+  await climb(page);
+  for (const label of work) await page.locator('#tower-mend', {hasText:label}).click();
+  await page.waitForFunction(() => keeper.lit && !life.lighting);
+  assert.deepEqual(await page.evaluate(spent => spent.map(id => sailQA.Ledger.state.provisions[id]), spent), spent.map(() => 1));
+  assert.match(await page.evaluate(() => life.mark.description), /^你点亮了它/);
+  await page.locator('#shore-return').click();
 }
 
 runBrowserSmoke(async browser => {
@@ -74,25 +111,26 @@ runBrowserSmoke(async browser => {
   await waitForVoyageFrame(page);
   await page.waitForFunction(() => sailQA.Ledger.loaded);
 
-  // In port: both supplies are on the shelf, one of each.
+  await choose(page, 'rose-swell');
+  // In port: both supplies are on the shelf, as many as there are dark towers in want of them.
   const start = await account(page);
   await page.keyboard.press('k');
   await page.locator('button[data-office="tackle"]').click();
   await buy(page, 'lampGlass');
-  assert.equal(await page.locator('#provision-buy-lampGlass').isDisabled(), true, 'one set is enough');
-  assert.equal(await page.evaluate(() => sailQA.Provisions.buy('lampGlass', 'home').catch(error => error.message)), '船上已经有一份了。');
+  assert.equal(await page.locator('#provision-buy-lampGlass').isDisabled(), true, 'only one tower wants glass');
+  assert.equal(await page.evaluate(() => sailQA.Provisions.buy('lampGlass', 'home').catch(error => error.message)), '船上的已经够用了。');
   await page.keyboard.press('Escape');
 
   // The tower is dark. With the glass alone nothing can be mended.
   await anchorOffTheTower(page);
   const dark = await page.evaluate(() => {
-    const {Anchorage, Waves, TowerLife, Sky, keepersTower} = sailQA;
+    const {Anchorage, Waves, Sky} = sailQA;
     // The same swell turns a boat away from the open water next to this landing.
-    const height = Waves.Hs, {x, z} = TowerLife.mark;
+    const height = Waves.Hs, {x, z} = life.mark;
     Waves.Hs = 1.9;
     const refused = [0, 160].map(out => Anchorage.exposed({x:x + .64*out, z:z + .77*out}));
     Waves.Hs = height;
-    return {lit:keepersTower.lit, night:Sky.night, note:TowerLife.mark.description, refused};
+    return {lit:keeper.lit, night:Sky.night, note:life.mark.description, refused};
   });
   assert.equal(dark.lit, false);
   assert.ok(dark.night > .9);
@@ -110,10 +148,10 @@ runBrowserSmoke(async browser => {
   const ready = await account(page);
   assert.equal(ready.coins, start.coins - 24);
   for (const label of ['嵌上玻璃', '添灯油']) await page.locator('#tower-mend', {hasText:label}).click();
-  assert.equal(await page.evaluate(() => sailQA.keepersTower.glazed), true);
+  assert.deepEqual(await page.evaluate(() => keeper.done), ['glass', 'oil']);
   await page.locator('#shore-return').click();
   assert.deepEqual(await account(page), ready, 'leaving halfway spends nothing');
-  assert.equal(await page.evaluate(() => sailQA.keepersTower.glazed), false);
+  assert.deepEqual(await page.evaluate(() => keeper.done), []);
 
   // Light it, with the last order given four times at once.
   await ashoreAtTheDoor(page);
@@ -121,17 +159,16 @@ runBrowserSmoke(async browser => {
   for (const label of ['嵌上玻璃', '添灯油']) await page.locator('#tower-mend', {hasText:label}).click();
   await page.locator('#tower-mend', {hasText:'点灯'}).waitFor();
   await page.evaluate(() => {
-    const {TowerLife} = sailQA;
     document.querySelector('#tower-mend').click();
-    TowerLife.lighting = false; // A second page would not know about the first one's order.
-    return Promise.all([TowerLife.light(), TowerLife.mend(), TowerLife.light()]);
+    life.lighting = false; // A second page would not know about the first one's order.
+    return Promise.all([life.light(), life.mend(), life.light()]);
   });
-  await page.waitForFunction(() => sailQA.keepersTower.lit && !sailQA.TowerLife.lighting);
+  await page.waitForFunction(() => keeper.lit && !life.lighting);
   const lit = await account(page);
   assert.deepEqual([lit.oil, lit.glass, lit.fact, lit.coins], [0, 0, true, ready.coins]);
   assert.match(await status(page), /^火苗稳住了/);
   assert.equal(await page.locator('#tower-mend').isVisible(), false);
-  assert.match(await page.evaluate(() => sailQA.TowerLife.mark.description), /^你点亮了它/);
+  assert.match(await page.evaluate(() => life.mark.description), /^你点亮了它/);
 
   // A night at its foot.
   await page.locator('#tower-descend').click();
@@ -139,10 +176,13 @@ runBrowserSmoke(async browser => {
   await page.locator('#decision button', {hasText:'休息'}).last().click();
   await page.locator('#camp-skip').click();
   const morning = await page.evaluate(() => ({hour:sailQA.Weather.hour, seated:sailQA.CampShore.seated,
-    night:sailQA.keepersTower.night, anchored:!!sailQA.Anchorage.point}));
+    night:keeper.night, anchored:!!sailQA.Anchorage.point}));
   assert.ok(Math.abs(morning.hour - 6.1) < .1, 'wakes at dawn, at ' + morning.hour);
   assert.deepEqual([morning.seated, morning.night, morning.anchored], [true, 0, true]);
   await page.locator('#shore-return').click();
+
+  for (const [sea, work, spent] of towers) await relight(page, sea, work, spent);
+  const before = await page.evaluate(() => sailQA.Ledger.state.provisions);
 
   // Close the page and come back through the start page.
   await page.evaluate(() => sailQA.VoyageSurvival.checkpoint(true));
@@ -150,7 +190,8 @@ runBrowserSmoke(async browser => {
   await page.waitForFunction(() => window.sailQA?.rendererReady);
   await Promise.all([page.waitForEvent('load'), page.locator('#free-mode').click()]);
   await page.waitForFunction(() => window.sailQA?.rendererReady && sailQA.Ledger.loaded);
-  assert.equal(await page.evaluate(() => sailQA.keepersTower.lit), true, 'the light still burns after reloading');
+  assert.ok(await page.evaluate(() => sailQA.keepersTowers.every(keeper => keeper.lit)), 'the lights still burn after reloading');
+  assert.deepEqual(await page.evaluate(() => sailQA.Ledger.state.provisions), before);
   assert.deepEqual(errors, []);
-  console.log('Keeper’s tower: supplies, a broken-off repair, one lighting, a night ashore and the reload passed.');
+  console.log(`Old towers: supplies, a broken-off repair, one lighting, a night ashore, ${towers.length} more towers and the reload passed.`);
 });

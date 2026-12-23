@@ -15,7 +15,6 @@ import {
   Islands, bindCoastalSurvey, buildScrubMesh, coastalSurvey, collectMainlandBanks, collectShoreTurf, nearbyScenery, noRelief,
   needleSurveyMesh, polarSceneryView, prepareGroveWood, requestScenery
 } from '../../world/coastlines.js';
-import { lighthouseLensY } from '../../world/lighthouse-mesh.js';
 import { Fish } from '../../wildlife/flying-fish.js';
 import { ReefSwimmers } from '../../wildlife/ice-and-reef.js';
 import { Schools } from '../../wildlife/schools.js';
@@ -377,9 +376,10 @@ function drawNavigationLights(W, lights, lanternPos) {
         continue;
       }
       if (L.mesh && !L.power) continue;
-      const gp=[L.p[0],L.p[1]+lighthouseLensY,L.p[2]];
+      const gp=[L.p[0],L.lens,L.p[2]];
       const towardEye=norm3([Cam.pos[0]-gp[0],Cam.pos[1]-gp[1],Cam.pos[2]-gp[2]]);
-      setU(P,'uP',add3(gp,scale3(towardEye,1.4)));
+      // Clear of the eaves and the gallery rail, which would cut the glow to pieces.
+      setU(P,'uP',add3(gp,scale3(towardEye,2.7)));
       const wickPixels=RT.h*.45/(Math.tan(Cam.fov*.5)*Math.max(20,L.d));
       setU(P,'uSize',Math.max(2,Math.min(10,wickPixels)+(8.+9.*haze)*RT.h/900));
       setU(P,'uCol',scale3([1,.79,.48],1.65*L.power*L.flame*Math.exp(-L.d*W.fog*.8)));

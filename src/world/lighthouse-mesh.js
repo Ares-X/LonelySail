@@ -2,7 +2,9 @@ import { TAU, add3, scale3 } from '../core/math.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { pearlFinish } from '../shaders/vessels.js';
 import { vesselMaterial } from '../vessels/materials.js';
-import { block, board, corbels, course, ironColour, limewash, masonry, quoins, ring, shaft, shingles, slit, stoneKinds } from './lighthouse-parts.js';
+import {
+  block, board, corbels, course, ironColour, limewash, masonry, quoins, ring, shaft, shingles, slit, stoneKinds
+} from './lighthouse-parts.js';
 
 const lighthouseLensY=19.4;
 const {rustedIron}=vesselMaterial;
@@ -43,38 +45,70 @@ function buildLighthouseRuin(){
   return B.build();
 }
 
-function addGallery(B,stone) {
-  corbels(B,{y:18,inner:shaftAt(17.8),outer:2.12,count:14,stone});
-  B.cyl([0,17.98,0],[0,18.33,0],2.2,2.2,28,ironColour,rustedIron);
-  ring(B,18.33,2.2,1.1,28,ironColour,rustedIron);
-  B.cyl([0,17.98,0],[0,17.985,0],1.2,2.2,28,ironColour,rustedIron);
-  const turn=(i,r,y)=>[r*Math.cos(i/16*TAU),y,r*Math.sin(i/16*TAU)];
-  for(let i=0;i<16;i++) {
-    const foot=turn(i,2.09,18.28), head=turn(i,2.06,19.28);
+// The iron gallery and lantern room of the open-shore lights, moved up by `up` and scaled about the axis by `k`.
+export function addGallery(B,{stone,up=0,k=1,inner=shaftAt(17.8)}) {
+  corbels(B,{y:18+up,inner,outer:2.12*k,count:14,stone});
+  B.cyl([0,17.98+up,0],[0,18.33+up,0],2.2*k,2.2*k,28,ironColour,rustedIron);
+  ring(B,18.33+up,2.2*k,1.1*k,28,ironColour,rustedIron);
+  B.cyl([0,17.98+up,0],[0,17.985+up,0],1.2*k,2.2*k,28,ironColour,rustedIron);
+  addRail(B,{y:18.28+up,r:2.09*k,count:16});
+}
+
+function addRail(B,{y,r,count}) {
+  const turn=(i,radius,h)=>[radius*Math.cos(i/count*TAU),h,radius*Math.sin(i/count*TAU)];
+  for(let i=0;i<count;i++) {
+    const foot=turn(i,r,y), head=turn(i,r-.03,y+1);
     B.cyl(foot,head,.024,.021,6,ironColour,rustedIron);
-    B.cyl(head,turn(i+1,2.06,19.28),.030,.030,6,ironColour,rustedIron);
-    B.cyl(turn(i,2.075,18.80),turn(i+1,2.075,18.80),.015,.015,5,ironColour,rustedIron);
+    B.cyl(head,turn(i+1,r-.03,y+1),.030,.030,6,ironColour,rustedIron);
+    B.cyl(turn(i,r-.015,y+.52),turn(i+1,r-.015,y+.52),.015,.015,5,ironColour,rustedIron);
   }
 }
 
-function addLantern(B) {
-  B.cyl([0,18.30,0],[0,18.71,0],1.30,1.27,24,ironColour,rustedIron);
-  ring(B,18.71,1.27,0,24,ironColour,rustedIron);
-  B.cyl([0,18.70,0],[0,18.94,0],.30,.34,12,ironColour,rustedIron,true);
+// roof(up, k) builds one of another shape than the usual iron cone.
+export function addLantern(B,{up=0,k=1,roof}={}) {
+  const at=(r,phi,y)=>[r*k*Math.cos(phi),y+up,r*k*Math.sin(phi)], y=v=>[0,v+up,0];
+  B.cyl(y(18.30),y(18.71),1.30*k,1.27*k,24,ironColour,rustedIron);
+  ring(B,18.71+up,1.27*k,0,24,ironColour,rustedIron);
+  B.cyl(y(18.70),y(18.94),.30,.34,12,ironColour,rustedIron,true);
   // A brass backplate reflects the oil flame through the seaward opening.
-  B.cyl([0,19.39,-.47],[0,19.39,-.34],.48,.56,18,[.38,.25,.116],pearlFinish.bronze,true);
+  B.cyl([0,19.39+up,-.47],[0,19.39+up,-.34],.48,.56,18,[.38,.25,.116],pearlFinish.bronze,true);
   for(let i=0;i<8;i++) {
-    const phi=i/8*TAU, x=1.255*Math.cos(phi), z=1.255*Math.sin(phi);
-    B.cyl([x,18.6,z],[x,20.5,z],.058,.052,8,ironColour,rustedIron);
-    B.cyl([1.5*Math.cos(phi),20.44,1.5*Math.sin(phi)],[.16*Math.cos(phi),21.56,.16*Math.sin(phi)],.026,.022,5,ironColour,rustedIron);
+    const phi=i/8*TAU;
+    B.cyl(at(1.255,phi,18.6),at(1.255,phi,20.5),.058,.052,8,ironColour,rustedIron);
+    if(!roof) B.cyl(at(1.5,phi,20.44),at(.16,phi,21.56),.026,.022,5,ironColour,rustedIron);
   }
-  B.cyl([0,20.44,0],[0,20.53,0],1.42,1.56,24,ironColour,rustedIron);
-  B.cyl([0,20.53,0],[0,20.42,0],1.40,1.56,24,ironColour,rustedIron);
-  B.cyl([0,20.53,0],[0,21.12,0],1.53,.74,24,ironColour,rustedIron);
-  B.cyl([0,21.12,0],[0,21.52,0],.74,.17,24,ironColour,rustedIron);
-  B.cyl([0,21.50,0],[0,21.72,0],.15,.24,12,ironColour,rustedIron);
-  B.cyl([0,21.72,0],[0,21.92,0],.24,.05,12,ironColour,rustedIron,true);
-  B.cyl([0,21.90,0],[0,22.75,0],.022,.010,6,ironColour,rustedIron);
+  B.cyl(y(20.44),y(20.53),1.42*k,1.56*k,24,ironColour,rustedIron);
+  B.cyl(y(20.53),y(20.42),1.40*k,1.56*k,24,ironColour,rustedIron);
+  if(roof) roof(up,k);
+  else {
+    B.cyl(y(20.53),y(21.12),1.53*k,.74*k,24,ironColour,rustedIron);
+    B.cyl(y(21.12),y(21.52),.74*k,.17,24,ironColour,rustedIron);
+  }
+  B.cyl(y(21.50),y(21.72),.15,.24,12,ironColour,rustedIron);
+  B.cyl(y(21.72),y(21.92),.24,.05,12,ironColour,rustedIron,true);
+  B.cyl(y(21.90),y(22.75),.022,.010,6,ironColour,rustedIron);
+}
+
+/** Eight lights around the lantern room. The bays listed in broken have lost their glass. */
+export function addGlazing(B,{up=0,k=1,broken=[]}) {
+  const radius=1.255*k, low=18.72+up, high=20.44+up, at=(bay,t,y,r=radius)=>{
+    const a=bay*TAU/8, b=a+TAU/8;
+    return [r*(Math.cos(a)*(1-t)+Math.cos(b)*t),y,r*(Math.sin(a)*(1-t)+Math.sin(b)*t)];
+  };
+  for(let bay=0;bay<8;bay++) {
+    for(const y of [low,high]) B.cyl(at(bay,0,y),at(bay,1,y),.022,.022,5,ironColour,rustedIron);
+    if(!broken.includes(bay)) {
+      for(const t of [.31,.69]) B.cyl(at(bay,t,low),at(bay,t,high),.012,.012,5,ironColour,rustedIron);
+      B.cyl(at(bay,0,low+1.25),at(bay,1,low+1.25),.012,.012,5,ironColour,rustedIron);
+      continue;
+    }
+    // Slivers still held by the putty, and the stub of a glazing bar.
+    B.cyl(at(bay,.31,low),at(bay,.33,low+.27,radius+.03),.013,.011,5,ironColour,rustedIron,true);
+    const pale=[.43,.41,.36], sliver=(a,b,c)=>{ B.tri(a,b,c,pale,pearlFinish.bronze); B.tri(a,c,b,pale,pearlFinish.bronze); };
+    for(const [t0,t1,peak,height] of bay%2 ? [[.07,.27,.10,.42],[.31,.47,.42,.17],[.60,.93,.90,.55]] : [[.07,.40,.09,.63],[.55,.70,.61,.15],[.77,.93,.91,.30]])
+      sliver(at(bay,t0,low+.02),at(bay,t1,low+.02),at(bay,peak,low+height));
+    sliver(at(bay,.66,high-.02),at(bay,.93,high-.02),at(bay,.92,high-.38));
+  }
 }
 
 // The keeper's house against the shaft: a rubble box under a shingled roof, with one shuttered window.
@@ -115,21 +149,21 @@ function addShutteredWindow(B,x,y,z,stone) {
 
 /**
  * The lights on the open shores share one shape. gone is the share of their limewash the weather has taken.
- * furnish adds what only one tower has (keepers-tower.js) before the mesh is built.
+ * furnish adds what only one tower has (lighthouse-forms.js) before the mesh is built. `on` receives the building, unfinished.
  */
-function buildLighthouse({burner=false,stone=stoneKinds.sandstone,gone=.25,furnish}={}) {
-  const B=new MeshBuilder();
+function buildLighthouse({burner=false,stone=stoneKinds.sandstone,gone=.25,furnish,on}={}) {
+  const B=on || new MeshBuilder();
   shaft(B,{...shaftShape,material:masonry(stone,gone),lifts:[[3,limewash],[6,limewash],[9,limewash],[15,redBand],[17.75,limewash]]});
   addTowerFoot(B,stone);
   course(B,17.35,17.62,shaftAt(17.5)+.09,stone);
   for(let i=0;i<4;i++) slit(B,.47+i*1.79,3.1+3.6*i,shaftAt(3.4+3.6*i),stone);
-  addGallery(B,stone);
+  addGallery(B,{stone});
   addLantern(B);
   // The regional flashes use the shared glow; a closed shutter must not leave a luminous wick mesh.
   if(burner) addShoreOilBurner(B,0,lighthouseLensY,0,.36);
   addLodge(B,stone,Math.min(.875,gone+.125));
   furnish?.(B);
-  return B.build();
+  return on || B.build();
 }
 
 export { addShoreOilBurner, buildLighthouse, buildLighthouseRuin, lighthouseLensY };

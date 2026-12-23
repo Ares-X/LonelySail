@@ -33,12 +33,12 @@ function headless(path,host){
 }
 
 const cape=Islands.landmarks.find(I=>I.id==='charted-lighthouse');
-// The Turnsail Basin tower starts dark. Its light is one fact in the captain's account.
-const relit=northernTowers.find(tower=>tower.relight);
+// Towers that can be mended start dark. Each light is one fact in the captain's account.
+const mended=northernTowers.filter(tower=>tower.relight), all=Object.fromEntries(mended.map(tower=>[tower.relight,{at:1,from:['tower:'+tower.sea]}]));
 const account=facts=>comeAboard({Ledger:{state:{story:{facts}}}});
 
-function fixture({lit=true}={}){
-  account(lit ? {[relit.relight]:{at:1,from:['tower:rose-swell']}} : {});
+function fixture(facts=all){
+  account(facts);
   // Keep the actual generated coastline. The frame host only substitutes GPU object handles.
   const meshes=[],worldLand=Islands.worldLand.map(I=>({...I}));
   const S={simT:0,lanternOn:0},Sky={night:1},Waves={originX:DEPARTURE.x,originZ:DEPARTURE.z};
@@ -47,7 +47,7 @@ function fixture({lit=true}={}){
     Globe,Sky,Waves,S,TAU,inView,islHeightJ,northernTowers,towerState,lighthouseLensY:19.4,Islands:scene,
     buildLighthouse(){return meshes[0]={closed:true};},
     buildLighthouseRuin(){return meshes[1]={ruin:true};},
-    keepersTower:{install(light,flash){light.power=()=>flash(S.simT);}}
+    keepersTowers:mended.map(tower=>({tower,install(light,flash){light.power=()=>flash(S.simT);}}))
   };
   const beacons=headless('render/lighthouse-beacons.js',host);
   const {installNorthernLighthouses}=headless('world/ancient-lighthouses.js',host);
@@ -99,25 +99,27 @@ test('five regional lamps keep the original short and long groups, independent o
   }
 });
 
-test('the Turnsail Basin tower is dark until its fact is learned; the other six do not read it',()=>{
+test('a tower that can be mended is dark until its own fact is learned; no other tower reads it',()=>{
   assert.deepEqual(northernTowers.map(tower=>[tower.state,!!tower.relight]),
-    [['unlit',true],['lit',false],['ruin',false],['lit',false],['lit',false],['lit',false],['unlit',false]]);
-  const reading=lit=>{
-    const f=fixture({lit});
+    [['unlit',true],['unlit',true],['ruin',false],['unlit',true],['lit',false],['unlit',true],['unlit',false]]);
+  const reading=facts=>{
+    const f=fixture(facts);
     f.S.simT=.2;
     return exact.map(([id,x,z])=>{
       f.scene.active=[f.scene.worldLand.find(I=>I.id===id)];
       return Boolean(f.nearestBeacon([x-f.Waves.originX,2.4,z-f.Waves.originZ]));
     });
   };
-  assert.deepEqual(reading(false),[false,true,false,true,true,true,false]);
-  assert.deepEqual(reading(true),[true,true,false,true,true,true,false]);
-  const mark=northernLighthouseMarks[0];
+  const dark=northernTowers.map(tower=>tower.state==='lit');
+  assert.deepEqual(reading({}),dark);
   account({});
-  const dark=mark.description, six=northernLighthouseMarks.slice(1).map(other=>other.description);
-  account({[relit.relight]:{at:1,from:['tower:rose-swell']}});
-  assert.notEqual(mark.description,dark);
-  assert.deepEqual(northernLighthouseMarks.slice(1).map(other=>other.description),six);
+  const words=northernLighthouseMarks.map(mark=>mark.description);
+  for(const tower of mended){
+    const n=northernTowers.indexOf(tower), fact={[tower.relight]:all[tower.relight]};
+    assert.deepEqual(reading(fact),dark.with(n,true),tower.sea);
+    account(fact);
+    assert.deepEqual(northernLighthouseMarks.map((mark,i)=>mark.description!==words[i]),dark.map((_,i)=>i===n));
+  }
 });
 
 test('the original Cape beams and sea reach are unchanged; unlit and ruined sites cannot win',()=>{
@@ -134,7 +136,8 @@ test('the original Cape beams and sea reach are unchanged; unlit and ruined site
     assert.equal(light.key,cape.light);
     assert.equal(light.d,Math.hypot(130,170));
     assert.equal(light.mesh,undefined);
-    assert.deepEqual(f.nearestBeacon(eye),[light.p[0],light.p[1]+19.4,light.p[2],strength]);
+    assert.deepEqual(f.nearestBeacon(eye),[light.p[0],light.lens,light.p[2],strength]);
+    assert.equal(light.lens,light.p[1]+19.4);
   }
   f.Sky.night=1;
   for(const [id,x,z,signal] of exact.filter(t=>!t[3])){

@@ -72,10 +72,10 @@ fn agedMasonry(material: f32, N: vec3f) -> AgedTimber {
     }
     let light = scan / .555f;
     var rock = mix(vec3f(.215f, .172f, .125f), vec3f(.250f, .226f, .184f), cut);
-    if (stoneKind > .5f) { rock = mix(vec3f(.062f, .064f, .066f), vec3f(.118f, .108f, .098f), cut); }
+    if (stoneKind > .5f) { rock = mix(vec3f(.040f, .043f, .047f), vec3f(.082f, .081f, .080f), cut); }
     if (stoneKind > 1.5f) { rock = mix(vec3f(.36f, .325f, .25f), vec3f(.47f, .435f, .35f), cut); }
     rock *= (.55f + .45f * light * light) * (.80f + .34f * lump) * (.86f + .28f * grit);
-    let mortar = mix(vec3f(.205f, .190f, .160f), rock, .35f) * (.62f + .4f * grit);
+    let mortar = mix(vec3f(.205f, .190f, .160f), rock, select(.35f, .75f, stoneKind == 1f)) * (.62f + .4f * grit);
     rock = mix(rock, mortar, .8f * joint);
 
     // Lime holds in the joints and hollows and lets go from the proud faces, more of it low down where the spray reaches.
