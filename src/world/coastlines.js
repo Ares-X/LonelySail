@@ -18,6 +18,7 @@ import { MeshBuilder } from '../vessels/geometry.js';
 import { fbmJ, ihash, vnJ } from '../core/noise.js';
 import { Field, Weather, elderWeather } from './weather.js';
 import { needleHeight, needleRockTriangles } from './needle-rock.js';
+import { capeUpland } from './cape-relief.js';
 import { TURF_CELL, TURF_REACH, addShoreTurf } from './shore-turf.js';
 import { ShorePropagation } from './shore-propagation.js';
 import { addShoreBoulder, buildDagonTablet, placeShoreRocks } from './landmarks.js';
@@ -113,7 +114,7 @@ function coastalSurvey(I,visual=true){
     return s;
   }
   const seed=Math.floor(I.s[2]*17449)+73, rand=mulberry32(seed);
-  const cells=I.R>1250 || I.kind==='setsail'?384:192, span=3.36*I.R;
+  const cells=I.R>1250 || I.kind==='setsail' || I.kind==='lighthouse'?384:192, span=3.36*I.R;
   const stations=Array.from({length:9},(_,i)=>{
     const at=(i-4)*.37, high=(i&1)?1.06+.52*rand():.34+.33*rand();
     return {offset:(rand()-.5)*.54,height:high*(1-.29*Math.min(1.6,Math.abs(at))),
@@ -145,9 +146,7 @@ function coastalRadius(s,index){
   if(!s.coast[index])s.coast[index]=islShapeJ(s.I,index*TAU/1024);
   return s.coast[index];
 }
-function reliefAtNode(s,col,row){
-  const index=row*(s.cells+1)+col;
-  let word=s.heights?s.heights[index]:s.soundings.get(index); if(word)return word;
+function surveyedHeight(s,col,row){
   const I=s.I,x=(col/s.cells-.5)*3.36,z=(row/s.cells-.5)*3.36;
   const theta=(Math.atan2(z,x)/TAU+1)*1024, ti=Math.floor(theta), t=theta-ti;
   const radius=lerp(coastalRadius(s,ti),coastalRadius(s,ti+1),t);
@@ -271,10 +270,27 @@ function reliefAtNode(s,col,row){
       h=lerp(tidal,high-.30,smooth(.005,.08,edge)*smooth(.14,1.3,tidal));
     }else h=high-.30;
   }
-  if (I.kind==='lighthouse' && h>0) {
-    const {origin}=shores.cape;
-    h=ground('cape',Globe.dx(I.x-origin.x)+x*I.R,I.z-origin.z+z*I.R,h);
+  return h;
+}
+// The foreshore and soundings keep the planes of the survey made at twice this spacing.
+// The cape rises from the dry ground behind them.
+function capeHeight(s,col,row){
+  const I=s.I,{origin}=shores.cape,at=n=>(n/s.cells-.5)*s.span;
+  const graded=(i,j,h)=>ground('cape',Globe.dx(I.x-origin.x)+at(i),I.z-origin.z+at(j),h);
+  const survey=(i,j)=>{const h=surveyedHeight(s,i,j);return h>0?graded(i,j,h):h;};
+  const x=at(col),z=at(row),inset=I.R*islShapeJ(I,Math.atan2(z,x))-Math.hypot(x,z);
+  let shore=2;
+  if(inset<26){
+    const i=col&1,j=row&1,rising=i&j&((col>>1)+(row>>1))?-1:1;
+    shore=i|j ? .5*(survey(col-i,row-j*rising)+survey(col+i,row+j*rising)) : survey(col,row);
+    if(shore<=.2)return shore;
   }
+  return lerp(shore,graded(col,row,capeUpland(x,z,inset)),smooth(.2,1.5,shore));
+}
+function reliefAtNode(s,col,row){
+  const index=row*(s.cells+1)+col;
+  let word=s.heights?s.heights[index]:s.soundings.get(index); if(word)return word;
+  const h=(s.I.kind==='lighthouse'?capeHeight:surveyedHeight)(s,col,row);
   word=clamp(Math.round((h-s.floor)/s.range*65535),1,65535);
   if(s.heights)s.heights[index]=word;else s.soundings.set(index,word);
   return word;
@@ -1137,7 +1153,7 @@ function* addCayStrand(B,I){
 function* addIslandScrub(B,I){
   const town=I.kind==='setsail'?'home':I.kind==='lighthouse'?'cape':null;
   const origin=town && shores[town].origin;
-  const seed=Math.floor(I.p[2]*7919),r=mulberry32(seed),groups=Math.min(112,Math.ceil(I.R*.63));
+  const seed=Math.floor(I.p[2]*7919),r=mulberry32(seed),groups=I.kind==='lighthouse'?150:Math.min(112,Math.ceil(I.R*.63));
   const climate=seaClimateAt(I.x,I.z,0);
   const wind=climate.windAngle+.2*Math.sin(I.s[1]),conifer=I.kind==='pines' || climate.warm<.55,woodland=I.R>250;
   for(let i=0;i<groups;i++){
@@ -1148,8 +1164,7 @@ function* addIslandScrub(B,I){
     const lee=.53+.28*Math.cos(a-wind)+.19*vnJ(cx*.029,cz*.029,seed);
     const scale=woodland?1.76:1,spread=(2.6+Math.min(13,I.R*.034)*r())*scale;
     const tone=clamp((conifer?.15:.34)+.32*r()+.19*(1-lee),.04,.93);
-    const scrubHeight=I.kind==='lighthouse'?(.60+.33*lee):1;
-    const height=(1.5+4.6*lee+2.4*inland)*(.77+.32*r())*(woodland?1.35:scrubHeight);
+    const height=(1.5+4.6*lee+2.4*inland)*(.77+.32*r())*(woodland?1.35:1);
     for(let j=0;j<7;j++){
       const offset=spread*(r()-.5)*2,x=cx+offset*Math.cos(wind)-spread*(r()-.5)*Math.sin(wind);
       const z=cz+offset*Math.sin(wind)+spread*(r()-.5)*Math.cos(wind),y=islHeightJ(I,x,z);
@@ -1164,10 +1179,23 @@ function* addIslandScrub(B,I){
         const tended=town==='home' ? inChurchyard(u,v) : Math.hypot(u+82,v-61)<21;
         if(tended || nearestLane(town,u,v).nearest<4)patch=new WoodlandMesh();
       }
-      if(j<(woodland?3:2) && grade<.70 && y>3.5 && lee+.60*inland>(woodland?.53:.67)){
+      if(I.kind==='lighthouse'){
+        // Gorse and blackthorn keep to the gullies and the lee of the crest, low and close.
+        const hollow=(islHeightJ(I,x+6,z)+islHeightJ(I,x-6,z)+islHeightJ(I,x,z+6)+islHeightJ(I,x,z-6))*.25-y;
+        if(hollow<-.25)continue;
+        for(let k=0;k<6;k++){
+          const bx=x+3.4*(r()-.5),bz=z+3.4*(r()-.5),w=.32+.42*r()*(1+.5*clamp(hollow,0,1));
+          const by=islHeightJ(I,bx,bz);
+          if(Math.hypot(islHeightJ(I,bx+1,bz)-islHeightJ(I,bx-1,bz),islHeightJ(I,bx,bz+1)-islHeightJ(I,bx,bz-1))>1.5)continue;
+          const first=patch.count,turn=r()*TAU,shade=.60+.25*r();
+          for(let arm=0;arm<3;arm++)
+            coastalLeafFan(patch,r,bx+.3*w*(r()-.5),by+w*(.34+.16*r()),bz+.3*w*(r()-.5),w,w*(.55+.3*r()),turn+arm*2.1,shade);
+          patch.rooted(first,by,.52);
+        }
+      }else if(j<(woodland?3:2) && grade<.70 && y>3.5 && lee+.60*inland>(woodland?.53:.67)){
         coastalTree(patch,r,x,y,z,height*(.63+.47*r()),wind+.31*(r()-.5),1-lee,conifer,tone);
       }else{
-        const w=(1.3+2.3*r())*scale*(.75+.60*lee)*(woodland?1.22:scrubHeight);
+        const w=(1.3+2.3*r())*scale*(.75+.60*lee)*(woodland?1.22:1);
         coastalThicket(patch,r,x,y-.10*w,z,w,wind,tone+.05);
       }
     }
