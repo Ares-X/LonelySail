@@ -90,10 +90,20 @@ async function land(page,method) {
         drawn=true;
       }
     } else if (s.phase==='bite') {
-      assert.ok(!s.helm && !bit);
+      assert.equal(s.helm,troll);
+      if (troll) {
+        assert.match(await page.locator('#fish-rig').innerText(),/船首/);
+        await key.down('a');
+      }
+      assert.ok(!bit);
       bit=t;
       await advance(16);
       await key.down('Space');
+      if (troll) {
+        const hooked=await step(page,1);
+        assert.ok(!hooked.helm && !hooked.steering);
+        await key.up('a');
+      }
     } else if (s.phase==='fight' && s.canLand && !net) {
       await key.press('n');
       net=true;

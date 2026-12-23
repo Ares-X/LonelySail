@@ -96,7 +96,9 @@ async function fight(page, seconds, mode) {
     const x=sailQA.Weather.absX(),z=sailQA.Weather.absZ(),heading=sailQA.Boat.heading, initialRange=sailQA.Fishing.distance, initialLine=sailQA.Fishing.lineOut;
     let travel=0, maxRoll=0, yaw=0, peakLoad=0, peakTension=0, elapsed=0;
     for (let i=0; i<seconds*30 && sailQA.Fishing.phase==='fight'; i++) {
-      if (mode==='hold' && !sailQA.Fishing.held) key(true);
+      const f=sailQA.Fishing;
+      if (f.fightCue()?.kind==='leap' && f.leap<=f.fishDepth) throw Error('鱼已回水仍报跃出');
+      if (mode==='hold' && !f.held) key(true);
       if (mode==='play') {
         if (sailQA.Fishing.canLand && !Number.isFinite(sailQA.Fishing.rail.netAge)) document.getElementById('fish-land').click();
         if (sailQA.Fishing.held && sailQA.Fishing.tension>.72) key(false);
@@ -150,6 +152,13 @@ async function main() {
     assert.equal(light.phase,'landed',JSON.stringify(light));
     assert.ok(light.travel>3 && light.net>2 && light.maxRoll>ordinary.maxRoll+5 && light.yaw>2,JSON.stringify(light));
     assert.equal(await page.evaluate(() => sailQA.Fishing.records[sailQA.Fishing.catchFish.species.id].count),light.previousCount+1);
+    await page.locator('#fish-view').click();
+    assert.equal(await page.locator('#fish-view').getAttribute('aria-pressed'),'true');
+    assert.match(await page.locator('#fish-target-note').innerText(),/搏鱼 \d+ 秒.*位移/);
+    const [card]=await Promise.all([page.waitForEvent('download'),page.locator('#fish-save-catch').click()]);
+    assert.match(card.suggestedFilename(),/^lonelysail-black-marlin-.*\.png$/);
+    assert.equal(await card.failure(),null);
+    await card.delete();
     await page.locator('#fish-action').click();
     assert.equal(await page.evaluate(()=>sailQA.Fishing.phase),'ready','舷边放流后可再抛竿');
     assert.equal(await page.evaluate(()=>sailQA.Ledger.state.fishMarket.hold['black-marlin']),undefined,'放流的黑枪鱼不入舱贩卖');

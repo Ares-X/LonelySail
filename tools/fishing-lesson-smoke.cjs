@@ -121,7 +121,7 @@ async function firstBite(page,enabled) {
   const fish=await swallow(page);
   assert.equal(await page.locator(hint).isVisible(),enabled);
   if (enabled) {
-    assert.equal(await page.locator(hint).innerText(),'鱼已吞饵，按空格或点下方按钮扬竿。');
+    assert.match(await page.locator(hint).innerText(),/漂尖持续没入.*扬竿/);
     assert.equal(await page.locator('#fish-stage').innerText(),'现在扬竿');
     assert.equal(await page.locator('#fish-message').innerText(),'');
     await capture(page,'reminder');

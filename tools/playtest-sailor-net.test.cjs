@@ -31,7 +31,7 @@ function fixture(){
    button.disabled=Number.isFinite(f.rail?.netAge)||f.rail?.stage==='scoop';
  }
  function at(age){
-   f.rail={stage:'settle',age:age-.01,roll:0,netAge:Infinity,sign:1,strong:false,missed:false};
+   f.rail={stage:'settle',age:age-.01,rollRate:2.65,roll:0,netAge:Infinity,sign:1,strong:false,missed:false};
    f.updateRail(.01,f.landingReach);sync();
  }
  let clicks=0, id=0, accept=true;
