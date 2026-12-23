@@ -159,5 +159,22 @@ runBrowserSmoke(async browser=>{
       UI.togglePanel('chart');
       return Chart.view.cx===cx && Chart.view.cz===cz;
     }));
+    // Both directions used to cut through class IV water even though the
+    // fishing ground and the port are outside it. Check the smoothed legs.
+    await visit('?test&voyage=free&seed=13#waypoint=1,-278112,67416');
+    const crossing=await page.evaluate(()=>{
+      const {Chart,Globe,SeaRisk,DEPARTURE:home}=sailQA;
+      const ground=Chart.target;
+      const risk=(a,b)=>{
+        const legs=Globe.passage(a.x,a.z,b.x,b.z);
+        if (!legs?.length || legs.at(-1).x!==b.x || legs.at(-1).z!==b.z) throw Error('Missing passage');
+        return SeaRisk.route(a.x,a.z,legs).level;
+      };
+      return [SeaRisk.route(home.x,home.z,[ground]).level,risk(home,ground),risk(ground,home)];
+    });
+    assert.equal(crossing[0],4);
+    assert.ok(crossing[1]<4 && crossing[2]<4,JSON.stringify(crossing));
+    await visit('?test&voyage=free&mark=star-tide-lighthouse');
+    assert.ok(await page.evaluate(()=>sailQA.Chart.stopAtMark),'slow down at a fixed lighthouse approach');
     assert.deepEqual(errors,[]);
 });
