@@ -5,6 +5,7 @@ import { Globe, chartLeg, homeBayBerth } from '../world/geography.js';
 import { byId, setReadout, setReadoutAttribute, toast } from '../ui/dom.js';
 import { TAU, angWrap, clamp, smooth, radiansPerDegree, bearingDeg } from '../core/math.js';
 import { SeaRisk, Weather } from '../world/weather.js';
+import { Waves } from '../world/waves.js';
 import { Cam } from '../voyage/camera.js';
 import { HomeBay } from '../voyage/home-bay.js';
 import { Chart, helmRoom, passageRoom } from './chart.js';
@@ -555,8 +556,9 @@ const PassagePilot = {
     if(!this.crossing || Math.abs(error)>.28 || sternFlow<.35) this.helmBias=0;
     else this.helmBias=clamp(this.helmBias+error*dt*.15,-.4,.4);
     input.steer=clamp(error*3.3+this.helmBias-Boat.yawRate*3.6,-1,1);
-    // Ease the weather helm as wind pressure grows. Reef through the halyard input.
-    const safeCanvas=reefedArea(Boat.aws);
+    // In heavy seas the apparent wind can drop in a trough. Keep a reef
+    // in until the swell subsides instead of hoisting through a roll.
+    const safeCanvas=Math.min(reefedArea(Boat.aws),1-.82*smooth(2.3,4.5,Waves.Hs));
     if (towing || this.stall?.furl || this.headway>.55 || safeCanvas<=this.sail+.1) this.noWaySince=null;
     else {
       this.noWaySince??=S.simT;
