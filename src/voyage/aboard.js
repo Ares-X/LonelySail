@@ -9,6 +9,7 @@ export let
   CampLife={sample:()=>null,roof:null,site:null},
   CampShore={active:false},
   DeckWalk={previousView:null,station:'helm',spyglass:false,lantern:null,close:nothing,showControls:nothing},
+  DeepShadow={active:null,update:nothing},
   EncounterVessel={draw:nothing},
   Fishing={phase:'off',shoals:[]},
   FishingVisual={waterAnimal:()=>null,draw:nothing},
@@ -46,7 +47,7 @@ export let
 
 export function comeAboard(crew) {
   ({
-    Anchorage, Archaeology, Cabin, CampCooking, CampLife, CampShore, ChartSurvey, DeckWalk, EncounterVessel, FishMarket,
+    Anchorage, Archaeology, Cabin, CampCooking, CampLife, CampShore, ChartSurvey, DeckWalk, DeepShadow, EncounterVessel, FishMarket,
     Fishing, FishingEcology, FishingHUD, FishingRodMotion, FishingStation, FishingVisual, FogShip, FogVoyage, FogWater, FreeSeaEncounters, SeaWatch,
     Freight, HarbourContracts, HelmAssist, HomeBay, Keys, Ledger, MailRelay, Naturalist, OffshoreMail, PassagePilot,
     PortOffice, Provisions, SailTrial, ShoreSalvage, Snd, StoryCutscene, StoryEvents, StoryPlaces, TempleView, Treasury, UI, VoyageLog, VoyageSurvival,

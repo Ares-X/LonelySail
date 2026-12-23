@@ -133,6 +133,7 @@ module.exports = {
   "world/sky.js": "Sky",
   "world/storm.js": "Storm thunderDelay",
   "world/voyage-encounters.js": "VoyageEncounters",
+  "voyage/deep-shadow.js": "DeepShadow",
   "voyage/fog-ship.js": "FogShip",
   "world/strange-turns.js": "strangeTurn",
   "world/waves.js": "Waves",

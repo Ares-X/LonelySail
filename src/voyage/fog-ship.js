@@ -2,7 +2,7 @@ import { angWrap, clamp, inView, lerp, mulberry32, smooth } from '../core/math.j
 import { drawFogShip } from '../render/passes/fog-ship.js';
 import { Boat } from '../vessels/boat-state.js';
 import { Activity } from './activity.js';
-import { Anchorage, CampShore, FogVoyage, HomeBay, MailRelay, OffshoreMail, PassagePilot, VoyageLog } from './aboard.js';
+import { Anchorage, CampShore, DeepShadow, FogVoyage, HomeBay, MailRelay, OffshoreMail, PassagePilot, VoyageLog } from './aboard.js';
 import { Cam } from './camera.js';
 import { S, underway } from './state.js';
 import { Islands, SleeperPassage } from '../world/coastlines.js';
@@ -33,7 +33,7 @@ export const FogShip={
   get holdsPace() { return !!this.active && !(this.active.leaving && this.active.clear<.15); },
 
   begin(W) {
-    if (Weather.ovr>=0 || W.fogA<thick || W.storm>.3 || W.rain>.3 || S.wt<this.restUntil || !(Boat.u>.6)) return;
+    if (Weather.ovr>=0 || W.fogA<thick || W.storm>.3 || W.rain>.3 || S.wt<this.restUntil || DeepShadow.active || !(Boat.u>.6)) return;
     const x=Weather.absX(), z=Weather.absZ(), seed=strangeTurn(turn,S.wt,x,z);
     if (!seed || FogVoyage.live || MailRelay.live || OffshoreMail.live || Activity.encounter?.id==='unmoored-lantern' || SleeperPassage.strength>.001 ||
         HARBOURS.some(port=>Math.hypot(Globe.dx(port.x-x),port.z-z)<1500)) return;

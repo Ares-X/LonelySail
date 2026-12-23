@@ -26,7 +26,7 @@ import { Cam } from './camera.js';
 import { S, underway } from './state.js';
 import { advanceSeaState } from './sea-state.js';
 import { ElderGaze } from '../render/passes/apparitions.js';
-import { Anchorage, FogShip, SeaWatch, HelmAssist, UI, Snd, TempleView, Fishing, FishingStation, Freight, crossPolarFrame, advanceWorldCircuit, CampShore, SailTrial, VoyageSurvival, HomeBay, keyHalyard, ChartSurvey, isDeparturePreview, DeckWalk, PassagePilot, departureSailArea, modalPaused, Keys, input, keyHelm, VoyageLog, FishingRodMotion, FishingHUD, HarbourContracts, StoryCutscene, StoryPlaces, FishMarket } from './aboard.js';
+import { Anchorage, DeepShadow, FogShip, SeaWatch, HelmAssist, UI, Snd, TempleView, Fishing, FishingStation, Freight, crossPolarFrame, advanceWorldCircuit, CampShore, SailTrial, VoyageSurvival, HomeBay, keyHalyard, ChartSurvey, isDeparturePreview, DeckWalk, PassagePilot, departureSailArea, modalPaused, Keys, input, keyHelm, VoyageLog, FishingRodMotion, FishingHUD, HarbourContracts, StoryCutscene, StoryPlaces, FishMarket } from './aboard.js';
 
 function step(dt, presentDt=dt, helmDt=dt, viewDt=helmDt) {
   if (modalPaused(PassagePilot.target) || (CampShore.active && Anchorage.advanceNight(viewDt))) return;
@@ -175,7 +175,7 @@ function simulateVoyage(dt, helmDt, viewDt, travelDt=dt, watchDt=travelDt) {
   VoyageEncounters.update(W,watchDt);
   if (live && !VoyageEncounters.active && !CampShore.active && !Activity.temple && !SailTrial.currentGate)
     WhalePassages.migrate(dt,W);
-  FogShip.update(W,dt);
+  FogShip.update(W,dt); DeepShadow.update(W,dt);
   SeaWatch.update(watchDt,W,VoyageEncounters.active);
   updateVoyageLantern(W);
 }

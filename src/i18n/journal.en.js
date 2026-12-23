@@ -8,6 +8,7 @@ export default {
   seaFunnel:"A pale funnel hung from the cloud base. A ring of spray swirled at its foot.",
   fogShip:"An old ship went by in the fog, her sails in strips, still making way. A lamp hung at the stern. Saw nobody on deck.",
   fogShipFar:"A length of hull showed in the fog, moving slowly. When I looked again there was only fog.",
+  deepShadow:"The sea was quiet. Something dark passed slowly under the keel, and was a long time passing. Nothing came up.",
   whaleFeeding:"Several blows rose one after another. The birds kept circling the same patch of water.",
   whaleCoast:"Whales passed along the coast. Each blow spread low and wide and was gone in a moment.",
   whaleCalf:"A calf kept close to its mother. It came up twice for every breath she took.",

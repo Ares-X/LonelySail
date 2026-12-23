@@ -109,6 +109,10 @@ struct gl_DefaultUniformBlock {
     uShowerStorm: array<vec4<f32>, 6>,
     uWeatherEye: vec3<f32>,
     uCloudWind: vec2<f32>,
+    // Something very large deep under the boat (voyage/deep-shadow.js): x, z, heading and how much of it the water lets
+    // through, then the metres down to its back and the turn of its slow swimming.
+    uDeep: vec4<f32>,
+    uDeepSwim: vec2<f32>,
 }
 
 struct SchoolPoses {
@@ -116,6 +120,27 @@ struct SchoolPoses {
     uSchoolStroke: array<vec4<f32>, 60>,
     uSchoolFlank: array<vec4<f32>, 6>,
     uSchoolBelly: array<vec4<f32>, 6>,
+}
+
+// How much of the light from below a long body stops, and the still water it leaves above and behind it. It lies deep, so
+// the eye's ray is bent and followed down to it, and the faces of the swell move its edge. The shoulders ride highest;
+// the head and the tail hang deeper and go off into the dark, so no view shows the whole of it.
+fn deepBody(at: vec2<f32>, V: vec3<f32>, face: vec2<f32>) -> vec2<f32> {
+    let depth = unnamed.uDeepSwim.x;
+    let bent = V.xz / 1.34f;
+    let below = at - bent / sqrt(max(1f - dot(bent, bent), 0.05f)) * depth - face * depth * 0.25f - unnamed.uDeep.xy;
+    let above = at - unnamed.uDeep.xy;
+    let ahead = vec2<f32>(sin(unnamed.uDeep.z), cos(unnamed.uDeep.z));
+    let across = vec2<f32>(ahead.y, -ahead.x);
+    let s = 0.5f - dot(below, ahead) / 68f;
+    let sway = 4.2f * s * s * sin(unnamed.uDeepSwim.y - 5.4f * s);
+    let half_ = 18.5f * pow(clamp(s, 0f, 1f), 0.45f) * pow(clamp(1f - s, 0f, 1f), 1.15f);
+    let soft = 1.2f + 0.12f * depth;
+    let side = abs(dot(below, across) - sway);
+    let hung = 26f * (s - 0.3f) * (s - 0.3f) + 9f * (1f - smoothstep(0f, 0.16f, s));
+    let shade = (1f - smoothstep(half_ - soft, half_ + soft, side)) * smoothstep(0f, 0.7f * soft, half_) * exp(-hung / 8f);
+    let print = vec2<f32>(dot(above, across) / 11f, (dot(above, ahead) + 9f) / 34f);
+    return vec2<f32>(shade, exp(-2.2f * dot(print, print))) * unnamed.uDeep.w;
 }
 
 // The reef temple's trench, a third of this shader, in the program drawn near the temple alone (PR.oceanTemple). A
@@ -2136,7 +2161,11 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     envN = normalize(mix(swellNormal, N, vec3(mix(0.82f, 0.93f, unnamed.uGaleSea.x))));
     // Glassy patches shed the short wind scales. Swell, the wake and wind
     // lanes still bend the same sky that is visible above the horizon.
-    slick = max(glass * (2f - glass), evening * 0.68f) * (1f - 0.85f * clamp(wake + wakeC, 0f, 1f));
+    var deepWay = vec2<f32>(0f);
+    if richSea && unnamed.uDeep.w > 0.001f {
+        deepWay = deepBody(vWorld_1.xz, V, mix(swellNormal.xz, N.xz, 0.3f));
+    }
+    slick = max(max(glass * (2f - glass), evening * 0.68f), 0.8f * deepWay.y) * (1f - 0.85f * clamp(wake + wakeC, 0f, 1f));
     if (slick > 0.001f) {
         longFace = normalize(oceanSwell);
         // Swell passes under a slick. Wind waves roughen its reflection in
@@ -2611,6 +2640,11 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
                 - smoothstep(0.25f, 0.46f, q_14.x)) * chop * 0.32f);
         }
     }
+    // The water above it still scatters the light, more of the blue than of the red.
+    body = body * mix(vec3<f32>(1f), vec3<f32>(0.15f, 0.38f, 0.45f), deepWay.x);
+    sss = sss * (1f - 0.5f * deepWay.x);
+    // In a low sun the sky lies over nearly all of the water, and only this much of it gives way to what is below.
+    refl = refl * (1f - 0.36f * deepWay.x);
     // whale shadow beneath the surface
     whale = 0f;
     whaleShear = 0f;
