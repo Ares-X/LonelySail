@@ -1703,12 +1703,14 @@ const Fishing = {
     const fish=this.catchFish, rush=this.burst*smooth(.1,.4,this.linePull)*smooth(.1,.5,this.lineOut-4)*lerp(.55,1,smooth(.4,9,fish.weight));
     const tick=Math.floor(this.age/.09);
     if (rush<.22 || tick===Math.floor((this.age-dt)/.09)) return;
+    // A tuna's line rips the surface hard enough to be read fifty metres off.
+    const size=1+1.6*smooth(30,160,fish.weight);
     const top=grip[1]+1.6-water, t=clamp(top/(top+Math.max(.05,this.fishDepth)),0,.97);
     const at=(from,to)=>lerp(from,to,t);
-    lineSpray(at(grip[0],this.target.x-Waves.originX),at(grip[2],this.target.z-Waves.originZ),this.runHeading,rush);
+    lineSpray(at(grip[0],this.target.x-Waves.originX),at(grip[2],this.target.z-Waves.originZ),this.runHeading,rush,size);
     // Close under the surface, the back of a running fish pushes up its own wake.
-    if (tick%3===0 && this.fishDepth<.9+.3*fish.length)
-      Fish.surfaceRing(this.target.x-Waves.originX,this.target.z-Waves.originZ,Math.sin(this.runHeading),Math.cos(this.runHeading),1,S.simT,.7+.35*fish.length);
+    if (tick%2===0 && this.fishDepth<.9+.3*fish.length)
+      Fish.surfaceRing(this.target.x-Waves.originX,this.target.z-Waves.originZ,Math.sin(this.runHeading),Math.cos(this.runHeading),1,S.simT,(.7+.35*fish.length)*size);
   },
   // How hard the line drags on the planking when the fish crosses to the far
   // side: zero while it still clears the rail there.
