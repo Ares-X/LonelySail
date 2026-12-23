@@ -91,7 +91,7 @@ const FishingStation = {
       return anglingText('shoalSounds');
     return anglingText(fishingConditions().period==='night'?'listenAtNight':'lookForBirds');
   },
-  pierInSight:false,
+  pierInSight:false, gaze:null,
   pierBetween(eye) {
     // The projected sightline is a thin oriented box. Use the same surveyed
     // edges as the helm, including the gangway. Keep a handspan of clearance
@@ -102,6 +102,7 @@ const FishingStation = {
       dx/distance,dz/distance,distance/2,this.pierInSight ? .25 : 0);
   },
   camera(cam, dt) {
+    if (Activity.fishing!=='fight') this.gaze=null;
     const grip = this.grip, bearing = this.bearing;
     const fore = [Math.sin(bearing), 0, Math.cos(bearing)];
     const right = [-fore[2], 0, fore[0]];
@@ -186,6 +187,14 @@ const FishingStation = {
         // Follow a breaching fish above the line entry. For a dive, keep the
         // point where the line enters the sea visible from the working rail.
         focus[1]+=.72*Math.max(0,Fishing.leap-Fishing.fishDepth);
+        // The eye trails a running fish, so the line crosses the frame the way the fish is going.
+        const toward=Math.atan2(x-eye[0],z-eye[2]);
+        this.gaze??=toward;
+        const behind=clamp(angWrap(this.gaze-toward)*Math.exp(-dt*.65),-.27,.27);
+        this.gaze=toward+behind;
+        const turn=behind*smooth(3,8,span), cos=Math.cos(turn), sin=Math.sin(turn);
+        const fx=focus[0]-eye[0], fz=focus[2]-eye[2];
+        focus[0]=eye[0]+fx*cos+fz*sin; focus[2]=eye[2]+fz*cos-fx*sin;
       }
       if (this.heavyFight) up = norm3(mix3(up, M4.xdir(Boat.model,[0,1,0]), .66));
       if (Activity.fishing === 'cast') focus = mix3(add3(eye, scale3(fore, 11)), focus, smooth(.06,.68,Fishing.flight));
@@ -329,11 +338,12 @@ function fishingSplash(worldX, worldZ, strength, contact, heading=Fishing.angle,
   return ring;
 }
 
-function lineSpray(x,z,heading,strength) {
-  const y=Waves.height(x,z)+.03;
-  for (let i=0;i<4;i++) {
-    const drift=.5+1.6*fishingSprayRandom(), side=(fishingSprayRandom()-.5)*.7;
-    Spray.emit([x,y,z],[Math.sin(heading)*drift+Math.cos(heading)*side,(.9+1.5*fishingSprayRandom())*strength,Math.cos(heading)*drift-Math.sin(heading)*side],
+// A heavier fish throws more water, spread along its track, not larger drops.
+function lineSpray(x,z,heading,strength,size=1) {
+  const y=Waves.height(x,z)+.03, sin=Math.sin(heading), cos=Math.cos(heading), count=Math.round(4*size*size);
+  for (let i=0;i<count;i++) {
+    const drift=.5+1.6*fishingSprayRandom(), side=(fishingSprayRandom()-.5)*.7*size, back=(size-1)*.9*fishingSprayRandom();
+    Spray.emit([x-sin*back,y,z-cos*back],[sin*drift+cos*side,(.6+1.4*fishingSprayRandom())*strength,cos*drift-sin*side],
       .12,.34+.25*strength,1,(.03+.045*fishingSprayRandom())*(.6+strength),fishingSpraySpreadRandom);
   }
 }

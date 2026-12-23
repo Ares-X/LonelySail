@@ -26,7 +26,7 @@ async function trial(page,id,play,rod='shore') {
     // Start the duel at rest, without flying-fish's full sail and inherited headway.
     Object.assign(sailQA.Boat,{area:0,u:0,v:0,speed:0,yawRate:0});
     const species=f.species.find(s=>s.id===id);
-    const length={'giant-trevally':1.65,grouper:.60,mahi:play==='high-line'||play==='slack-jump'?1.04:1.10,scad:.30,'pacific-saury':.30}[id];
+    const length={'giant-trevally':1.65,grouper:.60,'black-bream':.45,mahi:play==='high-line'?1.30:play==='slack-jump'?1.04:1.10,scad:.30,'pacific-saury':.30}[id];
     f.catchFish={species,length,weight:species.mass*length**3,
       bite:{...sailQA.fishingConditions(),ground:'coast',hour:12,rod:f.rodId,bait:f.baitId,method:f.method}};
     if ((id==='grouper' || id==='giant-trevally') && play!=='deep') {
@@ -75,7 +75,9 @@ async function trial(page,id,play,rod='shore') {
       return {phase:f.phase,air:f.leap-f.fishDepth,loose:f.looseLine,pull:f.linePull,tension:f.tension,wear:f.hookWear};
     }
     const cues=new Set(); let selected=0,elapsed=0,peakHold=0,peakWear=0,peakSide=0,slackFrames=0,readAt=null,openedSpool=false;
-    const max=play==='deep'?2:32;
+    const max=play==='deep'?2:48;
+    // Working the rod saves a fish only for a hand that also eases off a run. Grinding on tears the hook out.
+    const eases=play==='recover' || play==='lower';
     for(let n=0;n<max/dt && f.phase==='fight';n++) {
       if (f.canLand && !Number.isFinite(f.rail.netAge)) document.getElementById('fish-land').click();
       const cue=f.fightCue();
@@ -83,6 +85,8 @@ async function trial(page,id,play,rod='shore') {
       if((cue?.kind==='cover' || cue?.kind==='leap') && readAt===null) readAt=elapsed;
       if(cue?.kind==='return' && play==='gather' && !openedSpool) {
         key('Space',' ',false); openedSpool=true;
+      } else if(eases) {
+        if(f.held!==(f.held ? f.tension<.70 : f.tension<.46)) key('Space',' ',!f.held);
       } else if(!f.held && (!openedSpool || f.recoveringSlack)) key('Space',' ',true);
       if(cue?.kind==='cover') {
         const counter=play==='counter' || (play==='recover' && elapsed-readAt>=1);
@@ -287,13 +291,15 @@ runBrowserSmoke(async browser=>{
     assert.equal(follow.title,'断线','礁缝磨断的结果不是空钩');
     assert.ok(recoveredReef.phase==='landed' && recoveredReef.peakHold>counter.peakHold,'读出礁坡约一秒后再侧牵，仍来得及解围');
     assert.ok(counter.peakHold<follow.peakHold && deep.cover===null && !deep.cues.includes('cover'));
-    // At 1.04 m the line parts before the hook tears free. Keep that
-    // specimen and use the same 1.10 m fish for all three jump responses.
+    // At 1.30 m the line parts on the first run, before the hook tears free.
+    // The same 1.10 m fish serves all three jump responses.
     const line=await trial(page,'mahi','high-line');
     assert.ok(line.phase==='lost' && line.title==='断线' && line.message.includes('绷断'));
     assert.ok(high.phase==='lost' && high.message.includes('跃') && lower.phase==='landed' && lower.response==='low-jump','跃水随鱼降竿可保住鱼');
     assert.equal(high.title,'空钩','跃水甩脱而未断线时仍是空钩');
     assert.ok(lower.peakWear<high.peakWear);
+    const grind=await trial(page,'black-bream','grind');
+    assert.ok(grind.phase==='lost' && grind.title==='空钩' && grind.message.includes('钩口'),'鱼冲时一直硬收会撕开钩口：'+JSON.stringify(grind));
     assert.ok(recoveredJump.phase==='landed' && recoveredJump.peakWear>lower.peakWear,'读到冲出水面约一秒时落竿可救鱼，已有钩伤仍然存在');
     for (const rod of ['shore','deep']) {
       const slackJump=await trial(page,'mahi','slack-jump',rod);

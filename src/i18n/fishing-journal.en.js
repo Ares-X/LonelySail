@@ -235,6 +235,7 @@ export default {
   "hookDepth": " · Hook depth: ",
   "railDistance": "From the rail: ",
   "drySound": "That spot is ashore. Aim the lead at the water.",
+  "useBait": "Use {bait}",
   "useLure": "Use a lure",
   "lowFrame": " Frame rate is low; the action has slowed.",
   "previous": "Previous sounding: ",
