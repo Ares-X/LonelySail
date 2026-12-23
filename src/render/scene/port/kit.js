@@ -99,5 +99,8 @@ export function createParts(m,rand,aged) {
     if (k === 'plain') ring.userData.turns = Math.round(2*pi*r / (t * 4.7));
     return ring;
   }
-  return {box,beam,mesh,orb,cyl,rope,hoop,group,rand,aged,anchors,anchor};
+  const parts = {box,beam,mesh,orb,cyl,rope,hoop,group,rand,aged,anchors,anchor};
+  // For the streets, whose caller only knows that it wants a street.
+  parts.weather = air => { aged = parts.aged = air; };
+  return parts;
 }

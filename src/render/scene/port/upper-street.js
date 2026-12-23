@@ -3,6 +3,7 @@ import * as T from 'three';
 import {first,run,treads,lane} from '../../../world/port-steps.js';
 import {seeded} from './kit.js';
 import {thrift} from './patina.js';
+import {saltAir} from './weathering.js';
 import {hemp,dark,timber,lantern} from './fittings.js';
 
 export function pine(K, g, x, d, h, rand, y) {
@@ -136,7 +137,7 @@ export function washingLine(K, g) {
   K.rope(g, hemp, pins, 0.016, 24);
   for (const [x, h, z] of [pins[0], pins[2]])
     K.box(g, 'oak', dark, x, (h + 0.88) / 2, z, 0.085, h - 0.68, 0.085);
-  const dyes = [0xa8553c, 0xffefcf, 0x853d29, 0x697e85, 0xede5cb];
+  const dyes = [0x7f4d3d, 0xb9ae93, 0x693d30, 0x57666a, 0xa89f88];
   dyes.forEach((dye, j) => {
     const panel = new T.PlaneGeometry(1, 1, 9, 5);
     const p = panel.attributes.position;
@@ -152,9 +153,17 @@ export function washingLine(K, g) {
         pin.z + v * (0.125 + fold) + fold * 0.22,
       );
     }
+    // Washed thin: ragged hems, and a square of other cloth let into two of them.
+    for (let i = 50; i < 60; i++) p.setY(i, p.getY(i) + K.aged.rand(0, .11));
     panel.computeVertexNormals();
     const cloth = K.mesh(g, panel, 'cloth', dye);
     cloth.userData.washing=true;
+    const {color} = panel.attributes;
+    for (let i = 0; i < color.count; i++) {
+      const row = Math.floor(i / 10), sewn = j % 3 === 1 && row > 1 && row < 4 && i % 10 > 5 && i % 10 < 9;
+      const k = (sewn ? .55 : K.aged.rand(.8, 1.06)) * (1 - .05 * row);
+      color.setXYZ(i, color.getX(i) * k, color.getY(i) * k, color.getZ(i) * k);
+    }
     if (K.onPack) K.onPack.set(cloth, (packed, start, n) => {
       const { position, uv } = packed.attributes;
       const rest = position.array.slice(3 * start, 3 * (start + n));
@@ -175,6 +184,7 @@ export function washingLine(K, g) {
 }
 
 export function upperStreet(K,parent,{origin,scale}) {
+  K.weather(saltAir(835));
   const row=K.group(parent,sceneLabels["upper-street"],...origin);
   row.scale.set(...scale);
   // A deeper skirt closes the risers against the game's 1.4 m terrain grid.
