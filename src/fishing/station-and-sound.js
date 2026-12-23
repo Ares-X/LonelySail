@@ -70,6 +70,7 @@ const FishingStation = {
     if (Fishing.trollSelected) return Fishing.trollingWaterOpen && Fishing.overWater(Fishing.castPoint())
       ? anglingText('trollSet') : anglingText('trollOpenWater');
     if (!Fishing.overWater(Fishing.castPoint())) return anglingText('castOnRocks');
+    if (Fishing.deepDrop) return anglingText('deepReady');
     if (Fishing.method==='bottom') return anglingText('soundFirst');
     const origin=this.origin, point=Fishing.castPoint();
     const school=Fishing.closestSchool(point.x,point.z,s=>this.riseBearing(s,origin) && !(s.dip>.35));
@@ -120,6 +121,12 @@ const FishingStation = {
     let focus = add3(grip, scale3(fore, 12));
     focus[1] = Waves.height(focus[0], focus[2]) + .55;
     let desiredEye = eye;
+    // The deep line enters the sea beside the hull. Look out past the tip, not down at the rail,
+    // and keep the tip itself in view: it is all there is to read.
+    const plumb=Fishing.deepDrop && (Fishing.deepWaiting || (Activity.fishing==='fight' && !Fishing.rail)) ?
+      Activity.fishing==='wait' ? 1 : smooth(5,14,Fishing.fishDepth) : 0;
+    // As the string comes up, lean over the rail and watch the dark for the first pale shape.
+    const watching=Fishing.deepDrop && Activity.fishing==='fight' && !Fishing.rail && !this.chaseActive() ? 1-plumb : 0;
     const overhead=smooth(.82,1.24,FishingRodMotion.pitch.x);
     let up = [0,1,0], fov = 2*Math.atan(Math.max(.45,.315/aspect))+.055*raised+.18*narrow*overhead;
     const alongside = Activity.fishing === 'landed' && Fishing.alongside(Fishing.catchFish);
@@ -179,6 +186,11 @@ const FishingStation = {
         // Follow a breaching fish above the line entry. For a dive, keep the
         // point where the line enters the sea visible from the working rail.
         focus[1]+=.72*Math.max(0,Fishing.leap-Fishing.fishDepth);
+        if (watching>0) {
+          const lean=Math.min(.12,.45/Math.max(.1,span));
+          desiredEye=mix3(eye,[lerp(eye[0],x,lean),eye[1]+.30,lerp(eye[2],z,lean)],watching);
+          fov*=1-.10*watching;
+        }
         // The eye trails a running fish, so the line crosses the frame the way the fish is going.
         const toward=Math.atan2(x-eye[0],z-eye[2]);
         this.gaze??=toward;
@@ -190,6 +202,11 @@ const FishingStation = {
       }
       if (this.heavyFight) up = norm3(mix3(up, M4.xdir(Boat.model,[0,1,0]), .66));
       if (Activity.fishing === 'cast') focus = mix3(add3(eye, scale3(fore, 11)), focus, smooth(.06,.68,Fishing.flight));
+    }
+    if (plumb>0 && !this.chaseActive()) {
+      const ahead=add3(grip,scale3(fore,5.5));
+      ahead[1]=lerp(Waves.height(ahead[0],ahead[2]),FishingRodMotion.pose().tip[1],.42);
+      focus=mix3(focus,ahead,plumb);
     }
     let atRail=0, tipBlend=1;
     if((Activity.fishing==='fight' || Activity.fishing==='landed') && Fishing.rail){
@@ -581,8 +598,13 @@ const FishingSound = {
       if (hard) Snd.burst(Snd.pink,t+.037,.019,890*pitch,1.1,.11*impulse,'bandpass',gear,.0015,345*pitch);
       const ring=Snd.tone(t,.063,(hard?389:258)*pitch,161*pitch,.035*impulse,gear,'triangle',.003);
       ring.onended=()=>gear.disconnect();
+    } else if (event==='line-mark') {
+      // A whipping on the deep line knocks through the top guide.
+      Snd.burst(Snd.pink,t,.022,1540*pitch,1.5,.13*level*touchGain,'bandpass',gear,.0015,720*pitch);
+      const knock=Snd.tone(t,.05,(touchGain<1?410:290)*pitch,205*pitch,.040*level*touchGain,gear,'triangle',.002);
+      knock.onended=()=>gear.disconnect();
     } else if (event==='guide-touch') {
-      const touch=Fishing.takeCue(), sharp=touch.kind==='shoal' || touch.kind==='reef';
+      const touch=Fishing.takeCue() ?? {kind:'shoal',strength:.7}, sharp=touch.kind==='shoal' || touch.kind==='reef';
       const knock=level*(.78+.85*touch.strength)*touchGain;
       // A fin brushing a submerged lure is felt through the guide; it makes
       // a dry tick at the grip. A sideways draw tightens the line more softly.

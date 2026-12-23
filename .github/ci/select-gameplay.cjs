@@ -53,6 +53,7 @@ const scenarios = {
   'save-archive': ['src/storage/', 'src/journal/'],
   'fish-take': ['src/fishing/', 'src/wildlife/'],
   'tide-line-bluefin': ['src/fishing/angling.js', 'src/wildlife/schools.js', 'src/harbour/fish-market.js'],
+  'deep-drop': ['src/fishing/deep-line.js', 'src/fishing/deep-soundings.js', 'src/world/seabed.js'],
   sounding: ['src/fishing/catch-journal.js', 'src/fishing/tackle-renderer.js', 'src/vessels/parts/sounding-lead.js'],
   'harbour-freight': ['src/harbour/'],
   'storm-rescue': ['src/vessels/rig-strain.js', 'src/voyage/survival.js', 'tools/storm-rescue-smoke.cjs'],

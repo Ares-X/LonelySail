@@ -71,6 +71,7 @@ test('the sounding lead changes select its real exercise inside the local cap', 
   assert.deepEqual(select(['src/fishing/catch-journal.js']), ['fish-take', 'sounding']);
   assert.deepEqual(select(['src/fishing/angling.js']), ['fish-take', 'tide-line-bluefin']);
   assert.deepEqual(localNames(['src/fishing/angling.js']), ['fish-take', 'tide-line-bluefin']);
+  assert.ok(select(['src/fishing/deep-line.js']).includes('deep-drop'));
 });
 
 test('survey-owned code and chart view run the dedicated survey exercise', () => {
