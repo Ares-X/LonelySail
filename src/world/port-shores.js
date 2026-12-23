@@ -1,5 +1,6 @@
 import sceneLabels, { authoredPort } from '../core/scene-identifiers.js';
 import { stairFlight,lane } from './port-steps.js';
+import { homeBank, homeHill } from './home-relief.js';
 import { placePoint } from './layout.js';
 
 // Metres from the navigable berth, +X west, +Z north. Use Y for elevations.
@@ -303,21 +304,63 @@ export function nearestLane(id,x,z,bed=0) {
   }
   return {channel,nearest,bed};
 }
+// Metres outside the walls of the building whose floor sets the ground here, and the level of that floor: the closest
+// one, except that beyond its footings a plot yields to the lower one beside it. The drop then falls behind the
+// upper wall.
+export function nearestPlot(id,x,z) {
+  let margin=Infinity, sill=0;
+  const footing=1.9, verge=3.4;
+  for(const {at:[a,b,c],width,depth,yaw} of shores[id].lots) {
+    if(Math.abs(x-a)>width/2+depth+5 || Math.abs(z-c)>width/2+depth+5)continue;
+    const u=(x-a)*Math.cos(yaw)-(z-c)*Math.sin(yaw), v=(x-a)*Math.sin(yaw)+(z-c)*Math.cos(yaw);
+    const edge=Math.max(Math.abs(u)-width/2,Math.abs(v+depth/2)-depth/2);
+    const between=Math.min(edge,margin)>footing && Math.max(edge,margin)<verge;
+    if(between ? b<sill : edge<margin) {
+      margin=edge;
+      sill=b;
+    }
+  }
+  return {margin,sill};
+}
 export function inChurchyard(x,z) {
   return x >= -79 && x <= -62 && z <= -171 && z >= -190;
 }
 
+// Every sill, lane and churchyard corner was laid on the hill as it lay. Between them its surface passes through
+// those levels, so that a plot is never dug far into the slope or built far out of it.
+let levels;
+function townHill(x,d) {
+  if(!levels) {
+    const {lots,walks}=shores.home, at=[];
+    for(const {at:[a,b,c],depth,yaw} of lots)
+      for(const v of [0,depth])at.push([a-v*Math.sin(yaw),b,v*Math.cos(yaw)-c]);
+    for(const {points} of walks.slice(1))for(let i=1;i<points.length;i++) {
+      const [a,b,c]=points[i-1],[u,y,v]=points[i], n=Math.ceil(Math.hypot(u-a,v-c)/9);
+      for(let j=0;j<=n;j++)at.push([a+(u-a)*j/n,b+(y-b)*j/n,-c-(v-c)*j/n]);
+    }
+    // The kitchen gardens, two terraces between the lanes.
+    for(const x of [-12,-6])at.push([x,4.7,88],[x,5.9,97],[x,7.6,104],[x,8,110],[x,10.4,118]);
+    for(const a of [-79,-70.5,-62])for(const d of [171,180.5,190])at.push([a,26,d]);
+    levels=at.map(([a,b,c])=>[a,c,b-homeHill(a,c)]);
+  }
+  let sum=0, weight=.12;
+  for(const [a,c,rise] of levels) {
+    const r=(x-a)*(x-a)+(d-c)*(d-c);
+    if(r>900)continue;
+    const w=Math.exp(-r/98);
+    sum+=w*rise;
+    weight+=w;
+  }
+  return homeHill(x,d)+sum/weight;
+}
+
 export function ground(id, x, z, natural) {
-  const { lots } = shores[id];
   const d = -z;
   let h;
   if (id === 'home') {
-    const bank = 55 + Math.max(0, Math.abs(x) - 60) * (0.72 + 0.14 * Math.sin(x * 0.09));
+    const bank = homeBank(x);
     if (d < bank) return Math.min(-4, (d - bank) * 0.45);
-    const ridge = 3 * Math.sin(x * 0.128) + 1.4 * Math.cos(x * 0.34);
-    h = 2 + 3.6 * ramp(d + ridge, 80, 92) + 8.4 * ramp(d + ridge, 111, 128) + 12 * ramp(d + ridge, 146, 171);
-    h += ramp(d, 192, 258) * (10 + 8 * Math.sin(x * 0.062) + 3 * Math.sin(z * 0.14));
-    h += ramp(Math.abs(x), 98, 140) * ramp(d, bank, bank + 52) * (6 + 4 * Math.sin(z * 0.18));
+    h = townHill(x, d);
     // Beyond the last house, descend to a low western spit. Extending the
     // high town terrace to the island rim sheltered Pine's windward berth.
     h += (-4 - h) * ramp(x + 5 * Math.sin(d * .067), 64, 116);
@@ -339,24 +382,8 @@ export function ground(id, x, z, natural) {
   if (id === 'home' && inChurchyard(x,z)) h = 26;
   // Only the closest plot can flatten this point. Applying every blend in
   // lot order used to lift the back corners of adjacent downhill houses.
-  let margin=4.1, sill=h;
-  for (const lot of lots) {
-    const {
-      at: [a, b, c],
-      width,
-      depth,
-      yaw,
-    } = lot;
-    if(Math.abs(x-a)>width/2+depth+5 || Math.abs(z-c)>width/2+depth+5)continue;
-    const u = (x - a) * Math.cos(yaw) - (z - c) * Math.sin(yaw);
-    const v = (x - a) * Math.sin(yaw) + (z - c) * Math.cos(yaw);
-    const edge = Math.max(Math.abs(u) - width / 2, Math.abs(v + depth / 2) - depth / 2);
-    if(edge<margin) {
-      margin=edge;
-      sill=b;
-    }
-  }
-  h+=(sill-h)*ramp(margin,4.1,1.9)*(1-channel*ramp(margin,1.35,2.35));
+  const {margin,sill}=nearestPlot(id,x,z);
+  if(margin<3.4)h+=(sill-h)*ramp(margin,3.4,1.9)*(1-channel*ramp(margin,1.35,2.35));
   if (id === 'cape') {
     const edge = Math.max(Math.abs(x + 82) - 8, Math.abs(z - 61) - 5);
     h += (19.38 - h) * ramp(edge, 4, 1.4);

@@ -7,7 +7,7 @@ import { ihash, vnJ } from '../core/noise.js';
 // The keeper's level ground, from the oil store to the tower.
 const yard=(x,z)=>Math.hypot(Math.max(-12-x,x-19,0),Math.max(-19-z,z+3,0));
 // From the head of each gully to where it breaks the cliff.
-const gullies=[
+const capeGullies=[
   {line:[[4,12],[13,32],[8,50],[11,72]],depth:4.2,width:5.6},
   {line:[[27,3],[40,13],[62,17]],depth:4.6,width:5.2},
   {line:[[-13,7],[-23,25],[-27,43],[-37,60]],depth:4.4,width:6.2},
@@ -18,13 +18,13 @@ const angle=(a,b)=>Math.abs(((a-b+Math.PI)%TAU+TAU)%TAU-Math.PI);
 const arc=(theta,middle,half,soft)=>1-smooth(half,half+soft,angle(theta,middle));
 
 // One value to each block, turning into the next over the last third, which the survey's grid can follow.
-function joint(a,b){
+export function joint(a,b){
   const i=Math.floor(a),k=Math.floor(b),u=smooth(.62,1,a-i),v=smooth(.62,1,b-k);
   return lerp(lerp(ihash(i,k,607),ihash(i+1,k,607),u),lerp(ihash(i,k+1,607),ihash(i+1,k+1,607),u),v);
 }
 
 // How deep the nearest gully has cut here, 0..1 of its depth, deepening towards the sea.
-function gullyCut(x,z){
+export function gullyCut(x,z,gullies){
   let cut=0;
   for(const {line,depth,width} of gullies)for(let k=1;k<line.length;k++){
     const [ax,az]=line[k-1],[bx,bz]=line[k],u=bx-ax,v=bz-az;
@@ -37,14 +37,14 @@ function gullyCut(x,z){
 
 // Hard beds stand as risers with a narrow tread above. They dip gently to the north-east. island.frag.wgsl
 // colours the same planes.
-function bedded(height,x,z,amount){
+export function bedded(height,x,z,amount){
   const thick=3.1,dip=.085*x-.045*z,level=(height+dip)/thick;
   const k=Math.floor(level),f=level-k,hard=.35+.65*ihash(k,3,619);
   return lerp(height,(k+smooth(.22,.80,f))*thick-dip,amount*hard);
 }
 
 // Fallen blocks, half buried and lying against each other: 0 in the gaps, 1 on the largest.
-function stones(x,z){
+export function stones(x,z){
   const i=Math.floor(x),k=Math.floor(z);
   let top=0;
   for(let m=i-1;m<=i+1;m++)for(let n=k-1;n<=k+1;n++){
@@ -68,7 +68,7 @@ export function capeUpland(x,z,inset){
   // The yard stands on a boss of the hardest bed, a step above the turf around it.
   const open=smooth(3,11,reach), boss=smooth(2.5,5.5,reach)*(1-landing);
   const top=19.38+open*(.4-.105*reach+7.5*broad+1.8*middle)-1.5*boss;
-  const cut=gullyCut(x+5*middle,z-7*broad);
+  const cut=gullyCut(x+5*middle,z-7*broad,capeGullies);
 
   const line=4.6+12.5*bay+9*broad+.85*cut, foot=line+3.4*block, wide=3.7+2.2*(vnJ(x*.09,z*.09,617)-.5);
   const t=(inset-foot)/wide, face=t<=0?0:t>=1?1:1-Math.pow(1-t,1.45);
