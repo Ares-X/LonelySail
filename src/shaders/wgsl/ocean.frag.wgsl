@@ -2512,7 +2512,9 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
                         abs(q_13.x - 0.085f) - 0.115f);
                     mask = max(torso, max(0.65f * (1f - smoothstep(-stroke, stroke, tailEdge)), 0.5f * (1f - smoothstep(-stroke,
                         stroke, finEdge))));
-                    visible = group_1.w * (1f - smoothstep(0.12f, 0.48f, fp / len)) * exp(-path_4 * (0.66f + 0.85f * unnamed.uRain));
+                    // A weight above one is a pale fish that shows from that many times deeper.
+                    visible = min(1f, group_1.w) * (1f - smoothstep(0.12f, 0.48f, fp / len))
+                        * exp(-path_4 * (0.66f + 0.85f * unnamed.uRain) / max(1f, group_1.w));
                     visible = visible * smoothstep(-0.14f, 0.015f, strokePose.x / len);
                     side = clamp(q_13.y / max(0.032f, flank), -1f, 1f);
                     dome = sqrt(max(0f, 1f - side * side));

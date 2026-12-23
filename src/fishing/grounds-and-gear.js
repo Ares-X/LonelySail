@@ -10,6 +10,7 @@ import { Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
 import { fishingBaits, fishingSpecies } from './species.js';
 import { southernFishingGrounds } from './southern-grounds.js';
+import { OPEN_PLAIN, seabedAt } from '../world/seabed.js';
 import { S } from '../voyage/state.js';
 
 /* ---------- Boat fishing: feeding grounds, tackle and line ---------- */
@@ -65,12 +66,18 @@ const fishBehaviourNotes={
 // the bed. Deep fish hold below the light by day and follow the forage up at night.
 function fishingLayerWeight(species,depth,column,period='day') {
   const upper=1-smooth(.5,1.5,depth), clearance=column-depth;
+  const [top,foot]=species.depths ?? (species.layer==='deep' ? [60,320] : [0,species.layer==='bottom' ? 55 : 70]);
+  const shelf=(top ? smooth(.65*top,top,depth) : 1)*(1-smooth(foot,1.25*foot+5,depth));
   switch (species.layer) {
     case 'surface': return (1+1.15*upper)*(1-smooth(2,4.5,depth));
-    case 'bottom': return 2.65*(1-smooth(.5,3.5,clearance));
-    case 'deep': return species.substrate ? 2.4*(1-smooth(1.5,7,clearance)) :
-      2.4*(period==='night' ? smooth(.3,3,depth) : smooth(2.5,5.5,depth));
-    default: return 1-.32*upper-.40*smooth(3,6,depth);
+    case 'bottom': return 2.65*(1-smooth(.5,3.5,clearance))*shelf;
+    case 'deep': {
+      if (species.substrate) return 2.4*(1-smooth(1.5,7,clearance))*shelf;
+      // By night they follow the forage towards the surface, and start up at dusk.
+      const risen=period==='day' ? 0 : (period==='night' ? smooth(.3,3,depth) : smooth(2.5,5.5,depth))*(1-smooth(.4*foot,.7*foot,depth));
+      return 2.4*Math.max(risen,period==='night' ? 0 : shelf);
+    }
+    default: return (1-.32*upper-.40*smooth(3,6,depth))*shelf;
   }
 }
 const fishingBedNames={sand:journalZh['bed.sand'],rock:journalZh['bed.rock'],silt:journalZh['bed.silt'],deep:journalZh['bed.deep'],dry:journalZh['bed.dry']};
@@ -86,6 +93,11 @@ function fishingBedAt(point, surface=Waves.height(point.x-Waves.originX,point.z-
     if (site.silt && !site.outerSkerry) kind='silt';
     else if (rocky && y>=-clamp(site.H*.095,2.2,5.4)) kind='rock';
     else kind='sand';
+  }
+  // Past the coast survey the slope runs on down, far below an ordinary line.
+  if (y<-62) {
+    const open=seabedAt(point.x,point.z);
+    return {depth:Math.max(0,surface+open.depth),kind:open.depth<OPEN_PLAIN ? open.kind : 'deep'};
   }
   return {depth,kind};
 }
@@ -121,10 +133,11 @@ function fishingConditions(hour=Weather.hour, water=Weather.cur) {
 function waterSuits({water:[cold,warm]},waterC) {
   return smooth(cold-3,cold,waterC)*(1-smooth(warm,warm+3,waterC));
 }
-function feedingWeight(species, ground, conditions=fishingConditions()) {
+// Neither the hour nor the weather reaches fish on a deep slope.
+function feedingWeight(species, ground, conditions=fishingConditions(), below=false) {
   const home=species.grounds[ground];
   if (!home) return 0;
-  const active=species.periods.includes(conditions.period), suited=species.weather.includes(conditions.weather);
+  const active=below || species.periods.includes(conditions.period), suited=below || species.weather.includes(conditions.weather);
   if (!active && species.rarity!=='common') return 0;
   if (!suited && species.rarity==='rare') return 0;
   const abundance=species.rarity==='rare' ? .26 : species.rarity==='uncommon' ? .61 : 1;

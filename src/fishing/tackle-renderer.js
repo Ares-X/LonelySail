@@ -31,6 +31,7 @@ import { Fishing } from './angling.js';
 import { sampleRailCaudal } from './caudal-water.js';
 import { FishingSound, FishingStation, fishingSplash } from './station-and-sound.js';
 import { FishingLead } from './catch-journal.js';
+import { DeepLine } from './deep-line.js';
 import { S } from '../voyage/state.js';
 import { applyFishMotion, strikeGesture } from './swim-motion.js';
 
@@ -170,11 +171,22 @@ const FishingRodMotion = {
     this.hadTake=!!cue;
     if (bottomWait || (bottom && phase==='bite')) {
       const seat=f.bottomState==='holding' || f.bottomState==='rolling';
-      if (seat && this.lastBottomState==='sinking') {
+      if (seat && f.deepDrop) {
+        // The tip springs up as the bed takes a pound of lead off it.
+        if (this.lastBottomState && this.lastBottomState!=='holding') this.quiver.v+=8;
+      } else if (seat && this.lastBottomState==='sinking') {
         this.quiver.v+=3.4;
         FishingSound.play('lead-seat');
       }
       tipSet=f.bottomState==='sinking'?-.17:f.bottomState==='short'?-.29:-.21;
+      if (f.deepDrop) {
+        const load=f.bottomState==='hanging' ? .52+.20*smooth(500,1000,f.sinkerGrams) : DeepLine.running ? (DeepLine.onBed ? .02 : .26) :
+          .13*(1-smooth(.5,4,DeepLine.slack));
+        const tug=DeepLine.tug;
+        tipSet=-load-.42*tug;
+        if (tug>.62 && this.lastTug<=.62) FishingSound.play('guide-touch',.8);
+        this.lastTug=tug;
+      }
       if (f.bottomState==='rolling' && this.lastBottomState==='rolling') {
         this.bottomTravel+=Math.hypot(f.target.x-this.lastBottomX,f.target.z-this.lastBottomZ);
         tipSet-=.15*Math.max(0,Math.sin(this.bottomTravel*8)+.22*Math.sin(this.bottomTravel*21));
@@ -1332,12 +1344,25 @@ const FishingVisual = {
     if(pose.species.id==='japanese-flounder')swimming.patrolEyeCoat=true;
     return swimming;
   },
+  // The hooked string in the last stretch of a deep haul. The other fish hang on
+  // their droppers below the one that is fighting.
+  risingString(){
+    const f=Fishing;
+    if(!f.deepDrop || Activity.fishing!=='fight' || f.fishDepth>16)return [];
+    const pose=this.fightPose(), top={...pose,fish:f.catchFish};
+    return [top,...(f.catchFish.mates ?? []).map((fish,i)=>{
+      const a=pose.yaw+1.9*(i+1), sway=.16*Math.sin(S.t*1.3+i*2.1), out=.18+.5*fish.length;
+      return {fish,p:[pose.mouth[0]+out*Math.sin(a),pose.mouth[1]-.95*(i+1),pose.mouth[2]+out*Math.cos(a)],
+        yaw:a+Math.PI,pitch:.25+sway,roll:1.1+sway,swim:S.t*3.1+i};
+    })];
+  },
   waterAnimal(){
     if(Activity.fishing==='fight'){
       const fish=Fishing.catchFish,pose=this.fightPose(),rail=Fishing.rail;
       if(rail?.stage==='turn' && rail.entryFlank!==undefined && rail.age<.18)
         pose.roll=lerp(rail.entryFlank,pose.roll,smooth(0,.18,rail.age));
-      return {...pose,species:fish.species,length:fish.length,visualSeed:fish.visualSeed};
+      // A deep string shows by its pale flanks instead of a shadow. Schools draws those.
+      return {...pose,species:fish.species,length:fish.length,visualSeed:fish.visualSeed,visibility:Fishing.deepDrop ? 0 : 1};
     }
     if(Activity.fishing==='landed' && Fishing.alongside(Fishing.catchFish))return this.specimenPose();
     return this.freeSwimmer();
@@ -1409,7 +1434,8 @@ const FishingVisual = {
     // marlin through it without affecting the water and gear simulation.
     if(visual && !rail && fish.species.shape==='marlin' && fish.species.fight==='jump' && Math.abs(gap)>reverse)
       bank*=1-smooth(reverse,Math.PI,Math.abs(gap));
-    const roll=lerp(.52*bank+.37*twist,f.hookAttitude?.roll ?? 0,strike)+(rail?.roll||0);
+    // A deep fish swollen by its own gas comes up on its side.
+    const roll=lerp(.52*bank+.37*twist,f.hookAttitude?.roll ?? 0,strike)+(rail?.roll||0)+(rail?0:1.35*f.floated);
     return {yaw,pitch,roll};
   },
   fightPose(visual=false){
@@ -1827,6 +1853,8 @@ const FishingVisual = {
         if(f.rail && (f.rail.netAge<.85 || f.rail.stage==='settle' || f.rail.stage==='scoop'))gear(pose,arm);
         hooked=drawFish(f.catchFish,pose.p,pose.yaw,pose.pitch,pose.roll,f.catchFish.length,
           pose.swim,pose.amplitude,pose.mouth);
+        for (const mate of this.risingString().slice(1))
+          drawFish(mate.fish,mate.p,mate.yaw,mate.pitch,mate.roll,mate.fish.length,mate.swim,.10);
         end=pose.mouth;
       }else{
 
@@ -1847,7 +1875,8 @@ const FishingVisual = {
       const knot=[hook[0]+.11*Math.cos(a),hook[1]+.20,hook[2]-.11*Math.sin(a)];
       // A take can lift the bait before the player lifts the lead off the bed.
       const lift=m==='bite' ? 0 : m==='fight' ? smooth(0,.24,f.age) : 1;
-      const leadY=lift<1 ? lerp(f.sinkerY,hook[1]-.12,lift) : hook[1]-.12;
+      const drop=f.deepDrop ? .5+.95*(m==='fight' ? f.catchFish.mates?.length ?? 0 : 2) : .12;
+      const leadY=lift<1 ? lerp(f.sinkerY,hook[1]-drop,lift) : hook[1]-drop;
       const eye=[knot[0],leadY+leadEyeHeight*size,knot[2]];
       draw(this.lead,eye,a,0,0,size,0,[0,0,1,0]);
       line(knot,eye,0,0,.64);

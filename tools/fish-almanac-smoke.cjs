@@ -447,12 +447,13 @@ async function checkBottomGuide(page) {
   assert.deepEqual((await refit()).slice(0,2),[false,'lure']);
   await page.evaluate(()=>sailQA.Ledger.change(({fishMarket:{bait}})=>{for(const id in bait) bait[id]=4}));
 
-  // From the harbor approach the same coastal ground extends over a deep channel.
+  // Two hundred metres off the harbour approach the slope drops beyond an ordinary line.
   await enter(page,'coast',6,presets.clear,'02');
+  await page.evaluate(()=>{ sailQA.Waves.originX+=200; sailQA.warm(.1); });
   await page.locator('#fish-kit').click(); await page.locator('#fish-method-bottom').click();
   await page.locator('#fish-kit-done').click();
   await page.locator('#fish-journal').click(); await page.locator('#fish-open-now').check();
-  assert.equal(await page.locator('#fish-records [data-species]').count(),0,'同一海域的深槽够不到底，底饵没有可钓物种');
+  assert.equal(await page.locator('#fish-records [data-species]').count(),0,'陡坡外够不到底，底饵没有可钓物种');
   await page.locator('#fish-book-close').click();
   await page.locator('#fish-range').press('Home');
   await page.locator('#fish-sound').click();
