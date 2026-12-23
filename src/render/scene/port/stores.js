@@ -81,7 +81,7 @@ function sack(K, g, x, y, z, yaw, lean = 0) {
   K.rope(bag, 0x5f503b, [[-0.3, 0.07, 0.02], [-0.12, 0.135, 0.03], [0.1, 0.14, 0.015], [0.28, 0.08, 0]], 0.006, 8, 'plain', 3);
 }
 
-function hangingCoil(K, g, x, y, z, r = 0.21, yaw = 0) {
+export function hangingCoil(K, g, x, y, z, r = 0.21, yaw = 0) {
   const coil = K.group(g, 'hanging-coil', x, y, z, yaw);
   for (let i = 0; i < 5; i++) {
     const s = r * (0.82 + 0.05 * i), a = K.aged.rand(-0.12, 0.12);
@@ -178,7 +178,7 @@ export const quaySpots = {
   casks: [-45, -30, -17, 4, 38, 44],
 };
 
-function streetLamp(K, g, x, y, z) {
+export function streetLamp(K, g, x, y, z) {
   const post = K.group(g, 'street-lamp', x, y, z), { rand } = K.aged;
   post.rotation.z = rand(-0.018, 0.018);
   K.box(post, 'oak', timber, 0, 1.6, 0, 0.16, 3.2, 0.16);
@@ -292,6 +292,63 @@ function quayFacing(K, g) {
       x += w;
     }
   }
+}
+
+// A row of split wood under the eaves, bark side out here and there.
+function firewood(K, g, x, y, z, yaw, length, rows) {
+  const { rand } = K.aged, s = K.group(g, 'firewood', x, y, z, yaw);
+  for (let r = 0; r < rows; r++) for (let u = -length / 2 + 0.07 + (r % 2) * 0.06; u < length / 2 - 0.05 * r;) {
+    const a = rand(0.05, 0.085);
+    K.cyl(s, 'oak', rand() < 0.4 ? dark : timber, u, 0.07 + r * 0.125, rand(-0.05, 0.05), a, a * 1.06, rand(0.44, 0.62), Math.floor(rand(3, 8)), [pi / 2, 0, rand(-0.06, 0.06)]);
+    u += a * 2.02;
+  }
+}
+
+function oilCan(K, g, x, y, z, h, yaw) {
+  const c = K.group(g, 'oil-can', x, y, z, yaw);
+  K.cyl(c, 'iron', 0x3d3a35, 0, h / 2, 0, h * 0.3, h * 0.33, h, 10);
+  K.cyl(c, 'iron', 0x36332f, 0, h * 1.08, 0, h * 0.08, h * 0.29, h * 0.17, 10);
+  K.beam(c, 0x4a382c, [h * 0.3, h * 0.55, 0], [h * 0.62, h * 1.12, 0], h * 0.06, h * 0.06, 'iron');
+  K.hoop(c, 'iron', 0x4a382c, 0, h * 1.16, 0, h * 0.17, h * 0.022, [0, 0, 0], 10);
+}
+
+// The mouth of the east lane, where the households put what will not fit indoors.
+export function laneStores(K, g) {
+  const court = 5.66, wall = 6.43;
+  firewood(K, g, -30.95, court, -102.2, 1.86, 1.9, 5);
+  lobsterPot(K, g, -23.15, wall, -107.5, 0.15);
+  lobsterPot(K, g, -23.2, wall + 0.415, -107.52, 0.3);
+  hangingCoil(K, g, -29.42, 6.62, -107.02, 0.19);
+  oar(K, g, [-23.75, court, -106.72], [-23.3, court + 2.3, -107.05]);
+  pile(K, g, -23.35, court, -105.35, -0.42, [[0, 0, 0, 0], [0.03, 0.48, 0.02, 0.1, 'crate', 0.85], [-0.2, 0, 0.82, 0.3, 'bucket']]);
+  netHeap(K, g, -23.6, court, -102.9, 0.4, 0.74, 0.5, 0.34);
+  cargo(K, g, -30.7, court, -106.2, 0.4, 'code', 'coil').scale.setScalar(1.25);
+}
+
+// Along the fixed pier, before the boathouse and round the keeper's yard.
+export function capeStores(K, g, { tower: [tx, y, tz] }) {
+  const deck = 1.815;
+  lobsterPot(K, g, -30.4, deck, 16.79, 0.08);
+  lobsterPot(K, g, -30.36, deck + 0.415, 16.8, -0.08);
+  lobsterPot(K, g, -31.4, deck, 16.76, 0.2);
+  cargo(K, g, -36.2, deck, 15.24, 0.05, 'code', 'crate').scale.setScalar(0.72);
+  cargo(K, g, -37, deck, 15.26, 0, 'code', 'coil');
+  hangingCoil(K, g, -28.85, deck + 0.72, 17.13, 0.19, pi);
+  hangingCoil(K, g, -40.1, deck + 0.72, 14.87, 0.18);
+  // Oil comes up in casks and is carried across the yard to the store.
+  const yard = y + 0.05;
+  pile(K, g, tx - 14.3, yard, tz - 1.5, 0.3, [[0, 0, 0, 0, 'barrel'], [0.74, 0, 0.12, 0.5, 'barrel'], [0.35, 0, -0.72, 0.2]]);
+  for (const [x, z, h] of [[-12.95, -1.55, 0.34], [-12.6, -1.75, 0.27], [-12.72, -1.35, 0.22]]) oilCan(K, g, tx + x, yard, tz + z, h, x * 3);
+  barrelOnSide(K, g, tx - 13.4, yard + 0.36, tz - 3, 1.2);
+}
+
+// The keeper's own wall. Facade space, clear of the door and the lit window.
+export function keeperStores(K, g, width) {
+  hangingCoil(K, g, 0.06, 2.12, 0.1, 0.19);
+  for (const [x, z, h] of [[-0.2, 0.42, 0.36], [0.12, 0.36, 0.28]]) oilCan(K, g, x, 0.03, z, h, x * 5);
+  for (const [i, x] of [-width / 2 + 0.34, -width / 2 + 0.52].entries()) oar(K, g, [x, 0.04, 0.62 + i * 0.05], [x + 0.12, 2.5, 0.12]);
+  firewood(K, g, 2.95, 0.03, 0.32, 0, 1.0, 7);
+  lobsterPot(K, g, -2.2, 0.03, 1.95, 0.7);
 }
 
 // Hung on the walls of the two shops, in facade space.

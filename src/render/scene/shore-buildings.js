@@ -13,7 +13,9 @@ import {hangingNet,canvasLoad,creel,tarpaulin} from './port/nets.js';
 import {upperStreet,pine} from './port/upper-street.js';
 import {ground} from '../../world/port-shores.js';
 import {thrift} from './port/patina.js';
-import {bridgeStores,quayStores} from './port/stores.js';
+import {bridgeStores,capeStores,laneStores,quayStores} from './port/stores.js';
+import {fishMarket} from './port/market.js';
+import {waysides} from './port/ways.js';
 import {capeLanding,keeperFront} from './port/cape.js';
 import {mooredDory} from './port/dory.js';
 import {layDeck} from './port/boards.js';
@@ -22,21 +24,10 @@ const oak=0x74513a, trim=0x443935, stone=0x867e72, slate=0x414852;
 // Material slots only. The voyage draws the packed geometry with its own sky.
 const slots=Object.fromEntries(['oak','deck','rock','moss','iron','plain','cloth','fire','pane'].map(name=>[name,{name}]));
 
-function market({box,hip,post},w,d,h,detail) {
+function market({box,hip,post},w,d,h) {
   hip(slate,0,h+.9,-d/2,w+.84,1.8,d+.86);
-  for(const u of [-1,0,1])for(const v of [-.32,.32-d]) {
-    const x=u*(w/2-.27);
-    post(oak,x,h/2,v,.27,h,.27);
-    if(detail)for(const s of [-1,1]) box(trim,x+s*.39,h-.48,v,.12,1.22,.14,-s*.65);
-  }
+  for(const u of [-1,0,1])for(const v of [-.32,.32-d])post(oak,u*(w/2-.27),h/2,v,.27,h,.27);
   for(const z of [0,-d])box(trim,0,h-.12,z,w+.27,.29,.33);
-  if(!detail)return;
-  for(const x of [-3,0,3]) {
-    box(oak,x,.84,-1,2.68,.13,1.44);
-    for(const s of [-1,1])box(trim,x+s,.4,-1,.14,.8,1.21);
-    box(0x9e815b,x,1.03,-1,2,.26,1);
-    for(let i=-3;i<=3;i++)post(0xa2b7b9,x+.24*i,1.21,-1,.145,.84,.14,0,i*.07,1.56);
-  }
 }
 
 function silhouette({box,roof},lot,rise,tile) {
@@ -88,18 +79,25 @@ function addHouse(kit,root,look) {
 }
 
 export function building(kit,lot,i,detail,look) {
+  const masonry=lot.stone||lot.name===sceneLabels["lighthouse-keepers-cottage"]||lot.name===sceneLabels["harbor-office"];
   if(look.home && lot.stone)lot={...lot,paint:limewash(lot.paint)};
   const {place,box}=kit;
   const {at:[x,y,z],width:w,depth:d,eaves:h,kind,yaw,name}=lot;
   place(x,y,z,yaw);
   box(stone,0,-.42,-d/2,w+.21,1.02,d+.19);
-  if(kind==='market')return market(kit,w,d,h,detail);
+  if(kind==='market') {
+    if(!detail)return market(kit,w,d,h);
+    kit.hip(0x2b2622,0,h+.86,-d/2,w+.76,1.76,d+.78);
+    const K=createParts(slots,seeded(154+i),saltAir(911+i));
+    const shed=K.group(null,name,x,y,z,yaw);
+    fishMarket(K,shed,lot);
+    return kit.include(shed);
+  }
   const rise=kind==='shop'?2.62:kind==='shed'?(name===sceneLabels['shore-chandler']?2.56:2.04):w*(.34+.08*Math.sin(2.41*x+.39*z));
   const style=i%3===1?0x786356:0x69686a;
   const years=name===sceneLabels['shore-chandler']?silverHouse:houses[i%5];
   if(detail) {
-    // The cape keeps its present timber until the quay has been approved (#1452).
-    const K=createParts(slots,seeded(154+i),look.home && saltAir(911+i,years));
+    const K=createParts(slots,seeded(154+i),saltAir(911+i,years));
     K.lightPoints=[];
     const root=K.group(null,name);
     if(kind==='shop' || name===sceneLabels['shore-chandler'])collectRunoff(K,look);
@@ -112,7 +110,7 @@ export function building(kit,lot,i,detail,look) {
     }
     const end=kind==='shop'?'west':name===sceneLabels['shore-chandler']?'east':null;
     const shell=!!end && !!look.hall;
-    const front=house(K,root,{...lot,rise,style,shell,route:'code',stone:lot.stone||name===sceneLabels["lighthouse-keepers-cottage"]||name===sceneLabels["harbor-office"]});
+    const front=house(K,root,{...lot,rise,style,shell,route:'code',stone:masonry,close:!look.home||Math.hypot(x+27,z+107)<21});
     if(shell)fitHall(K,front,lot,look.hall.scene,rise,end);
     if(kind==='shop')bench(K,front,.52,.096,2.27);
     if(name===sceneLabels["harbor-office"]) {
@@ -131,8 +129,7 @@ export function building(kit,lot,i,detail,look) {
     if(name===sceneLabels["shipwrights-workshop"])look.lightSources.push(...lampPoints(K));
   } else {
     const tile=i%3===1?0x5b4840:slate;
-    if(look.home)silhouette(kit,{...lot,paint:lot.stone||kind==='market'?lot.paint:distantTimber(lot.paint,years)},rise,distantTimber(tile,houses[4]));
-    else silhouette(kit,lot,rise,tile);
+    silhouette(kit,{...lot,paint:lot.stone||kind==='market'?lot.paint:distantTimber(lot.paint,years)},rise,distantTimber(tile,houses[4]));
   }
   if(name===sceneLabels["harbor-office"])watch(kit,d,detail);
   if(!detail)return;
@@ -241,11 +238,12 @@ export function* hillside(kit,plan,look) {
 }
 
 export function quayDetails(kit,plan,look) {
-  const K=createParts(slots,seeded(642),look.home && saltAir(643));
+  const K=createParts(slots,seeded(642),saltAir(643));
   K.lightPoints=[];
   const g=K.group(null,sceneLabels["quay"]);
   if(plan.tower) {
     capeLanding(K,g,plan);
+    capeStores(K,g,plan);
   } else {
     const bridge=plan.walks[0];
     const [x,y,start]=bridge.points[1];
@@ -330,6 +328,8 @@ export function quayDetails(kit,plan,look) {
     look.dory=mooredDory(K,g,plan.dory);
     bridgeStores(K,deck);
     quayStores(K,g);
+    laneStores(K,g);
   }
+  waysides(K,g,plan);
   kit.include(g);
 }
