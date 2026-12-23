@@ -61,12 +61,15 @@ const fishBehaviourNotes={
   run:{takeName:journalZh['takeName.run'],takeTime:1.10,strikeWindow:2.08,tip:journalZh['tip.run']},
   bottom:{takeName:journalZh['takeName.bottom'],takeTime:1.80,strikeWindow:2.65,tip:journalZh['tip.bottom'],rodTip:journalZh['rodTip.bottom']}
 };
-function fishingLayerWeight(species,depth,column) {
-  const upper=1-smooth(.5,1.5,depth), lower=smooth(1.5,5,depth);
+// Where in the water a fish will take a bait. Bottom fish stay within reach of
+// the bed. Deep fish hold below the light by day and follow the forage up at night.
+function fishingLayerWeight(species,depth,column,period='day') {
+  const upper=1-smooth(.5,1.5,depth), clearance=column-depth;
   switch (species.layer) {
-    case 'surface': return 1+1.15*upper-.70*lower;
-    case 'deep': return 1-.62*upper+1.40*lower;
-    case 'bottom': return 1-.70*upper+.65*lower+1.65*(1-smooth(.25,1.65,column-depth));
+    case 'surface': return (1+1.15*upper)*(1-smooth(2,4.5,depth));
+    case 'bottom': return 2.65*(1-smooth(.5,3.5,clearance));
+    case 'deep': return species.substrate ? 2.4*(1-smooth(1.5,7,clearance)) :
+      2.4*(period==='night' ? smooth(.3,3,depth) : smooth(2.5,5.5,depth));
     default: return 1-.32*upper-.40*smooth(3,6,depth);
   }
 }
@@ -112,7 +115,11 @@ function fishingConditions(hour=Weather.hour, water=Weather.cur) {
   else if (water.fogA>=.48) weather='fog';
   else if (water.wind>=11) weather='wind';
   else if (water.cloud>=.58) weather='cloud';
-  return {period,weather};
+  return {period,weather,waterC:Math.round(water.waterC)};
+}
+// Season and the warm and cold currents reach the fish through the water itself.
+function waterSuits({water:[cold,warm]},waterC) {
+  return smooth(cold-3,cold,waterC)*(1-smooth(warm,warm+3,waterC));
 }
 function feedingWeight(species, ground, conditions=fishingConditions()) {
   const home=species.grounds[ground];
@@ -121,7 +128,7 @@ function feedingWeight(species, ground, conditions=fishingConditions()) {
   if (!active && species.rarity!=='common') return 0;
   if (!suited && species.rarity==='rare') return 0;
   const abundance=species.rarity==='rare' ? .26 : species.rarity==='uncommon' ? .61 : 1;
-  return home*abundance*(active?1:.47)*(suited?1:.62);
+  return home*abundance*(active?1:.47)*(suited?1:.62)*waterSuits(species,conditions.waterC);
 }
 function permitsShoalFeedingSign(species,point,water) {
   const conditions=fishingConditions(Weather.hour,water);
@@ -145,11 +152,14 @@ function fishRetrieveHint(fish,baitId) {
     baitId==='popper' || baitId==='minnow' ? 'pause' : 'fall';
   return journalText('retrieve.'+description,{bait:baitName(bait)});
 }
-function pickFeedingFish(weight, random, pool=fishingSpecies) {
+// `empty` is the share of the draw in which nothing comes by. Thin water then
+// means a longer wait, not a rare fish on every cast.
+function pickFeedingFish(weight, random, pool=fishingSpecies, empty=0) {
   const weights=pool.map(weight), total=weights.reduce((sum,n)=>sum+n,0);
   if (total<=0) return null;
-  let roll=random()*total;
+  let roll=random()*(total+empty);
   for (let i=0;i<weights.length;i++) if ((roll-=weights[i])<0) return pool[i];
+  if (roll<empty) return null;
   for (let i=weights.length-1;i>=0;i--) if (weights[i]>0) return pool[i];
 }
 function feedingCell(x,z,cellSize=1) {
@@ -174,7 +184,8 @@ function schoolProfile(ground, seed, hunting, scatter=false) {
     predator=pickFeedingFish(f=>feedingWeight(f,ground,conditions),random,hunters);
     if (!predator) {
       // Resident predators can still work the bait ball outside the trophy hunters' feeding windows.
-      predator=pickFeedingFish(f=>f!==species && f.length[1]>.55 && (f.food.includes('sardine') || f.food.includes('squid'))
+      // Bottom fish never rise to it.
+      predator=pickFeedingFish(f=>f!==species && f.layer!=='bottom' && f.length[1]>.55 && (f.food.includes('sardine') || f.food.includes('squid'))
         ? feedingWeight(f,ground,conditions) : 0,random);
     }
   }

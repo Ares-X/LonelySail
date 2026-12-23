@@ -27,14 +27,11 @@ async function findParty(page) {
 }
 
 // A new player still has shrimp on the hook. The panel names the fish and offers a bait it takes.
-async function swapBait(page) {
+// The rail never names the fish below or the bait for it. That is for the book.
+async function keepsQuiet(page) {
   await page.evaluate(()=>{ Object.assign(sailQA.Fishing,{method:'float',baitId:'shrimp',rodId:'shore'}); sailQA.FishingHUD.update(1); });
-  const said=await page.locator('#fish-message').innerText();
-  assert.ok(said.includes('蓝鳍') && said.includes('南极虾'),'鸟群旁说明这种饵不对：'+said);
-  await page.locator('#fish-use-lure').click();
-  await page.evaluate(()=>sailQA.FishingHUD.update(1));
-  assert.equal(await page.evaluate(()=>sailQA.Fishing.baitId),'jig','一键换上蓝鳍会吃的饵');
-  assert.equal(await page.locator('#fish-use-lure').isVisible(),false,'换对了就不再提示');
+  assert.doesNotMatch(await page.locator('#fish-message').innerText(),/蓝鳍|换/);
+  assert.equal(await page.locator('#fish-use-lure').isVisible(),false);
 }
 
 // Lie thirteen metres off with the party on the working side.
@@ -46,7 +43,7 @@ async function castAtParty(page, seed, asked) {
     q.step(dt);
   },{dt:DT,seed});
   if (await page.evaluate(()=>sailQA.Fishing.phase==='off')) await page.locator('#fish-open').click();
-  if (asked) await swapBait(page);
+  if (asked) await keepsQuiet(page);
   await page.evaluate(() => {
     const f=sailQA.Fishing, station=sailQA.FishingStation, party=f.shoals.find(shoal=>shoal.source?.party);
     f.method='lure'; f.baitId='jig'; f.rodId='spinning';
@@ -153,13 +150,15 @@ runBrowserSmoke(async browser => {
 
   assert.equal(landed.plan,'lash','白鹭吊不动这么大的鱼');
   await page.waitForFunction(()=>!document.getElementById('fish-release').hidden);
+  // A smaller one may already have been hoisted aboard.
+  const stowed=await hold(page);
   await page.keyboard.press('Space');
   await page.waitForFunction(()=>sailQA.Ledger.state.fishMarket.lashed);
   await page.keyboard.press('f');
   await page.evaluate(({dt})=>{ sailQA.step(dt); sailQA.render(); },{dt:DT});
   const tow=await hold(page);
-  assert.equal(tow.lot.count,1); assert.ok(tow.towing,'鱼绑在船舷跟着走');
-  assert.equal(tow.aboard,0,'绑在水里的鱼不占鱼舱');
+  assert.equal(tow.lot.count,(stowed.lot?.count ?? 0)+1); assert.ok(tow.towing,'鱼绑在船舷跟着走');
+  assert.equal(tow.aboard,stowed.aboard,'绑在水里的鱼不占鱼舱');
   assert.ok(Math.abs(tow.lashed.kg-landed.kg)<1e-9);
 
   // The tow and its fish survive leaving the game.

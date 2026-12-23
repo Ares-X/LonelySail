@@ -298,7 +298,7 @@ async function checkLurePresentations(page) {
       // Start the encounter on this cast. The same fish must physically intercept the lure.
       try { sailQA.Fishing.threshold=sailQA.Fishing.interest+.0001; sailQA.step(1/30); } finally { sailQA.Fishing.biteWeight=original; }
       const sailfish=sailQA.Fishing.species.find(f=>f.id==='sailfish');
-      const weight=(ground,period,weather,bait)=>original.call({baitId:bait},sailfish,ground,{period,weather},null,0,0,motion);
+      const weight=(ground,period,weather,bait)=>original.call({baitId:bait},sailfish,ground,{period,weather,waterC:sailQA.fishingConditions().waterC},null,0,0,motion);
       const windows=[weight('flying-fish','day','wind','feather'),weight('coast','day','wind','feather'),
         weight('flying-fish','night','wind','feather'),weight('flying-fish','day','clear','feather'),weight('flying-fish','day','wind','spoon')];
       const follow=sailQA.Fishing.pursuit, silent=!sailQA.Fishing.takeCue();
@@ -499,8 +499,8 @@ async function main() {
     await page.locator('#fish-waters').selectOption('polar-drift');
     assert.ok(await page.locator('[data-species="pacific-halibut"]').isVisible(), '寒流手记列出当地大比目鱼');
     assert.equal(await page.locator('[data-species="black-marlin"]').count(), 0, '长屿水道的黑枪鱼不列入寒流手记');
-    // These two southern waters have resident forage but no hunting schools.
-    const forageOnly={'roaring-westerlies':'patagonian-sprat','south-polar-drift':'bald-notothen'};
+    // The southern ice edge has resident forage but no hunters.
+    const forageOnly={'south-polar-drift':'bald-notothen'};
     // Scene 13 straddles the coast and offshore grounds. Scene 11 starts on the open tide line.
     for (const [scene,region] of [...waters.map(id => [id,id]), ['fishing-ledge','coast'], ['11','offshore']]) {
       await page.goto(game.href + '?test&seed=317&scene=' + scene);

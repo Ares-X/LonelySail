@@ -10,7 +10,7 @@ import { SHOWER_INV_WIDTH } from '../shaders/sky.js';
 import { Waves } from './waves.js';
 import { Sky } from './sky.js';
 import { S } from '../voyage/state.js';
-import { seaClimateAt, seasonPhaseAt } from './climate.js';
+import { seaClimateAt } from './climate.js';
 import { polarFogAt } from './polar-passages.js';
 import { OVR, rlyehFront } from './weather-presets.js';
 
@@ -696,4 +696,4 @@ const SHIELD=.8;
 const CALM=[0,0,0,0];
 const frontKey=fronts=>fronts.map(f=>`${f.area.seed}:${f.slot}:${Math.round(f.activity*10)}`).join();
 
-export { CALM_WIND, Field, NATURAL_PREVIEW, OVR, SeaRisk, WMap, Weather, rlyehFront, elderWeather, seasonPhaseAt };
+export { CALM_WIND, Field, NATURAL_PREVIEW, OVR, SeaRisk, WMap, Weather, rlyehFront, elderWeather };

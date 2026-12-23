@@ -16,7 +16,7 @@ import { TempleView } from '../voyage/temple-view.js';
 import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import { resetInput } from '../input/helm.js';
 import { Naturalist } from '../journal/naturalist.js';
-import { fishingBedAt, fishingConditions } from './grounds-and-gear.js';
+import { fishingBedAt } from './grounds-and-gear.js';
 import { Fishing } from './angling.js';
 import { FishingRodMotion, FishingVisual } from './tackle-renderer.js';
 import { FishingHUD } from './catch-journal.js';
@@ -78,18 +78,10 @@ const FishingStation = {
       const {side}=this.riseBearing(school,origin);
       if (Math.abs(side)>.32) return anglingText(side>0?'riseLeft':'riseRight');
       if (Fishing.nearness(school,point)<.28) return anglingText('riseAhead');
-      if (Fishing.method==='float' && Fishing.floatSetting>2)
-        return anglingText('riseDeep');
-      if (!school.species.food.includes(Fishing.baitId) && !school.predator?.food.includes(Fishing.baitId))
-        return anglingText('riseBait');
       return anglingText('breakingWater');
     }
-    // Only suggest a deeper presentation after the player could see
-    // a real surface break here. Never locate an unseen school.
-    if (Fishing.method==='float' && Fishing.floatSetting<1 && Fishing.shoals.some(s=>
-        this.riseBearing(s,origin,16) && !s.scatter && s.dip>.70 && Fishing.nearness(s,point)>.35))
-      return anglingText('shoalSounds');
-    return anglingText(fishingConditions().period==='night'?'listenAtNight':'lookForBirds');
+    // Say only what can be seen or heard. Until the first fish is logged, point to the book.
+    return Object.keys(Fishing.records).length ? '' : anglingText('openTheBook');
   },
   pierInSight:false, gaze:null,
   pierBetween(eye) {

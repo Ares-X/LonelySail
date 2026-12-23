@@ -60,6 +60,7 @@ test('adjacent fish schools distinguish feeding from the physical nearest school
     const {M4}=require('../src/core/math.js');
     const {S}=require('../src/voyage/state.js');
     const {fishingConditions,fishingGroundAt}=require('../src/fishing/grounds-and-gear.js');
+    const {fishingSpecies}=require('../src/fishing/species.js');
 
     // White Sand lagoon, in the ordinary coastal world. Only locally generated
     // schools, fixed noon cloud and still surface; no live voyage or real cast.
@@ -67,11 +68,11 @@ test('adjacent fish schools distinguish feeding from the physical nearest school
     Object.assign(Boat,{heading,ship:sloopSpecification,model:M4.trs([0,0,0],heading,0,0)});
     Object.assign(Waves,{originX:x,originZ:z,windAng:.7});
     S.wt=200;
-    Weather.hour=13.3; Weather.cur=Weather.forecastAt(x,z,S.wt,Weather.hour);
-    assert.deepEqual(fishingConditions(),{period:'day',weather:'cloud'});
+    Weather.hour=13.3; Weather.cur={...Weather.forecastAt(x,z,S.wt,Weather.hour),waterC:17}; // Late-summer water, warm enough for the sardines.
+    assert.deepEqual(fishingConditions(),{period:'day',weather:'cloud',waterC:17});
     Islands.prepareChart();
 
-    Object.assign(Fishing,{phase:'ready',rodId:'shore',method:'float',baitId:'clam',floatDepth:.5,age:0});
+    Object.assign(Fishing,{phase:'ready',rodId:'shore',method:'float',baitId:'sardine',floatDepth:.5,age:0});
     Fishing.setRange(9);
     Fishing.residentSchools=lagoonSchools;
     Fishing.findSchool();
@@ -84,7 +85,9 @@ test('adjacent fish schools distinguish feeding from the physical nearest school
     Object.assign(Fishing,{phase:'wait',target:hook,angle:Math.atan2(hook.x-ox,hook.z-oz)});
     assert.ok(Fishing.waterColumn>4 && Fishing.waterColumn<5);
     const first=Fishing.closestSchool(hook.x,hook.z);
-    const second=surveyed.find(s=>s.predator?.id==='red-bream');
+    // A bass works the second school at dusk and takes a bait the sardines ignore.
+    const second=surveyed.find(s=>s.species.id==='sand-lance');
+    second.predator=fishingSpecies.find(f=>f.id==='spotted-bass'); Weather.hour=18;
     assert.equal(first.species.id,'sardine');
     assert.equal(second.species.id,'sand-lance');
     const fishId=second.predator.id, distance=s=>Math.hypot(s.x-hook.x,s.z-hook.z);
@@ -103,7 +106,7 @@ test('adjacent fish schools distinguish feeding from the physical nearest school
     await t.test('only the matching in-range school restores its existing relative weight',()=>{
       const unassisted=measure(null), primary=measure(second), overlap=measure();
       assert.deepEqual(Object.keys(overlap),Object.keys(unassisted));
-      assert.equal(Object.keys(overlap).length,6);
+      assert.equal(Object.keys(overlap).length,4);
       assert.ok(unassisted[fishId]>0 && primary[fishId]>unassisted[fishId]);
       for (const id of Object.keys(overlap)) if(id!==fishId) assert.equal(overlap[id],unassisted[id]);
       const distant={...second,x:hook.x+2.5*second.radius+.001,z:hook.z};
@@ -120,7 +123,7 @@ test('adjacent fish schools distinguish feeding from the physical nearest school
       assert.ok(Fishing.currentFeed.pool.includes(first.species) && Fishing.currentFeed.pool.includes(second.predator));
       assert.deepEqual(nearby,solo);
       assert.equal(first.pressure,1);
-      first.pressure=0; Fishing.baitId='clam';
+      first.pressure=0; Fishing.baitId='sardine';
     });
 
     await t.test('equally near schools of one species retain survey order',()=>{
@@ -139,7 +142,7 @@ test('adjacent fish schools distinguish feeding from the physical nearest school
         FishingEcology.records=new Map();
         first.pressure=0; second.pressure=0;
         const weights=measure();
-        // Deterministically select the real eligible red bream inside the
+        // Deterministically select the real eligible bass inside the
         // original picker. This is not an observed natural catch.
         const ids=Object.keys(weights), before=ids.slice(0,ids.indexOf(fishId)).reduce((v,id)=>v+weights[id],0);
         const total=Object.values(weights).reduce((a,b)=>a+b,0);

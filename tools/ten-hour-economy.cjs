@@ -34,7 +34,7 @@ function wishList(e,policy){
 }
 
 async function simulate(e,key,seed,followUp=false) {
-  const {AccountSchema,Ledger,Shipyard,FishMarket,Freight,ShoreSalvage,Provisions,Boat,Weather,S,Globe,
+  const {AccountSchema,Ledger,Shipyard,FishMarket,Freight,ShoreSalvage,Provisions,Boat,Weather,seaClimateAt,S,Globe,
     HARBOURS,chartLeg,lerp,mulberry32,fishingSpecies,feedingWeight,fishingConditions,pickFeedingFish,
     FLEET_SPECS,VoyageSurvival,PROVISIONS_ITEMS,harbourTrip,advanceHarbourTrip,harbourAt}=e;
   const rng=Object.fromEntries(['policy','sail','fish','repair','salvage','cargo'].map((name,i)=>
@@ -66,7 +66,7 @@ async function simulate(e,key,seed,followUp=false) {
       port:onDock?port.id:null,wanted:wanted.map(({key,price})=>({key,price})),atCounter:atCounter?.length??null,canFund:affordable.length,
       ship:Boat.ship.id,trips:harbourTrip(current).count,financeTurns:current.finance.turn,holdKg:round(FishMarket.holdKg(current.fishMarket))};
   }
-  const weather=()=>{Weather.hour=(6.52+t/60)%24;S.simT=S.t=t;Weather.cur={storm:0,rain:0,fogA:0,wind:7,cloud:.18};};
+  const weather=()=>{Weather.hour=(6.52+t/60)%24;S.simT=S.t=t;Weather.cur={storm:0,rain:0,fogA:0,wind:7,cloud:.18,waterC:seaClimateAt(site.x,site.z,0).waterC};};
   weather();
   function wait(seconds){
     assert.ok(seconds>0);

@@ -62,7 +62,7 @@ function loadFixture(url, context, nextLoad) {
   return {format:'module', shortCircuit:true, source};
 }
 
-test('one seasonal weight at the northern glacier sand station, not eligibility', () => {
+test('plaice come to the northern glacier sand with the summer water', () => {
   globalThis.__seasonProbe = clock;
   const hook=registerHooks({load:loadFixture});
   try {
@@ -86,10 +86,13 @@ test('one seasonal weight at the northern glacier sand station, not eligibility'
     const heading=5.515240436302081, hour=12;
     const region=SeaRegions.sample(point.x,point.z,new Float32Array(SeaRegions.places.length));
     const preset={...NATURAL_PREVIEW,...OVR.find(p=>p.name==='阴天').f,amount:1};
-    const natural=Weather.naturalAt(point.x,point.z,12*day,region);
     Weather.hour=hour;
-    Weather.cur=Weather.conditions(Weather.mixField(natural,region,preset,[0,0,0,0]),region,preset,hour,0,false);
-    assert.deepEqual(fishingConditions(),{period:'day',weather:'cloud'});
+    function waterAt(when) {
+      const natural=Weather.naturalAt(point.x,point.z,when,region);
+      Weather.cur=Weather.conditions(Weather.mixField(natural,region,preset,[0,0,0,0]),region,preset,hour,0,false);
+    }
+    waterAt(12*day);
+    assert.deepEqual(fishingConditions(),{period:'day',weather:'cloud',waterC:3});
     Islands.prepareChart();
     const chartDepth=Islands.chartDepth;
     let reads=0;
@@ -117,7 +120,7 @@ test('one seasonal weight at the northern glacier sand station, not eligibility'
       return {fish,bed,site:chart.site?.id};
     }
     function inspect(fish, when) {
-      S.wt=when;
+      S.wt=when; waterAt(when);
       clock.samples.length=0;
       fish.advanceFeed=()=>{
         const start=reads;
@@ -136,34 +139,19 @@ test('one seasonal weight at the northern glacier sand station, not eligibility'
     assert.equal(sand.site,'charted-twin-ridge-glacier');
     assert.equal(sand.bed.kind,'sand');
     assert.ok(sand.bed.depth>5 && sand.bed.depth<6);
-    const equal=inspect(sand.fish,0);
-    const feed=sand.fish.currentFeed;
-    const warm=inspect(sand.fish,12*day), cold=inspect(sand.fish,36*day);
+    const summer=inspect(sand.fish,12*day), winter=inspect(sand.fish,36*day);
     assert.equal(sand.fish.bottomState,'holding');
-    assert.equal(sand.fish.currentFeed,feed,'do not rebuild the eligibility cache on season change');
-    assert.ok(equal[id]>0 && equal['rock-sole']>0,'both flatfish genuinely feed here');
-    for (const row of [warm,cold]) {
-      assert.deepEqual(Object.keys(row),Object.keys(equal));
-      for (const species of Object.keys(equal)) if(species!==id) assert.equal(row[species],equal[species]);
-    }
-    const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-9,`${a} should be close to ${b}`);
-    near(warm[id]/equal[id],1.15); near(cold[id]/equal[id],.85);
-    assert.deepEqual(inspect(sand.fish,NaN),equal);
-    assert.deepEqual(inspect(sand.fish,cycle),equal);
-    const before=inspect(sand.fish,cycle-1)[id], after=inspect(sand.fish,cycle+1)[id];
-    assert.ok(before<equal[id] && after>equal[id] && after-before<.001,'smooth wrap of the 48-day clock');
-    assert.deepEqual(inspect(rig({x:point.x+Globe.width,z:point.z}).fish,12*day),warm);
+    assert.ok(summer[id]>0 && summer['rock-sole']>0,'both flatfish feed here in summer');
+    assert.ok(!winter[id] && winter['greenland-cod']===undefined && winter['arctic-flounder']>0,'only the cold-water fish stay for winter');
+    assert.deepEqual(inspect(sand.fish,12*day+cycle),summer);
+    assert.deepEqual(inspect(rig({x:point.x+Globe.width,z:point.z}).fish,12*day),summer);
 
     const rock=rig({x:point.x,z:point.z+4});
     assert.equal(rock.site,sand.site);
     assert.equal(rock.bed.kind,'rock');
-    const rockEqual=inspect(rock.fish,0);
-    assert.ok(rockEqual[id]>0);
-    assert.deepEqual(inspect(rock.fish,12*day),rockEqual);
-    const floating=rig(point,'float').fish;
-    const floatEqual=inspect(floating,0);
-    assert.ok(floatEqual[id]>0);
-    assert.deepEqual(inspect(floating,12*day),floatEqual);
+    assert.ok(inspect(rock.fish,12*day)[id]<summer[id]);
+    // A float held well clear of the bed never reaches a flatfish.
+    assert.equal(inspect(rig(point,'float').fish,12*day)[id],0);
 
     const offshore=SeaRegions.places.find(place=>place.id==='polar-drift');
     const short=rig(offshore).fish;
@@ -183,7 +171,7 @@ test('European plaice feeds in the northern sea, not the Rose Swell Basin', () =
     const { feedingWeight, fishingGroundAt }=require('../src/fishing/grounds-and-gear.js');
     const { placePoint }=require('../src/world/layout.js');
     const plaice=fishingSpecies.find(fish=>fish.id==='european-plaice');
-    const conditions={period:'day',weather:'cloud'};
+    const conditions={period:'day',weather:'cloud',waterC:4};
     const feeding=['rose-swell','polar-drift'].map(place=>{
       const water=fishingGroundAt(placePoint(place)).id;
       return [water,feedingWeight(plaice,water,conditions)];
@@ -204,7 +192,7 @@ test('northern fishing grounds match the sea guide without changing tackle', () 
     const water=id=>fishingGroundAt(placePoint(id));
     const squall=water('squall-passage'), warmCurrent=water('flying-fish'), polar=water('polar-drift');
     assert.deepEqual([squall.id,warmCurrent.id,polar.id],['squall-passage','flying-fish','polar-drift']);
-    const feed=(id,ground,weather,period='day')=>feedingWeight(fish(id),ground, {weather,period});
+    const feed=(id,ground,weather,period='day',waterC=20)=>feedingWeight(fish(id),ground, {weather,period,waterC});
     assert.ok(feed('bluefin',squall.id,'wind')>0 && feed('bluefin',squall.id,'cloud','dawn')>0);
     assert.ok(feed('bluefin',squall.id,'clear')>0);
     assert.deepEqual(['rain','storm'].map(w=>feed('bluefin',squall.id,w)),[0,0]);
@@ -217,6 +205,9 @@ test('northern fishing grounds match the sea guide without changing tackle', () 
     assert.doesNotMatch(squall.hint,/黄鳍金枪鱼/);
     assert.deepEqual(polar.forage,['capelin','mackerel']);
     assert.equal(feed('sardine',polar.id,'cloud'),0);
+    assert.equal(feed('mackerel',polar.id,'clear','day',-1),0,'the mackerel leave the ice edge in winter');
+    assert.ok(feed('mackerel',polar.id,'clear','day',5)>0);
+    assert.equal(feed('polar-cod','offshore','clear'),0,'cold-water fish stay out of a warm sea');
     assert.equal(feed('sardine','offshore','clear'),3);
     assert.ok(fishingBaits.some(bait=>bait.id==='sardine' && bait.method==='float'));
     assert.ok(fish('bluefin').food.includes('sardine') && fish('yellowfin').food.includes('sardine'));

@@ -22,6 +22,7 @@
         <select id="fish-collection-status" aria-label="Collection status" data-page-aria="collection"><option value="" data-page-copy="allStatuses">Any collection status</option><option value="missing" data-page-copy="notFound">Not yet caught</option><option value="caught" data-page-copy="found">Recorded</option></select>
       </div>
       <div class="fish-folio-meta"><label data-page-copy="feedingNow"><input id="fish-open-now" type="checkbox">Feeding now</label><p id="fish-tally" role="status"></p></div>
+      <p id="fish-ground-lore" hidden></p>
       <ul id="fish-records"></ul><p id="fish-empty" hidden data-page-copy="emptyFishSearch">No species match. Try another ground or collection filter.</p>
       <p id="fish-bottom-short" hidden data-page-copy="bottomTooDeep">The cast is likely to land where the line can’t reach bottom. Try shallower water or a different method.</p>
       <p id="fish-folio-now"></p>
@@ -35,7 +36,7 @@
         <button type="button" id="fish-export-card" data-page-copy="fishCard">Save catch card</button>
       </div>
       <dl id="fish-facts"></dl><p id="fish-first-note" hidden></p>
-      <div class="fish-detail-controls"><button id="fish-track" type="button"></button><button id="fish-repeat" type="button" hidden data-page-copy="fishRecordAgain">Try for a new record</button><button id="fish-prepare" type="button" hidden></button><button id="fish-reuse" type="button" hidden></button><button id="fish-mark-ground" type="button" hidden></button></div>
+      <div class="fish-detail-controls"><button id="fish-track" type="button"></button><button id="fish-repeat" type="button" hidden data-page-copy="fishRecordAgain">Try for a new record</button><button id="fish-reuse" type="button" hidden></button><button id="fish-mark-ground" type="button" hidden></button></div>
     </article>
   </div>
 </dialog>

@@ -74,7 +74,7 @@ test('late roaming groups inform only the next ordinary fish picker',t=>{
  const heading=297.5*Math.PI/180;
  Object.assign(Boat,{heading,ship:sloopSpecification,model:M4.trs([0,0,0],heading,0,0)});
  Object.assign(Waves,{originX:fixed.x,originZ:fixed.z});
- Weather.hour=13.3;S.wt=200; Weather.cur=Weather.forecastAt(fixed.x,fixed.z,S.wt,Weather.hour);
+ Weather.hour=13.3;S.wt=200; Weather.cur={...Weather.forecastAt(fixed.x,fixed.z,S.wt,Weather.hour),waterC:17};
  Waves.init(154); Waves.windAng=.7; const W=Weather.cur;
  Waves.setSea(W.wind,W.swell,.45+.5*Math.min(1,W.wind/16),W.ripple);
  S.t=S.simT=15; Waves.update(S.t); Islands.prepareChart();
