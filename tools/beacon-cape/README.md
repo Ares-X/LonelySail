@@ -71,6 +71,9 @@ node tools/beacon-cape/build.mjs
 | src/quayside.js | 东侧泊位、吊篮和檐口滴水位置 |
 | port/harvest.js | 近景鱼箱和鲱鱼、绳笼玻璃网浮、标网浮子、黑尾鸥 |
 | port/patina.js | 盐鱼棚、瓦面苔斑、石地草丛 |
+| port/weathering.js | 起航港木料的新旧：每根料各自取银灰、褐、黑、残漆，各屋配比不同，远景用同一套颜色 |
+| port/decay.js | 断口、翘板、补板、缺瓦、苔堆、破篷 |
+| port/stores.js | 起航港码头杂物、灯柱、桶、驳岸石和铺内货架 |
 | src/island.js | 岬角和湾口、坡面、崖石、海松、十处房基、顺坡主街和支路 |
 | port/boards.js | 梁上拼缝、曲线板面、翘曲、崩边和沿木纹的局部坐标 |
 | src/wet-deck.js | 木纹采样、缝隙与钉头、积水分布、灯光高光和局部雨圈 |

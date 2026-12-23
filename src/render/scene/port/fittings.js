@@ -60,9 +60,16 @@ export function lantern(K, parent, x, y, z, s = 1, energy = 1) {
 }
 export function bollard(K, g, x, z, top = 1.03, wrap = true) {
   const { cyl, hoop, box } = K;
-  cyl(g, 'oak', dark, x, (top - 2.6) / 2, z, 0.131, 0.158, top + 2.6, 10);
-  cyl(g, 'iron', iron, x, top - 0.06, z, 0.14, 0.14, 0.085, 10);
-  cyl(g, 'plain', 0x735f4b, x, top, z, 0.119, 0.119, 0.01, 10);
+  cyl(g, 'oak', K.aged ? timber : dark, x, (top - 2.6) / 2, z, 0.131, 0.158, top + 2.6, 10);
+  if (K.aged) {
+    // The hoop has rusted thin below a head rounded by weather and hawsers.
+    const lean = K.aged.rand(-0.05, 0.05);
+    cyl(g, 'iron', 0x5a4434, x, top - 0.085, z, 0.137, 0.139, 0.036, 10);
+    cyl(g, 'oak', timber, x, top + 0.022, z, 0.084, 0.128, 0.05, 10, [lean, 0, -lean]);
+  } else {
+    cyl(g, 'iron', iron, x, top - 0.06, z, 0.14, 0.14, 0.085, 10);
+    cyl(g, 'plain', 0x735f4b, x, top, z, 0.119, 0.119, 0.01, 10);
+  }
   if (wrap)
     for (let i = 0; i < 4; i++)
       hoop(
@@ -77,7 +84,7 @@ export function bollard(K, g, x, z, top = 1.03, wrap = true) {
         [pi / 2 + 0.03, 0, 0.022],
         11,
       );
-  box(g, 'iron', iron, x, top - 0.06, z + 0.14, 0.026, 0.027, 0.018);
+  if (!K.aged) box(g, 'iron', iron, x, top - 0.06, z + 0.14, 0.026, 0.027, 0.018);
 }
 export function winch(K, parent, x, y, z, angle = 0) {
   const { group, box, beam, cyl, hoop, rope, anchor } = K;

@@ -5,6 +5,8 @@ import { roofGrowth, leanTo } from './patina.js';
 import { fishRack, markerFloats } from './harvest.js';
 import { linen } from './awning.js';
 import { pi } from './kit.js';
+import { clapboards, hallShakes, mossBanks, patch, shakes, tearCanvas, uprights } from './decay.js';
+import { shelfStock, shopWall } from './stores.js';
 import { timber, dark, tar, hemp, iron, lantern, cargo } from './fittings.js';
 
 export function windowBay(K, wall, x, y, w, h, lit = true, bars = 4, shutters = false) {
@@ -202,6 +204,7 @@ function awning(K, g, w) {
   const { box, mesh, beam } = K,
     depth = 1.59;
   const canvas = mesh(g, linen(w, depth), 'cloth', 0xffdfae, 0, 0, 0.14);
+  if (K.aged) tearCanvas(K, canvas, w, depth);
   K.runoff?.(canvas, ...canvas.geometry.userData.hem);
   box(g, 'oak', dark, 0, 2.926, 0.1, w, 0.122, 0.16);
   beam(
@@ -243,15 +246,16 @@ export function house(
     stone = false,
   },
 ) {
-  const { box, beam, model, group, rand, anchor } = K;
+  const { box, beam, model, group, rand, anchor, aged } = K;
   const g = group(parent, name, ...at, yaw),
     shop = kind === 'shop',
     shed = kind === 'shed',
     detail = shop || shed;
+  g.userData.siding = true;
   const half = w / 2,
     openings = shed ? 1.01 : 0;
   const wall = (x, y, z, width, height, depth, shade = 1) =>
-    box(g, stone ? 'rock' : 'oak', paint, x, y, z, width, height, depth, null, shade);
+    box(g, stone ? 'rock' : 'oak', aged && detail ? tar : paint, x, y, z, width, height, depth, null, aged && detail ? shade * .4 : shade);
   // Split the workshop facade around a genuinely recessed entry.
   if (shed) {
     for (const s of [-1, 1])
@@ -264,6 +268,7 @@ export function house(
       for (let j = -4; j <= 4; j++) {
         if (rand() < 0.22) continue;
         const b = rand(0.12, 0.371);
+        if (aged) { shelfStock(K, g, j * 0.327, 0.795 + i * 0.49, -2.04, i * 9 + j); continue; }
         K.cyl(
           g,
           'plain',
@@ -279,7 +284,8 @@ export function house(
       }
     }
     box(g, 'oak', timber, 0, 0.82, -1.22, 1.9, 0.12, 0.62);
-    for (const u of [-0.57, -0.41, -0.24, 0.41, 0.62])
+    if (aged) for (const [u, n] of [[-0.66, 2], [-0.3, 5], [0.12, 6], [0.62, 4]]) shelfStock(K, g, u, 0.88, -1.1, n);
+    else for (const u of [-0.57, -0.41, -0.24, 0.41, 0.62])
       K.cyl(g, 'plain', 0x996142, u, 1, -1.02, 0.064, 0.094, 0.24, 9);
     for (let s of [-1, 1]) {
       box(g, 'oak', dark, 0.79 * s, 0.42, -1.2, 0.13, 0.82, 0.18);
@@ -298,6 +304,7 @@ export function house(
     }
     wall(half * s, h / 2, -d / 2, 0.18, h, d);
     const side = group(g, sceneLabels["side-wall"], half * s, 0, 0, (s * pi) / 2);
+    side.userData.siding = true;
     if (detail || !stone) {
       const horizontal = !shed;
       const n = horizontal ? Math.ceil(h / (detail ? .193 : .257)) : Math.ceil(d / .201);
@@ -344,8 +351,10 @@ export function house(
     const z = front ? 0 : -d;
     if (shop) {
       const rows = Math.ceil(rise / 0.193);
+      if (aged && front) box(g, 'oak', tar, 0, h + rise * .24, z - .06, w * .5, rise * .5, .04, null, .4);
       for (let i = 0; i < rows; i++)
-        box(
+        if (aged && front) clapboards(K, g, paint, h + ((i + 0.5) * rise) / rows, z, w * (1 - (i + 0.25) / rows), rise / rows + 0.02, 1);
+        else box(
           g,
           'oak',
           paint,
@@ -363,7 +372,10 @@ export function house(
       for (let i = 0; i < boards; i++) {
         const x = (i - (boards - 1) / 2) * bw,
           dh = rise * (1 - Math.abs(x) / half);
-        box(
+        if (aged && front && detail) {
+          uprights(K, g, timber, x, z + .04, bw, h - .05, h + dh + .05, .8, false);
+          box(g, 'oak', tar, x, h + dh * .5 - .05, z - .06, bw, dh + .1, .04, null, .4);
+        } else box(
           g,
           'oak',
           shop ? paint : timber,
@@ -383,7 +395,8 @@ export function house(
   if (detail) {
     if (shop) {
       for (let i = 0; i < Math.ceil(h / 0.193); i++)
-        box(
+        if (aged) clapboards(K, g, paint, 0.097 + i * 0.193, 0.004, w, 0.207, 1);
+        else box(
           g,
           'oak',
           paint,
@@ -400,8 +413,12 @@ export function house(
     } else
       for (let j = 0; j < boards; j++) {
         let x = (j - (boards - 1) / 2) * bw;
-        if (Math.abs(x) < openings + 0.05) continue;
-        box(g, 'oak', paint, x, h * 0.5, 0.008, bw - 0.008, h, 0.093, null, rand(0.7, 1.36), true);
+        if (Math.abs(x) < openings + 0.05) {
+          if (aged) uprights(K, g, paint, x, 0.03, bw, 2.56, h, 1, false);
+          continue;
+        }
+        if (aged) uprights(K, g, paint, x, 0.03, bw, 0.02, h, 1);
+        else box(g, 'oak', paint, x, h * 0.5, 0.008, bw - 0.008, h, 0.093, null, rand(0.7, 1.36), true);
       }
   } else {
     if (!stone) {
@@ -483,7 +500,15 @@ export function house(
       beam(g, timber, [s * (half - 0.26), 1.89, 1.37], [s * (half - 0.26), 2.82, 0.066], 0.12);
     }
     box(g, 'oak', dark, 0, 2.495, 1.37, w + 0.21, 0.178, 0.166);
-    for (let j = 0; j < 6; j++)
+    if (aged) {
+      const porch = group(g, 'porch-roof', 0, 2.98, 0.03, -pi / 2);
+      porch.rotation.order = 'YXZ';
+      porch.rotation.z = -.257;
+      box(porch, 'oak', tar, .9, -.03, 0, 1.8, .03, w + .4, null, .5);
+      porch.userData.siding = true;
+      shakes(K, porch, 1, { from: 0, to: 1.79, back: -half - .27, front: half + .27, lift: -.005, course: .27, gone: .02, shade: .8 });
+      mossBanks(K, porch, 1, .1, 1.3, -half, half, .03, 6, 512);
+    } else for (let j = 0; j < 6; j++)
       for (let i = 0; i < 17; i++)
         box(
           g,
@@ -522,6 +547,23 @@ export function house(
     cargo(K, g, -1.577, 0.01, 1.77, 0.29, route);
   }
   if (detail) repairs(K, g, half, shop);
+  if (aged && shell) {
+    // The hall's own stone wall crosses the chandler's doorway. Show a lit shop there instead.
+    if (shed) K.mesh(g, pane(1.96, 2.5, 1, 0, 1, true, 2.5), 'pane', 0xffc386, 0, 1.3, -0.015);
+    hallShakes(K, g, { width: w, depth: d, eaves: h }, rise, shop ? 301 : 604);
+    shopWall(K, g, half, shop);
+    if (shop) {
+      patch(K, g, -2.93, 5.14, .07, .74, .17, .07);
+      patch(K, g, 2.86, 3.66, .07, .52, .33, -.05, true);
+      patch(K, g, -.32, 6.42, .07, .9, .15, -.12);
+      patch(K, g, 3.12, .52, .07, .68, .2, .09);
+    } else {
+      patch(K, g, -2.93, 3.42, .075, 1.12, .16, .08);
+      patch(K, g, 2.62, 4.46, .09, .86, .19, -.11);
+      patch(K, g, 2.94, .5, .075, .7, .19, .05);
+      patch(K, g, 1.3, 3.16, .075, .41, .3, -.04, true);
+    }
+  }
   if (shell) return g;
   roof(K, g, w, d, h, rise, detail, style);
   chimney(K, g, w * (shop ? -0.24 : shed ? 0.237 : -0.19), h + rise, -d * (shop ? 0.32 : 0.58));

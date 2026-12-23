@@ -2,12 +2,16 @@ import * as T from 'three';
 
 // Store face coordinates in metres before batching. Every cut, nail and
 // streak follows the member through rotation, instancing and packing.
-export function dressedBox(w, h, d, seed, row, siding) {
+// across divides the sawn ends, so that decay.js can break them; along then tells it which end is which.
+export function dressedBox(w, h, d, seed, row, siding, across) {
   const sizes = [w, h, d],
     grain = sizes.indexOf(Math.max(...sizes));
   const segments = [1, 1, 1];
   if (siding) segments[grain] = Math.max(3, Math.ceil(sizes[grain] / 0.46));
+  if (across) segments[1 - grain] = across;
   const geo = new T.BoxGeometry(w, h, d, ...segments);
+  if (across) geo.setAttribute('along', new T.BufferAttribute(Float32Array.from({ length: geo.attributes.position.count },
+    (_, i) => geo.attributes.position.getComponent(i, grain) / sizes[grain] + 0.5), 1));
   const { position: p, normal: n, uv } = geo.attributes;
   const board = new T.BufferAttribute(new Float32Array(p.count * 4), 4);
   for (let i = 0; i < p.count; i++) {

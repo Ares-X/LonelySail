@@ -13,7 +13,7 @@ function herring(K, g, x, y, z, yaw, scale) {
   geo.rotateZ(-pi / 2);
   const p = geo.attributes.position;
   const skin = K.mesh(body, geo, 'plain', 0xffffff);
-  const tones = [0xd1d5c9, 0x84a6b8, 0x365363, 0x192f40].map((c) => new T.Color(c));
+  const tones = [0xc9cbbf, 0x8d9da0, 0x3d4d53, 0x20292f].map((c) => new T.Color(c));
   for (let i = 0; i < p.count; i++) {
     const u = p.getX(i),
       v = p.getY(i);
@@ -72,7 +72,7 @@ export function fishRack(K, parent, x, y, z) {
       0.009,
       4,
     );
-    const fish = herring(K, g, u, v, .053, rand(-.66,.66), rand(.82,1.06));
+    const fish = herring(K, g, u, v, .053, rand(-.66,.66) * (K.aged ? 2 : 1), rand(.82,1.06) * (K.aged && i % 3 === 0 ? .74 : 1));
     fish.rotation.set(rand(-.13,.13),fish.rotation.y,-pi/2+rand(-.18,.18),'YXZ');
   }
   return g;
@@ -113,7 +113,7 @@ export function fishBox(K, parent, x, y, z, angle = 0) {
 // A cross-laid cord cage following a float's latitude circles.
 export function glassFloat(K, parent, x, y, z, r = 0.22) {
   const g = K.group(parent, sceneLabels["glass-net-float"], x, y, z);
-  K.orb(g, 'iron', 0x499894, 0, 0, 0, r, r, r, 14);
+  K.orb(g, 'iron', K.aged ? 0x35665a : 0x499894, 0, 0, 0, r, r, r, 14);
   for (const sign of [-1, 1])
     for (let i = 0; i < 8; i++) {
       const path = [];
