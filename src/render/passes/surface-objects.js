@@ -159,7 +159,7 @@ function breakingReach(){return .36+.65*Math.min(Waves.Hs,3.8);}
 
 function bindScenery(program,vp,eye,lightVP,lanternPos,mirrored) {
   boatCommon(program,Weather.cur,lanternPos);
-  bindTexture(program,'uCoastSurface',coastMaterials.texture); setU(program,'uSurfaceReady',+coastMaterials.ready);
+  bindTexture(program,'uCoastSurface',coastMaterials.texture); bindTexture(program,'uWood',coastMaterials.wood); setU(program,'uSurfaceReady',+coastMaterials.ready);
   setU(program,'uBreakerReach',breakingReach());
   setU(program,'uVP',vp); setU(program,'uCamPos',eye);
   // What lies under the sea leaves the mirror. The main view passes a plane that cuts nothing.

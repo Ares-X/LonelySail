@@ -9,7 +9,9 @@ import { addSeatedHelmsman } from './helmsman-geometry.js';
 import { buildGaffRig } from './parts/sloop-rig.js';
 import { buildCuddy, buildHatch, buildTackle, companion, hatch, roof } from './parts/sloop-cuddy.js';
 import { buildRailWear, buildRudder, buildSternLantern, hangFender } from './parts/sloop-fittings.js';
+import { stowDeckGear } from './parts/sloop-gear.js';
 import { buildPartPlaceholderGeometry, buildSloopPartContract, measurePartGeometry } from './part-contract.js';
+import { padCuts } from './parts/to-mesh.js';
 import { measureCanvas } from './sail-plan.js';
 
 export const sloopSpecification = { id: 'sloop', name: authoredShip('sloop'),
@@ -37,10 +39,11 @@ export function buildSloopGeometry(ship = sloopSpecification) {
   buildSloopHull(shell,lines,ship);
   buildSloopDeck(deck,lines,{length:ship.length,seatY,seatZ});
   const transomY=lines.deck(stern);
-  buildRailWear(wear,lines,ship,sloopStock);
+  buildRailWear(wear,lines,ship);
   hangFender(hull,lines,-1.96);
-  buildCuddy(cabin,sloopStock);
-  buildHatch(hatchCover,sloopStock);
+  stowDeckGear(hull,lines);
+  buildCuddy(cabin);
+  buildHatch(hatchCover);
   const netMount=buildTackle(tackle,sloopStock);
   const stock=[0,transomY+.14,stern-.062];
   const {tip,grip}=buildRudder(rudder,hull,stock,sloopStock);
@@ -85,7 +88,8 @@ export function buildSloopGeometry(ship = sloopSpecification) {
 // One vertex stream per transform. Colour and material are vertex attributes,
 // so the GPU does not need a new draw for each mount on the same frame.
 function appendPieces(target, pieces) {
-  for (const key of ['p','n','c','m']) target[key]=target[key].concat(...pieces.map(piece=>piece[key]));
+  for (const mesh of [target,...pieces]) padCuts(mesh);
+  for (const key of ['p','n','c','m','cut']) target[key]=target[key].concat(...pieces.map(piece=>piece[key]));
 }
 
 export function batchSloopGeometry(vessel, replacements = new Set()) {
