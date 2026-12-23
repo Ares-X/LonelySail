@@ -2,6 +2,8 @@
 // Frozen GLSL: 5d56a38, boat.frag. Keep reflected names and layouts unchanged.
 diagnostic(off, derivative_uniformity);
 //!include pine-bark.wgsl
+//!include aged-timber.wgsl
+//!include aged-canvas.wgsl
 struct gl_DefaultUniformBlock {
     uLightVP: mat4x4<f32>,
     uWorksLightVP: mat4x4<f32>,
@@ -70,6 +72,10 @@ var uIslandReliefMap_image: texture_2d<f32>;
 var uLastReliefMap_sampler: sampler;
 @group(1) @binding(9) 
 var uLastReliefMap_image: texture_2d<f32>;
+@group(1) @binding(12) 
+var uWood_sampler: sampler;
+@group(1) @binding(11) 
+var uWood_image: texture_2d_array<f32>;
 // False in the lean vessels and harbour works drawn while this one compiles without a program cache
 // (src/render/startup.js, #611): plain timber and canvas, without material grain, wear, lamps or coastal foliage.
 override richVessel: bool = true;
@@ -872,36 +878,8 @@ fn shadeVessel() {
     var weave: vec2<f32>;
     var resolved_1: vec2<f32>;
     var weaveRib: f32;
-    var repairLip: f32;
-    var cut_1: vec2<f32>;
-    var edge_3: f32;
-    var patchEdgeUv2: vec2<f32>;
-    var patchEdgeCentre2: vec2<f32>;
-    var patchEdgeHalfSize2: vec2<f32>;
-    var patchEdgeSkew2: f32;
-    var patchEdgeUv3: vec2<f32>;
-    var patchEdgeCentre3: vec2<f32>;
-    var patchEdgeHalfSize3: vec2<f32>;
-    var patchEdgeSkew3: f32;
-    var patchEdgeUv4: vec2<f32>;
-    var patchEdgeCentre4: vec2<f32>;
-    var patchEdgeHalfSize4: vec2<f32>;
-    var patchEdgeSkew4: f32;
-    var aa_2: f32;
-    var repairMask: f32;
-    var rim_1: f32;
-    var stitches: f32;
-    var bias_1: vec2<f32>;
-    var repairYarn: f32;
-    var stoneNoiseP13: vec2<f32>;
     var replacement: vec3<f32>;
     var join: f32;
-    var crossLap: f32;
-    var level: f32;
-    var toBand: f32;
-    var band_1: f32;
-    var reefEye: f32;
-    var eyeTab: f32;
     var toSpar: f32;
     var sleeve: f32;
     var corner_1: f32;
@@ -1581,8 +1559,35 @@ fn shadeVessel() {
     envK = -1f;
     emit = vec3<f32>(0f, 0f, 0f);
     rubbedOak = (vM_1 == 36f) || (vM_1 == 37f);
+    let oldWood = (vM_1 > 46.5f) && (vM_1 < 51.5f);
+    let agedKind = (vM_1 > 46.5f) && (vM_1 < 53.5f);
     if richVessel {
-        if ((vM_1 > 0.5f) && (vM_1 < 1.5f)) && (unnamed.uRigKind == 4f) {
+        if (vM_1 == 52f) {
+            // Hand-laid hemp: three strands round the line, their fibres broken and grey on the crowns.
+            let ropeLay = 3f * vUV_1.x + vUV_1.y;
+            let twist = cos(6.2831855f * ropeLay) * (1f - smoothstep(0.16f, 0.53f, fwidth(ropeLay)));
+            alb_1 = vC_1 * (0.86f + 0.34f * twist) * (0.78f + 0.44f * agedNoise(vUV_1 * vec2<f32>(9f, 1.3f)));
+            gloss_1 = 5f;
+            specK_1 = 0.006f;
+            envK = 0.03f;
+        } else if agedKind {
+            var surface: AgedTimber;
+            if oldWood {
+                surface = agedTimber(vM_1, N_2);
+            } else {
+                surface = rustedIron(N_2);
+            }
+            alb_1 = surface.albedo;
+            N_2 = surface.normal;
+            gloss_1 = surface.gloss;
+            specK_1 = surface.spec;
+            if (vM_1 == 47f) {
+                hullFilm = surface.film;
+            } else {
+                timberFilm = surface.film;
+            }
+            envK = 0.05f + 0.20f * surface.film;
+        } else if ((vM_1 > 0.5f) && (vM_1 < 1.5f)) && (unnamed.uRigKind == 4f) {
             // Two-over, two-under split bamboo. The reed lifts over its neighbour,
             // with finer longitudinal grain and natural waxy silica sheen across each crown.
             loom = mat2x2<f32>(vec2<f32>(0.985f, -0.174f), vec2<f32>(0.174f, 0.985f)) * vUV_1;
@@ -1744,6 +1749,13 @@ fn shadeVessel() {
             specK_1 = 0.0009f + 0.0011f * thin;
             trans = (0.09f + 1.39f * thin + 0.21f * oldCut) * (1f - 0.76f * lap_1) * (1f - 0.88f * repair) * (1f - 0.77f * doubler)
                 * (1f - 0.64f * unnamed.uWet);
+        } else if ((vM_1 > 0.5f) && (vM_1 < 1.5f)) && (unnamed.uRigKind == 5f) {
+            let canvas = agedCanvas(vUV_1);
+            alb_1 = canvas.albedo;
+            trans = canvas.trans * (1f - 0.45f * unnamed.uWet);
+            relief = canvas.relief;
+            gloss_1 = 3.5f;
+            specK_1 = 0.004f;
         } else if (vM_1 > 0.5f) && (vM_1 < 1.5f) {
             uv_5 = vUV_1;
             seed_1 = vec2<f32>(unnamed.uClothSeed, -1.73f * unnamed.uClothSeed);
@@ -1826,57 +1838,6 @@ fn shadeVessel() {
             specK_1 = 0.016f;
             trans = (0.23f + 0.33f * faded + 0.05f * stripTone) * (1f - 0.67f * ply) * (1f - 0.6f * grime) * (1f - 0.58f
                 * footStain) * (1f - 0.5f * unnamed.uWet);
-            repairLip = 0f;
-            if (unnamed.uRigKind == 5f) {
-                cut_1 = uv_5 + (vec2<f32>(wick, mottling) - vec2(0.5f)) * 0.004f;
-                patchEdgeUv2 = cut_1;
-                patchEdgeCentre2 = vec2<f32>(0.293f, 0.259f);
-                patchEdgeHalfSize2 = vec2<f32>(0.091f, 0.052f);
-                patchEdgeSkew2 = -0.09f;
-                let patchEdgeSample2 = patchEdge(&patchEdgeUv2, &patchEdgeCentre2, &patchEdgeHalfSize2, &patchEdgeSkew2);
-                patchEdgeUv3 = cut_1;
-                patchEdgeCentre3 = vec2<f32>(0.744f, 0.647f);
-                patchEdgeHalfSize3 = vec2<f32>(0.071f, 0.083f);
-                patchEdgeSkew3 = 0.08f;
-                let patchEdgeSample3 = patchEdge(&patchEdgeUv3, &patchEdgeCentre3, &patchEdgeHalfSize3, &patchEdgeSkew3);
-                edge_3 = min(patchEdgeSample2, patchEdgeSample3);
-                let edge3Value = edge_3;
-                patchEdgeUv4 = cut_1;
-                patchEdgeCentre4 = vec2<f32>(0.531f, 0.439f);
-                patchEdgeHalfSize4 = vec2<f32>(0.063f, 0.045f);
-                patchEdgeSkew4 = -0.06f;
-                let patchEdgeSample4 = patchEdge(&patchEdgeUv4, &patchEdgeCentre4, &patchEdgeHalfSize4, &patchEdgeSkew4);
-                edge_3 = min(edge3Value, patchEdgeSample4);
-                aa_2 = max(fwidth(edge_3), 0.0008f);
-                repairMask = 1f - smoothstep(-aa_2, aa_2, edge_3);
-                rim_1 = 1f - smoothstep(0.001f, 0.004f + aa_2, abs(edge_3 + 0.005f));
-                stitches = 0.5f + 0.5f * cos((uv_5.x + uv_5.y) * 513f);
-                stitches = mix(stitches, 0.5f, smoothstep(0.09f, 0.42f, fwidth((uv_5.x + uv_5.y) * 81.65f)));
-                bias_1 = mat2x2<f32>(vec2<f32>(0.93f, -0.37f), vec2<f32>(0.37f, 0.93f)) * lengthwise;
-                stoneNoiseP13 = bias_1 * vec2<f32>(31f, 5f) + seed_1;
-                let stoneNoiseSample13 = stoneNoise(&stoneNoiseP13);
-                repairYarn = stoneNoiseSample13;
-                replacement = unnamed.uCanvasColor * vec3<f32>(0.69f, 0.655f, 0.59f) * (0.88f + 0.24f * repairYarn + 0.08f * wick);
-                repairLip = 0.0018f * repairMask + 0.0011f * rim_1;
-                replacement = replacement * (1f - 0.09f * lap_2);
-                alb_1 = mix(alb_1, replacement, vec3(repairMask)) * (1f - rim_1 * 0.16f);
-                alb_1 = alb_1 + unnamed.uCanvasColor * (0.095f * rim_1 * stitches);
-                trans = trans * (1f - repairMask * 0.67f);
-                // Cross joins end at the next bolt. They leave a fine seam at height,
-                // while the heavier selvages still read from the following camera.
-                join = abs(fract(uv_5.y * 2.85f + 0.51f * floor(strips) + 0.032f * age) - 0.5f);
-                crossLap = (1f - smoothstep(0.003f, 0.01f + fwidth(join), join)) * (1f - smoothstep(0.03f, 0.11f, fwidth(join)));
-                alb_1 = alb_1 * (1f - 0.23f * lap_2 - 0.19f * crossLap);
-                trans = trans * (1f - 0.35f * crossLap);
-                // The two reef bands follow the rows of real nettles on the main.
-                level = uv_5.y + 0.035f * uv_5.x;
-                toBand = min(abs(level - 0.24f), abs(level - 0.46f));
-                band_1 = 1f - smoothstep(0.009f, 0.014f + fwidth(level), toBand);
-                reefEye = length(vec2<f32>((fract(uv_5.x * 6f + 0.5f) - 0.5f) / 6f, toBand) * unnamed.uSailSize);
-                eyeTab = (1f - smoothstep(0.048f, 0.063f, reefEye)) * smoothstep(0.03f, 0.08f, min(uv_5.x, 1f - uv_5.x));
-                alb_1 = alb_1 * (1f - band_1 * (0.12f + 0.12f * wick) - 0.18f * eyeTab);
-                trans = trans * (1f - 0.46f * band_1 - 0.24f * eyeTab);
-            }
             if (unnamed.uRigKind == 3f) {
                 // Tanbark is sheltered under the sewn batten pockets. Their outer folds
                 // and the thread that fixes them follow the six individual sail bays.
@@ -1897,7 +1858,7 @@ fn shadeVessel() {
             // shadow in raking light; the centre of a width of flax stays smooth.
             shoulder = 0.0024f * (1f - smoothstep(0.003f, 0.023f, seamM));
             pucker_1 = 0.0038f * exp(-seamM * 14f) * sin(lengthwise.y * 9f + 0.68f * sin(lengthwise.y * 2.7f + round(strips)));
-            relief = (shoulder + pucker_1 + repairLip) * (1f - smoothstep(0.035f, 0.17f, fwidth(strips))) + 0.00034f * weaveRib;
+            relief = (shoulder + pucker_1) * (1f - smoothstep(0.035f, 0.17f, fwidth(strips))) + 0.00034f * weaveRib;
         } else if (vM_1 == 26f) {
             stoneNoiseP14 = vUV_1 * 8.3f;
             let stoneNoiseSample14 = stoneNoise(&stoneNoiseP14);
@@ -2200,22 +2161,7 @@ fn shadeVessel() {
                     local_10 = 0f;
                 }
                 if (deckFilm>0f) {
-                    // The free water retreats to the low rail before the wood dries.
-                    let across = abs(vUV_1.y);
-                    var driftUV = vec2(vUV_1.x*3.1f,across*2.3f-unnamed.uT*.7f);
-                    let drift = stoneNoise(&driftUV);
-                    var clotUV = vec2(vUV_1.x*27f+2.7f*drift,across*11f+1.9f*drift-unnamed.uT*2.2f);
-                    let clot = stoneNoise(&clotUV);
-                    var bubbleUV = vec2(.8f*clotUV.x-.6f*clotUV.y,.6f*clotUV.x+.8f*clotUV.y)*2.7f+vec2(1.3f*clot);
-                    let bubble = stoneNoise(&bubbleUV);
-                    var popUV = vec2(.6f*bubbleUV.x-.8f*bubbleUV.y,.8f*bubbleUV.x+.6f*bubbleUV.y)*2.3f;
-                    let pop = stoneNoise(&popUV);
-                    // Clots crowd the low rail and break up from their thin edges as the film drains.
-                    let rim = smoothstep(.70f,1.12f,across+.42f*deckFilm+.34f*(drift-.5f))*deckFilm;
-                    let mass = .46f*clot+.32f*bubble+.22f*pop;
-                    let blur = .05f+.3f*smoothstep(.2f,1.2f,max(fwidth(bubbleUV.x),fwidth(bubbleUV.y)));
-                    let wear = mix(.80f,.47f,rim);
-                    let suds = smoothstep(wear-blur,wear+blur,mass)*smoothstep(0f,.2f,rim)*(.55f+.45f*pop);
+                    let suds = deckSuds(vUV_1, deckFilm);
                     alb_1 = mix(alb_1,vec3(.72f,.8f,.78f),vec3(suds*.68f));
                 }
                 deckWood = local_10;
@@ -3054,6 +3000,9 @@ fn shadeVessel() {
     if ((((vM_1 == 17f) || (vM_1 == 18f)) || (vM_1 == 24f)) || (vM_1 == 25f)) || (vM_1 == 31f) {
         surfaceWet = 0f;
     }
+    if agedKind && (vM_1 != 52f) {
+        surfaceWet = 0f;
+    }
     if (vM_1 == 26f) {
         surfaceWet = surfaceWet * 0.27f;
     }
@@ -3158,7 +3107,7 @@ fn shadeVessel() {
     col = alb_1 * lit_1;
     let phi9560Value = ((((((vM_1 == 17f) || (vM_1 == 18f)) || (vM_1 == 24f)) || (vM_1 == 25f)) || (vM_1 == 45f)) || (vM_1 == 5f)) || (vM_1 == 15f);
     let rubbedOakValue = rubbedOak;
-    vesselHull = (phi9560Value || rubbedOakValue);
+    vesselHull = (phi9560Value || rubbedOakValue || agedKind);
     let sampleValue = (vesselHull || cloth);
     let conditionValue86 = sampleValue && (vW_1.y > -0.6f);
     if conditionValue86 && (vW_1.y < 8.5f) {

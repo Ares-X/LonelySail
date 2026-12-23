@@ -370,7 +370,7 @@ fn positionVessel() {
     vUV = local;
     vWash = vec2<f32>(-1f, -1f);
     washDeck = (aMat_1 == 39f);
-    if washDeck {
+    if washDeck || (aMat_1 == 48f) {
         station = clamp(aPos_1.z / 3.2f, -1f, 1f);
         let uDeckWashValue = unnamed.uDeckWash[1i];
         if (station < 0f) {
@@ -407,7 +407,7 @@ fn positionVessel() {
     tarredEnd = (aMat_1 == 25f);
     let sampleValue = (tarredSide || tarredEnd);
     let conditionValue8 = sampleValue || (aMat_1 == 5f);
-    if (((conditionValue8 || (aMat_1 == 15f)) || (aMat_1 == 17f)) || (aMat_1 == 18f)) || (aMat_1 == 45f) {
+    if (((conditionValue8 || (aMat_1 == 15f)) || (aMat_1 == 17f)) || (aMat_1 == 18f)) || (aMat_1 == 45f) || (aMat_1 == 47f) {
         if tarredSide || (aMat_1 == 17f) {
             along = aPos_1.z * unnamed.uWashStation;
             vUV = vec2<f32>(aPos_1.z, aPos_1.y - 0.18f * max(0f, along) * max(0f, along) - 0.045f * min(0f, along) * min(0f, along));
@@ -426,7 +426,7 @@ fn positionVessel() {
             vUV = local_3;
         }
         let sampleValue2 = (tarredSide || tarredEnd);
-        let conditionValue16 = sampleValue2 || (aMat_1 == 17f);
+        let conditionValue16 = (sampleValue2 || (aMat_1 == 17f)) || (aMat_1 == 47f);
         if conditionValue16 || (aMat_1 == 18f) {
             station_1 = clamp(2f + 2f * aPos_1.z * unnamed.uWashStation, 0f, 4f);
             i_1 = min(i32(station_1), 3i);
@@ -450,6 +450,7 @@ fn positionVessel() {
     if (aMat_1 == 41f) || (aMat_1 == 42f) {
         vUV = vec2<f32>(aPos_1.x + 0.38f * aPos_1.z, aPos_1.y + 0.32f * aPos_1.z);
     }
+    // Aged timber and rope carry their own cut (src/vessels/parts/aged-timber.js).
     canvas = (aMat_1 > 0.5f) && (aMat_1 < 1.5f);
     if (aMat_1 == 22f) {
         vUV = aCol_1.xy;
@@ -734,8 +735,12 @@ fn positionVessel() {
         conditionValue29 = conditionValue28;
     }
     vM = select(aMat_1, 15f, conditionValue29);
+    // Aged timber and rope carry their own cut (src/vessels/parts/aged-timber.js).
+    if ((aMat_1 > 46.5f) && (aMat_1 < 53.5f)) || ((aMat_1 == 20f) && (unnamed.uRigKind == 5f)) {
+        vUV = aSleeveUV_1;
+    }
     if (aMat_1 == 20f) {
-        vM = 2f;
+        vM = select(2f, 52f, unnamed.uRigKind == 5f);
     }
     rel = w.xz - unnamed.uCamXZ;
     w.y = w.y - dot(rel, rel) * 0.00000007848f;
