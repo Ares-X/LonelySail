@@ -1,3 +1,4 @@
+import {Group} from 'three';
 import sceneLabels from '../../core/scene-identifiers.js';
 import {harbourCrew} from './port/crew.js';
 import {bench,handcart,shipwright,timberStack} from './port/joinery.js';
@@ -18,6 +19,8 @@ import {fishMarket} from './port/market.js';
 import {waysides} from './port/ways.js';
 import {capeLanding,keeperFront} from './port/cape.js';
 import {mooredDory} from './port/dory.js';
+import {farmSilhouette} from './port/farms.js';
+import {lookoutSilhouette} from './port/lookout.js';
 import {layDeck} from './port/boards.js';
 
 const oak=0x74513a, trim=0x443935, stone=0x867e72, slate=0x414852;
@@ -168,6 +171,13 @@ function lampPoints(K,threshold=2) {
     const e=at.matrixWorld.elements;
     return [e[12],e[13],e[14],energy];
   });
+}
+
+export function distantHill(kit) {
+  lookoutSilhouette(kit);
+  const g=new Group();
+  farmSilhouette(createParts(slots,seeded(977)),g);
+  kit.include(g);
 }
 
 export function* hillside(kit,plan,look) {

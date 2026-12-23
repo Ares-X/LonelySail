@@ -20,6 +20,7 @@ import { Field, Weather, elderWeather } from './weather.js';
 import { needleHeight, needleRockTriangles } from './needle-rock.js';
 import { capeUpland } from './cape-relief.js';
 import { homeCliff } from './home-relief.js';
+import { farmed, fromLane, lookout } from './home-farms.js';
 import { TURF_CELL, TURF_REACH, addShoreTurf } from './shore-turf.js';
 import { ShorePropagation } from './shore-propagation.js';
 import { addCliffFall, addQuayArmour, addShoreBoulder, buildDagonTablet, placeShoreRocks } from './landmarks.js';
@@ -1175,6 +1176,53 @@ function windThorn(B,r,x,y,z,h,wind){
   B.rooted(first,y,.3);
 }
 
+// A pine that has grown up in the wind: flat tiers carried to leeward on a bent stem. `near` ones are passed on foot.
+function windPine(B,r,x,y,z,h,wind,near){
+  const first=B.count,dx=Math.cos(wind),dz=Math.sin(wind),lean=h*(.1+.3*r()),kink=(r()-.5)*h*.2;
+  const bark=scale3([.108,.085,.062],.75+.45*r()),mat=near?coastMaterial.pineBark:0,round=near?9:5;
+  const fork=[x+.2*lean*dx-kink*dz,y+.42*h,z+.2*lean*dz+kink*dx],tip=[x+lean*dx-.4*kink*dz,y+.93*h,z+lean*dz+.4*kink*dx];
+  B.crowns.push(tip[0],tip[1],tip[2],h*.36);
+  B.cyl([x,y-.35,z],mix3([x,y,z],fork,.18),.047*h,.032*h,round,bark,mat,near);
+  B.cyl(mix3([x,y,z],fork,.17),fork,.032*h,.026*h,round,bark,mat,near);
+  B.cyl(fork,tip,.026*h,.008*h,round,bark,mat,near);
+  // Some have thinned and yellowed.
+  const tiers=near?6:4,sprays=near?4:2,turn=r()*TAU,leaf=r()<.4?coastMaterial.coastalScrub:coastMaterial.pineNeedles;
+  for(let tier=0;tier<tiers;tier++){
+    const t=tier/(tiers-1),a=turn+tier*2.41+.4*r(),root=mix3(fork,tip,.02+.95*t),reach=h*(.36-.24*t)*(.8+.4*r());
+    const ax=Math.cos(a)+.62*dx,az=Math.sin(a)+.62*dz,elbow=[root[0]+.55*reach*ax,root[1]+.035*h,root[2]+.55*reach*az];
+    B.cyl(root,elbow,(.016-.007*t)*h,.007*h,near?6:3,bark,mat,near);
+    for(let j=0;j<sprays;j++){
+      const across=(j-(sprays-1)/2)*(near?.42:.7),end=[elbow[0]+reach*(.45*ax-across*az),elbow[1]+h*(.03+.04*r()+.025*(j%2)),elbow[2]+reach*(.45*az+across*ax)];
+      if(near)B.cyl(elbow,end,.006*h,.002*h,3,bark,mat,near);
+      const w=h*(near?.13+.05*r():.17+.06*r())*(1.12-.3*t);
+      coastalCrown(B,r,end[0],end[1]+.1*w,end[2],w,w*(.36+.16*r()),a+j*.7,leaf);
+    }
+  }
+  B.rooted(first,y);
+}
+
+// Pines planted along the ridge behind Setsail keep the wind off the town. Thorns have come up round the houses.
+function* addTownWood(B,I,wind){
+  const {origin}=shores.home,ox=Globe.dx(I.x-origin.x),oz=I.z-origin.z,r=mulberry32(90211),step=3.7;
+  for(let u=-112;u<92;u+=step){
+    yield;
+    for(let d=72;d<330;d+=step){
+      const px=u+3.4*r(),pd=d+3.4*r(),pick=r(),size=r(),x=px-ox,z=-pd-oz,y=islHeightJ(I,x,z);
+      if(y<2.6 || Math.hypot(px-lookout.x,.6*(pd+lookout.z))<lookout.clearing)continue;
+      const noise=.6*vnJ(px*.034,pd*.034,881)+.4*vnJ(px*.1,pd*.1,883);
+      const pine=pick<.87*smooth(170,196,pd+34*(noise-.5))*smooth(.30,.42,noise),h=pine?(3.1+6.4*size*size)*(.7+.5*noise):3+2.1*size;
+      const plot=nearestPlot('home',px,-pd).margin;
+      if(!pine && (pick>.10 || plot>13))continue;
+      // Boughs stay clear of roofs, lanes and crops, and the roots need more than a ledge.
+      if(plot<2+.3*h || townGround(px,-pd,1.2+.12*h) || farmed(px,-pd,.8+.16*h))continue;
+      const drop=Math.max(...[0,1,2,3,4,5].map(i=>Math.abs(islHeightJ(I,x+2*Math.cos(i*TAU/6),z+2*Math.sin(i*TAU/6))-y)));
+      if(drop>1.7)continue;
+      if(pine)windPine(B,r,x,y,z,h,wind+.3*(r()-.5),fromLane(px,-pd)<36);
+      else windThorn(B,r,x,y,z,h,wind+.4*(r()-.5));
+    }
+  }
+}
+
 function* addIslandScrub(B,I){
   const town=I.kind==='setsail'?'home':I.kind==='lighthouse'?'cape':null;
   const origin=town && shores[town].origin;
@@ -1201,7 +1249,7 @@ function* addIslandScrub(B,I){
       let patch=B,beside=false;
       if(town){
         const u=Globe.dx(I.x-origin.x)+x, v=I.z-origin.z+z;
-        const tended=town==='home' ? townGround(u,v,1) || nearestPlot(town,u,v).margin<3.6 : Math.hypot(u+82,v-61)<21;
+        const tended=town==='home' ? townGround(u,v,1) || nearestPlot(town,u,v).margin<3.6 || farmed(u,v,.8) : Math.hypot(u+82,v-61)<21;
         const lane=nearestLane(town,u,v).nearest;
         beside=town==='home' && lane<12;
         if(tended || lane<4)patch=new WoodlandMesh();
@@ -1234,6 +1282,7 @@ function* addIslandScrub(B,I){
       }
     }
   }
+  if(town==='home')yield* addTownWood(B,I,wind);
   if(woodland){
     const sectors=Math.ceil(TAU*I.R/270);
     for(let sector=0;sector<sectors;sector++)yield* addHillsideWoods(B,I,sector,sectors);
@@ -1647,7 +1696,7 @@ function* buildShoreTurf(I,cx,cz,near){
     keep(x,z){
       if(!town)return true;
       const u=Globe.dx(I.x-town.x)+x,v=I.z-town.z+z;
-      return !townGround(u,v);
+      return !townGround(u,v) && !farmed(u,v);
     }},
     (r,x,y,z,w)=>coastalThicket(B,r,x,y-.05,z,w,wind,arid || town?.62:.36+.3*r()),
     (r,x,y,z,w)=>addShoreBoulder(B,I,r,x,y,z,w,w*(.6+.35*r()),w*(.5+.4*r()),stone,r()*TAU));
