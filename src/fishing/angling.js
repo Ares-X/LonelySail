@@ -11,7 +11,7 @@ import { Globe } from '../world/geography.js';
 import { M4, TAU, angWrap, clamp, lerp, mulberry32, smooth } from '../core/math.js';
 import { Waves } from '../world/waves.js';
 import { hullData } from '../vessels/hull-data.js';
-import { Weather, seasonPhaseAt } from '../world/weather.js';
+import { Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
 import { Fish } from '../wildlife/flying-fish.js';
 import { Schools } from '../wildlife/schools.js';
@@ -166,24 +166,6 @@ const Fishing = {
   get outOfBait() { return ['off','ready','lost'].includes(this.phase) && this.bait.method==='float' && Ledger.state?.fishMarket.bait[this.baitId]===0; },
   // What the same rig can still be baited with. A live fish is never put on unasked.
   get spareBait() { return this.baits.find(b=>this.baitFits(b,this.method) && !b.entryImpact && this.baitInStock(b)); },
-  // The fish in front of the rail and a bait they would take, when the one on the hook is not.
-  get rigAdvice() {
-    if (this.phase!=='ready' || this.trollSelected || this.held || this.pendingCast || this.outOfBait) return null;
-    const {x,z}=this.castPoint(), eats=fish=>fish?.food.includes(this.baitId);
-    const party=Schools.list.find(s=>s.party && s.k>.5 && Math.hypot(s.x+Waves.originX-x,s.z+Waves.originZ-z)<90);
-    const near=party ?? this.closestSchool(x,z,s=>Math.hypot(Globe.dx(s.x-x),s.z-z)<this.rod.range+12);
-    const fish=party ? party.predator : near?.species;
-    if (!fish || eats(fish) || (!party && eats(near.predator))) return null;
-    const choices=this.baits.filter(b=>fish.food.includes(b.id) && this.baitInStock(b));
-    const bait=choices.find(b=>b.method==='lure') ?? choices.find(b=>this.baitFits(b,this.method)) ?? choices[0];
-    return bait ? {fish,bait,party:!!party} : null;
-  },
-  takeAdvice() {
-    const {bait}=this.rigAdvice ?? {};
-    if (!bait) return;
-    if (!this.baitFits(bait,this.method)) this.setMethod(bait.method);
-    this.chooseBait(bait.id);
-  },
   replaceEmptyBait(lure=false) {
     if (this.phase!=='ready' || this.pendingCast || !this.outOfBait) return;
     const spare=!lure && this.spareBait;
@@ -269,8 +251,10 @@ const Fishing = {
         const first=validNote(r.first)?r.first:null;
         const heaviest=validNote(r.heaviest) && r.heaviest.weight===r.bestWeight?r.heaviest:null;
         const latest=validNote(r.latest)?r.latest:null;
-        const total=totals[species.id] ||= {count:0,bestLength:0,bestWeight:0,first,heaviest:null,localBest:{}};
+        const total=totals[species.id] ||= {count:0,bestLength:0,bestWeight:0,first,heaviest:null,localBest:{},known:{bait:[],period:[],weather:[]}};
         if (newerFishSample(latest,total.latest)) total.latest=latest;
+        for (const note of [first,heaviest,latest]) if (note) this.learn(total.known,note);
+        this.learnAll(total.known,r.known);
         // Older voyages can place only their surviving specimen notes in a specific sea.
         for (const [ground,weight] of [...Object.entries(r.localBest || {}),
              ...[first,heaviest].filter(Boolean).map(n=>[n.ground,n.weight])]) {
@@ -292,6 +276,18 @@ const Fishing = {
     this.records=totals;
   },
   get discovery() { return this.phase==='landed' ? this.catchFish?.discovery : null; },
+  // What this player's own catches have shown about a species.
+  learn(known,{bait,period,weather,waterC}) {
+    this.learnAll(known,{bait:[bait],period:[period],weather:[weather],waterC:[waterC,waterC]});
+  },
+  learnAll(known,seen) {
+    for (const [key,valid] of [['bait',id=>this.baits.some(b=>b.id===id)],['period',id=>Object.hasOwn(fishingPeriods,id)],
+         ['weather',id=>Object.hasOwn(fishingWeathers,id)]])
+      if (Array.isArray(seen?.[key])) for (const id of seen[key]) if (valid(id) && !known[key].includes(id)) known[key].push(id);
+    const [low,high]=Array.isArray(seen?.waterC) ? seen.waterC : [];
+    if (Number.isFinite(low) && Number.isFinite(high))
+      known.waterC=[Math.min(low,known.waterC?.[0] ?? low),Math.max(high,known.waterC?.[1] ?? high)];
+  },
   addSpecimen(log,id,note) {
     const r=log[id] ||= {count:0,bestLength:0,bestWeight:0,first:note,heaviest:null};
     if (r.first && note.at<r.first.at) r.first=note;
@@ -301,6 +297,7 @@ const Fishing = {
     if (note.weight>r.bestWeight || (note.weight===r.bestWeight && (!r.heaviest || note.at<r.heaviest.at))) {
       r.bestWeight=note.weight; r.heaviest=note;
     }
+    this.learn(r.known ||= {bait:[],period:[],weather:[]},note);
     r.count++; r.bestLength=Math.max(r.bestLength,note.length);
   },
   logCatch(fish) {
@@ -441,7 +438,8 @@ const Fishing = {
   scatterOffset(age) { return smooth(0,1.4,age)*(1-smooth(4,13,age)); },
   surveyOutdated(conditions=fishingConditions()) {
     const surveyed=this.surveyConditions;
-    return conditions.period!==surveyed.period || conditions.weather!==surveyed.weather || this.leftSurvey(9);
+    return conditions.period!==surveyed.period || conditions.weather!==surveyed.weather ||
+      conditions.waterC!==surveyed.waterC || this.leftSurvey(9);
   },
   updateShoals(dt) {
     if (this.phase==='off') {
@@ -583,7 +581,7 @@ const Fishing = {
     // Time for a throw at a shallow launch angle to fall from rail height to water.
     this.flightTime=Math.sqrt(2*(height+.32*this.throwRange)/9.81);
     this.floatWatch=0; this.lastRetrieveRange=this.throwRange;
-    this.target={...this.castFrom}; this.interest=0; this.threshold=2.8+voyageRandom()*2.2;
+    this.target={...this.castFrom}; this.interest=0; this.unanswered=false; this.threshold=2.8+voyageRandom()*2.2;
     this.reelAge=0; this.pauseAge=0; this.flash=0; this.lureDepth=0; this.waterGearHint=this.lureMotionHint='';
     this.transition('cast',cues.castAway);
     this.rigBait=rigBait;
@@ -803,7 +801,7 @@ const Fishing = {
     const liveBait=species.trophy && this.baitId==='live-scad' ? 2.5 : 1;
     const response=motion && lurePresentations[this.baitId]?.[species.fight]===motion ? 2.75 : 1;
     const substrate=this.method==='bottom' ? fishingBottomWeight(species,bedKind) : 1;
-    const layer=depth===undefined ? 1 : fishingLayerWeight(species,depth,column);
+    const layer=depth===undefined ? 1 : fishingLayerWeight(species,depth,column,conditions.period);
     return feedingWeight(species,ground,conditions)*shoal*liveBait*response*substrate*layer;
   },
   feedingWindow(bed=this.method==='bottom' ? fishingBedAt(this.target) : null, point=this.target) {
@@ -814,7 +812,7 @@ const Fishing = {
     this.nextFeedCheck=this.age+1;
     const bedKind=bed?.kind ?? null;
     if (prev && prev.ground===ground.id && prev.bait===this.baitId && prev.method===this.method && prev.bedKind===bedKind &&
-        prev.conditions.period===c.period && prev.conditions.weather===c.weather) return prev;
+        prev.conditions.period===c.period && prev.conditions.weather===c.weather && prev.conditions.waterC===c.waterC) return prev;
     const pool=this.species.filter(f=>this.biteWeight(f,ground.id,c,null,0,0,'',undefined,undefined,bedKind)>0);
     return this.currentFeed={ground:ground.id,bait:this.baitId,method:this.method,bedKind,conditions:c,pool};
   },
@@ -835,8 +833,7 @@ const Fishing = {
   },
   beginBite() {
     // At the hook, use one seabed sample for both substrate and water column.
-    const chart=this.method==='bottom' ? {} : null;
-    const hookBed=chart && fishingBedAt(this.target,undefined,chart);
+    const hookBed=this.method==='bottom' ? fishingBedAt(this.target) : null;
     const {ground,conditions,pool,bedKind}=this.feedingWindow(hookBed), school=this.school;
     const near=this.nearness(), surveyed=this.feedingSchool(pool) ?? school;
     const passing=this.lateFeedingSchool(pool), feeding=passing ?? surveyed;
@@ -845,15 +842,13 @@ const Fishing = {
     const edge=smooth(.12,.75,radius)*(1-smooth(1.1,2.15,radius));
     const motion=this.retrieveMotion;
     const depth=this.hookDepth, column=hookBed?.depth ?? this.waterColumn;
-    // Probe value only; biological data establishes direction, not a game multiplier.
-    const season=ground==='polar-drift' && chart?.site?.id==='charted-twin-ridge-glacier' &&
-      bedKind==='sand' && depth>0 && Number.isFinite(S.wt) && S.wt>=0 ? seasonPhaseAt(S.wt) : 0;
     // A surface take favours the fish actually breaking water. A hunter
     // working below the ball still follows the deeper edge of the school.
     const surface=this.surfaceFeed(feeding)*feedingNear;
     const species=pickFeedingFish(s=>this.biteWeight(s,ground,conditions,feeding,feedingNear,edge,motion,depth,column,bedKind)*
-      (s===feeding?.species ? 1+surface*2 : 1)*
-      (s.id==='european-plaice' ? 1+.15*season : 1),voyageRandom,pool);
+      (s===feeding?.species ? 1+surface*2 : 1),voyageRandom,pool,2);
+    // Nothing that eats this bait came by at the hook's depth.
+    this.unanswered=!species;
     if (!species) { this.interest=0; return; }
     // A recent rise tells us what size of forage is actually within reach.
     // Large hunters patrol the outside, retreating when the school scatters.

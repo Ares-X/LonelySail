@@ -12,10 +12,9 @@ import { unfoldPaper } from '../audio/voyage-audio.js';
 import { Chart, bearingText, speedReading } from '../navigation/chart.js';
 import { shipClock } from '../input/helm.js';
 import {
-  feedingWeight, fishBehaviour, fishBehaviourNotes, fishRetrieveHint, fishingBedAt, fishingBedNames, fishingConditions,
+  fishBehaviour, fishBehaviourNotes, fishRetrieveHint, fishingBedAt, fishingBedNames, fishingConditions,
   fishingGroundAt, fishingGrounds, fishingHours, fishingPeriods, fishingRarities, fishingWeathers
 } from './grounds-and-gear.js';
-import { fishingBaits, fishingSpecies } from './species.js';
 import { journalText as j, fishName, habitatNote, baitName, baitNote, journalChoice } from '../i18n/fishing-journal.js';
 import { Fishing, specimenVisualSeed } from './angling.js';
 import { MeshGeometry } from '../vessels/mesh-geometry.js';
@@ -33,8 +32,13 @@ import { Ledger } from '../storage/ledger.js';
 import { readLocal, removeLocal, voyageProgressPrefix, writeLocal } from '../storage/keys.js';
 
 /* ---------- tackle, fishing controls and the catch journal ---------- */
-const lureBaitIds=new Set(fishingBaits.filter(bait=>bait.method==='lure').map(bait=>bait.id));
-const lureSpecies=new Set(fishingSpecies.filter(fish=>fish.food.some(id=>lureBaitIds.has(id))));
+// The book says what a fish eats, never which bait to hang.
+const preyOf={shrimp:'shrimp',worm:'worm',sardine:'fish','live-scad':'fish',clam:'clam',squid:'squid'};
+const waterLayer=f=>f.layer!=='deep' ? f.layer || 'midwater' : f.substrate ? 'deepSlope' : f.periods.includes('night') ? 'deepRiser' : 'deep';
+function waterFeel({water:[cold,warm]}) {
+  const middle=(cold+warm)/2;
+  return middle<8 ? 'cold' : middle<16 ? 'cool' : middle<22 ? 'mild' : 'warm';
+}
 
 // A mounted specimen uses the exact hull, fins, opercula and eyes of the fish
 // that was landed. Project just the selected specimen into paper and ink;
@@ -190,14 +194,14 @@ const rarityName=id=>journalChoice('rarity',id,fishingRarities[id]);
 const knownBottomShort=(point,bed,reachable)=>bed?.depth>0 && bed.kind!=='deep' && bed.kind!=='dry' &&
   !(reachable ?? Fishing.canReachBed(point,bed));
 
-function fishingConditionSummary(sea,{period,weather}) {
+function fishingConditionSummary(sea,{period,weather,waterC}) {
   let label=weatherName(weather);
   // Match the precipitation draw threshold for display, not the feeding or catch-history key.
   if (Weather.cur.snow>.001) {
     const precipitation=Weather.cur.rain>.001?j('sleet'):j('snow');
     label=weather==='rain' ? precipitation : label+' · '+precipitation;
   }
-  return groundName(sea.id) + ' · ' + periodName(period) + j('conditions') + label;
+  return groundName(sea.id) + ' · ' + periodName(period) + j('conditions') + label + ' · ' + j('waterReading',{degrees:waterC});
 }
 
 // The catalogue reads the same species, bite windows and catch records as the rod.
@@ -262,13 +266,6 @@ const FishGuide = {
       if (choice.depth) Fishing.floatSetting=choice.depth;
       if (choice.sinker) Fishing.sinkerGrams=choice.sinker;
       Fishing.castError='';
-      FishingHUD.closeBook(); FishingHUD.update(0);
-    };
-    byId('fish-prepare').onclick=()=>{
-      const choice=this.preparation(this.selected);
-      if (!choice) return;
-      Fishing.setMethod(choice.method);
-      Fishing.chooseBait(choice.bait.id); Fishing.castError='';
       FishingHUD.closeBook(); FishingHUD.update(0);
     };
     byId('fish-mark-ground').onclick=()=>{
@@ -382,13 +379,16 @@ const FishGuide = {
     const kept=Fishing.species.filter(f=>{
       const found=!!Fishing.records[f.id];
       return (!ground || f.grounds[ground]) && (!rarity || f.rarity===rarity) && fishName(f).toLowerCase().includes(query.toLowerCase()) &&
-        (!status || (status==='caught')===found) && (!now || (!empty && openAt(f,ground) && !Fishing.wideHookBlocks(f,f.length[1])));
+        (!status || (status==='caught')===found) && (!now || (found && !empty && openAt(f,ground) && !Fishing.wideHookBlocks(f,f.length[1])));
     });
     const caught=kept.filter(f=>Fishing.records[f.id]), missing=kept.filter(f=>!Fishing.records[f.id]);
     const fish=kept.includes(this.selected) ? this.selected :
-      (caught[0] || missing.find(f=>f.grounds[here] && openAt(f,here)) || missing[0]);
+      (caught[0] || missing.find(f=>f.grounds[here]) || missing[0]);
     byId('fish-guide-progress').textContent=j('guideCount',{count:Object.keys(Fishing.records).length,total:Fishing.species.length});
     byId('fish-tally').textContent=ground || rarity || status || query ? j('filterCount',{count:caught.length,total:kept.length}) : '';
+    const lore=byId('fish-ground-lore');
+    lore.hidden=!ground;
+    lore.textContent=ground ? journalChoice('hint',ground,fishingGrounds[ground].hint) : '';
     const noMatch=!kept.length && !floatDry;
     const bottomShort=noMatch && now && spot.aiming && !empty && !status && !rarity && !query &&
       knownBottomShort(point,bed,reachable);
@@ -514,21 +514,6 @@ const FishGuide = {
       setTimeout(()=>URL.revokeObjectURL(href),1000);
     },'image/png');
   },
-  suggestBait(fish) {
-    const options=fish.food.map(id=>Fishing.baits.find(b=>b.id===id)).filter(b=>Fishing.baitInStock(b));
-    return options.find(b=>b===Fishing.bait) || options.find(b=>Fishing.baitFits(b,Fishing.method)) || options[0];
-  },
-  selectiveBait(fish,here,conditions) {
-    const last=this.lastCatch;
-    if (!last || last.species===fish || fish!==this.target || this.goalMet || Fishing.trollSelected ||
-        last.bite.ground!==here || (this.targetGround && this.targetGround!==here) ||
-        last.bite.bait!==Fishing.baitId || last.bite.method!==Fishing.method ||
-        !fish.food.includes(Fishing.baitId) || !feedingWeight(fish,here,conditions) ||
-        (Fishing.method==='bottom' && !fish.substrate)) return null;
-    // Keep the rig. A bait the last bycatch won't take can still tempt the target.
-    return Fishing.baits.find(b=>Fishing.baitFits(b,Fishing.method) && Fishing.baitInStock(b) &&
-      fish.food.includes(b.id) && !last.species.food.includes(b.id));
-  },
   recordRig(fish,ground) {
     if (!fish || Activity.fishing!=='ready' || Fishing.pendingCast || Fishing.held) return null;
     const note=Fishing.records[fish.id]?.heaviest;
@@ -543,24 +528,6 @@ const FishGuide = {
         (!sinker || sinker===Fishing.sinkerGrams)) return null;
     const setup=[j(method),baitName(bait),depth?depth+j('m'):sinker?sinker+j('g'):''].filter(Boolean).join(' · ');
     return {method,bait,depth,sinker,label:anglingText('reuseRecord',{setup})};
-  },
-  preparation(fish) {
-    if (!fish || Activity.fishing!=='ready' || Fishing.pendingCast) return null;
-    const bait=this.selectiveBait(fish,Fishing.location().id,fishingConditions()) || this.suggestBait(fish);
-    if (!bait) return null;
-    // Fish with no substrate have zero eligibility on a bottom rig.
-    if (Fishing.method==='bottom' && !fish.substrate && bait.method==='float')
-      return {bait,method:'float',label:j('floatPrep',{bait:baitName(bait)})};
-    if (bait!==Fishing.bait) {
-      const method=Fishing.baitFits(bait,Fishing.method)?Fishing.method:bait.method;
-      return {bait,method,label:method==='lure' && Fishing.method!=='lure' ? j('lurePrep',{bait:baitName(bait)}) : j('switchBait',{bait:baitName(bait)})};
-    }
-    if (fish.substrate && Fishing.method!=='bottom') {
-      const natural=Fishing.baitFits(bait,'bottom') ? bait : Fishing.baits.find(b=>fish.food.includes(b.id) &&
-        Fishing.baitFits(b,'bottom') && Fishing.baitInStock(b));
-      if (natural) return {bait:natural,method:'bottom',label:j('bottomPrep',{bait:baitName(natural)})};
-    }
-    return null;
   },
   primaryGround(fish) {
     return Object.entries(fish.grounds).reduce((best,g)=>g[1]>best[1] ? g : best)[0];
@@ -602,7 +569,8 @@ const FishGuide = {
     const method=n.trolling?j('troll'):{float:j('float'),lure:j('lure'),bottom:j('bottom')}[n.method];
     const sinker=n.method==='bottom' && Number.isFinite(n.sinkerGrams)?j('sinkerRecord',{grams:n.sinkerGrams}):'';
     const bed=n.method==='bottom' && ['rock','sand','silt'].includes(n.bedKind)?j('comma')+bedName(n.bedKind):'';
-    return j('specimenEntry',{water:groundName(n.ground),time:shipClock(n.hour),weather:weatherName(n.weather),method,
+    return j('specimenEntry',{water:groundName(n.ground),time:shipClock(n.hour),weather:weatherName(n.weather),
+      degrees:Number.isFinite(n.waterC)?j('entryWater',{degrees:n.waterC}):'',method,
       rod:rodName(Fishing.rods.find(rod=>rod.id===n.rod)),bait:baitName(Fishing.baits.find(b=>b.id===n.bait)),sinker,bed,
       depth:Number.isFinite(n.depth)?j('entryDepth',{depth:n.depth.toFixed(1)}):'',length:Math.round(n.length*100),weight:FishingHUD.weight(n.weight),
       actions:actions.length?actions.join(j('periodStop'))+j('periodStop'):''});
@@ -623,42 +591,46 @@ const FishGuide = {
       const pair=document.createElement('div'), term=document.createElement('dt'), value=document.createElement('dd');
       term.textContent=label; value.textContent=text; pair.append(term,value); rows.append(pair);
     };
-    const baits=f.food.map(id=>Fishing.baits.find(b=>b.id===id));
     const note=byId('fish-first-note'); note.hidden=false;
+    add(j(found?'habits':'fishersNote'),habitatNote(f));
+    add(j('feedingDepth'),j('layer.'+waterLayer(f)));
+    add(j('waterLiked'),j('waterFeel.'+waterFeel(f)));
     if (found) {
-      add(j('range'),Object.keys(f.grounds).map(groundName).join(j('listSep')));
-      add(j('habits'),habitatNote(f));
-      add(j('feeding'),j(f.rarity==='common'?'prefers':'only',{list:f.periods.map(p=>periodName(p)+' '+hoursName(p)).join(j('listSep'))}));
-      add(j('weather'),j(f.rarity==='rare'?'only':'prefers',{list:f.weather.map(weatherName).join(j('listSep'))}));
-      add(j('bait'),baits.map(bait=>baitName(bait)).join(j('listSep')));
+      // Only what this player's own catches have shown. The rest stays to be tried.
+      const known=r.known;
+      const tried=(label,ids,total,name)=>{
+        const list=ids.map(name).join(j('listSep'));
+        add(j(label),!list ? j('notYetNoted') : ids.length<total ? j('soFar',{list}) : list);
+      };
+      tried('range',Object.keys(r.localBest),Object.keys(f.grounds).length,groundName);
+      tried('feeding',known.period,f.periods.length,p=>periodName(p)+' '+hoursName(p));
+      tried('weather',known.weather,f.weather.length,weatherName);
+      const baits=known.bait.map(id=>Fishing.baits.find(b=>b.id===id));
+      tried('bait',known.bait,f.food.length,id=>baitName(baits.find(b=>b.id===id)));
+      if (known.waterC) add(j('waterSeen'),j('waterRange',{range:known.waterC[0]===known.waterC[1] ? known.waterC[0] : known.waterC.join('–')}));
       const lure=baits.find(b=>b.id===Fishing.baitId && b.method==='lure') || baits.find(b=>b.method==='lure');
       if (lure) add(j('retrieve'),fishRetrieveHint(f,lure.id));
+      const kind=fishBehaviour(f), behaviour=fishBehaviourNotes[kind];
+      add(j('readTheTake'),j((Fishing.method!=='float' && behaviour.rodTip?'rodTip.':'tip.')+kind));
       add(j('record'),j('personalRecord',{count:r.count,length:Math.round(r.bestLength*100),weight:FishingHUD.weight(r.bestWeight)}));
       if (filter && r.localBest[filter]) add(j('localBest'),FishingHUD.weight(r.localBest[filter]));
       if (r.heaviest && (!r.first || r.heaviest.at!==r.first.at || r.heaviest.weight!==r.first.weight)) add(j('heaviest'),this.specimenNote(r.heaviest));
       if (specimen?.key==='latest' && !specimen.shared) add(j('specimen'),this.specimenNote(sample));
       note.textContent=r.first?j('firstNotes')+this.specimenNote(r.first):j('noFirstNotes');
     } else {
-      add(j('fishersNote'),habitatNote(f));
-      const when=periodName(f.periods[0]), sky=weatherName(f.weather[0]), bait=baits[0];
-      add(j('tryCast'),j(bait.method==='lure'?'tryLure':'tryBait',{sky,when,bait:baitName(bait)}));
+      const prey=[...new Set(f.food.map(id=>preyOf[id]).filter(Boolean))].slice(0,2);
+      add(j('diet'),prey.map(id=>j('prey.'+id)).join(j('listSep')));
+      // Scarcer fish keep strict hours, so the book passes on one old sighting.
+      if (f.rarity!=='common') add(j('sighting'),j(f.rarity==='rare'?'seenRare':'seenAt',
+        {when:periodName(f.periods[0]),sky:weatherName(f.weather[0])}));
       note.textContent=j('landForPlate');
     }
-    add(j('feedingDepth'),f.fight==='school' && !f.substrate ?
-      anglingText('followShoal') : j('layer.'+(f.layer || 'midwater')));
-    if (f.substrate) {
-      const natural=baits.find(b=>Fishing.baitFits(b,'bottom'));
-      if (natural) add(j('bottomGround'),j('bottomSpot',{bed:bedName(f.substrate),bait:baitName(natural)}));
-    }
-    const kind=fishBehaviour(f), behaviour=fishBehaviourNotes[kind];
-    add(j('readTheTake'),j((Fishing.method!=='float' && behaviour.rodTip?'rodTip.':'tip.')+kind));
     if (pinned) {
       const place=this.targetGround ? groundName(this.targetGround) : j('anyWater');
       const goal=this.targetWeight ? j('beat')+FishingHUD.weight(this.targetWeight) : j('firstGoal');
       add(j('target'),place+' · '+goal+(this.goalMet?j('achieved'):''));
     }
-    const choice=this.preparation(f);
-    if (Activity.fishing==='ready' && Fishing.wideHookBlocks(f,f.length[1],choice?.method ?? Fishing.method)) {
+    if (Activity.fishing==='ready' && Fishing.wideHookBlocks(f,f.length[1],Fishing.method)) {
       add(Fishing.usesWideHook()?j('currentHook'):j('naturalHook'),j('tooWide'));
     }
     facts.replaceChildren(rows);
@@ -667,81 +639,12 @@ const FishGuide = {
     const reuse=byId('fish-reuse'), rig=this.recordRig(f,filter);
     reuse.hidden=!rig;
     if (rig) reuse.textContent=rig.label;
-    const prepare=byId('fish-prepare');
-    prepare.hidden=!choice;
-    if (choice) {
-      prepare.textContent=choice.label;
-      if (choice.method==='bottom' && Fishing.method==='float' && choice.bait===Fishing.bait &&
-          byId('fish-book').open && !byId('fish-folio').hidden) {
-        const site=spot ?? this.spot(), bed=!site.shore && fishingBedAt(site.point);
-        if (knownBottomShort(site.point,bed)) prepare.textContent+=j('beyondBottom');
-      }
-    }
     const mark=byId('fish-mark-ground'), rock=this.rockMark(f,home), destination=rock || this.markFor(home);
     mark.hidden=!['off','ready'].includes(Activity.fishing) || !!Fishing.pendingCast || (!rock && Fishing.location().id===home);
     if (!mark.hidden) mark.textContent=j(Activity.fishing==='ready'?'stowAndMark':'chartMark',{place:journalChoice('place',destination.id,destination.name)});
     this.paint();
   },
-  targetHint(fish,here,c,spot) {
-    if (!fish.grounds[here] || (this.targetGround && this.targetGround!==here)) {
-      const ground=this.targetGround || this.primaryGround(fish), water=fishingGrounds[ground];
-      return water.berth ? j('findNear',{water:groundName(ground),place:journalChoice('place',this.markFor(ground).id,this.markFor(ground).name)}) : j('findIn',{water:groundName(ground)});
-    }
-    const {aiming,point,shore,bed:liveBed,exposed}=spot || this.spot();
-    if (shore) return j('aimOffshore');
-    if (exposed) return j('dryWater');
-    if (Fishing.phase==='wait' && Fishing.method==='float' && Fishing.waterGearHint) return anglingReadout(Fishing.waterGearHint);
-    if (fish.rarity!=='common' && !fish.periods.includes(c.period)) {
-      const hour=Math.floor(Weather.hour);
-      for (let delta=1;delta<=24;delta++) {
-        const h=(hour+delta)%24;
-        if (fish.periods.includes(fishingConditions(h).period))
-          return j(hour+delta>=24?'feedTomorrow':'feedToday',{time:shipClock(h)});
-      }
-    }
-    if (fish.rarity==='rare' && !fish.weather.includes(c.weather)) return j('waitFor')+fish.weather.map(weatherName).join(j('or'));
-    if (Fishing.outOfBait || !fish.food.includes(Fishing.baitId)) {
-      const bait=this.suggestBait(fish);
-      return bait?j('switchBait',{bait:baitName(bait)}):j('restock')+baitName(Fishing.baits.find(b=>b.id===fish.food[0]));
-    }
-    const hookWarning=Fishing.wideHookBlocks(fish,fish.length[1],Fishing.method)
-      ? (Activity.fishing==='ready'?j('changeHook'):j('changeNext')) : '';
-    const alternative=aiming && !hookWarning && this.selectiveBait(fish,here,c);
-    if (alternative) return anglingText('avoidBycatch',{fish:fishName(this.lastCatch.species),bait:baitName(alternative)});
-    if (Fishing.method==='bottom') {
-      if (!fish.substrate) return lureSpecies.has(fish) ? j('midwater') :
-        j('suspendBait');
-      let bed=liveBed;
-      if (aiming) {
-        bed=FishingLead.readingAt(point);
-        if (!bed) return j('soundFor')+bedName(fish.substrate);
-        const reach=Fishing.bottomReach(point);
-        if (bed.kind==='deep') {
-          const last=j('lastSounding')+FishingLead.describe(bed);
-          return reach>bed.depth+.25 ? j('longerLine',{last}) : j('shallower',{last});
-        }
-        if (!Fishing.canReachBed(point,bed,reach)) return j('lineMayNotReach',{depth:bed.depth.toFixed(1)});
-      } else {
-        if (Fishing.bottomState==='short') return j('shortGround');
-        if (Fishing.bottomState==='sinking') return j('waitSinker');
-      }
-      return bed.kind===fish.substrate?(hookWarning || j('feedingNow')):
-        j(aiming?'lastBed':'thisBed',{bed:bedName(bed.kind),preferred:bedName(fish.substrate)});
-    }
-    if (Fishing.method==='lure' && !Fishing.trollSelected) {
-      const technique=fishRetrieveHint(fish,Fishing.baitId);
-      if (technique) return technique;
-    }
-    if (aiming && !hookWarning && Fishing.method==='float' && this.targetWeight) {
-      const best=Fishing.records[fish.id]?.heaviest;
-      if (fish.fight==='school' && !fish.substrate) return anglingText('followShoal');
-      if (fish.trophy && !fish.substrate) return anglingText('huntEdge');
-      if (best?.ground===here && best.method==='float' && Number.isFinite(best.depth))
-        return anglingText('bestBite',{time:shipClock(best.hour),bait:baitName(Fishing.baits.find(b=>b.id===best.bait)),depth:best.depth.toFixed(1)});
-    }
-    return hookWarning || j('lookFor')+habitatNote(fish);
-  },
-  updateNote(phase,here,conditions,spot) {
+  updateNote(phase) {
     const d=Fishing.discovery, line=byId('fish-target-note');
     let text='';
     if (phase==='landed' && d) {
@@ -775,7 +678,7 @@ const FishGuide = {
       text=j('takeName.'+Fishing.missedTake)+' · '+anglingText(Fishing.method==='float'?'lateFloat':'lateBottom');
     } else if (this.target && ['ready','wait','retrieve'].includes(phase)) {
       text=this.goalMet ? j('recordPursuit',{fish:fishName(this.target)}) :
-        j('tracking')+fishName(this.target)+(this.targetWeight?j('beatSep')+FishingHUD.weight(this.targetWeight):'')+' · '+this.targetHint(this.target,here,conditions,spot);
+        j('tracking')+fishName(this.target)+(this.targetWeight?j('beatSep')+FishingHUD.weight(this.targetWeight):'')+' · '+j('lookFor')+habitatNote(this.target);
     }
     line.hidden=!text; if (line.textContent!==text) line.textContent=text;
   }
@@ -943,12 +846,13 @@ function fishingWaterMessage() {
     if (Fishing.bottomState==='sinking') return j('sinkerStill');
   }
   if (Fishing.waterGearHint) return anglingReadout(Fishing.waterGearHint);
-  if (Fishing.currentFeed?.pool.length===0) return j('noFish');
   if (Fishing.take?.elapsed<0) return anglingReadout(Fishing.take.retryMessage);
+  if (Fishing.unanswered || Fishing.currentFeed?.pool.length===0) return j('noFish');
   if (Fishing.method==='lure' && Fishing.lureMotionHint) return anglingReadout(Fishing.lureMotionHint);
   if (FirstBiteLesson.needsReminder) return Fishing.method==='float' ?
     j('floatLesson') : j('tipLesson');
-  return Fishing.method==='float' ? j('watchFloat') : Fishing.method==='bottom' ? j('watchTip') : j('watchLine');
+  // The float and the rod tip say the rest.
+  return '';
 }
 
 const FishingHUD = {
@@ -1074,7 +978,6 @@ const FishingHUD = {
     };
     byId('fish-sinker').onchange = e => { Fishing.sinkerGrams=Number(e.target.value); this.update(0); };
     byId('fish-use-lure').onclick = () => {
-      if (Fishing.rigAdvice) { Fishing.takeAdvice(); action.focus({preventScroll:true}); this.update(0); return; }
       Fishing.replaceEmptyBait(true); action.focus({preventScroll:true}); this.update(0);
     };
     byId('fish-kit').onclick = () => this.openBook(true);
@@ -1140,17 +1043,14 @@ const FishingHUD = {
       j('trollNote') :
       (bait.method==='float' ? j('setUpBait',{stock:Ledger.state?.fishMarket.bait[bait.id]??'…'}) : j('reusable'))+baitNote(bait);
     const water = Fishing.location();
-    const target=FishGuide.target;
-    const technique=Fishing.method==='lure' && !Fishing.trollSelected && target?.grounds[water.id] &&
-      fishRetrieveHint(target,bait.id);
-    byId('fish-water-note').textContent = technique ? fishName(target)+' · '+technique : journalChoice('hint',water.id,water.hint);
+    byId('fish-water-note').textContent = journalChoice('hint',water.id,water.hint);
     FishingLead.fillMarks();
   },
   updateConditions(openedSpot) {
     const conditions=fishingConditions(), sea=Fishing.location(), summary=fishingConditionSummary(sea,conditions);
     const display = fishingDisplayPhase(Activity.fishing), book=byId('fish-book');
     const spot=book.open && !byId('fish-folio').hidden ? openedSpot ?? FishGuide.spot(byId('fish-open-now').checked) : null;
-    FishGuide.updateNote(display,sea.id,conditions,spot);
+    FishGuide.updateNote(display);
     const reading = display === 'landed' ? groundName(sea.id) + ' · ' + rarityName(Fishing.catchFish.species.rarity) + j('catchSuffix') :
       ['ready','cast','wait','retrieve'].includes(display) ? summary : groundName(sea.id);
     const water = byId('fish-water');
@@ -1358,15 +1258,13 @@ const FishingHUD = {
       Fishing.castBaitFailure=null;
     }
     const empty=ready && Fishing.outOfBait, spare=empty && Fishing.spareBait;
-    const advice=ready && Fishing.rigAdvice;
-    byId('fish-use-lure').hidden=!spare && !advice;
-    byId('fish-use-lure').textContent=advice ? j('useBait',{bait:baitName(advice.bait)}) : j('useLure');
+    byId('fish-use-lure').hidden=!spare;
+    byId('fish-use-lure').textContent=j('useLure');
     // A rejected sounding is about the planned point, not a persistent cast failure.
     if (ready && Fishing.castError===soundingOnShore && Fishing.overWater(Fishing.castPoint())) Fishing.castError='';
     const castError=Fishing.castError===soundingOnShore?j('drySound'):
       shortage && Fishing.castError===shortage.message?anglingText('outOfBait',{bait:baitName(shortage.bait)}):anglingReadout(Fishing.castError);
-    const message = taught ? '' : empty ? anglingText('outOfBait',{bait:baitName(Fishing.bait)}) : ready ? castError || (advice ?
-      anglingText(advice.party?'partyBait':'schoolBait',{fish:fishName(advice.fish),bait:baitName(Fishing.bait),try:baitName(advice.bait)}) : Fishing.pendingCast ?
+    const message = taught ? '' : empty ? anglingText('outOfBait',{bait:baitName(Fishing.bait)}) : ready ? castError || (Fishing.pendingCast ?
       j('castLocked',{range:Number(Fishing.pendingCast.range.toFixed(1))}) : Fishing.measuringCast ?
       j('castEstimate',{range:Fishing.plannedRange.toFixed(1)}) : FishingStation.aimHint()) : (display==='wait' || display==='retrieve') ? fishingWaterMessage() : anglingReadout(Fishing.fightTensionHint || Fishing.message);
     const load=landed && catchFish?.loadWarning;

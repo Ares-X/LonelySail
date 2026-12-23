@@ -42,7 +42,7 @@ const entry=[
  ['storage/provisions-record','PROVISIONS_ITEMS PROVISIONS_REPAIR_DURATION'],
  ['voyage/state','S setUnderway'],['voyage/survival','VoyageSurvival'],['vessels/boat-state','Boat'],
  ['vessels/fleet-catalog','FLEET_SPECS'],['core/math','mulberry32 lerp'],
- ['world/weather','Weather'],['world/geography','HARBOURS Globe chartLeg'],
+ ['world/weather','Weather'],['world/climate','seaClimateAt'],['world/geography','HARBOURS Globe chartLeg'],
  ['fishing/grounds-and-gear','feedingWeight fishingBedAt fishingGroundAt fishingConditions pickFeedingFish'],
  ['fishing/species','fishingSpecies fishingBaits'], ['harbour/voyage-trips','harbourTrip advanceHarbourTrip']
 ].map(([file,ids])=>"export {"+ids.replaceAll(' ',',')+"} from './src/"+file+".js';").join('\n');
@@ -136,7 +136,7 @@ const quantile=(s,q)=>[...s].sort((a,b)=>a-b)[Math.floor((s.length-1)*q)];
 const distribution=s=>Object.fromEntries([['p10',.10],['p50',.50],['p90',.90]].map(([k,q])=>[k,quantile(s,q)]));
 async function run(e,kind,seed,exhausted=false){
  const {AccountSchema,Ledger,Shipyard,FishMarket,Freight,ShoreSalvage,Provisions,Treasury,Boat,
-   Weather,S,Globe,HARBOURS,chartLeg,lerp,mulberry32,fishingSpecies,feedingWeight,fishingConditions,
+   Weather,seaClimateAt,S,Globe,HARBOURS,chartLeg,lerp,mulberry32,fishingSpecies,feedingWeight,fishingConditions,
    pickFeedingFish,FLEET_SPECS,VoyageSurvival,PROVISIONS_ITEMS,PROVISIONS_REPAIR_DURATION}=e;
  const random=mulberry32(seed), profile=profiles[kind];
  const home=HARBOURS.find(p=>p.id==='home'),lift=HARBOURS.find(p=>p.id==='cape'),sloop=FLEET_SPECS[0];
@@ -171,7 +171,7 @@ async function run(e,kind,seed,exhausted=false){
  weather();
  function weather(){
    Weather.hour=(6.52+t/60)%24;S.simT=S.t=t;
-   Weather.cur={storm:0,rain:0,fogA:0,wind:7,cloud:.18};
+   Weather.cur={storm:0,rain:0,fogA:0,wind:7,cloud:.18,waterC:seaClimateAt(site.x,site.z,0).waterC};
  }
  function wait(seconds){
    const end=t+seconds;

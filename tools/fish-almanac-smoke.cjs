@@ -54,13 +54,15 @@ async function audit(page, samples) {
       if(f.rarity==='rare')expect(f.periods.length<Object.keys(hours).length && f.weather.length<Object.keys(samples).length &&
         f.food.length<baits.length && Object.keys(f.grounds).length<regions.length,'稀有鱼至少有一个有效时段、天气、钓饵和海域限制 '+f.id);
       const ground=Object.keys(f.grounds)[0], period=f.periods[0], weather=f.weather[0];
-      const optimal=sailQA.feedingWeight(f,ground,{period,weather});
+      const waterC=f.water[0], optimal=sailQA.feedingWeight(f,ground,{period,weather,waterC});
       const offHour=Object.keys(hours).find(p=>!f.periods.includes(p));
       const offWeather=Object.keys(samples).find(w=>!f.weather.includes(w));
       if(f.rarity==='common' && offHour)
-        expect(sailQA.feedingWeight(f,ground,{period:offHour,weather})<optimal,'常见鱼非活跃时段降权 '+f.id);
+        expect(sailQA.feedingWeight(f,ground,{period:offHour,weather,waterC})<optimal,'常见鱼非活跃时段降权 '+f.id);
       if(f.rarity!=='rare' && offWeather)
-        expect(sailQA.feedingWeight(f,ground,{period,weather:offWeather})<optimal,'偏好天气应影响吃口 '+f.id);
+        expect(sailQA.feedingWeight(f,ground,{period,weather:offWeather,waterC})<optimal,'偏好天气应影响吃口 '+f.id);
+      if(f.grounds[ground]) for(const waterC of [f.water[0]-4,f.water[1]+4])
+        expect(sailQA.feedingWeight(f,ground,{period,weather,waterC})===0,'水温不合时不来 '+f.id);
       types[f.rarity]++;
     }
     let tested=0;
@@ -69,7 +71,7 @@ async function audit(page, samples) {
       expect(c.period===period && c.weather===weather, JSON.stringify(c));
       for(const ground of regions) for(const bait of baits){
         for(const f of fish){
-          const weight=sailQA.Fishing.biteWeight.call({baitId:bait.id},f,ground,c,null,0,0);
+          const weight=sailQA.Fishing.biteWeight.call({baitId:bait.id},f,ground,{...c,waterC:f.water[1]},null,0,0);
           const active=!!f.grounds[ground] && f.food.includes(bait.id) &&
             (f.rarity==='common' || f.periods.includes(period)) && (f.rarity!=='rare' || f.weather.includes(weather));
           expect(Number.isFinite(weight) && weight>=0 && (weight>0)===active,
@@ -108,7 +110,7 @@ async function attempt(page, target, conditions, outcome) {
   const eligible = !!outcome;
   const {ground,period,weather,bait}=conditions;
   await enter(page,ground,hours[eligible ? target.otherPeriod : period],presets[weather]);
-  if (eligible) assert.match(await page.locator('#fish-target-note').innerText(),/船钟(?:明日)? \d\d:\d\d 进入取食时段/);
+  if (eligible) assert.doesNotMatch(await page.locator('#fish-target-note').innerText(),/船钟|换用/,'追钓只带着渔人线索，不报时段和用饵');
   await page.locator('#fish-kit').click();
   await page.locator('#fish-bait').selectOption(bait);
   await page.locator('#fish-kit-done').click();
@@ -221,7 +223,7 @@ async function attempt(page, target, conditions, outcome) {
   assert.equal(await detail.getAttribute('data-unlocked'),'true');
   assert.equal(await page.locator('#fish-name').innerText(),target.name,'上鱼直达本种详情');
   const facts=await page.locator('#fish-facts dt').allTextContents();
-  for (const term of ['栖息海域','习性','取食时段','天气','用饵','个人纪录','读口控竿','追钓目标']) assert.ok(facts.includes(term),term);
+  for (const term of ['栖息海域','习性','取食时段','天气','用饵','钓获水温','个人纪录','读口控竿','追钓目标']) assert.ok(facts.includes(term),term);
   const firstNote=await page.locator('#fish-first-note').innerText();
   assert.ok(firstNote.includes(String(firstHour).padStart(2,'0')+':00'),'图鉴显示咬钩时的船钟');
   assert.match(firstNote,/吃牢后 [\d.]+ 秒扬竿/);
@@ -230,6 +232,13 @@ async function attempt(page, target, conditions, outcome) {
   assert.ok(await page.locator('#fish-plate').isVisible(),'解锁的鱼有可见图版');
   if (captures) await page.locator('#fish-plate').screenshot({path:path.join(captures,outcome+'-plate.png')});
   return record;
+}
+
+// Enter plain tallies, so the pages count as met without inventing any field notes.
+async function met(page,...ids) {
+  await page.evaluate(ids=>sailQA.Ledger.change(({fishMarket})=>{
+    for (const id of ids) (fishMarket.log ||= {})[id] ||= {count:1,bestLength:.3,bestWeight:.4};
+  }),ids);
 }
 
 async function selectEntry(page,id) {
@@ -338,7 +347,7 @@ async function checkFishingDirections(page) {
   // This fish also inhabits the nearby reef. A deliberate choice of a different
   // habitat in the catalogue should keep pointing there on the next voyage.
   await enter(page,'coast',12,presets.clear);
-  assert.match(await page.locator('#fish-target-note').innerText(),/回帆海盆/);
+  assert.equal(await page.evaluate(()=>sailQA.FishGuide.targetGround),'rose-swell');
   await page.evaluate(()=>sailQA.Ledger.change(({fishMarket})=>{
     // The surviving specimen notes can place a catch in a sea.
     const note={at:1733299200000,hour:6,ground:'coast',period:'dawn',weather:'clear',
@@ -365,8 +374,10 @@ async function checkFishingDirections(page) {
     Boat.heading=Math.atan2(-ux,-uz)-Math.PI/2;
     Boat.x=berth.x+ux*(edge+11)-Waves.originX; Boat.z=berth.z+uz*(edge+11)-Waves.originZ;
     sailQA.Boat.model=sailQA.M4.trs([sailQA.Boat.x,sailQA.Boat.y,sailQA.Boat.z],sailQA.Boat.heading,0,0);
+    sailQA.Weather.init(sailQA.OVR.find(w=>w.name==='无风')); // The water here, not where the scene opened.
     sailQA.Fishing.findSchool();
   });
+  await met(page,'striped-knifejaw');
   await page.locator('#fish-kit').click(); await page.locator('#fish-bait').selectOption('clam');
   await page.locator('#fish-kit-done').click();
   for (const [end,ground,rows] of [['Home','cloud-mirror',0],['End','coast',1]]) {
@@ -393,17 +404,21 @@ async function checkBottomGuide(page) {
     await sailQA.Ledger.change(draft=>{draft.fishMarket.bait.shrimp=4});
   });
   await page.locator('#fish-journal').click(); await selectEntry(page,'grouper');
-  assert.equal(await page.locator('#fish-prepare').innerText(),'用南极虾沉底钓');
-  assert.equal(await page.evaluate(()=>sailQA.Fishing.method),'float','浏览底栖鱼不会自动改动已选钓法');
-  await page.locator('#fish-prepare').click();
-  assert.deepEqual(await page.evaluate(()=>[sailQA.Fishing.method,sailQA.Fishing.baitId,sailQA.Ledger.state.fishMarket.bait.shrimp]),['bottom','shrimp',4]);
-  await page.locator('#fish-kit').click();
-  await page.locator('#fish-bait').selectOption('worm'); await page.locator('#fish-kit-done').click();
-  await page.locator('#fish-journal').click(); await selectEntry(page,'grouper');
-  assert.match(await page.locator('#fish-facts').innerText(),/用测深铅找岩礁底/);
-  await page.locator('#fish-track').click(); await page.locator('#fish-prepare').click();
-  assert.equal(await page.evaluate(()=>sailQA.Fishing.method),'bottom','图鉴换用另一种真饵时保留沉底钓');
-  assert.match(await page.locator('#fish-target-note').innerText(),/先探预计落点/);
+  const clue=await page.locator('#fish-detail').innerText(), baits=await page.evaluate(()=>sailQA.Fishing.baits.map(b=>b.name));
+  assert.match(clue,/渔人线索.*贴底觅食/s); assert.match(clue,/喜暖水/); assert.match(clue,/食性/);
+  assert.ok(!baits.some(name=>clue.includes(name)),'没钓过的鱼只留线索，不报用饵：'+clue);
+  assert.doesNotMatch(clue,/取食时段|读口控竿|\d+(\.\d+)? 米/);
+  await page.locator('#fish-track').click();
+  await page.locator('#fish-waters').selectOption('star-tide');
+  assert.match(await page.locator('#fish-ground-lore').innerText(),/夜间带鱼/,'选中海区能读到那片海的说法');
+  await page.locator('#fish-waters').selectOption('');
+  assert.equal(await page.locator('#fish-ground-lore').isVisible(),false);
+  await page.locator('#fish-book-close').click();
+  await met(page,'grouper','sardine','black-bream');
+  await page.locator('#fish-kit').click(); await page.locator('#fish-method-bottom').click();
+  await page.locator('#fish-bait').selectOption('worm'); await page.locator('#fish-bait').selectOption('shrimp');
+  await page.locator('#fish-kit-done').click();
+  assert.equal(await page.evaluate(()=>sailQA.Fishing.method),'bottom','换另一种真饵时保留沉底钓');
   await page.locator('#fish-journal').click(); await page.locator('#fish-open-now').check();
   const shallow=await page.locator('#fish-records [data-species]').evaluateAll(rows=>rows.map(row=>row.dataset.species));
   assert.ok(shallow.includes('grouper') && !shallow.includes('sardine'),'浅礁底饵可等石斑，不能把表层沙丁鱼列为开口');
@@ -447,19 +462,13 @@ async function checkBottomGuide(page) {
     return sailQA.FishingLead.readingAt(sailQA.Fishing.castPoint());
   });
   assert.equal(sounding.kind,'deep');
-  const targetNote=page.locator('#fish-target-note');
-  const previousSounding=await targetNote.innerText();
-  assert.ok(previousSounding.includes('上回下探 '+sounding.depth.toFixed(1)+' 米仍未触底'));
-  assert.doesNotMatch(previousSounding,/上回放线/);
-  await page.locator('#fish-kit').click(); await page.locator('#fish-rod').selectOption('spinning');
-  await page.locator('#fish-kit-done').click(); await page.locator('#fish-range').press('Home');
-  assert.match(await targetNote.innerText(),/这次余线更长，可以重新探底/);
+  assert.match(await page.locator('#fish-sound-note').innerText(),new RegExp('下探 '+sounding.depth.toFixed(1)+' 米仍未触底'));
   // A mixed log from another voyage must retain its old float entry as well as the new bottom record.
   await page.evaluate(()=>sailQA.Ledger.change(({fishMarket})=>{
     const first={at:1733299200000,hour:6,ground:'coast',period:'dawn',weather:'clear',bait:'shrimp',
       method:'float',rod:'shore',depth:1.50,length:.29,weight:.42};
     const heaviest={...first,at:first.at+60000,method:'bottom',depth:4.63,sinkerGrams:90,bedKind:'rock',length:.44,weight:1.68};
-    (fishMarket.log ||= {}).grouper={count:2,bestLength:.44,bestWeight:1.68,first,heaviest};
+    fishMarket.log.grouper={count:2,bestLength:.44,bestWeight:1.68,first,heaviest};
   }));
   await page.locator('#fish-journal').click();
   const record=await page.evaluate(()=>sailQA.Fishing.records.grouper);
@@ -504,12 +513,8 @@ async function pursue(page,t) {
   assert.equal(await page.locator('#fish-export-card').isVisible(),false,'Undiscovered fish have no catch to export');
   await page.locator('#fish-track').click();
   assert.deepEqual(await weights(),before,'追踪不能改变鱼种咬钩权重');
-  const stock=()=>page.evaluate(()=>sailQA.Ledger.state.fishMarket.bait);
-  const packs=await stock();
-  await page.locator('#fish-prepare').click();
-  assert.equal(await page.locator('#fish-book').isVisible(),false,'换饵后回到钓位');
-  assert.deepEqual(await stock(),packs,'图鉴备饵不会扣库存');
-  assert.ok(await page.evaluate(id=>sailQA.Fishing.species.find(f=>f.id===id).food.includes(sailQA.Fishing.baitId),t.id));
+  assert.match(await page.locator('#fish-facts').innerText(),/有人在/,'少见的鱼留一句见闻');
+  await page.locator('#fish-book-close').click();
   await enter(page,t.ground,hours[t.period],presets[t.weather]);
   const note=page.locator('#fish-target-note');
   assert.ok(await note.isVisible() && (await note.innerText()).includes(t.name),'重开游戏保留追钓线索');
@@ -648,7 +653,7 @@ runBrowserSmoke(async browser=>{
     await collection.locator('#fish-book-close').click();
     await collection.locator('#fish-action').click();
     assert.match(await collection.locator('#fish-verb').innerText(),/^换用|^换路亚$/,'四次实际抛投耗尽四份真饵');
-    assert.match(await collection.locator('#fish-target-note').innerText(),/换用|回港补充/);
+    assert.match(await collection.locator('#fish-target-note').innerText(),/渔人线索/);
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify(report,null,2));
 });
