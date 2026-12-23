@@ -76,6 +76,8 @@ function newerFishSample(candidate,previous) {
     (candidate.at===previous.at && specimenVisualSeed(candidate)>specimenVisualSeed(previous)));
 }
 
+// The load a fresh line parts at.
+const SOUND_LINE=.91;
 const Fishing = {
   floatWatch:0, floatSetting:1.5, heavyFloat:false, wideHook:false, floatDepth:0, floatScope:null, sinkerGrams:45, sinkerY:0, bottomState:'sinking', bottomExposed:false, waterGearHint:'',
   get phase() { return Activity.fishing; }, set phase(value) { Activity.fishing=value; },
@@ -137,7 +139,7 @@ const Fishing = {
   linePull:0, lineSlope:0, looseLine:0, windRate:0, payoutRate:0,
   sideTarget:0, sidePressure:0, reefHold:0, hookWear:0, lineWear:0, hookTear:0, keelRub:0, chasing:false, rail:null,
   // A frayed line, or a hook hole torn wide, gives way under a load a fresh one would carry.
-  get breakingLoad() { return .91-.40*Math.max(this.lineWear,this.hookTear); },
+  get breakingLoad() { return SOUND_LINE-.40*Math.max(this.lineWear,this.hookTear); },
   get rodLiftAngle() { return .54*this.rodLift; },
   get fightClass() {
     const weight=this.catchFish?.weight || 0;
@@ -1518,7 +1520,7 @@ const Fishing = {
     }
     // Cranking against a running fish tears the hook hole. A few hundred grams hardly pull at it.
     if (!towing && !this.lineAssist && winding)
-      this.hookTear=clamp(this.hookTear+dt*this.burst*smooth(.48,.82,this.tension)*(.10+.34*smooth(.2,3,fish.weight))*smooth(.06,.3,fish.weight),0,1);
+      this.hookTear=clamp(this.hookTear+dt*this.burst*smooth(.60,.88,this.tension)*(.10+.34*smooth(.2,3,fish.weight))*smooth(.06,.3,fish.weight),0,1);
     const limit=this.breakingLoad;
     this.strain=this.tension>limit ? this.strain+dt : Math.max(0,this.strain-dt*2);
     this.slack=loose ? this.slack+dt : Math.max(0,this.slack-dt*(winding?2:.24));
@@ -1535,7 +1537,8 @@ const Fishing = {
       if (this.lineWarning==='taut') {
         if (clear && highHook && this.hookWear>=1) { this.lose(cues.jumpLost); return; }
         if (this.strain>.62 && this.tension>limit) { 
-          if (this.hookTear>.2) this.lose(cues.hookTorn);
+          // Past what even a sound line holds, the line goes first.
+          if (this.hookTear>.2 && this.tension<SOUND_LINE) this.lose(cues.hookTorn);
           else this.lose(this.lineWear>.4?cues.lineWorn:cues.lineSnapped,'snap');
           return;
         }
@@ -1656,7 +1659,7 @@ const Fishing = {
     const escape=r?.stage==='run' && towing ? this.burst*smooth(.29,.60,this.stamina)*.55 : 0;
     const fatigue=.003+escape+(working?.071*progress*purchase:0)+this.burst*(this.fightStyle==='shoal'?.065:.028)+counter*.032;
     // Two kilos last about half as long again as a pan fish, and ten nearly three times.
-    const reserve=towing ? this.reserve : .62*Math.log1p(1.6*Math.max(0,fish.weight-.4));
+    const reserve=Math.max(towing ? this.reserve : 0,.62*Math.log1p(1.6*Math.max(0,fish.weight-.4)));
     const recovery=towing && !working && !r && !this.burst && stretch<.12 ?
       .012*(1-smooth(150,210,this.age)) : 0;
     this.stamina=clamp(this.stamina+dt*recovery-(dt*fatigue+pumpWork+towLift*.38)/(endurance*(1-.58*lightness+2*bulk)+reserve),0,1);
