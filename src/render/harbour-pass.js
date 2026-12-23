@@ -65,7 +65,7 @@ function bindHarbourPass(P,pass) {
   setU(P,'uBreakerReach',.36+.65*Math.min(Waves.Hs,3.8));
   P.propWet=null;
   setU(P,'uSurfaceReady',+coastMaterials.ready);
-  bindTexture(P,'uBoatShadow',shadowTex); bindTexture(P,'uSkyReflection',reflectionTex); bindTexture(P,'uCoastSurface',coastMaterials.texture);
+  bindTexture(P,'uBoatShadow',shadowTex); bindTexture(P,'uSkyReflection',reflectionTex); bindTexture(P,'uCoastSurface',coastMaterials.texture); bindTexture(P,'uWood',coastMaterials.wood);
   bindTexture(P,'uIslandReliefMap',noRelief()); bindTexture(P,'uLastReliefMap',noRelief());
 }
 

@@ -41,7 +41,7 @@ function drawDockedShip(ship, color, shadowLayers, shadowTex, width, height) {
   const viewHeight=span*1.32;
   proj[0] = 2 * height / (width * viewHeight); proj[5] = -2 / viewHeight; proj[10] = -.04; proj[14] = -1; // top scanline first when read back
   const P = PR.boat;
-  bindTexture(P, 'uCoastSurface', coastMaterials.texture); setU(P, 'uSurfaceReady', +coastMaterials.ready);
+  bindTexture(P, 'uCoastSurface', coastMaterials.texture); bindTexture(P,'uWood',coastMaterials.wood); setU(P, 'uSurfaceReady', +coastMaterials.ready);
   bindTexture(P, 'uIslandReliefMap', noRelief()); bindTexture(P, 'uLastReliefMap', noRelief());
   setU(P, 'uVP', M4.mul(proj, M4.lookAt(eye, target, [0, 1, 0])));
   setU(P, 'uCamPos', eye); setU(P, 'uCamXZ', [eye[0], eye[2]]);

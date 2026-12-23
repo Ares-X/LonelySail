@@ -63,6 +63,7 @@ export function uploadTillerSleeve({shoulder, wrist, oilskin, upper, lower}, bas
   const positions=new Float32Array(size), normals=new Float32Array(size), colors=new Float32Array(size);
   const first=baseGeometry.count, indices=Array.from({length:first},(_,i)=>i);
   const uv=new Float32Array(2*(first+size/3));
+  uv.set(baseGeometry.cut ?? []);
   const ca=new Float32Array(sides), sa=new Float32Array(sides);
   for(let j=0;j<sides;j++){ca[j]=Math.cos(TAU*j/sides);sa[j]=Math.sin(TAU*j/sides);}
   for(let i=0;i<rings.length;i++) for(let j=0;j<sides;j++){
