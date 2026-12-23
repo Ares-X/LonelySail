@@ -220,7 +220,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     setU(P,'uSilt',I.silt ? 1 : 0);
     setU(P,'uSandCay',I.sandCay ? 1 : 0);
     setU(P,'uLimestone',I.kind === 'arch' ? 1 : 0);
-    setU(P,'uKeeperCape',I.kind === 'lighthouse' ? 1 : 0);
+    setU(P,'uKeeperCape',I.kind === 'lighthouse' || I.kind === 'setsail' ? 1 : 0);
     setU(P,'uNeedleCoast',I.kind === 'needles' ? 1 : 0);
     setU(P,'uPineCoast',I.kind === 'pines' ? 1 : 0);
     setU(P,'uWorldCoast',I.glacier?3:I.iceCap?(I.landGroup==='south-ice'?2.25:2):I.grove?1:0);

@@ -1,5 +1,6 @@
 import sceneLabels from '../core/scene-identifiers.js';
-import { nearestLane, shores } from './port-shores.js';
+import { homeBank } from './home-relief.js';
+import { nearestLane, shores, townGround } from './port-shores.js';
 import { Globe, HARBOURS, homeBayBerth, moonGateSight } from './geography.js';
 import { makeTexture, writeTexture } from '../render/gpu.js';
 import { M4, TAU, add3, clamp, lerp, mix3, mulberry32, norm3, scale3, smooth } from '../core/math.js';
@@ -455,7 +456,7 @@ function buildCapeScenery(island) {
   const basalt=island.kind==='needles', builder=new WoodlandMesh();
   if (!basalt) {
     finishScenery(addIslandScrub(builder,island));
-    addCapeRockfall(builder,island);
+    finishScenery(addCliffFall(builder,island));
     addKeeperGrasses(builder,island);
   }
   addShoreRocks(builder,island,basalt?[.13,.145,.148]:[.25,.235,.187],basalt?815:392,basalt?560:110);
@@ -548,19 +549,20 @@ function addKeeperGrasses(B,I){
   }
 }
 
-function addCapeRockfall(B,I){
-  const r=mulberry32(5419),stone=[.106,.092,.072];
+function* addCliffFall(B,I){
+  const r=mulberry32(5419),stone=I.kind==='setsail'?[.19,.162,.12]:[.106,.092,.072],fans=Math.round(I.R*.66);
   // Detached bedding slabs fall in fans below the sandstone scarps. Find the
   // foot of the wall on each ray. The existing quay and gangway each get clearance.
-  for(let fan=0;fan<46;fan++){
-    const a=TAU*(fan+.13+.74*r())/46,ux=Math.cos(a),uz=Math.sin(a);
+  for(let fan=0;fan<fans;fan++){
+    yield;
+    const a=TAU*(fan+.13+.74*r())/fans,ux=Math.cos(a),uz=Math.sin(a);
     const rim=I.R*islShapeJ(I,a);
     let toe=2;
     while(toe<27 && islHeightJ(I,ux*(rim-toe-1.5),uz*(rim-toe-1.5))-islHeightJ(I,ux*(rim-toe),uz*(rim-toe))<1.2)toe+=.5;
     if(toe===27)continue;
     const apron=rim-toe;
     // Many small pieces to one large one, spread back over the scree they came down with.
-    const size=.7+2.1*r()*r(),strike=a+Math.PI*.5+(r()-.5)*1.6;
+    const size=(.7+2.1*r()*r())*(I.kind==='setsail'?.62:1),strike=a+Math.PI*.5+(r()-.5)*1.6;
     const pieces=5+Math.floor(5*r());
     for(let k=0;k<pieces;k++){
       const shift=(r()-.5)*(4+4*size);
@@ -578,6 +580,24 @@ function addCapeRockfall(B,I){
         if(base<.25 || base>3.9 || harbourContact(I.x+bx,I.z+bz,0,1,width+2,width+2))continue;
         addShoreBoulder(B,I,chips,bx,base,bz,width,width*.62,width*.44,tint,strike+.8*(chips()-.5),true);
       }
+    }
+  }
+}
+
+// Quarry waste tipped along the bank keeps the sea from working in behind either end of the quay.
+function* addQuayArmour(B,I){
+  const r=mulberry32(2711),{origin}=shores.home,stone=[.19,.165,.125];
+  for(const [side,end] of [[-1,121],[1,93]])for(let u=60.4;u<end;u+=.7+.3*r()){
+    yield;
+    const x=side*u,lx=x-Globe.dx(I.x-origin.x),off=I.z-origin.z,ground=d=>islHeightJ(I,lx,-d-off);
+    // The bank drops straight to the dredged bottom. Tiers of heavy stone lean on that face, a third
+    // where it is highest beside the quay, below a loose scatter.
+    let d=homeBank(x)-2;
+    while(ground(d)<-1.2 && d<homeBank(x)+3)d+=.25;
+    for(const [out,y,least,more] of [[-.3,-1.5,1.05,.6],[.55,-.4,.7,.6],...u<69?[[.7,.45,.75,.5]]:[],[1.2+3*r()*r(),null,.28,.5]]){
+      const w=least+more*r(),at=d+out+.3*(r()-.5);
+      addShoreBoulder(B,I,r,lx,y===null?ground(at):y+.35*(r()-.5),-at-off,w,w*(.62+.3*r()),w*(.7+.35*r()),
+        scale3(stone,.7+.6*r()),r()*TAU,false,y!==null);
     }
   }
 }
@@ -601,6 +621,7 @@ function* placeShoreRocks(B,I,color,seed,count,size=1) {
       const ground=islHeightJ(I,x,z);
       if(ground<-.6 || ground>10.3)continue;
       const w=width*(k?(.20+.32*r())*(1-.60*toe):1);
+      if(I.kind==='setsail' && townGround(Globe.dx(I.x-shores.home.origin.x)+x,I.z-shores.home.origin.z+z,1.15*w))continue;
       addShoreBoulder(B,I,r,x,ground,z,w,w*(.58+.34*r()),w*(.50+.42*r()),color,drift+.9*(r()-.5));
     }
   }
@@ -612,7 +633,7 @@ function addShoreRocks(B,I,color,seed,count,size=1){
 // inside a dozen such planes, blended where they meet, more softly within reach of the waves.
 const blockFaces=[[1,0,0],[-1,0,0],[0,0,1],[0,0,-1],[0,1,0],[.7,.5,.5],[-.6,.6,.5],[.5,.6,-.6],[-.6,.4,-.7]].map(norm3);
 const boulderRings=[-.62,-.12,.34,.76,1.17], cobbleRings=[-.5,.16,.85];
-function addShoreBoulder(B,I,r,x,y,z,w,d,h,color,stance,rockfall=false){
+function addShoreBoulder(B,I,r,x,y,z,w,d,h,color,stance,rockfall=false,wedged=false){
   const strike=stance??(I.s[0]+.30*Math.sin(x*.034+z*.017)+.44*(r()-.5));
   const co=Math.cos(strike),si=Math.sin(strike),dip=.34*(r()-.5),turn=r()*TAU;
   const cuts=blockFaces.map(([a,b,c])=>[...norm3([a+.85*(r()-.5),b+.7*(r()-.5),c+.85*(r()-.5)]),.56+.44*r()]);
@@ -632,7 +653,7 @@ function addShoreBoulder(B,I,r,x,y,z,w,d,h,color,stance,rockfall=false){
     const size=Math.pow(Math.max(sum,1e-6),-1/sharp)*(foot?1.14:1),u=dir[0]*size*w,v=dir[2]*size*d;
     const px=x+u*co-v*si,pz=z+u*si+v*co;
     let py=y+.26*h+.66*h*size*dir[1]+dip*u;
-    if(foot){
+    if(foot && !wedged){
       // The buried side follows the measured slope.
       const ground=islHeightJ(I,px,pz);
       if(ground<(rockfall?.12:-.75))open=false;
@@ -1183,7 +1204,7 @@ function buildCoastalPines(I,site) {
 }
 
 export {
-  addShoreBoulder, addShoreOilBurner, addShorePennant, addShoreRocks, buildCapeScenery,
+  addCliffFall, addQuayArmour, addShoreBoulder, addShoreOilBurner, addShorePennant, addShoreRocks, buildCapeScenery,
   buildCoastalPines, buildDagonTablet, buildHarbourWorks, buildLighthouse, buildLighthouseRuin, buildReefRemains,
   buildStoneArch, buildWhale, collisionPiers, harbourContact, harbourModel, harbourWorks,
   homeBayPier, lighthouseLensY, placeShoreRocks

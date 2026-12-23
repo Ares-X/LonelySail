@@ -1713,6 +1713,8 @@ fn coastalSurface(alb: ptr<function, vec3<f32>>, normal_6: ptr<function, vec3<f3
         let rubble = smoothstep(0.10f, 0.27f, hollow + ragged) * smoothstep(9.5f, 5f, vH_1 + 6f * ragged);
         bare = max(max(bare, smoothstep(0.60f, 0.76f, grade + ragged)), rubble);
         spray = 1.9f + 1.22f * windward + 1.15f * (fold_3 - 0.5f) + 0.72f * (sweeps - 0.5f);
+        // The quay keeps the sea off the ground behind it at Setsail, the larger of the two shores.
+        spray = spray - 0.9f * step(100f, unnamed.uIsl.z);
         wrackLine = smoothstep(spray - 0.47f, spray + 1.45f, vH_1);
         // Close-bitten turf on the open top, rank grass in the hollows, heath in dark patches, straw where the wind dries it.
         fresh = smoothstep(-0.26f, 0.5f, 1.25f * hollow - 0.26f * windward + 0.76f * (sweeps - 0.45f));
@@ -1800,7 +1802,7 @@ fn coastalSurface(alb: ptr<function, vec3<f32>>, normal_6: ptr<function, vec3<f3
         let vnoiseSample9 = vnoise(&vnoiseP9);
         end_1 = smoothstep(0.31f, 0.65f, vnoiseSample9 + 0.36f * (fold_3 - 0.5f));
         joint_1 = joint_1 * (end_1 * smoothstep(0.2f, 0.64f, grade) * bare);
-        ledge = ledge * (1f - 0.54f * joint_1);
+        ledge = ledge * (1f - (0.54f - 0.26f * unnamed.uKeeperCape) * joint_1);
         lip_4 = transpose(spin) * strike_1 * sign(offset) * joint_1;
         (*normal_6) = normalize(*normal_6 + vec3<f32>(lip_4.x, 0f, lip_4.y) * 0.34f);
     }
