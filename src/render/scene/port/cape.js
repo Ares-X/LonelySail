@@ -1,10 +1,12 @@
 import sceneLabels from '../../../core/scene-identifiers.js';
 import {door, windowBay} from './houses.js';
-import {cargo, dark, timber, iron, lantern, brass} from './fittings.js';
+import {cargo, dark, hemp, timber, iron, lantern} from './fittings.js';
 import {layDeck} from './boards.js';
 import {pi} from './kit.js';
 import {grassTufts} from './patina.js';
 import {bench} from './joinery.js';
+import {keeperStores} from './stores.js';
+import {shakes} from './decay.js';
 
 // The keeper's door opens towards the landing. Leave the threshold and
 // the sight line from the tower clear, with the firewood under the eaves.
@@ -24,19 +26,26 @@ export function keeperFront(K, g, width) {
       stone.userData.slab = true;
     }
   }
+  // Split shakes over the door, thinned by the wind.
+  const cover = K.group(hood, 'shakes', 0, 2.575, .02, -pi/2);
+  cover.rotation.order = 'YXZ';
+  cover.rotation.z = -.291;
+  cover.userData.siding = true;
+  shakes(K, cover, 1, {from: 0, to: 1.02, back: -1.12, front: 1.12, course: .26, gone: .04, shade: .8});
   for (let j=-5;j<=5;j++) {
     K.box(hood, 'oak', 0x79716a, j*.198, 2.486, .46, .194, .084, K.rand(1.09,1.19),
       [.291,0,K.rand(-.048,.048)], K.rand(.82,1.26));
   }
   K.box(hood, 'oak', dark, 0, 2.266, .92, 2.24, .123, .119);
   lantern(K, hood, .79, 1.94, .92, .68);
-  K.cyl(hood, 'iron', brass, .36, 1.08, .153, .047, .034, .103, 9, [pi/2,0,0]);
+  K.cyl(hood, 'iron', 0x6f5a36, .36, 1.08, .153, .047, .034, .103, 9, [pi/2,0,0]);
   bench(K, g, 1.26, .07, 1.05);
   for (let j=0;j<12;j++) {
     const row=Math.floor(j/4);
     K.cyl(g, 'oak', j%2?timber:dark, 3.33-(j%4)*.221-row*.039, .165+row*.193, .74,
       .107, .113, K.rand(.88,1.19), 9, [pi/2,0,K.rand(-.11,.11)]);
   }
+  keeperStores(K, g, width);
   cargo(K, g, -2.94, .05, .8, -.23, 'code');
   cargo(K, g, -2.45, .05, 1.12, -.15, 'code', 'bucket');
   const clumps = [-3.25,-2.94,-.32,.13,2.48];
@@ -61,7 +70,7 @@ function towerEntrance(K, parent, [x, y, z]) {
   K.box(g, 'rock', stone, 0, 2.568, -.09, 1.993, .27, .79);
   K.box(g, 'rock', 0xbfb49d, 0, 2.74, -.056, 2.1, .117, .96);
   K.box(g, 'iron', iron, .39, 1.31, .213, .137, .273, .048);
-  K.hoop(g, 'iron', brass, .39, 1.29, .265, .093, .017, [0, 0, 0]);
+  K.hoop(g, 'iron', 0x5d5140, .39, 1.29, .265, .093, .017, [0, 0, 0]);
   K.beam(g, iron, [.773, 2.24, .19], [.773, 2.24, .75], .051);
   lantern(K, g, .773, 1.923, .639, .78);
   const wing = K.group(parent, sceneLabels["side-house"], x + 3.71, y, z - 1.4, pi);
@@ -101,11 +110,19 @@ export function capeLanding(K, parent, plan) {
     K.box(parent, 'oak', dark, (start + end) / 2, y - .049, line, start - end + .23, .161, .239);
     for (let i = 0; i <= count; i++) {
       const x = start - step * i;
-      K.box(parent, 'oak', dark, x, y + .43, line, .202, 1.107, .202);
+      const {rand} = K.aged, lean = rand(-.028, .028);
+      K.box(parent, 'oak', dark, x, y + .43, line, .202, 1.107, .202, [lean, rand(-.09, .09), rand(-.025, .025)]);
       K.box(parent, 'iron', iron, x, y + .137, line, .215, .13, .215);
-      K.box(parent, 'oak', timber, x, y + .974, line, .227, .088, .227);
+      if (i < 2 || rand() > .22) K.box(parent, 'oak', timber, x, y + .974, line, .227, .07, .227, [rand(-.05, .05), rand(-.16, .16), rand(-.05, .05)]);
       K.cyl(parent, 'iron', iron, x, y + .817, line - .105 * side, .026, .024, .019, 7, [pi/2, 0, 0]);
-      if (i) K.box(parent, 'oak', timber, x + step / 2, y + .82, line, step - .188, .134, .119);
+      if (!i) continue;
+      // Gales take a rail now and then. Some are spliced, and one bay is only roped off.
+      if (i === (side < 0 ? 3 : 5)) {
+        for (const h of [.84, .46]) K.rope(parent, hemp, [[x, y + h, line], [x + step * .5, y + h - .15, line + .02], [x + step, y + h, line]], .023, 14);
+        continue;
+      }
+      K.box(parent, 'oak', timber, x + step / 2, y + .82 + rand(-.02, .02), line, step - .188, .124, .105, [0, rand(-.008, .008), rand(-.013, .013)], 1, true);
+      if (rand() < .34) K.box(parent, 'oak', timber, x + step * rand(.3, .7), y + .835, line + .085 * side, rand(.7, 1.5), .11, .045, [0, 0, rand(-.03, .03)]);
     }
   }
   const pole = K.group(parent, sceneLabels["lantern-rack"], -28, y, z - width / 2);

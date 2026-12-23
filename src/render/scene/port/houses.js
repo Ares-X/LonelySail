@@ -5,7 +5,7 @@ import { roofGrowth, leanTo } from './patina.js';
 import { fishRack, markerFloats } from './harvest.js';
 import { linen } from './awning.js';
 import { pi } from './kit.js';
-import { clapboards, hallShakes, mossBanks, patch, shakes, tearCanvas, uprights } from './decay.js';
+import { clapboards, hallShakes, laps, mossBanks, patch, shakes, tearCanvas, uprights } from './decay.js';
 import { shelfStock, shopWall } from './stores.js';
 import { timber, dark, tar, hemp, iron, lantern, cargo } from './fittings.js';
 
@@ -87,7 +87,7 @@ export function door(K, g, x, w, h, y = 0, z = 0.07) {
   box(g, 'oak', timber, x, y + h, z + 0.02, w + 0.31, 0.177, 0.194);
   anchor(g, sceneLabels["threshold"], x, y, z + 0.15);
 }
-function roof(K, g, w, d, h, rise, detail, style) {
+function roof(K, g, w, d, h, rise, detail, style, close) {
   const { box, beam, rand, group } = K;
   const pitch = Math.atan2(rise, w * 0.5),
     span = (w * 0.5 + 0.37) / Math.cos(pitch);
@@ -110,19 +110,29 @@ function roof(K, g, w, d, h, rise, detail, style) {
     const face = group(g, sceneLabels["tiled-roof-slope"], 0, ridge, -d / 2);
     face.rotation.z = -side * pitch;
     bend(box(face, 'oak', tar, side * span * .5, 0, 0, span, .153, d + .83, null, 1, true), face.rotation.z);
-    const rows = Math.ceil(span / (detail ? 0.265 : 0.46)),
+    const { aged } = K, split = aged && (detail || close);
+    face.userData.siding = !!aged;
+    if (split) {
+      const end = (d + 0.8) / 2;
+      shakes(K, face, side, { from: 0, to: span + 0.05, back: -end, front: end, lift: 0.075, tint: dark, shade: 0.72 });
+      mossBanks(K, face, side, span * 0.3, span - 0.35, 0.5 - end, end - 0.5, 0.1, 6, 401 + Math.round(span * 53));
+    }
+    const rows = split ? 0 : Math.ceil(span / (detail ? 0.265 : 0.46)),
       step = span / rows;
     for (let i = 0; i < rows; i++) {
       const along = (i + 0.5) * step;
       const end = (d + 0.8) / 2;
       let pos = -end;
       while (pos < end - 0.01) {
-        let len = Math.min(end - pos, detail ? rand(0.25, 0.48) : rand(1.25, 2.33));
+        let len = Math.min(end - pos, detail ? rand(0.25, 0.48) : aged ? rand(0.42, 1.3) : rand(1.25, 2.33));
+        const luck = aged ? aged.rand() : 1;
+        if (luck < 0.02) { pos += len; continue; }
+        const slid = luck < 0.08 ? 0.13 : 0;
         const slate = box(
           face,
           'oak',
           style,
-          side * (along + rand(-0.036, 0.036)),
+          side * (along + slid + rand(-0.036, 0.036)),
           0.105 + rand(-0.014, 0.016),
           pos + len / 2,
           step + 0.084,
@@ -130,7 +140,7 @@ function roof(K, g, w, d, h, rise, detail, style) {
           len - 0.009,
           [
             rand(-0.036, 0.036),
-            0.041 * Math.sin(76 * pos),
+            0.041 * Math.sin(76 * pos) + slid * 0.6,
             (0.114 + 0.042 * Math.cos(39 * pos)) * side,
           ],
           rand(0.64, 1.28),
@@ -145,7 +155,7 @@ function roof(K, g, w, d, h, rise, detail, style) {
         pos += len;
       }
     }
-    if (detail) roofGrowth(K, face, side, span, d);
+    if (detail && !aged) roofGrowth(K, face, side, span, d);
     for (const tile of face.children.slice(1)) {
       const z = tile.position.z, drop = settle(z);
       tile.position.x -= Math.sin(face.rotation.z)*drop;
@@ -244,6 +254,7 @@ export function house(
     route = 'mix',
     shell = false,
     stone = false,
+    close = false,
   },
 ) {
   const { box, beam, model, group, rand, anchor, aged } = K;
@@ -255,7 +266,9 @@ export function house(
   const half = w / 2,
     openings = shed ? 1.01 : 0;
   const wall = (x, y, z, width, height, depth, shade = 1) =>
-    box(g, stone ? 'rock' : 'oak', aged && detail ? tar : paint, x, y, z, width, height, depth, null, aged && detail ? shade * .4 : shade);
+    box(g, stone ? 'rock' : 'oak', aged && !stone ? tar : paint, x, y, z, width, height, depth, null, aged && !stone ? shade * .4 : shade);
+  // Torn boards where the lane or the landing passes the wall, plain lengths farther off.
+  const near = detail || close, courses = near ? clapboards : laps;
   // Split the workshop facade around a genuinely recessed entry.
   if (shed) {
     for (const s of [-1, 1])
@@ -308,9 +321,16 @@ export function house(
     if (detail || !stone) {
       const horizontal = !shed;
       const n = horizontal ? Math.ceil(h / (detail ? .193 : .257)) : Math.ceil(d / .201);
+      const run = aged && group(side, 'boards', s * d * .5, 0, 0);
+      if (aged) run.userData.siding = true;
       for (let j = 0; j < n; j++) {
         const u = (j + 0.5) / n;
         const tone = 0.92 + 0.2 * Math.sin(j * 17.67 + s);
+        if (aged) {
+          if (horizontal) courses(K, run, paint, h * u, 0.103, d, h / n + 0.014, tone);
+          else uprights(K, run, paint, d * (u - .5), 0.103, d / n, 0.02, h, tone);
+          continue;
+        }
         box(
           side,
           'oak',
@@ -372,7 +392,7 @@ export function house(
       for (let i = 0; i < boards; i++) {
         const x = (i - (boards - 1) / 2) * bw,
           dh = rise * (1 - Math.abs(x) / half);
-        if (aged && front && detail) {
+        if (aged && front && near) {
           uprights(K, g, timber, x, z + .04, bw, h - .05, h + dh + .05, .8, false);
           box(g, 'oak', tar, x, h + dh * .5 - .05, z - .06, bw, dh + .1, .04, null, .4);
         } else box(
@@ -424,7 +444,8 @@ export function house(
     if (!stone) {
       const rows = Math.ceil(h/.245);
       for (let i = 0; i < rows; i++) {
-        box(g, 'oak', paint, 0, (i+.5)*h/rows, -.032, w, h/rows-.006, .087,
+        if (aged) courses(K, g, paint, (i+.5)*h/rows, -.032, w, h/rows+.014, 1);
+        else box(g, 'oak', paint, 0, (i+.5)*h/rows, -.032, w, h/rows-.006, .087,
           [-.085,0,0], rand(.81,1.13));
       }
       if (h > 4.6) box(g, 'oak', dark, 0, 2.63, .022, w, .167, .157);
@@ -547,6 +568,14 @@ export function house(
     cargo(K, g, -1.577, 0.01, 1.77, 0.29, route);
   }
   if (detail) repairs(K, g, half, shop);
+  if (aged && close && !detail) {
+    const top = h > 4.6 ? 3.1 : h - .5;
+    if (!stone) {
+      patch(K, g, -.02 * w, top, .05, .92, .19, .06);
+      patch(K, g, .41 * w, .74, .05, .58, .24, -.09);
+    }
+    patch(K, g, -.4 * w, h + .3, .1, .66, .17, .1, true);
+  }
   if (aged && shell) {
     // The hall's own stone wall crosses the chandler's doorway. Show a lit shop there instead.
     if (shed) K.mesh(g, pane(1.96, 2.5, 1, 0, 1, true, 2.5), 'pane', 0xffc386, 0, 1.3, -0.015);
@@ -565,7 +594,7 @@ export function house(
     }
   }
   if (shell) return g;
-  roof(K, g, w, d, h, rise, detail, style);
+  roof(K, g, w, d, h, rise, detail, style, close);
   chimney(K, g, w * (shop ? -0.24 : shed ? 0.237 : -0.19), h + rise, -d * (shop ? 0.32 : 0.58));
   return g;
 }
