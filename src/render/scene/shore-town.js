@@ -1,5 +1,6 @@
 import {shoreKit} from './shore-kit.js';
 import {pierSilhouette} from './port/cape.js';
+import {quaySpots} from './port/stores.js';
 import {building,dockWorkers,hillside,quayDetails} from './shore-buildings.js';
 
 const oak=0x72533e, tar=0x43372f, stone=0x948c7d;
@@ -57,22 +58,18 @@ function waterfront(kit,detail,sources) {
     const w=detail?2:120;
     box(stone,(j+.5)*w-60,1.86,-55.46,w-.02,.31,1.52);
   }
-  for(const x of [-53,-32,20,29,39,54]) {
+  // Close to, port/stores.js stands worn bollards, lamp posts and casks in the same places.
+  for(const x of quaySpots.bollards)if(!detail) {
     post(tar,x,2.44,-55.91,.43,1.1,.43);
     post(oak,x,2.86,-55.91,.48,.17,.48);
   }
-  for(const x of [-54,-39,-21,-4,12,37,46,56]) {
-    lamp(kit,x,2,-61);
+  for(const x of quaySpots.lamps) {
     if(detail)sources.push([x,4.68,-60.39,3.6]);
+    else lamp(kit,x,2,-61);
   }
   if(!detail)return;
   // Raised rough-set apron. Its upper face meets the stair and bridge lips.
   box(0x605a52,0,1.93,-62.4,116,.24,12.4);
-  for(const x of [-45,-30,-17,4,38,44])for(let j=0;j<3;j++){
-    const u=x+j*.82;
-    post(oak,u,2.52,-63+.36*Math.sin(u),.77,1,.77);
-    for(const h of [2.2,2.83])post(tar,u,h,-63+.36*Math.sin(u),.81,.081,.81);
-  }
 }
 
 // Yield between lots so the near version can replace a complete silhouette
@@ -81,7 +78,8 @@ export function* buildTown(plan,look,detail) {
   const kit=shoreKit();
   look.gutters=[];
   look.flues=[];
-  if(detail && !plan.tower)look.lightSources=[];
+  look.home=!plan.tower;
+  if(detail && look.home)look.lightSources=[];
   look.deckY=plan.walks[0].points[1][1]+(plan.tower?.035:.025);
   for(const [i,lot] of plan.lots.entries()) {
     building(kit,lot,i,detail,look);
@@ -95,7 +93,7 @@ export function* buildTown(plan,look,detail) {
     -28,4.33,15.403,2, -48,3.75,22,3, -87.4,20.9,64,4, -85.32,21.32,64.08,3.1,
     -76.773,21.303,62.081,3.2, -97,21,66,1, -56,3,17,1, -50,4,20,1
   ] : [
-    23.09,3.705,-46.50,4.65, 25.18,2.39,-46.95,2.31, 17.2,3.5,-65,8, 21.4,4.09,-65.4,6,
+    23.09,3.705,-46.50,2.7, 25.18,2.39,-46.95,2.1, 17.2,3.5,-65,7, 21.4,4.09,-65.4,6,
     30.4,4,-66.6,7, 27.16,4.1,-65,6, -8.81,4.02,-67.44,5.2, 51,4,-67,5
   ];
   for(const [i,path] of plan.walks.entries()) {
