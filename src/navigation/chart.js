@@ -13,6 +13,7 @@ import { Waves } from '../world/waves.js';
 import { DEPARTURE, Globe, HARBOURS, harbourNear, chartLeg, SeaRegions, homeBayBerth, templeSite } from '../world/geography.js';
 import { byId, setReadout, setReadoutAttribute } from '../ui/dom.js';
 import { voyages } from '../voyage/catalog.js';
+import { DeepSoundings } from '../fishing/deep-soundings.js';
 import { TAU, angWrap, clamp, lerp, smooth, radiansPerDegree, bearingDeg } from '../core/math.js';
 import { CALM_WIND, OVR, SeaRisk, Weather } from '../world/weather.js';
 import { Islands, islShapeJ, islandSightRange } from '../world/coastlines.js';
@@ -1394,6 +1395,14 @@ const Chart = {
         c.strokeStyle='#edd8ad';c.lineWidth=2;c.strokeText(label,x+7,y);c.fillStyle='#863f2d';c.fillText(label,x+7,y);
         annotations.push({left:x-5,right:x+10+c.measureText(label).width,top:y-8,bottom:y+8});
       }
+      c.restore();
+    }
+    if (DeepSoundings.marks.length && scale>.03) {
+      // Soundings go on in small brown figures, the way a pilot pencils them.
+      c.save();c.beginPath();c.rect(l,t,r-l,b-t);c.clip();
+      c.font='italic 12px '+this.quill;c.textAlign='center';c.textBaseline='middle';
+      c.fillStyle='#5b4327';c.globalAlpha=.55+.35*smooth(.03,.08,scale);
+      for (const {x,z,depth} of DeepSoundings.marks) if (!fogChartless(z)) c.fillText(String(depth),X(x),Y(z));
       c.restore();
     }
     if (fixKnown && weather?.length) {

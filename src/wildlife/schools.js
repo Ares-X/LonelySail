@@ -2,7 +2,7 @@ import sceneLabels from '../core/scene-identifiers.js';
 import { Boat } from '../vessels/boat-state.js';
 import { Globe, SeaRegions } from '../world/geography.js';
 import { State, beginPass, bindBlock, draw, endPass, generateMips, makeBuffer, makeMesh, makeTarget, makeTexture, setU, textureView, trilinear, updateBuffer as writeBuffer } from '../render/gpu.js';
-import { TAU, angWrap, clamp, lerp, mulberry32, smooth } from '../core/math.js';
+import { TAU, angWrap, clamp, lerp, mix3, mulberry32, scale3, smooth } from '../core/math.js';
 import { PR } from '../render/programs.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
@@ -403,8 +403,9 @@ const Schools = {
   prepareUniforms() {
     this.u.fill(0);
     this.surfacing.length=0;
-    this.survey=Fishing.shoals;
-    if (!this.list.length && !this.survey.length) return;
+    const string=FishingVisual.risingString();
+    this.survey=string.length ? [] : Fishing.shoals;
+    if (!this.list.length && !this.survey.length && !string.length) return;
     this.poses.fill(0);
     const write=(s,group,angling)=>{
       if (!s.species || (!angling && s.k<.01)) return;
@@ -437,6 +438,16 @@ const Schools = {
     };
     this.list.forEach((s,i)=>{if (!this.survey.some(p=>p.source===s)) write(s,i,false);});
     this.survey.forEach((s,i)=>{if (!s.source || this.list.includes(s.source)) write(s,3+i,true);});
+    string.forEach(({fish:{species,length},p:[x,y,z],yaw,pitch,roll,swim},i)=>{
+      const group=3+i, slot=group*10, depth=Waves.height(x,z)-y, pale=.7*Fishing.floated;
+      const form=FishingVisual.forms[species.shape] || FishingVisual.forms.silver, belly=scale3(FishingVisual.color(species.belly),1+2*pale);
+      this.poses.set([...mix3(FishingVisual.color(species.color),belly,pale),form[0]],(120+group)*4);
+      this.poses.set([...belly,form[1]],(126+group)*4);
+      this.poses.set([x,z,yaw,length*Math.cos(pitch)],slot*4);
+      this.poses.set([depth,roll,swim,.10],(60+slot)*4);
+      // A white belly carries up from several metres down, where a school's dark backs are already lost.
+      this.u.set([x,z,1.5*length+3.3*depth,4.5*smooth(16,8,depth)],group*4);
+    });
     writeBuffer(this.buffer,this.poses);
   },
   shift(dx, dz) { this.list.forEach(s => { s.x -= dx; s.z -= dz; }); }

@@ -121,6 +121,7 @@ node tools/gust-handling-smoke.cjs
 node tools/fishing-smoke.cjs
 node tools/fish-take-smoke.cjs
 node tools/tide-line-bluefin-smoke.cjs
+node tools/deep-drop-smoke.cjs
 node tools/fish-fight-styles-smoke.cjs
 node tools/fishing-audio-smoke.cjs
 node tools/big-water-smoke.cjs

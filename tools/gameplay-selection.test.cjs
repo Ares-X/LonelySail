@@ -71,6 +71,7 @@ test('the sounding lead changes select its real exercise inside the local cap', 
   assert.deepEqual(select(['src/fishing/catch-journal.js']), ['fish-take', 'sounding']);
   assert.deepEqual(select(['src/fishing/angling.js']), ['fish-take', 'tide-line-bluefin']);
   assert.deepEqual(localNames(['src/fishing/angling.js']), ['fish-take', 'tide-line-bluefin']);
+  assert.ok(select(['src/fishing/deep-line.js']).includes('deep-drop'));
 });
 
 test('survey-owned code and chart view run the dedicated survey exercise', () => {
@@ -96,7 +97,7 @@ test('documentation and selector-test edits stay light; all release groups remai
   assert.deepEqual(select(['.github/pull_request_template.md', 'docs/PULL_REQUEST_TEMPLATE/release.md']), []);
   assert.deepEqual(select(['tools/boat-state-check.cjs', 'tools/crest-lookout-check.cjs']), []);
   const release = releaseLabels();
-  assert.equal(release.length, 31);
+  assert.equal(release.length, 32);
   assert.ok(release.includes('sounding'));
   assert.ok(release.includes('chart-survey'));
   assert.ok(release.includes('language'));

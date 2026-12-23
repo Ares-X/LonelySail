@@ -7,7 +7,7 @@ async function check(page) {
   const result=await page.evaluate(async()=>{
     const {Chart,Boat,Weather,Globe,Ledger,UI,FLEET,Freight,HARBOURS,rlyehSurveyMark,glassLagoon,fishingBedAt}=sailQA;
     const cape=HARBOURS.find(port=>port.id==='cape'), ship=FLEET.find(hull=>hull.id==='black-pearl');
-    const unmeasured={x:rlyehSurveyMark.x+150,z:rlyehSurveyMark.z+150,depth:999};
+    const unmeasured={x:rlyehSurveyMark.x+1500,z:rlyehSurveyMark.z+1500,depth:999};
     const nearby={x:rlyehSurveyMark.x-20,z:rlyehSurveyMark.z};
     const oldReading={...nearby,depth:Math.round(fishingBedAt(nearby,0).depth)};
     const cargo={id:'chart',owner:Freight.owner,kind:'survey',destination:'cape',condition:1,station:unmeasured,elapsed:0};
@@ -29,7 +29,7 @@ async function check(page) {
     };
     const station=reading=>Freight.hasStation({...cargo,station:reading});
     const other={x:glassLagoon.x,z:glassLagoon.z,depth:Math.round(fishingBedAt(glassLagoon,0).depth)};
-    const readings={bed:fishingBedAt(unmeasured,0).kind,usedMark:Freight.nextMark(cargo)===rlyehSurveyMark,
+    const readings={beyondLead:fishingBedAt(unmeasured,0).depth>62,usedMark:Freight.nextMark(cargo)===rlyehSurveyMark,
       old:station(oldReading),offByOne:station({...oldReading,depth:oldReading.depth+1}),
       nonFinite:station({...oldReading,x:Infinity}),other:station(other)};
     place(cape);
@@ -55,7 +55,7 @@ async function check(page) {
   });
   assert.deepEqual(result.compass,{kept:true,marked:true,share:false,teleport:false});
   assert.match(result.arrival,/港务.*水深/);
-  assert.deepEqual(result.readings,{bed:'deep',usedMark:true,old:true,offByOne:false,nonFinite:false,other:false});
+  assert.deepEqual(result.readings,{beyondLead:true,usedMark:true,old:true,offByOne:false,nonFinite:false,other:false});
   assert.equal(result.initialCoins,120);
   assert.match(result.premature,/完成海上这一站/);
   assert.deepEqual(result.beforeRetry,{coins:120,depth:999});
