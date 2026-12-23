@@ -133,6 +133,8 @@ module.exports = {
   "world/sky.js": "Sky",
   "world/storm.js": "Storm thunderDelay",
   "world/voyage-encounters.js": "VoyageEncounters",
+  "voyage/fog-ship.js": "FogShip",
+  "world/strange-turns.js": "strangeTurn",
   "world/waves.js": "Waves",
   "world/weather.js": "OVR SeaRisk WMap Weather elderWeather",
 };

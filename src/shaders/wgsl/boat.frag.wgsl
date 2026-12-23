@@ -48,6 +48,7 @@ struct gl_DefaultUniformBlock {
     uModel: mat4x4<f32>,
     uT: f32,
     uLeanShare: f32,
+    uVeil: f32,
 }
 
 @group(1) @binding(2) 
@@ -3276,6 +3277,10 @@ fn main(@location(4) vWash: vec2<f32>, @location(0) vW: vec3<f32>, @location(1) 
         if leanDissolveCell(leanPixel.xy) >= unnamed.uLeanShare {
             discard;
         }
+    }
+    // The share of a vessel the fog has closed over, the same grain through her whole depth (voyage/fog-ship.js).
+    if leanDissolveCell(leanPixel.xy) < unnamed.uVeil {
+        discard;
     }
     vWash_1 = vWash;
     vW_1 = vW;

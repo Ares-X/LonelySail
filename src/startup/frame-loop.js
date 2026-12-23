@@ -20,12 +20,13 @@ import { harbourRenderer, render } from '../render/coordinator.js';
 import { isDeparturePreview, titleSea } from './departure-preview.js';
 import { sailTitleSea } from './title-seas.js';
 import { Telemetry } from '../diagnostics/telemetry.js';
+import { FogShip } from '../voyage/fog-ship.js';
 
 let last = null, running = true, faultStreak = 0;
 const ecoFrameInterval=1000/30;
 let nextEcoFrame=-Infinity, lastSlowFrameEnd=null;
 function voyageRate() {
-  if (VoyageSurvival.forcedPace || SeaWatch.remaining>0) return 1;
+  if (VoyageSurvival.forcedPace || SeaWatch.remaining>0 || FogShip.holdsPace) return 1;
   if (PassagePilot.target) return PassagePilot.effectiveRate;
   return manualPace.fast && manualPace.available() ? 3 : 1;
 }

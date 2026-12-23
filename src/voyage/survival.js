@@ -2,7 +2,7 @@ import { crestNotice } from '../world/crest-lookout.js';
 import { splitPolarCargo } from '../world/polar-passages.js';
 import { harbourAt } from '../harbour/port.js';
 import { advanceHarbourTrip, harbourTrip } from '../harbour/voyage-trips.js';
-import { ChartSurvey, FreeSeaEncounters, Provisions, UI } from './aboard.js';
+import { ChartSurvey, FogShip, FreeSeaEncounters, Provisions, UI } from './aboard.js';
 import { Activity } from './activity.js';
 import { CompassTape } from '../ui/compass-tape.js';
 import { finishDeparturePreview } from '../startup/departure-preview.js';
@@ -256,7 +256,7 @@ const VoyageSurvival = {
   position() {
     return {...voyagePosition(),distance:S.dist,logbook:VoyageLog.id && {id:VoyageLog.id,started:VoyageLog.started},
       savedAt:Date.now(),weatherTime:S.wt, waveTime:S.simT, flood:this.flood,
-      swimmer:this.swimmer && {...this.swimmer,x:this.swimmer.x-Boat.x,z:this.swimmer.z-Boat.z},...FreeSeaEncounters.checkpoint()};
+      swimmer:this.swimmer && {...this.swimmer,x:this.swimmer.x-Boat.x,z:this.swimmer.z-Boat.z},...FreeSeaEncounters.checkpoint(),fogShip:FogShip.checkpoint()};
   },
   recordBerth(draft,berth) {
     Object.assign(draft.navigation,{berth,position:this.position(),weatherTime:S.wt});

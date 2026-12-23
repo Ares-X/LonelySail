@@ -7,5 +7,7 @@ export const Activity = {
   naturalist: false,   // Naturalist.active
   trial: 'idle',       // SailTrial.phase
   survival: 'aboard',  // VoyageSurvival.phase
-  lesson: false        // first-steps.js: a first-voyage line is on the screen
+  lesson: false,       // first-steps.js: a first-voyage line is on the screen
+  encounter: null,     // VoyageEncounters.active
+  fogShip: null        // FogShip.active
 };
