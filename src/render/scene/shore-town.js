@@ -2,7 +2,7 @@ import {shoreKit} from './shore-kit.js';
 import {pierSilhouette} from './port/cape.js';
 import {quaySpots} from './port/stores.js';
 import {lampSpots} from './port/ways.js';
-import {building,dockWorkers,hillside,quayDetails} from './shore-buildings.js';
+import {building,distantHill,dockWorkers,hillside,quayDetails} from './shore-buildings.js';
 
 const oak=0x72533e, tar=0x43372f, stone=0x948c7d;
 
@@ -107,7 +107,10 @@ export function* buildTown(plan,look,detail) {
     }
     kit.box(oak,-48,1.62,19,2.58,.31,6.1);
     kit.box(0x716c60,-82.3,19.31,61.5,18,.24,7.5);
-  } else waterfront(kit,detail,look.lightSources);
+  } else {
+    waterfront(kit,detail,look.lightSources);
+    if(!detail)distantHill(kit);
+  }
   if(detail) {
     yield;
     if(!cape) {

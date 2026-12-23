@@ -23,7 +23,7 @@ const waterfront = [
   lot(sceneLabels['shipwrights-workshop'], 51, -68, 2, 8, 10, 4, 0x9a8266, 'shed'),
 ];
 // Front sills follow the turns of the two stairs. The five trade buildings
-// occupy the cross streets; the sixteen dwellings climb to the ridge.
+// occupy the cross streets; the dwellings climb to the edge of the wood.
 const trades = [
   [sceneLabels['shore-salt-house'], 6.1, -72, 2, 7.1, 5.8, 4.2, 0x90958d, .28, true],
   [sceneLabels['shore-sail-dyer'], 41.4, -72, 2, 6.4, 6.1, 5.5, 0x976952, -.25],
@@ -49,6 +49,25 @@ const homes = [
   [-4,-128,14,-.32,7.3,6.7],
   [-53,-132,14,.39,7.4,6.1,true],
   [4,-164,25,-.1,6.7,5.3],
+  // Fishermen's cottages, smaller and farther up and along the hill.
+  [-66,-90,4.2,.3,6.2,4.2],
+  [-55,-103,6.8,.42,6.4,5,true],
+  [-66,-114,6.2,.2,5.8,3.9],
+  [48,-96,9.3,-.35,6.2,5.6],
+  [60,-103,6.8,-.5,6,4.2],
+  [57,-118,8.4,-.3,6.4,4.6,true],
+  [-10,-143,15.4,.2,5.8,4.4],
+  [33,-140,16,-.2,6.4,5.2],
+  [50,-143,16.9,-.45,6,4.3],
+  [-24,-148,16.4,-.2,6.4,5.4,true],
+  [-90,-112,10.6,.4,6,4.3],
+  [-64,-139,15,.4,6.2,4.6],
+  [20,-157,17.6,.3,6.2,4.6],
+  [37,-160,20.6,-.3,5.8,4.1,true],
+  [-79,-128,18.6,.5,6,4.2],
+  [-6,-178,27.2,.1,6,4.1],
+  [25,-181,26.8,-.25,6.2,4.4],
+  [-34,-181,27,.2,6,4.2,true],
 ].map(([x,z,y,yaw,w,h,stone,hall],i)=>({
   ...lot(sceneLabels['shore-home']+(i+1),x,z,y,w,5.1+.53*(i%3),h,colour[i%5],'home',yaw),stone,hall
 }));
