@@ -216,6 +216,10 @@ runBrowserSmoke(async browser=>{
           '鱼托饵时浮漂升高');
       }
       await page.evaluate(()=>sailQA.warm(.3));
+      if (kind==='glide') {
+        const slip=await page.evaluate(()=>sailQA.FishingRodMotion.rigSide);
+        assert.ok(slip/frames.at(-1).slip>=1,'吞饵后浮漂不能滑回原位');
+      }
       if (kind==='leap') await page.keyboard.press('j');
       else if (kind==='run') {
         assert.equal(twitchLabel,'抽竿');
@@ -224,6 +228,10 @@ runBrowserSmoke(async browser=>{
       } else await page.keyboard.press('Space');
       const strike=await page.evaluate(()=>({phase:sailQA.Fishing.phase,take:sailQA.Fishing.takeCue(),note:sailQA.Fishing.catchFish.bite}));
       assert.equal(strike.phase,'fight'); assert.equal(strike.take,null);
+      if (kind==='glide') {
+        const heading=await page.evaluate(()=>Math.sin(sailQA.Fishing.angle-sailQA.Fishing.runHeading));
+        assert.ok(heading*frames.at(-1).slip>0,'第一冲沿着漂被拖走的方向');
+      }
       assert.equal(strike.note.takeKind,kind); assert.ok(Math.abs(strike.note.strikeDelay-.30)<.05);
       if (bait==='spoon') {
         assert.ok(await page.evaluate(()=>sailQA.Fishing.held),'抬竿不会替玩家松开按着的收线键');

@@ -74,7 +74,8 @@ function checkLeader(id,{points,indices},frame,lip,{Ray,Vector3}){
     for(let i=0;i<indices.length;i+=3){
       if(ray.intersectTriangle(world[indices[i]],world[indices[i+1]],world[indices[i+2]],false,hit)){
         const distance=hit.distanceTo(target);
-        assert.ok(distance<.00001 || distance>length,id+' leader enters body at '+distance+' m');
+        // Either end may rest on the skin: the lip itself is a point of the mesh.
+        assert.ok(distance<.00001 || distance>length-.00001,id+' leader enters body at '+distance+' m');
       }
     }
     target.set(...start);

@@ -222,7 +222,7 @@ function feedingTurn(school,index,time,r=school.radius) {
     const feeding=smooth(.57,.98,Math.sin(t*(.59+.14*variation)+key));
     const lift=feeding*(.42+.58*smooth(-.35,.82,Math.sin(t*.27-key)));
     const beneath=.17+.38*variation+.13*Math.sin(.64*t+key)+.10*rank;
-    const depth=length*(lerp(beneath,leaper?-.34:.008,lift)+.67*startle+.74*boatAlarm);
+    const depth=(school.dip||0)+length*(lerp(beneath,leaper?-.34:.008,lift)+.67*startle+.74*boatAlarm);
     return {x,z,depth,startle,lift};
   };
   const step=.035, here=track(0), prev=track(-step);

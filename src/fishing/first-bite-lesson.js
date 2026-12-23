@@ -81,7 +81,7 @@ export const FirstBiteLesson={
   },
   committed(method,stillBiting,held) {
     if (this.needsReminder && document.visibilityState==='visible') {
-      this.showHint(method==='lure' && held ? 'lessonRelease' : 'lessonStrike');
+      this.showHint(method==='lure' && held ? 'lessonRelease' : advice[method]);
       return;
     }
     const session=this.session;

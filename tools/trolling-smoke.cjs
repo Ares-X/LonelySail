@@ -23,7 +23,7 @@ async function step(page,n) {
   return page.evaluate(n=>{
     const {Fishing:f}=sailQA;
     for (let i=0;i<n;i++) sailQA.step(1/60);
-    return {phase:f.phase,canLand:f.canLand,helm:f.towingHelm,speed:f.troll?.waterSpeed,
+    return {phase:f.phase,landingCue:f.landingCue,helm:f.towingHelm,speed:f.troll?.waterSpeed,
       steering:sailQA.input.steer,raising:sailQA.input.sail,range:f.distance,depth:f.hookDepth};
   },n);
 }
@@ -90,11 +90,22 @@ async function land(page,method) {
         drawn=true;
       }
     } else if (s.phase==='bite') {
-      assert.ok(!s.helm && !bit);
+      assert.equal(s.helm,troll);
+      if (troll) {
+        assert.match(await page.locator('#fish-rig').innerText(),/船首/);
+        await key.down('a');
+      }
+      assert.ok(!bit);
       bit=t;
       await advance(16);
       await key.down('Space');
-    } else if (s.phase==='fight' && s.canLand && !net) {
+      if (troll) {
+        const hooked=await step(page,1);
+        assert.ok(!hooked.helm && !hooked.steering);
+        await key.up('a');
+      }
+    } else if (s.phase==='fight' && s.landingCue) {
+      // Scoop when the flank shows, and again if the fish slips past the hoop.
       await key.press('n');
       net=true;
     } else if (s.phase==='landed' || s.phase==='lost') break;
