@@ -119,6 +119,17 @@ runBrowserSmoke(async browser=>{
     assert.deepEqual(await count(phone,next.name),existing);
     assert.ok(await phone.evaluate(()=>sailQA.Fishing.phase==='ready' && sailQA.Fishing.rail===null && !sailQA.Fishing.canLand));
     assert.equal(await phone.locator('#fish-land').isVisible(),false);
+
+    // A small tired fish off the far gunwale swims round an end of the hull instead of hanging behind it.
+    await rig(phone,'sloop','small');
+    await phone.evaluate(()=>{
+      const {Fishing:f,FishingStation:station,Boat,Waves,M4}=sailQA, side=M4.xform(Boat.model,[-1.6,0,-1.4]);
+      f.rail=null; f.stamina=.2; f.target={x:side[0]+Waves.originX,z:side[2]+Waves.originZ};
+      const dx=f.target.x-station.origin.x, dz=f.target.z-station.origin.z;
+      f.angle=Math.atan2(dx,dz); f.distance=Math.hypot(dx,dz); f.lineOut=f.distance+.3;
+      if (!f.behindHull) throw Error('鱼应在船的另一侧');
+    });
+    await seek(phone,'open',25);
     assert.equal(await phone.evaluate(()=>sailQA.runtimeHalted),false); assert.deepEqual(errors,[]);
     console.log(JSON.stringify({giant:giant.kg,small:small.kg,stages:ended.stages,runRange:first.runRange,
       payout:first.runPayout,pull:first.runPull,roll:first.turnRoll,smallStages:net.stages}));
