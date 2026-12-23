@@ -1,7 +1,7 @@
 import sceneLabels from '../core/scene-identifiers.js';
 import { seaClimateAt } from './climate.js';
 import { polarSeamWater, polarShelfBed } from './polar-passages.js';
-import { ground, inChurchyard, lighthouseFoot, nearestLane, shores } from './port-shores.js';
+import { ground, inChurchyard, lighthouseFoot, nearestLane, nearestPlot, shores } from './port-shores.js';
 import { homeIslandSurvey, openWaterClearings, placePoint, worldDatum } from './layout.js';
 import { Boat } from '../vessels/boat-state.js';
 import {
@@ -19,9 +19,10 @@ import { fbmJ, ihash, vnJ } from '../core/noise.js';
 import { Field, Weather, elderWeather } from './weather.js';
 import { needleHeight, needleRockTriangles } from './needle-rock.js';
 import { capeUpland } from './cape-relief.js';
+import { homeCliff } from './home-relief.js';
 import { TURF_CELL, TURF_REACH, addShoreTurf } from './shore-turf.js';
 import { ShorePropagation } from './shore-propagation.js';
-import { addShoreBoulder, buildDagonTablet, placeShoreRocks } from './landmarks.js';
+import { addCliffFall, addQuayArmour, addShoreBoulder, buildDagonTablet, placeShoreRocks } from './landmarks.js';
 import { S, scenePresented, underway } from '../voyage/state.js';
 import { UI } from '../voyage/aboard.js';
 
@@ -160,7 +161,8 @@ function surveyedHeight(s,col,row){
     const town=h>-4 || v>-100 ? ground('home',u,v) : h;
     // Cut back the waterfront even where the radial bed was still shallow.
     const quay=smooth(66,58,Math.abs(u))*smooth(-80,-68,v);
-    h=town<0 ? Math.min(h,town) : lerp(h,town,Math.max(quay,smooth(.015,.135,edge)));
+    const inset=edge*I.R;
+    h=town<0 ? Math.min(h,town) : lerp(h,quay===1?town:lerp(homeCliff(town,u,-v,inset),town,quay),Math.max(quay,smooth(2.4,5,inset)));
   }else if(edge>0 && I.type===3){
     // Keel, shoreline and silhouette use the same eroded volcanic surface.
     h=legacyIslandHeight(I,x*I.R,z*I.R);
@@ -1150,10 +1152,33 @@ function* addCayStrand(B,I){
   }
 }
 
+// A thorn grown away from the wind: a bent stem, a few bare limbs, and a low crown of many small sprays.
+function windThorn(B,r,x,y,z,h,wind){
+  const first=B.count,dx=Math.cos(wind),dz=Math.sin(wind),lean=h*(.22+.2*r()),bark=[.088,.071,.053];
+  const knee=[x+.3*lean*dx,y+.36*h,z+.3*lean*dz],head=[x+lean*dx,y+.74*h,z+lean*dz];
+  B.cyl([x,y-.3,z],knee,.036*h,.027*h,6,bark,0);
+  B.cyl(knee,head,.027*h,.013*h,5,bark,0);
+  const limbs=5+Math.floor(3*r()),tone=.52+.22*r();
+  for(let i=0;i<limbs;i++){
+    const a=wind+TAU*(i+.5*r())/limbs,reach=h*(.24+.2*r())*(1+.45*Math.cos(a-wind)),up=.80+.16*r()-.05*Math.cos(a-wind);
+    const tip=[head[0]+reach*Math.cos(a),y+up*h,head[2]+reach*Math.sin(a)];
+    B.cyl(mix3(knee,head,.35+.6*r()),tip,.012*h,.004*h,4,bark,0);
+    for(let k=0;k<4;k++){
+      const w=h*(.10+.06*r()),px=tip[0]+h*.24*(r()-.5),pz=tip[2]+h*.24*(r()-.5);
+      coastalLeafFan(B,r,px,tip[1]+h*.13*(r()-.35),pz,w,w*(.62+.3*r()),r()*TAU,tone+.12*(r()-.5));
+    }
+  }
+  for(let k=0;k<5;k++){
+    const w=h*(.11+.06*r());
+    coastalLeafFan(B,r,head[0]+h*.3*(r()-.5),y+h*(.88+.1*r()),head[2]+h*.3*(r()-.5),w,w*.7,r()*TAU,tone+.08);
+  }
+  B.rooted(first,y,.3);
+}
+
 function* addIslandScrub(B,I){
   const town=I.kind==='setsail'?'home':I.kind==='lighthouse'?'cape':null;
   const origin=town && shores[town].origin;
-  const seed=Math.floor(I.p[2]*7919),r=mulberry32(seed),groups=I.kind==='lighthouse'?150:Math.min(112,Math.ceil(I.R*.63));
+  const seed=Math.floor(I.p[2]*7919),r=mulberry32(seed),groups=town?(town==='home'?225:150):Math.min(112,Math.ceil(I.R*.63));
   const climate=seaClimateAt(I.x,I.z,0);
   const wind=climate.windAngle+.2*Math.sin(I.s[1]),conifer=I.kind==='pines' || climate.warm<.55,woodland=I.R>250;
   for(let i=0;i<groups;i++){
@@ -1173,22 +1198,31 @@ function* addIslandScrub(B,I){
       if(grade>.94)continue;
       // The steps, walled churchyard and keeper's terrace have their own
       // planting. Consume the same random sequence for every trimmed shrub.
-      let patch=B;
+      let patch=B,beside=false;
       if(town){
         const u=Globe.dx(I.x-origin.x)+x, v=I.z-origin.z+z;
-        const tended=town==='home' ? inChurchyard(u,v) : Math.hypot(u+82,v-61)<21;
-        if(tended || nearestLane(town,u,v).nearest<4)patch=new WoodlandMesh();
+        const tended=town==='home' ? inChurchyard(u,v) || nearestPlot(town,u,v).margin<3.6 : Math.hypot(u+82,v-61)<21;
+        const lane=nearestLane(town,u,v).nearest;
+        beside=town==='home' && lane<12;
+        if(tended || lane<4)patch=new WoodlandMesh();
       }
-      if(I.kind==='lighthouse'){
+      if(town){
         // Gorse and blackthorn keep to the gullies and the lee of the crest, low and close.
         const hollow=(islHeightJ(I,x+6,z)+islHeightJ(I,x-6,z)+islHeightJ(I,x,z+6)+islHeightJ(I,x,z-6))*.25-y;
         if(hollow<-.25)continue;
+        // A few thorns and pines have grown up where the hill keeps the wind off.
+        if(town==='home' && j<2 && hollow>.12 && grade<.7 && y>3.5)
+          windThorn(patch,r,x,y,z,2.3+1.9*r()+1.5*clamp(hollow,0,1),wind+.31*(r()-.5));
         for(let k=0;k<6;k++){
           const bx=x+3.4*(r()-.5),bz=z+3.4*(r()-.5),w=.32+.42*r()*(1+.5*clamp(hollow,0,1));
           const by=islHeightJ(I,bx,bz);
           if(Math.hypot(islHeightJ(I,bx+1,bz)-islHeightJ(I,bx-1,bz),islHeightJ(I,bx,bz+1)-islHeightJ(I,bx,bz-1))>1.5)continue;
           const first=patch.count,turn=r()*TAU,shade=.60+.25*r();
-          for(let arm=0;arm<3;arm++)
+          // Small sprays over a dome where people pass; elsewhere three broad ones hold the outline.
+          if(beside)for(let spray=0;spray<10;spray++){
+            const a=turn+spray*2.4,out=Math.sqrt((spray+.5)/10),size=w*(.27+.13*r());
+            coastalLeafFan(patch,r,bx+w*out*Math.cos(a),by+w*(.66*Math.sqrt(1-.86*out*out)-.1),bz+w*out*Math.sin(a),size,size*(.7+.4*r()),a,shade+.16*(r()-.5));
+          }else for(let arm=0;arm<3;arm++)
             coastalLeafFan(patch,r,bx+.3*w*(r()-.5),by+w*(.34+.16*r()),bz+.3*w*(r()-.5),w,w*(.55+.3*r()),turn+arm*2.1,shade);
           patch.rooted(first,by,.52);
         }
@@ -1533,6 +1567,10 @@ function* buildScrubMesh(I){
   if(I.sandCay)yield* addCayStrand(b,I);
   else {
     if(I.type<3)yield* addIslandScrub(b,I);
+    if(I.kind==='setsail'){
+      yield* addCliffFall(b,I);
+      yield* addQuayArmour(b,I);
+    }
     yield* placeShoreRocks(b,I,I.bedrock,Math.round(I.s[0]*937),95);
   }
   return b.build();
@@ -1611,7 +1649,7 @@ function* buildShoreTurf(I,cx,cz,near){
       const u=Globe.dx(I.x-town.x)+x,v=I.z-town.z+z;
       return !inChurchyard(u,v) && nearestLane('home',u,v).nearest>3;
     }},
-    (r,x,y,z,w)=>coastalThicket(B,r,x,y-.05,z,w,wind,arid?.62:.36+.3*r()),
+    (r,x,y,z,w)=>coastalThicket(B,r,x,y-.05,z,w,wind,arid || town?.62:.36+.3*r()),
     (r,x,y,z,w)=>addShoreBoulder(B,I,r,x,y,z,w,w*(.6+.35*r()),w*(.5+.4*r()),stone,r()*TAU));
   return B.build();
 }
