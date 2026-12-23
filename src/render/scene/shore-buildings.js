@@ -37,10 +37,14 @@ function market({box,hip,post},w,d,h,detail) {
   }
 }
 
-function silhouette({box,roof},lot,rise,tile) {
-  const {width:w,depth:d,eaves:h,paint}=lot;
-  box(paint,0,h/2,-d/2,w,h,d);
-  roof(paint,0,h+rise/2,-d/2,w,rise,d);
+// Painted boards take the tone of the timber under them once the near house brings its grain. From far off
+// they have it already, so that the house does not change colour as the ship closes.
+const boarded=paint=>Math.round((paint>>16)*.57)<<16|Math.round((paint>>8&255)*.42)<<8|Math.round((paint&255)*.33);
+
+function silhouette({box,roof},lot,rise,tile,masonry) {
+  const {width:w,depth:d,eaves:h,paint}=lot, boards=boarded(paint);
+  box(masonry?paint:boards,0,h/2,-d/2,w,h,d);
+  roof(boards,0,h+rise/2,-d/2,w,rise,d);
   const a=Math.atan2(rise,w/2);
   for(const s of [-1,1]) {
     box(tile,s*w/4,h+rise/2,-d/2,Math.hypot(w/2,rise)+.79,.19,d+.85,-s*a);
@@ -93,6 +97,7 @@ export function building(kit,lot,i,detail,look) {
   if(kind==='market')return market(kit,w,d,h,detail);
   const rise=kind==='shop'?2.62:kind==='shed'?(name===sceneLabels['shore-chandler']?2.56:2.04):w*(.34+.08*Math.sin(2.41*x+.39*z));
   const style=i%3===1?0x786356:0x69686a;
+  const masonry=lot.stone||name===sceneLabels["lighthouse-keepers-cottage"]||name===sceneLabels["harbor-office"];
   if(detail) {
     const K=createParts(slots,seeded(154+i));
     K.lightPoints=[];
@@ -107,7 +112,7 @@ export function building(kit,lot,i,detail,look) {
     }
     const end=kind==='shop'?'west':name===sceneLabels['shore-chandler']?'east':null;
     const shell=!!end && !!look.hall;
-    const front=house(K,root,{...lot,rise,style,shell,route:'code',stone:lot.stone||name===sceneLabels["lighthouse-keepers-cottage"]||name===sceneLabels["harbor-office"]});
+    const front=house(K,root,{...lot,rise,style,shell,route:'code',stone:masonry});
     if(shell)fitHall(K,front,lot,look.hall.scene,rise,end);
     if(kind==='shop')bench(K,front,.52,.096,2.27);
     if(name===sceneLabels["harbor-office"]) {
@@ -124,7 +129,7 @@ export function building(kit,lot,i,detail,look) {
     const stack=K.anchors.find(a=>a.name===sceneLabels['flue']);
     if(stack && (kind!=='home'||i%3===0))look.flues.push(...stack.getWorldPosition(V()).toArray());
     if(name===sceneLabels["shipwrights-workshop"])look.lightSources.push(...lampPoints(K));
-  } else silhouette(kit,lot,rise,i%3===1?0x5b4840:slate);
+  } else silhouette(kit,lot,rise,i%3===1?0x553a2d:0x48382e,masonry);
   if(name===sceneLabels["harbor-office"])watch(kit,d,detail);
   if(!detail)return;
 }

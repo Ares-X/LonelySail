@@ -543,9 +543,9 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
     }
     // Match the island's fog colour at distance, keeping the V6 near falloff.
     let haze=range*unnamed.uHaze*(1.0+.14*smoothstep(24.0,56.0,range));
-    // The lantern-lit mist is local. Beyond the quay use marine visibility
-    // rather than extrapolating the squared falloff to the entire headland.
-    let localHaze=haze/(1.0+.7*haze);
+    // The lantern-lit mist is local. From out in the bay only marine visibility is left, as on the hill
+    // behind, or the houses stand pale against it.
+    let localHaze=haze/(1.0+.7*haze)*(1.0-smoothstep(35.0,110.0,range));
     let shelter=1.0-.73*night*wet*(1.0-smoothstep(23.0,64.0,range));
     let fog=1.0-exp(-shelter*(unnamed.sceneFog*range+localHaze*localHaze*(night*wet+.09*wet+.11*horizon)));
     return vec4f(mix(result,unnamed.sceneFogColor,fog)*unnamed.sceneStorage,1.0);

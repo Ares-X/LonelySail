@@ -547,27 +547,25 @@ function addKeeperGrasses(B,I){
 }
 
 function addCapeRockfall(B,I){
-  const r=mulberry32(5419),stone=[.098,.077,.057];
+  const r=mulberry32(5419),stone=[.106,.092,.072];
   // Detached bedding slabs fall in fans below the sandstone scarps. Find the
-  // *dry* foot on each ray. The existing quay and gangway each get clearance.
-  for(let fan=0;fan<22;fan++){
-    const a=TAU*(fan+.13+.74*r())/22,ux=Math.cos(a),uz=Math.sin(a);
+  // foot of the wall on each ray. The existing quay and gangway each get clearance.
+  for(let fan=0;fan<46;fan++){
+    const a=TAU*(fan+.13+.74*r())/46,ux=Math.cos(a),uz=Math.sin(a);
     const rim=I.R*islShapeJ(I,a);
-    let lo=0,hi=I.R*.24;
-    for(let k=0;k<8;k++){
-      const inset=(lo+hi)*.5;
-      if(islHeightJ(I,ux*(rim-inset),uz*(rim-inset))<1.05)lo=inset;else hi=inset;
-    }
-    const apron=rim-hi,back=islHeightJ(I,ux*(apron-6),uz*(apron-6));
-    if(back<4.5)continue;
-    const size=2.4+1.8*r(),strike=a+Math.PI*.5+(r()-.5)*.55;
-    const pieces=3+Math.floor(3*r());
+    let toe=2;
+    while(toe<27 && islHeightJ(I,ux*(rim-toe-1.5),uz*(rim-toe-1.5))-islHeightJ(I,ux*(rim-toe),uz*(rim-toe))<1.2)toe+=.5;
+    if(toe===27)continue;
+    const apron=rim-toe;
+    // Many small pieces to one large one, spread back over the scree they came down with.
+    const size=.7+2.1*r()*r(),strike=a+Math.PI*.5+(r()-.5)*1.6;
+    const pieces=5+Math.floor(5*r());
     for(let k=0;k<pieces;k++){
-      const toe=k/pieces,shift=(k-(pieces-1)*.5)*size*.86+(r()-.5)*1.8;
-      const rad=apron-.9-.7*r()+toe*.72,x=rad*ux-shift*uz,z=rad*uz+shift*ux;
-      const y=islHeightJ(I,x,z),w=size*(k===1?1.17:.37+.54*r()),d=w*(.34+.25*r());
-      if(y<.70 || y>3.75 || harbourContact(I.x+x,I.z+z,0,1,w+2,w+2))continue;
-      const h=w*(.33+.32*r()),tint=scale3(stone,.88+.27*r());
+      const shift=(r()-.5)*(4+4*size);
+      const rad=apron+1+7*r()*r(),x=rad*ux-shift*uz,z=rad*uz+shift*ux;
+      const y=islHeightJ(I,x,z),w=size*(k===1?1.17:.22+.6*r()*r()),d=w*(.55+.4*r());
+      if(y<1.3 || y>6 || Math.hypot(islHeightJ(I,x+1,z)-y,islHeightJ(I,x,z+1)-y)>.85 || harbourContact(I.x+x,I.z+z,0,1,w+2,w+2))continue;
+      const h=w*(.5+.4*r()),tint=scale3(stone,.72+.5*r());
       addShoreBoulder(B,I,r,x,y,z,w,d,h,tint,strike+(r()-.5)*.37,true);
       // The cracked toe sheds smaller fragments down the same bedding plane.
       const chips=mulberry32(8271+fan*217+k*19);
