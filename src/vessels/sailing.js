@@ -311,6 +311,8 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
     const armZ=(grip[0]-boat.x)*f[0]+(grip[2]-boat.z)*f[1];
     // A slack line must not add to the hull's ordinary yaw damping.
     lineYaw=armZ*lineSide-armX*lineFore;
+    // Giving chase, the hands back a sweep against the tow until the bow comes round to the fish.
+    if(input.crew && order*lineYaw<0) lineYaw*=.2;
     if(pull>0) lineYaw-=boat.yawRate*ship.length**2*(.11+.035*Math.abs(boat.v));
     lineRoll=-.70*Math.tanh((armY*lineSide+armX*lineDown)*.23*ship.heel/breadth);
     linePitch=.27*Math.tanh((armY*lineFore+armZ*lineDown)*.45/ship.length);
@@ -350,6 +352,8 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
              .55*Math.max(0,ahead-hullSpeed)**2);
   }
   drag*=buried;
+  // A big fish towed at the rail drags along the whole side.
+  if (boat.lashed) drag*=1+.5*boat.lashed.kg/(boat.lashed.kg+130*ship.inertia);
   // With crew assistance on, the hands work the sweeps whenever sail is set, so a hoisted
   // sail always means way on: a slow walk in a calm or dead to windward, a run with the wind behind.
   const crewed=input.crew && !harbourCircuit && !anchored;

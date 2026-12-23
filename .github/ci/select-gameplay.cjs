@@ -52,6 +52,7 @@ const scenarios = {
   'upwind-tacking': ['src/navigation/chart.js', 'src/navigation/pilotage.js', 'src/vessels/sailing.js', 'src/vessels/crew-sheets.js'],
   'save-archive': ['src/storage/', 'src/journal/'],
   'fish-take': ['src/fishing/', 'src/wildlife/'],
+  'tide-line-bluefin': ['src/fishing/angling.js', 'src/wildlife/schools.js', 'src/harbour/fish-market.js'],
   sounding: ['src/fishing/catch-journal.js', 'src/fishing/tackle-renderer.js', 'src/vessels/parts/sounding-lead.js'],
   'harbour-freight': ['src/harbour/'],
   'weather-survey': [

@@ -15,7 +15,7 @@ import { padCuts } from './parts/to-mesh.js';
 import { measureCanvas } from './sail-plan.js';
 
 export const sloopSpecification = { id: 'sloop', name: authoredShip('sloop'),
-    grade: 1, price: 0, directPrice: 0, capacityKg: 240, seaworthiness: 1,
+    grade: 1, price: 0, directPrice: 0, capacityKg: 240, hoistKg: 60, seaworthiness: 1,
     motion: {heave: 2.05, pitch: 2.20, roll: 2.85, rollDamping: .55},
     length: 7, beam: 2.24, loadDraft: .18, coaming: .193, sternTaper: .68, depth: 1, hullOffset: 0, inertia: 1, drive: 1, hullSpeed: 2.7, helm: 1, heel: 1 };
 

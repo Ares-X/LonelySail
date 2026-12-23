@@ -43,7 +43,7 @@ export {PASSAGE_FRONTS,PASSAGE_WAVE_SPEED,STORM_WAVE_SPACING,STORM_WAVE_SPEED,ST
   'journal/naturalist.js': 'Naturalist', 'voyage/aboard.js': `export const setSail=()=>{}, UI={}, Anchorage={}, FogVoyage={}, HomeBay={};
     export {Fishing} from '../fishing/angling.js';
     export {FishingVisual} from '../fishing/tackle-renderer.js';
-    export {feedingCell,feedingTurn,fishingGroundAt,permitsShoalFeedingSign,schoolProfile} from '../fishing/grounds-and-gear.js';
+    export {feedingCell,feedingTurn,fishingGroundAt,permitsShoalFeedingSign,schoolProfile,workedWaterNear} from '../fishing/grounds-and-gear.js';
     export {FishingEcology} from '../fishing/school-ecology.js';`,
   'story/events.js': 'StoryEvents', 'fishing/first-bite-lesson.js': 'export const FirstBiteLesson={committed(){}};',
   'storage/keys.js': 'export const voyageSlot=\'preview\', voyageProgressPrefix=()=>\'test.\', localKeys={}, parseJSON=JSON.parse, readLocal=()=>null, writeLocal=()=>true, removeLocal=()=>true;'

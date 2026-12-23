@@ -35,7 +35,7 @@ const surfaces = {
   'audio/soundscape.js': 'export const Snd={ready:false};',
   'render/targets.js': 'RT', 'voyage/camera.js': 'Cam', 'voyage/cabin.js': 'Cabin',
   'voyage/temple-view.js': 'TempleView', 'navigation/pilotage.js': 'PassagePilot SailTrial', 'input/helm.js': 'resetInput',
-  'journal/naturalist.js': 'Naturalist', 'voyage/aboard.js': 'setSail UI Anchorage FogVoyage HomeBay',
+  'journal/naturalist.js': 'Naturalist', 'voyage/aboard.js': 'setSail UI Anchorage FogVoyage HomeBay workedWaterNear',
   'story/events.js': 'StoryEvents', 'fishing/first-bite-lesson.js': 'export const FirstBiteLesson={committed(){},emptyCast(){}};',
   'storage/keys.js': `export let voyageSlot='preview'; export const useFixtureSlot=slot=>{voyageSlot=slot;};
     export const voyageProgressPrefix=()=> 'test.', localKeys={}, parseJSON=JSON.parse;
