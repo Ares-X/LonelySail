@@ -2831,7 +2831,7 @@ fn shadeVessel() {
             top_1 = smoothstep(-0.64f, 0.84f, p_9.y + 0.69f * (cluster - 0.53f));
             shade_1 = mix(vec3<f32>(0.011f, 0.028f, 0.018f), vec3<f32>(0.034f, 0.035f, 0.018f), vec3(smoothstep(0.43f, 0.91f, seed_4)));
             tips_2 = mix(vec3<f32>(0.074f, 0.128f, 0.054f), vec3<f32>(0.155f, 0.146f, 0.06f), vec3(smoothstep(0.29f, 0.96f, seed_4)));
-            alb_1 = mix(shade_1, tips_2, vec3(top_1 * (0.39f + 0.58f * leaf))) * (0.76f + 0.43f * cluster);
+            alb_1 = mix(shade_1, tips_2, vec3(top_1 * (0.39f + 0.58f * leaf))) * (0.58f + 0.38f * cluster);
             N_2 = normalize(vec3<f32>(0f, 0.46f, 0f) + vN_1 * 0.88f);
             trans = 0.15f * top_1;
             gloss_1 = 4f;
