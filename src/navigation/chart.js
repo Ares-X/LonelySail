@@ -109,12 +109,12 @@ function offing(x,z,drifting=false) {
 
 // A crossing has two constraints at once: a fair exit and a final reach
 // into the berth. Intersect both rays before committing to either tack.
-function crossingTacks(x,z,goal,wind,nav) {
+function crossingTacks(x,z,goal,wind,nav,clear) {
   const offset=angWrap(nav.bearing*radiansPerDegree-wind);
   const reach=Boat.ship.squareRig ? 1.14 : 1.10;
   const plan={wind,next:goal,port:null,starboard:null,crossing:true};
   if(Math.abs(offset)>=1.04) {
-    return Globe.clearLeg(x,z,goal.x,goal.z) ? {...plan,rounded:true} : null;
+    return clear(x,z,goal.x,goal.z) ? {...plan,rounded:true} : null;
   }
   const room=helmRoom(0)*2;
   // Penalize grazing a bank at sea. The two quays themselves have less
@@ -141,8 +141,8 @@ function crossingTacks(x,z,goal,wind,nav) {
         if(len<room || run<room || len+run>=best) continue;
         const course=wind+side*open;
         const turn={x:x-len*Math.sin(course),z:z+len*Math.cos(course)};
-        if(!Globe.clearLeg(x,z,turn.x,turn.z) || !roomToTurn(turn,room*(Boat.ship.squareRig?4:1)) ||
-           !Globe.clearLeg(turn.x,turn.z,goal.x,goal.z)) continue;
+        if(!clear(x,z,turn.x,turn.z) || !roomToTurn(turn,room*(Boat.ship.squareRig?4:1)) ||
+           !clear(turn.x,turn.z,goal.x,goal.z)) continue;
         const roomy=broad({x,z},turn,len) && broad(turn,goal,run);
         const score=len+run+len*.03+(roomy?0:approach(turn,run)?nav.range*.4:nav.range);
         if(score>=best) continue;
@@ -156,15 +156,33 @@ function crossingTacks(x,z,goal,wind,nav) {
 
 // Allow for the drift of a turning boat before taking a shortcut. Keep the
 // ordinary width at the ends: these can be berths alongside a pier.
-function turnClear(x,z,gx,gz) {
-  if (!Globe.clearLeg(x,z,gx,gz)) return false;
+function turnClear(x,z,gx,gz,clear=Globe.clearLeg) {
+  if (!clear(x,z,gx,gz)) return false;
   const dx=Globe.dx(gx-x), dz=gz-z, length=Math.hypot(dx,dz), margin=helmRoom(0);
   if (length<=2*margin) return true;
   const k=margin/length;
   return Globe.clearLeg(x+dx*k,z+dz*k,gx-dx*k,gz-dz*k,passageRoom+margin);
 }
 
-Globe.passage = function(x, z, goalX, goalZ) {
+// Keep through traffic out of the highest risk water. A skipper can still
+// sail to a mark inside it or leave it. This is a routing constraint, not
+// a shoal: depth checks, emergency helm and shared marks stay independent.
+function passageClear(x,z,gx,gz) {
+  // The outer limit of the irregular rim is the one used by SeaRisk.at.
+  const outside=(area,x,z)=>Math.hypot(Globe.dx(area.x-x),area.z-z)>=1.19*area.R;
+  const hazards=SeaRisk.regions().filter(area=>area.level===4 && outside(area,x,z) && outside(area,gx,gz));
+  if (!hazards.length) return Globe.clearLeg;
+  return (ax,az,bx,bz)=>{
+    const dx=Globe.dx(bx-ax), dz=bz-az, length2=dx*dx+dz*dz;
+    for (const area of hazards) {
+      const t=length2 ? clamp((Globe.dx(area.x-ax)*dx+(area.z-az)*dz)/length2,0,1) : 0;
+      if (!outside(area,ax+t*dx,az+t*dz)) return false;
+    }
+    return Globe.clearLeg(ax,az,bx,bz);
+  };
+}
+
+Globe.passage = function(x, z, goalX, goalZ, clear=passageClear(x,z,goalX,goalZ)) {
   if (!this.clearLeg(x,z,x,z) || !this.clearLeg(goalX,goalZ,goalX,goalZ)) return null;
   const goal = {x:this.xNear(goalX,x),z:goalZ};
   const start = {x,z}, distance = Math.hypot(goal.x-x,goal.z-z);
@@ -172,7 +190,8 @@ Globe.passage = function(x, z, goalX, goalZ) {
   // Even an ocean crossing starts with a harbour manoeuvre. Reserve the
   // same turning room as a coastal route until the first offshore mark.
   const departing=!coastal && harbourNear(x,z);
-  if ((coastal || departing ? turnClear : Globe.clearLeg)(x,z,goal.x,goal.z)) return [goal];
+  const wideLeg=(ax,az,bx,bz)=>turnClear(ax,az,bx,bz,clear);
+  if ((coastal || departing ? wideLeg : clear)(x,z,goal.x,goal.z)) return [goal];
   const steps = [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1]];
   // Recheck each proposed straightening against the seabed. Keep intermediate
   // longitudes continuous even when the usable passage takes the longer way round.
@@ -192,7 +211,7 @@ Globe.passage = function(x, z, goalX, goalZ) {
     }
     return route;
   };
-  const search = (cell, maxLength, clear=Globe.clearLeg) => {
+  const search = (cell, maxLength, clear) => {
     const columns=this.width/cell, south=this.zMin+passageRoom, north=this.zMax-passageRoom;
     const rowsSouth=Math.ceil((south-z)/cell);
     const key = (col,row) => (row-rowsSouth)*columns + (col%columns+columns)%columns;
@@ -251,22 +270,22 @@ Globe.passage = function(x, z, goalX, goalZ) {
   if (coastal) {
     // Prefer a fair turn over a shortcut that just clears a shoal. A narrow
     // channel can still be sailed at the full ordinary sounding width.
-    const wide=search(60,distance+1600,turnClear);
+    const wide=search(60,distance+1600,wideLeg);
     if (wide) return wide;
-    if (this.clearLeg(x,z,goal.x,goal.z)) return [goal];
-    const narrow=search(60,distance+1600);
+    if (clear(x,z,goal.x,goal.z)) return [goal];
+    const narrow=search(60,distance+1600,clear);
     if (narrow) return narrow;
   }
   if (departing) {
     const outbound=(ax,az,bx,bz)=>{
       const first=(ax===x && az===z) || (bx===x && bz===z);
-      return (first ? turnClear : Globe.clearLeg)(ax,az,bx,bz);
+      return (first ? wideLeg : clear)(ax,az,bx,bz);
     };
     const wide=search(600,Infinity,outbound);
     if (wide) return wide;
-    if (this.clearLeg(x,z,goal.x,goal.z)) return [goal];
+    if (clear(x,z,goal.x,goal.z)) return [goal];
   }
-  return search(600,Infinity) || search(150,Infinity);
+  return search(600,Infinity,clear) || search(150,Infinity,clear);
 };
 
 // Store the very same boundary the climate model samples, in metres from the
@@ -741,7 +760,9 @@ const Chart = {
   },
   get stopAtMark() {
     const mark=this.target;
-    return mark===homeBayBerth || !!mark?.voyageId || mark?.kind==='waypoint';
+    // A fixed water destination needs a slow handover. Contract buoys
+    // can be intermediate gates that the pilot must sail through.
+    return mark?.kind==='waypoint' || (mark?.kind==='sounding' && this.places.includes(mark));
   },
   pilotage() {
     const I=this.target, x=Weather.absX(), z=Weather.absZ();
@@ -785,6 +806,7 @@ const Chart = {
     }
     if(this.offing) return leave();
     if(Boat.shoal){p.mode='blocked'; return p;}
+    const navigable=this.passage?.navigable ?? passageClear(x,z,nav.x,nav.z);
     const harbourRun=I.kind==='harbour' && windFrom!==null && !HarbourContracts.towing;
     // Inbound square rigs need room to wear. Survey the full arrival
     // once in pilot water rather than tacking between nearby shoals.
@@ -792,10 +814,10 @@ const Chart = {
     // Inside the fairway gate use the local berth approach instead.
     if ((inbound && nav.range>fairwayOffing() && !this.passage?.arrivalSurveyed && !this.passage?.beat) ||
         (!this.passage && harbourRun && harbourAt())) {
-      const beat=crossingTacks(x,z,I,wind,nav);
+      const beat=crossingTacks(x,z,I,wind,nav,navigable);
       if(beat) {
         this.tacking=null;
-        this.passage={x,z,wind,points:[I],beat,checkedFairway:true};
+        this.passage={x,z,wind,navigable,points:[I],beat,checkedFairway:true};
         this.firstTack=beat.rounded ? null : (beat.port?.score??Infinity)<(beat.starboard?.score??Infinity)?'port':'starboard';
       } else if (this.passage) this.passage.arrivalSurveyed=true;
     }
@@ -874,7 +896,7 @@ const Chart = {
     const moved=plan ? Math.hypot(Globe.dx(x-plan.x),z-plan.z) : Infinity;
     if (plan && moved>65) {
       const next=plan.points[0];
-      const clear=closing && plan.points.length===1 ? turnClear : Globe.clearLeg;
+      const clear=closing && plan.points.length===1 ? turnClear : navigable;
       if (!next || !clear(x,z,next.x,next.z)) plan=null;
       else {
         plan.x=x;plan.z=z;
@@ -886,7 +908,7 @@ const Chart = {
           const leg=chartLeg(x,z,onward.x,onward.z);
           if (leg.range<chartLeg(next.x,next.z,onward.x,onward.z).range &&
               Math.abs(angWrap(leg.bearing*radiansPerDegree-wind))>=reach(leg.bearing) &&
-              turnClear(x,z,onward.x,onward.z)) {
+              turnClear(x,z,onward.x,onward.z,navigable)) {
             plan.points.shift();
             this.tacking=null;
           }
@@ -902,10 +924,10 @@ const Chart = {
           const toGate=chartLeg(x,z,fairway[0].x,fairway[0].z);
           approaching=Math.cos((toGate.bearing-nav.bearing)*radiansPerDegree)>0;
         }
-        const path=fairway || Globe.passage(x,z,goal.x,goal.z);
+        const path=fairway || Globe.passage(x,z,goal.x,goal.z,navigable);
         if (path?.length) { points=path.slice(); break; }
       }
-      plan=this.passage={x,z,points,approaching,checkedFairway:checkFairway,wind,arrivalSurveyed:inbound};this.tacking=null;
+      plan=this.passage={x,z,navigable,points,approaching,checkedFairway:checkFairway,wind,arrivalSurveyed:inbound};this.tacking=null;
     }
     const points=plan.points;
     if (!points.length) return leave();
@@ -921,8 +943,7 @@ const Chart = {
       // reached the planned turn before following the original corridor.
       const [turn,goal]=points;
       const narrow=near<helmRoom(0) && !turnClear(turn.x,turn.z,goal.x,goal.z);
-      const clear=narrow ? Globe.clearLeg : turnClear;
-      if ((layQuay || near<80) && clear(x,z,goal.x,goal.z)) {
+      if ((layQuay || near<80) && (narrow ? navigable(x,z,goal.x,goal.z) : turnClear(x,z,goal.x,goal.z,navigable))) {
         points.shift();this.tacking=null;
       }
     }
@@ -953,7 +974,7 @@ const Chart = {
     const movedFix=tacks && Math.hypot(Globe.dx(x-tacks.x),z-tacks.z)>22;
     if (relaid || movedFix) {
       const room=helmRoom(Math.hypot(Boat.u,Boat.v));
-      const hold=!relaid && Globe.clearLeg(x,z,old.turn.x,old.turn.z) && roomToTurn(old.turn,room);
+      const hold=!relaid && navigable(x,z,old.turn.x,old.turn.z) && roomToTurn(old.turn,room);
       if (hold) {tacks.x=x; tacks.z=z;}
       else tacks=this.tacking={x,z,wind,angle,next,port:null,starboard:null};
       // In a narrow passage, take a shorter pair of tacks along its safe axis.
@@ -968,7 +989,7 @@ const Chart = {
           if (length<9) break;
           const turn={x:x-length*Math.sin(first),z:z+length*Math.cos(first)};
           const end={x:x+Globe.dx(next.x-x)*part,z:z+(next.z-z)*part};
-          if (Globe.clearLeg(x,z,turn.x,turn.z) && Globe.clearLeg(turn.x,turn.z,end.x,end.z) && roomToTurn(turn,room)) {
+          if (navigable(x,z,turn.x,turn.z) && navigable(turn.x,turn.z,end.x,end.z) && roomToTurn(turn,room)) {
             tacks[key]={turn,end,course:first,short:part<1};break;
           }
         }
@@ -1086,7 +1107,8 @@ const Chart = {
       if (!arrived && !missed) setReadout(el.lastElementChild, chartedPlaceName(I) + '　' + route);
     }
     if (!fixKnown) {
-      note=p.mode==='arrived' && I?.kind==='sounding' && cargo && Freight.nextMark(cargo)===I
+      note=p.mode==='blocked' ? lostFix()+' · '+navigationText(Boat.shoal?'poleHold':'chartBlockedAdvice') :
+        p.mode==='arrived' && I?.kind==='sounding' && cargo && Freight.nextMark(cargo)===I
         ? chartedPlaceNote(I) : lostFix();
       if (I) setReadout(el.lastElementChild,chartedPlaceName(I)+' · '+note);
     }
