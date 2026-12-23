@@ -37,11 +37,11 @@ export function bindShoreButtonTouches(panel) {
 
 export const SHORE_WALK_SPEED=1.75;
 
-export function advanceShoreGait(state,distance,dt,reducedMotion=false) {
+export function advanceShoreGait(state,distance,dt,reducedMotion=false,pace=SHORE_WALK_SPEED) {
   // Advance the gait from accepted terrain displacement, not input intent.
   // A blocked walk retains its phase and settles smoothly to a still eye.
   state.stride+=distance*4.2;
-  const target=dt>0?Math.min(1,distance/(SHORE_WALK_SPEED*dt)):0;
+  const target=dt>0?Math.min(1,distance/(pace*dt)):0;
   state.gaitAmount=target+(state.gaitAmount-target)*Math.exp(-12*dt);
   state.bob=reducedMotion?0:Math.sin(state.stride)*.022*state.gaitAmount;
 }
@@ -109,4 +109,14 @@ export function slideCampStep(roof,from,to) {
   if(Math.hypot(tangentU,tangentV)<1e-6)return null;
   const slide={u:from.u+tangentU,v:from.v+tangentV};
   return campPostStepBlocker(roof,from,slide)||blocksCampBenchStep(from,slide)?null:slide;
+}
+
+// The lantern swings from the captain's left hand. x, y and z are the ground underfoot, in the render frame.
+export function poseHandLamp(lamp,x,y,z,{yaw,stride,gaitAmount,bob,seated,motion}) {
+  const sn=Math.sin(yaw),cs=Math.cos(yaw);
+  const swing=motion.matches ? 0 : gaitAmount*Math.sin(stride*.5);
+  const reach=.39+.26*swing, hand=.31+.075*swing;
+  lamp[0]=x+sn*reach-cs*hand;
+  lamp[1]=y+(seated ? .61:1.04)+2*bob;
+  lamp[2]=z+cs*reach+sn*hand;
 }

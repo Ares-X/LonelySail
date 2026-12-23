@@ -102,9 +102,12 @@ const PortOffice = {
     return [...due,...HarbourContracts.dueTabs(port)];
   },
   // Each voyage brought home earns some talk on the quay, and in time another desk.
-  landfall({returns,heard}) {
+  landfall({returns,heard,relit}) {
     this.newDesks=desksOpenedBy(returns);
-    if (heard) toast(officeWord('quayTalk',{place:chartedPlaceName(heard),note:chartedPlaceNote(heard).match(/^.*?[。.]/)[0]}));
+    const talk=[];
+    if (relit) talk.push(officeWord('towerTalk'));
+    if (heard) talk.push(officeWord('quayTalk',{place:chartedPlaceName(heard),note:chartedPlaceNote(heard).match(/^.*?[。.]/)[0]}));
+    if (talk.length) toast(talk.join(' '));
   },
   open(tab,readLetter=false) {
     if (!VoyageSurvival.canAct) return;

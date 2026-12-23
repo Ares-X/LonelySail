@@ -55,7 +55,8 @@ function buildLighthouseRuin(){
   B.box(-3,-1,-3,3,.2,3,[.40,.35,.28],coastMaterial.quayStone);
   return B.build();
 }
-function buildLighthouse(state='lit') {
+// furnish adds what only one tower has (keepers-tower.js) before the mesh is built.
+function buildLighthouse(state='lit',furnish) {
   const B=new MeshBuilder(),{towerPaint,forgedIron}=vesselMaterial,limewash=lighthouseLimewash;
   addLighthouseShaft(B,6);
   B.cyl([0, 18, 0], [0, 18.4, 0], 2.2, 2.2, 14, [0.08, 0.08, 0.08], forgedIron);
@@ -88,6 +89,7 @@ function buildLighthouse(state='lit') {
   B.quad([1.2,3.15,-1.7], [1.2,4.35,0], [5.8,4.35,0], [5.8,3.15,-1.7], roof, towerPaint);
   B.quad([5.8,3.15,1.7], [5.8,4.35,0], [1.2,4.35,0], [1.2,3.15,1.7], roof, towerPaint);
   B.tri([5.55,3.2,-1.4], [5.55,4.22,0], [5.55,3.2,1.4], [0.72,0.67,0.57], towerPaint);
+  furnish?.(B);
   return B.build();
 }
 

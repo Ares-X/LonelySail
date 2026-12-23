@@ -10,7 +10,7 @@ const PineCampSite = (() => {
   const fire={x:landingWater.x+vx*64,z:landingWater.z+vz*64};
   function world(u,v) { return {x:fire.x+vz*u+vx*v,z:fire.z-vx*u+vz*v}; }
   return {
-    id:'windcut-pines', axes:[vz,-vx,vx,vz], landingWater, fire, camp:fire, landing:world(2.4,-7), world,
+    id:'windcut-pines', axes:[vz,-vx,vx,vz], landingWater, fire, camp:fire, landing:world(2.4,-7), firstLook:world(1.3,-.7), world,
     local(x,z) {
       const dx=Globe.dx(x-fire.x), dz=z-fire.z;
       return {u:dx*vz-dz*vx,v:dx*vx+dz*vz};

@@ -14,5 +14,7 @@ export default {
   ruin:'No light at the ruins. Former light pattern: ',
   unlit:'Unlit. Light pattern: ',
   lit:'Light pattern: ',
+  relit:'You lit it. Light pattern: ',
+  landingMark:'. The bottom off the tower is sand. In a low swell you can anchor and go ashore.',
   offshoreMark:'. The chart mark is in the water off the tower.'
 };

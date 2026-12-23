@@ -1,4 +1,6 @@
 export default {
+  "towerDarkTalk": "A skipper on the southwest run says, “That tower in the Turnsail Basin has been dark for years. At night I go the long way round.”",
+  "towerLitTalk": "A skipper on the southwest run says, “The Turnsail Basin light is burning again. At night I take the short way now.”",
   "sunTalk": "A sailor at the next table says, “Last time the sun went dark, I thought we had rain coming.”",
   "moonTalk": "A sailor says, “I saw the moon go into eclipse once. Same colour as that old copper pot.”",
   "rodLiftOffer": "Hold reel and raise the rod to swing the fish aboard, or use the net.",

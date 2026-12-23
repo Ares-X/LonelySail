@@ -9,6 +9,7 @@ import { CampAudio } from '../audio/camp-ambience.js';
 import { Storm } from '../world/storm.js';
 import { CampCooking } from './cooking.js';
 import { applyCampText, campText } from './text.js';
+import { poseHandLamp } from './controls.js';
 import { Ledger } from '../storage/ledger.js';
 import { toast } from '../ui/dom.js';
 import { S } from '../voyage/state.js';
@@ -111,14 +112,8 @@ const CampLife = {
     }
     trail[2]=S.simT;
     // One swinging pool of light for the sand, the undergrowth and the pit.
-    const {yaw,stride,gaitAmount,bob,seated,motion}=CampShore;
-    const sn=Math.sin(yaw),cs=Math.cos(yaw);
-    const swing=motion.matches ? 0 : gaitAmount*Math.sin(stride*.5);
-    const reach=.39+.26*swing, hand=.31+.075*swing;
     const lamp=sample.lantern;
-    lamp[0]=Globe.dx(pos.x-Waves.originX)+sn*reach-cs*hand;
-    lamp[1]=this.site.ground(uv.u,uv.v)+(seated ? .61:1.04)+2*bob;
-    lamp[2]=pos.z-Waves.originZ+cs*reach+sn*hand;
+    poseHandLamp(lamp,Globe.dx(pos.x-Waves.originX),this.site.ground(uv.u,uv.v),pos.z-Waves.originZ,CampShore);
     listener.distance=Math.hypot(uv.u,uv.v);
     const nearFire=smooth(.2,.6,sample.fire.flame)*(1-smooth(1.5,3,listener.distance));
     lamp[3]=(1-smooth(-.16,.075,local.sunElevation))*(1-.74*nearFire);

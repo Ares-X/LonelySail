@@ -6,7 +6,8 @@ import { transformSync } from 'esbuild';
 import { TAU, clamp, inView } from '../src/core/math.js';
 import { DEPARTURE, Globe, SeaRegions } from '../src/world/geography.js';
 import { chartedPlaceName } from '../src/i18n/world-places.js';
-import { northernTowers } from '../src/world/northern-lighthouse-sites.js';
+import { northernTowers, towerState } from '../src/world/northern-lighthouse-sites.js';
+import { comeAboard } from '../src/voyage/aboard.js';
 import { northernLighthouseMarks } from '../src/navigation/northern-lighthouse-marks.js';
 import { surveyBytes, surveyColumns, surveyRecord, surveyRows } from '../src/storage/account-records.js';
 import { fogChartless, northernFog } from '../src/world/layout.js';
@@ -32,15 +33,21 @@ function headless(path,host){
 }
 
 const cape=Islands.landmarks.find(I=>I.id==='charted-lighthouse');
-function fixture(){
+// The Turnsail Basin tower starts dark. Its light is one fact in the captain's account.
+const relit=northernTowers.find(tower=>tower.relight);
+const account=facts=>comeAboard({Ledger:{state:{story:{facts}}}});
+
+function fixture({lit=true}={}){
+  account(lit ? {[relit.relight]:{at:1,from:['tower:rose-swell']}} : {});
   // Keep the actual generated coastline. The frame host only substitutes GPU object handles.
   const meshes=[],worldLand=Islands.worldLand.map(I=>({...I}));
   const S={simT:0,lanternOn:0},Sky={night:1},Waves={originX:DEPARTURE.x,originZ:DEPARTURE.z};
   const scene={worldLand,active:[]};
   const host={
-    Globe,Sky,Waves,S,TAU,inView,islHeightJ,northernTowers,lighthouseLensY:19.4,Islands:scene,
+    Globe,Sky,Waves,S,TAU,inView,islHeightJ,northernTowers,towerState,lighthouseLensY:19.4,Islands:scene,
     buildLighthouse(state){assert.equal(state,'unlit');return meshes[0]={closed:true};},
-    buildLighthouseRuin(){return meshes[1]={ruin:true};}
+    buildLighthouseRuin(){return meshes[1]={ruin:true};},
+    keepersTower:{install(light,flash){light.power=()=>flash(S.simT);}}
   };
   const beacons=headless('render/lighthouse-beacons.js',host);
   const {installNorthernLighthouses}=headless('world/ancient-lighthouses.js',host);
@@ -90,6 +97,27 @@ test('five regional lamps keep the original short and long groups, independent o
     f.Sky.night=1;
     f.S.lanternOn=0;
   }
+});
+
+test('the Turnsail Basin tower is dark until its fact is learned; the other six do not read it',()=>{
+  assert.deepEqual(northernTowers.map(tower=>[tower.state,!!tower.relight]),
+    [['unlit',true],['lit',false],['ruin',false],['lit',false],['lit',false],['lit',false],['unlit',false]]);
+  const reading=lit=>{
+    const f=fixture({lit});
+    f.S.simT=.2;
+    return exact.map(([id,x,z])=>{
+      f.scene.active=[f.scene.worldLand.find(I=>I.id===id)];
+      return Boolean(f.nearestBeacon([x-f.Waves.originX,2.4,z-f.Waves.originZ]));
+    });
+  };
+  assert.deepEqual(reading(false),[false,true,false,true,true,true,false]);
+  assert.deepEqual(reading(true),[true,true,false,true,true,true,false]);
+  const mark=northernLighthouseMarks[0];
+  account({});
+  const dark=mark.description, six=northernLighthouseMarks.slice(1).map(other=>other.description);
+  account({[relit.relight]:{at:1,from:['tower:rose-swell']}});
+  assert.notEqual(mark.description,dark);
+  assert.deepEqual(northernLighthouseMarks.slice(1).map(other=>other.description),six);
 });
 
 test('the original Cape beams and sea reach are unchanged; unlit and ruined sites cannot win',()=>{

@@ -162,4 +162,5 @@ export default {
   "dailySaw": "见了{names}。",
   "dailyLearned": "记下{names}。",
   "dailyFact.fishing_first_swallow": "鱼吞饵时的动静",
+  "dailyFact.rose_swell_light": "回帆海盆的灯塔重新亮了",
 };

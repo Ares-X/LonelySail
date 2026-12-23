@@ -151,7 +151,7 @@ export default {
   chartWearPort:"Turn {degrees}° to port, away from the wind",
   chartWearStarboard:"Turn {degrees}° to starboard, away from the wind",
   chartAnchorRoute:"At anchor · Weigh anchor, then raise sail",
-  chartAnchorAdvice:"You’re at the woodland anchorage. Weigh anchor, then raise sail to get under way.",
+  chartAnchorAdvice:"You’re at the {anchorage}. Weigh anchor, then raise sail to get under way.",
   chartNearRoute:"Near the destination",
   coastPast:"Past the mark. Lower sail and let the boat slow.",
   coastStopped:"Check your depth. Anchor here or sail back to the mark.",
