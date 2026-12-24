@@ -33,6 +33,7 @@ export default {
   "shipLedgerDirect": "商行直购{name}",
   "shipLedgerInsure": "投保船险 · {name}",
   "shipLedgerRenew": "续保船险 · {name}",
+  "shipLedgerRelic": "旧船上的钱箱 · {name}",
   "shipLedgerSalvage": "打捞沉船 · {name}",
   "shipLedgerScrap": "沉船残值折现 · {name}",
   "salvagePending": "{name} · 待打捞",

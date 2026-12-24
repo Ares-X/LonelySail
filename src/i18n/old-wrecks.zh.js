@@ -1,0 +1,20 @@
+export default {
+  ahead:"前面是{name}的残骸",
+  "near-board":"{name}的名牌还钉在船尾，把船靠过去",
+  "near-crate":"甲板上还绑着一只木箱，把船靠过去",
+  "near-purse":"舱口边卡着一只钱箱，把船靠过去",
+  "take-board":"取下船名牌",
+  "take-crate":"钩回木箱",
+  "take-purse":"钩回钱箱",
+  slow:"减速至 3.6 节以内",
+  gone:"那件东西已经不在船上了。",
+  outOfReach:"船钩够不着，再靠近些。",
+  full:"补给舱满了，放不下木箱里的东西。",
+  "got-board":"名牌拆下来了，{name}几个字还认得出。回港后，船匠会把它挂在墙上。",
+  "got-crate":"木箱里还有一套能用的修船料，已收进补给舱。",
+  "got-purse":"钱箱里还剩 {coins} 银。",
+  lostTitle:"没回来的船",
+  sunk:"第{day}日沉在{water}。",
+  sailed:"一共走了 {distance}。",
+  board:"名牌捞了回来，挂在船匠的墙上。"
+};

@@ -3,6 +3,7 @@ import { Boat } from '../../vessels/boat-state.js';
 import { Globe, distantSeaBounds, inkSeaMark, templeSite } from '../../world/geography.js';
 import { clamp, scale3, smooth } from '../../core/math.js';
 import { State, bindTexture, setU } from '../gpu.js';
+import { HullWater } from '../../world/hull-water.js';
 import { Waves } from '../../world/waves.js';
 import { Sky } from '../../world/sky.js';
 import { Weather } from '../../world/weather.js';
@@ -64,8 +65,12 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, ima
   // Interpolate between adjacent wind bearings. Integer cycles per
   // 256 m keep the combed foam in place through floating-origin shifts.
   const sector=Waves.windAng*8/Math.PI, first=Math.floor(sector);
-  const bearing=i=>[Math.round(13*Math.sin(i*Math.PI/8))/256,Math.round(13*Math.cos(i*Math.PI/8))/256];
+  const bearing=(i,cycles=13)=>[Math.round(cycles*Math.sin(i*Math.PI/8))/256,Math.round(cycles*Math.cos(i*Math.PI/8))/256];
   setU(P,'uCombAxes',[...bearing(first),...bearing(first+1)]);
+  // The same holds for the lanes a current draws on the water. Wind and breaking seas rub them out.
+  const [setX,setZ]=Boat.stream, run=Math.hypot(setX,setZ), way=Math.atan2(setX,setZ)*8/Math.PI, course=Math.floor(way);
+  setU(P,'uStreamAxes',[...bearing(course,4),...bearing(course+1,4)]);
+  setU(P,'uStream',[HullWater.drift[0]%256,HullWater.drift[1]%256,smooth(.2,.8,run)*(1-smooth(6,12,W.wind)),way-course]);
   setU(P,'uWesterly',Math.max(W.westerly*smooth(3.5,8.2,breakingWind),smooth(.4,.95,galeWind)));
   placeSea(P); setU(P,'uSeaImage',+image);
   setU(P, 'uFoamAmt', Waves.whitecapAmount); setU(P, 'uBio', W.bio * smooth(-0.02, -0.12, Sky.sunDir[1]));

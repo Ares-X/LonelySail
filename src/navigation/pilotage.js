@@ -263,7 +263,7 @@ const PassagePilot = {
     const mail=OffshoreMail.live, relay=MailRelay.live;
     const returningCrew=mail && mail.stage!=='search' && Chart.target===OffshoreMail.mark;
     const returningBag=relay?.phase==='back' && Chart.target.id===MailRelay.letter(relay)[0];
-    this.helmBias=0;this.headway=Boat.u; this.slip=Boat.v;
+    this.helmBias=0;this.headway=Boat.u-Boat.streamAhead(); this.slip=Boat.v-Boat.streamAcross();
     this.stall=this.approachWatch=this.towWatch=this.tackWatch=null;
     this.departureTack=p.tack;
     this.nextFix=this.nextTack=0; this.routeRate=this.warp?1:this.rate; this.entered=p.nav.inside; 
@@ -499,10 +499,13 @@ const PassagePilot = {
     }
     const sternFlow=Boat.u-Boat.waterFlow[5], settle=-Math.expm1(-dt/3);
     this.headway+=(sternFlow-this.headway)*settle;
-    this.slip+=(Boat.v-this.slip)*settle;
+    this.slip+=(Boat.v-Boat.streamAcross()-this.slip)*settle;
     const wind=Math.atan2(-Boat.tw[0],-Boat.tw[1]);
     const current=angWrap(Boat.heading-wind);
-    let target=angWrap(this.heading-wind);
+    // Point up into a cross-current by the angle that keeps the track over the ground on the laid course.
+    const across=Boat.stream[0]*Math.cos(this.heading)-Boat.stream[1]*Math.sin(this.heading);
+    const crab=Math.asin(clamp(across/Math.max(1,Math.hypot(this.headway,this.slip)),-.7,.7));
+    let target=angWrap(this.heading-crab-wind);
     // Bear away a few degrees to regain steerage before pinching into the wind.
     if(Math.abs(target)<this.helmReach) target=Math.sign(target || current || 1)*this.helmReach;
     if (this.bayTurn && Boat.aws<4 &&

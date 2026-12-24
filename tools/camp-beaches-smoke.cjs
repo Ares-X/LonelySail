@@ -61,7 +61,7 @@ async function evening(page, id, name) {
   // At the edge of the water there is a reason in place of an order.
   await page.evaluate(() => {
     const {CampShore, CampLife} = sailQA, {beach} = CampLife;
-    let v = 0; while (beach.ground(0, v) > .75) v -= .2;
+    let v = 0; while (beach.ground(0, v) > .95) v -= .2;
     CampShore.player = beach.world(0, v); CampShore.face(beach.world(6, v), -.2);
   });
   assert.equal(await offered(page, null, '离水太近'), false);

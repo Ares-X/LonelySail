@@ -6,6 +6,7 @@ import { M4 } from '../core/math.js';
 import { beginCommands, beginPass, endPass, submitCommands } from './gpu.js';
 import { pipelinesReady } from './startup.js';
 import { Waves } from '../world/waves.js';
+import { Tide } from '../world/tide.js';
 import { WMap, Weather, elderWeather } from '../world/weather.js';
 import { Fish } from '../wildlife/flying-fish.js';
 import { DriftIce } from '../wildlife/ice-and-reef.js';
@@ -43,7 +44,7 @@ import { CampLife, CampShore, Fishing, HomeBay } from '../voyage/aboard.js';
 // The mirror and main view share simulation poses, the coast streaming deadline and one GPU device.
 const mirrorProjectionScale = .84;
 function seaReflectionView(vp) {
-  const flip=M4.ident(); flip[5]=-1;
+  const flip=M4.ident(); flip[5]=-1; flip[13]=2*Tide.level;
   const wide=M4.ident(); wide[0]=wide[5]=mirrorProjectionScale;
   return M4.mul(wide,M4.mul(vp,flip));
 }
@@ -95,7 +96,7 @@ function drawVoyageFrame(omit, timer) {
   Birds.build(Cam.vp, mirrorVP);
   timer?.begin('sceneReflection');
   beginMirror(mirrorBlurLevels(W));
-  const mirrorEye=[Cam.pos[0],-Cam.pos[1],Cam.pos[2]];
+  const mirrorEye=[Cam.pos[0],2*Tide.level-Cam.pos[1],Cam.pos[2]];
   // Overlapping ridges and both faces of the clipped shore would each run the
   // whole land shader. Their depth goes first, as it does for the main view.
   drawSurfaceObjects(mirrorVP, mirrorEye, lightVP, lanternPos, coastFrameTime, true, undefined, 'depth');

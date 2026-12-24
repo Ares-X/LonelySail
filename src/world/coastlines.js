@@ -13,6 +13,7 @@ import { bindTexture, linear, makeIndex, makeMesh, makeTexture, setU, writeTextu
 import { sleeperEye, sleeperNeck, sleeperSight } from '../shaders/undersea.js';
 import { coastMaterial } from '../shaders/vessels.js';
 import { Waves } from './waves.js';
+import { Tide } from './tide.js';
 import { SHOAL_REACH, SHOAL_SITES, SHOAL_TILES, radialDepth, shoalKind, surveyBed } from './shoaling.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { fbmJ, ihash, vnJ } from '../core/noise.js';
@@ -655,7 +656,7 @@ const Islands = {
     }
   },
   shoals: [],
-  // The depth the waves feel at a local (rebased) point; coastDepth in shoaling.wgsl.
+  // The depth the waves feel at a local (rebased) point at this tide; coastDepth in shoaling.wgsl.
   shoalDepth(lx, lz) {
     let depth=999;
     for(const {I,tile} of this.shoals){
@@ -665,7 +666,7 @@ const Islands = {
       const surveyed=tile && tile.row>=tile.n && Math.max(Math.abs(dx),Math.abs(dz))*tile.uv<.495;
       depth=Math.min(depth,surveyed ? -islHeightJ(I,dx,dz) : radial);
     }
-    return depth;
+    return depth+Tide.level;
   },
   // What shoaling.wgsl reads of that seabed.
   bindShoals(P) {

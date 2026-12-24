@@ -16,5 +16,6 @@ export default {
   "note-cargo":"In trouble. Pushed some cargo overboard: {cargo}.",
   "note-catch":"In trouble. Tipped out a basket of fish.",
   "note-swept":"A big sea swept the deck and took some cargo: {cargo}.",
+  "note-relic":"A name board came aboard from an old wreck.",
   "note-raised":"The boat sank here, and was later raised and repaired."
 };

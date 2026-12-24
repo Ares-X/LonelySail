@@ -77,11 +77,11 @@
 .passage-controls button:disabled{color:#818c88;background:#e1e3d9}
 #chart-detail details summary{cursor:pointer;color:#614328;font:12px/1.5 var(--sans);padding:4px 0}
 #chart-marginalia[open]{max-height:140px;overflow:auto}
-#chart-detail #chart-weather summary{color:var(--sea-ink);font-weight:600}
-#chart-weather p{font-size:11px}
-#chart-weather-table{width:100%;border-collapse:collapse;text-align:left;font-size:11px;font-variant-numeric:tabular-nums}
-#chart-weather-table :is(th,td){padding:4px 3px;border-bottom:1px solid #d6cebb;vertical-align:top}
-#chart-weather-table th{font-weight:600;white-space:nowrap}
+#chart-detail :is(#chart-weather,#chart-tides) summary{color:var(--sea-ink);font-weight:600}
+:is(#chart-weather,#chart-tides) p{font-size:11px}
+:is(#chart-weather-table,#chart-tides-table){width:100%;border-collapse:collapse;text-align:left;font-size:11px;font-variant-numeric:tabular-nums}
+:is(#chart-weather-table,#chart-tides-table) :is(th,td){padding:4px 3px;border-bottom:1px solid #d6cebb;vertical-align:top}
+:is(#chart-weather-table,#chart-tides-table) th{font-weight:600;white-space:nowrap}
 #chart-detail a,#clear-target,#chart-nearest,#chart-share,#chart-share-position{display:inline-block;margin-right:9px;background:none;border:0;padding:4px 0;color:#7c452e;font:600 12px/1.5 var(--sans);text-decoration:underline;text-underline-offset:3px}
 #chart-share-link{box-sizing:border-box;width:100%;border:1px solid #ac8358;border-radius:4px;padding:5px;color:var(--chart-ink);background:#f7eaca;font:12px var(--sans)}
 #chart-foot{display:flex;align-items:center;gap:12px;padding:6px 14px;border-top:1px solid #c3beac;color:#533a25;background:#ead5ae;font:11px/1.4 var(--sans);font-variant-numeric:tabular-nums}
@@ -177,7 +177,7 @@
   #chart{width:calc(100vw - 16px)}
   #chart .panel-head{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 8px;padding:8px 10px}
   .chart-title-block{gap:7px}.chart-seal{width:29px;height:29px}#chart-title{font-size:clamp(17px,5.4vw,21px)}.chart-scales button{min-width:42px;padding:4px 5px}
-  .chart-readings{grid-column:1/-1;grid-row:2;margin:0;gap:14px}.chart-readings div{display:flex;align-items:baseline;gap:5px}
+  .chart-readings{grid-column:1/-1;grid-row:2;margin:0;gap:14px}.chart-readings div{white-space:nowrap}
   .chart-readings dt,.chart-readings dd{font-size:11px}#chart .panel-close{grid-column:3;grid-row:1}
   .chart-body{grid-template-columns:1fr;grid-template-rows:minmax(155px,1fr) auto;height:calc(100dvh - 122px)}
   .chart-aside{border-left:0;border-top:1px solid #b2ad9e;padding:6px 10px;max-height:min(35dvh,305px)}
@@ -191,7 +191,7 @@
   #chart-log{margin-left:auto}
 }
 @media(pointer:coarse){.chart-control,.chart-catalog button,.passage-controls :is(button,select),#tack-options button,#chart .panel-close{min-height:44px}.chart-control,#chart .panel-close{min-width:44px}}
-@media(pointer:coarse){#chart-detail #chart-weather summary{min-height:44px;align-content:center}}
+@media(pointer:coarse){#chart-detail :is(#chart-weather,#chart-tides) summary{min-height:44px;align-content:center}}
 @media(max-height:540px) and (min-width:561px){
   /* A sideways phone has room for the note or the places, and the places are what one came for. */
   #chart-survey-empty{display:none}#places{min-height:100px}

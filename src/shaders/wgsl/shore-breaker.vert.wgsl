@@ -24,6 +24,7 @@ struct gl_DefaultUniformBlock {
     uShoalC: array<vec4<f32>, 6>,
     uShoalTile: array<vec4<f32>, 2>,
     uShoalN: f32,
+    uTide: f32,
     uGaleSea: vec2<f32>,
     uGustWater: vec4<f32>,
 }

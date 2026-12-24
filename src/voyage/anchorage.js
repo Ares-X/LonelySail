@@ -10,6 +10,7 @@ import { DEPARTURE, Globe } from '../world/geography.js';
 import { M4, TAU, clamp, lerp, mix3, smooth } from '../core/math.js';
 import { State, draw, setU } from '../render/gpu.js';
 import { Waves } from '../world/waves.js';
+import { Tide, highestTide } from '../world/tide.js';
 import { Sky } from '../world/sky.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { addAnchorRollerCheek } from '../vessels/parts/anchor-roller-cheek.js';
@@ -46,6 +47,8 @@ import { CampShore } from '../camping/shore.js';
 import { OffshoreMail } from '../harbour/offshore-mail.js';
 import { FogVoyage } from '../harbour/fog-voyage.js';
 
+// A night at anchor and the forenoon after it, in ship's hours: both low waters of a day.
+const layover=25;
 const splice=.8, linkPitch=.046, maxLinks=144, windlassTime=1.3;
 const {forgedIron}=vesselMaterial;
 function link(mesh,point) {
@@ -139,7 +142,7 @@ const Anchorage = {
     const reach=.6*Boat.ship.length;
     if (speed>.02) {
       for(let t=0;t<=32+reach/speed;t+=Math.min(2,3/speed)) {
-        const depth=-Islands.chartDepth(x+vx*t,z+vz*t);
+        const depth=Tide.level-Islands.chartDepth(x+vx*t,z+vz*t);
         if (depth<Boat.ship.depth*1.3+Boat.ship.loadDraft+.8) {
           this.warnUntil=S.simT+6;
           break;
@@ -174,18 +177,19 @@ const Anchorage = {
   },
   syncHolding() {
     if (!this.point) return;
-    const {depth,kind}=this.point;
-    setReadout(byId('anchor-holding'),campText('anchorHolding',{depth:depth.toFixed(1),bed:campText('anchorBed-'+kind)}));
+    const {depth,kind}=this.point, over=tide=>(depth+tide).toFixed(1);
+    setReadout(byId('anchor-holding'),campText('anchorHolding',{depth:over(Tide.level),low:over(Tide.lowest(layover)),bed:campText('anchorBed-'+kind)}));
   },
-  survey(point,ship,cargoKg,position) {
+  // water: how high the sea is counted on to stand over the mean level the bed is charted from.
+  survey(point,ship,cargoKg,position,water=Tide.lowest(layover)) {
     // Sound from mean sea level so a passing crest cannot change a berth.
     const bed=fishingBedAt(point,0);
     if (bed.kind==='deep' || bed.depth>18) return 'anchorTooDeep';
     if (bed.kind==='rock') return 'anchorRock';
     const sections=waterplanes.get(ship);
     const draft=1.3*ship.depth+ship.loadDraft+cargoKg/(seaDensity*sections.hydro.waterplaneM2);
-    const safeDepth=draft+.55;
-    if (bed.depth<safeDepth) return 'anchorTooShallow';
+    const safeDepth=draft+.55-water, afloatNow=safeDepth+Math.min(0,water-Tide.level);
+    if (bed.depth<safeDepth) return bed.depth<afloatNow ? 'anchorTooShallow' : 'anchorLowWater';
     const bow=.38*ship.length, scope=clamp(.38*bed.depth,1.2,5);
     // The entire swept berth has to clear the bed, including the loaded keel
     // and stern as the boat swings around its bow. Test the same quay fenders
@@ -196,8 +200,8 @@ const Anchorage = {
         return 'anchorPier';
       for (const section of sections) for (let side=-1;side<=1;side+=2) {
         const edge=side*(section.edge+.7);
-        if (Islands.chartDepth(x+section.z*fx+edge*fz,z+section.z*fz-edge*fx)>-safeDepth)
-          return 'anchorReef';
+        const ground=Islands.chartDepth(x+section.z*fx+edge*fz,z+section.z*fz-edge*fx);
+        if (ground>-safeDepth) return ground>-afloatNow ? 'anchorReef' : 'anchorLowWater';
       }
       return '';
     };
@@ -230,7 +234,7 @@ const Anchorage = {
       const a=angle+i*.24, dx=Math.sin(a), dz=Math.cos(a);
       let slope=oldMole.skyline(point,-dx,-dz);
       for (let d=20;d<=245 && slope<.12;d+=15) {
-        slope=Math.max(slope,(Islands.chartDepth(point.x-d*dx,point.z-d*dz)-1)/d);
+        slope=Math.max(slope,(Islands.chartDepth(point.x-d*dx,point.z-d*dz)-Tide.level-1)/d);
       }
       if (i===0) {
         if (!slope) break;
@@ -361,7 +365,9 @@ const Anchorage = {
     else finish();
   },
   wake(dawn,hours) {
+    const before=Tide.level;
     S.wt+=60*hours;
+    Boat.y+=Tide.level-before;
     Weather.hour=dawn; Weather.hourTgt=null; Weather.lastSolarX=Weather.absX();
     Weather.sampleNatural(); Weather.advancePreview(0);
     Object.assign(Weather.cur,Weather.compute(Weather.F));
@@ -434,11 +440,12 @@ const Anchorage = {
     } catch { return false; }
   },
   // A continuation has no browser history entry. Recheck the same berth
-  // against the hull, loaded draft and swing circle on both restore paths.
+  // against the hull, loaded draft and swing circle on both restore paths. The tide has moved on since
+  // the anchor went down and cannot take the berth away.
   recover(saved,position,ship) {
     if (!position || position.area>.08 || ![saved.x,saved.z,saved.cargoKg].every(Number.isFinite) || saved.cargoKg<0) return null;
     const point={x:Globe.xNear(saved.x,DEPARTURE.x),z:saved.z};
-    const survey=this.survey(point,ship,Math.max(saved.cargoKg,Freight.cargoKg),position);
+    const survey=this.survey(point,ship,Math.max(saved.cargoKg,Freight.cargoKg),position,highestTide);
     if (typeof survey==='string' || !this.contains(survey,position.x,position.z)) return null;
     CampLife.restore(saved.camp,position.waveTime);
     return survey;
@@ -481,7 +488,7 @@ const Anchorage = {
     eye[1]=eyeY;
     const axis=mix3(lead,start,swing);
     const join=mix3(axis,eye,splice);
-    const elbow=[lead[0],Math.max(lerp(join[1],lead[1],.1),-.72*ship.depth),lead[2]];
+    const elbow=[lead[0],Math.max(lerp(join[1],lead[1],.1),Tide.level-.72*ship.depth),lead[2]];
     chainSpan(P,tackle.links,lead,elbow,true);
     chainSpan(P,tackle.chain,elbow,join);
     // Retain the resting model matrix on the submerged portion of the rode.

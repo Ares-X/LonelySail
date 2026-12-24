@@ -5,7 +5,7 @@ import { FLEET_SPECS, shipRecord } from '../vessels/fleet-catalog.js';
 import { fishingBaits } from '../fishing/species.js';
 import { contractBooks } from '../harbour/contract-books.js';
 import { storyRecord } from '../story/facts.js';
-import { archaeologyRoutes, fishRecord, homeBayOrnaments, shipHistoryRecord, surveyBytes, surveyRecord, voyageLogRecord } from './account-records.js';
+import { archaeologyRoutes, fishRecord, homeBayOrnaments, shipHistoryRecord, surveyBytes, surveyRecord, voyageLogRecord, wreckFinds } from './account-records.js';
 import { SaveVersionError } from './save-messages.js';
 
 const chartLayout=3;
@@ -137,7 +137,9 @@ export const AccountSchema = {
         nav.crests.some(id=>typeof id!=='string' && !Number.isSafeInteger(id)) ||
         nav.wrecks.length>24 || nav.wrecks.some(w=>!record(w) || typeof w.id!=='string' || !w.id ||
           !knownShip(w.ship) || typeof w.name!=='string' || typeof w.reason!=='string' ||
-          !Number.isFinite(w.x) || !Number.isFinite(w.z)))
+          !Number.isFinite(w.x) || !Number.isFinite(w.z) || !Number.isSafeInteger(w.day) || w.day<1 ||
+          !Array.isArray(w.salvaged) || new Set(w.salvaged).size!==w.salvaged.length || w.salvaged.some(id=>!wreckFinds.includes(id)) ||
+          !(w.history===null || shipHistoryRecord.valid(w.history))))
       throw Error(t('storage','voyageRecordInvalid'));
     if (!Number.isSafeInteger(saved.finance.noClaimStreak) || saved.finance.noClaimStreak<0 ||
         !Number.isSafeInteger(saved.finance.claimPenalty) || saved.finance.claimPenalty<0)

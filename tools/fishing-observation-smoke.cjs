@@ -225,7 +225,7 @@ async function pair(page,seed,follow) {
 runBrowserSmoke(async browser=>{
     console.log('birds',JSON.stringify(await voyage(browser,'flying-fish',9,'birds',(p,f)=>follow(p,f,false))));
     console.log('ledge',JSON.stringify(await voyage(browser,'fishing-ledge',7,'ledge',ledge)));
-    console.log('departure',JSON.stringify(await voyage(browser,'flying-fish',5,'departure',(p,f)=>follow(p,f,true))));
+    console.log('departure',JSON.stringify(await voyage(browser,'flying-fish',7,'departure',(p,f)=>follow(p,f,true))));
     await voyage(browser,'13',317,null,async page=>{
       await page.evaluate(()=>{
         const {Fishing,Boat,Weather}=sailQA;

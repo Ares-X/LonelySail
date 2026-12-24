@@ -11,6 +11,7 @@ import { MeshGeometry } from '../vessels/mesh-geometry.js';
 import { vesselMesh } from '../vessels/vessel-mesh.js';
 import { Weather } from '../world/weather.js';
 import { nearbyScenery, requestScenery } from '../world/coastlines.js';
+import { heartSet } from '../world/currents.js';
 import { seaFilm } from '../render/static-targets.js';
 import { Cam } from '../voyage/camera.js';
 import { common } from '../render/voyage-uniforms.js';
@@ -66,7 +67,9 @@ const DriftIce = {
     if(!this.poses){
       this.poses=new Float32Array(73*73*3*8);this.visible=new Float32Array(this.poses.length);
     }
-    this.ox=Globe.dx(area.x-Waves.originX)+.0891*S.simT;this.oz=area.z-Waves.originZ-.06457*S.simT;
+    // The whole field goes with the set at the heart of its sea.
+    const [setX,setZ]=heartSet(area.id);
+    this.ox=Globe.dx(area.x-Waves.originX)+setX*S.simT;this.oz=area.z-Waves.originZ+setZ*S.simT;
     const gx=2*Math.floor((Boat.x-this.ox)/(2*this.spacing)),gz=2*Math.floor((Boat.z-this.oz)/(2*this.spacing));
     if(gx!==this.cx||gz!==this.cz)this.populate(gx,gz);
     const c=Math.cos(Boat.heading),s=Math.sin(Boat.heading),ship=Boat.ship,half=ship.length*.52;

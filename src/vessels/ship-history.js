@@ -25,6 +25,12 @@ export const ShipHistory={
     notes.push({kind,day,water,...(cargo && {cargo})});
     if (notes.length>shipHistoryRecord.noteLimit) notes.shift();
   },
+  // She stays where she went down, and her accounts close with her.
+  lost(draft,wreck,history) {
+    const {wrecks}=draft.navigation;
+    wrecks.push({day:this.day(draft),...wreck,salvaged:[],history:history ?? null});
+    if (wrecks.length>24) wrecks.shift();
+  },
   // One leg under way, with the seas that struck on it. Returns the temper it finished, if any.
   sail(draft,ship,{metres,shoal,height,crests}) {
     const history=this.of(draft,ship), day=this.day(draft), water=this.water();

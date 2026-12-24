@@ -1,20 +1,36 @@
 'use strict';
-// #209: controlled CPU policy model. Wallets are production transactions;
-// passages/cast decisions are timed scenarios, not real-player or sea-physics logs.
+// #209: how fast each way of playing earns, and what it buys. Wallets, prices and quotas are production
+// transactions; passages, casts and landings are timed scenarios, not player telemetry or sea physics.
+// node tools/ten-hour-economy.cjs [--seeds=20] [--policy=angler] [--pace=1] [--hours=10] [--json] [--trace]
+// Wreck salvage waits for PR #1475 and ocean currents for PR #1473: neither is in this tree.
 const assert=require('node:assert/strict');
-const {sourceHost,memoryAccount,workshop,checkTransactions}=require('./first-hour-economy.cjs');
+const {sourceHost,memoryAccount,workshop,checkTransactions,passage,catchWeight,seaCosts,lightTower,autopilotFactor,learnerFactor}=
+  require('./first-hour-economy.cjs');
 
-const hours=10, minute=60, hour=60*minute, horizon=hours*hour;
+const option=(name,fallback)=>process.argv.find(arg=>arg.startsWith('--'+name+'='))?.slice(name.length+3)??fallback;
+const minute=60, hour=60*minute, hours=Number(option('hours',10)), horizon=hours*hour;
+const ladder=['junk','catamaran','black-pearl'], refits=['helm','rig','hull'];
+const sailor={boatFactor:autopilotFactor,pace:8,parts:refits,boats:ladder,strikes:.085};
+// Casting times and landings. The practised figures lean on a scripted angler with a .35 s reaction in the QA build
+// (float 44 casts, mean 58 s, all landed; deep drop 26 strings held for a second bite, mean 161 s, 16 with a mate;
+// bluefin 15 hooked, 12 landed, 57 to 126 s each), eased for human hands. The casual ones are assumptions.
+const casual={catchRate:.65,cast:[58,113]}, practised={catchRate:.9,cast:[45,80]};
 const policies={
-  fishing:{actions:['fish'],boatFactor:[.60,.83],catchRate:.65,cast:[58,113],parts:['helm','hull','rig'],boats:['junk'],dyes:false},
-  freight:{actions:['glass'],boatFactor:[.58,.87],catchRate:0,cast:[],parts:['rig','hull','helm'],boats:['junk','catamaran','black-pearl'],dyes:false},
-  wandering:{actions:['fish','salvage','glass','pause'],boatFactor:[.39,.73],catchRate:.35,cast:[85,158],parts:['helm','hull'],maxPart:1,boats:['junk'],dyes:true},
-  money:{actions:['earning'],boatFactor:[.58,.87],catchRate:0,cast:[],parts:['rig','hull','helm'],boats:['junk','catamaran','black-pearl'],dyes:false}
+  casual:{...sailor,label:'随手钓（四竿就回）',actions:['fish'],...casual},
+  angler:{...sailor,label:'认真钓（两港之间）',actions:['angle'],...practised},
+  bluefin:{...sailor,label:'守潮线钓蓝鳍',actions:['bluefin'],...practised},
+  deep:{...sailor,label:'深放钓底',actions:['deep'],...practised},
+  freight:{...sailor,label:'只送灯具',actions:['glass']},
+  money:{...sailor,label:'挑最赚的货',actions:['earning']},
+  keeper:{...sailor,label:'送货养灯塔',actions:['tower']},
+  wandering:{label:'边逛边做（不快进）',actions:['fish','salvage','glass','pause'],boatFactor:learnerFactor,pace:1,strikes:.33,
+    catchRate:.35,cast:[85,158],parts:['helm','hull'],maxPart:1,boats:['junk'],dyes:true}
 };
-const seedCount=()=>Number(process.argv.find(arg=>arg.startsWith('--seeds='))?.slice(8)??200);
+const deepDrop={time:[150,180],landed:.9,mate:.6,hooks:3}, party={time:[55,130],landed:.8,rest:1200,search:45};
 const quantile=(values,p)=>[...values].sort((a,b)=>a-b)[Math.floor((values.length-1)*p)];
 const round=n=>Math.round(n*100)/100;
 const distrib=values=>Object.fromEntries([.1,.5,.9].map(p=>['p'+p*100,round(quantile(values,p))]));
+const tally=values=>Object.fromEntries([...values.reduce((m,v)=>m.set(v,(m.get(v)??0)+1),new Map())].sort((a,b)=>b[1]-a[1]));
 
 function wishList(e,policy){
   const {Ledger,Shipyard,Boat,FLEET_SPECS}=e;
@@ -25,22 +41,22 @@ function wishList(e,policy){
   }
   for(const id of policy.boats)if(!state.fleet.owned[id]){
     const next=FLEET_SPECS.find(s=>s.id===id);
-    const block=Shipyard.berthBlock(next,state);
-    items.push({kind:'ship',id,key:'ship:'+id,price:Shipyard.unlockStatus(next,state).activePrice,block});
+    items.push({kind:'ship',id,key:'ship:'+id,price:Shipyard.unlockStatus(next,state).activePrice,block:Shipyard.berthBlock(next,state)});
   }
   if(policy.dyes)for(const id of ['indigo','madder'])if(!fit.wardrobe.includes(id))
     items.push({kind:'dye',id,key:'dye:'+ship.id+':'+id,price:Shipyard.dyes[id].price});
   return items;
 }
 
-async function simulate(e,key,seed,followUp=false) {
-  const {AccountSchema,Ledger,Shipyard,FishMarket,Freight,ShoreSalvage,Provisions,Boat,Weather,seaClimateAt,S,Globe,
-    HARBOURS,chartLeg,lerp,mulberry32,fishingSpecies,feedingWeight,fishingConditions,pickFeedingFish,
-    FLEET_SPECS,VoyageSurvival,PROVISIONS_ITEMS,harbourTrip,advanceHarbourTrip,harbourAt}=e;
+async function simulate(e,key,seed) {
+  const {AccountSchema,Ledger,Shipyard,FishMarket,Freight,ShoreSalvage,Provisions,Boat,Weather,S,Globe,
+    HARBOURS,chartLeg,lerp,mulberry32,fishingSpecies,feedingWeight,fishingBottomWeight,fishingLayerWeight,fishingConditions,pickFeedingFish,
+    FLEET_SPECS,VoyageSurvival,PROVISIONS_ITEMS,harbourTrip,advanceHarbourTrip,SeaRisk,tideLine,northernTowers}=e;
   const rng=Object.fromEntries(['policy','sail','fish','repair','salvage','cargo'].map((name,i)=>
     [name,mulberry32((seed^Math.imul(i+1,0x9e3779b9))>>>0)]));
   const n=(which,lo,hi)=>lerp(lo,hi,rng[which]());
-  const policy=policies[key], state=AccountSchema.fresh(), flush=memoryAccount(e,state), book=()=>Ledger.state;
+  const policy=policies[key], pace=Number(option('pace',policy.pace));
+  const state=AccountSchema.fresh(), flush=memoryAccount(e,state), book=()=>Ledger.state;
   const home=HARBOURS.find(p=>p.id==='home'),cape=HARBOURS.find(p=>p.id==='cape');
   const other=()=>port===home?cape:home, range=(a,b)=>chartLeg(a.x,a.z,b.x,b.z).range;
   const setPoint=p=>{site=p;Boat.x=p.x;Boat.z=p.z;};
@@ -50,56 +66,48 @@ async function simulate(e,key,seed,followUp=false) {
   Object.assign(Freight,{voyage:null,sinceSave:0,saving:false,lostCargoId:null,weighedAccount:null});
   Object.assign(ShoreSalvage,{busy:false,card:null,lift:null,floatingBox:null});
   Object.assign(Provisions,{repair:null,repairButton:{},mealButton:{},repairCard:{},repairCancel:{},repairText:{}});
-  let t=0, port=home, site=home, onDock=true,nextMark=hour,catches=0,supplyCoins=0,repairCoins=0,assetCoins=0,
-    oneTime=0,holdSales=0,limit=horizon,follow=null;
-  const samples=[], events=[], freightRates={}, actionCount={}, sold={};
+  // t is the player's clock, sun the world's. They part company on a fast passage.
+  let t=0,sun=0,port=home,site=home,onDock=true,nextMark=hour,catches=0,assetCoins=0,oneTime=0,partyAt=0,emptyAt=null;
+  const samples=[],events=[],rates={},sold={},broke=[];
   const note=(group,id,before,more={})=>{
     const delta=book().coins-before;
     events.push({t:round(t),group,id,ship:Boat.ship.id,port:port.id,delta,...more});
     return delta;
   };
-  const desires=()=>wishList(e,policy);
   function snap() {
-    const current=book(), wanted=desires(), net=current.finance.income-current.finance.expense;
-    const affordable=wanted.filter(item=>current.coins>=item.price),atCounter=onDock?affordable.filter(item=>!item.block):null;
-    return {cash:current.coins,assetCoins,supplyCoins,repairCoins,oneTime,ongoing:net+assetCoins-oneTime,
-      port:onDock?port.id:null,wanted:wanted.map(({key,price})=>({key,price})),atCounter:atCounter?.length??null,canFund:affordable.length,
-      ship:Boat.ship.id,trips:harbourTrip(current).count,financeTurns:current.finance.turn,holdKg:round(FishMarket.holdKg(current.fishMarket))};
+    const current=book(), wanted=wishList(e,policy);
+    return {cash:current.coins,ongoing:current.finance.income-current.finance.expense+assetCoins-oneTime,
+      port:onDock?port.id:null,wanted:wanted.map(({key,price})=>({key,price})),canFund:wanted.filter(item=>current.coins>=item.price).length,
+      ship:Boat.ship.id,trips:harbourTrip(current).count};
   }
-  const weather=()=>{Weather.hour=(6.52+t/60)%24;S.simT=S.t=t;Weather.cur={storm:0,rain:0,fogA:0,wind:7,cloud:.18,waterC:seaClimateAt(site.x,site.z,0).waterC};};
+  const weather=()=>{
+    Weather.hour=(6.52+sun/60)%24;S.simT=S.t=sun;
+    Weather.cur={storm:0,rain:0,fogA:0,wind:7,cloud:.18,waterC:e.seaClimateAt(site.x,site.z,0).waterC};
+  };
   weather();
-  function wait(seconds){
+  function wait(seconds,world=seconds){
     assert.ok(seconds>0);
-    const end=t+seconds;
-    while(nextMark<end && nextMark<=limit){
-      const value=snap();
-      if(nextMark<=horizon)samples.push(value);
-      if(follow && nextMark>=horizon)follow.hours.push({hour:nextMark/hour,actualPort:harbourAt()?.id??null,...value});
-      nextMark+=hour;
-    }
-    t=end;weather();return t<=limit;
+    for(t+=seconds;nextMark<=Math.min(t,horizon);nextMark+=hour)samples.push(snap());
+    sun+=world;weather();return t<=horizon;
   }
   async function touchTrip(berth) {
     const {x,z}=site, old=harbourTrip(book());
     if(advanceHarbourTrip(old,x,z,berth)===old)return;
-    await Ledger.change(draft=>{
-      draft.navigation.tradeTrip=advanceHarbourTrip(harbourTrip(draft),x,z,berth);
-    });
+    await Ledger.change(draft=>{draft.navigation.tradeTrip=advanceHarbourTrip(harbourTrip(draft),x,z,berth);});
   }
-  function station(){
-    const to=other(),leg=chartLeg(port.x,port.z,to.x,to.z),f=920/leg.range;
+  // A point so many metres out along the passage to the other port.
+  function station(metres){
+    const to=other(),leg=chartLeg(port.x,port.z,to.x,to.z),f=metres/leg.range;
     return {x:lerp(port.x,leg.x,f),z:lerp(port.z,leg.z,f)};
   }
   async function cruise(to,cargo=false,arrival=false){
-    const from=site, length=range(from,to), fit=Shipyard.fit(Boat.ship.id);
-    const planned=Boat.ship.hullSpeed*n('sail',...policy.boatFactor);
-    // Rig raises force, not hull limiting speed; the chord model intentionally
-    // does not convert the 12% force into an invented speed benefit.
-    const speed=planned*(1-.003*Math.max(0,70-fit.condition));
-    const elapsed=Math.max(15,length/speed),steps=Math.ceil(elapsed/90),dt=elapsed/steps;
+    const from=site, fit=Shipyard.fit(Boat.ship.id), towed=FishMarket.lashedFish(book().fishMarket)?.kg??0;
+    const speed=Boat.ship.hullSpeed*(1+.05*fit.rig)*n('sail',...policy.boatFactor)*(1-.003*Math.max(0,70-fit.condition))
+      /Math.sqrt(1+.5*towed/(towed+130*Boat.ship.inertia));
+    const clocks=passage(Math.max(15,range(from,to)/speed),pace),steps=Math.ceil(clocks.ship/90),dt=clocks.ship/steps;
     onDock=false;
     for(let i=1;i<=steps;i++){
-      if(!wait(dt))return false;
+      if(!wait(clocks.player/steps,clocks.world/steps))return false;
       const q=i/steps;setPoint({x:from.x+Globe.dx(to.x-from.x)*q,z:lerp(from.z,to.z,q)});
       await touchTrip(null);
       if(cargo){
@@ -112,313 +120,281 @@ async function simulate(e,key,seed,followUp=false) {
     if(arrival){port=to;onDock=true;await touchTrip(to.id);}
     return true;
   }
+  const water=()=>fishingConditions(Weather.hour,Weather.forecastAt(site.x,site.z,sun,Weather.hour));
+  const keep=(species,lash=false,weight=catchWeight(e,species,rng.fish))=>
+    FishMarket.recordCatch('ten-hour-'+catches++,{species,weight,length:Math.cbrt(weight/species.mass),visualSeed:1},null,true,lash);
+  // Short of the price: remember what for, and go without.
+  function afford(price,what){
+    if(book().coins>=price)return true;
+    broke.push(what);return false;
+  }
+  async function stock(bait,count){
+    const short=Math.ceil((count-book().fishMarket.bait[bait])/FishMarket.packSize);
+    if(short<=0)return true;
+    const packs=[1,2,4].find(size=>size>=short)??4,item=e.fishingBaits.find(b=>b.id===bait);
+    if(!afford(item.packPrice*packs,'鱼饵'))return book().fishMarket.bait[bait]>0;
+    const before=book().coins;await FishMarket.buy(bait,port.id,packs);note('purchase','bait',before);
+    return true;
+  }
   async function cast(){
-    const bait='shrimp';
-    if(!book().fishMarket.bait[bait])return true;
-    const bed=e.fishingBedAt(site);
-    assert.notEqual(bed.kind,'dry','ordinary policy cast must place the hook origin in water');
+    if(!book().fishMarket.bait.shrimp)return true;
+    assert.notEqual(e.fishingBedAt(site).kind,'dry','a cast must land in water');
     if(!wait(n('fish',...policy.cast)))return false;
-    await Ledger.change(d=>{d.fishMarket.bait[bait]--;});
+    await Ledger.change(d=>{d.fishMarket.bait.shrimp--;});
     if(rng.fish()>policy.catchRate)return true;
-    const ground=e.fishingGroundAt(site).id,conditions=fishingConditions();
-    const species=pickFeedingFish(s=>s.trophy||!s.food.includes(bait)?0:feedingWeight(s,ground,conditions),rng.fish,fishingSpecies);
-    if(species){
-      const length=n('fish',...species.length),kg=species.mass*length**3;
-      assert.ok(kg<14,'this ordinary-fishing arm must not simulate a forced trophy');
-      await FishMarket.recordCatch('ten-hour-'+catches++,{species,weight:kg},null,true);
+    const ground=e.fishingGroundAt(site).id,conditions=water();
+    const species=pickFeedingFish(s=>s.trophy||!s.food.includes('shrimp')?0:feedingWeight(s,ground,conditions),rng.fish,fishingSpecies);
+    if(species)await keep(species);
+    return true;
+  }
+  async function drop(){
+    const bait=book().fishMarket.bait.shrimp;
+    if(!bait)return true;
+    if(!wait(n('fish',...deepDrop.time)))return false;
+    await Ledger.change(d=>{d.fishMarket.bait.shrimp-=Math.min(bait,deepDrop.hooks);});
+    if(rng.fish()>deepDrop.landed)return true;
+    const ground=e.fishingGroundAt(site).id,conditions=water(),bed=e.fishingBedAt(site);
+    const weigh=s=>s.trophy||!s.food.includes('shrimp')?0:feedingWeight(s,ground,conditions,true)*
+      (s.substrate?fishingBottomWeight(s,bed.kind):.3)*fishingLayerWeight(s,bed.depth-1,bed.depth,conditions.period);
+    for(let fish=0;fish<(rng.fish()<deepDrop.mate?2:1);fish++){
+      const species=pickFeedingFish(weigh,rng.fish,fishingSpecies);
+      if(species)await keep(species);
     }
     return true;
   }
-  async function fishTrip(){
-    const bait='shrimp',stock=book().fishMarket.bait[bait];
-    if(stock<4){
-      const item=e.fishingBaits.find(b=>b.id===bait);
-      if(book().coins>=item.packPrice){
-        const before=book().coins;await FishMarket.buy(bait,port.id);supplyCoins-=note('purchase','bait',before);
-      }else if(!stock)return earnedFreight('mail');
+  // Everything a careful skipper takes at the counter: the regular's order, one dish a trip, then the buyer.
+  async function sellCatch(cook){
+    const ask=FishMarket.wanted(book(),port.id),lot=ask&&book().fishMarket.hold[ask.species];
+    if(cook&&lot){
+      const before=book().coins;
+      await FishMarket.bringWanted(port.id,ask,FishMarket.wantedPay(book(),port.id,ask,lot));note('revenue','wanted',before);
     }
-    const here=port,p=station();
-    if(!await cruise(p))return false;
-    for(let i=0;i<4;i++)if(!await cast())return false;
-    if(!await cruise(here,false,true) || !wait(65))return false;
-    // Same authentic once-per-trip limit, with the unchanged prices and ingredients.
-    if(key==='fishing' && !FishMarket.servedThisTrip(book(),port.id)){
-      const recipe=FishMarket.menu[0],terms=FishMarket.terms(book(),port.id,recipe);
-      const fish=FishMarket.ingredients(recipe,book().fishMarket.hold);
-      if(fish){
-        const before=book().coins;
-        await FishMarket.accept(recipe,port.id,terms);
-        await FishMarket.finish(book().fishMarket.order.ticket,true,fish);
-        note('revenue','soup',before);
+    if(cook&&!FishMarket.servedThisTrip(book(),port.id)){
+      const recipe=[...FishMarket.menu].reverse().find(dish=>FishMarket.ingredients(dish,book().fishMarket.hold));
+      if(recipe){
+        const before=book().coins,fish=FishMarket.ingredients(recipe,book().fishMarket.hold);
+        await FishMarket.accept(recipe,port.id,FishMarket.terms(book(),port.id,recipe));
+        await FishMarket.finish(book().fishMarket.order.ticket,true,fish);note('revenue',recipe.id,before);
       }
     }
     for(const [id,lot] of Object.entries(book().fishMarket.hold)){
       const before=book().coins,grade=FishMarket.grade(id),season=FishMarket.season(book());
       const premium=season.port===port.id?FishMarket.seasonQuote(book(),season,grade,lot):null;
       await FishMarket.sell(id,lot,FishMarket.bid(book(),port.id,grade,lot),port.id,premium);
-      holdSales+=note('revenue','fish',before);sold[id]=(sold[id]||0)+lot.count;
+      note('revenue','fish:'+id,before);sold[id]=(sold[id]||0)+lot.count;
     }
-    return true;
   }
-  async function earnedFreight(mode){
-    const at=t,from=port,to=other(),ship=Boat.ship.id,previous=book();
-    await Freight.start(mode);
-    const cargo=book().freight.cargo;
+  async function fishTrip(){
+    if(!await stock('shrimp',4))return freight('mail');
+    const here=port;
+    if(!await cruise(station(920)))return false;
+    for(let i=0;i<4;i++)if(!await cast())return false;
+    if(!await cruise(here,false,true)||!wait(65))return false;
+    await sellCatch(key==='casual');return true;
+  }
+  async function anglingPassage(){
+    await stock('shrimp',12);
+    const to=other();
+    if(!await cruise(station(920)))return false;
+    for(let i=0;i<12;i++)if(!await cast())return false;
+    if(!await cruise(to,false,true)||!wait(65))return false;
+    await sellCatch(true);return true;
+  }
+  async function deepPassage(){
+    if(!book().fishMarket.rods.includes('deep')){
+      const rod=e.Fishing.rods.find(r=>r.id==='deep');
+      if(!afford(rod.price,'深海竿'))return anglingPassage();
+      const before=book().coins;await FishMarket.buy('deep',port.id);assetCoins-=note('purchase','rod:deep',before);
+    }
+    await stock('shrimp',18);
+    const to=other();
+    // Both ports have a hundred metres of water within half a kilometre.
+    if(!await cruise(port===home?{x:home.x,z:home.z+450}:{x:cape.x+100,z:cape.z-430}))return false;
+    assert.ok(e.fishingBedAt(site).depth>=90,'the winch rod needs deep water: '+JSON.stringify(e.fishingBedAt(site)));
+    for(let i=0;i<6;i++)if(!await drop())return false;
+    if(!await cruise(to,false,true)||!wait(65))return false;
+    await sellCatch(true);return true;
+  }
+  // The tide line lies 626 m from home. A party hunts there again twenty minutes after the last one was landed.
+  async function bluefinTrip(){
+    await stock('live-scad',1);await stock('shrimp',12);
+    const bluefin=fishingSpecies.find(s=>s.id==='bluefin'),ready=()=>sun>=partyAt&&feedingWeight(bluefin,'offshore',water())>0;
+    if(!await cruise(tideLine))return false;
+    for(let i=0;i<12&&!(book().fishMarket.bait['live-scad']&&ready());i++)if(!await cast())return false;
+    if(book().fishMarket.bait['live-scad']&&ready()){
+      if(!wait(party.search+n('fish',...party.time)))return false;
+      await Ledger.change(d=>{d.fishMarket.bait['live-scad']--;});
+      const weight=catchWeight(e,bluefin,rng.fish),landed=rng.fish()<party.landed;
+      if(landed)await keep(bluefin,weight>Boat.ship.hoistKg,weight);
+      partyAt=sun+(landed?party.rest:240);
+    }
+    if(!await cruise(home,false,true)||!wait(65))return false;
+    await sellCatch(true);return true;
+  }
+  async function freight(mode){
+    const at=t,from=port,to=other(),ship=Boat.ship.id,previous=book(),before=book().coins;
+    await Freight.start(['small','large'].includes(mode)?'trade':mode,{size:mode,origin:from.id,insured:true});
+    const cargo=book().freight.cargo,outlay=before===book().coins?0:note('purchase','cargo:'+mode,before),afloat=book().coins;
     if(mode==='offshore'){
-      const transfer=Freight.nextMark(cargo);
-      assert.notEqual(e.fishingBedAt(transfer).kind,'dry','the real transfer mark must be on water');
-      if(!await cruise(transfer,true) || !wait(35))return false;
+      if(!await cruise(Freight.nextMark(cargo),true)||!wait(35))return false;
       await Freight.recordWaypoint(cargo);
     }
-    if(!await cruise(to,true,true) || !wait(75))return false;
-    const before=book().coins,expected=Freight.payment(Freight.current(),book());
+    if(!await cruise(to,true,true)||!wait(75))return false;
+    const expected=Freight.payment(Freight.current(),book());
     await Freight.deliver(cargo.id);
     const extra=mode==='glass'&&to===cape&&!previous.freight.lensInstalled&&book().freight.lensInstalled?Freight.firstLightBonus:
-      mode==='offshore'&&!previous.freight.voyages.offshore?expected:0;
+      mode==='offshore'&&!previous.freight.voyages.offshore?expected-Freight.payment(cargo,book()):0;
     oneTime+=extra;
-    const actual=note('revenue',mode,before,{oneTime:extra});
-    if(!extra || mode==='glass'){
-      const stats=freightRates[ship+':'+mode] ||= {gross:0,time:0,trips:0};
-      stats.gross+=actual-extra; stats.time+=t-at; stats.trips++;
-    }
+    const net=note('revenue',mode,afloat,{oneTime:extra})+outlay-extra,row=rates[ship+':'+mode]??={net:0,time:0,trips:0};
+    row.net+=net;row.time+=t-at;row.trips++;
     return true;
   }
+  // What clears most over the quay today: the quota runs first, pilot lamps the rest of the season.
+  function bestCargo(){
+    const {offshore}=Freight.routes,ship=Boat.ship,lamps=Freight.payment({kind:'glass',origin:port.id,destination:other().id,condition:1},book());
+    if(ship.grade>=offshore.grade&&Freight.tradeQuota('offshore').left&&Shipyard.canLoad(ship,offshore.kg,book()))return 'offshore';
+    return ['large','small'].find(size=>{
+      const lot=Freight.lots[size];
+      return book().finance.turn>=lot.turn&&Freight.tradeQuota(size).left&&Shipyard.canLoad(ship,lot.kg,book())&&
+        lot.full-lot.cost-lot.premium>lamps&&book().coins>=lot.cost+lot.premium;
+    })??'glass';
+  }
   async function salvage(){
-    const count=book().salvage.landed, mark=ShoreSalvage.point(count);
-    if(!await cruise(mark)||!wait(n('salvage',65,160)))return false;
+    const count=book().salvage.landed;
+    if(!await cruise(ShoreSalvage.point(count))||!wait(n('salvage',65,160)))return false;
     const on=ShoreSalvage.point(count);setPoint({x:on.x+Boat.ship.beam,z:on.z});
     const fix=ShoreSalvage.fix(count);assert.ok(fix.alongside&&fix.slow);
     await ShoreSalvage.hook(fix.side);
     assert.equal(book().salvage.aboard,true);
     const to=range(home,site)<range(cape,site)?home:cape;
     if(!await cruise(to,false,true)||!wait(55))return false;
-    const souvenir=ShoreSalvage.find(count),giveBack=to.id===souvenir.owner&&rng.salvage()<.5;
-    const before=book().coins;await ShoreSalvage.land(count,to.id,giveBack);
+    const giveBack=to.id===ShoreSalvage.find(count).owner&&rng.salvage()<.5,before=book().coins;
+    await ShoreSalvage.land(count,to.id,giveBack);
     const gain=note('revenue',giveBack?'return-salvage':'salvage',before);
     if(count===0)oneTime+=gain;
     return true;
   }
+  // Freight until the nearest dark tower can be supplied, then out through open water and back with nothing earned.
+  async function towerRun(){
+    const reach=tower=>range(port,{x:tower.water[0],z:tower.water[1]});
+    const tower=northernTowers.filter(site=>!book().story.facts[site.relight]).sort((a,b)=>reach(a)-reach(b))[0];
+    if(!tower)return freight('glass');
+    const price=tower.supplies.reduce((sum,id)=>sum+PROVISIONS_ITEMS[id].price,0);
+    if(!afford(price+PROVISIONS_ITEMS.repairKit.price,'灯塔物料'))return freight('glass');
+    const at=t,before=book().coins,berth=port;
+    for(const id of tower.supplies)await Provisions.buy(id,port.id);
+    note('purchase','tower:'+tower.sea,before);
+    const mark={x:tower.water[0],z:tower.water[1]};
+    assert.ok(SeaRisk.at(mark.x,mark.z).level>=2);
+    if(!await cruise(mark)||!wait(180))return false;
+    await lightTower(e,tower);
+    // One open passage in eight costs a sail. An assumption: a skipper who reefs in time loses none.
+    if(rng.repair()<.125)await Ledger.change(d=>{d.shipyard[Boat.ship.id]={...Shipyard.fit(Boat.ship.id,d.shipyard),torn:{sail:0,size:.55,mended:false}};});
+    if(!await cruise(berth,false,true)||!wait(65))return false;
+    const row=rates[Boat.ship.id+':tower']??={net:0,time:0,trips:0};
+    row.net-=price;row.time+=t-at;row.trips++;
+    return true;
+  }
   async function upkeep(){
     const ship=Boat.ship;
-    if(rng.repair()<(key==='wandering'?.33:.085)){
-      await Shipyard.strike(ship.id,n('repair',2.3,4.4));await flush();
-    }
-    const fit=Shipyard.fit(ship.id),price=Shipyard.repairPrice(fit.condition,ship);
-    if(price>0 && fit.condition<=92 && book().coins>=price){
-      const before=book().coins;await workshop(e,'repair');
-      assert.equal(Shipyard.fit(ship.id).condition,100);
-      assert.equal(book().coins,before-price);
-      repairCoins-=note('purchase','repair',before);
+    if(rng.repair()<policy.strikes){await Shipyard.strike(ship.id,n('repair',2.3,4.4));await flush();}
+    const fit=Shipyard.fit(ship.id);
+    for(const [action,price] of [['canvas',fit.torn?Shipyard.canvasPrice(fit.torn,ship):0],['repair',fit.condition<=92?Shipyard.repairPrice(fit.condition,ship):0]]){
+      if(!price||!afford(price,action==='canvas'?'换帆布':'修船'))continue;
+      const before=book().coins;await workshop(e,action);
+      assert.equal(note('purchase',action,before),-price);
     }
   }
   async function invest(){
-    const state=book(),fit=Shipyard.fit(Boat.ship.id),want=desires();
-    const next=want.find(w=>w.kind==='ship');
-    const functional=want.find(w=>w.kind==='fit');
-    const dye=want.find(w=>w.kind==='dye');
-    const upcoming=key==='money'||key==='freight';
-    // Protect one repair kit's worth of working cash instead of forcing debt.
-    const reserve=PROVISIONS_ITEMS.repairKit.price;
-    const fits=w=>w&&!w.block&&state.coins>=w.price+reserve;
-    // Everyone fits the first useful rudder before only the prioritised purchases.
-    const first=want.find(w=>w.kind==='fit'&&w.id==='helm'&&Boat.ship.id==='sloop'&&fit.helm===0);
-    let chosen;
-    if(fits(first))chosen=first;
-    else if(upcoming && next) {
-      if(fits(next))chosen=next;
-    }else if(fits(functional))chosen=functional;
-    else if(fits(next))chosen=next;
-    else if(!functional&&fits(dye))chosen=dye;
-    if(follow){
-      const actualPort=harbourAt()?.id??null,offers=[];
-      for(const w of want.filter(x=>x.kind==='fit')){
-        const can=await workshop(e,w.id,true);
-        assert.equal(can,Boolean(actualPort)&&state.coins>=w.price);
-        offers.push({id:w.id,price:w.price,can});
-      }
-      const enabled=offers.filter(w=>w.can);
-      const reason=!actualPort?'at-sea':!offers.length?'all-maxed':!enabled.length?'unaffordable':
-        chosen?'bought':enabled.some(w=>state.coins>=w.price+reserve)?'priority':'reserve';
-      follow.counter.push({at:round(t),actualPort,wallet:state.coins,preferred:functional?.id??null,offers,reason});
-    }
-    if(chosen){
-      const before=book().coins;
-      if(chosen.kind==='ship'){
-        const ship=FLEET_SPECS.find(s=>s.id===chosen.id);
-        await Shipyard.board(ship,true);
-        Boat.ship=ship;VoyageSurvival.epoch=book().navigation.epoch;
-        assert.equal(book().fleet.active,ship.id);
-      }else await workshop(e,chosen.id);
-      assert.equal(book().coins,before-chosen.price);
-      assetCoins-=note('purchase',chosen.key,before);
-      if(followUp&&chosen.key==='ship:black-pearl'&&t<=horizon){
-        assert.equal(follow,null);assert.equal(book().fleet.owned['black-pearl'],true);
-        assert.ok(harbourAt(),'Evernight must be purchased at a real workshop harbour');
-        follow={acquiredAt:round(t),acquiredFor:chosen.price,initialWallet:book().coins,
-          atPurchase:harbourAt().id,hours:[],counter:[]};
-        limit=horizon+2*hour;
-      }
-    }
+    const want=wishList(e,policy),coins=book().coins,first=want.find(w=>w.id==='helm'&&Boat.ship.id==='sloop'&&!Shipyard.fit('sloop').helm);
+    if(!want.length){emptyAt??=t;return;}
+    // Keep the price of a repair kit back, take the first rudder, then save for the next ship; a stroller buys as he goes.
+    const reserve=PROVISIONS_ITEMS.repairKit.price,fits=w=>w&&!w.block&&coins>=w.price+reserve;
+    const goal=policy.dyes?want.find(fits):first??want.find(w=>w.kind==='ship'&&!w.block)??want[0];
+    if(!fits(goal))return;
+    if(goal.kind==='ship'){
+      const ship=FLEET_SPECS.find(s=>s.id===goal.id);
+      await Shipyard.board(ship,true);
+      Boat.ship=ship;VoyageSurvival.epoch=book().navigation.epoch;
+      assert.equal(book().fleet.active,ship.id);
+    }else await workshop(e,goal.id);
+    assert.equal(book().coins,coins-goal.price);
+    assetCoins-=note('purchase',goal.key,coins);
   }
-  while(t<limit){
-    const selection=policy.actions[Math.floor(rng.policy()*policy.actions.length)];
-    const mode=selection==='earning' && Boat.ship.grade>=Freight.routes.offshore.grade && Freight.tradeQuota('offshore').left &&
-      Shipyard.canLoad(Boat.ship,Freight.routes.offshore.kg,book())?'offshore':selection==='earning'?'glass':selection;
-    actionCount[mode]=(actionCount[mode]||0)+1;
-    const ok=mode==='fish'?await fishTrip():mode==='salvage'?await salvage():mode==='pause'?wait(n('policy',135,350)):
-      await earnedFreight(mode);
-    if(!ok||t>limit)break;
-    if(mode!=='pause'){await upkeep();await invest();}
+  const act={fish:fishTrip,angle:anglingPassage,deep:deepPassage,bluefin:bluefinTrip,salvage,tower:towerRun,
+    pause:async()=>wait(n('policy',135,350)),glass:()=>freight('glass'),earning:()=>freight(bestCargo())};
+  while(t<horizon){
+    const action=policy.actions[Math.floor(rng.policy()*policy.actions.length)];
+    if(!await act[action]())break;
+    if(action!=='pause'){await upkeep();await invest();}
   }
-  if(samples.length<hours)samples.push(snap());
-  if(follow && follow.hours.length<3 && nextMark===limit)
-    follow.hours.push({hour:nextMark/hour,actualPort:harbourAt()?.id??null,...snap()});
-  if(follow)assert.deepEqual(follow.hours.map(x=>x.hour),[10,11,12]);
-  assert.equal(samples.length,hours);
+  while(samples.length<hours)samples.push(snap());
   assert.ok(samples.every(row=>row.cash>=0));
   assert.equal(events.reduce((sum,tx)=>sum+tx.delta,state.coins),book().coins);
-  return {samples,events,freightRates,actionCount,catches,sold,holdSales,...(followUp?{follow}:null)};
-}
-
-function reportFollowUp(rows) {
-  const countBy=entries=>entries.reduce((m,id)=>(m[id]=(m[id]??0)+1,m),{});
-  const dist=values=>values.length?distrib(values):null;
-  const cohort=rows.flatMap(({seed,follow,events})=>follow?[{seed,...follow,after:events.filter(tx=>tx.t>=follow.acquiredAt&&tx.group==='purchase'&&tx.id!=='ship:black-pearl')}]:[]);
-  const horizons=[10,11,12].map(h=>{
-    const at=cohort.map(r=>r.hours.find(x=>x.hour===h));
-    return {hour:h,wallet:dist(at.map(x=>x.cash)),atHarbour:at.filter(x=>x.actualPort).length,
-      outAtSeaWithEnoughWallet:at.filter(x=>!x.actualPort&&x.canFund).length,
-      affordAtHarbour:at.filter(x=>x.actualPort&&x.canFund).length,
-      atHarbourNotEnough:at.filter(x=>x.actualPort&&!x.canFund&&x.wanted.length).length,
-      noPlannedPurchasesLeft:at.filter(x=>!x.wanted.length).length};
-  });
-  const visits=cohort.flatMap(s=>s.counter.filter(c=>c.at>horizon&&c.at<=12*hour).map(c=>({seed:s.seed,...c})));
-  const elapsed=when=>{
-    const matched=cohort.flatMap(s=>{const found=when(s);return found?[{at:found.at??found.t,bought:s.acquiredAt}]:[];});
-    return {n:matched.length,minutesAfterHour10:dist(matched.map(c=>(c.at-horizon)/minute)),
-      minutesAfterPurchase:dist(matched.map(c=>(c.at-c.bought)/minute))};
-  };
-  const firstAfford=elapsed(s=>s.counter.find(c=>c.at>horizon&&c.offers.some(q=>q.can)));
-  const firstPaid=elapsed(s=>s.after.find(o=>o.t>horizon&&o.id.startsWith('fit:')));
-  return {started:rows.length,joinedByHour10:cohort.length,selectedSeeds:cohort.map(s=>s.seed),
-    baseAllTenHourWallet:dist(rows.map(r=>r.samples[9].cash)),
-    genuinePurchasePrice:countBy(cohort.map(x=>x.acquiredFor)),horizons,numberWithDockVisits:new Set(visits.filter(v=>v.actualPort).map(v=>v.seed)).size,
-    settledVisits:countBy(visits.map(c=>c.reason)),counterAllVisits:visits.length,
-    firstActualAtPortQuoteAfterHour10:firstAfford,firstActualRefitAfterHour10:firstPaid,
-    refits:countBy(cohort.flatMap(c=>c.after.filter(o=>o.t>horizon&&o.id.startsWith('fit:')).map(o=>o.id))),
-    remainingAt12:countBy(cohort.flatMap(c=>c.hours[2].wanted.map(w=>w.key+' @'+w.price))),
-    ...(process.argv.includes('--trace')?{cohort}:{})};
+  return {samples,events,rates,catches,sold,broke,emptyAt,towers:northernTowers.filter(tower=>book().story.facts[tower.relight]).length};
 }
 
 function summarise(rows) {
-  const n=rows.length, count=(values)=>Object.fromEntries([...new Set(values)].map(id=>[id,values.filter(x=>x===id).length]).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])));
-  const median=(values)=>quantile(values,.5);
-  const hourly=Array.from({length:hours},(_,i)=>{
-    const sample=rows.map(r=>r.samples[i]);
-    const purchase=rows.flatMap(r=>r.events.filter(tx=>tx.group==='purchase'&&Math.ceil(tx.t/hour)===i+1).map(tx=>tx.id));
-    return {hour:i+1,cash:distrib(sample.map(x=>x.cash)),atDock:sample.filter(x=>x.port).length,
-      canFundWanted:sample.filter(x=>x.canFund).length,canBuyAtDock:sample.filter(x=>x.atCounter).length,
-      noWanted:sample.filter(x=>!x.wanted.length).length,ships:count(sample.map(x=>x.ship)),
-      purchased:count(purchase),stillWanted:count(sample.flatMap(s=>s.wanted.map(x=>x.key))),
-      ongoingOperatingNetP50:median(sample.map(x=>x.ongoing)),repairCoinsP50:median(sample.map(x=>x.repairCoins)),
-      assetCoinsP50:median(sample.map(x=>x.assetCoins)),tripsP50:median(sample.map(x=>x.trips)),financeTurnsP50:median(sample.map(x=>x.financeTurns))};
+  const minutes=when=>{const at=rows.map(when).map(v=>v??Infinity);return {reached:at.filter(Number.isFinite).length,p50:quantile(at,.5)/minute};};
+  const bought=test=>minutes(row=>row.events.find(tx=>tx.group==='purchase'&&test(tx.id))?.t);
+  const net=distrib(rows.map(r=>r.samples.at(-1).ongoing/hours));
+  // The longest a skipper went without being able to buy the next thing he was saving for.
+  const saving=rows.map(row=>{
+    const big=[{t:0},...row.events.filter(tx=>/^(fit|ship|dye|rod):/.test(tx.id))];
+    if(row.samples.at(-1).wanted.length)big.push({t:horizon,id:(row.samples.at(-1).wanted.find(w=>w.key.startsWith('ship:'))??row.samples.at(-1).wanted[0]).key+' (没买成)'});
+    return big.slice(1).map((tx,i)=>({id:tx.id,wait:tx.t-big[i].t})).sort((a,b)=>b.wait-a.wait)[0];
   });
-  const allRates={},allActions={};
-  for(const row of rows){
-    for(const [key,stats] of Object.entries(row.freightRates)){
-      const total=allRates[key]||={trips:0,time:0,gross:0};
-      for(const k of Object.keys(total))total[k]+=stats[k];
-    }
-    for(const [key,n] of Object.entries(row.actionCount))allActions[key]=(allActions[key]||0)+n;
+  const common=Object.keys(tally(saving.map(s=>s.id)))[0];
+  const rates={};
+  for(const row of rows)for(const [key,stats] of Object.entries(row.rates)){
+    const total=rates[key]??={net:0,time:0,trips:0};for(const k of Object.keys(total))total[k]+=stats[k];
   }
-  const evernight=rows.flatMap(row=>{
-    const buy=row.events.find(tx=>tx.group==='purchase'&&tx.id==='ship:black-pearl');
-    if(!buy)return [];
-    const end=row.samples.at(-1);
-    return [{buyMinute:buy.t/minute,remainingMinutes:(horizon-buy.t)/minute,price:-buy.delta,
-      wallet:end.cash,canFund:end.canFund,canBuyAtDock:end.atCounter,
-      wanted:end.wanted,postBuys:row.events.filter(tx=>tx.t>=buy.t&&tx.group==='purchase'&&tx.id!=='ship:black-pearl')}];
-  });
-  const lateHull=evernight.length?{
-    n:evernight.length,price:count(evernight.map(x=>x.price)),purchasedAtMinutes:distrib(evernight.map(x=>x.buyMinute)),
-    minutesLeft:distrib(evernight.map(x=>x.remainingMinutes)),endWallet:distrib(evernight.map(x=>x.wallet)),
-    morePurchases:count(evernight.flatMap(x=>x.postBuys.map(tx=>tx.id))),
-    canFundAtLeastOneNextWanted:evernight.filter(x=>x.canFund>0).length,
-    canBuyAtHour10:evernight.filter(x=>x.canBuyAtDock>0).length,
-    noWantedAtHour10:evernight.filter(x=>!x.wanted.length).length,
-    remainingPurchases:count(evernight.flatMap(x=>x.wanted.map(w=>w.key+' @'+w.price)))
-  }:null;
-  const actualRate=Object.fromEntries(Object.entries(allRates).map(([key,s])=>[key,{...s,perHour:round(s.gross/s.time*hour)}]));
-  return {n,hourly,lateHull,freight:actualRate,actions:allActions,catches:rows.reduce((n,r)=>n+r.catches,0),
-    sold:rows.reduce((n,r)=>n+Object.values(r.sold).reduce((a,b)=>a+b,0),0),fishRevenue:rows.reduce((n,r)=>n+r.holdSales,0),
-    repeatEndNetHour:distrib(rows.map(r=>r.samples.at(-1).ongoing/hours)),
-    firstMajorityNoWant:hourly.find(h=>h.noWanted>=Math.ceil(n/2))?.hour??null};
+  const fish={};
+  for(const row of rows)for(const tx of row.events)if(tx.group==='revenue')fish[tx.id]=(fish[tx.id]??0)+tx.delta/rows.length;
+  return {runs:rows.length,netPerHour:net,firstHourNet:distrib(rows.map(r=>r.samples[0].ongoing)),
+    firstRefit:bought(id=>id.startsWith('fit:')),secondShip:bought(id=>id.startsWith('ship:')),
+    dearestShip:bought(id=>id==='ship:black-pearl'),nothingLeft:minutes(r=>r.emptyAt),
+    longestWait:{for:common,minutes:quantile(saving.filter(s=>s.id===common).map(s=>s.wait),.5)/minute},
+    brokeRuns:rows.filter(r=>r.broke.length).length,broke:tally(rows.flatMap(r=>r.broke)),
+    towersLit:quantile(rows.map(r=>r.towers),.5),cash:distrib(rows.map(r=>r.samples.at(-1).cash)),
+    rates:Object.fromEntries(Object.entries(rates).map(([key,s])=>[key,{trips:s.trips,netPerHour:round(s.net/s.time*hour)}])),
+    incomePerRun:Object.fromEntries(Object.entries(fish).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([k,v])=>[k,round(v)])),
+    hourly:Array.from({length:hours},(_,i)=>({hour:i+1,cash:distrib(rows.map(r=>r.samples[i].cash)),ships:tally(rows.map(r=>r.samples[i].ship))}))};
 }
 
-function trophySensitivity(e, ordinaryRate){
-  const samples=[
-    {id:'greater-amberjack',kg:44.67,swallow:42.8,fight:89.2},
-    {id:'black-marlin',kg:88.09,swallow:49.9,fight:78.4},
-    {id:'pacific-halibut',kg:257.59,swallow:35.6,fight:124.2},
-  ];
-  const caps={sloop:40,junk:160,catamaran:90,corsair:350,'black-pearl':Infinity};
-  const rows=samples.map(s=>{
-    const fish=e.fishingSpecies.find(f=>f.id===s.id), base=e.FishMarket.baseValue[fish.rarity],
-      approved=base+Math.round(4*Math.min(s.kg,14)+.5*Math.max(0,s.kg-14));
-    const grade=e.FishMarket.grade(s.id);
-    const limits=e.FLEET_SPECS.filter(ship=>s.kg<=Math.min(caps[ship.id],ship.capacityKg)).map(ship=>{
-      const baseline=ordinaryRate[ship.id];
-      return {ship:ship.id,ordinaryGrossHour:baseline??null,onOpenHoldOnly:true,
-        minimumMinutesPerLandedAtTwoTimes:baseline?Object.fromEntries(e.HARBOURS.map(p=>{
-          const undiscounted=e.FishMarket.grades[grade][p.id], landedAtBuyer=Math.round(approved*undiscounted/100);
-          return [p.id,round(landedAtBuyer/(2*baseline)*60)];
-        })):null};
-    });
-    return {...s,approvedBeforeMarket:approved,liveOldBeforeMarket:base+Math.round(4*s.kg),limits};
-  });
-  return {rows,source:'PR #991 three selected successful QA casts, not a natural occurrence denominator',
-    encounteredPerHour:null,tenHourIncome:null,
-    threshold:'Minimum interval per kept specimen at 2 × realised same-hull ordinary freight gross; excludes gear/bait, transit, freight damage and proposed trophy saturation. A rate cannot be inferred from successful soak + fight.'};
+function print(results,costs){
+  const names={'fit:':'改装 ','ship:':'买船 ','dye:':'染帆 ','rod:':'钓竿 '};
+  const say=id=>id.replace(/^(fit|ship|dye|rod):/,m=>names[m]);
+  const when=({reached,p50},runs)=>Number.isFinite(p50)?Math.round(p50)+' 分'+(reached<runs?`（${reached}/${runs}）`:''):reached?`多数没买到（${reached}/${runs}）`:'没买到';
+  console.log(`| 玩法 | 每小时净收入 | 第一小时 | 第一件改装 | 第二条船 | 最贵的船 | 买空清单 | 攒得最久的一次 | 付不起的时刻 |\n|${' --- |'.repeat(9)}`);
+  for(const [key,r] of Object.entries(results)){
+    const short=Object.entries(r.broke)[0];
+    console.log('| '+[policies[key].label,Math.round(r.netPerHour.p50),Math.round(r.firstHourNet.p50),when(r.firstRefit,r.runs),when(r.secondShip,r.runs),
+      when(r.dearestShip,r.runs),when(r.nothingLeft,r.runs),`${say(r.longestWait.for)}，${Math.round(r.longestWait.minutes)} 分`,
+      short?`${short[0]}（${r.brokeRuns}/${r.runs} 局）`:'无'].join(' | ')+' |');
+  }
+  console.log(`\n每趟净收入折成每小时：`);
+  for(const [key,r] of Object.entries(results))if(Object.keys(r.rates).length)
+    console.log(`- ${policies[key].label}：`+Object.entries(r.rates).map(([id,s])=>`${id} ${Math.round(s.netPerHour)}`).join('，'));
+  console.log(`\n| 船 | 换帆布（撕开／再撕／全破） | 灯具每丢一件后的运费 | 近海补给每丢一件后的运费 | 弃一筐 12 kg 沙丁 |\n|${' --- |'.repeat(5)}`);
+  for(const row of costs)console.log('| '+[row.ship,row.canvas.join('／'),row.cargo.glass.join(' → '),row.cargo.offshore?.join(' → ')??'装不了',row.twelveKiloBasket].join(' | ')+' |');
 }
 
 async function main(){
-  const n=seedCount();assert.ok(Number.isSafeInteger(n)&&n>=1&&n<=1000);
-  const only=process.argv.find(arg=>arg.startsWith('--policy='))?.slice(9);
+  const seeds=Number(option('seeds',20)),only=option('policy');
+  assert.ok(Number.isSafeInteger(seeds)&&seeds>=1&&seeds<=1000);assert.ok(Number.isSafeInteger(hours)&&hours>=1);
   if(only)assert.ok(Object.hasOwn(policies,only),'unknown policy');
-  const extension=process.argv.find(arg=>arg.startsWith('--extend-evernight'));
-  if(extension){
-    assert.equal(extension,'--extend-evernight=2','pass --extend-evernight=2 for the two-hour cohort');
-    assert.ok(!only||only==='money','Evernight follow-up uses the stock money policy');
-  }
-  const e=await sourceHost(), transactions=await checkTransactions(e), results={}, trace=[];
-  if(extension){
-    const rows=[];
-    for(let seed=1;seed<=n;seed++)rows.push({seed,...await simulate(e,'money',seed,true)});
-    console.log(JSON.stringify({seeds:{start:1,end:n},release:process.env.ECONOMY_BASE||null,transactions,
-      chart:'Same fixed ordinary two-port paths and original RNG; holdings came from normal in-model purchase.',
-      time:'Follow only owners by hour 10, with the same in-flight voyage and account through hour 12.',
-      policy:'Actual Shipyard quotes are separate from the policy’s one purchase per dock, ranked upgrades and repair-kit reserve. "priority" means another enabled offer would preserve the reserve; "reserve" means none would. No player telemetry.',
-      ...reportFollowUp(rows)},null,2));
-    return;
-  }
+  const e=await sourceHost(), transactions=await checkTransactions(e), costs=await seaCosts(e), results={};
   for(const key of only?[only]:Object.keys(policies)){
     const rows=[];
-    for(let seed=1;seed<=n;seed++){
-      rows.push(await simulate(e,key,seed));
-    }
-    trace.push({key,seed:1,...rows[0]});
+    for(let seed=1;seed<=seeds;seed++)rows.push(await simulate(e,key,seed));
+    if(process.argv.includes('--trace'))console.error(JSON.stringify({key,seed:1,...rows[0]}));
     results[key]=summarise(rows);
   }
-  const ordinary=Object.fromEntries(Object.entries(results.freight?.freight??{}).filter(([key])=>key.endsWith(':glass')).map(([key,v])=>[key.split(':')[0],v.perHour]));
-  if(process.argv.includes('--trace'))for(const row of trace)console.error(JSON.stringify(row));
-  const range=e.chartLeg(e.HARBOURS[0].x,e.HARBOURS[0].z,e.HARBOURS[1].x,e.HARBOURS[1].z).range;
-  console.log(JSON.stringify({hours,seeds:{start:1,end:n},release:process.env.ECONOMY_BASE||null,harbourRangeM:range,transactions,assumptions:{
-    policies,navigation:'measured chart chords, 90s subdivisions; original advanceHarbourTrip and account ledger; no wind/reef steering or visual proof',
-    fishing:'ordinary licensed weights, 920m along harbour waterline, raw seabed checked, assumed cast time/success, no fish appearance telemetry',
-    upkeep:'seeded original Shipyard.strike, port repairs after ≤92%, real buttons; no invented effect of +12% force on speed',
-    spend:'declared role-specific wishlists, keeps one repair kit price in reserve, uses true prerequisites; cash and actual counter differ',
-    ongoing:'income minus expense adding back ship/fitting/dye capital, subtracting first light/crown salvage/first offshore proceeds; includes bait and repairs',
-    comparison:'same hull rates use full settled cargo legs only; count and time supplied; not all game activities or preferences'
-  },results,trophy:trophySensitivity(e,ordinary)},null,2));
+  if(process.argv.includes('--json'))console.log(JSON.stringify({hours,seeds:{start:1,end:seeds},policies,transactions,costs,results},null,2));
+  else {
+    console.log(`${hours} 小时，每种玩法 ${seeds} 局，固定种子。时间是玩家的钟，快进航程按默认 8 倍算，除非另写。\n`);
+    print(results,costs);
+  }
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});

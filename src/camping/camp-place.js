@@ -6,6 +6,7 @@ import { Anchorage, CampCooking, CampLife, CampShore } from '../voyage/aboard.js
 import { CampfireSimulation } from './campfire.js';
 import { S } from '../voyage/state.js';
 import { campText } from './text.js';
+import { Tide } from '../world/tide.js';
 import { Weather } from '../world/weather.js';
 import { campAnchorage } from '../navigation/camp-anchorages.js';
 import { slideCampStep, SHORE_WALK_SPEED } from './controls.js';
@@ -90,6 +91,8 @@ export const campPlace=beach=>({
   },
   step(from,p) {
     const {site}=this, {uMin,uMax,vMin,vMax}=beach.walk;
+    // The water's edge moves with the tide. Uphill is always open, so nobody is caught by the flood.
+    const edge=Math.min(Math.max(.55,Tide.level+.15),site.ground(from.u,from.v));
     p.u=clamp(p.u,uMin-site.u,uMax-site.u); p.v=clamp(p.v,vMin-site.v,vMax-site.v);
     const r=Math.hypot(p.u,p.v);
     if (CampLife.hearth && r<HEARTH) {
@@ -99,7 +102,7 @@ export const campPlace=beach=>({
       p.u=HEARTH*Math.sin(angle); p.v=HEARTH*Math.cos(angle);
     }
     const next=CampLife.up ? slideCampStep(CampLife.roof,from,p) : p;
-    return next && !site.trees.some(t=>Math.hypot(next.u-t.u,next.v-t.v)<.42) && site.ground(next.u,next.v)>=.65 ? next : null;
+    return next && !site.trees.some(t=>Math.hypot(next.u-t.u,next.v-t.v)<.42) && site.ground(next.u,next.v)>=edge ? next : null;
   },
   footfall(right,pace) {
     const {wetness,sand}=CampLife.sample().listener;

@@ -1,11 +1,11 @@
 import { ExtrudeGeometry, Shape, Vector2 } from 'three';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import { TAU, clamp, lerp, mix3, scale3, smooth } from '../core/math.js';
-import { shoreCanvas } from '../shaders/vessels.js';
+import { TAU, clamp, lerp, mix3, smooth } from '../core/math.js';
 import { MeshBuilder } from './geometry.js';
 import { hullData } from './hull-data.js';
 import { vesselMaterial } from './materials.js';
-import { addSpar, agedCord, boardCut, chance, lashing, sawn, sweptTimber, wander } from './parts/aged-timber.js';
+import { addSpar, boardCut, chance, lashing, sawn, sweptTimber, wander } from './parts/aged-timber.js';
+import { hemp, looseEnd, rag, rope, spar } from './parts/old-rigging.js';
 import { bevelledBeam, shapedTimber } from './parts/timber.js';
 import { addGeometry } from './parts/to-mesh.js';
 
@@ -13,7 +13,7 @@ import { addGeometry } from './parts/to-mesh.js';
 // Metres in her own frame, bow towards +z, the sea near y=0. Nobody is modelled aboard.
 export const fogShip={length:17.6,beam:5,depth:2,sternTaper:.5};
 const lines=hullData(fogShip), stern=-8.8, bow=8.78, breakZ=-4.5, poop=1.05;
-const white=[1,1,1], hemp=[.075,.062,.043], iron=[.05,.036,.026], pitchDark=[.010,.009,.008];
+const white=[1,1,1], iron=[.05,.036,.026], pitchDark=[.010,.009,.008];
 const levels=[0,.19,.32,.44,.55,.64,.72,.80,.873,.94,1];
 const strake=[[0,0],[.042,.05],[.034,.94],[.004,1],[-.03,1],[-.03,0]];
 
@@ -136,17 +136,6 @@ function buildDecks(mesh) {
   addSpar(mesh,{from:[0,lines.deck(-8.6)+poop+.65,-8.7],to:[.12,lines.deck(-7)+poop+.75,-6.95],radius:t=>lerp(.075,.045,t),seed:2820,finish:()=>[.1,.5,.4]});
 }
 
-const spar=(mesh,from,to,r0,r1,seed,bare=.2)=>addSpar(mesh,{from,to,radius:t=>lerp(r0,r1,t),seed,sides:12,steps:14,crook:.02,
-  finish:t=>[clamp(.35+.3*wander(5*t,seed),0,1),bare+.3*wander(9*t,seed+2),.16]});
-function rope(mesh,a,b,radius,slack=.01) {
-  const long=Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2]);
-  agedCord(mesh,{points:[0,.25,.5,.75,1].map(t=>{ const p=mix3(a,b,t); p[1]-=4*t*(1-t)*slack*long; return p; }),radius,segments:slack>.02?14:6,sides:5,tint:hemp});
-}
-// A parted end hangs from aloft and curls where it was cut.
-function looseEnd(mesh,[x,y,z],length,seed) {
-  agedCord(mesh,{points:[0,.3,.6,.85,1].map(t=>[x+.35*t*wander(t*2,seed)+.25*t*t,y-length*t+.18*length*t**6,z-.4*t*t+.2*t*wander(t*2,seed+4)]),radius:.022,segments:14,sides:5,tint:hemp});
-}
-
 const mainHead=[0,10.7,.95], sprit=[0,4.35,12.6];
 const yard=u=>[lerp(-4.2,4.2,u),lerp(8.35,9.75,u),1.42+lerp(.95,-.95,u)];
 const mainSail=(u,v)=>{
@@ -198,26 +187,6 @@ function buildRig(mesh) {
   }
   looseEnd(mesh,[.1,10.2,.7],5.4,1); looseEnd(mesh,yard(.03),3.6,5); looseEnd(mesh,yard(.98),4.4,9); looseEnd(mesh,[.44,10,-3.8],3.2,13);
   looseEnd(mesh,[-.11,10.2,1.1],7.2,17); looseEnd(mesh,[.05,8.6,-6.6],3.9,21); looseEnd(mesh,[0,4.3,12.4],1.7,25);
-}
-
-/** A width of rotten canvas, sound at the head and torn free below. point(u,v): v runs 0 at the head to 1 at the foot. */
-function rag(mesh,point,from,to,end,seed,held=.25) {
-  const rows=[],tints=[],across=5,down=18;
-  for(let i=0;i<=down;i++){
-    const t=i/down, free=smooth(held,1,t), mid=(from+to)/2+.35*(to-from)*free*wander(t*2.3,seed);
-    const gap=side=>clamp(.03+.24*free+.34*Math.max(0,wander(t*4.6,seed+side))*smooth(.1,.4,t)+.1*wander(t*13,seed+side*3)*free,0,.46);
-    const a=lerp(from,mid,2*gap(1)),b=lerp(to,mid,2*gap(5)), row=[],tint=[];
-    for(let j=0;j<=across;j++){
-      const w=j/across, short=1-.42*free**3*chance(seed*3+j);
-      const p=point(lerp(a,b,w),end*t*short), curl=free*free;
-      p[0]+=curl*(.30*wander(t*2.1+w*.6,seed+11)+.22*(w-.5)); p[2]+=curl*(.26*wander(t*2.4+w*.8,seed+17)-.18);
-      row.push(p);
-      const rot=.5+.5*wander(3*w+t*4,seed+23);
-      tint.push(scale3(mix3([.285,.254,.194],[.118,.096,.066],clamp(.55*t+.42*rot-.1,0,1)),.86+.2*chance(seed)+.10*wander(t*9+w*5,seed+29)));
-    }
-    rows.push(row);tints.push(tint);
-  }
-  mesh.grid(rows,tints,shoreCanvas,false); mesh.grid(rows,tints,shoreCanvas,true);
 }
 
 function buildSail(point,cloths) {

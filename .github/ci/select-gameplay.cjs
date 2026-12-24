@@ -50,6 +50,8 @@ const scenarios = {
     'tools/chart-atlas.mjs', 'tools/chart-survey-host.mjs', 'src/navigation/chart.js',
     'src/views/chart.html', 'src/styles/chart.css'],
   'upwind-tacking': ['src/navigation/chart.js', 'src/navigation/pilotage.js', 'src/vessels/sailing.js', 'src/vessels/crew-sheets.js'],
+  currents: ['src/world/currents.js', 'src/navigation/pilotage.js', 'src/vessels/sailing.js', 'src/voyage/simulation.js'],
+  tide: ['src/world/tide.js', 'src/world/waves.js', 'src/world/coastlines.js', 'src/vessels/sailing.js', 'src/voyage/anchorage.js'],
   'save-archive': ['src/storage/', 'src/journal/'],
   'fish-take': ['src/fishing/', 'src/wildlife/'],
   'tide-line-bluefin': ['src/fishing/angling.js', 'src/wildlife/schools.js', 'src/harbour/fish-market.js'],
@@ -58,12 +60,14 @@ const scenarios = {
   'harbour-freight': ['src/harbour/'],
   'storm-rescue': ['src/vessels/rig-strain.js', 'src/voyage/survival.js', 'tools/storm-rescue-smoke.cjs'],
   'ship-history': ['src/vessels/ship-history.js', 'src/journal/ship-ledger.js', 'src/vessels/shipyard.js', 'src/voyage/survival.js', 'src/harbour/treasury.js'],
+  'old-wrecks': ['src/harbour/old-wrecks.js', 'src/vessels/wrecked-ship.js', 'src/vessels/ship-history.js', 'src/journal/ship-ledger.js', 'src/voyage/survival.js'],
   'weather-survey': [
     'src/harbour/contracts.js', 'src/harbour/contract-catalog.js',
     'src/harbour/weather-survey.js', 'src/harbour/port-office.js', 'src/views/port-office.html',
     'src/storage/save-archive.js'
   ],
   'camp-voyage': ['src/camping/', 'src/render/scene/camp.js'],
+  'camp-beaches': ['src/camping/beaches.js', 'src/camping/camp-place.js', 'src/render/scene/beach-ground.js', 'src/world/palm-grove.js', 'src/world/tide.js'],
   'harbour-scene': ['src/render/', 'src/shaders/'],
   observer: ['src/render/', 'src/shaders/', 'src/startup/spectator.js', 'src/voyage/observer-scene.js', 'tools/game-runtime.cjs', 'tools/wgsl-sources.cjs', 'tools/minify-wgsl.cjs', 'tools/website-passages.cjs'],
   'sail-audio': ['src/audio/'],

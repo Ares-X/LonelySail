@@ -1,6 +1,7 @@
 import { clamp, smooth } from '../core/math.js';
 import { Globe, chartedWorldLand, pineIsland, pineLandingWater } from '../world/geography.js';
 import { islHeightJ } from '../world/coastlines.js';
+import { highestTide } from '../world/tide.js';
 import { palmTrunks } from '../world/palm-grove.js';
 import { campRoof } from '../world/camp-canopy-layout.js';
 
@@ -67,12 +68,12 @@ function planted() {
   const {x,z,trunks}=this.island;
   return trunks.map(t=>({...this.local(x+t.x,z+t.z),h:t.h})).filter(({u,v})=>Math.abs(u)<32 && Math.abs(v)<24);
 }
-const open={walk:{uMin:-22,uMax:22,vMin:-15,vMax:9},strand:{count:7,from:-17,to:17,top:-1,bottom:-11,level:.72},dry:.95,sand:shingle,wood:()=>[]};
+const open={walk:{uMin:-22,uMax:22,vMin:-15,vMax:9},strand:{count:7,from:-17,to:17,top:-1,bottom:-11,level:highestTide+.03},dry:highestTide+.4,sand:shingle,wood:()=>[]};
 
 export const campBeaches=[
   new Beach({id:'windcut-pines', name:'pine', island:pineIsland,
     water:[pineLandingWater.x,pineLandingWater.z], inland:[Globe.dx(pineIsland.x-pineLandingWater.x),pineIsland.z-pineLandingWater.z], distance:64,
-    ashore:[2.4,-7], dry:1.1,
+    ashore:[2.4,-7], dry:highestTide+.4,
     walk:{uMin:-13,uMax:13,vMin:-11,vMax:11.5},
     // Where the tide leaves timber, and the feet of the trees that drop their dead wood.
     strand:{count:5,from:-9,to:12.5,top:-3,bottom:-11,level:.98},
@@ -85,10 +86,10 @@ export const campBeaches=[
       const bare=1-smooth(.36,1,Math.min(track,Math.abs(Math.hypot(u,v)-1)));
       return Math.max(bare,1-smooth(-6.6,-3.1,v));
     }}),
-  new Beach({...open, id:'palm-cay', name:'palm', island:island('stray-6'), wood:()=>palmTrunks, water:[-279456.2,48219.0], inland:[.93,.37], distance:64, ashore:[1.5,-6.5]}),
-  new Beach({...open, id:'basalt-strand', name:'basalt', island:island('basalt-chain-0'), water:[-267085.0,60013.8], inland:[.85,.52], distance:64, ashore:[1.5,-6]}),
+  new Beach({...open, id:'palm-cay', name:'palm', island:island('stray-6'), wood:()=>palmTrunks, water:[-279456.2,48219.0], inland:[.93,.37], distance:64, ashore:[1.5,-3.8]}),
+  new Beach({...open, id:'basalt-strand', name:'basalt', island:island('basalt-chain-0'), water:[-267085.0,60013.8], inland:[.85,.52], distance:64, ashore:[1.5,-3.4]}),
   new Beach({...open, id:'mangrove-bay', name:'mangrove', island:island('verdant-grove-4'), wood:planted, water:[-294787.7,53877.4], inland:[-.99,.16], distance:63, ashore:[1.5,-7]}),
-  new Beach({...open, id:'ice-foot', name:'ice', island:island('north-ice-7'), water:[-281154.1,73904.8], inland:[.41,.91], distance:61.5, ashore:[1.5,-6]})
+  new Beach({...open, id:'ice-foot', name:'ice', island:island('north-ice-7'), water:[-281154.1,73904.8], inland:[.41,.91], distance:61.5, ashore:[1.5,-4]})
 ];
 // Nothing takes root or comes to rest on the open ground of a beach (coastlines.js). The pine clearing was planted round.
 for (const beach of campBeaches.slice(1)) beach.island.campBeach=beach;

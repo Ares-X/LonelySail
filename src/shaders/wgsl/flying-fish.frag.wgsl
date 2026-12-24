@@ -10,6 +10,7 @@ struct gl_DefaultUniformBlock {
     uFog: vec3<f32>,
     uDensity: f32,
     uMirrorPass: f32,
+    uTide: f32,
 }
 
 @group(1) @binding(0)
@@ -34,7 +35,7 @@ fn shadeFlyingFish() {
     let isMirror = (unnamed.uMirrorPass>0.5f);
     useBackside = isMirror;
     if isMirror {
-        useBackside = (vP_1.y<0f);
+        useBackside = (vP_1.y<unnamed.uTide);
     }
     if useBackside {
         discard;

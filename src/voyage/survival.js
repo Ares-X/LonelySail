@@ -19,6 +19,7 @@ import { runtimeHalted } from '../startup/runtime-status.js';
 import { bootRoot, isDepartureQueued } from '../startup/cover-state.js';
 import { M4, angWrap, clamp, lerp, smooth, radiansPerDegree } from '../core/math.js';
 import { Waves } from '../world/waves.js';
+import { Tide } from '../world/tide.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { ShipHistory } from '../vessels/ship-history.js';
 import { Shipyard } from '../vessels/shipyard.js';
@@ -238,6 +239,7 @@ const VoyageSurvival = {
     this.resumedLog=position.logbook;
     S.dist=position.distance ?? S.dist;
     S.wt=position.weatherTime;
+    Boat.y=Tide.level;
     S.simT=position.waveTime;
     Weather.lastSolarX=position.x;
     Weather.timer=0;
@@ -732,18 +734,17 @@ const VoyageSurvival = {
           draft.fleet.salvage[lostShip.id]={
             id:casualty.id, ship:lostShip.id, name:shipName, fit, valuation:val,
             fee:val.salvageFee, scrap:val.scrap, berth:casualty.berth,
-            reason:casualty.reason, x:wx, z:wz, turn:draft.finance.turn
+            reason:casualty.reason, x:wx, z:wz, turn:draft.finance.turn, day:ShipHistory.day(draft)
           };
           draft.finance.noClaimStreak=0;
           draft.finance.claimPenalty=2;
           outcome.insured=true; outcome.salvageFee=val.salvageFee; outcome.totalValue=val.total; outcome.shipName=shipName;
         } else {
-          nav.wrecks.push({
+          ShipHistory.lost(draft,{
             id:casualty.id, ship:lostShip.id, name:shipName, reason:casualty.reason,
             ...(!fit.name ? {defaultShipName:true} : {}),
             x:wx, z:wz, turn:draft.finance.turn, totalValue:val.total
-          });
-          if (nav.wrecks.length>24) nav.wrecks.shift();
+          },fit.history);
           outcome.insured=false; outcome.totalValue=val.total; outcome.shipName=shipName;
         }
       }
@@ -780,7 +781,7 @@ const VoyageSurvival = {
     if (!isVoyagePreview()) UI.board(ship);
     setUnderway(false);
     Anchorage.raise(true); Anchorage.sync();
-    Object.assign(Boat,{x:0,z:0,y:0,heading:Waves.windAng-Math.PI/2-.07,u:0,v:0,speed:0,roll:0,rv:0,
+    Object.assign(Boat,{x:0,z:0,y:Tide.level,heading:Waves.windAng-Math.PI/2-.07,u:0,v:0,speed:0,roll:0,rv:0,
       pitch:0,pv:0,vy:0,yawRate:0,rudder:0,area:0,waterShip:null,autoTrim:HelmAssist.trim});
     Waves.originX=port.x; Waves.originZ=port.z;
     Boat.model=M4.trs([0,0,0],Boat.heading,0,0); Boat.inv=M4.inv(Boat.model);

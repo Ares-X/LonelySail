@@ -682,7 +682,7 @@ test('anchorage, berth, hull and temple readouts change language without changin
     worldPropCollectors:new Set(),Globe:{dx:x=>x,xNear:x=>x},
     CompassTape:{mark(){}},FLEET:[ship,cutter],Shipyard:{fit:()=>({condition:90}),floodThreshold:()=>threshold},
     voyageProgressPrefix:()=> 'test.',isVoyagePreview:()=>false,readLocalJSON:()=>null,vesselMaterial:{},
-    Fishing:{phase:'off'},Waves:{windAng:0,Hs:.6,transmission:1},DEPARTURE:{x:42},Islands:{chartDepth:()=>-32},oldMole:(await import('../src/world/old-mole.js')).oldMole,fishingBedAt:()=>bed,PassagePilot:{},modalPaused:()=>false,harbourAt:()=>null,underway:true,
+    Fishing:{phase:'off'},Waves:{windAng:0,Hs:.6,transmission:1},DEPARTURE:{x:42},Islands:{chartDepth:()=>-32},Tide:{level:0,lowest:()=>-.4},highestTide:.75,oldMole:(await import('../src/world/old-mole.js')).oldMole,fishingBedAt:()=>bed,PassagePilot:{},modalPaused:()=>false,harbourAt:()=>null,underway:true,
     Cabin:{close(){}},Cam:{},CampShore:{place:{}},SailTrial:{stop(){trialStops++;}},
     FogVoyage:{},OffshoreMail:{},MailRelay:{},Freight:{current:()=>null},FishMarket:{basket:()=>null}};
   for (const path of ['home-bay','anchorage','survival','temple-view']) {
@@ -821,7 +821,7 @@ test('the existing Free-mode chart jump keeps the destination and uses a name ev
   const ChartSurvey=compileFunction('return ({enabled:false,places:{},'+nameMethod+'});',['chartedPlaceName'])(
     place=>chartedPlaceName(place,locale));
   const host={byId,t,voyageSlot:'free',Boat:{heading:Math.PI},OVR:[],
-    Chart:{target:custom}, Weather:{}, Islands:{chartDepth:()=>water}, Globe:{clearLeg:()=>true},
+    Chart:{target:custom}, Weather:{}, Globe:{clearLeg:()=>water<=-4},
     ChartSurvey,
     toast:line=>lines.push(line),VoyageSurvival:{relocate:async spot=>landings.push(spot)}};
   compileFunction(code,['module','require'],{filename:name})(module,()=>host);
@@ -1160,7 +1160,7 @@ test('the actual salvager pays the same price and preserves the stored wreck and
       assert.equal(receipt,'Gave up 手写船名 and collected 70 silver. The wreck is marked on the chart.');
       assert.equal(Ledger.state.coins,270);
       assert.deepEqual(Ledger.state.navigation.wrecks,[{id:record.id,ship:ship.id,name:record.name,reason:record.reason,
-        x:record.x,z:record.z,turn:0,totalValue:700}]);
+        x:record.x,z:record.z,turn:0,totalValue:700,day:1,salvaged:[],history:null}]);
       assert.deepEqual(Ledger.state.finance.entries.map(({amount,label})=>[amount,label]),[[70,'沉船残值折现 · 手写船名']]);
       assert.equal(contractEntry(Ledger.state.finance.entries[0].label,'en'),'Wreck value paid out · 手写船名');
       assert.equal(contractEntry(Ledger.state.finance.entries[0].label,'zh'),'沉船残值折现 · 手写船名');

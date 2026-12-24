@@ -16,5 +16,6 @@ export default {
   "note-cargo":"船撑不住，推了一件{cargo}下海。",
   "note-catch":"船撑不住，倒掉一筐鱼。",
   "note-swept":"大浪扫过甲板，卷走一件{cargo}。",
+  "note-relic":"从旧船上拆回一块名牌。",
   "note-raised":"船沉在这里。后来捞上来，重新修好。"
 };
