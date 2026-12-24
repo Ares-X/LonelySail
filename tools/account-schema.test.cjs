@@ -132,6 +132,19 @@ test('provisions defaults, weight/slots, and damaged-record rejection',async()=>
   }
 });
 
+test('nights ashore: finds, combed mornings and rest round-trip, damage is refused',async()=>{
+  const schema=await load();
+  const camped=schema.fresh();
+  assert.equal(schema.readAccount(camped).camp,undefined);
+  camped.camp={hearths:{'palm-cay':{u:1.5,v:-2}},combed:{'palm-cay':12},kept:['whelk','float'],fed:900,slept:1260.5};
+  assert.deepEqual(schema.readAccount(camped).camp,camped.camp);
+  for (const damage of [{kept:['whelk','whelk']},{kept:'whelk'},{combed:{'palm-cay':1.5}},{fed:null},{slept:'long'},{hearths:{'palm-cay':{u:1}}}]) {
+    const broken=schema.fresh();
+    broken.camp={...camped.camp,...damage};
+    assert.throws(()=>schema.readAccount(broken),JSON.stringify(damage));
+  }
+});
+
 test('switching save language affects validation wording, not record acceptance or the stored IDs',async()=>{
   const schema=await load();
   const {setLanguage,t}=await import('../src/i18n/language.js');

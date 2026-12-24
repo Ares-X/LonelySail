@@ -2884,7 +2884,9 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
                 flecks_1 = pow(seed, 7f) * pulse * mix(pointLight, 0.18f, smoothstep(0.025f, 0.095f, fp));
                 filaments_2 = smoothstep(0.18f, 0.83f, film_3.z) * (0.42f + 0.58f * film_3.w);
                 emission = agitation * threads_3 * (0.014f + 0.23f * filaments_2 + 3.9f * flecks_1);
-                col = col + unnamed.uBioCol * vec3<f32>(0.3f, 1f, 0.73f) * emission * unnamed.uBio;
+                col = col + unnamed.uBioCol * mix(vec3<f32>(0.3f, 1f, 0.73f), vec3<f32>(0.15f, 0.72f, 1f), clamp(unnamed.uBio - 1f, 0f, 1f)) * emission * unnamed.uBio;
+                let alight = max(0f, unnamed.uBio - 1f) * smoothstep(0.10f, 0.95f, max(breakers, max(shore, 0.7f * vesselShear)));
+                col = col * (1f - 0.45f * alight) + vec3<f32>(0.004f, 0.082f, 0.165f) * (alight * (0.12f + 1.5f * ft * ft));
             }
         }
     }

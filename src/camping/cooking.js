@@ -9,6 +9,7 @@ import { CampLife } from './life.js';
 import { campText } from './text.js';
 import { Ledger } from '../storage/ledger.js';
 import { CampShore } from './shore.js';
+import { eaten } from './rested.js';
 import { Freight } from '../voyage/aboard.js';
 
 const nameOf=id=>Fishing.species.find(f=>f.id===id).name;
@@ -84,7 +85,7 @@ const CampCooking = {
           const ship=Shipyard.active(draft);
           const freightKg=draft.freight.cargo ? Freight.manifestKg(draft.freight.cargo) : 0;
           if (!Shipyard.canLoad(ship,freightKg,draft)) throw Error(campText('overload'));
-        }
+        } else eaten(draft);
         // Once the atomic debit has started, report its actual commit/abort.
         r.debitStarted=true;
       });

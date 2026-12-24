@@ -35,7 +35,7 @@ import { boatCommon, drawOverboardSailor, drawVessel, vesselAnimationTime, works
 import { drawHarbourObjects } from '../harbour-pass.js';
 import { beamHeading, lighthouseBeacons } from '../lighthouse-beacons.js';
 import { MailboatRenderer } from './mailboat.js';
-import { FreeSeaEncounters, FogShip, FogWater, CampLife, CampShore, FogVoyage, Cabin, FishingVisual, SailTrial, EncounterVessel, OldWrecks, ShoreSalvage, MailRelay, Anchorage, OffshoreMail, drawAdrift } from '../../voyage/aboard.js';
+import { FreeSeaEncounters, FogShip, FogWater, CampLife, CampShore, FogVoyage, Cabin, FishingVisual, SailTrial, EncounterVessel, OldWrecks, ShoreSalvage, MailRelay, Anchorage, OffshoreMail, drawAdrift, nightSea } from '../../voyage/aboard.js';
 
 function buildTrialBuoy(port) {
   const b = new MeshBuilder(), iron = [.105,.091,.072], oak = [.32,.193,.09];
@@ -126,7 +126,8 @@ function bindCampGround(P) {
   setU(P,'uClearingAxes',clearing.axes);
   // The ground of the other beaches is drawn as fine as the boat's nearest one allows, from the water on.
   const {beach}=CampShore.place, kind=beach ? ['palm','basalt','mangrove','ice'].indexOf(beach.name)+1 : 0;
-  setU(P,'uStrand',beach ? [Globe.dx(beach.fire.x-Waves.originX),0,beach.fire.z-Waves.originZ,kind] : [0,0,0,0]);
+  const sea=nightSea();
+  setU(P,'uStrand',beach ? [Globe.dx(beach.fire.x-Waves.originX),sea?.kind==='glow' ? 1.6*sea.strength : 0,beach.fire.z-Waves.originZ,kind] : [0,0,0,0]);
   if(beach)setU(P,'uStrandAxes',beach.axes);
   const sample=CampLife.sample(), ashore=CampShore.active && CampShore.place, {site}=CampLife;
   setU(P,'uHandLamp',sample?.lantern || ashore && ashore.lantern || [0,0,0,0]);

@@ -16,6 +16,7 @@ import {
 } from '../storage/provisions-record.js';
 import { Waves } from '../world/waves.js';
 import { towersWanting } from '../world/northern-lighthouse-sites.js';
+import { eaten, workPace } from '../camping/rested.js';
 import { Anchorage, CampShore, Fishing, Freight, Ledger, PortOffice, Treasury, VoyageSurvival } from '../voyage/aboard.js';
 
 const supplyName = id => t('provisions','supply-'+id);
@@ -67,7 +68,7 @@ const Provisions = {
     });
   },
   newJob(duration, sail = false) {
-    return {elapsed: 0, duration, sail, ship: Boat.ship.id, epoch: VoyageSurvival.epoch,
+    return {elapsed: 0, duration: Math.ceil(duration/workPace()), sail, ship: Boat.ship.id, epoch: VoyageSurvival.epoch,
       archiveId: Ledger.state.archiveId, committing: false};
   },
   // Sewing wants the sail down on a quiet deck: at anchor, out of the wind.
@@ -100,7 +101,7 @@ const Provisions = {
       return false;
     }
     this.repair = this.newJob(PROVISIONS_REPAIR_DURATION);
-    toast(t('provisions','started',{seconds:PROVISIONS_REPAIR_DURATION}));
+    toast(t('provisions','started',{seconds:this.repair.duration}));
     this.syncHud();
     return true;
   },
@@ -166,6 +167,7 @@ const Provisions = {
     return Ledger.change(draft => {
       Shipyard.requireVoyage(draft);
       if (!draft.provisions.meals.length) throw Error(t('provisions','lastMeal'));
+      eaten(draft,true);
       return draft.provisions.meals.shift();
     }).then(meal => {
       const fish = Fishing.species.find(s => s.id === meal.fish);

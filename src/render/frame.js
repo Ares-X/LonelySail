@@ -39,7 +39,7 @@ import { MirrorView, beginMirror, finishMirror } from './mirror-target.js';
 import { shoreBreakers } from './passes/shore-breakers.js';
 import { finishScene, resolveSceneDepth, sceneAir, scenePass } from './passes/composite.js';
 import { CampFirePass } from './passes/camp-fire.js';
-import { CampLife, CampShore, Fishing, HomeBay } from '../voyage/aboard.js';
+import { CampLife, CampShore, Fishing, HomeBay, drawFarLamp } from '../voyage/aboard.js';
 
 // The mirror and main view share simulation poses, the coast streaming deadline and one GPU device.
 const mirrorProjectionScale = .84;
@@ -179,7 +179,7 @@ function drawVoyageFrame(omit, timer) {
   if (sceneParts.effects) {
     drawSpindrift(W, timer, shore);
     drawNavigationLights(W, lights, lanternPos);
-    drawFireflies(W);
+    drawFarLamp(W); drawFireflies(W);
     if(shore)drawShoreWeather(shore,W.rain>.001);
     drawRainAndSpray(W, omit, lanternPos,shore);
   }

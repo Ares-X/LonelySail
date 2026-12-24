@@ -3223,7 +3223,8 @@ fn shadeLand() {
             }
             N_2 = normalize(mix(N_2, normalize(vN_1), vec3(smoothed)) + vec3<f32>(tilt.x, 0f, tilt.y));
             // Where the night sea shines, it leaves its light in the wet sand, and a foot wakes it again.
-            if (kind < 1.5f && unnamed.uNight > 0f) {
+            let alight = max(unnamed.uStrand.y, 0.6f * step(kind, 1.5f));
+            if (alight * unnamed.uNight > 0f) {
                 var spark = vLP_1 * 19f;
                 let sparks = mix(0.3f, smoothstep(0.55f, 0.9f, stoneNoise(&spark)), near2);
                 var pressed = 0f;
@@ -3235,9 +3236,14 @@ fn shadeLand() {
                 }
                 let wetSand = smoothstep(0.25f, 0.8f, damp);
                 let lip = film * exp(-behind / 0.05f) * (0.35f + 0.65f * rising);
-                strandGlow = vec3(0.02f, 0.21f, 0.27f) * unnamed.uNight * strand2 * (0.55f * lip * (0.3f + sparks) + wetSand * min(1.3f, pressed) * (0.25f + 0.9f * sparks));
+                strandGlow = vec3(0.02f, 0.21f, 0.32f) * alight * unnamed.uNight * strand2 * (0.55f * lip * (0.3f + sparks) + wetSand * min(1.3f, pressed) * (0.25f + 0.9f * sparks));
             }
         }
+    }
+    // The pine clearing has its own ground, and the same light in the last wave.
+    if (richLand && unnamed.uStrand.w < 0.5f && unnamed.uStrand.y > 0f) {
+        let reach1 = 1f - smoothstep(26f, 48f, length(vW_1.xz - unnamed.uStrand.xz));
+        strandGlow = vec3(0.012f, 0.13f, 0.20f) * unnamed.uStrand.y * unnamed.uNight * reach1 * film * exp(-behind / 0.05f) * (0.35f + 0.65f * rising);
     }
     if richLand {
         // One with the canvas up. A half is the stones and soot of an old fire, less than that a beach with neither.

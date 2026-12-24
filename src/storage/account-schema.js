@@ -6,6 +6,7 @@ import { fishingBaits } from '../fishing/species.js';
 import { contractBooks } from '../harbour/contract-books.js';
 import { storyRecord } from '../story/facts.js';
 import { archaeologyRoutes, fishRecord, homeBayOrnaments, shipHistoryRecord, surveyBytes, surveyRecord, voyageLogRecord, wreckFinds } from './account-records.js';
+import { campRecord } from './camp-record.js';
 import { SaveVersionError } from './save-messages.js';
 
 const chartLayout=3;
@@ -119,10 +120,7 @@ export const AccountSchema = {
     const cargo=saved.freight.cargo;
     if (record(cargo) && ((cargo.lost!==undefined && (!Number.isSafeInteger(cargo.lost) || cargo.lost<0)) ||
         (cargo.shift!==undefined && !(Math.abs(cargo.shift)<=1)))) throw Error(t('storage','ledgerFieldInvalid',{field:'freight.cargo'}));
-    const camp=saved.camp;
-    if (camp!==undefined && (!record(camp) || !record(camp.hearths) ||
-        Object.values(camp.hearths).some(at=>!record(at) || !Number.isFinite(at.u) || !Number.isFinite(at.v))))
-      throw Error(t('storage','ledgerFieldInvalid',{field:'camp'}));
+    campRecord.validate(saved.camp);
     const nav=saved.navigation, position=nav.position, trip=nav.tradeTrip;
     if (Object.hasOwn(nav,'tradeTrip') && (!record(trip) || !Number.isSafeInteger(trip.count) || trip.count<0 ||
         !HARBOURS.some(port=>port.id===trip.origin) || typeof trip.away!=='boolean'))
