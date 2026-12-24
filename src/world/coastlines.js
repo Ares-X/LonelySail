@@ -1876,10 +1876,16 @@ function* buildGroveWood(I,branches){
   return I.groveWood;
 }
 
-// Their stilts are drawn within a kilometre or so and built between frames, like the near trees above them.
-function groveStilts(I){
+// Their stilts are finer still. They are built between frames well before they can be made out, or at once for a voyage
+// that starts among them.
+function groveStilts(I,immediate=false){
   const key=I.s+'/stilts';
-  return (nearbyScenery.get(key) || requestScenery(key,I.x,I.z,I.R+2600,buildGroveStilts(I.groveRoots))).mesh;
+  const entry=nearbyScenery.get(key) || requestScenery(key,I.x,I.z,I.R+2600,buildGroveStilts(I.groveRoots));
+  if(immediate && entry.steps){
+    entry.mesh=finishScenery(entry.steps); entry.steps=null;
+    pendingScenery.delete(entry);
+  }
+  return entry.mesh;
 }
 function* buildGroveStilts(roots){
   const mesh=new WoodlandMesh();
