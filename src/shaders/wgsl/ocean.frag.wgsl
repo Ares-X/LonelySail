@@ -11,6 +11,7 @@ struct Padded_i32 {
 }
 
 struct gl_DefaultUniformBlock {
+    uTide: f32,
     uCloudBase: f32,
     uStrike: vec4<f32>,
     uSunDir: vec3<f32>,
@@ -1988,7 +1989,8 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
             p = unnamed.uIslC[i_22];
             sh = 1f + a_15.x * sin(2f * th_2 + p.x) + a_15.y * sin(3f * th_2 + p.y) + a_15.z * sin(5f * th_2 + p.z)
                 + a_15.w * sin(7f * th_2 + p.w);
-            dd = (r_3 / (R * sh) - 1f) * R;
+            // Metres from the water's edge, which the tide carries up and down the beach.
+            dd = (r_3 / (R * sh) - 1f) * R + unnamed.uTide / 0.18f;
             if (unnamed.uIslA[i_22][3u] < 0f) {
                 blackSilt = max(blackSilt, exp(-max(dd, 0f) / (23f + R * 0.36f)));
             }
@@ -2020,7 +2022,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
                 shoalingSlope += film.lean;
                 continue;
             }
-            depth_4 = max(0f, vWorld_1.y + 0.3f + 0.18f * dd);
+            depth_4 = max(0f, vWorld_1.y - unnamed.uTide + 0.3f + 0.18f * dd);
             if (depth_4 > 20f) {
                 continue;
             }

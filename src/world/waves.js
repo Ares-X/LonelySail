@@ -14,6 +14,7 @@ import { Islands, SleeperPassage } from './coastlines.js';
 import { ShorePropagation } from './shore-propagation.js';
 import { shoalKeep } from './shoaling.js';
 import { S } from '../voyage/state.js';
+import { Tide } from './tide.js';
 
 function rollSlot(id) {
   return ((id%PASSAGE_FRONTS)+PASSAGE_FRONTS)%PASSAGE_FRONTS;
@@ -343,6 +344,7 @@ const Waves = {
   },
   bind(P) {
     ShorePropagation.bind(P); Islands.bindShoals(P);
+    setU(P, 'uTide', Tide.level);
     setU(P, 'uW', this.uW); setU(P, 'uW2', this.uW2);
     setU(P, 'uSetBound', this.setBound);
     setU(P, 'uStormSwell', this.stormSwell);
@@ -368,7 +370,7 @@ const Waves = {
     }
     return bands;
   },
-  // height of the displaced surface at local (x,z)
+  // height of the displaced surface at local (x,z), the tide included
   height(x, z, materialXZ, bands=this.prepareHeightBands()) {
     let x0 = x, z0 = z, y = 0, setSin = 0, setCos = 0, keep = 1;
     const swell = this.passageHeight(x,z)+this.stormHeight(x,z);
@@ -397,7 +399,7 @@ const Waves = {
       z0 -= (jxx * dz - jxz * dx) / det;
     }
     if(materialXZ){ materialXZ[0]=x0; materialXZ[1]=z0; }
-    return y*keep;
+    return Tide.level + y*keep;
   }
 };
 

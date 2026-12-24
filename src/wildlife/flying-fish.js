@@ -5,6 +5,7 @@ import { State, draw, makeMesh, setU, updateBuffer as updateMeshBuffer } from '.
 import { PR } from '../render/programs.js';
 import { vesselMesh } from '../vessels/vessel-mesh.js';
 import { Waves } from '../world/waves.js';
+import { Tide } from '../world/tide.js';
 import { Sky } from '../world/sky.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { Weather } from '../world/weather.js';
@@ -200,7 +201,7 @@ const Fish = {
   },
   draw(vp,eye,mirrored) {
     if(!this.drawn)return;
-    const P=PR.flyingFish;setU(P,'uVP',vp);setU(P,'uEye',eye);setU(P,'uMirrorPass',+mirrored);
+    const P=PR.flyingFish;setU(P,'uVP',vp);setU(P,'uEye',eye);setU(P,'uMirrorPass',+mirrored);setU(P,'uTide',Tide.level);
     setU(P,'uSun',Sky.sunDir);setU(P,'uDirect',Sky.sunCol);setU(P,'uAmbient',Sky.ambTop);
     setU(P,'uMoon',Sky.moonDir);setU(P,'uMoonlight',Sky.moonCol);setU(P,'uFog',Sky.fogCol);setU(P,'uDensity',Weather.cur.fog);
     draw(P,this.mesh,State.opaque,0,this.mesh.count,this.drawn,{data:this.poses,length:12*this.drawn});

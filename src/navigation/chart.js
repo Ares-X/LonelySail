@@ -10,6 +10,7 @@ import { TempleView } from '../voyage/temple-view.js';
 import { Boat, drawingAngle, noGoAngle } from '../vessels/boat-state.js';
 import { beatAngle } from './beat.js';
 import { Waves } from '../world/waves.js';
+import { Tide, lowestTide } from '../world/tide.js';
 import { DEPARTURE, Globe, HARBOURS, harbourNear, chartLeg, SeaRegions, homeBayBerth, templeSite } from '../world/geography.js';
 import { byId, setReadout, setReadoutAttribute } from '../ui/dom.js';
 import { voyages } from '../voyage/catalog.js';
@@ -56,14 +57,16 @@ function writeShareStatus(status,key) {
   status.dataset.navigationText=key;
   setReadout(status,navigationText(key));
 }
-// The frigate grounds in 3.72 m. Sound the centreline and both sides of a
+const shipClock = hour => [hour%24,hour%1*60].map(part=>String(Math.floor(part)).padStart(2,'0')).join(':');
+// The frigate grounds in 3.72 m. A plan must hold for the whole passage, so the water it needs
+// stands over the bed at the lowest tide of all. Sound the centreline and both sides of a
 // turning ship, using the same seabed as the keel, including across 180°.
-const passageRoom = 16;
+const passageRoom = 16, passageBed = lowestTide-4;
 Globe.clearLeg = function(x, z, goalX, goalZ, room=passageRoom) {
   if (![x,z,goalX,goalZ].every(Number.isFinite)) return false;
   if (Math.min(z,goalZ)-room<Globe.zMin || Math.max(z,goalZ)+room>Globe.zMax) return false;
   const dx = Globe.dx(goalX-x), dz = goalZ-z, length = Math.hypot(dx,dz);
-  const deep = (x,z) => Islands.chartDepth(x,z) <= -4;
+  const deep = (x,z) => Islands.chartDepth(x,z) <= passageBed;
   if (!length) {
     const safe = (x,z) => deep(x,z) && !harbourContact(x,z,0,1,0,0);
     return safe(x,z) && safe(x-room,z) && safe(x+room,z) && safe(x,z-room) && safe(x,z+room);
@@ -100,7 +103,7 @@ function offing(x,z,drifting=false) {
     let bed=Islands.chartDepth(x,z);
     for(let r=2;r<=150;r+=2) {
       const px=x+r*dx, pz=z+r*dz, depth=Islands.chartDepth(px,pz);
-      if(depth>Math.max(-4,bed+.05) || harbourContact(px,pz,Math.sin(Boat.heading),Math.cos(Boat.heading),
+      if(depth>Math.max(passageBed,bed+.05) || harbourContact(px,pz,Math.sin(Boat.heading),Math.cos(Boat.heading),
         Boat.ship.length*.48,Boat.ship.beam*.5+Boat.ship.hullOffset)) break;
       bed=depth;
       if(r>=30 && r%10===0 && roomToTurn({x:px,z:pz},helmRoom(0)*2.5))return {x:px,z:pz};
@@ -449,7 +452,7 @@ const Chart = {
     byId('chart-waters').onclick = () => this.catalog(true);
     byId('chart-coasts').onclick = () => this.catalog(false);
     byId('clear-target').onclick = () => this.select(null);
-    byId('chart-weather').addEventListener('toggle',()=>this.draw());
+    for (const id of ['chart-weather','chart-tides']) byId(id).addEventListener('toggle',()=>this.draw());
     byId('chart-marginalia').addEventListener('toggle',event=>{
       if (event.currentTarget.open) this.revealTargetRow();
     });
@@ -1158,6 +1161,23 @@ const Chart = {
       }
     }
   },
+  // The next four turns of the tide by the ship's clock, and how far the water stands from the soundings on the chart.
+  updateTides() {
+    if (!byId('chart-tides').open) return;
+    const rows=byId('chart-tides-table').tBodies[0], turns=Tide.turns(4), {level}=Tide;
+    const height=metres=>navigationText(metres<0 ? 'chartTideBelow' : 'chartTideAbove',{metres:Math.abs(metres).toFixed(1)});
+    setReadout(byId('chart-tides-now'),navigationText(turns[0].high ? 'chartTideRising' : 'chartTideFalling',{height:height(level)}));
+    while (rows.rows.length<turns.length) {
+      const row=rows.insertRow(), kind=document.createElement('th');
+      kind.scope='row'; row.append(kind); row.insertCell(); row.insertCell();
+    }
+    turns.forEach(({hours,level,high},i)=>{
+      const [kind,time,depth]=rows.rows[i].cells;
+      setReadout(kind,navigationText(high ? 'chartTideHigh' : 'chartTideLow'));
+      setReadout(time,shipClock(Weather.hour+hours));
+      setReadout(depth,height(level));
+    });
+  },
   updateForecast(pilot) {
     const forecast=byId('chart-weather');
     if (!forecast.open) return [];
@@ -1212,6 +1232,7 @@ const Chart = {
     c.setTransform(cv.width / w, 0, 0, cv.height / h, 0, 0);
     const pilot = panOnly && this.lastPilot ? this.lastPilot : this.pilotage();
     if (!panOnly) this.updateRoute(pilot);
+    if (!panOnly) this.updateTides();
     const weather=panOnly ? this.weatherMarks : (this.weatherMarks=this.updateForecast(pilot));
     const ax = Weather.absX(), az = Weather.absZ();
     const fixKnown=!fogChartless(az);

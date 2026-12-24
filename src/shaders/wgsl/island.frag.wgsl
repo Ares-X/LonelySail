@@ -7,6 +7,7 @@ struct Padded_f32 {
 
 struct gl_DefaultUniformBlock {
     uReflectionPass: f32,
+    uTide: vec2<f32>,
     uCloudBase: f32,
     uStrike: vec4<f32>,
     uTime: f32,
@@ -1815,7 +1816,7 @@ fn coastalSurface(alb: ptr<function, vec3<f32>>, normal_6: ptr<function, vec3<f3
     let beachGrade = grade / max((*normal_6).y, 0.1f);
     let tideReach = 0.24f + 1.1f * unnamed.uSurf * (0.35f * clamp(beachGrade, 0.02f, 0.1f) + 0.05f) + 0.3f * (tussock - 0.5f)
         + 0.12f * (clump_1 - 0.5f) * fineTurfVis;
-    let damp = 1f - smoothstep(0.35f * tideReach, tideReach + 0.42f, vH_1);
+    let damp = 1f - smoothstep(0.35f * tideReach, tideReach + 0.42f, vH_1 - unnamed.uTide.y);
     ripPhase = 6.2f * dot(ground_1, vec2<f32>(0.83f, 0.56f)) + 2.6f * tussock + 0.9f * clump_1;
     ripVis = 1f - smoothstep(0.08f, 0.3f, fwidth(ripPhase));
     sandRip = sin(6.2831855f * ripPhase + 0.8f * sin(6.2831855f * ripPhase)) * ripVis * (1f - gravel) * (1f - damp) * smoothstep(0.35f, 0.7f, clump_1 + 0.3f * fold_3);
@@ -1831,7 +1832,7 @@ fn coastalSurface(alb: ptr<function, vec3<f32>>, normal_6: ptr<function, vec3<f3
     }
     let shell = grainVis * smoothstep(0.36f, 0.5f, grit.z);
     // Weed and broken shell strand along the last high water in a thin, interrupted line.
-    washOffset = (vH_1 - tideReach - 0.28f - 0.4f * beachGrade * sandGrain) / clamp(0.55f * beachGrade, 0.005f, 0.05f);
+    washOffset = (vH_1 - 0.6f - tideReach - 0.28f - 0.4f * beachGrade * sandGrain) / clamp(0.55f * beachGrade, 0.005f, 0.05f);
     highWash = exp(-washOffset * washOffset) * (1f - gravel) * smoothstep(0.4f, 0.62f, tussock + 0.5f * (clump_1 - 0.5f))
         * mix(0.55f, smoothstep(0.2f, 0.3f, 0.52f - grit.z), grainVis);
     beachSand = *sand * (0.86f + 0.2f * turf.y + 0.16f * (tussock - 0.5f) + 0.1f * (fold_3 - 0.5f) + 0.05f * sandRip + 0.1f * sandGrain
@@ -1918,7 +1919,7 @@ fn cayStrand(alb_1: ptr<function, vec3<f32>>, N_1: ptr<function, vec3<f32>>, veg
     let vnoiseSample = vnoise(&vnoiseP);
     shoal = vnoiseSample;
     waterTable = 0.13f + unnamed.uBreakerReach * 0.38f + 0.49f * (drift_3 - 0.5f) + 0.15f * (shoal - 0.5f);
-    exposed_2 = vH_1 - waterTable;
+    exposed_2 = vH_1 - unnamed.uTide.y - waterTable;
     dry = smoothstep(-0.07f, 0.7f, exposed_2);
     seep = 1f - smoothstep(-0.53f, 0.03f, exposed_2);
     vnoiseP2 = p_22 * vec2<f32>(0.48f, 0.83f) + vec2(1.72f * shoal);
@@ -2152,7 +2153,7 @@ fn basaltFace(uv_9: ptr<function, vec2<f32>>) -> vec3<f32> {
 }
 
 fn clipIslandBed() {
-    if (vH_1 < select(-2.5f, 0f, (unnamed.uReflectionPass > 0.5f))) {
+    if (vH_1 < unnamed.uTide.x + select(-2.5f, 0f, (unnamed.uReflectionPass > 0.5f))) {
         discard;
     }
     return;
@@ -2987,18 +2988,20 @@ fn shadeLand() {
             * stratum_1));
     }
     wetLedgeLocal = vLP_1;
-    wetLedgeHeight = vH_1;
+    // Stone and sand stay dark as far up as the ebb has left them wet.
+    let above = vH_1 - unnamed.uTide.x;
+    wetLedgeHeight = vH_1 - unnamed.uTide.y;
     wetLedgeUp = N_2.y;
     wetLedgeGrain = n1_;
     let wetLedgeSample = wetLedge(&wetLedgeLocal, &wetLedgeHeight, &wetLedgeUp, &wetLedgeGrain);
     tide = wetLedgeSample * select(1f, 0.32f, (unnamed.uWorldCoast > 1.5f));
-    let rockWash = rockRunoff(vW_1, length(fwidth(vW_1)));
+    let rockWash = rockRunoff(vec3<f32>(vW_1.x, vW_1.y - unnamed.uTide.x, vW_1.z), length(fwidth(vW_1)));
     tide = max(tide, rockWash.y);
     var ledgeSwash = RockSwash(0f, 1f, 0f, 0f);
     if (unnamed.uNeedleCoast > 0.5f) {
-        ledgeSwash = rockSwash(vec3<f32>(vW_1.x, vH_1, vW_1.z), normalize(vN_1).y, smoothstep(0.42f, 0.68f, n2_), dpdx(vW_1), dpdy(vW_1));
+        ledgeSwash = rockSwash(vec3<f32>(vW_1.x, above, vW_1.z), normalize(vN_1).y, smoothstep(0.42f, 0.68f, n2_), dpdx(vW_1), dpdy(vW_1));
         // The ledge is wet as far as the last seas have run, and in its hollows. The rest has dried pale.
-        let splashed = tide * (1f - smoothstep(0.2f, 0.75f, vH_1 + 0.5f * (n2_ - 0.5f)));
+        let splashed = tide * (1f - smoothstep(0.2f, 0.75f, wetLedgeHeight + 0.5f * (n2_ - 0.5f)));
         tide = max(max(rockWash.y, 0.8f * splashed), ledgeSwash.wet);
     }
     // Run-up above the still water from the offshore height and length of the
@@ -3017,7 +3020,7 @@ fn shadeLand() {
     let campGround = select(0f, 1f - smoothstep(11f, 16f, length(campUV * vec2<f32>(1f, 0.86f))),
         unnamed.uPineCoast > 0.5f && dot(unnamed.uCampAxes.xy, unnamed.uCampAxes.xy) > 0f) * smoothstep(1.3f, 1.6f, vH_1);
     swashMask = beach_1 * strandSand * (1f - campGround) * (1f - veg_2) * (1f - step(1.5f, unnamed.uWorldCoast)) * (1f - step(0.5f, unnamed.uSilt)) * (1f - step(0.5f,
-        unnamed.uLimestone)) * smoothstep(-0.12f, 0.02f, vH_1);
+        unnamed.uLimestone)) * smoothstep(-0.12f, 0.02f, above);
     // Each crest of the first swell band sends one bore up the sand, in step
     // with the crest the sea draws, its delay over the shoals included. The
     // water rises quickly, drains back more slowly, and leaves the sand dark
@@ -3039,18 +3042,18 @@ fn shadeLand() {
             front = reach * select(sin(1.5708f * climb), cos(1.5708f * down), t > 0.33f);
             rising = 1f - step(0.33f, t);
         }
-        if (vH_1 < reach) {
+        if (above < reach) {
             // The sand is wet from the moment this bore reaches it until it drains away.
-            let level = clamp(vH_1 / reach, 0f, 1f);
+            let level = clamp(above / reach, 0f, 1f);
             let arrive = 0.33f * asin(level) / 1.5708f;
             let leave = 0.33f + 0.57f * acos(level) / 1.5708f;
             if (t >= arrive) { dried = min(dried, max(0f, t - leave)); }
         }
     }
-    let film = smoothstep(0f, 0.012f + 0.02f * slopeScale, front - vH_1) * swashMask;
+    let film = smoothstep(0f, 0.012f + 0.02f * slopeScale, front - above) * swashMask;
     // A bright rim of foam rides the front. Behind it the bore leaves broken
     // streaks lying along the shore, which thin and part as the sheet drains.
-    let behind = max(0f, front - vH_1);
+    let behind = max(0f, front - above);
     let across = behind * up / max(sqrt(max(0f, 1f - up * up)), 0.03f);
     var streakP = vec2<f32>(across * 6f, 0.37f * bore) + vLP_1 * vec2<f32>(0.8f, 1.1f);
     let streak = smoothstep(0.3f, 0.7f, stoneNoise(&streakP));
@@ -3064,7 +3067,7 @@ fn shadeLand() {
     let band = max(0.004f, bandM * min(beachTan, 0.25f));
     let nearRim = exp(-behind / (2f * band));
     let streaks = mix(0.3f + 0.3f * nearRim, smoothstep(0.55f - 0.3f * nearRim, 0.8f, streak) * smoothstep(0.15f, 0.45f, gaps), fine);
-    let aa = fwidth(vH_1);
+    let aa = fwidth(above);
     let seaward = normalize(vN_1.xz + vec2<f32>(1e-4f, 0f));
     let travel = front / max(beachTan, 0.02f);
     var laceP = (vLP_1 + seaward * travel) * 3.7f + vec2<f32>(0.53f * bore, 0f);
@@ -3074,7 +3077,7 @@ fn shadeLand() {
     let laceFine = 1f - smoothstep(0.2f, 0.6f, max(fwidth(laceQ.x), fwidth(laceQ.y)));
     let grainFine = 1f - smoothstep(0.2f, 0.6f, max(fwidth(laceR.x), fwidth(laceR.y)));
     let laceN = 0.55f * stoneNoise(&laceP) + 0.3f * stoneNoise(&laceQ) + 0.15f * mix(0.5f, stoneNoise(&laceR), grainFine);
-    let inBand = clamp((vH_1 - (front - band)) / band, 0f, 1f);
+    let inBand = clamp((above - (front - band)) / band, 0f, 1f);
     // Strands of foam where the noise crosses its middle make a net around dark holes. Each strand ends within a
     // pixel or two, and behind the lip the finest strands break into beads.
     let strand = mix(0.05f, 0.5f, inBand * inBand);
@@ -3082,8 +3085,8 @@ fn shadeLand() {
     let beads = mix(1f, mix(smoothstep(0.2f, 0.4f, stoneNoise(&beadP)), 1f, inBand), grainFine);
     let net = 1f - smoothstep(strand, strand + max(1.5f * fwidth(laceN), 0.012f), abs(laceN - 0.5f));
     let lace = mix(min(1f, 2.2f * strand) * mix(0.6f, 1f, inBand), net * beads, laceFine);
-    let lip = 1f - smoothstep(0.08f * band + aa, 0.25f * band + 2f * aa, front - vH_1);
-    let edge = smoothstep(front - band - aa, front - 0.85f * band, vH_1) * (1f - smoothstep(front - aa, front + 0.003f + aa, vH_1))
+    let lip = 1f - smoothstep(0.08f * band + aa, 0.25f * band + 2f * aa, front - above);
+    let edge = smoothstep(front - band - aa, front - 0.85f * band, above) * (1f - smoothstep(front - aa, front + 0.003f + aa, above))
         * max(lip, lace * mix(0.75f, 1f, rising));
     let foam = swashMask * (1f - step(2.5f, unnamed.uIslType)) * step(0.004f, front) * min(1f, edge * mix(0.75f, 0.97f, rising)
         + film * streaks * exp(-behind / (0.06f + 0.1f * slopeScale)) * mix(0.5f, 0.8f, rising) * (1f - inBand));
@@ -3100,7 +3103,7 @@ fn shadeLand() {
     sheetGlass = film * (1f - foam) * smoothstep(0f, 0.6f * band, behind);
     if (swash > 0.005f) {
         // The lip of the bore stands a few centimetres proud and faces up the sand.
-        let bulge = swashMask * step(0.004f, front) * smoothstep(0.35f * band + aa, 0f, front - vH_1) * (1f - smoothstep(front - aa, front + aa, vH_1));
+        let bulge = swashMask * step(0.004f, front) * smoothstep(0.35f * band + aa, 0f, front - above) * (1f - smoothstep(front - aa, front + aa, above));
         N_2 = normalize(mix(N_2, normalize(vN_1 - vec3<f32>(seaward.x, 0f, seaward.y) * 0.6f * bulge), vec3(0.84f * swash)) + vec3<f32>(rippleX, 0f, rippleZ) * 0.9f * film * fine);
     }
     wrack = tide * smoothstep(0.3f, 0.7f, n3_ + 0.18f * n2_) * smoothstep(0.15f, 0.67f, slope_6);
@@ -3287,7 +3290,7 @@ fn shadeLand() {
     let rimLight = moonlight * (0.42f + 1.7f*max(0f,dot(N_2,unnamed.uMoonDir)));
     lit_6 += tidalBelt * (1f - foam) * (rimLight + unnamed.uAmbTop * 2.2f * exposure);
     col_4 = alb_2 * lit_6;
-    let wetEdge = tidalBelt * (1f-smoothstep(0.25f,1.7f,vH_1)) * (1f-veg_2);
+    let wetEdge = tidalBelt * (1f-smoothstep(0.25f,1.7f,vH_1 - unnamed.uTide.y)) * (1f-veg_2);
     col_4 += wetEdge * (0.28f+0.72f*exposure) * (0.16f*moonlight + 0.26f*unnamed.uHorizon);
     if (campArea > 0f) {
         col_4 = col_4 * (1f - 0.3f * campRoof);

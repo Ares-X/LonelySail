@@ -3,6 +3,7 @@ import { M4, TAU, clamp, lerp, mulberry32, smooth } from '../core/math.js';
 import { NW, SURGE_WAVE } from '../shaders/sky.js';
 import { CLAW_OPENING } from '../shaders/vessels.js';
 import { Waves } from '../world/waves.js';
+import { Tide } from '../world/tide.js';
 import { hullData } from './hull-data.js';
 import { floatHull, gravity, keelDraft, sampleHullFlow, seaDensity, waterplanes } from './hull-dynamics.js';
 import { shipFit, sailArea } from './shipyard.js';
@@ -162,8 +163,9 @@ function sailForces(boat,sails,windX,windZ,dt,mastPlan) {
   return {side,drive,vertical,heel,yaw};
 }
 function keelContact(x, z, sinH, cosH, ship, sections, extraDraft=0) {
-  const draft = keelDraft(ship)+extraDraft, wx = x + Waves.originX, wz = z + Waves.originZ;
-  let floor = -draft, contact = null;
+  // The keel hangs from the sea at this tide, over a bed that stays where it is.
+  const keel = Tide.level-keelDraft(ship)-extraDraft, wx = x + Waves.originX, wz = z + Waves.originZ;
+  let floor = keel, contact = null;
   for (const I of Islands.active) {
     const dx = wx - I.x, dz = wz - I.z, reach = I.R * 1.6 + ship.length;
     if (dx * dx + dz * dz > reach * reach) continue;
@@ -173,7 +175,7 @@ function keelContact(x, z, sinH, cosH, ship, sections, extraDraft=0) {
         const rx = sinH * section.z + cosH * side * section.edge;
         const rz = cosH * section.z - sinH * side * section.edge;
         const h = islHeightJ(I, dx + rx, dz + rz);
-        if (h <= -draft) continue;
+        if (h <= keel) continue;
         if (!contact || h > floor + .0001) {
           floor = h; contact = {I, rx, rz, count: 1};
         } else if (I === contact.I && Math.abs(h - floor) <= .0001) {
@@ -189,7 +191,7 @@ function keelContact(x, z, sinH, cosH, ship, sections, extraDraft=0) {
   const gx = islHeightJ(I, lx + .5, lz) - islHeightJ(I, lx - .5, lz);
   const gz = islHeightJ(I, lx, lz + .5) - islHeightJ(I, lx, lz - .5);
   const slope = Math.max(Math.hypot(gx, gz), .001);
-  return {nx: gx / slope, nz: gz / slope, lever: (rz * gx - rx * gz) / slope, depth: (floor + draft) / slope, burial: floor + draft};
+  return {nx: gx / slope, nz: gz / slope, lever: (rz * gx - rx * gz) / slope, depth: (floor - keel) / slope, burial: floor - keel};
 }
 // The strike timer is for damage and sound. Even a slow drift can leave the
 // keel resting on sand without a strike. Follow the downslope normal until

@@ -133,7 +133,7 @@ test('only a committed free-sailing relocation ends the current encounter',async
     FreeSeaEncounters:{enabled:true,end:director.end},
     UI:{board:noop}, Activity:{survival:'aboard'}, DeepShadow:{restore:noop}, FogShip:{restore:noop}, S:{}, Boat:{ship:hull,x:42,z:11},
     FLEET:[hull,nextHull], Shipyard:{active:()=>host.FLEET.find(s=>s.id===state.fleet.active)},
-    Waves:{originX:0,originZ:0}, Weather:{}, Globe:{dx:x=>x},
+    Waves:{originX:0,originZ:0}, Tide:{level:0}, Weather:{}, Globe:{dx:x=>x},
     Anchorage:{raise:noop}, PassagePilot:{}, PortOffice:{panel:{}}, byId:()=>({}),
     bootRoot:{setAttribute:noop}, setUnderway:noop, isVoyagePreview:()=>false, isDeparturePreview:()=>false,
     finishDeparturePreview:noop, syncVoyageAudio:noop, manualPace:{sync:noop}, resetInput:noop,

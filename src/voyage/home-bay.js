@@ -9,6 +9,7 @@ import { byId, setReadout } from '../ui/dom.js';
 import { inView, M4, smooth } from '../core/math.js';
 import { vesselMaterial } from '../vessels/materials.js';
 import { Waves } from '../world/waves.js';
+import { Tide } from '../world/tide.js';
 import { addHomeBayPier } from '../world/home-bay-pier.js';
 import { Sky } from '../world/sky.js';
 import { MeshBuilder } from '../vessels/geometry.js';
@@ -39,13 +40,13 @@ const HomeBay={
     if (this.range>=18 || !underway || this.anchored || Boat.ground>0 ||
         Activity.fishing!=='off' || Activity.temple || Activity.trial==='sailing' ||
         Weather.cur.storm>.63 || Waves.Hs>2.3 || Boat.area>.10 || Math.hypot(Boat.u,Boat.v)>.72) return false;
-    // Keep even loaded and twin-hulled boats off the shallows and fender.
+    // Keep even loaded and twin-hulled boats off the shallows and fender, at the next low water too.
     const sections=waterplanes.get(Boat.ship);
     const draft=1.3*Boat.ship.depth+Boat.ship.loadDraft+Freight.cargoKg/(seaDensity*sections.hydro.waterplaneM2);
-    const x=Weather.absX(), z=Weather.absZ(), length=Boat.ship.length*.56;
+    const x=Weather.absX(), z=Weather.absZ(), length=Boat.ship.length*.56, low=Tide.lowest(25);
     const headingX=Math.sin(Boat.heading), headingZ=Math.cos(Boat.heading);
     for (const fore of [-length,0,length]) for (const side of [-Boat.ship.beam*.55,0,Boat.ship.beam*.55]) {
-      if (Islands.chartDepth(x+fore*headingX+side*headingZ,z+fore*headingZ-side*headingX)>-draft-.5) return false;
+      if (Islands.chartDepth(x+fore*headingX+side*headingZ,z+fore*headingZ-side*headingX)>low-draft-.5) return false;
     }
     return !harbourContact(x,z,headingX,headingZ,length,Boat.ship.beam*.55);
   },

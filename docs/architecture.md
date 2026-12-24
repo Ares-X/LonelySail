@@ -69,6 +69,7 @@
 | --- | --- |
 | 改浪高、风向或浮力 | 先检查 `world/waves.js`、`voyage/sea-state.js` 和船体求解。后端只读取这一模拟步的结果。用相同浪相、航向和浮动原点对照 CPU 与画面 |
 | 改洋流，或让别的东西随流漂 | `world/currents.js` 的 `currentAt(x, z)` 是唯一的流场，只由位置决定，单位米/秒，+X 向西、+Z 向北。船体、自动水手、漂流物、浮冰、尾迹和海图都读它；离岸约四百米内减为零。`Boat.stream` 是船此刻受到的流，抛竿（拖钓除外）或落水时归零，因为浮漂和落水者还固定在海底坐标上 |
+| 改潮汐，或让别的东西随潮升降 | `world/tide.js` 的 `Tide.level` 是唯一的潮位，只由航行时钟 `S.wt` 决定，单位米，从平均水面算起，存档不另记。陆地和海床不动，动的是海面：`Waves.height` 和 `Waves.bind` 写入的 `uTide` 都含潮位，`Islands.chartDepth`、`heightAt` 仍是从平均水面量的海床。算水深用 `Tide.level - 海床高`；要停一阵就用 `Tide.lowest(小时)`。`Tide.turns(n)` 给出接下来的高低潮，`Tide.wetMark` 是岸上还湿着的高度。拿海面高度当浪高用时先减去潮位 |
 | 增加海面、雾或其他渲染通道 | 在 `render/passes/` 写具体绘制，在 `render/frame.js` 登记先后顺序。明确使用的颜色、深度和历史。阴影、倒影与主画面读取同一模拟步的姿态 |
 | 改画质与资源寿命 | `render/targets.js` 管可变尺寸目标和像素预算，`render/static-targets.js` 管固定目标。网格创建者拥有顶点缓冲，`render/scene/` 管 Three 节点、材质和 VAO |
 | 新增港口物件 | 在所属玩法模块向 `HarbourScene.addPortProps` 注册一次收集函数，提供可见实例的稳定标识、网格、世界变换与灯光。可参考打捞物架的实现 |

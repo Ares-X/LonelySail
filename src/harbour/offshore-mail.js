@@ -7,6 +7,7 @@ import { Activity } from '../voyage/activity.js';
 import { offshoreMailBook } from './contract-books.js';
 import { randomId } from '../core/voyage-random.js';
 import { Waves } from '../world/waves.js';
+import { Tide } from '../world/tide.js';
 import { Islands } from '../world/coastlines.js';
 import { Boat } from '../vessels/boat-state.js';
 import { Globe, HARBOURS, chartLeg } from '../world/geography.js';
@@ -35,7 +36,8 @@ import { underway } from '../voyage/state.js';
 
 const points=['N','NE','E','SE','S','SW','W','NW'];
 const compass=deg=>tr('navigation','compass'+points[Math.round(deg/45)%8]);
-const mailboatDepthAt=(x,z)=>Islands.chartDepth(x,z);
+// The bed from the water's surface at this tide.
+const mailboatDepthAt=(x,z)=>Islands.chartDepth(x,z)-Tide.level;
 
 const OffshoreMail = {
   ...offshoreMailBook,

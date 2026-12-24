@@ -14,6 +14,7 @@ struct gl_DefaultUniformBlock {
     uPassageHull: vec3<f32>,
     uPassageFront: array<vec4<f32>, 6>,
     uPassageAxis: array<Padded_vec2_f32, 6>,
+    uTide: f32,
     uStormSwell: array<vec4<f32>, 2>,
     uVP: mat4x4<f32>,
     uCamPos: vec3<f32>,
@@ -302,7 +303,7 @@ fn emitCrestSpray() {
     }
     var offset: vec2<f32> = vec2<f32>(0f, 0f);
     var packet: vec2<f32> = vec2<f32>(0f, 0f);
-    var elevation: f32 = 0f;
+    var elevation: f32 = unnamed.uTide;
     var jxx: f32 = 1f;
     var jzz: f32 = 1f;
     var jxz: f32 = 0f;
