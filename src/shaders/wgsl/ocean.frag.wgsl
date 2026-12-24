@@ -890,10 +890,6 @@ fn worksLightAt(world: vec3<f32>, normal: vec3<f32>, sun: vec3<f32>, moon: vec3<
     return localSunMoonVisibility;
 }
 
-fn vesselLightAt(world: vec3<f32>, sun: vec3<f32>, moon: vec3<f32>) -> vec2<f32> {
-    return vesselLightAtRadius(world, sun, moon, 0.73f);
-}
-
 fn rainHash(v: ptr<function, u32>) -> u32 {
     (*v) = ((*v) ^ ((*v) >> bitcast<u32>(16u)));
     (*v) = *v * 2146121005u;
@@ -2314,10 +2310,11 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     }
     skyDirect = direct;
     if nearVessel {
-        vesselLightAtWorld = vWorld_1 + vec3<f32>(1.6f * N.x, 0f, 1.6f * N.z);
+        vesselLightAtWorld = vWorld_1 + vec3<f32>(2.4f * N.x, 0f, 2.4f * N.z);
         vesselLightAtSun = L;
         vesselLightAtMoon = unnamed.uMoonDir;
-        let vesselLightAtSample = vesselLightAt(vesselLightAtWorld, vesselLightAtSun, vesselLightAtMoon);
+        // The water under the surface scatters light into the edge of the shadow.
+        let vesselLightAtSample = vesselLightAtRadius(vesselLightAtWorld, vesselLightAtSun, vesselLightAtMoon, 2.6f);
         direct = direct * vesselLightAtSample;
     }
     worksLightAtWorld = vWorld_1;
@@ -2362,9 +2359,9 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
             if (nearVessel && keyDir.y > 0f) {
                 let through = refract(-keyDir, normalize(mix(vec3<f32>(0f, 1f, 0f), swellNormal, vec3(0.55f))), 0.75f);
                 // Every ripple the light comes through throws it a little aside, and the shadow's outline wavers with them.
-                let entry = vWorld_1.xz + view.offset - through.xz * view.depth / vec2(max(0.34f, -through.y)) + 0.55f * min(view.depth, 5f) * N.xz;
+                let entry = vWorld_1.xz + view.offset - through.xz * view.depth / vec2(max(0.34f, -through.y)) + 0.9f * min(view.depth, 5f) * N.xz;
                 beam = vesselLightAtRadius(vec3<f32>(entry.x, vWorld_1.y, entry.y), L, unnamed.uMoonDir,
-                    0.73f + min(2.6f, view.depth * (0.36f + 1.8f * unnamed.uRough)));
+                    0.9f + min(4f, view.depth * (0.75f + 1.8f * unnamed.uRough)));
             }
             let bed = bedLight(view, footDx, footDy, fp, dist, bedRock, ground, blockedSky, skyDirect, beam, fromDisc);
             body = mix(body, bed.colour, bed.share);
