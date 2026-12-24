@@ -27,9 +27,21 @@
 #fish-reading{color:#f0d9a6;font:600 12px/1.2 var(--sans);font-variant-numeric:tabular-nums;white-space:nowrap}
 /* Keep the catch summary on the rail without covering the specimen. */
 #fishing-hud[data-phase=landed] .fish-heading{flex-wrap:wrap;row-gap:2px;padding:4px 0 3px;border-block:1px solid #b2bba85e}
-#fishing-hud[data-phase=landed] #fish-stage{font-size:24px;letter-spacing:.025em;overflow-wrap:anywhere}
-#fishing-hud[data-phase=landed] #fish-reading{font-size:14px}
+#fishing-hud[data-phase=landed]{width:min(392px,calc(100vw - 32px));padding:12px 18px 15px}
+#fishing-hud[data-phase=landed] #fish-stage{font-size:30px;letter-spacing:.025em;overflow-wrap:anywhere}
+#fishing-hud[data-phase=landed] #fish-reading{font-size:19px}
+#fishing-hud[data-phase=landed] #fish-rig{margin-top:5px}
 #fishing-hud[data-phase=landed] #fish-target-note{margin:2px 0 8px;color:#f0d9a6;font:600 12px/1.45 var(--sans)}
+#fish-measure{display:flex;align-items:center;gap:12px;min-height:38px;margin:9px 0 5px;color:#d6e2da;font:12px/1.3 var(--sans);white-space:nowrap}
+/* A brass-marked rule: the pointer runs out to this fish, the notch is the old best. */
+.fish-rule{position:relative;flex:1;height:15px;border-bottom:1px solid #d9c391;background:repeating-linear-gradient(90deg,#d9c391 0 1px,transparent 1px 10%) 0 100%/100% 6px no-repeat,linear-gradient(#d9c391,#d9c391) 100% 100%/1px 11px no-repeat}
+.fish-rule b,.fish-rule i{position:absolute;bottom:0;height:15px}
+.fish-rule b{left:calc(var(--at)*100%);width:3px;margin-left:-1px;background:#fff3d2;box-shadow:0 0 0 1px #17303a;animation:fish-measured .9s cubic-bezier(.2,.75,.25,1) backwards}
+.fish-rule i{left:calc(var(--best)*100%);width:0;border-left:1px dashed #9fc2bb}
+#fish-stamp{flex:none;padding:3px 8px;border:2px solid #d98a6c;border-radius:3px;color:#f0a183;font:700 16px/1.15 var(--serif);letter-spacing:.12em;transform:rotate(-6deg);animation:fish-stamped .28s 1s cubic-bezier(.3,0,.3,1.3) backwards}
+@keyframes fish-measured{from{left:0}}
+@keyframes fish-stamped{from{opacity:0;transform:rotate(-14deg) scale(1.9)}}
+@media(prefers-reduced-motion:reduce){.fish-rule b,#fish-stamp{animation:none}}
 .fish-instruction{display:flex;align-items:center;justify-content:space-between;gap:8px}
 #fish-land{flex:none;min-width:58px;min-height:38px;border:1px solid var(--brass);border-radius:3px;padding:0 8px;touch-action:manipulation;color:#f3dfbd;background:#18383b;font:600 13px var(--sans)}
 #fish-land kbd{margin-left:5px;font:11px var(--sans);opacity:.8}

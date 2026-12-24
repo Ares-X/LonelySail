@@ -24,8 +24,3 @@ export function bentRodTip(L,model,bend,side,quiver,nodes) {
   const tip=M4.xform(model,[nodes[48]-TIP_DROP*up[0],nodes[49]-TIP_DROP*up[1],nodes[50]-TIP_DROP*up[2]]);
   return tip;
 }
-
-export function sampleBracedRod(length,grip,yaw,pitch,roll,bend,nodes) {
-  const model=M4.trs(grip,yaw,pitch,roll);
-  return {grip,yaw,pitch,roll,tip:bentRodTip(length,model,bend,0,0,nodes)};
-}

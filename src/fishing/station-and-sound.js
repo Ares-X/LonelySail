@@ -157,7 +157,7 @@ const FishingStation = {
       rest[1]-=.34+.20*narrow;
       focus=mix3(held.p,rest,held.held);
       const across=(1.22*fish.length+.20)/frame.reach;
-      fov=clamp(2*Math.atan(Math.max(.18,.5*across/Math.min(aspect,1.9))),lerp(.40,.62,smooth(.10,.26,fish.length)),1.02);
+      fov=clamp(2*Math.atan(Math.max(.18,.5*across/Math.min(aspect,1.9))),lerp(.40,.62,smooth(.10,.26,fish.length)),1.02+.42*narrow);
       fov=lerp(.90,fov,held.held);
       if(this.catchView){ focus=mix3(focus,held.p,.82); fov*=.66; }
     } else if (target && ['cast','wait','retrieve','bite','fight'].includes(Activity.fishing)) {
