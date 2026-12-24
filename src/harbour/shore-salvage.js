@@ -10,13 +10,11 @@ import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { DEPARTURE, Globe, HARBOURS } from '../world/geography.js';
 import { byId, officeIcon, toast } from '../ui/dom.js';
-import { M4, TAU, angWrap, lerp, scale3, smooth } from '../core/math.js';
+import { M4, angWrap, lerp, smooth } from '../core/math.js';
 import { State, draw, setU } from '../render/gpu.js';
-import { vesselMaterial } from '../vessels/materials.js';
+import { buildFind, restingHeight } from './salvage-finds.js';
 import { Waves } from '../world/waves.js';
-import { MeshBuilder } from '../vessels/geometry.js';
 import { Weather } from '../world/weather.js';
-import { addShorePennant } from '../world/landmarks.js';
 import { vessel } from '../render/scene-resources.js';
 import { HarbourScene } from '../render/harbour-scene.js';
 import { S, underway } from '../voyage/state.js';
@@ -61,6 +59,9 @@ function hoistBox(lift,n) {
   const roll=Math.atan2(from[1],from[5]);
   return M4.trs(pos,yaw+angWrap(boxYaw-yaw)*rise,lerp(pitch,boxPitch,rise),lerp(roll,boxRoll,rise));
 }
+
+// Clear ground on the lighter's foredeck for what has been handed back: across, forward, turned.
+const foredeck={'home:keepsake':[-.42,5.8,-.95],'home:box':[.62,6.02,.5]};
 
 // Metres from the departure quay; the cape's waters follow the keeper's berth.
 const capeBerth=HARBOURS.find(port=>port.id==='cape');
@@ -246,66 +247,14 @@ const ShoreSalvage = {
     if (byId('shore-words').textContent!==words) byId('shore-words').textContent=words;
     byId('shore-hooks').hidden=!reach;
   },
-  mesh(kind) {
+  mesh(kind,adrift=false) {
+    const key=adrift?kind+':adrift':kind;
     this.meshes ??= new Map();
-    if (this.meshes.has(kind)) return this.meshes.get(kind);
-    const b=new MeshBuilder(), rope=[.53,.34,.15], wood=[.46,.26,.12], pale=[.87,.78,.54], sea=[.10,.59,.45];
-    if (kind==='float' || kind==='keepsake') {
-      const shell=(angle,lat,offset=0)=>[(.67+offset)*Math.cos(lat)*Math.cos(angle),
-        .18+(.49+offset)*Math.sin(lat),(.67+offset)*Math.cos(lat)*Math.sin(angle)];
-      const rings=[], tint=[];
-      for(let i=0;i<=32;i++){
-        const a=TAU*i/32, row=[], ink=[];
-        for(let j=0;j<=16;j++){
-          const lat=(j/16-.5)*(Math.PI-.002);
-          row.push(shell(a,lat));
-          ink.push(scale3(sea,.78+.12*Math.cos(2*a+.7)+.16*Math.sin(lat)));
-        }
-        rings.push(row); tint.push(ink);
-      }
-      b.grid(rings,tint,vesselMaterial.parcelGlass,true);
-      // Two crossing lengths of hemp cup the glass, tied to a small neck ring.
-      for(let i=0;i<7;i++){
-        for(const twist of [-1,1]){
-          const net=[];
-          for(let j=0;j<=18;j++){
-            const t=j/18;
-            net.push(shell(TAU*i/7+twist*(t-.50)*.95,-1.13+2.44*t,.016));
-          }
-          b.cord(net,.018,.34,5);
-        }
-      }
-      b.cord(Array.from({length:25},(_,i)=>shell(TAU*i/24,1.30,.021)),.027,.53,6);
-      if(kind==='float'){
-        b.cyl([0,.62,0],[0,.73,0],.19,.14,16,[.49,.91,.77],vesselMaterial.parcelGlass,true);
-        b.cord([[-.18,.66,0],[-.17,.88,0],[0,.97,0],[.17,.88,0],[.18,.66,0]],.032,.64);
-      }
-      if (kind==='keepsake') {
-        // Five pale cuts on the flat face of the potter's seal form the character for a grain stalk.
-        b.box(-.15,.10,.647,.15,.43,.688,[.24,.169,.086],15);
-        for (const [x,y,ex,ey] of [[.086,.398,-.078,.36],[-.118,.31,.118,.31],[0,.364,0,.137],[0,.3,-.114,.172],[0,.3,.113,.178]])
-          b.cyl([x,y,.695],[ex,ey,.695],.010,.010,5,pale,0);
-      }
-    } else if (kind==='reel'){
-      b.cyl([-.63,.15,0],[.63,.15,0],.32,.32,12,[.09,.30,.40],0,true);
-      for (const x of [-.7,.63]) b.cyl([x,.15,0],[x+.08,.15,0],.56,.56,14,wood,2,true);
-    } else if (kind==='box') {
-      b.box(-.65,-.25,-.42,.65,.39,.42,wood,2); b.box(-.68,.39,-.45,.68,.49,.45,pale,2);
-      for (const x of [-.41,.38]) b.box(x,.485,-.45,x+.06,.51,.45,rope,0);
-    } else {
-      b.cyl([-.35,.08,0],[.35,.08,0],.16,.16,10,[.63,.39,.18],2,true);
-      for (const x of [-.24,.18]) b.cyl([x,.08,0],[x+.06,.08,0],.17,.17,10,pale,0);
-    }
-    if (kind!=='cork') {
-      b.cord([[-.53,.14,.25],[-.83,.08,.6],[-1.09,.08,.45],[-1.01,.08,.20],[-.56,.16,.11]],.055,.84);
-      b.cyl([.26,.31,0],[.42,1.58,0],.055,.035,7,wood,2);
-      if(kind==='float')addShorePennant(b,.40,1.33,0,1.38,.59,[.89,.13,.045]);
-      else addShorePennant(b,.40,1.33,0,.98,.48,[.56,.111,.057]);
-    }
-    const mesh=b.build(); this.meshes.set(kind,mesh); return mesh;
+    if (!this.meshes.has(key)) this.meshes.set(key,buildFind(kind,adrift));
+    return this.meshes.get(key);
   },
-  paint(P,kind,model) {
-    const mesh=this.mesh(kind);
+  paint(P,kind,model,adrift=false) {
+    const mesh=this.mesh(kind,adrift);
     setU(P,'uModel',model); draw(P,mesh,State.opaque);
   },
   draw(P) {
@@ -325,7 +274,7 @@ const ShoreSalvage = {
     if (!s.aboard && Math.hypot(x-Boat.x,z-Boat.z)<500) {
       const yaw=.76+.2*Math.sin(S.simT*.21), model=bowBox?floatingBoxPose(x,z,yaw):floatingPose(x,z,yaw);
       if (bowBox) this.floatingBox={n:s.landed,model,x:Waves.originX,z:Waves.originZ};
-      this.paint(P,kind,model);
+      this.paint(P,kind,model,true);
       this.paint(P,'cork',floatingPose(x+3.8,z+1.6,.8));
       this.paint(P,'cork',floatingPose(x+8.6,z+2.1,1.4));
     } else if (s.aboard && bowBox) {
@@ -334,9 +283,9 @@ const ShoreSalvage = {
       // The opposite side of the existing cargo bed stays clear of the freight parcel.
       const [cx,cy,cz]=vessel.attach['cargo.bed'].at, lift=this.lift;
       const t=lift?.n===s.landed && lift.local ? smooth(0,1.05,S.simT-lift.at) : 1;
-      const deck=[-cx,cy+.20,cz], pos=t<1?deck.map((end,i)=>lerp(lift.local[i],end,t)):deck;
+      const deck=[-cx,cy+.01+restingHeight(kind),cz], pos=t<1?deck.map((end,i)=>lerp(lift.local[i],end,t)):deck;
       pos[1]+=.9*Math.sin(Math.PI*t);
-      const local=M4.trs(pos,-.4*t,.92*t,0);
+      const local=M4.trs(pos,-.4*t,0,0);
       this.paint(P,kind,M4.mul(Boat.model,local));
     }
   },
@@ -350,10 +299,11 @@ const ShoreSalvage = {
       const kind=kinds[i];
       let item=rack[i];
       if (!item || item.kind!==kind) {
-        const pos=[.45-work.halfWidth,work.deck+.24,work.halfLength*.59-i*1.7];
+        const [x,z,yaw]=foredeck[port.id+':'+kind] ?? [.45-work.halfWidth,work.halfLength*.59-i*1.7,-.65];
+        const pos=[x,work.deck+.01+restingHeight(kind),z];
         const name=this.finds.find(find=>find.kind===kind)?.name || kind;
         item=rack[i]={key:port.id+':rack:'+i+':'+kind,kind,name,mesh:this.mesh(kind),
-          local:M4.trs(pos,-.65,.12,0),light:berth.light};
+          local:M4.trs(pos,yaw,0,0),light:berth.light};
       }
       if (item.stamp!==berth.stamp || item.x!==berth.x || item.z!==berth.z) {
         item.model=M4.mul(berth.model,item.local);

@@ -246,7 +246,7 @@ function drawOverboardSailor(P) {
   draw(P,overboardBody,State.opaque);
 }
 
-export { boatCommon, drawLanternShadow, drawWorksShadow, drawFilteredRigging, drawOverboardSailor, drawVessel, drawVesselShadow, dryWash, vesselAnimationTime };
+export { boatCommon, drawLanternShadow, drawWorksShadow, drawFilteredRigging, drawOverboardSailor, drawVessel, drawVesselShadow, vesselAnimationTime };
 
 // The harbour works and lighthouses near the camera take the second shadow
 // layer. The fit follows the nearest group and holds the vessel while it lies
