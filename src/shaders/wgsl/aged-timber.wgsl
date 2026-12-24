@@ -30,7 +30,20 @@ fn stockOf(kind: f32, painted: bool) -> Stock {
     var stock = Stock(vec3f(.208f, .191f, .163f), vec3f(1.55f), vec3f(.225f, .152f, .087f), vec3f(.36f, .312f, .238f),
         vec3f(.150f, .083f, .040f), vec3f(.0185f, .0162f, .0135f), .70f, .565f, -3.15f, .60f, 0f, 0f);
     if (painted && kind < .5f) { stock.coat = vec3f(.112f, .118f, .083f); }
-    if (kind > 2.5f && !painted) {
+    if (kind > 3.5f) {
+        // Northern oak under years of tar and gun smoke. Her new wood is whatever fir a port could sell.
+        stock.aged = vec3f(.132f, .108f, .082f);
+        stock.heart = vec3f(1.02f, .80f, .60f);
+        stock.fresh = vec3f(.262f, .186f, .108f);
+        stock.trodden = vec3f(.262f, .218f, .160f);
+        stock.handled = vec3f(.074f, .046f, .027f);
+        stock.coat = vec3f(.0265f, .0205f, .0150f);
+        if painted { stock.coat = vec3f(.225f, .122f, .050f); }
+        stock.grey = .55f;
+        stock.room = .60f;
+        stock.first = -5.55f;
+        stock.sheer = 1.05f;
+    } else if (kind > 2.5f && !painted) {
         // Oak charred against the worm. Its replacement grows back in the night, and is no longer oak.
         stock.aged = vec3f(.088f, .076f, .064f);
         stock.heart = vec3f(.70f, .56f, .45f);

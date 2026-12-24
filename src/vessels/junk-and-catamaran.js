@@ -5,7 +5,7 @@ import { addFleetHull, deckStation, fishingHand } from './hull-geometry.js';
 import { hullData } from './hull-data.js';
 import { MeshBuilder, uploadVessel } from './geometry.js';
 import { buildEvernight } from './evernight.js';
-import { buildCorsair } from './square-riggers.js';
+import { buildNightCrow } from './night-crow.js';
 import { buildJunkGeometry } from './junk-geometry.js';
 import { buildSloopGeometry } from './sloop-geometry.js';
 import { FLEET_SPECS } from './fleet-catalog.js';
@@ -415,7 +415,7 @@ function buildCatamaran(ship) {
 }
 
 // geometry(ship) lays her out in memory; build(ship) also puts her on the graphics card.
-const geometries={sloop:buildSloopGeometry, corsair:buildCorsair, junk:buildJunkGeometry, catamaran:buildCatamaran, 'black-pearl':buildEvernight};
+const geometries={sloop:buildSloopGeometry, corsair:buildNightCrow, junk:buildJunkGeometry, catamaran:buildCatamaran, 'black-pearl':buildEvernight};
 const FLEET=FLEET_SPECS.map(ship=>({...ship, geometry:geometries[ship.id], build:hull=>uploadVessel(geometries[ship.id](hull))}));
 
 // Each hull has its own rig, rudder, planking and sail wardrobe.

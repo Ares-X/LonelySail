@@ -9,6 +9,7 @@ diagnostic(off, derivative_uniformity);
 //!include aged-matting.wgsl
 //!include aged-masonry.wgsl
 //!include evernight.wgsl
+//!include mended-canvas.wgsl
 
 // Air caught in blown glass: one bubble to a cell a few centimetres across, bright on its upper lip.
 fn seedsInGlass(p: vec3f) -> vec3f {
@@ -1642,10 +1643,12 @@ fn shadeVessel() {
             relief = canvas.sheet.relief;
             gloss_1 = 3.5f;
             specK_1 = 0.002f;
-        } else if ((vM_1 > 0.5f) && (vM_1 < 1.5f)) && ((unnamed.uRigKind == 5f) || (unnamed.uRigKind == 3f)) {
+        } else if ((vM_1 > 0.5f) && (vM_1 < 1.5f)) && ((unnamed.uRigKind == 5f) || (unnamed.uRigKind == 3f) || (unnamed.uRigKind == 2f) || (unnamed.uRigKind == 1f)) {
             var canvas: AgedCanvas;
             if (unnamed.uRigKind == 5f) {
                 canvas = agedCanvas(vUV_1, unnamed.uSailSize, unnamed.uCanvasColor);
+            } else if (unnamed.uRigKind == 2f) || (unnamed.uRigKind == 1f) {
+                canvas = mendedCanvas(vUV_1, unnamed.uSailSize, unnamed.uRigKind == 1f);
             } else {
                 canvas = agedMatSail(vUV_1);
             }

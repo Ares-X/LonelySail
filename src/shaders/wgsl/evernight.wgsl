@@ -82,6 +82,12 @@ fn tornHole(m: vec2f, centre: vec2f, size: vec2f, key: f32) -> f32 {
     return (length(d / size) - (.18f + 1.05f * jag)) * min(size.x, size.y);
 }
 
+// Dye goes over the old colour of a sail and never quite covers it.
+fn overOldCloth(dye: vec3f, taken: f32) -> vec3f {
+    let light = dot(dye, vec3f(.21f, .72f, .07f));
+    return mix(dye, mix(vec3f(light), dye, .62f) * taken, smoothstep(.08f, .15f, light));
+}
+
 fn blackCanvas(uv: vec2f, jib: bool) -> BlackCanvas {
     let size = unnamed.uCanvasMetres;
     let seed = unnamed.uClothSeed;
@@ -110,9 +116,7 @@ fn blackCanvas(uv: vec2f, jib: bool) -> BlackCanvas {
     let worn = smoothstep(.40f, .80f, .42f * broad + .30f * cloud + .16f * scuff + .20f * streak + .11f * (cut - .4f) + .06f * (1f - uv.y));
     let slub = (agedNoise(m * vec2f(41f, 3.1f)) - .5f + agedNoise(m * vec2f(3.3f, 47f) + 5f) - .5f) * mid;
     let ply = (agedNoise(m * vec2f(230f, 27f)) - .5f + agedNoise(m * vec2f(29f, 250f) + 3f) - .5f) * fine;
-    // Dye goes over the old black and never quite covers it.
-    let light = dot(unnamed.uCanvasColor, vec3f(.21f, .72f, .07f));
-    let cloth = mix(unnamed.uCanvasColor, mix(vec3f(light), unnamed.uCanvasColor, .62f) * .36f, smoothstep(.08f, .15f, light));
+    let cloth = overOldCloth(unnamed.uCanvasColor, .36f);
     let deep = cloth * vec3f(.66f, .72f, .80f);
     let faded = cloth * vec3f(1.95f, 1.62f, 1.22f) + vec3f(.022f, .015f, .008f);
     var albedo = mix(deep, faded, worn) * (.89f + .19f * kin) * (1f + .20f * slub + .36f * ply) * (.86f + .26f * scuff);

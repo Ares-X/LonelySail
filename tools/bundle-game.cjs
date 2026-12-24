@@ -44,7 +44,7 @@ module.exports = function bundleGame(root, {diagnostics = false, entry, programs
       fs.writeFileSync(path.join(copy,'src/world/mangroves.js'),'export function* stilts(){}\n');
       // It only ever sails the Evernight. These ships are in its fleet for their figures alone, so their timbers stay behind.
       for (const [part,names] of Object.entries({'parts/junk-hull':'bulwarkFace,buildJunkHull,oiled','parts/junk-house':'buildJunkHouse',
-        'parts/junk-stern':'buildRudderGantry,buildJunkRudder','parts/junk-rig':'rigJunkMast','parts/junk-gear':'stowJunkGear','square-riggers':'buildCorsair',
+        'parts/junk-stern':'buildRudderGantry,buildJunkRudder','parts/junk-rig':'rigJunkMast','parts/junk-gear':'stowJunkGear','night-crow':'buildNightCrow',
         'parts/sloop-hull':'buildSloopHull,sloopStock','parts/sloop-deck':'buildSloopDeck','parts/sloop-rig':'buildGaffRig','parts/sloop-gear':'stowDeckGear',
         'parts/sloop-cuddy':'buildCuddy,buildHatch,buildTackle,companion,hatch,roof','parts/sloop-fittings':'buildRailWear,buildRudder,buildSternLantern,hangFender'}))
         fs.writeFileSync(path.join(copy,`src/vessels/${part}.js`),`const unbuilt=()=>{ throw Error('The observer never builds this ship'); };\nexport {${names.split(',').map(name=>'unbuilt as '+name).join(',')}};\n`);

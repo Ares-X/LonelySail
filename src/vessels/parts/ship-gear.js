@@ -3,10 +3,11 @@ import { CylinderGeometry, ExtrudeGeometry, LatheGeometry, Path, Quaternion, Sha
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TAU, lerp } from '../../core/math.js';
 import { vesselMaterial } from '../materials.js';
+import { MeshGeometry } from '../mesh-geometry.js';
 import { finished } from './carving.js';
 import { addBoard, addSpar, agedCord, chance, sawn, wander } from './aged-timber.js';
 import { bevelledBeam } from './timber.js';
-import { addGeometry } from './to-mesh.js';
+import { addGeometry, padCuts } from './to-mesh.js';
 
 const white=[1,1,1];
 const {agedTimber,agedBronze,rustedIron}=vesselMaterial;
@@ -19,7 +20,7 @@ export const tarred=[.052,.043,.032], manila=[.118,.090,.056];
 /** A turned piece from rows of [radius, height]. */
 export const turned=(mesh,rows,at,finish,material=agedTimber,sides=12)=>{
   const body=new LatheGeometry(rows.map(([r,y])=>new Vector2(r,y)),sides);
-  addGeometry(mesh,(material===agedBronze?finished(toCreasedNormals(body,.6),finish):sawn(body,{grain:'y',...finish})).translate(...at),white,material);
+  addGeometry(mesh,(material===agedTimber?sawn(body,{grain:'y',...finish}):finished(toCreasedNormals(body,.6),finish)).translate(...at),white,material);
 };
 export const rope=(mesh,points,radius,tint=manila,segments=10)=>agedCord(mesh,{points,radius,segments,sides:5,tint});
 
@@ -72,4 +73,13 @@ export function deadeye(mesh,[x,y,z],flip,seed,wood,r=.150) {
   addGeometry(mesh,sawn(disc,{seed,grain:'y',coat:.55,rub:.20,stock:wood(.3)}).rotateY(Math.PI/2).translate(x,y,z),white,agedTimber);
   // After the turn the drawing's own right-hand side looks aft.
   return holes.map(([u,v])=>[x,y+v,z-u]);
+}
+
+/** Build a piece at the origin and set it down smaller: a small ship's fittings are cut to the same patterns. */
+export function scaled(mesh,[x,y,z],size,build) {
+  const part=new MeshGeometry();
+  build(part);
+  padCuts(part); padCuts(mesh);
+  for(let i=0;i<part.p.length;i+=3)mesh.p.push(x+size*part.p[i],y+size*part.p[i+1],z+size*part.p[i+2]);
+  for(const k of ['n','c','m','cut'])for(const v of part[k])mesh[k].push(v);
 }
