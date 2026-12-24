@@ -151,7 +151,7 @@ export function buildStockFish(b,species,[width,height,fan,fork],back,belly,hing
       const a=lerp(from,to,t), reach=length*(.62+.38*Math.sin(Math.PI*(.32+.62*t)))*(1-.22*t);
       return [root[0]+s*out*reach,root[1]-reach*Math.sin(a),root[2]-reach*Math.cos(a)];
     };
-    const joint=t=>[root[0],root[1]+.014*(.5-t),root[2]-.004*t];
+    const joint=t=>[root[0],root[1]-.014*t,root[2]-.004*t];
     const middle=t=>mix3(joint(t),ray(t),.52);
     web(joint,middle,rays,skin,0); web(middle,ray,rays,scale3(skin,.90),.10);
   };

@@ -6,7 +6,7 @@ import { vesselMesh } from '../vessels/vessel-mesh.js';
    rounded bones closed round an object that lies along local z. The skin is the surface of
    one blended field, so knuckles, webbing and the heel of the thumb run into each other. */
 const leather=[.040,.037,.032], worn=[.118,.100,.078], hem=[.105,.075,.046], skin=[.42,.215,.130], nail=[.56,.35,.26];
-export const LEATHER=16, SKIN=17, CLOTH=18;
+const LEATHER=16, SKIN=17, CLOTH=18;
 
 const blend=(a,b,k)=>{ const h=Math.max(k-Math.abs(a-b),0)/k; return Math.min(a,b)-h*h*k*.25; };
 function boneDistance([a,b,r0,r1],x,y,z) {
@@ -150,7 +150,8 @@ export function handMesh(grip,shape={}) {
 }
 
 // A sleeve runs along the seventeen nodes of the rod's bending shader, one unit from shoulder to cuff.
-export const SLEEVE_START=.271, SLEEVE_END=1.27;
+const SLEEVE_START=.271;
+export const SLEEVE_END=1.27;
 export function buildSleeve() {
   const b=new MeshBuilder(), rows=[], colors=[], coat=[.052,.083,.079], pale=[.098,.140,.130];
   for(let i=0;i<=76;i++){
