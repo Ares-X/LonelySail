@@ -172,7 +172,7 @@ const MailRelay = {
       if (key==='deliver' && a.phase==='back') {
         const [to,who,letter,reply]=this.letter(a);
         requireHarbour(to);
-        const paid=Treasury.settle(d,this.lines[a.line].pay,w('relayEntry',{job:letter},'zh'));
+        const paid=Treasury.settle(d,this.lines[a.line].pay,w('relayEntry',{job:letter},'zh'),{delivered:true});
         b.done[a.line]=(b.done[a.line]||0)+1; b.last={who,reply,letter}; b.active=null;
         return w('paid',{who:record(who),letter:record(letter),pay:paid.gross});
       }

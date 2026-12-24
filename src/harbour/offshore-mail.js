@@ -164,7 +164,7 @@ const OffshoreMail = {
       const b=d.offshoreMail;
       if (b.active?.id!==t.id || b.active.owner!==Freight.owner || b.log[t.route]) throw Error(w('alreadyPaid'));
       requireHarbour(port.id);
-      const paid=Treasury.settle(d,story.pay,w('postEntry',{job:story.title},'zh'));
+      const paid=Treasury.settle(d,story.pay,w('postEntry',{job:story.title},'zh'),{delivered:true});
       receipt.withheld=paid.withheld;
       b.log[t.route]=receipt; b.last=receipt; b.active=null;
       VoyageSurvival.recordBerth(d,port.id);
