@@ -63,7 +63,7 @@ runBrowserSmoke(async browser=>{
         const whale=sailQA.Whales.list.find(w=>w.gyre);
         if (!whale) break;
         observed.add(whale.state);
-        if (whale.state==='breach' && whale.y>2.3) break;
+        if (whale.state==='breach' && whale.y-sailQA.Waves.height(whale.x,whale.z)>1.5) break;
       }
       return [...observed];
     });

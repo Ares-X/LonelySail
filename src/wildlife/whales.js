@@ -22,7 +22,7 @@ function quietSea(W) {
 }
 const GRAVITY=9.81;
 // A humpback leaves the water at the speed she can swim, no more: the sea stops carrying her as she rises out of it.
-const LEAP=9.7, LEAP_PITCH=1.14;
+const LEAP=8.7, LEAP_PITCH=1.14;
 // The path of a surfacing: up through a long hump of water 4.5 s after she starts, and down again.
 const CREST=4.5, HUMP=4.8, HUMP_LENGTH=11.5;
 const humpSlope=s=>-2*s*HUMP/(HUMP_LENGTH*HUMP_LENGTH)*Math.exp(-(s*s)/(HUMP_LENGTH*HUMP_LENGTH));
@@ -103,13 +103,13 @@ const Whales = {
       let bend=()=>0;
       body.phase+=dt*(.75+.3*Math.min(w.spd,3));
       if (w.state === 'approach' || w.state === 'shallow') {
-        yT = w.state === 'approach' ? -8 : (w.breach && w.surf >= 1 ? -9.5 : -4.5);
+        yT = w.state === 'approach' ? -8 : (w.breach && w.surf >= 1 ? -11.5 : -4.5);
         const tgtH = Math.atan2(w.wp[0] - w.x, w.wp[1] - w.z);
         w.heading += clamp(angWrap(tgtH - w.heading), -0.15 * dt, 0.15 * dt);
         turn=clamp(angWrap(w.heading-heading)/Math.max(dt,1e-3),-.15,.15)*.24;
         const wait=w.state==='approach'?14:w.pod?w.interval-11:11;
         if (w.life >= (w.diveUntil ?? 0) && (w.t > wait || (!w.pod && Math.hypot(w.x - Boat.x, w.z - Boat.z) < 90))) {
-          if (w.breach && w.surf >= 1 && w.y < -8) {
+          if (w.breach && w.surf >= 1 && w.y < -9.6) {
             w.state = 'breach'; w.t = 0; w.vy = 1.5; w.run = w.spd; w.roll = 0; w.leapt=w.landed=false; w.tumble=w.spin=0;
             w.side=sprayRandom()<.5?-1:1;
           }
@@ -221,11 +221,12 @@ const Whales = {
   // hangs, and topples along the length still in the water. The turn she began below lands her on her side.
   leap(w,dt) {
     const size=w.scale??1, sea=Waves.height(w.x,w.z), out=airborne(w,sea);
+    const before=w.vy;
     if (!w.leapt) {
-      w.vy+=(LEAP*Math.sqrt(size)-w.vy)*(1-Math.exp(-dt*2.6));
+      w.vy+=(LEAP*Math.sqrt(size)-w.vy)*(1-Math.exp(-dt*5));
       w.pitch+=(LEAP_PITCH-w.pitch)*(1-Math.exp(-dt*3));
       w.run=w.vy/Math.tan(Math.max(w.pitch,.5))*.72;
-      w.y+=w.vy*dt;
+      w.y+=.5*(before+w.vy)*dt;
       if (out>.06) {
         w.leapt=true;
         const [x,,z]=bodyPoint(w,[0,0,SNOUT-2]);
@@ -268,7 +269,7 @@ const Whales = {
     }
     w.pitch+=w.tumble*dt; w.roll+=w.side*w.spin*dt;
     w.run*=Math.exp(-dt*(w.landed?1.1:.1));
-    w.y+=w.vy*dt;
+    w.y+=.5*(before+w.vy)*dt;
     const flung=smooth(.3,.7,out);
     return {beat:.10,raise:lerp(.1,1.05,flung),sweep:lerp(.4,-.1,flung),rate:3,
       bend:falling ? z=>-.026*z : z=>.02*z};
