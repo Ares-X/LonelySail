@@ -16,7 +16,7 @@ import { byId, setReadout, setReadoutAttribute } from '../ui/dom.js';
 import { voyages } from '../voyage/catalog.js';
 import { DeepSoundings } from '../fishing/deep-soundings.js';
 import { TAU, angWrap, clamp, lerp, smooth, radiansPerDegree, bearingDeg } from '../core/math.js';
-import { CALM_WIND, OVR, SeaRisk, Weather } from '../world/weather.js';
+import { CALM_WIND, SeaRisk, Weather } from '../world/weather.js';
 import { Islands, islShapeJ, islandSightRange } from '../world/coastlines.js';
 import { currentAt, seaCurrent } from '../world/currents.js';
 import { harbourContact } from '../world/landmarks.js';
@@ -33,7 +33,7 @@ import { chartedPlaceName, chartedPlaceNote, worldWords } from '../i18n/world-pl
 import { chartSymbol, composeSeaStamp, drawSeaStamps, shadeFogMargins } from './chart-paper.js';
 import { PassagePilot, SailTrial } from './pilotage.js';
 
-import { skyReading } from '../world/sky.js';
+import { clockText, forecastLine, forecastRefusal, tideHeight, windKnots } from './forecast.js';
 import { fishingGrounds, tideLine } from '../fishing/grounds-and-gear.js';
 
 import { S } from '../voyage/state.js';
@@ -44,8 +44,7 @@ import { FogVoyage } from '../harbour/fog-voyage.js';
 import { Anchorage, CampShore, setSail, UI } from '../voyage/aboard.js';
 import { HarbourContracts } from '../harbour/contracts.js';
 
-import { chartForecastSky, chartSteeringText, navigationText, quayClinkText, quayHandoverText } from './text.js';
-import { t } from '../i18n/language.js';
+import { chartSteeringText, navigationText, quayClinkText, quayHandoverText } from './text.js';
 
 /* ---------- Nautical chart (north = +Z, east = -X) ---------- */
 const speedReading = (asternPrefix=navigationText('hudSpeedAstern')+' ') => Boat.backing ? asternPrefix + (-Boat.u*1.944).toFixed(1) : (Math.max(Boat.u,0)*1.944).toFixed(1);
@@ -58,7 +57,6 @@ function writeShareStatus(status,key) {
   status.dataset.navigationText=key;
   setReadout(status,navigationText(key));
 }
-const shipClock = hour => [hour%24,hour%1*60].map(part=>String(Math.floor(part)).padStart(2,'0')).join(':');
 // The frigate grounds in 3.72 m. A plan must hold for the whole passage, so the water it needs
 // stands over the bed at the lowest tide of all. Sound the centreline and both sides of a
 // turning ship, using the same seabed as the keel, including across 180°.
@@ -1168,8 +1166,7 @@ const Chart = {
   updateTides() {
     if (!byId('chart-tides').open) return;
     const rows=byId('chart-tides-table').tBodies[0], turns=Tide.turns(4), {level}=Tide;
-    const height=metres=>navigationText(metres<0 ? 'chartTideBelow' : 'chartTideAbove',{metres:Math.abs(metres).toFixed(1)});
-    setReadout(byId('chart-tides-now'),navigationText(turns[0].high ? 'chartTideRising' : 'chartTideFalling',{height:height(level)}));
+    setReadout(byId('chart-tides-now'),navigationText(turns[0].high ? 'chartTideRising' : 'chartTideFalling',{height:tideHeight(level)}));
     while (rows.rows.length<turns.length) {
       const row=rows.insertRow(), kind=document.createElement('th');
       kind.scope='row'; row.append(kind); row.insertCell(); row.insertCell();
@@ -1177,20 +1174,15 @@ const Chart = {
     turns.forEach(({hours,level,high},i)=>{
       const [kind,time,depth]=rows.rows[i].cells;
       setReadout(kind,navigationText(high ? 'chartTideHigh' : 'chartTideLow'));
-      setReadout(time,shipClock(Weather.hour+hours));
-      setReadout(depth,height(level));
+      setReadout(time,clockText(Weather.hour+hours));
+      setReadout(depth,tideHeight(level));
     });
   },
   updateForecast(pilot) {
     const forecast=byId('chart-weather');
     if (!forecast.open) return [];
     const table=byId('chart-weather-table'), note=byId('chart-weather-note');
-    let unavailable='';
-    if (fogChartless(Weather.absZ())) unavailable=lostFix();
-    else if (Weather.ovr>=0) unavailable=navigationText('chartForecastPreview',{preset:t('settings',OVR[Weather.ovr].labelKey)});
-    else if (Weather.preview.amount>.02) unavailable=navigationText('chartForecastClearing');
-    else if (Weather.paused || Weather.hourTgt!==null) unavailable=navigationText('chartForecastClock');
-    else if (FogVoyage.live && !FogVoyage.live.rest) unavailable=navigationText('chartForecastEscort');
+    const unavailable=forecastRefusal();
     table.hidden=!!unavailable;
     if (unavailable) {setReadout(note,unavailable);return [];}
 
@@ -1199,25 +1191,18 @@ const Chart = {
     const points=hasRoute ? (pilot.turn ? [pilot.turn,...pilot.points] : pilot.points) : [];
     const speed=Boat.u>.5 ? Boat.u : 2;
     byId('chart-weather-route').hidden=!hasRoute;
-    const windKnots=wind=>navigationText('chartKnots',{speed:Math.round(wind*1.944)});
     setReadout(note,hasRoute ? navigationText('chartForecastRouteNote',{speed:windKnots(speed)}) : navigationText('chartForecastHereNote'));
-    const format=weather=>{
-      const {wind,windFrom,swell}=weather;
-      const breeze=wind<CALM_WIND ? navigationText('chartLightAir') :
-        navigationText('chartForecastWindFrom',{direction:CompassTape.direction(windFrom),speed:windKnots(wind)});
-      return chartForecastSky(skyReading(weather,0))+' · '+breeze+(swell>=2.5?' · '+navigationText('chartForecastSwell'):'');
-    };
     const marks=[];
     for (const hours of [1,3]) {
       const t=S.wt+hours*60, hour=(Weather.hour+hours)%24;
-      setReadout(byId('chart-weather-stay-'+hours),format(Weather.forecastAt(x,z,t,hour)));
+      setReadout(byId('chart-weather-stay-'+hours),forecastLine(Weather.forecastAt(x,z,t,hour)));
       const ahead=byId('chart-weather-ahead-'+hours);
       ahead.hidden=!hasRoute;
       if (!hasRoute) continue;
       const point=chartPointAlongRoute(x,z,points,hours/Weather.clockFlow*speed);
       const solarHour=(hour-24*Globe.dx(point.x-x)/Globe.width+24)%24;
       const weather=Weather.forecastAt(point.x,point.z,t,solarHour);
-      setReadout(ahead,format(weather));
+      setReadout(ahead,forecastLine(weather));
       marks.push({...point,hours,wind:weather.wind,windFrom:weather.windFrom});
     }
     return marks;

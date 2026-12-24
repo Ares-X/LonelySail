@@ -3,7 +3,7 @@ import { shapeFoley } from './foley.js';
 import { grillSizzle } from './scene-effects.js';
 import { rainSheet, rustle } from './weather-texture.js';
 import { Activity } from '../voyage/activity.js';
-import { Cabin, CampLife, CampShore, EncounterVessel, input } from '../voyage/aboard.js';
+import { Cabin, CampShore, EncounterVessel, input } from '../voyage/aboard.js';
 import { Boat } from '../vessels/boat-state.js';
 import { readAssetFile, takeEarlyVoyageAudio } from '../startup/cover-state.js';
 import { runtimeHalted, voyageStopSignal } from '../startup/runtime-status.js';
@@ -373,7 +373,7 @@ const Snd = {
       CampAudio.leave(true);
       DeckFoley.cancelSteps();
     }
-    else if(wasMuted)CampAudio.update(CampLife.sample());
+    else if(wasMuted)CampAudio.update(CampShore.fire);
     const t = this.ctx.currentTime;
     for (const [param, value] of [[this.mus.gain, this.musicOn ? m : 0], [this.amb.gain, a]]) {
       param.cancelScheduledValues(t); param.setTargetAtTime(value, t, .035);
@@ -653,7 +653,7 @@ const Snd = {
     // Control-rate filters glide between updates; contacts still use each simulation frame.
     this.mixClock += dt;
     if (this.mixClock >= .040) {
-      const camp=CampLife.sample();
+      const camp=CampShore.fire;
       CampAudio.update(camp);
       const ashore=Boolean(camp) || CampShore.active;
       this.mixDeckWater(ashore);

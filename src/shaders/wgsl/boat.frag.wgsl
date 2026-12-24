@@ -1501,7 +1501,7 @@ fn shadeVessel() {
     envK = -1f;
     emit = vec3<f32>(0f, 0f, 0f);
     let oldWood = (vM_1 > 46.5f) && (vM_1 < 51.5f);
-    let agedKind = (vM_1 > 46.5f) && (vM_1 < 61.5f);
+    let agedKind = (vM_1 > 46.5f) && (vM_1 < 63f);
     var rent = Rent(1f, 1f, 0f);
     // The claw sail keeps its reach along and up the cloth in the vertex colour.
     let clothUV = select(vUV_1, vC_1.xy, unnamed.uRigKind == 4f);
@@ -1526,7 +1526,7 @@ fn shadeVessel() {
                 surface = agedTimber(vM_1, N_2);
             } else if (vM_1 < 53.5f) {
                 surface = rustedIron(N_2);
-            } else if (vM_1 < 59.5f) {
+            } else if (vM_1 < 59.5f) || (vM_1 > 61.5f) {
                 surface = agedMasonry(vM_1, N_2);
             } else if (vM_1 == 60f) {
                 surface = agedBronze(N_2);
@@ -2637,7 +2637,7 @@ fn shadeVessel() {
     lit_1 = hemi + (sunlight * ndl_2 + moonlight * max(dot(N_2, unnamed.uMoonDir), 0f)) * scatter;
     col = alb_1 * lit_1;
     let phi9560Value = (vM_1 == 17f) || (vM_1 == 18f) || (vM_1 == 45f) || (vM_1 == 5f) || (vM_1 == 15f);
-    vesselHull = (phi9560Value || (agedKind && ((vM_1 < 53.5f) || (vM_1 > 59.5f))));
+    vesselHull = (phi9560Value || (agedKind && ((vM_1 < 53.5f) || ((vM_1 > 59.5f) && (vM_1 < 61.5f)))));
     let sampleValue = (vesselHull || cloth);
     let conditionValue86 = sampleValue && (vW_1.y > -0.6f);
     if conditionValue86 && (vW_1.y < 8.5f) {

@@ -45,7 +45,7 @@ const entry=[
  ['storage/provisions-record','PROVISIONS_ITEMS PROVISIONS_REPAIR_DURATION'],
  ['voyage/state','S setUnderway'],['voyage/survival','VoyageSurvival'],['vessels/boat-state','Boat'],
  ['vessels/fleet-catalog','FLEET_SPECS'],['core/math','mulberry32 lerp'],
- ['world/weather','Weather SeaRisk'],['world/northern-lighthouse-sites','northernTowers towersWanting'],['story/facts','storyRecord'],['world/climate','seaClimateAt'],['world/geography','HARBOURS Globe chartLeg'],
+ ['world/weather','Weather SeaRisk'],['world/northern-lighthouse-sites','northernTowers towersWanting fitted fittingFact'],['story/facts','storyRecord'],['world/climate','seaClimateAt'],['world/geography','HARBOURS Globe chartLeg'],
  ['fishing/grounds-and-gear','feedingWeight fishingBottomWeight fishingLayerWeight tideLine fishingBedAt fishingGroundAt fishingConditions pickFeedingFish'],
  ['fishing/species','fishingSpecies fishingBaits'], ['harbour/voyage-trips','harbourTrip advanceHarbourTrip']
 ].map(([file,ids])=>"export {"+ids.replaceAll(' ',',')+"} from './src/"+file+".js';").join('\n');

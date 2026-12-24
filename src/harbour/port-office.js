@@ -36,6 +36,7 @@ import { S, underway } from '../voyage/state.js';
 import { StoryEvents } from '../story/events.js';
 import { t } from '../i18n/language.js';
 import { towerNews } from './tower-talk.js';
+import { storesLots, storesOnOffer, storesTower, towerStores } from './tower-stores.js';
 import { contractWord as freightWord } from '../i18n/harbour-contracts.js';
 import { boatyardInsurance, boatyardText } from '../i18n/boatyard-card.js';
 import { pilotLampCondition, pilotLampError, pilotLampWord as lamps } from '../i18n/pilot-lamps.js';
@@ -307,7 +308,34 @@ const PortOffice = {
 
     const live=Freight.current(), cargo=aboard;
     let berths=root;
-    if (cargo) {
+    // Stores for a burning tower: what they are, what they weigh, and what they are for.
+    const stores=()=>{
+      const offers=port && !this.readLetter ? storesOnOffer(Ledger.state) : [];
+      if (!offers.length) return;
+      heading(freightWord('storesTitle'),'crate').lang=officeLang;
+      for (const {tower,lot} of offers) {
+        const full=!Shipyard.canLoad(Boat.ship,lot.kg+(cargo ? Freight.manifestKg(cargo) : 0));
+        entry('crate',freightWord('storesFor',{lot:freightWord('cargo.tower-'+lot.id),tower:t('lighthouses',tower.sea)}),
+          freightWord('storesTerms',lot)+freightWord('storesUse-'+lot.id),
+          button('stores-'+tower.sea+'-'+lot.id,freightWord(full?'noSpace':'storesBuy'),()=>this.run(()=>Freight.loadStores(tower.sea,lot.id),freightWord('storesLoaded')),
+            full || !!cargo && !live || Ledger.state.coins<lot.cost)).lang=officeLang;
+      }
+    };
+    if (cargo?.kind===towerStores) {
+      const mark=Freight.nextMark(cargo), lots=storesLots(live || cargo);
+      heading(freightWord('storesAboard',{tower:t('lighthouses',storesTower(cargo).sea)}),'route').lang=officeLang;
+      if (!live) {
+        const back=chartLeg(Weather.absX(),Weather.absZ(),cargo.x,cargo.z);
+        entry('compass',lamps('resumeTitle'),lamps('resumeNote',{bearing:bearingText(back.bearing),distance:distanceText(back.range)}),
+          button('resume',lamps('resume'),()=>this.run(()=>Freight.resume(cargo.id),lamps('resumed')),back.range>40)).lang=officeLang;
+      }
+      entry('crate',lots.map(({id})=>freightWord('cargo.tower-'+id)).join(freightWord('storesJoin')),freightWord('storesStowed',{kg:Freight.manifestKg(live || cargo)}),
+        button('mark-waypoint',freightWord('markPort',{port:mark.name}),()=>this.mark(mark,!!port))).lang=officeLang;
+      if (port && live) entry('back',freightWord('storesReturn'),freightWord('storesReturnNote'),
+        button('stores-return',freightWord('storesReturnAction',{silver:lots.reduce((sum,{cost})=>sum+cost,0)}),()=>this.run(()=>Freight.returnStores(cargo.id)))).lang=officeLang;
+      stores();
+      FogVoyage.office(root,port);
+    } else if (cargo) {
       const dest=HARBOURS.find(p=>p.id===cargo.destination), from=HARBOURS.find(p=>p.id===cargo.origin);
       const mark=Freight.nextMark(cargo), station=mark.kind==='sounding', pilotLamps=firstLights(cargo.kind,cargo.origin);
       heading(pilotLamps?lamps('inTransit'):freightWord(cargo.kind==='trade'?'activeGlass':'activeCargo'),'route').lang=officeLang;
@@ -421,6 +449,7 @@ const PortOffice = {
       }
       if (deskOpen(Ledger.state,'trade')) this.tradeOffer(other || counter(freightWord('deskTrade')),port,dest,button);
     }
+    if (!cargo) stores();
     if (!this.readLetter) {
       const eclipse=port && nextEclipse(S.wt,Weather.hour);
       if (eclipse) {

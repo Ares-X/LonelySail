@@ -179,6 +179,26 @@ function buildScene({site,sample}) {
   };
 }
 
+// In a keeper's room the hearth is part of the building. Only the grate and the fish on it are the camp's.
+function buildHearth({sample}) {
+  const group=new Group(), fire=new PointLight(0,0,9,2), look=weatherLook(), [c,s]=sample.axes, props=siteGroup([c,s,-s,c]);
+  group.name=sceneLabels["camping-beach"];group.renderOrder=TEXTURED_PROP_RENDER_ORDER;
+  const grill=makeCampGrill(()=>0,object=>dress(object,look));
+  props.add(grill.group);group.add(fire,props);
+  return {
+    group, assetState:'ready',
+    update({sample,sky,storageScale}) {
+      const {firePoint:[x,y,z],light}=sample;
+      props.matrix.setPosition(x,y-.055,z);props.matrixWorldNeedsUpdate=true;
+      fire.color.setRGB(light.red,light.green,light.blue);
+      fire.position.set(x+light.localX,y+light.localY,z+light.localZ);fire.intensity=(light.intensity+.14*light.coalHeat)*.19;
+      Object.assign(look,{coals:[x,y,z,light.coalHeat],lantern:sample.lantern,steps:sample.steps,air:[0,0,sample.elapsed],storage:storageScale,wet:0,fog:sample.weather.fog,fogColor:sky.fogCol});
+      grill.update(CampCooking.round,sample.elapsed);
+    },
+    dispose() { group.removeFromParent();grill.dispose();group.clear(); }
+  };
+}
+
 export function campScene(scene) {
   let camp=null,visit=null;
   function release() {
@@ -192,7 +212,7 @@ export function campScene(scene) {
       if(!frame) {release(); return false;}
       if(visit!==frame.sample.visit) {
         release();
-        camp=buildScene(frame);
+        camp=frame.sample.hearth ? buildHearth(frame) : buildScene(frame);
         scene.add(camp.group);visit=frame.sample.visit;
       }
       camp.update(frame);return true;

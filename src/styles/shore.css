@@ -43,7 +43,7 @@ html[data-ashore] #fish-lesson-start {display:none}
 }
 #shore-note {
   position:absolute;left:50%;bottom:calc(var(--camp-base) + 8px);max-width:min(560px,86vw);margin:0;transform:translateX(-50%);
-  color:#fff6e7;font:15px/1.6 var(--serif);text-align:center;text-shadow:0 1px 3px #001018,0 0 5px #001018
+  color:#fff6e7;font:15px/1.6 var(--serif);text-align:center;white-space:pre-line;text-shadow:0 1px 3px #001018,0 0 5px #001018
 }
 /* Sitting still, the captain has only the place in front of him. */
 #shore-controls :is(header,#shore-walk-hint,#shore-order) {transition:opacity .9s}

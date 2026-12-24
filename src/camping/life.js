@@ -1,9 +1,10 @@
 import { windAt } from '../voyage/sea-state.js';
 import { Globe } from '../world/geography.js';
 import { lerp, smooth } from '../core/math.js';
-import { BILLET, CampfireSimulation, createFireIllumination } from './campfire.js';
-import { ARMFUL, Firewood } from './firewood.js';
-import { campRoof, openSky } from '../world/camp-canopy-layout.js';
+import { CampfireSimulation, createFireIllumination } from './campfire.js';
+import { Firewood } from './firewood.js';
+import { fireTending } from './fire-tending.js';
+import { campCreel, campRoof, openSky } from '../world/camp-canopy-layout.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
 import { Weather } from '../world/weather.js';
@@ -11,7 +12,6 @@ import { CampAudio } from '../audio/camp-ambience.js';
 import { Storm } from '../world/storm.js';
 import { CampCooking } from './cooking.js';
 import { CampSite, campBeaches } from './beaches.js';
-import { campText } from './text.js';
 import { poseHandLamp } from './controls.js';
 import { Ledger } from '../storage/ledger.js';
 import { toast } from '../ui/dom.js';
@@ -22,6 +22,7 @@ import { harbourRenderer } from '../render/coordinator.js';
 
 // The simulation owns time. Rendering, sound and cooking all borrow this step's sample.
 const CampLife = {
+  ...fireTending,
   visit:0, beach:null, site:null, current:null, wood:null,
   // There is one canvas aboard. pitched says on which beach it stands, and where, until it is taken down.
   pitched:null, rigged:0,
@@ -34,15 +35,10 @@ const CampLife = {
     return smooth(-.10,.12,Math.min(u-r.uMin,r.uMax-u,v-r.vMin,r.vMax-v));
   },
   sample() { return this.current; },
+  // Where the grate stands and where the creel is put down.
+  grate:{u:0,v:0}, creel:campCreel,
   inReach() { return this.up && CampShore.distanceTo(0,0)<=2.9; },
-  // There is a single fire. Off shore, catch up only when it is visited, saved or rested beside.
-  // No graphics stay allocated.
-  advanceFire() {
-    if (!this.fire) return;
-    // A navigation restore can move the voyage clock back, as for ground moisture.
-    this.fire.advance(Math.max(0,S.simT-this.fireTime),S.simT);
-    this.fireTime=S.simT;
-  },
+  // There is a single fire. No graphics stay allocated off shore.
   checkpoint() {
     this.advanceFire();
     return {fire:this.fire?.checkpoint(),wood:this.wood?.checkpoint() ?? this.stowed?.wood,beach:this.wood?.beach.id ?? this.stowed?.id,pitched:this.pitched};
@@ -184,52 +180,8 @@ const CampLife = {
   // The hearth, the wood lying about and whatever is over the fire, for the hand that reaches for them (reach.js).
   things() {
     const things=this.up ? [{id:'hearth',u:0,v:0,h:.2,r:.62,reach:2.9,act:this.hearthOrder()}] : [];
-    if (!CampShore.seated && this.wood.carried<ARMFUL) for (const piece of this.wood.lying) {
-      things.push({id:piece.id,...this.site.from(piece),h:.1,r:.35,reach:2,
-        act:[campText(piece.kind==='drift' ? 'takeDriftwood' : 'takeBough'),()=>this.gather(piece)]});
-    }
+    if (!CampShore.seated) things.push(...this.lyingWood(piece=>this.site.from(piece)));
     return this.up ? things.concat(CampCooking.things()) : things;
-  },
-  hearthOrder() {
-    const {fire,weather}=this.current, laid=Math.round(fire.fuel/BILLET);
-    if (fire.state!=='out') return this.wood.held && !fire.full ? [campText('addWood'),()=>this.feed()] : null;
-    // One stick does not make a fire.
-    if (laid+this.wood.held<2) return [campText('noWood')];
-    if (weather.rain>.05 && !(Ledger.state?.provisions?.firestarter>0)) return [campText('woodWet')];
-    return [campText('ignite'),()=>this.ignite()];
-  },
-  gather(piece) {
-    if (!this.wood.gather(piece)) return;
-    CampAudio.gather();
-  },
-  feed() {
-    if (this.current.fire.full || !this.wood.spend()) return;
-    this.fire.addWood(S.simT);
-    this.refresh(0); CampCooking.update(0);
-  },
-  // Lay the first three billets and put a flame to them. In the rain it takes dry kindling from the boat.
-  async ignite() {
-    if (this.igniting || !this.inReach() || this.current.fire.state!=='out') return;
-    const {visit}=this.current, wet=this.current.weather.rain>.05;
-    this.igniting=true;
-    try {
-      if (wet) {
-        const {archiveId}=Ledger.state;
-        await Ledger.change(draft=>{
-          if (this.current?.visit!==visit || !this.inReach() || this.current.fire.state!=='out' || draft.archiveId!==archiveId) throw Error(campText('rainLeft'));
-          if ((draft.provisions?.firestarter || 0)<1) throw Error(campText('rainSpent'));
-          draft.provisions.firestarter--;
-        });
-        if (this.current?.visit!==visit) return;
-        toast(campText('rainLit'));
-      }
-      while (this.fire.snapshot(S.simT).fuel<2.5*BILLET && this.wood.spend()) this.fire.addWood(S.simT);
-      this.fire.ignite();
-      CampAudio.ignite(this.current);
-      this.refresh(0); CampCooking.update(0);
-    } catch (error) {
-      if (this.current?.visit===visit) toast(error.message);
-    } finally { this.igniting=false; }
   },
   leave() {
     if (!this.current) return;

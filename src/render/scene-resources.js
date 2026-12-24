@@ -137,7 +137,7 @@ function buildScenery() {
   const mainlandCoast=buildIslandMesh(112,[30,26,3]);
   for(const I of Islands.worldLand){
     if(I.grove) I.scenery=buildAtollGrove(I);
-    if(I.campBeach?.name==='palm') I.outwork=buildPalmGrove(I);
+    if(I.campBeach?.name==='palm') I.outwork=[buildPalmGrove(I)];
     // Keep the actual ice front visible while its view-dependent rings stream.
     if(I.iceCap) I.iceHorizon=finishScenery(islandMeshRows(24,[4,2,1],I,null,true));
   }

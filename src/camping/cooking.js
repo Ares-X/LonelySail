@@ -3,9 +3,7 @@ import { Fishing } from '../fishing/angling.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { Galley } from '../harbour/galley.js';
 import { PROVISIONS_MEAL_LIMIT } from '../storage/provisions-record.js';
-import { campCreel } from '../world/camp-canopy-layout.js';
 import { toast } from '../ui/dom.js';
-import { CampLife } from './life.js';
 import { campText } from './text.js';
 import { Ledger } from '../storage/ledger.js';
 import { CampShore } from './shore.js';
@@ -19,18 +17,20 @@ const CampCooking = {
   round:null, choice:0,
   enter() { this.round=null; this.choice=0; },
   leave() { this.round=null; },
+  // The fire at hand, wherever the captain is ashore: the camp's or a keeper's hearth.
+  get fireside() { return CampShore.place.fireside; },
   fire() {
-    const sample=CampLife.sample();
-    return CampShore.active && CampLife.inReach() && sample?.fire.heat>0 ? sample : null;
+    const sample=CampShore.fire;
+    return CampShore.active && sample?.fire.heat>0 && this.fireside.inReach() ? sample : null;
   },
   // What came ashore in the creel: a kind of fish from the hold for each turn of the hand.
   get creel() { return Ledger.loaded ? Galley.portions(Ledger.state?.fishMarket).map(([id])=>id) : []; },
   things() {
     const r=this.round, {creel}=this;
-    if (r) return [{id:'grill',u:0,v:0,h:.5,r:.24,reach:2.9,...this.grillOrders(r)}];
+    if (r) return [{id:'grill',...this.fireside.grate,h:.5,r:.24,reach:2.9,...this.grillOrders(r)}];
     if (!creel.length) return [];
     const id=creel[this.choice%creel.length], lit=!!this.fire();
-    return [{id:'creel',...campCreel,h:.25,r:.3,reach:2.6,
+    return [{id:'creel',...this.fireside.creel,h:.25,r:.3,reach:2.6,
       act:lit ? [campText('grill',{fish:nameOf(id)}),()=>this.start(id)] : [campText('grillFireFirst')],
       also:lit && creel.length>1 ? [campText('anotherFish'),()=>{this.choice++;}] : null}];
   },
@@ -64,11 +64,11 @@ const CampCooking = {
     if (!r) return;
     // The fish waits on the grate while the captain walks off for wood or the fire is only coals. It goes
     // back in the creel when there is nothing under it any more.
-    if (!r.debitStarted && (CampLife.sample()?.visit!==r.visit || CampLife.sample().fire.state==='out')) {
+    if (!r.debitStarted && (CampShore.fire?.visit!==r.visit || CampShore.fire.fire.state==='out')) {
       this.finish(); toast(campText('grillInterrupted'));
       return;
     }
-    if (!r.serving && dt>0) Galley.advanceDoneness(r,dt,CampLife.sample().fire.heat);
+    if (!r.serving && dt>0) Galley.advanceDoneness(r,dt,CampShore.fire.fire.heat);
   },
   async serve(pack=false) {
     const r=this.round;
