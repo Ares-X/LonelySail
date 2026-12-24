@@ -1,5 +1,6 @@
 // Hands the played voyage's owners to the scene, which otherwise sails empty (voyage/aboard.js).
 import { comeAboard } from '../voyage/aboard.js';
+import { ShipHistory } from '../vessels/ship-history.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { drawAdrift, drawDeckCargo } from '../render/passes/deck-cargo.js';
 import { drawFrontSpray } from '../render/passes/front-spray.js';
@@ -67,7 +68,7 @@ export function boardVoyage() {
     Anchorage, Archaeology, Cabin, CampCooking, CampLife, CampShore, ChartSurvey, DeckWalk, DeepShadow, EncounterVessel, FishMarket,
     Fishing, FishingEcology, FishingHUD, FishingRodMotion, FishingStation, FishingVisual, FogShip, FogVoyage, FogWater, FreeSeaEncounters, SeaWatch,
     Freight, HarbourContracts, HelmAssist, HomeBay, Keys, Ledger, MailRelay, Naturalist, OffshoreMail, PassagePilot,
-    PortOffice, Provisions, SailTrial, ShoreSalvage, Snd, StoryCutscene, StoryEvents, StoryPlaces, TempleView, Treasury, UI, VoyageLog, VoyageSurvival,
+    PortOffice, Provisions, SailTrial, ShipHistory, ShoreSalvage, Snd, StoryCutscene, StoryEvents, StoryPlaces, TempleView, Treasury, UI, VoyageLog, VoyageSurvival,
     advanceWorldCircuit, drawFrontSpray, drawDeckCargo, drawAdrift, campScene, portLightPool, clearGraphicsVoyage, crossPolarFrame, departureSailArea, feedingCell, feedingTurn, fishingGroundAt,
     frame, input, isDeparturePreview, keyHalyard, keyHelm, modalPaused, readGraphicsVoyage,
     permitsShoalFeedingSign, workedWaterNear, refreshDepartureWeather, resetVoyageClock, schoolProfile, setSail, stopAnimationLoop,

@@ -1,5 +1,6 @@
 import { requireHarbour } from './port.js';
 import { Ledger } from '../storage/ledger.js';
+import { ShipHistory } from '../vessels/ship-history.js';
 import { contractWord as word, originalContractWord as original } from '../i18n/harbour-contracts.js';
 
 const bank=(key,values)=>word('bank.'+key,values);
@@ -52,7 +53,7 @@ const Treasury = {
     book.debt-=amount;
     if (!book.debt) { book.loanId=0; book.loan=null; }
   },
-  settle(draft,gross,label,{advancesContract=true}={}) {
+  settle(draft,gross,label,{advancesContract=true,delivered=false}={}) {
     if (!Number.isSafeInteger(gross) || gross<=0) throw Error(bank('paymentError'));
     const book=draft.finance, withheld=Math.min(book.debt,Math.ceil(gross/4));
     const share=book.share;
@@ -60,6 +61,7 @@ const Treasury = {
     if (advancesContract) {
       book.turn++;
       book.noClaimStreak=(book.noClaimStreak || 0)+1;
+      if (delivered) ShipHistory.of(draft,draft.fleet.active).deliveries++;
       const activeId=draft.fleet?.active, fit=activeId && draft.shipyard?.[activeId];
       if (fit?.policy && Number.isSafeInteger(fit.policy.remaining) && fit.policy.remaining>0) {
         fit.policy.remaining--;

@@ -5,7 +5,7 @@ import { FLEET_SPECS, shipRecord } from '../vessels/fleet-catalog.js';
 import { fishingBaits } from '../fishing/species.js';
 import { contractBooks } from '../harbour/contract-books.js';
 import { storyRecord } from '../story/facts.js';
-import { archaeologyRoutes, fishRecord, homeBayOrnaments, surveyBytes, surveyRecord, voyageLogRecord } from './account-records.js';
+import { archaeologyRoutes, fishRecord, homeBayOrnaments, shipHistoryRecord, surveyBytes, surveyRecord, voyageLogRecord } from './account-records.js';
 import { SaveVersionError } from './save-messages.js';
 
 const chartLayout=3;
@@ -88,6 +88,7 @@ export const AccountSchema = {
       const torn=fit.torn;
       if (torn!=null && (!record(torn) || !Number.isInteger(torn.sail) || torn.sail<0 || typeof torn.mended!=='boolean' ||
           !(torn.size>0 && torn.size<=1))) throw Error(t('storage','shipyardInvalid',{ship:id}));
+      if (fit.history!=null && (!record(fit.history) || !shipHistoryRecord.valid(fit.history))) throw Error(t('storage','shipyardInvalid',{ship:id}));
       if (fit.sternLanternCover!==false || (id!=='sloop' && id!=='junk')) delete fit.sternLanternCover;
       if (Object.hasOwn(fit,'name')) {
         const name=shipRecord.cleanName(fit.name);

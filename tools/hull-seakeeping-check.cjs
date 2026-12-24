@@ -94,3 +94,21 @@ test('a released hull bobs back through its rest line as a real boat does',async
     assert.ok(m.pitch>.15 && m.pitch<.3,JSON.stringify(measured));
   }
 });
+
+// A hull that has met many big seas (#233) comes upright a little sooner, without stiffening.
+test('a hull used to big seas rolls back upright sooner',async()=>{
+  const hull=await import('../src/vessels/hull-dynamics.js');
+  const {FLEET_SPECS}=await import('../src/vessels/fleet-catalog.js');
+  if(!hull.waterplanes.has(FLEET_SPECS[0])) hull.initializeWaterplanes(FLEET_SPECS);
+  const flat={A:[0],nearBand:[1],dir:[[0,1]],k:[1],om:[1],ph:[0],prepareHeightBands(){return null;},height(){return 0;}};
+  const swing=(ship,steady)=>{
+    const sections=hull.waterplanes.get(ship), dt=1/120;
+    const boat={ship,x:0,z:0,y:0,vy:0,pitch:0,pv:0,roll:.6,rv:0,heading:0,u:0,v:0,airTime:0,reentryAge:-1,
+      sectionWet:[1,1,1],hullSea:new Float32Array(6),bowWater:[0,0],entryPoint:{},waterShip:null};
+    let back=0;
+    for(let i=0;i<6/dt;i++){ hull.floatHull(boat,sections,flat,sections.hydro.dryMassKg,dt,0,1,boat.waterShip===ship,0,0,0,0,steady); back=Math.max(back,-boat.roll); }
+    return back;
+  };
+  const measured=FLEET_SPECS.map(ship=>({ship:ship.id,green:swing(ship,1),used:swing(ship,1.7)}));
+  for(const {green,used} of measured) assert.ok(used<green*.95 && used>green*.5,JSON.stringify(measured));
+});
