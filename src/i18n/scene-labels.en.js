@@ -173,6 +173,7 @@ export default {
   "shore-gravestone": "Gravestone",
   "shore-wind-bent-tree": "Wind-bent tree",
   "coastline-terrain": "Coastline terrain",
+  "strand-soundings": "Shore soundings",
   "shore-wave-spread": "Shore wave propagation",
   "weather-map": "Weather map",
   "pine-mist-height": "Pine mist height",

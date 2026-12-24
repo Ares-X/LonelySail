@@ -4,6 +4,7 @@ import { Globe, distantSeaBounds, inkSeaMark, templeSite } from '../../world/geo
 import { clamp, scale3, smooth } from '../../core/math.js';
 import { State, bindTexture, setU } from '../gpu.js';
 import { HullWater } from '../../world/hull-water.js';
+import { Strand } from '../../world/strand.js';
 import { Waves } from '../../world/waves.js';
 import { Sky } from '../../world/sky.js';
 import { Weather } from '../../world/weather.js';
@@ -72,6 +73,7 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, ima
   setU(P,'uStreamAxes',[...bearing(course,4),...bearing(course+1,4)]);
   setU(P,'uStream',[HullWater.drift[0]%256,HullWater.drift[1]%256,smooth(.2,.8,run)*(1-smooth(6,12,W.wind)),way-course]);
   setU(P,'uWesterly',Math.max(W.westerly*smooth(3.5,8.2,breakingWind),smooth(.4,.95,galeWind)));
+  Strand.bind(P);
   placeSea(P); setU(P,'uSeaImage',+image);
   setU(P, 'uFoamAmt', Waves.whitecapAmount); setU(P, 'uBio', W.bio * smooth(-0.02, -0.12, Sky.sunDir[1]));
   if(Boat.ship.hullOffset) setU(P,'uBridgeDeck',vessel.sprayPlatform);
@@ -103,7 +105,7 @@ function drawOceanDepth() {
 // smaller sea image is sampled at uSeaScale of each pixel's position.
 function copyOceanSurface() {
   const P = PR.oceanResolve;
-  placeSea(P); setU(P,'uCamPos',Cam.pos); bindTexture(P,'uShaded',RT.seaTex || RT.shadedTex);
+  placeSea(P); Strand.bind(P); setU(P,'uCamPos',Cam.pos); bindTexture(P,'uShaded',RT.seaTex || RT.shadedTex);
   setU(P,'uSeaScale',RT.seaTex ? [RT.seaTex.width/RT.w,RT.seaTex.height/RT.h] : [1,1]);
   oceanMesh.draw(P,State.opaque,oceanGridCenter[0],oceanGridCenter[1],Cam);
 }
