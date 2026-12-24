@@ -32,9 +32,11 @@ fn main(@location(0) p: vec3<f32>, @location(1) n: vec3<f32>, @location(2) uv: v
         @location(4) sway: vec3<f32>, @location(5) curl: vec3<f32>, @location(6) spread: vec3<f32>) -> Output {
     let winged = smoothstep(.17f, .24f, abs(p.x))*smoothstep(.10f, .16f, p.y);
     var q = p+sway*unnamed.uStroke.x+curl*unnamed.uStroke.y+spread*mix(unnamed.uStroke.w, unnamed.uStroke.z, winged);
-    q.y += head*unnamed.uStand.w;
-    // The skull turns whole; the hide of the neck and the roots of the tentacles follow it by their share.
-    let pitch = head*unnamed.uHeadJoint.x; let yaw = head*unnamed.uHeadJoint.y;
+    // The skull turns whole, eyes and all; only the hide of the neck and the roots of the tentacles follow it by a share. The
+    // sculpt's own share is two thirds at the lids, where the lamps in the fog have to stay in their sockets.
+    let follow = min(head*1.5f, 1f);
+    q.y += follow*unnamed.uStand.w;
+    let pitch = follow*unnamed.uHeadJoint.x; let yaw = follow*unnamed.uHeadJoint.y;
     let bow = vec2(sin(pitch), cos(pitch)); let turn = vec2(sin(yaw), cos(yaw));
     q = unnamed.uNeck+nod(q-unnamed.uNeck, bow, turn);
     let normal = nod(n, bow, turn);

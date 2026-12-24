@@ -335,19 +335,20 @@ fn main(@location(0) vBound: vec3f, @builtin(position) pixel: vec4<f32>) -> Frag
     transmission*=1.-behind*(.42+.36*field)*(1.-.51*smoothstep(.65,1.05,p.y));
     var nearShoulder: f32 = smoothstep(-.12,.12,p.z)*(1.-smoothstep(.27,.52,abs(p.x-.13)));
     transmission=mix(transmission,max(transmission,.79*gap),nearShoulder*smoothstep(.32,.67,p.y)*.70);
-    // The body stops the light of the sky behind it however thick the air before it is; the air only takes its colour. Its
-    // foot is lost in the spray, and far off whole parts of it come and go with the gaps.
-    let present = unnamed.uWeather*unnamed.uPassFade;
+    // The body stops the light of the sky behind it however thick the air before it is; the air only takes its colour. The
+    // gap in the cloud is so bright that a few hundredths of it would still show as a streak across a wing. Its foot is lost
+    // in the spray, and once it is back in the even fog of the offing whole parts of it come and go.
+    let offing = smoothstep(.25,.85,unnamed.uFogReach);
+    let present = smoothstep(0.,.6,unnamed.uWeather*unnamed.uPassFade);
     var coverage: f32 = present*(1.-.42*unnamed.uFogReach)*smoothstep(.02,.52,band)*(.22+.78*smoothstep(.01,.16,transmission));
-    coverage = mix(coverage,present*smoothstep(-.02,.36,band),localBody);
-    // Banks as wide as a wing cross in front of it. They hide the wings by turns; over the head and shoulders they lay the
-    // colour of the air, for the light of the sky behind must not come through a face.
+    coverage = mix(present*smoothstep(-.02,.36,band),coverage,offing);
+    // Banks as wide as a wing cross in front of it and hide the wings by turns. They lay the colour of the air over it: the
+    // body still stands between the ship and the light of the sky. Only from afar, in even fog, does a wing fade out.
     let bankAt = p*vec3f(1.25,1.9,1.25)+vec3f(unnamed.uT*.021,-unnamed.uT*.004,unnamed.uT*.013);
     let drifting = .7*veilNoise(bankAt)+.3*veilNoise(bankAt*2.7+field);
     let aside = smoothstep(.16,.62,length(vec2f(p.x,.8*(p.y-.42))));
     let shrouded = smoothstep(.62-.34*aside,.80-.26*aside,drifting+.10*(field-.5));
-    let airy = smoothstep(.45,.95,length(vec2f(p.x+.2,.8*(p.y-.42))));
-    coverage *= 1.-.86*shrouded*airy;
+    coverage *= 1.-.86*shrouded*aside*offing;
     if(coverage>.002){
       var skin: vec3f = body.xyz;
       var ambient: f32 = dot(unnamed.uMist,vec3f(.2126,.7152,.0722));
@@ -357,8 +358,8 @@ fn main(@location(0) vBound: vec3f, @builtin(position) pixel: vec4<f32>) -> Frag
       var lit: vec3f = mix(vapour*(.67+.18*field),skin,smoothstep(.035,.73,transmission));
       lit=mix(lit,unnamed.uMist*vec3f(.22,.24,.23)*(.89+.20*field),.66*unnamed.uFogReach);
       // Close to, it is a shape darker than the air, with the hide showing only where a gap opens.
-      lit=mix(lit,mix(unnamed.uMist*vec3f(.20,.23,.24),skin,.20+.34*gap*(1.-shrouded)),localBody*.86);
-      lit=mix(lit,unnamed.uMist*vec3f(.37,.41,.42)*(.72+.56*field),.52*shrouded*(1.-airy)*localBody);
+      lit=mix(lit,mix(unnamed.uMist*vec3f(.20,.23,.24),skin,(.20+.34*gap*(1.-shrouded))*(1.-.62*smoothstep(460.,720.,t*unnamed.uScale))),mix(.86,localBody*.86,offing));
+      lit=mix(lit,unnamed.uMist*vec3f(.37,.41,.42)*(.72+.56*field),mix(.52,.88,aside)*shrouded*localBody);
       coverage*=solid;
       rgb+=(1.-mist)*coverage*lit; alpha+=(1.-mist)*coverage; depth=t;
     }
