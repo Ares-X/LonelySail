@@ -6,9 +6,11 @@ import { makeIndex, makeMesh } from '../render/gpu.js';
 import { coastMaterial } from '../shaders/vessels.js';
 import { joints, treeData, treeNames } from './tree-skeletons.js';
 
-// One plant in a wood's record: root, height and width in metres, the bearing it leans to, how exposed it stands, its tone, 1 for a shrub, and
+// One plant in a wood's record: root, height and width in metres, the bearing it leans to, how exposed it stands, its tone, its sort, and
 // its turn (0 to TURNS - 1) to change between levels.
-const PLANT=10, TURNS=8;
+const PLANT=10, TURNS=8, sorts={tree:0,shrub:1,mangrove:2};
+// How far the top of a plant of each sort leans at full exposure, against its height.
+const leaning=[.22,.10,.34];
 // Metres from the eye: twigs and single leaves give way to whole sprays, and those to the distant cards. Each plant
 // changes at its own distance in the range, over the last few metres before it: a few at a time and never the whole wood.
 const fine={from:26,to:44,over:5}, stand={from:190,to:260,over:12};
@@ -16,12 +18,14 @@ const share=(range,turn,d)=>smooth(-range.over,0,d-lerp(range.from,range.to,(tur
 const instances=[{loc:5,size:4},{loc:6,size:4},{loc:7,size:4}], INSTANCE=12;
 const shape=name=>treeNames.indexOf(name);
 const sheltered=['hollowOak','laurel','twinStem'].map(shape), exposed=['windOak','windLaurel'].map(shape);
-const shrubs=['thicket','windThicket'].map(shape);
+const shrubs=['thicket','windThicket'].map(shape), mangroves=['mangrove','mangroveFork','mangroveLean'].map(shape);
 
+let grownFrom;
 function skeletons() {
+  if(grownFrom)return grownFrom;
   const raw=atob(treeData), bytes=Uint8Array.from(raw,c=>c.charCodeAt(0)), values=new Int16Array(bytes.buffer);
   let at=0;
-  return treeNames.map(()=>{
+  return grownFrom=treeNames.map(()=>{
     const counts=[...values.subarray(at,at+=4)];
     return counts.map((count,level)=>Array.from({length:count},()=>Array.from({length:joints[level]},()=>{
       const [x,y,z,r]=values.subarray(at,at+=4);
@@ -74,7 +78,7 @@ class Foliage {
 }
 
 function growTree(levels,name,near) {
-  const mesh=new Foliage(), r=mulberry32(Math.imul(name.length*977+name.charCodeAt(0),7919)), shrub=/thicket/i.test(name), windy=name.startsWith('wind');
+  const mesh=new Foliage(), r=mulberry32(Math.imul(name.length*977+name.charCodeAt(0),7919)), shrub=/thicket/i.test(name), stilted=name.startsWith('mangrove'), windy=name.startsWith('wind');
   const tips=levels[3].map(b=>b[b.length-1].p), centre=scale3(tips.reduce(add3,[0,0,0]),1/tips.length);
   const reach=Math.max(...tips.map(p=>Math.hypot(...add3(p,scale3(centre,-1)))));
   const sides=near?[9,6,4,3]:[5,3,3];
@@ -83,7 +87,8 @@ function growTree(levels,name,near) {
     if(!level && !shrub){
       // The bole spreads into the ground, and its foot is below it on a slope.
       const {p,r:girth}=points[0];
-      points=[{p:[p[0],-.09,p[2]],r:girth*1.75},{p:[p[0],.012,p[2]],r:girth*1.32},...points.slice(1)];
+      // A mangrove's narrows below its stilts instead.
+      points=[{p:[p[0],-.09,p[2]],r:girth*(stilted?.62:1.75)},{p:[p[0],.012,p[2]],r:girth*(stilted?.70:1.32)},...points.slice(1)];
     }
     // Salt and sun leave the outer wood grey.
     mesh.limb(points,sides[level],.80+.13*level+.24*((i*.618)%1));
@@ -93,16 +98,17 @@ function growTree(levels,name,near) {
     // The windward twigs of an exposed crown are bare.
     if(windy && to[0]<-.06 && r()<.75)continue;
     if(!near && !shrub && i%4===3)continue;
-    const count=near?(shrub?4:5):2;
+    // Mangrove leaves are small and stand in rosettes about the ends of the twigs.
+    const count=near?(stilted?6:shrub?4:5):stilted?4:2;
     for(let j=0;j<count;j++){
-      const t=(j+.35+.65*r())/count, socket=add3(scale3(from,1-t),scale3(to,t));
+      const t=stilted?1-.72*((j+r())/count)**1.4:(j+.35+.65*r())/count, socket=add3(scale3(from,1-t),scale3(to,t));
       const across=norm3(cross3(along,Math.abs(along[1])<.9?[0,1,0]:[1,0,0])), other=cross3(along,across), a=turn+j*2.4;
       const aside=add3(scale3(across,Math.cos(a)),scale3(other,Math.sin(a)));
       const axis=norm3(add3(scale3(along,near?.62:.3),add3(scale3(aside,near?.75:.5),[0,.10,0])));
       const lit=[.75*(r()-.5),1,.75*(r()-.5)], face=norm3(add3(lit,scale3(axis,-dot3(lit,axis))));
       const from0=add3(socket,scale3(centre,-1)), out=Math.hypot(...from0), depth=clamp(.18+.95*smooth(.15,.95,out/reach)*(.72+.28*smooth(-.4,.5,from0[1]/reach)),0,1);
-      const size=near?(.42+.16*r())*(shrub?.8:1):.80+.28*r();
-      mesh.sprig(add3(socket,scale3(axis,near?0:-.03)),axis,face,size,size*(near?.44:.58),norm3(add3(scale3(from0,1/Math.max(out,.01)),[0,.35,0])),depth,r());
+      const size=(near?(.42+.16*r())*(shrub?.8:1):.80+.28*r())*(stilted?.80:1);
+      mesh.sprig(add3(socket,scale3(axis,near?0:-.03)),axis,face,size,size*(near?.44:.58)*(stilted?1.3:1),norm3(add3(scale3(from0,1/Math.max(out,.01)),[0,.35,0])),depth,r());
     }
   }
   return mesh.build();
@@ -119,6 +125,21 @@ function* growTrees() {
   return meshes;
 }
 
+// Which skeleton stands for a plant, and how far round it is turned.
+function formOf(x,z,sort,bare,wind) {
+  const pick=ihash(Math.round(x*8),Math.round(z*8),611);
+  const kinds=sort===sorts.mangrove ? mangroves : sort ? [shrubs[+(bare>.5)]] : bare>.42 ? exposed : sheltered;
+  // A wind-shaped tree turns its long side to leeward; the others stand as they like.
+  return {kind:kinds[Math.floor(pick*kinds.length)],face:sort<sorts.mangrove && bare>.42 ? wind+.5*(pick*7%1-.5) : TAU*(pick*13%1)};
+}
+// The middle of a plant's bole so many metres above its foot, as near-tree.vert stands it, against its root.
+function boleAt({x,z,h,width,wind,exposed:bare,sort},up) {
+  const {kind,face}=formOf(x,z,sort,bare,wind), bole=skeletons()[kind][0][0], y=clamp(up/h,0,1);
+  const i=Math.max(1,bole.findIndex(joint=>joint.p[1]>=y)), a=bole[i-1].p, b=bole[i].p, t=clamp((y-a[1])/(b[1]-a[1]),0,1);
+  const px=lerp(a[0],b[0],t)*width*h, pz=lerp(a[2],b[2],t)*width*h, c=Math.cos(face), s=Math.sin(face), lean=bare*leaning[sort]*h*y*Math.sqrt(y);
+  return [c*px-s*pz+lean*Math.cos(wind),up,s*px+c*pz+lean*Math.sin(wind)];
+}
+
 // Sort the plants round the eye into one list of instances per mesh. x and z are the island's place in the scene.
 const lists=[];
 function standNear(plants,x,z,eye,grown,seen,coarse=false) {
@@ -126,18 +147,14 @@ function standNear(plants,x,z,eye,grown,seen,coarse=false) {
     const px=plants[i], py=plants[i+1], pz=plants[i+2], h=plants[i+3];
     const d=Math.hypot(px+x-eye[0],pz+z-eye[2]);
     if(d>=stand.to || !seen(px+x,pz+z,h,py))continue;
-    const bare=plants[i+6], pick=ihash(Math.round(px*8),Math.round(pz*8),611);
-    const kinds=plants[i+8] ? [shrubs[+(bare>.5)]] : bare>.42 ? exposed : sheltered;
-    const kind=kinds[Math.floor(pick*kinds.length)], turn=plants[i+9];
+    const bare=plants[i+6], sort=plants[i+8], turn=plants[i+9], {kind,face}=formOf(px,pz,sort,bare,plants[i+5]);
     const close=coarse?0:1-share(fine,turn,d), away=share(stand,turn,d+(1-grown)*stand.to);
-    // A wind-shaped tree turns its long side to leeward; the others stand as they like.
-    const face=bare>.42 ? plants[i+5]+.5*(pick*7%1-.5) : TAU*(pick*13%1);
     for(const [level,drawn] of [[0,close],[1,-Math.min(1-close,1-away)]]){
       if(!drawn)continue;
       const list=lists[2*kind+level] ||= {kind,level,data:new Float32Array(INSTANCE*64),length:0};
       if(list.length+INSTANCE>list.data.length){ const more=new Float32Array(2*list.data.length); more.set(list.data); list.data=more; }
       list.data.set([px,py,pz,h, Math.cos(face),Math.sin(face),plants[i+4],plants[i+7],
-        Math.cos(plants[i+5]),Math.sin(plants[i+5]),bare*(plants[i+8]?.10:.22),drawn],list.length);
+        Math.cos(plants[i+5]),Math.sin(plants[i+5]),bare*leaning[sort],drawn],list.length);
       list.length+=INSTANCE;
     }
   }
@@ -151,4 +168,4 @@ function* standing(meshes) {
 
 // What a pipeline needs to know of the meshes before any is grown.
 const nearTreeLayout=[[{loc:0,size:3},{loc:1,size:3},{loc:2,size:3},{loc:3,size:1},{loc:4,size:3}],instances];
-export { TURNS, growTrees, nearTreeLayout, stand, standNear, standing };
+export { TURNS, boleAt, growTrees, nearTreeLayout, stand, sorts, standNear, standing };

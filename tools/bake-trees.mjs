@@ -24,6 +24,10 @@ const species = {
   // Shrubs: many stems from the ground.
   thicket:{from:'Bush 1', seed:45590, pull:upright, strength:.0, length:[.1, 15, 7, 4.4], children:[8, 4, 3], start:[.1, .28, .1], angle:[47, 48, 42], gnarl:[.1, .12, .12, .1]},
   windThicket:{from:'Bush 1', seed:118, pull:leeward, strength:.05, length:[.1, 15, 7, 4.4], children:[8, 4, 3], start:[.1, .28, .1], angle:[44, 46, 42], gnarl:[.1, .13, .14, .1]},
+  // Mangroves: a crooked bole, low wide boughs and a shallow dome. Their stilts are grown in place (mangroves.js).
+  mangrove:{from:'Oak Medium', seed:30871, pull:upright, strength:.014, length:[20, 17, 11, 5.4], children:[7, 4, 3], start:[.40, .22, .16], angle:[62, 48, 38], gnarl:[.13, .15, .16, .12]},
+  mangroveFork:{from:'Oak Medium', seed:5519, pull:upright, strength:.018, length:[12, 20, 11, 5.4], children:[5, 5, 3], start:[.30, .34, .16], angle:[40, 50, 38], gnarl:[.12, .15, .16, .12]},
+  mangroveLean:{from:'Oak Medium', seed:77003, pull:leeward, strength:.022, length:[21, 15, 11, 5.4], children:[6, 5, 3], start:[.46, .2, .16], angle:[58, 50, 38], gnarl:[.17, .16, .16, .12]},
 };
 
 // The points kept along a branch of each level.
