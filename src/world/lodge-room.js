@@ -113,6 +113,8 @@ function oilskin(B,[x,y,z]) {
 function roofInside(B,sound) {
   const rise=ridge-eaves, slope=Math.hypot(rise,inner), rows=7;
   for(const side of [1,-1]) {
+    // Under new shingles no sky shows between the boards, nor where they stop short of the shaft and the wall head.
+    if(sound) block(B,[1.2,eaves-.02,side*(half+.02)],[x1-1.2,0,0],[0,rise+.04,-side*(half+.02)],[0,.03,side*.026],[.016,.014,.012],0);
     for(let i=0;i<rows;i++) for(let n=0;n<3;n++) {
       const seed=1300+i*13+n*5+(side>0 ? 0 : 97);
       // Where the shingles went, the battens rotted after them.
