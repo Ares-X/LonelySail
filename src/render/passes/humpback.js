@@ -20,10 +20,12 @@ const HIDE={
   blue:{hide:[.62,.80,.98,.2],fins:.48},
   gray:{hide:[1.12,1.08,1,.45],fins:.55}
 };
-let model=null;
+// Fetched when the first whale of the voyage is near enough to draw.
+export const Humpback={asked:false,ready:false};
 
 async function load() {
-  model={};
+  const model=Humpback;
+  model.asked=true;
   try {
     const {scene}=await loadVoyageGLTF('assets/wildlife/humpback.glb');
     let skin;
@@ -44,7 +46,8 @@ async function load() {
 
 export function drawWhales(vp,eye,mirrored,omit) {
   if (!Whales.list.length) return;
-  if (!model) load();
+  const model=Humpback;
+  if (!model.asked) load();
   if (!model.ready) return;
   const P=PR.whale;
   let bound=false;

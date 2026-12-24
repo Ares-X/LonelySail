@@ -56,6 +56,8 @@ runBrowserSmoke(async browser=>{
     const gyre=await capture(page,'lantern-gyre',/鲸息/,false);
     await page.locator('#nature-open').click();
     assert.match(await page.locator('#nature-trace').textContent(),/面传来鲸息，鲸正向/);
+    // Her model is fetched at the first frame that shows her; the steps below leave no time for it to arrive.
+    await page.waitForFunction(()=>{sailQA.render(); return sailQA.Humpback.ready;});
     const phases=await page.evaluate(()=>{
       const observed=new Set();
       for (let i=0;i<1200;i++) {
@@ -63,12 +65,14 @@ runBrowserSmoke(async browser=>{
         const whale=sailQA.Whales.list.find(w=>w.gyre);
         if (!whale) break;
         observed.add(whale.state);
-        if (whale.state==='breach' && whale.y-sailQA.Waves.height(whale.x,whale.z)>1.5) break;
+        // Pressed in the same step: she is out of the water for little more than a second.
+        if (whale.state==='breach' && whale.y-sailQA.Waves.height(whale.x,whale.z)>1.5) {
+          sailQA.render(); document.querySelector('#nature-shutter').click(); break;
+        }
       }
       return [...observed];
     });
     assert.deepEqual(phases,['surface','shallow','breach']);
-    await page.locator('#nature-shutter').click();
     await page.waitForFunction(()=>!sailQA.Naturalist.saving);
     const breach=await page.evaluate(()=>{
       const {title,water,clock}=sailQA.Ledger.state.journal.photos[0];
