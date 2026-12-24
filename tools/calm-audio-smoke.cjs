@@ -114,6 +114,8 @@ async function main() {
             const now = sailQA.Snd.ctx.currentTime;
             if (performance.now() > deadline) throw new Error('Web Audio clock stalled');
             if (!glide) sailQA.Boat.u = sailQA.Boat.v = 0;
+            // A hull held on station in a stream sheds a wake. These windows listen to still water.
+            sailQA.Boat.stream.fill(0);
             if (now > last) sailQA.step(Math.min(.08, now - last));
             last = now;
             if (now - start > 1) {
