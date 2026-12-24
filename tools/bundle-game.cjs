@@ -38,6 +38,9 @@ module.exports = function bundleGame(root, {diagnostics = false, entry, programs
       fs.writeFileSync(path.join(copy,'src/world/eclipse.js'),'export const Eclipse={sun:[0,0,1,0],moon:[0,9,1,2],update(){},dim:()=>0};\n');
       // Its loop never runs the meteor schedule either (presentVoyage), so its sky only ever has none in flight.
       fs.writeFileSync(path.join(copy,'src/world/night-meteors.js'),'export const NightMeteors={head:new Float32Array(4),tail:new Float32Array(4),update(){}};\n');
+      // No shot comes near a wood with close trees (near-tree.vert is not among its programs), so its woods stay cards.
+      fs.writeFileSync(path.join(copy,'src/world/near-trees.js'),'export const TURNS=8,stand={from:190,to:260,over:12},nearTreeLayout=[[]];\n'+
+        'export function* growTrees(){return []}\nexport const standNear=()=>{},standing=()=>[];\n');
     }
     stageShaders(path.join(root, 'src/shaders/wgsl'), path.join(copy, 'src/shaders/wgsl'), programs);
     let developerEntry;

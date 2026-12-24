@@ -13,7 +13,7 @@ import { CabinFittings } from '../../vessels/cabin-fitout.js';
 import { Weather } from '../../world/weather.js';
 import {
   Islands, bindCoastalSurvey, buildScrubMesh, coastalSurvey, collectMainlandBanks, collectShoreTurf, nearbyScenery, noRelief,
-  needleSurveyMesh, polarSceneryView, prepareGroveWood, requestScenery
+  nearTreeMeshes, needleSurveyMesh, polarSceneryView, prepareGroveWood, requestScenery
 } from '../../world/coastlines.js';
 import { Fish } from '../../wildlife/flying-fish.js';
 import { ReefSwimmers } from '../../wildlife/ice-and-reef.js';
@@ -34,6 +34,7 @@ import { boatCommon, drawOverboardSailor, drawVessel, vesselAnimationTime, works
 import { drawHarbourObjects } from '../harbour-pass.js';
 import { beamHeading, lighthouseBeacons } from '../lighthouse-beacons.js';
 import { MailboatRenderer } from './mailboat.js';
+import { cardStand, drawNearTrees, nearTreesReady } from './near-trees.js';
 import { FreeSeaEncounters, FogShip, FogWater, CampLife, CampShore, FogVoyage, Cabin, FishingVisual, SailTrial, EncounterVessel, ShoreSalvage, MailRelay, Anchorage, OffshoreMail, drawAdrift } from '../../voyage/aboard.js';
 
 function buildTrialBuoy(port) {
@@ -277,6 +278,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     }
     if(I.outwork && d<8000)props.push(I.outwork);
     if(!I.scenery && I.bedrock && I.R<=1250 && (I.sandCay?d<I.R+970:I.H>10 && d<I.R+3400)){
+      if(!nearbyScenery.has(I.s))nearTreeMeshes(I);
       const scrub=nearbyScenery.get(I.s) ||
         requestScenery(I.s,I.x,I.z,I.R+(I.sandCay?1800:4500),buildScrubMesh(I));
       if(scrub.mesh?.count)props.push(scrub.mesh);
@@ -331,27 +333,37 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     draw(P,whaleMesh,State.opaque);
   }
   setU(P,'uBend',0); setU(P,'uFluke',0); setU(P,'uWet',W.rain*.65);
+  function bindTrees(program){
+    bindScenery(program,vp,eye,lightVP,lanternPos,mirrored);
+    bindShoreWind(program,Cam.shoreTime??0);
+    setU(program,'uWet',W.rain*.65);
+    setU(program,'uPineClose',CampLife.sample()?1:0);
+    // The lantern in the sailor's hand reaches the trunks as it does their roots and the ground (hand-lamp.wgsl).
+    setU(program,'uSecondLamp',CampLife.sample()?.lantern ?? (CampShore.active && CampShore.place.lantern || [0,0,0,0]));
+  }
   let trees=false;
   for(let i=0;i<batchCount;i++){
-    const batch=sceneryBatches[i];
+    const batch=sceneryBatches[i], grown=nearTreeMeshes(batch.island), near=!mirrored && nearTreesReady(grown,frameTime);
     let bound;
     for(const mesh of batch.meshes){
       const program=mesh.woodland ? PR.woodland : P;
       if(mesh.woodland && !trees){
-        bindScenery(program,vp,eye,lightVP,lanternPos,mirrored);
-        bindShoreWind(program,Cam.shoreTime??0);
-        setU(program,'uWet',W.rain*.65);
-        setU(program,'uPineClose',CampLife.sample()?1:0);
-        // The lantern in the sailor's hand reaches the trunks as it does their roots and the ground (hand-lamp.wgsl).
-        setU(program,'uSecondLamp',CampLife.sample()?.lantern ?? (CampShore.active && CampShore.place.lantern || [0,0,0,0]));
+        bindTrees(program);
         trees=true;
       }
       if(bound!==program){
         bindCoastalSurvey(program,batch.island,batch.surveyLevel,frameTime);
         setU(program,'uModel',batch.model);
+        if(mesh.woodland)setU(program,'uStand',cardStand(near));
         bound=program;
       }
       draw(program,mesh,State.opaque);
+    }
+    if(near){
+      bindTrees(PR.nearTree);
+      bindCoastalSurvey(PR.nearTree,batch.island,batch.surveyLevel,frameTime);
+      setU(PR.nearTree,'uModel',batch.model);
+      drawNearTrees(PR.nearTree,State.opaque,grown,batch.meshes,batch.model,eye,(x,z,h,y)=>inView(vp,x,z,1.4*h+1,y+h+1));
     }
     batch.meshes.length=0;
   }
