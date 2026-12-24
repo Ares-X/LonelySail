@@ -12,7 +12,7 @@ export default {
   'rose-swell-hearth':'屋顶漏了好几处，炉罩塌在灶上，雨水顺着灶台往下淌。',
   'rose-swell-hearth-roof':'梁还是好的。把烂掉的木瓦揭下来，从檐口往上一排一排钉新的。',
   'rose-swell-hearth-stove':'屋里干了。清掉塌下来的石头，重新砌好炉罩，再把烟道通开。',
-  'rose-swell-hearth-done':'灰里压着火，添两块柴就能旺起来。',
+  'rose-swell-hearth-done':'炉罩砌好了，烟道也通了。',
   'rose-swell-watch':'朝海的窗钉死了，墙上留着一个挂过东西的木座。',
   'rose-swell-watch-window':'窗洞本来就宽，后来才用石头堵小的。拆开，装上新窗。',
   'rose-swell-watch-barometer':'从这里看得见进出海盆的水道。气压计挂回墙上的木座，窗台上放一盏灯。',

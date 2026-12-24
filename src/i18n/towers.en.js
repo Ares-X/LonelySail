@@ -12,7 +12,7 @@ export default {
   'rose-swell-hearth':'The roof leaks in several places. The hood has come down on the hearth, and rainwater runs off the stones.',
   'rose-swell-hearth-roof':'The rafters are sound. Strip the rotten shingles and nail on new ones, row by row from the eaves up.',
   'rose-swell-hearth-stove':'The room is dry now. Clear the fallen stones, build the hood up again and sweep the flue.',
-  'rose-swell-hearth-done':'There is fire banked under the ash. Two pieces of wood will bring it up.',
+  'rose-swell-hearth-done':'The hood is sound and the flue is clear.',
   'rose-swell-watch':'The window on the sea side is nailed shut. An empty wooden mount is still fixed to the wall.',
   'rose-swell-watch-window':'The opening used to be wide. Somebody walled part of it up. Take the stones out and set the new window.',
   'rose-swell-watch-barometer':'You can see the way in and out of the basin from here. Hang the barometer on its old mount and put a lamp on the sill.',
