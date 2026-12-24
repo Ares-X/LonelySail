@@ -1,8 +1,8 @@
 diagnostic(off, derivative_uniformity);
 // Camp furniture, ground cover and needles share this two-sided lighting.
 //!include pine-bark.wgsl
-// The vertex UV says what a surface is: end grain above 5, log bark above 1.5, charcoal below this. The canvas
-// and the living trees carry their plan metres in it instead, so the limit lies outside the clearing.
+// The vertex UV says what a surface is: end grain above 5, log bark above 1.5, charcoal below this, and between them the old
+// timber and cloth of camp-wear.wgsl. The living trees carry their plan metres in it instead.
 const COAL_UV = -40f;
 // A fish over the embers, from silver skin through gold to char, at the same steps as Galley.skin. `at` runs across
 // the flanks (+1 went to the fire first) and along the body, tail to snout. Three cuts score each flank.
@@ -117,6 +117,10 @@ var<private> vViewPosition_1: vec3<f32>;
 var dfgLUT_sampler: sampler;
 @group(1) @binding(3) 
 var dfgLUT_image: texture_2d<f32>;
+@group(1) @binding(6) 
+var uWood_sampler: sampler;
+@group(1) @binding(5) 
+var uWood_image: texture_2d_array<f32>;
 var<private> pc_fragColor: vec4<f32>;
 var<private> vSceneNormal_1: vec3<f32>;
 
@@ -530,6 +534,7 @@ fn cloudLightAt_u0028_vf3_u003b_vf3_u003b_vf3_u003b_vf2_u003b(rel_1: ptr<functio
 }
 
 //!include hearth-bounce.wgsl
+//!include camp-wear.wgsl
 fn main_1() {
     var diffuseColor_1: vec4<f32>;
     var reflectedLight_3: ReflectedLight;
@@ -611,7 +616,17 @@ fn main_1() {
     let _e149 = dpdy(_e148);
     footprint = max(length(_e146), length(_e149));
     let _e153 = campMetres_1.x;
-    if (unnamed.uRoast.w > 0f) {
+    let grown = vColor_1.a > 1.5f || vColor_1.a < .9f;
+    let facing = normalize(vNormal_1) * select(-1f,1f,dot(vNormal_1,vViewPosition_1)>=0f);
+    var worn = Worn(vec3f(-1f),0f,0f,facing);
+    if (!grown && unnamed.uRoast.w <= 0f) {
+        if (_e153 >= TIMBER) { worn = wornTimber(campMetres_1,facing,vColor_1.rgb); }
+        else if (_e153 < -28.5f && _e153 > -31f) { worn = wornFly(campMetres_1,facing,vColor_1.rgb); }
+        else if (_e153 < -31f && _e153 > COAL_UV) { worn = wornWeave(campMetres_1,facing,vColor_1.rgb); }
+    }
+    if (worn.albedo.x >= 0f) {
+        diffuseColor_1 = vec4(worn.albedo,1f);
+    } else if (unnamed.uRoast.w > 0f) {
         diffuseColor_1 = vec4(roasted(diffuseColor_1.rgb,campMetres_1,unnamed.uRoast),1f);
     } else if (vColor_1.a > 2.5f) {
         diffuseColor_1 *= pineBark(vec3(campMetres_1.x,vSceneWorld_1.y,campMetres_1.y));
@@ -639,7 +654,15 @@ fn main_1() {
         diffuseColor_1.z = _e203.z;
     } else {
         let _e211 = campMetres_1.x;
-        if (_e211 > 1.5f) {
+        if (_e211 > 1.5f && _e211 < 3.5f) {
+            // Loose bark on dead wood: long fissures, and scales that have weathered grey.
+            let at = campMetres_1*vec2(9f,13f);
+            let scales = barkGrain(at*vec2(4.1f,2.2f)+7f);
+            let fissure = barkGrain(at*vec2(2.3f,.62f)+.8f*scales);
+            let plate = smoothstep(.02f,.20f,abs(fissure-.47f));
+            let grey = barkGrain(at*vec2(.7f,.5f)+3f);
+            diffuseColor_1 = vec4(mix(diffuseColor_1.rgb,vec3(.105f,.098f,.086f),.55f*grey*plate)*(.26f+.52f*plate+.36f*scales),1f);
+        } else if (_e211 > 1.5f) {
             let _e214 = campMetres_1.y;
             along = _e214;
             let _e216 = campMetres_1.x;
@@ -678,7 +701,7 @@ fn main_1() {
             diffuseColor_1.z = _e286.z;
         }
     }
-    let _e294 = unnamed.roughness;
+    let _e294 = select(unnamed.roughness,worn.rough,worn.albedo.x >= 0f);
     roughnessFactor = _e294;
     let _e295 = roughnessFactor;
     let _e296 = roughnessFactor;
@@ -694,7 +717,7 @@ fn main_1() {
     metalnessFactor = _e316;
     // Two-sided leaves and cloth share this shader. Select the side facing
     // the eye in view space, independent of the backend's clip-space flip.
-    normal_2 = normalize(vNormal_1) * select(-1f,1f,dot(vNormal_1,vViewPosition_1)>=0f);
+    normal_2 = worn.normal;
     let _e324 = normal_2;
     nonPerturbedNormal = _e324;
     let _e325 = diffuseColor_1;
@@ -915,6 +938,17 @@ fn main_1() {
         let key=unnamed.directionalLights[0];
         let back=clamp(-dot(key.direction,normal_2),0f,1f);
         outgoingLight += diffuseColor_1.rgb*(sky*.17f+key.color*(.016f+.034f*back));
+    }
+    // Sun, sky and firelight coming through old canvas from its other side.
+    if (worn.trans > 0f) {
+        let lamp=unnamed.pointLights[0];
+        let d=lamp.position-geometryPosition_4;
+        let r2=dot(d,d);
+        let key=unnamed.directionalLights[0];
+        let moon=unnamed.directionalLights[1];
+        let through=key.color*sceneBeam.x*max(0f,-dot(key.direction,normal_2))+moon.color*sceneBeam.y*max(0f,-dot(moon.direction,normal_2))
+            +lamp.color*max(0f,-dot(d,normal_2)*inverseSqrt(r2))/(.58f+r2)+unnamed.hemisphereLights[0].skyColor*.2f;
+        outgoingLight+=diffuseColor_1.rgb*through*worn.trans*(1f-.5f*unnamed.sceneWet);
     }
     if (campMetres_1.x < COAL_UV && vColor_1.a < 2.5f && unnamed.uCoals.w > 0f) {
         let coal=unnamed.uCoals.w*(COAL_UV-campMetres_1.x);

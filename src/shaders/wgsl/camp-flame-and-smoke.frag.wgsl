@@ -35,14 +35,14 @@ fn tongue(p: vec2f, h: f32, root: vec2f, span: f32, phase: f32) -> f32 {
     let bend=t*8.3-wave;
     let axis=root*(1.0-.78*t)+vec2f(sin(bend),cos(bend*1.27+phase))*(.008+.042*t);
     let local=p-axis;
-    let width=.023+.066*(1.0-smoothstep(.02,1.02,t));
+    let width=.030+.092*(1.0-smoothstep(.02,1.02,t));
     let fork=smoothstep(.27,.91,t)*(.02+.024*sin(bend*1.4));
     let crossSection=vec2f(abs(local.x)-fork,local.y*1.24);
     let taper=length(crossSection)/width + .22*sin(bend+phase)*t;
-    return (1.0-smoothstep(.46,1.0,taper))*(1.0-smoothstep(.62,1.0,t));
+    return (1.0-smoothstep(.30,1.0,taper))*(1.0-smoothstep(.62,1.0,t));
 }
 
-fn density(p: vec3f) -> vec4f {
+fn density(p: vec3f, away: f32) -> vec4f {
     let y = max(0.0, p.y);
     let centre = unnamed.uWind * y * y / (1.0 + y) + unnamed.uGlow.zw * y;
     let q = vec3f(p.x - centre.x, p.y, p.z - centre.y);
@@ -59,30 +59,38 @@ fn density(p: vec3f) -> vec4f {
     if (unnamed.uFire.y > 0.001 && h < 1.22) {
         // The split billets stay put at the base. Only the tips travel with the gust.
         let flow = mix(q.xz, air + (noise.ra-vec2f(.5))*.059, smoothstep(.0,.46,y));
+        // Small quick eddies fray the edges and run up faster than the body of the flame.
+        let fine = textureSampleLevel(uNoise_image, uNoise_sampler,
+            vec3f(flow.x * 1.9, y * .92 - time * .83, flow.y * 1.9 + .31), 0.0).rgb;
         let licks = tongue(flow, h, vec2f(-0.12, -0.16), 1.12, 0.5)
             + tongue(flow, h, vec2f(0.17, -0.063), 0.84, 3.6)
             + tongue(flow, h, vec2f(0.015, 0.17), 0.81, 1.8)
-            + tongue(flow, h, vec2f(-0.15, 0.07), 0.74, 4.1);
+            + tongue(flow, h, vec2f(-0.15, 0.07), 0.74, 4.1)
+            + .8 * tongue(flow, h, vec2f(0.03, -.02), .58, 5.7);
         let pockets = smoothstep(.03,.63,noise.r+.53-h*.58);
-        body = min(1.0, licks) * pockets * smoothstep(-0.035, 0.075, y);
+        let frayed = smoothstep(.02, .44, min(1.0, licks) - (.62 * fine.r + .38 * fine.g) * (.20 + .62 * h) + .08);
+        body = frayed * min(1.0, .35 + licks) * pockets * smoothstep(-0.035, 0.075, y);
     }
-    let flame = body * 8.8 * min(1.0, unnamed.uFire.y);
+    let flame = body * 6.6 * min(1.0, unnamed.uFire.y);
 
     // Newly fed logs produce a dense warm billow, then the wind takes
     // cooler wisps away. A cold hearth emits no light, even during tail smoke.
     let plume = (1.0 - smoothstep(0.055 + 0.055 * y, 0.25 + 0.18 * y, length(air)))
         * smoothstep(0.08, 0.47 + 0.12 * height, y) * (1.0 - smoothstep(1.35, 2.43, y));
-    let smoke = unnamed.uFire.z * 1.44 * plume * smoothstep(0.2, 0.77, noise.b + 0.24 * (noise.r - 0.5));
+    // Smoke that drifts between the eye and the fire thins out instead of hanging like a pane of glass.
+    let smoke = unnamed.uFire.z * 1.44 * smoothstep(.7, 2.1, away) * plume * smoothstep(0.2, 0.77, noise.b + 0.24 * (noise.r - 0.5));
     let scattering = unnamed.uSmokeColor * 1.38 + unnamed.uTint * unnamed.uFire.y * 0.012 / (1.0 + 3.5 * y * y);
-    let fireColor = mix(vec3f(1.4,.112,.007), vec3f(2.65,1.21,.16),
-        smoothstep(0.48, 0.94, body * (1.0 - smoothstep(0.16, 0.9, h)))) * (0.83 + 0.14 * unnamed.uGlow.x);
+    // Red where it is thin or nearly spent, orange through the body, straw yellow in the thick of it.
+    let heat = body * (1.0 - smoothstep(0.10, 0.95, h));
+    let fireColor = mix(mix(vec3f(1.15,.085,.006), vec3f(2.1,.50,.032), smoothstep(.10, .48, heat)), vec3f(2.55,1.20,.20),
+        smoothstep(0.46, 0.92, heat)) * (.45 + .55 * smoothstep(-.02, .10, y)) * (0.83 + 0.14 * unnamed.uGlow.x);
     return vec4f(flame * fireColor + smoke * scattering,
         flame + smoke);
 }
 
 // Front-to-back integration: already opaque samples hide the smoke behind them.
 fn accumulate(total: vec4f, p: vec3f, stride: f32) -> vec4f {
-    let d = density(p);
+    let d = density(p, distance(p, unnamed.uOrigin));
     let alpha = 1.0 - exp(-d.a * stride);
     return total + vec4f(d.rgb / max(d.a, 0.001), 1) * (1.0 - total.a) * alpha;
 }

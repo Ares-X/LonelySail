@@ -2,6 +2,7 @@
 // Frozen GLSL: 5d56a38, boat.frag. Keep reflected names and layouts unchanged.
 diagnostic(off, derivative_uniformity);
 //!include pine-bark.wgsl
+//!include board-scan.wgsl
 //!include aged-timber.wgsl
 //!include aged-canvas.wgsl
 //!include torn-canvas.wgsl
@@ -1740,7 +1741,7 @@ fn shadeVessel() {
             trans = (0.09f + 1.39f * thin + 0.21f * oldCut) * (1f - 0.76f * lap_1) * (1f - 0.88f * repair) * (1f - 0.77f * doubler)
                 * (1f - 0.64f * unnamed.uWet);
         } else if ((vM_1 > 0.5f) && (vM_1 < 1.5f)) && (unnamed.uRigKind == 5f) {
-            let canvas = agedCanvas(vUV_1);
+            let canvas = agedCanvas(vUV_1, unnamed.uSailSize, unnamed.uCanvasColor);
             alb_1 = canvas.albedo;
             trans = canvas.trans * (1f - 0.45f * unnamed.uWet);
             relief = canvas.relief;

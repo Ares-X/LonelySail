@@ -40,8 +40,8 @@ fn patchCanvas(sheet: ptr<function, AgedCanvas>, m: vec2f, centre: vec2f, half: 
     (*sheet).relief += .0022f * on + .0012f * twine + .0035f * exp(-abs(edge) * 15f) * (agedNoise(vec2f(run * 17f, seed.x)) - .5f);
 }
 
-fn agedCanvas(uv: vec2f) -> AgedCanvas {
-    let size = unnamed.uSailSize;
+// `cloth` is the bare colour of the stock. The camp cuts its fly from the same sail.
+fn agedCanvas(uv: vec2f, size: vec2f, cloth: vec3f) -> AgedCanvas {
     let m = uv * size;
     let pixel = max(length(dpdx(m)), length(dpdy(m)));
     let fine = 1f - smoothstep(.0012f, .0042f, pixel);
@@ -57,7 +57,7 @@ fn agedCanvas(uv: vec2f) -> AgedCanvas {
     let broad = agedNoise(m * vec2f(.95f, .6f) + 4.1f);
     let patchy = agedNoise(m * vec2f(3.1f, 1.7f) + 9f * kin);
     let bleach = smoothstep(.22f, .80f, .5f * broad + .34f * patchy + .22f * uv.y + .22f * (kin - .5f));
-    var albedo = unnamed.uCanvasColor * mix(vec3f(.60f, .535f, .43f), vec3f(.98f, .97f, .93f), bleach) * (.88f + .22f * kin);
+    var albedo = cloth * mix(vec3f(.60f, .535f, .43f), vec3f(.98f, .97f, .93f), bleach) * (.88f + .22f * kin);
     // Uneven homespun: thick and thin places in both warp and weft, and the weave itself close to.
     let slub = (agedNoise(m * vec2f(47f, 3.3f)) - .5f + agedNoise(m * vec2f(3.7f, 55f) + 5f) - .5f) * mid;
     let ply = (agedNoise(m * vec2f(270f, 31f)) - .5f + agedNoise(m * vec2f(33f, 290f) + 3f) - .5f) * fine;

@@ -2,6 +2,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const {order} = require('./shore-hand.cjs');
 const fs = require('node:fs/promises');
 const {pathToFileURL} = require('node:url');
 const captureSeed = 9848;
@@ -201,8 +202,9 @@ async function configurePines(page,station){
       return sailQA.CampLife.inReach();
     },null,{timeout:15000,polling:35});
   }finally{await page.keyboard.up('w');}
-  await page.locator('#camp-ignite').click();
-  await page.locator('#camp-add-wood').click();
+  await page.evaluate(()=>{ sailQA.CampLife.wood.stacked=4; });
+  await order(page,'hearth','生火');
+  await order(page,'hearth','添柴');
   // The art arrives in wall-clock time, so nothing steps the simulation until it is here: the number of steps
   // taken must not depend on how many polls the download took (a comparison of two builds needs the same frame).
   await page.waitForFunction(()=>{

@@ -10,6 +10,7 @@ const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {launchBrowser} = require('./browser.cjs');
 const {renderBuild} = require('./build-game.cjs');
+const {lookAt,order,offered} = require('./shore-hand.cjs');
 
 const shots = process.env.CAMP_QA_DIR;
 const entry = '?test&scene=08&seed=154';
@@ -310,76 +311,83 @@ function fireState(page) {
   });
 }
 
-async function fireCycle(page,session) {
+// Give an order by hand and turn back the way the captain was walking, so the walking axes still hold.
+async function reach(page,session,id,text,gesture) {
+  const heading=await page.evaluate(()=>{const {yaw,pitch}=sailQA.CampShore;return {yaw,pitch};});
+  await order(page,id,text,session && (button=>pressControl(page,button,session,gesture)));
+  await page.evaluate(heading=>{
+    sailQA.step(.05);
+    if (!sailQA.CampShore.seated) Object.assign(sailQA.CampShore,heading);
+  },heading);
+}
+
+// Carry driftwood up from the tide line, as many trips as it takes.
+async function gatherWood(page,session,axes,billets) {
+  const held=()=>page.evaluate(()=>sailQA.CampLife.wood.held);
+  while (await held()<billets) {
+    const piece=await page.evaluate(()=>{
+      const {CampLife,CampShore}=sailQA, {player,site}=CampShore, at=site.local(player.x,player.z);
+      if (CampLife.wood.carried>=6) return null;
+      const away=p=>Math.hypot(p.u-at.u,p.v-at.v);
+      return CampLife.wood.lying.filter(p=>p.kind==='drift').sort((a,b)=>away(a)-away(b))[0];
+    });
+    assert.ok(piece,'The beach has wood enough for a night');
+    // Stop a pace short, on the landward side: the sea is behind the piece.
+    await walkTo(page,session,axes,piece.u,piece.v+1);
+    const before=await held();
+    await reach(page,session,piece.id,'捡起漂木');
+    assert.equal(await held(),before+piece.billets);
+  }
+}
+
+async function fireCycle(page,session,axes) {
   await page.waitForFunction(()=>{
     sailQA.step(.05);
     return sailQA.Snd.ready && sailQA.Snd.ctx.state==='running' && sailQA.CampAudio.visit===sailQA.CampLife.sample().visit;
   },null,{polling:100});
-  const before=await fireState(page);
-  const soundBefore=await page.evaluate(()=>sailQA.CampAudio.stats().woodEvents);
+  assert.equal(await offered(page,'hearth','还没有柴'),false,'An empty hearth needs wood first');
+  await gatherWood(page,session,axes,6);
+  await walkTo(page,session,axes,1.3,-.8);
+  await reach(page,session,'hearth','生火');
+  assert.ok(await page.evaluate(()=>campHeard.some(cue=>cue.name==='ignite' && cue.sampled)),
+    'Starting the fire plays its own recorded action');
+  await tick(page,4);
+  const lit=await fireState(page);
+  assert.equal(lit.fire.state,'burning');
+  assert.ok(lit.fire.flame>0 && lit.light.intensity>0 && lit.light.coalHeat>0);
+  assert.equal(await page.evaluate(()=>sailQA.CampLife.wood.held),3,'The first fire takes three billets');
+
   if (session) {
     for (const gesture of ['drag-out','cancel']) {
-      await pressControl(page,'#camp-add-wood',session,gesture);
-      assert.equal((await fireState(page)).fire.feedId,before.fire.feedId,gesture+' must not add wood');
+      await reach(page,session,'hearth','添柴',gesture);
+      assert.equal((await fireState(page)).fire.feedId,lit.fire.feedId,gesture+' must not add wood');
     }
   }
-  await pressControl(page,'#camp-add-wood',session);
+  const sounds=()=>page.evaluate(()=>sailQA.CampAudio.stats().woodEvents), heard=await sounds();
+  await reach(page,session,'hearth','添柴');
   // Allow the browser's delayed compatibility click as well as immediate native
   // events to arrive before checking that one tap produced exactly one log and sound.
   // eslint-disable-next-line no-restricted-syntax -- a duplicate click would arrive late
   if (session) await new Promise(resolve=>setTimeout(resolve,500));
-  await page.evaluate(()=>sailQA.step(.05));
-  const cold=await fireState(page);
-  assert.equal(cold.fire.state,'out');
-  assert.equal(cold.fire.feedId,before.fire.feedId+1);
-  assert.equal(cold.fire.addedLogs,before.fire.addedLogs+1);
-  assert.deepEqual([cold.fire.flame,cold.fire.heat,cold.light.intensity,cold.light.coalHeat],[0,0,0,0]);
-  assert.equal(await page.evaluate(()=>sailQA.CampAudio.stats().woodEvents),soundBefore+1);
-
-  await pressControl(page,'#camp-ignite',session);
-  assert.ok(await page.evaluate(()=>campHeard.some(cue=>cue.name==='ignite' && cue.sampled)),
-    'Starting the fire plays its own recorded action');
+  await tick(page,.05);
+  const fed=await fireState(page);
+  assert.equal(fed.fire.feedId,lit.fire.feedId+1,'One order puts on exactly one billet');
+  assert.ok(fed.fire.fuel>lit.fire.fuel+.15);
+  assert.equal(await sounds(),heard+1);
+  await reach(page,session,'hearth','添柴');
   await tick(page,2);
-  const lit=await fireState(page);
-  assert.equal(lit.fire.state,'small');
-  assert.ok(lit.fire.flame>0 && lit.light.intensity>0 && lit.light.coalHeat>0);
-
-  await pressControl(page,'#camp-bank',session);
-  const banked=await fireState(page);
-  assert.equal(banked.fire.state,'embers');
-  assert.deepEqual([banked.fire.flame,banked.light.intensity],[0,0]);
-  assert.ok(banked.fire.embers>0 && banked.light.coalHeat>0);
-
-  await pressControl(page,'#camp-add-wood',session);
-  await page.evaluate(()=>sailQA.step(.05));
-  await tick(page,2);
-  const relit=await fireState(page);
-  assert.equal(relit.fire.state,'small');
-  assert.equal(relit.fire.feedId,banked.fire.feedId+1);
-  assert.ok(relit.fire.flame>0 && relit.light.intensity>0);
-
-  await pressControl(page,'#camp-extinguish',session);
-  const out=await fireState(page);
-  assert.equal(out.fire.state,'out');
-  assert.deepEqual([out.fire.flame,out.fire.embers,out.fire.heat,out.light.intensity,out.light.coalHeat],[0,0,0,0,0]);
-  assert.ok(out.fire.smoke>0 && out.light.smoke>0);
-  await tick(page,6);
-  assert.ok((await fireState(page)).fire.smoke<out.fire.smoke);
+  const roaring=await fireState(page);
+  assert.ok(roaring.fire.full && roaring.fire.flame>lit.fire.flame && roaring.light.intensity>lit.light.intensity);
+  assert.equal(await page.evaluate(()=>sailQA.CampShore.place.things().find(({id})=>id==='hearth').act),null,'A full hearth takes no more wood');
   const woodTakes=await page.evaluate(()=>campHeard.filter(cue=>cue.name==='wood' || cue.name==='woodB').slice(-2));
   assert.deepEqual(woodTakes.map(cue=>cue.name).sort(),['wood','woodB'],'Adding logs rotates two recordings');
   assert.ok(woodTakes.every(cue=>cue.sampled));
 }
 
 async function cook(page,session) {
-  await pressControl(page,'#camp-ignite',session);
-  await tick(page,.5);
-  const before=await page.evaluate(()=>sailQA.CampLife.sample().fire.feedId);
-  await pressControl(page,'#camp-add-wood',session);
-  await tick(page,2);
-  const hot=await page.evaluate(()=>sailQA.CampLife.sample().fire);
-  assert.ok(hot.heat>0 && hot.feedId===before+1);
-  await page.locator('#camp-fish').selectOption('sardine');
-  await pressControl(page,'#camp-grill',session);
+  const heading=await page.evaluate(()=>{const {yaw,pitch}=sailQA.CampShore;return {yaw,pitch};});
+  await reach(page,session,'creel','架上沙丁鱼');
+  assert.equal(await page.evaluate(()=>sailQA.CampShore.stance?.id),'grate','The cook kneels by the fish');
   assert.ok(await page.evaluate(()=>[...sailQA.Snd.grill.sources].every(s=>!s.loop && s.buffer.length>0)),
     'Putting the fish down starts a fresh contact at the fire');
   await page.evaluate(()=>{
@@ -388,37 +396,20 @@ async function cook(page,session) {
     sailQA.step(.05);
   });
   await page.evaluate(()=>{window.firstSide=sailQA.Snd.grill;});
-  await pressControl(page,'#camp-turn',session);
+  await reach(page,session,'grill','翻面');
   assert.ok(await page.evaluate(()=>sailQA.Snd.grill && sailQA.Snd.grill!==firstSide),
     'Turning the fish brings the wet side into contact');
   await page.waitForFunction(()=>firstSide.sources.size===0);
   await page.evaluate(()=>{
-    for(let i=0;i<600 && sailQA.byId('camp-serve').disabled;i++) sailQA.step(.1,0);
+    for(let i=0;i<600 && sailQA.CampCooking.things()[0].act[0]!=='趁热吃';i++) sailQA.step(.1,0);
   });
-  assert.equal(await page.locator('#camp-serve').isEnabled(),true,'Both sides and the core must cook');
   await page.evaluate(()=>{window.secondSide=sailQA.Snd.grill;});
-  await pressControl(page,'#camp-serve',session);
+  await reach(page,session,'grill','趁热吃');
   await page.waitForFunction(()=>!sailQA.Ledger.state.fishMarket.hold.sardine && !sailQA.CampCooking.round,null,{polling:100});
   await page.waitForFunction(()=>{sailQA.step(.05); return !sailQA.Snd.grill && !secondSide.sources.size;},null,{polling:100});
-  assert.match(await page.locator('#camp-cook-status').innerText(),/沙丁鱼/);
-}
-
-async function fillHearth(page,session) {
-  const button=page.locator('#camp-add-wood');
-  const previous=await fireState(page);
-  if (session) await pressControl(page,'#camp-add-wood',session);
-  else await button.press('Enter');
-  await page.evaluate(()=>sailQA.step(.05));
-  assert.equal(await button.isDisabled(),true,'A full hearth disables the wood control');
-  const full=await fireState(page);
-  assert.equal(full.fire.feedId,previous.fire.feedId+1,'One activation must add exactly one log');
-  const audio=await page.evaluate(()=>sailQA.CampAudio.stats().woodEvents);
-  // The action also has to reject stale or duplicate input at the capacity limit.
-  assert.equal(await page.evaluate(()=>sailQA.CampLife.act('add')),false);
-  await page.evaluate(()=>sailQA.step(.05));
-  const rejected=await fireState(page);
-  assert.deepEqual([rejected.fire.feedId,rejected.fire.addedLogs],[full.fire.feedId,4]);
-  assert.equal(await page.evaluate(()=>sailQA.CampAudio.stats().woodEvents),audio);
+  assert.match(await page.locator('#toast').textContent(),/沙丁鱼/);
+  assert.equal(await page.evaluate(()=>sailQA.CampShore.seated),false,'With the fish eaten the cook is back on their feet');
+  await page.evaluate(heading=>{Object.assign(sailQA.CampShore,heading);},heading);
 }
 
 async function nightAtHearth(page,session,mode) {
@@ -434,23 +425,17 @@ async function nightAtHearth(page,session,mode) {
   const read=()=>page.evaluate(()=>{
     const {Weather,S,Freight,CampShore,CampLife,Anchorage}=sailQA;
     return {hour:Weather.hour,weather:S.wt,sim:S.simT,cargo:Freight.current().elapsed,anchor:Anchorage.point,
-      seated:CampShore.seated,fire:CampLife.sample().fire.state,fuel:CampLife.sample().fire.fuel};
+      seated:CampShore.seated,fire:CampLife.sample().fire.state,fuel:CampLife.fire.checkpoint().fuel};
   });
+  // The last billet goes on from the bench, and the blankets are within reach of it.
+  await reach(page,session,'hearth','添柴');
+  await order(page,'bed','躺下',session && (button=>pressControl(page,button,session)));
+  await tick(page,1);
   const night=await read();
-  assert.ok(night.seated && night.fire==='roaring' && night.cargo>0,JSON.stringify(night));
+  assert.ok(night.seated && night.fire==='burning' && night.cargo>0,JSON.stringify(night));
   await capture(page,mode+'-rest-night');
-  // Wait for the native close event before opening the confirmation again.
-  for (const action of ['cancel','accept']) {
-    await pressControl(page,'#camp-rest',session);
-    const dialog=page.locator('#decision');
-    assert.match(await dialog.locator('#decision-message').textContent(),/在岸边的营地醒来，船仍停在锚位/);
-    const result=await dialog.evaluateHandle(d=>({closed:new Promise(resolve=>
-      d.addEventListener('close',()=>resolve(d.returnValue),{once:true}))}));
-    await dialog.locator('button[value="'+action+'"]').click();
-    assert.equal(await result.evaluate(r=>r.closed),action);
-    await result.dispose();
-    if (action==='cancel') assert.deepEqual(await read(),night);
-  }
+  await order(page,null,'睡到天亮',session && (button=>pressControl(page,button,session)));
+  Object.assign(night,await read());
   const skip=page.locator('#camp-skip');
   assert.ok(await skip.isVisible());
   await tick(page,1);
@@ -458,20 +443,18 @@ async function nightAtHearth(page,session,mode) {
   if (session) await skip.tap();
   else await page.evaluate(()=>{for(let i=0;i<120 && document.getElementById('camp-night').open;i++)sailQA.step(.05);});
   assert.ok(await skip.isHidden());
-  assert.ok(await page.evaluate(()=>sailQA.CampLife.sample().light.coalHeat>0 && sailQA.CampLife.sample().light.smoke>0));
   const dawn=await read();
   assert.ok(Math.abs(dawn.weather-night.weather-480)<1e-8);
-  assert.deepEqual(dawn,{...night,hour:6.1,weather:dawn.weather,fire:'out',fuel:0});
-  assert.equal(await page.evaluate(()=>history.state.loneSailAnchorage.fire.state),dawn.fire);
+  assert.deepEqual(dawn,{...night,hour:6.1,weather:dawn.weather,fire:dawn.fire,fuel:dawn.fuel});
+  assert.ok(dawn.fire!=='burning' && dawn.fuel<.12,'By dawn the fire is down to its coals: '+JSON.stringify(dawn));
+  assert.equal(await page.evaluate(()=>history.state.loneSailAnchorage.camp.fire.fuel),dawn.fuel);
   await page.waitForFunction(()=>sailQA.Ledger.state.navigation.position?.weatherTime===sailQA.S.wt);
   const checkpoint=await page.evaluate(()=>{
     const {navigation,freight}=sailQA.Ledger.state;
     return {sim:navigation.position.waveTime,weather:navigation.position.weatherTime,cargo:freight.cargo.elapsed};
   });
   assert.deepEqual(checkpoint,{sim:dawn.sim,weather:dawn.weather,cargo:dawn.cargo});
-  assert.equal(await page.locator('#camp-rest').isVisible(),true);
-  assert.equal(await page.locator('#camp-rest').isDisabled(),true);
-  assert.match(await page.locator('#camp-fire-status').textContent(),/先点火/);
+  await lookAt(page,null,'起身');
   await capture(page,mode+'-rest-dawn');
   console.log('Eight hours by the same fire:',JSON.stringify({night,dawn}));
   await page.evaluate(()=>{sailQA.Weather.paused=false;});
@@ -509,11 +492,13 @@ async function ashore(page,session,anchor,mode) {
   assert.equal(await page.evaluate(()=>campHeard.filter(cue=>/step/i.test(cue.name)).length),footsteps.length,
     'Stationary sailors make no footsteps');
   assert.equal(await page.evaluate(()=>sailQA.CampLife.inReach()),true);
-  assert.equal(await page.locator('#camp-rest').isVisible(),true);
-  assert.equal(await page.locator('#camp-rest').isDisabled(),true);
-  await fireCycle(page,session);
+  await fireCycle(page,session,axes);
+  // Round the fire to the creel by the bench.
+  await walkTo(page,session,axes,2.2,-.8);
+  await walkTo(page,session,axes,2.2,1.3);
+  await walkTo(page,session,axes,1.6,1.3);
   await cook(page,session);
-  await fillHearth(page,session);
+  await walkTo(page,session,axes,2.2,1.3);
   await walkTo(page,session,axes,1.3,-3.5);
   await page.evaluate(()=>sailQA.Weather.jumpHour(22));
   await tick(page,12);
@@ -549,20 +534,22 @@ async function ashore(page,session,anchor,mode) {
     try {
       sailQA.Weather.cur.rain=0; sailQA.Waves.originX+=256; sailQA.CampLife.refresh(12);
       return {open,after:local.wetOpen,covered:local.wetCovered,roof:sample.listener.roof,
-        fireDelta:sample.firePoint[0]-fireX,canFeed:sailQA.CampLife.act('add')};
+        fireDelta:sample.firePoint[0]-fireX};
     } finally {
       sailQA.Weather.cur.rain=rain; sailQA.Waves.originX=origin;
       local.wetOpen=open; local.wetCovered=covered; sailQA.CampLife.refresh(0);
     }
   });
   assert.ok(Math.abs(drying.after-drying.open*Math.exp(-12/180))<1e-10);
-  assert.ok(drying.covered<drying.after && drying.roof>.99 && !drying.canFeed);
+  assert.ok(drying.covered<drying.after && drying.roof>.99);
   assert.equal(drying.fireDelta,-256);
   const standing=await locationOnSite(page);
-  await pressControl(page,'#shore-seat',session);
-  await pressControl(page,'#shore-seat',session);
-  assert.deepEqual(await locationOnSite(page),standing,'Standing restores a walkable spot outside the bench');
-  await pressControl(page,'#shore-seat',session);
+  await reach(page,session,'bench','坐在木凳上');
+  if (!session) {
+    await page.keyboard.press('Escape');
+    assert.deepEqual(await locationOnSite(page),standing,'Standing restores a walkable spot outside the bench');
+    await reach(page,session,'bench','坐在木凳上');
+  }
   assert.equal(await page.evaluate(()=>sailQA.CampShore.seated),true);
   await capture(page,mode+'-shelter-rain');
   assert.deepEqual(await page.evaluate(()=>sailQA.Anchorage.point),anchor);
@@ -610,11 +597,10 @@ async function repeatedVisits(page) {
       exposed:sailQA.Anchorage.exposed(sailQA.Anchorage.point),hidden:sailQA.byId('shore-land').hidden}));
     assert.ok(ready.ready && !ready.hidden,JSON.stringify({n,ready}));
     const ground=await page.evaluate(()=>({time:sailQA.S.simT,wet:sailQA.CampLife.lastGround.open,
-      departed:sailQA.CampLife.lastGround.time,visit:sailQA.CampLife.visit,rain:sailQA.Weather.cur.rain}));
+      departed:sailQA.CampLife.lastGround.time,fuel:sailQA.CampLife.fire.checkpoint().fuel,visit:sailQA.CampLife.visit,rain:sailQA.Weather.cur.rain}));
     await pressControl(page,'#shore-land');
     const hearth=(await fireState(page)).fire;
-    if (n===0) assert.deepEqual([hearth.state,hearth.fuel],['out',0]);
-    else assert.ok(hearth.state==='small' && hearth.fuel>0 && hearth.fuel<.12,JSON.stringify(hearth));
+    assert.ok(hearth.fuel<=ground.fuel && hearth.fuel>ground.fuel-.1,JSON.stringify({ground,hearth}));
     const entered=await page.evaluate(()=>({visit:sailQA.CampLife.sample().visit,wet:sailQA.CampLife.sample().weather.wetOpen}));
     const expected=ground.rain+(ground.wet-ground.rain)*Math.exp(-(ground.time-ground.departed)/(ground.rain>ground.wet?25:180));
     assert.equal(entered.visit,ground.visit+1);
@@ -625,7 +611,9 @@ async function repeatedVisits(page) {
       await waitForProps(page);
       const axes=await walkingAxes(page,null);
       await walkTo(page,null,axes,1.3,-.8);
-      if (n===0) await pressControl(page,'#camp-ignite');
+      // The wood is a fixture from here on. The first visit gathered its own.
+      await page.evaluate(()=>{sailQA.CampLife.wood.stacked=3;});
+      await reach(page,null,'hearth',hearth.state==='out' ? '生火' : '添柴');
       await tick(page,2);
       const active=await page.evaluate(()=>{
         const before=sailQA.CampFirePass.stats.draws;
@@ -699,12 +687,14 @@ async function run(browser,site,mobile) {
       await waitForProps(page,'fallback');
       assert.ok(await page.evaluate(()=>sailQA.harbourRenderer.camp.group.children.length>0));
       await capture(page,'desktop-missing-asset');
-      const burning=(await fireState(page)).fire;
+      const burning=(await fireState(page)).fire, wood=await page.evaluate(()=>sailQA.CampLife.wood.checkpoint());
+      assert.equal(burning.state,'burning');
       await restoreAtAnchor(page);
       await pressControl(page,'#shore-land');
       const resumed=(await fireState(page)).fire;
-      assert.equal(resumed.state,'small');
+      assert.equal(resumed.state,'burning');
       assert.ok(Math.abs(resumed.fuel-burning.fuel)<.001,'Reload must retain the burning logs');
+      assert.deepEqual(await page.evaluate(()=>sailQA.CampLife.wood.checkpoint()),wood,'Reload keeps the wood that was gathered and what still lies about');
       await pressControl(page,'#shore-return');
     }
     const restored=await page.evaluate(()=>({ship:sailQA.Boat.ship.id,anchor:sailQA.Anchorage.point}));
@@ -743,5 +733,5 @@ async function main() {
   } finally {await new Promise(resolve=>site.server.close(resolve));}
 }
 
-module.exports={approach,tick,walkingAxes,walkTo,entry,offline};
+module.exports={approach,gatherWood,reach,tick,walkingAxes,walkTo,entry,offline};
 if(require.main===module) main().catch(error=>{console.error(error);process.exitCode=1;});

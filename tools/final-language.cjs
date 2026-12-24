@@ -256,15 +256,15 @@ async function campScreen(page,site,language,measure) {
   await page.locator('#anchor-watch').waitFor({state:'visible',timeout:20000});
   await page.locator('#shore-land').click({timeout:20000});
   await page.locator('html[data-ashore] #shore-controls').waitFor({state:'visible'});
-  const wood=page.locator('#camp-add-wood');
+  const hearth=page.locator('#shore-act',{hasText:language==='zh' ? '还没有柴' : 'No wood yet'});
   // Landing faces the actual hearth; stop at the first visible fire controls.
   // Walk using the same held physical key as the player, not a scene teleport.
   await page.keyboard.down('w');
-  try {await wood.waitFor({state:'visible',timeout:7000});}
+  try {await hearth.waitFor({state:'visible',timeout:7000});}
   finally {await page.keyboard.up('w');}
   await measure(['camp','#shore-controls'],[
     ['header strong','Windswept Pine Island · Woodland camp','风剪松岛 · 林边营地'],
-    ['#camp-add-wood','Add wood','添柴'],['#camp-ignite','Light fire','点火'],['#camp-fire-status',/\S/u,/\S/u]
+    ['#shore-act span','No wood yet','还没有柴']
   ]);
 }
 
