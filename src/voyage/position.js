@@ -109,7 +109,9 @@ function returnToVoyage(b,moored=false) {
   Weather.hour=b.hour; Weather.hourTgt=null; Weather.lastSolarX=b.x;
   if (wasPreviewing) Weather.init();
   if (b.hourTgt!=null) Weather.jumpHour(b.hourTgt);
-  PassagePilot.departureHeading=null; Cam.first=true; Islands.update(0);
+  PassagePilot.departureHeading=null; Cam.first=true;
+  // The coasts about the new place are made ready now, behind the cover when a saved voyage opens.
+  Islands.timer=0; Islands.update(0);
 }
 
 export {

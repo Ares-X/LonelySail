@@ -2730,9 +2730,10 @@ fn shadeVessel() {
             skylight = 0.53f * height_4 + 0.29f * (1f - min(1f, abs(leader))) + 0.18f * (seed_3 - 0.5f);
             litSpray = smoothstep(0.27f, 0.75f, 0.51f * bough + 0.49f * twigs_1);
             lobe = clamp(0.08f + 0.53f * skylight + 0.14f * branches + 0.72f * (litSpray - 0.38f), 0f, 1f);
-            tips_1 = mix(vec3<f32>(0.058f, 0.092f, 0.048f), vec3<f32>(0.112f, 0.128f, 0.052f), vec3(broadleaf));
-            deepLeaf = mix(vec3<f32>(0.008f, 0.024f, 0.016f), vec3<f32>(0.012f, 0.028f, 0.014f), vec3(broadleaf));
-            alb_1 = mix(vec3<f32>(0.064f, 0.051f, 0.036f), mix(deepLeaf, tips_1, vec3(lobe)), vec3(needles_1)) * (0.76f + 0.28f * seed_3);
+            // The leaves of the near trees (leafSprig) in the same light, so that one can give way to the other.
+            tips_1 = mix(vec3<f32>(0.058f, 0.092f, 0.048f), mix(vec3<f32>(0.042f, 0.074f, 0.036f), vec3<f32>(0.071f, 0.085f, 0.038f), vec3(smoothstep(0.74f, 1f, seed_3))), vec3(broadleaf));
+            deepLeaf = mix(vec3<f32>(0.008f, 0.024f, 0.016f), vec3<f32>(0.005f, 0.012f, 0.007f), vec3(broadleaf));
+            alb_1 = mix(vec3<f32>(0.064f, 0.051f, 0.036f), mix(deepLeaf, tips_1, vec3(lobe)), vec3(needles_1)) * (0.62f + 0.23f * seed_3);
             N_2 = normalize(vN_1 + vec3<f32>(0f, 0.26f, 0f));
             trans = 0.14f * lobe * needles_1;
             gloss_1 = 4f;
@@ -2765,8 +2766,8 @@ fn shadeVessel() {
                 discard;
             }
             top_1 = smoothstep(-0.64f, 0.84f, p_9.y + 0.69f * (cluster - 0.53f));
-            shade_1 = mix(vec3<f32>(0.011f, 0.028f, 0.018f), vec3<f32>(0.034f, 0.035f, 0.018f), vec3(smoothstep(0.43f, 0.91f, seed_4)));
-            tips_2 = mix(vec3<f32>(0.074f, 0.128f, 0.054f), vec3<f32>(0.155f, 0.146f, 0.06f), vec3(smoothstep(0.29f, 0.96f, seed_4)));
+            shade_1 = mix(vec3<f32>(0.011f, 0.024f, 0.016f), vec3<f32>(0.022f, 0.027f, 0.014f), vec3(smoothstep(0.43f, 0.91f, seed_4)));
+            tips_2 = mix(vec3<f32>(0.038f, 0.074f, 0.041f), vec3<f32>(0.076f, 0.093f, 0.040f), vec3(smoothstep(0.29f, 0.96f, seed_4)));
             alb_1 = mix(shade_1, tips_2, vec3(top_1 * (0.39f + 0.58f * leaf))) * (0.58f + 0.38f * cluster);
             N_2 = normalize(vec3<f32>(0f, 0.46f, 0f) + vN_1 * 0.88f);
             trans = 0.15f * top_1;

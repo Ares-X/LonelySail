@@ -15,6 +15,7 @@ import { addWhale } from '../wildlife/whale-geometry.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { addBrow, addSupplyLighter } from '../vessels/parts/supply-lighter.js';
 import { fbmJ, vnJ } from '../core/noise.js';
+import { sorts } from './near-trees.js';
 import { needleSpires } from './needle-rock.js';
 import { Islands, WoodlandMesh, addIslandScrub, finishScenery, islHeightJ, islShapeJ } from './coastlines.js';
 
@@ -884,7 +885,7 @@ function* buildDagonTablet(I,detailed) {
 
 function buildCoastalPines(I,site) {
   const edge=[];
-  const B=new WoodlandMesh(), r=mulberry32(6831), bark=[.112,.085,.062];
+  const B=new WoodlandMesh(I), r=mulberry32(6831), bark=[.112,.085,.062];
   // Two-metre cells store the actual shore and crown elevations for mist lighting.
   const size=PINE_HEIGHT_WIDTH/2, heights=new Uint8Array(size*size*2);
   for(let z=0;z<size;z++) for(let x=0;x<size;x++){
@@ -893,7 +894,7 @@ function buildCoastalPines(I,site) {
   }
   // Crossed sprays meet at a branchlet. Each has its own fringe, lit crown
   // and darker interior, with depth shared by the terrain and the trees.
-  function spray(x,y,z,width,height,bearing,near=false,rand=r) {
+  function spray(x,y,z,width,height,bearing,near=false,rand=r,material=coastMaterial.pineNeedles) {
     const peak=Math.round(clamp((y+height)*4,0,255)), rad=width+.8;
     for(let row=Math.max(0,Math.floor((z+size-rad)/2));row<size && 2*row+1-size<z+rad;row++){
       for(let col=Math.max(0,Math.floor((x+size-rad)/2));col<size && 2*col+1-size<x+rad;col++){
@@ -908,8 +909,8 @@ function buildCoastalPines(I,site) {
       const p=[at(-1,-1),at(1,-1),at(1,1),at(-1,1)];
       const uv=[[0,0,seed],[1,0,seed],[1,1,seed],[0,1,seed]];
       const left=norm3([-c,.54,-sn]),right=norm3([c,.58,sn]), up=[.08,.98,.15];
-      B.tri(p[0],p[1],p[2],[uv[0],uv[1],uv[2]],coastMaterial.pineNeedles,[left,right,up]);
-      B.tri(p[0],p[2],p[3],[uv[0],uv[2],uv[3]],coastMaterial.pineNeedles,[left,up,up]);
+      B.tri(p[0],p[1],p[2],[uv[0],uv[1],uv[2]],material,[left,right,up]);
+      B.tri(p[0],p[2],p[3],[uv[0],uv[2],uv[3]],material,[left,up,up]);
     }
   }
   // Keep the actual roots and twig sockets of the first row. On landing
@@ -990,13 +991,14 @@ function buildCoastalPines(I,site) {
   function shrub(xx,zz,y,size,rand){
     const tall=size*(.24+.14*rand()), ring=2+Math.floor(3*rand()), turn=rand()*TAU;
     const first=B.count;
-    spray(xx,y+.72*tall,zz,.95*tall,.85*tall,turn,false,rand);
+    spray(xx,y+.72*tall,zz,.95*tall,.85*tall,turn,false,rand,coastMaterial.coastalScrub);
     for(let k=0;k<ring;k++){
       const b=turn+k*TAU/ring+.4*(rand()-.5), reach=tall*(.55+.25*rand()), h=tall*(.55+.2*rand());
       const sx=xx+reach*Math.cos(b), sz=zz+reach*Math.sin(b);
-      spray(sx,islHeightJ(I,sx,sz)+.75*h,sz,1.05*h,.8*h,b+Math.PI/2,false,rand);
+      spray(sx,islHeightJ(I,sx,sz)+.75*h,sz,1.05*h,.8*h,b+Math.PI/2,false,rand,coastMaterial.coastalScrub);
     }
     B.rooted(first,y,0);
+    B.alsoNear(first,xx,y,zz,1.4*tall,1.15,0,.4,.25,sorts.shrub);
   }
   for(let patch=0;patch<100;patch++){
     const a=r()*TAU, radius=I.R*(.30+.65*r())*islShapeJ(I,a), x=radius*Math.cos(a),z=radius*Math.sin(a);

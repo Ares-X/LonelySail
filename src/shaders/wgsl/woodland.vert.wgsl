@@ -31,8 +31,11 @@ fn main(@location(0) p: vec3<f32>, @location(1) n: vec3<f32>, @location(2) tint:
     // Standing grass sinks into the ground scan before its cells end.
     if (surface == 7.40625f) { world.y -= limb.x*smoothstep(72f,112f,distance); }
     // A stiffness of two or more marks a plant that also stands as a near tree, two for each turn (near-trees.js).
-    let taken = unnamed.uStand.x+unnamed.uStand.y*(floor(limb.y*.5f)-1f);
-    let share = select(1f,smoothstep(taken-unnamed.uStand.z,taken,distance),limb.y>=2f);
+    // Past the eighth turn it is a low plant, which has done so at three tenths of the distance.
+    let turn = floor(limb.y*.5f)-1f;
+    let low = step(7.5f,turn);
+    let taken = unnamed.uStand.x+unnamed.uStand.y*(turn-8f*low);
+    let share = select(1f,smoothstep(taken-unnamed.uStand.z,taken,distance/mix(1f,.3f,low)),limb.y>=2f);
     let clip = unnamed.uVP*vec4(world-vec3(0f,dot(rel,rel)*.00000007848f,0f),1f);
     let uv = select(p.xz,tint.xy,(surface>=7.375f && surface<7.5f) || surface==7.328125f);
     return Output(world,(model*vec4(n,0f)).xyz,tint,surface,vec2(share,0f),uv,
