@@ -92,7 +92,7 @@ function hullHydrostatics(ship, sections) {
     dragPerArea:2*heaveDamping*Math.sqrt(Math.max(hm,dryMassKg)*seaDensity*gravity*waterplaneM2)/dampedM2,
     entrainedPerArea:Math.max(0,hm-dryMassKg)/dampedM2};
 }
-function floatHull(boat,sections,sea,mass,dt,sinH,cosH,sameHull,sailMoment,linePitch,lineRoll,verticalLoad){
+function floatHull(boat,sections,sea,mass,dt,sinH,cosH,sameHull,sailMoment,linePitch,lineRoll,verticalLoad,steady=1){
   // Drift first so samples and contact events refer to the rendered end pose.
   boat.y+=boat.vy*dt; boat.pitch+=boat.pv*dt; boat.roll+=boat.rv*dt;
   const h=sections.hydro, ship=boat.ship;
@@ -211,7 +211,7 @@ function floatHull(boat,sections,sea,mass,dt,sinH,cosH,sameHull,sailMoment,lineP
   boat.pv+=(pitchMoment+h.pitchK*Math.sin(linePitch+trim))/(mass*h.pitchRg2+h.pitchAdded*wet)*dt;
   // Sail pressure acts at its own centre of effort. A wide twin hull has
   // greater righting leverage without increasing the force from its sails.
-  const rollDrag=ship.motion.rollDamping*seaDensity*volume*(ship.hullOffset+.5*ship.beam)**2*
+  const rollDrag=steady*ship.motion.rollDamping*seaDensity*volume*(ship.hullOffset+.5*ship.beam)**2*
     (1.5*Math.abs(boat.rv)+1.4*sr*sr)*boat.rv;
   boat.rv+=(rollMoment-rollDrag+(h.rollK*Math.sin(lineRoll)-sailMoment)*cr)/(mass*h.rollRg2+h.rollAdded*wet)*dt;
   boat.waterShip=ship;

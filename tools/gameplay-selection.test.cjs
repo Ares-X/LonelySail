@@ -97,7 +97,7 @@ test('documentation and selector-test edits stay light; all release groups remai
   assert.deepEqual(select(['.github/pull_request_template.md', 'docs/PULL_REQUEST_TEMPLATE/release.md']), []);
   assert.deepEqual(select(['tools/boat-state-check.cjs', 'tools/crest-lookout-check.cjs']), []);
   const release = releaseLabels();
-  assert.equal(release.length, 33);
+  assert.equal(release.length, 34);
   assert.ok(release.includes('sounding'));
   assert.ok(release.includes('chart-survey'));
   assert.ok(release.includes('language'));
