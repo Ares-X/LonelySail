@@ -102,6 +102,18 @@ function passAlongside(speed) {
   return {near,range:range(),clear:observe(2)};
 }
 
+// The shoals within casting range belong to their patch of sea. Move the boat, with the shoal beside it, to one that holds
+// two formations.
+function toMixedShoals() {
+  const {Boat,Fishing,Waves,Schools}=sailQA, school=Schools.list[0];
+  for (let i=0;i<200;i++) {
+    const near=Fishing.residentSchools({x:Boat.x+Waves.originX,z:Boat.z+Waves.originZ});
+    if (new Set(near.map(s=>s.formation)).size>1) return;
+    Boat.z+=8; school.z+=8;
+  }
+  throw Error('长屿水道附近没有两种队形的鱼群');
+}
+
 function measureMovement() {
   const dt=1/30;
   const groups=[...sailQA.Schools.list,...sailQA.Fishing.shoals.filter(s=>!s.source)].map(school=>({
@@ -157,6 +169,7 @@ runBrowserSmoke(async browser=>{
     await page.waitForFunction(()=>!!window.sailQA?.rendererReady);
     await page.evaluate(waitForShoal);
     const sailing=await page.evaluate(measureSchool,false);
+    await page.evaluate(toMixedShoals);
     await page.locator('#fish-open').click();
     await page.waitForFunction(()=>sailQA.Fishing.phase==='ready');
     const fishing=await page.evaluate(measureSchool,true);

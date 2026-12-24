@@ -45,7 +45,7 @@ export default {
   "note.flying-fish": "A warm equatorial current follows the islands. Flying fish skim the clear blue-green water, leaving rings where they land.",
   "note.lantern-gyre": "A warm eddy gathers translucent jellyfish. After dark you can see a faint light inside their bells. Sometimes a whale breaches in the glow.",
   "note.squall-passage": "It is seldom calm here. A west wind drives rain past the headlands. Even beyond the strait, the ocean swell follows for a while.",
-  "note.verdant-atoll": "Warm water flows through the ring of islands. Weed gathers around the exposed mangrove roots. Between the wooded islets, the bays are deep enough to sail.",
+  "note.verdant-atoll": "Warm water flows through the ring of islands. Weed gathers around the exposed mangrove roots. Between the wooded islets, the bays are deep enough to sail. The narrow channel in the northwest can be crossed only near high tide.",
   "note.polar-drift": "In the long polar night the floes drift slowly. The channel leads northwest to Twin Ridge Glacier. On clear nights the northern lights catch the ice between the waves.",
   "note.south-coral": "Warm water curls around the shallow reefs. It stays pale until the drop-off.",
   "note.copper-current": "Cool water flows north along the western shore. In the morning fog, baitfish often gather in great shoals.",

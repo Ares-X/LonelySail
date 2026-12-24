@@ -6,6 +6,7 @@ import { M4 } from '../core/math.js';
 import { State, bindTexture, draw, setU } from './gpu.js';
 import { PR } from './programs.js';
 import { Waves } from '../world/waves.js';
+import { Tide } from '../world/tide.js';
 import { Sky } from '../world/sky.js';
 import { SeaTurtle } from '../wildlife/sea-turtle.js';
 import { Weather } from '../world/weather.js';
@@ -67,7 +68,7 @@ function bindHarbourPass(P,pass) {
   const W=Weather.cur;
   boatCommon(P,W,pass.lanternPos);
   setU(P,'uVP',pass.vp); setU(P,'uCamPos',pass.eye);
-  setU(P,'uLightVP',pass.lightVP); setU(P,'uMirrorPlane',pass.mirrored?[0,1,0,0]:[0,0,0,0]);
+  setU(P,'uLightVP',pass.lightVP); setU(P,'uMirrorPlane',pass.mirrored?[0,1,0,-Tide.level]:[0,0,0,0]);
   setU(P,'uApparent',Boat.apparent); setU(P,'uRigKind',-1);
   setU(P,'uWashStation',1/waterplanes.get(Boat.ship)[0].z);
   setU(P,'uHullWash',Boat.hullWash || dryWash);

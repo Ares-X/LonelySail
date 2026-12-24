@@ -5,7 +5,6 @@ import { voyageSlot } from '../storage/keys.js';
 import { Chart } from '../navigation/chart.js';
 import { ChartSurvey } from '../navigation/chart-survey.js';
 import { Globe } from '../world/geography.js';
-import { Islands } from '../world/coastlines.js';
 import { OVR, Weather } from '../world/weather.js';
 import { Boat } from '../vessels/boat-state.js';
 import { VoyageSurvival } from './survival.js';
@@ -14,7 +13,7 @@ import { VoyageSurvival } from './survival.js';
 function openWater({x,z}) {
   for (let radius=0; radius<=1200; radius+=60) for (let i=0; i<16; i++) {
     const angle=i*Math.PI/8, px=x+Math.sin(angle)*radius, pz=z+Math.cos(angle)*radius;
-    if (Islands.chartDepth(px,pz)<=-4 && Globe.clearLeg(px,pz,px,pz))
+    if (Globe.clearLeg(px,pz,px,pz))
       return {x:px,z:pz,heading:radius ? Math.atan2(x-px,z-pz) : Boat.heading};
   }
   return null;

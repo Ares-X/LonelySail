@@ -2,6 +2,7 @@ import * as T from 'three';
 import sceneLabels from '../../../core/scene-identifiers.js';
 import {pi, V} from './kit.js';
 import {hemp, dark, timber} from './fittings.js';
+import { Tide } from '../../../world/tide.js';
 
 // Section-built clinker hull with external strakes and inner frames.
 // Waterline 0.54 m below the local origin. Mooring lines use the animated boat's local axes.
@@ -120,7 +121,7 @@ export function mooredDory(K, root, berth) {
   }
   const rest = boat.matrix.clone().invert(), pose = new T.Matrix4(), angle = boat.rotation.clone();
   return {pose, update(t) {
-    const height = .54 + swayDory(t, angle);
+    const height = .54 + Tide.level + swayDory(t, angle);
     pose.makeRotationFromEuler(angle).setPosition(x,height,z).multiply(rest);
   }};
 }

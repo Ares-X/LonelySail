@@ -23,6 +23,7 @@ struct gl_DefaultUniformBlock {
     uShoalC: array<vec4<f32>, 6>,
     uShoalTile: array<vec4<f32>, 2>,
     uShoalN: f32,
+    uTide: f32,
     uStrike: vec4<f32>,
     uVP: mat4x4<f32>,
     uCamPos: vec3<f32>,
@@ -744,7 +745,7 @@ fn nearWavePoint_u0028_vf2_u003b_f1_u003b(q_1: ptr<function, vec2<f32>>, age_3: 
     let height = (_e139 + _e141) + _e145.x;
     let keep = shoalKeep(height, coastDepth(*q_1));
     let moved = mix(*q_1, vec2<f32>(_e138, _e149), keep);
-    return vec3<f32>(moved.x, height * keep, moved.y);
+    return vec3<f32>(moved.x, height * keep + unnamed.uTide, moved.y);
 }
 
 fn rainUnit_u0028_u1_u003b(v_1: ptr<function, u32>) -> f32 {

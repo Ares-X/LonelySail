@@ -50,6 +50,8 @@ const scenarios = {
     'tools/chart-atlas.mjs', 'tools/chart-survey-host.mjs', 'src/navigation/chart.js',
     'src/views/chart.html', 'src/styles/chart.css'],
   'upwind-tacking': ['src/navigation/chart.js', 'src/navigation/pilotage.js', 'src/vessels/sailing.js', 'src/vessels/crew-sheets.js'],
+  currents: ['src/world/currents.js', 'src/navigation/pilotage.js', 'src/vessels/sailing.js', 'src/voyage/simulation.js'],
+  tide: ['src/world/tide.js', 'src/world/waves.js', 'src/world/coastlines.js', 'src/vessels/sailing.js', 'src/voyage/anchorage.js'],
   'save-archive': ['src/storage/', 'src/journal/'],
   'fish-take': ['src/fishing/', 'src/wildlife/'],
   'tide-line-bluefin': ['src/fishing/angling.js', 'src/wildlife/schools.js', 'src/harbour/fish-market.js'],

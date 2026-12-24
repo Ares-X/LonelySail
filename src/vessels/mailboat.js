@@ -19,7 +19,7 @@ const MailboatWater = (() => {
     const x=water.x+range*Math.sin(angle), z=water.z+range*Math.cos(angle);
     return {x,z,heading:TAU*rng(),vx:0,vz:0,anchorX:x,anchorZ:z,phase:TAU*rng(),time:0,strain:0,overload:0};
   }
-  function step(h,dt,{stage,line,snubber=false},tug,{wind,waveHeight,tugX,tugZ,depthAt}) {
+  function step(h,dt,{stage,line,snubber=false},tug,{wind,waveHeight,tugX,tugZ,depthAt,stream=[0,0]}) {
     if (!(dt>0)) return {strain:h.strain,parted:false};
     if (stage!=='tow') {
       if (h.towed) {
@@ -50,12 +50,13 @@ const MailboatWater = (() => {
     h.lineOut+=clamp(requested-h.lineOut,-haul*dt,2.4*dt);
     const paidFraction=(h.lineOut-ropeLength('short'))/(ropeLength('long')-ropeLength('short'));
     const stretch=Math.max(0,span-h.lineOut);
-    const speed=Math.hypot(h.vx,h.vz), windBeam=Math.abs(Math.sin(h.heading-wind));
+    // Her own drag is on the water, which moves with the current.
+    const [setX,setZ]=stream, speed=Math.hypot(h.vx-setX,h.vz-setZ), windBeam=Math.abs(Math.sin(h.heading-wind));
     const fore=nx*fx+nz*fz, lateral=nx*fz-nz*fx;
     const separating=tug.u*fore+tug.v*lateral-tug.yawRate*stern*lateral-h.vx*nx-h.vz*nz;
     const pull=clamp(stretch*lerp(.93,.62,paidFraction)+clamp(stretch,0,1)*separating*.86,0,6);
     const drag=.18+.064*speed;
-    h.vx+=(nx*pull-h.vx*drag)*dt; h.vz+=(nz*pull-h.vz*drag)*dt;
+    h.vx+=(nx*pull-(h.vx-setX)*drag)*dt; h.vz+=(nz*pull-(h.vz-setZ)*drag)*dt;
     // The pull on the stern cleat also checks the towing boat and turns her
     // stern toward the load. A light open hull feels this before a frigate does.
     const reaction=Math.min(.23,1800/Math.max(8000,tug.massKg))*pull*dt;

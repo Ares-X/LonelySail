@@ -13,6 +13,7 @@ struct gl_DefaultUniformBlock {
     uPassageHull: vec3<f32>,
     uPassageFront: array<vec4<f32>, 6>,
     uPassageAxis: array<Padded_vec2_f32, 6>,
+    uTide: f32,
     uStormSwell: array<vec4<f32>, 2>,
     uVP: mat4x4<f32>,
     uOffset: vec2<f32>,
@@ -365,7 +366,7 @@ fn nearWavePoint(position: ptr<function, vec2<f32 >>, age: ptr<function, f32>) -
     var inactiveLastWave: bool;
     xz = ( * position);
     packet = vec2<f32>(0f, 0f);
-    height = 0f;
+    height = unnamed.uTide;
     let shoreWavelength = unnamed.uW2_[0i][3u];
     let harmonicWavelength = unnamed.uW2_[0i][3u];
     shorePosition = ( * position);

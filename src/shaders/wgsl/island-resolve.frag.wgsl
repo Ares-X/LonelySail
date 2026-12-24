@@ -3,6 +3,7 @@
 diagnostic(off, derivative_uniformity);
 struct gl_DefaultUniformBlock {
     uReflectionPass: f32,
+    uTide: vec2<f32>,
     uCamPos: vec3<f32>,
 }
 
@@ -53,7 +54,7 @@ fn shadedSurface(world: vec3<f32>, pixel: vec2<i32>, side: f32) -> ShadedMatch {
 
 @fragment
 fn main(@location(3) vH: f32, @builtin(position) gl_FragCoord: vec4<f32>, @location(0) vW: vec3<f32>) -> @location(0) vec4<f32> {
-    if (vH < select(-2.5f, 0f, unnamed.uReflectionPass > 0.5f)) {
+    if (vH < unnamed.uTide.x + select(-2.5f, 0f, unnamed.uReflectionPass > 0.5f)) {
         discard;
     }
     let best = shadedSurface(vW, vec2<i32>(gl_FragCoord.xy), 1f);

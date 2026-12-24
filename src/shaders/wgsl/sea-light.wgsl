@@ -815,7 +815,8 @@ fn rockFilm(survey: vec4<f32>, place: vec2<f32>, crossing: vec2<f32>, height: f3
     // Each incoming swell breaks once, where the bed rises to meet it, and runs in with the phase the shoals
     // have given it. The bore on the ledge takes over from it at the waterline (rockSwash in island.frag).
     let bed = survey.x * 20f + -9f;
-    let d = (survey.y - 0.5f) * 80f;
+    // The survey measures from the rock at mean level: the tide carries the water's edge up or down its slope.
+    let d = (survey.y - 0.5f) * 80f + 2.2f * unnamed.uTide;
     let run = clamp(unnamed.uWaveH, 0.08f, 4f);
     let width = 5.6f + 3.4f * run;
     if (abs(d) >= 3f * width) { return RockFilm(0f, vec2(0f)); }
@@ -833,7 +834,7 @@ fn rockFilm(survey: vec4<f32>, place: vec2<f32>, crossing: vec2<f32>, height: f3
     let ragged = 0.012f * sin(second) + 0.03f * (cove - 0.5f) + 0.012f * (fissures - 0.5f);
     let turns = 0.27f - phase * 0.15915494f - ragged;
     let since = fract(turns) * 6.2831853f / omega;
-    let behind = since * min(omega / unnamed.uW[0i].z, sqrt(9.81f * max(0.55f, -bed)));
+    let behind = since * min(omega / unnamed.uW[0i].z, sqrt(9.81f * max(0.55f, unnamed.uTide - bed)));
     let uv = (place + seaward * (0.35f * since) + warp * 0.75f) * 0.25f;
     let broad = textureSampleGrad(uSeaFilm_image, uSeaFilm_sampler, uv, dx * 0.25f, dy * 0.25f);
     let pockets = smoothstep(0.25f, 0.74f, 0.45f * cove + 0.33f * fissures + 0.22f * broad.w);

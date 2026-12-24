@@ -11,8 +11,8 @@ const {installReadback} = require('./qa-readback.cjs');
 
 async function measure(underWay) {
   const W=64,span=26;
-  // The sea's own vertex stage, with a fragment stage that returns what it displaced: the height and the
-  // difference of the world position's own height from it (vH, vWorld).
+  // The sea's own vertex stage, with a fragment stage that returns what it displaced: the height of the wave,
+  // to which the tide is still to be added, and the difference of the world position's own height from it (vH, vWorld).
   const probe=sailQA.program({vert:sailQA.PR.ocean.wgsl.vert,frag:`
     @fragment fn main(@location(6) vH: f32, @location(1) vWorld: vec3<f32>) -> @location(0) vec4<f32> {
       return vec4<f32>(vH, vWorld.y - vH, 0.0, 1.0);
@@ -45,7 +45,7 @@ async function measure(underWay) {
     draw(sailQA.S.simT,x,z,x,z);
     const pixels=await readTexture(texture,0,0,W,W);
     let pushed=0;
-    for(let n=1;n<pixels.length;n+=4)pushed=Math.max(pushed,pixels[n]);
+    for(let n=1;n<pixels.length;n+=4)pushed=Math.max(pushed,pixels[n]-sailQA.Tide.level);
     texture.texture.destroy();depth.texture.destroy();
     return {pushed,error:(await sailQA.device.popErrorScope())?.message ?? null};
   }
@@ -60,17 +60,17 @@ async function measure(underWay) {
         draw(21.5+i*3.1,cx,cz,tx,tz);
         const pixels=await readTexture(texture,0,0,W,W);
         for(let j=0;j<W;j++)for(let k=0;k<W;k++){
-          const n=4*(j*W+k),dx=(k+.5)/W*span-span/2,dz=(j+.5)/W*span-span/2;
+          const n=4*(j*W+k),surface=pixels[n]+sailQA.Tide.level,dx=(k+.5)/W*span-span/2,dz=(j+.5)/W*span-span/2;
           if(!pixels[n+3])throw Error('Water contact mesh has a hole '+JSON.stringify({id:ship.id,cx,cz,wind,i,j,k,dx,dz,tx,tz}));
           const wx=tx+dx,wz=tz+dz,across=(wx-x)*foreZ-(wz-z)*foreX;
           if(Math.abs(across)>ship.beam*.5+1 || Math.abs(dx*foreX+dz*foreZ)>ship.length*.5)continue;
-          const error=Math.abs(pixels[n]-sailQA.Waves.height(wx,wz));
+          const error=Math.abs(surface-sailQA.Waves.height(wx,wz));
           errors+=error*error;worst=Math.max(worst,error);total++;
           // Inside the open hull the drawn sea stops at the rail, however far the passing wave tops it.
           const local=y=>sailQA.M4.xform(sailQA.Boat.inv,[wx,y,wz]);
           const inside=local(0), rail=sailQA.hullData(ship).deck(inside[2])+(ship.coaming||0)*ship.depth;
           if(Math.abs(inside[2])<ship.length*.45 && Math.abs(inside[0])-ship.hullOffset<sailQA.hullData(ship).section(0,inside[2],1,1,0)[0]-.6){
-            if(local(pixels[n])[1]>rail)topped++;
+            if(local(surface)[1]>rail)topped++;
             overRail=Math.max(overRail,local(pixels[n]+pixels[n+1])[1]-rail);
           }
         }
