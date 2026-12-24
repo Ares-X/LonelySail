@@ -126,6 +126,8 @@ runBrowserSmoke(async browser => {
   const morning = await page.evaluate(() => ({wt:sailQA.S.wt, hour:sailQA.Weather.hour, indoors:life.indoors, stance:sailQA.CampShore.stance?.id}));
   assert.ok(morning.indoors && morning.stance === 'bunk', JSON.stringify(morning));
   assert.ok(Math.abs((morning.wt - evening.wt)/60 - ((morning.hour - evening.hour + 24)%24)) < .1, JSON.stringify({evening, morning}));
+  // By day getting up is the first order, not the second. The label follows on the next step.
+  await page.evaluate(() => sailQA.step(.05));
   await order(page, null, '起身');
   await until(page, () => !sailQA.CampShore.seated && !sailQA.CampShore.crossing);
 

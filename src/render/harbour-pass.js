@@ -59,9 +59,9 @@ const plaster=[.23,.19,.14];
 function bindGroundLight(P,inland) {
   if (P.inland===inland) return;
   // Within four walls no sun or moon falls on anything, and only a little of the sky comes in.
-  const walls=inland==='walls', sky=walls ? .26 : 1;
-  if (walls || P.inland==='walls') for (const [name,light] of [['uSunCol',scale3(Sky.sunCol,+!walls)],['uMoonCol',scale3(Sky.moonCol,+!walls)],['uHorizonBias',scale3(Sky.horizonBias,+!walls)],
-    ['uDiffuseTop',scale3(Sky.ambTop,sky)],['uAmbTop',scale3(Sky.solidSky,sky)]]) setU(P,name,light);
+  const walls=inland==='walls', sky=walls ? .26 : 1, sun=+!walls;
+  for (const [name,light,share] of [['uSunCol','sunCol',sun],['uMoonCol','moonCol',sun],
+    ['uHorizonBias','horizonBias',sun],['uDiffuseTop','ambTop',sky],['uAmbTop','solidSky',sky]]) setU(P,name,scale3(Sky[light],share));
   P.inland=inland;
   const high=Math.max(0,Sky.sunDir[1]);
   setU(P,'uAmbBot',walls ? Sky.solidSky.map((c,i)=>c*plaster[i]) : inland ? Sky.solidSky.map((c,i)=>.16*c+turf[i]*(c+Sky.sunCol[i]*high)) : Sky.ambBot);
