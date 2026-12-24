@@ -17,6 +17,9 @@ export function campCanopyPosts(roof) {
 // A sail that has done its years, cut down to a fly. Its low back is to the weather, its open side to the fire and the sea.
 export const campRoof=Object.freeze({uMin:-3.6,uMax:.3,vMin:1.85,vMax:4.65,frontHeight:2.05,backHeight:1.22});
 
+// Where no canvas stands: a sheet out of everybody's reach.
+export const openSky=Object.freeze({uMin:900,uMax:901,vMin:900,vMax:901,frontHeight:0,backHeight:0});
+
 const benchU=-.85, benchV=2.25;
 export const campBenchSeat=Object.freeze({
   u:benchU,v:benchV,
