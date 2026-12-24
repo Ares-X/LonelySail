@@ -22,6 +22,7 @@ import { currentAt, seaCurrent } from '../world/currents.js';
 import { harbourContact } from '../world/landmarks.js';
 import { fogChartless, northernFog, placePoint } from '../world/layout.js';
 import { northernLighthouseMarks } from './northern-lighthouse-marks.js';
+import { campAnchorages } from './camp-anchorages.js';
 import { communityV1 } from '../community/world-v1.js';
 import { Snd } from '../audio/soundscape.js';
 import { voyageSlot } from '../storage/keys.js';
@@ -402,6 +403,8 @@ function showTargetWords(place) {
 }
 const Chart = {
   woodlandAnchorage,
+  // A small anchorage close under a beach, where the last boards are short.
+  offBeach(place) { return place===woodlandAnchorage || campAnchorages.includes(place); },
   // A clear plotted leg doesn't guarantee that the hull has made the turn.
   // Discard the old laylines and sound a way out on the present drift.
   clearBank(x,z) {
@@ -414,7 +417,7 @@ const Chart = {
   firstTack: null,
   target: null, focus: null, waters: true, world:true, passage:null, tacking:null, region:null, hits: [], labels: [], rows: new Map(), symbols: new Map(), pan:null,
   init() {
-    this.places=[...SeaRegions.places, ...markedWaters, ...polarMouths, ...Islands.landmarks, templeSite, ...HARBOURS, homeBayBerth, tideLine, ...northernLighthouseMarks].filter(place=>!fogChartless(place.z));
+    this.places=[...SeaRegions.places, ...markedWaters, ...polarMouths, ...Islands.landmarks, templeSite, ...HARBOURS, homeBayBerth, tideLine, ...northernLighthouseMarks, ...campAnchorages].filter(place=>!fogChartless(place.z));
     this.plot = byId('chart-plot');
     this.ctx = this.plot.getContext('2d');
     this.atlas=document.createElement('canvas');
@@ -867,7 +870,7 @@ const Chart = {
     }
     const checkFairway=this.approachFromSea && I.kind==='harbour' && windFrom!==null && nav.range<=harbourApproachRange*2;
     const closing=checkFairway && nav.range<2*fairwayOffing();
-    const landing=I===woodlandAnchorage && nav.range<450;
+    const landing=this.offBeach(I) && nav.range<450;
     const inshore=(landing || this.approachFromSea && nav.range<harbourApproachRange) && Ledger.loaded &&
       Freight.cargoKg<=Boat.massKg*.01 && !HarbourContracts.towing;
     // In confined water both legs must fit: optimise the whole beat to

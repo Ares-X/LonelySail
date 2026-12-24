@@ -8,14 +8,14 @@ import { add3, angWrap, clamp, lerp, smooth } from '../core/math.js';
 import { Waves } from '../world/waves.js';
 import { Tide } from '../world/tide.js';
 import { Weather } from '../world/weather.js';
-import { PineCampSite } from './site.js';
+import { campBeaches } from './beaches.js';
 import { DeckWalk } from '../voyage/deck-walk.js';
 import { Cam } from '../voyage/camera.js';
 import { Cabin } from '../voyage/cabin.js';
 import { Chart } from '../navigation/chart.js';
 import { PassagePilot } from '../navigation/pilotage.js';
 import { Keys, resetInput } from '../input/helm.js';
-import { PineCamp } from './pine-camp.js';
+import { campPlace } from './camp-place.js';
 import { TowerLives } from './tower-life.js';
 import { applyCampText, campText } from './text.js';
 import { advanceShoreGait, bindShoreButtonTouches } from './controls.js';
@@ -30,12 +30,12 @@ import { S, underway } from '../voyage/state.js';
 import { StoryEvents } from '../story/events.js';
 
 // Where a crew can go ashore. A place owns its ground, what stands in the way of a step and the things on it.
-const places=[PineCamp,...TowerLives];
+const camps=campBeaches.map(campPlace), places=[...camps,...TowerLives];
 
 // The ship remains under Anchorage.restrain while the player walks in chart metres.
 const CampShore = {
   // The pine clearing is part of that island's ground, visited or not. The place is the nearest landing.
-  camp:PineCampSite, place:PineCamp,
+  camp:campBeaches[0], place:camps[0],
   active:false, standing:null, stance:null, player:null, anchor:null,
   get site() { return this.place.site; },
   // The pine landing shares its mark with a sailing scene, which the chart owns.

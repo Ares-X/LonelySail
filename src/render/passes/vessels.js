@@ -25,7 +25,7 @@ import { Storm } from '../../world/storm.js';
 import { Cam } from '../../voyage/camera.js';
 import { S } from '../../voyage/state.js';
 import { drawHarbourShadow, harbourCargoCasters } from '../harbour-pass.js';
-import { VoyageSurvival, drawDeckCargo } from '../../voyage/aboard.js';
+import { FishingVisual, VoyageSurvival, drawDeckCargo } from '../../voyage/aboard.js';
 
 // The pennant's two rates are 8.1 and 18.63 rad/s. The lamp and water
 // glints use tenths of a radian/s. Their shared phase repeats at 100 turns.
@@ -79,6 +79,8 @@ function bindRigFlex(P,state,parts) {
   setU(P,'uRigFlexTransform',count?[1,0,0,count]:rigidSpars);
   return count;
 }
+const noCatch=[0,0,0,0];
+let catchOnDeck;
 // render: the render state of the pass, as for gpu.js draw.
 function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = State.opaque) {
   setU(P,'uHullWash',state.hullWash || dryWash);
@@ -87,6 +89,8 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
   setU(P, 'uModel', model); setU(P, 'uApparent', apparent); setU(P, 'uRigKind', -1);
   const deckWet=P.u.uDeckWash && state===Boat && DeckWash.ship===state.ship && DeckWash.visible;
   if(deckWet) setU(P,'uDeckWash',DeckWash.packed);
+  const marked=catchOnDeck && P.u.uStain && state===Boat;
+  if(marked) { const {place,body,stains}=catchOnDeck; setU(P,'uCatch',place); setU(P,'uCatchBody',body); setU(P,'uStain',stains); }
   const rig=prepareRunningRig(parts,state);
   const hullCount=filtered ? parts.hull.solidCount : parts.hull.count;
   const emptySeat=state===Boat && Activity.survival!=='aboard';
@@ -111,6 +115,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
     if (first<hullCount) draw(P,parts.hull,render,first,hullCount-first);
   }
   if(deckWet) setU(P,'uDeckWash',DeckWash.dry);
+  if(marked) setU(P,'uCatchBody',noCatch);
   if(pushing) drawPole(P,state,crew,phase,render);
   if (mastCount) setU(P,'uRigFlexTransform',rigidSpars);
   if(state.ship.id==='junk') CabinFittings.draw(P,state,render);
@@ -201,12 +206,14 @@ function drawVesselShadow(timer) {
   const target=[Boat.x,Boat.y+Boat.ship.length*.48,Boat.z];
   const lightVP=M4.mul(lightProj,M4.lookAt(add3(target,scale3(lightDir,35)),target,[0,1,0]));
   vesselLightVP=lightVP;
+  catchOnDeck=FishingVisual.deckMarks();
   if (lightDir[1] > 0) {
     timer?.begin('vesselShadow');
     beginPass(shadowFBO,{depth:1,label:'vessel shadow'});
     const caster=PR.shadow;
     setU(caster,'uVP',lightVP); setU(caster,'uCamXZ',[Boat.x,Boat.z]); setU(caster,'uT',vesselAnimationTime(S.t));
     drawVessel(caster,vessel,Boat,false,State.caster);
+    if(catchOnDeck?.model) { setU(caster,'uModel',catchOnDeck.model); draw(caster,catchOnDeck.caster,State.caster); }
     endPass();
     timer?.end();
   }

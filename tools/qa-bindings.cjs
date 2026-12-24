@@ -8,7 +8,7 @@ module.exports = {
   "camping/cooking.js": "CampCooking",
   "camping/life.js": "CampLife",
   "camping/shore.js": "CampShore",
-  "camping/site.js": "PineCampSite",
+  "camping/beaches.js": "campBeaches",
   "camping/tower-life.js": "TowerLives",
   "community/encounter-invite.js": "EncounterInvite",
   "community/encounter-vessel.js": "EncounterVessel",
