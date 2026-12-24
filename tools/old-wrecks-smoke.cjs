@@ -107,6 +107,27 @@ runBrowserSmoke(async browser=>{
   });
   assert.equal(race,half.coins-before.coins,'同时伸手也只入账一次');
 
+  // In a four-metre sea her keel stays under from end to end, on the crests and in the troughs.
+  const bare=await page.evaluate(()=>{
+    const {FLEET,Ledger,M4,OVR,OldWrecks,Waves,Weather}=sailQA, [wreck]=Ledger.state.navigation.wrecks, ship=FLEET.find(item=>item.id===wreck.ship);
+    // Out over deep water, clear of the shelf she sank on.
+    const at=sailQA.SeaRegions.places.find(place=>place.id==='squall-passage'), afloat={...wreck,x:at.x,z:at.z};
+    Object.assign(Waves,{originX:at.x,originZ:at.z}); Object.assign(sailQA.Boat,{x:0,z:0,u:0,v:0});
+    Weather.init(OVR.find(({labelKey})=>labelKey==='freeWeatherModerateRain')); Weather.paused=true; Waves.settled=false;
+    let highest=-Infinity;
+    for(let i=0;i<120;i++){
+      drift(.25);
+      const pose=OldWrecks.pose(afloat);
+      for(const along of [-.4,0,.4]){
+        const [x,y,z]=M4.xform(pose,[0,-.35*ship.depth,along*ship.length]);
+        highest=Math.max(highest,y-Waves.height(x,z));
+      }
+    }
+    return {highest,sea:Waves.Hs};
+  });
+  assert.ok(bare.sea>3,'浪要够大');
+  assert.ok(bare.highest<0,`残骸在浪里悬空 ${bare.highest.toFixed(2)} 米`);
+
   await page.reload(); await waitForGameControls(page);
   await page.evaluate(()=>sailQA.Ledger.ready.then(()=>sailQA.UI.togglePanel('port-office')));
   await page.locator('button[data-office="shipyard"]').click();
@@ -114,5 +135,5 @@ runBrowserSmoke(async browser=>{
   await book.locator('summary').click();
   assert.match(await book.innerText(),/没回来的船[\s\S]*远雁[\s\S]*第1日沉在[\s\S]*一共走了 3\.0 海里[\s\S]*平安交过 2 趟货[\s\S]*名牌捞了回来/,'沉船的旧账留在工坊');
   assert.deepEqual(errors,[]);
-  console.log('通过 4 项，失败 0 项：沉船留账、靠近减速才能捞、三件各一次入账、工坊留念。');
+  console.log('通过 5 项，失败 0 项：沉船留账、靠近减速才能捞、三件各一次入账、大浪里不悬空、工坊留念。');
 });

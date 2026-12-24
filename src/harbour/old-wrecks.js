@@ -49,12 +49,17 @@ export const OldWrecks={
   pose(wreck) {
     const ship=FLEET.find(item=>item.id===wreck.ship), plan=wreckPlan(ship), {keel}=modelOf(ship), [x,z]=local(wreck);
     const yaw=(Math.abs(wreck.x)*.7+Math.abs(wreck.z)*1.3)%TAU, bed=Islands.heightAt(x,z)-keel-.12*ship.depth;
-    // In shoal water she sits on the bottom. Over deep water the timber holds her awash, heavy and slow to answer a sea.
-    const aground=bed>-plan.sink;
-    const reach=.33*ship.length, sn=Math.sin(yaw), cs=Math.cos(yaw);
-    const bow=aground?0:Waves.height(x+reach*sn,z+reach*cs), stern=aground?0:Waves.height(x-reach*sn,z-reach*cs);
-    const y=aground ? bed : .62*(bow+stern)*.5-plan.sink;
-    return M4.trs([x,y,z],yaw,plan.pitch+.35*Math.atan2(stern-bow,2*reach),plan.roll+(aground?0:.018*Math.sin(.43*S.simT+yaw)));
+    // In shoal water she sits on the bottom.
+    if(bed>-plan.sink)return M4.trs([x,bed,z],yaw,plan.pitch,plan.roll);
+    // Over deep water the timber holds her awash at one depth, crest or trough. Her weight tells in what she ignores:
+    // she answers the slope of the sea under her whole length, never a short wave.
+    const along=.42*ship.length, across=.25*ship.length, sn=Math.sin(yaw), cs=Math.cos(yaw);
+    const bow=Waves.height(x+along*sn,z+along*cs), stern=Waves.height(x-along*sn,z-along*cs);
+    const starboard=Waves.height(x+across*cs,z-across*sn), port=Waves.height(x-across*cs,z+across*sn);
+    // A steep crest amidships goes through her instead of lifting her ends clear.
+    const water=Math.min(.5*(bow+stern),.5*(starboard+port),Waves.height(x,z));
+    return M4.trs([x,Math.max(bed,water-plan.sink),z],yaw,plan.pitch+.9*Math.atan2(stern-bow,2*along),
+      plan.roll+.9*Math.atan2(starboard-port,2*across)+.018*Math.sin(.43*S.simT+yaw));
   },
   draw(P,vp) {
     const wreck=this.nearest;

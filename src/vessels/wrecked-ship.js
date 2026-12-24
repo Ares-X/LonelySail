@@ -14,18 +14,18 @@ const white=[1,1,1], weed=[.030,.040,.018], pitchDark=[.010,.009,.008];
 // cut: the height the masts went at, and its rise per metre forward. holes: [z, height, half-length, half-height] in the port side.
 // fallen: a spar from the stump it broke from to where its end trails, with the canvas still bent to it.
 const plans={
-  junk:{pitch:.17,roll:-.46,sink:.72,cut:[3.3,-.42],stumps:[-.46,2.72],holes:[[-.55,.42,.75,.24],[-2.7,.30,.45,.16]],
+  junk:{pitch:.14,roll:-.44,sink:.90,cut:[3.3,-.42],stumps:[-.46,2.72],holes:[[-.55,.42,.75,.24],[-2.7,.30,.45,.16]],
     fallen:{mast:-.46,to:[4.6,2.7,-2.3],cloth:[[.30,.17,.10],[.14,.085,.055]],drop:1.9,battens:5},
     loot:{board:[-.68,1.30,-4.78],crate:[-.70,1.08,-.35],purse:[-.30,.98,-1.25]}},
-  corsair:{pitch:.15,roll:-.46,sink:1.05,cut:[3.7,0],stumps:[-2.51,1.57],holes:[[.75,.42,1.0,.30],[-2.9,.25,.6,.2]],
+  corsair:{pitch:.12,roll:-.44,sink:1.20,cut:[3.7,0],stumps:[-2.51,1.57],holes:[[.75,.42,1.0,.30],[-2.9,.25,.6,.2]],
     fallen:{mast:1.57,to:[5.7,3.7,-.6],cloth:[[.285,.254,.194],[.118,.096,.066]],drop:2.6,battens:0},
-    loot:{board:[0,2.50,-5.80],crate:[-.6,1.3,.5],purse:[-.95,1.12,-1.75]}},
-  catamaran:{pitch:.10,roll:-.40,sink:.62,cut:[2.7,0],stumps:[.42],holes:[[.9,.28,.6,.13]],
+    loot:{board:[0,2.50,-5.80],crate:[-.85,1.3,.1],purse:[-.95,1.12,-1.75]}},
+  catamaran:{pitch:.05,roll:-.27,sink:.76,cut:[2.7,0],stumps:[.42],holes:[[.9,.28,.6,.13]],
     fallen:{mast:.42,to:[3.9,2.1,-1.7],cloth:[[.27,.205,.115],[.12,.09,.05]],drop:1.7,battens:0},
     loot:{board:[0,1.02,-3.25],crate:[-.35,1.1,-.2],purse:[-.45,1.1,-2.0]}},
   'black-pearl':{pitch:.13,roll:-.42,sink:3.1,cut:[7.4,-.22],stumps:[-7.25,-1.3,7.15],holes:[[1.2,1.0,2.0,.6],[-5.0,.7,1.2,.45]],
     fallen:{mast:-1.3,to:[11.0,7.6,-4.9],cloth:[[.055,.052,.048],[.022,.020,.018]],drop:5.2,battens:0},
-    loot:{board:[0,2.5,-14.4],crate:[-1.5,2.75,1.0],purse:[-1.7,4.1,-6.6]}}
+    loot:{board:[0,2.5,-14.4],crate:[-2.2,2.75,-3.2],purse:[-1.7,4.1,-6.6]}}
 };
 export const wreckPlan=ship=>plans[ship.id];
 const wreckPose=({pitch,roll})=>M4.trs([0,0,0],0,pitch,roll);
