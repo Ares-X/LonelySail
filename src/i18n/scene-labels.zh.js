@@ -126,6 +126,8 @@ export default {
   "pier-reflection": "栈桥倒影",
   "water-reflection": "水面倒影",
   "water-reflection-depth": "水面倒影深度",
+  "sleeper-body": "沉睡者身影",
+  "sleeper-body-depth": "沉睡者身影深度",
   "sea-image": "海面图像",
   "sea-image-depth": "海面图像深度",
   "shaded-image": "着色图像",

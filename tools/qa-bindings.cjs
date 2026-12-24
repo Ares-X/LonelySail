@@ -65,7 +65,7 @@ module.exports = {
   "render/programs.js": "PR",
   "render/scene-resources.js": "currentOceanMesh drawReliefPatches vessel",
   "render/mirror-target.js": "MirrorView",
-  "render/startup.js": "sleeperReady",
+  "render/passes/sleeper.js": "Sleeper",
   "render/static-targets.js": "coastMaterials reflectionTex seaFilm showerCapture showerDepth showerLight waveDetail",
   "render/targets.js": "RT RenderResolution allocateSceneTargets releaseSceneTargets renderProfiles resize seaFrameTimer",
   "shaders/sky.js": "SHOWER_STRIPS SHOWER_WIDTH",

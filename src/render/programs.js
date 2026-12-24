@@ -24,7 +24,7 @@ const PR = {
   whale: make('humpback', 'humpback'),
   whaleSplash: make('whale-splash', 'whale splash'),
   whaleBreath: make('whale-exhalation', 'whale exhalation'),
-  sleeper: make('sleeper-in-fog', 'sleeper in fog'),
+  sleeperBody: make('sleeper-body', 'sleeper body'), sleeper: make('sleeper-in-fog', 'sleeper in fog', {unfilterable:['uBody']}),
   retina: make('retinal-adaptation', 'retinal adaptation'),
   deepOne: make('reef-apparition', 'reef apparition'),
   undersea: make('water-column', 'water column'),

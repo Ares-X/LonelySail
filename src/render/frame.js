@@ -27,7 +27,7 @@ import { drawShoreContact, reflectQuay, drawShoreMist, drawShoreWeather } from '
 import { harbourRenderer } from './coordinator.js';
 import { collectHarbourObjects } from './harbour-pass.js';
 import { lighthouseBeacons } from './lighthouse-beacons.js';
-import { ElderGaze, drawUndersea, drawVeils } from './passes/apparitions.js';
+import { ElderGaze, drawUndersea, drawVeils, prepareVeils } from './passes/apparitions.js';
 import {
   drawLightning, drawRainAndSpray, drawSeaMist, drawSkyBase, drawSpindrift, drawVoyageSky, lampFog, seaMistWeather, updateShowerAtlas,
   updateSkyReflection
@@ -95,6 +95,7 @@ function drawVoyageFrame(omit, timer) {
   const lanternPos = M4.xform(Boat.model, vessel.attach['lamp.stern'].at);
   const mirrorVP = seaReflectionView(Cam.vp);
   Birds.build(Cam.vp, mirrorVP);
+  prepareVeils(mirrorVP,[Cam.pos[0],2*Tide.level-Cam.pos[1],Cam.pos[2]],weatherVeil);
   timer?.begin('sceneReflection');
   beginMirror(mirrorBlurLevels(W));
   const mirrorEye=[Cam.pos[0],2*Tide.level-Cam.pos[1],Cam.pos[2]];
@@ -105,7 +106,7 @@ function drawVoyageFrame(omit, timer) {
   DriftIce.prepare();
   DriftIce.draw(mirrorVP,mirrorEye,true);
   drawLightning(mirrorVP,mirrorEye,MirrorView.w,MirrorView.h,true);
-  drawVeils(mirrorVP,mirrorEye,true,weatherVeil);
+  drawVeils(mirrorVP,mirrorEye,true,weatherVeil,MirrorView.w,MirrorView.h);
   finishMirror();
   beginPass(RT.vesselFBO,{clear:[0,0,0,0],depth:1,label:'vessel reflection'});
   drawPlayerMirror(mirrorVP,mirrorEye,lightVP,lanternPos);
@@ -142,6 +143,7 @@ function drawVoyageFrame(omit, timer) {
   // The sea mist, the camp fire and the composite's air read the scene depth, which only the pass that draws it can store.
   const onFoot=sceneParts.land && (shore || CampLife.sample() || CampShore.active);
   const mist=seaMistWeather(W,shore?0:forest), fire=CampFirePass.plan(), spray=sceneParts.ocean && sceneParts.effects && !shore, resolved=!!(mist || fire || onFoot || spray), readsDepth=resolved || sceneAir(W)>0;
+  if (sceneParts.sky) prepareVeils(Cam.vp,Cam.pos,weatherVeil);
   scenePass('scene',readsDepth,true);
   // Copy the opaque islands before the water or the overlapping ridges behind
   // them, including multisample coverage along the shoreline.
@@ -157,7 +159,7 @@ function drawVoyageFrame(omit, timer) {
   const lights = sceneParts.land ? drawSurfaceObjects(Cam.vp, Cam.pos, lightVP, lanternPos, coastFrameTime, false, omit, shadedImage ? 'objects' : undefined) : [];
   if (sceneParts.sky) { drawVoyageSky(); drawLightning(Cam.vp,Cam.pos,RT.w,RT.h,false); }
   ElderGaze.testDepth();
-  if (sceneParts.sky) drawVeils(Cam.vp,Cam.pos,false,weatherVeil);
+  if (sceneParts.sky) drawVeils(Cam.vp,Cam.pos,false,weatherVeil,RT.w,RT.h);
   if (sceneParts.effects) {
     shoreBreakers.draw(W,mirrorVP,oceanGridCenter,timer);
   }

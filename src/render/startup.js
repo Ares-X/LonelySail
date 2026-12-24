@@ -8,7 +8,6 @@ import { Waves } from '../world/waves.js';
 import { Schools } from '../wildlife/schools.js';
 import { PR } from './programs.js';
 import { propPipelines } from './props.js';
-import { bindMantleSculpt, bindSleeperRelief } from '../world/sleeper-relief.js';
 import { bakeOceanTextures, oceanBakePipelines } from './static-targets.js';
 import { hullWaterPipelines } from './passes/hull-water.js';
 import { sprayPipelines } from './passes/hull-spray.js';
@@ -18,7 +17,7 @@ import { bindWindPatches } from './voyage-uniforms.js';
 import { railOverflowMesh, rigSpanMesh, sprayPointMesh, vesselLayout } from '../vessels/vessel-mesh.js';
 import { islandAttributes, reliefInstances } from '../world/coastlines.js';
 
-let pipelinesReady=false, sleeperReady=false, templeReady=false;
+let pipelinesReady=false, templeReady=false;
 // Every pipeline of one tier's frame: with the scene drawn into a multisampled target (the high and medium tiers), or
 // without (the low tier and the safe mode, which draw every program into the single-sample target). Another combination
 // of program, target and state compiles when it is first drawn.
@@ -99,20 +98,12 @@ function startupPipelines(multisampled) {
   ];
   return pipelines.filter(([program])=>!program.absent);
 }
-// The sleeper's three pipelines take 10 to 14 s each to compile with a cold shader cache (370 KB of fragment WGSL), ten
-// times the other hundred together, so the first frame does not wait for them: they compile after it, for the tier it
-// draws and for the other, and drawVeils skips the sleeper until `sleeperReady` (its mirror and the low tier draw single-sample).
-function sleeperPipelines(multisampled) {
-  const scene=targetFormat([COLOR_FORMAT],DEPTH_FORMAT), sceneSamples=multisampled ? targetFormat([COLOR_FORMAT],DEPTH_FORMAT,4) : scene;
-  return [[PR.sleeper,sceneSamples,fullscreen,State.blendedCullFront], [PR.sleeper,scene,fullscreen,State.blendedCullFront], [PR.sleeper,scene,fullscreen,State.blendedCullBack]]
-    .filter(([program])=>!program.absent);
-}
 // ANGLE on D3D11 compiles a WebGL2 program's HLSL with FXC when it links, and with none of them in the GPU's program
 // cache the five largest take FXC 30 s to 45 s together (#611). The cache's word is the only one that counts (it can
 // lose them after any visit), so startup first asks it for one of them: the sky's mirror, whose binary links within
 // PROBE_MS when it is there. When it is not, the frame draws lean variants of the five (the `rich…` overrides) from its
 // first frame, the full ones compile after it and take over through a dither in DISSOLVE_MS (gpu-webgl2.js), and the
-// water column, the temple's sea and the sleeper compile next.
+// water column and the temple's sea compile next.
 const LEAN_OVERRIDES={sky:'richSky', reflection:'richSky', ocean:'richSea', isl:'richLand', boat:'richVessel', harbour:'richVessel'};
 const PROBE_MS=250, DISSOLVE_MS=2000, deferredOnLeanStart=[PR.undersea];
 // The stand-ins of a WebGL2 visit without the programs cached, or none.
@@ -152,10 +143,6 @@ function finishStartupPrograms() {
   }
   setU(PR.ocean,'uFoamLag',foamLag);
   Schools.bindPoses(PR.ocean);
-  if (!PR.sleeper.absent) {
-    bindSleeperRelief(PR.sleeper);
-    bindMantleSculpt(PR.sleeper);
-  }
   bakeOceanTextures();
 }
 
@@ -200,8 +187,7 @@ function startRenderer(onReady, templeView) {
       // than the 89 s a cold start may (#611). Nothing near the start of a voyage shows it, so it compiles after the first frame,
       // sharing one single-sample pipeline across tiers. drawOceanSurface draws the open sea until `templeReady`.
       const temple=PR.oceanTemple.absent ? [] : [[PR.oceanTemple,targetFormat([COLOR_FORMAT],DEPTH_FORMAT),vertexLayout([{loc:0,size:3}]),State.opaque]];
-      const sleeper=[...sleeperPipelines(multisampled),...(RT.skipMSAA ? [] : sleeperPipelines(!multisampled))];
-      return Promise.all([preparePipelines(temple).then(()=>{ templeReady=true; }),preparePipelines(sleeper).then(()=>{ sleeperReady=true; })]);
+      return preparePipelines(temple).then(()=>{ templeReady=true; });
     };
     if (lean) finishLeanStart(lean,started,later);
     else later().catch(error=>{
@@ -215,4 +201,4 @@ function startRenderer(onReady, templeView) {
   });
 }
 
-export { pipelinesReady, sleeperReady, startRenderer, templeReady };
+export { pipelinesReady, startRenderer, templeReady };

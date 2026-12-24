@@ -84,6 +84,8 @@ import shoreBreakerVert from './shore-breaker.vert.wgsl';
 import shoreBreakerFrag from './shore-breaker.frag.wgsl';
 import windblownSeaSprayVert from './windblown-sea-spray.vert.wgsl';
 import windblownSeaSprayFrag from './windblown-sea-spray.frag.wgsl';
+import sleeperBodyVert from './sleeper-body.vert.wgsl';
+import sleeperBodyFrag from './sleeper-body.frag.wgsl';
 import sleeperInFogVert from './sleeper-in-fog.vert.wgsl';
 import sleeperInFogFrag from './sleeper-in-fog.frag.wgsl';
 import driftingSeaIceVert from './drifting-sea-ice.vert.wgsl';
@@ -196,6 +198,7 @@ export const WGSL = {
   "camp-flame-and-smoke": {vert:seaSurfaceFilmVert, frag:campFlameAndSmokeFrag},
   "shore-breaker": {vert:shoreBreakerVert, frag:shoreBreakerFrag},
   "windblown-sea-spray": {vert:windblownSeaSprayVert, frag:windblownSeaSprayFrag},
+  "sleeper-body": {vert:sleeperBodyVert, frag:sleeperBodyFrag},
   "sleeper-in-fog": {vert:sleeperInFogVert, frag:sleeperInFogFrag},
   "drifting-sea-ice": {vert:driftingSeaIceVert, frag:driftingSeaIceFrag},
   "fishing-tackle": {vert:fishingTackleVert, frag:fishingTackleFrag},

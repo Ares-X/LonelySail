@@ -305,7 +305,7 @@ function main() {
     handwritten.add(file + '.wgsl');
   // Fishing tackle and the rain are hand-maintained.
   for (const stage of ['fishing-tackle.vert', 'fishing-tackle.frag', 'rain.frag']) handwritten.add(stage + '.wgsl');
-  // The sleeper's fragment stage routes its distance-field queries through loops (one inlined copy per call site).
+  // The fog round the sleeper is hand-written; its body is a mesh (sleeper-body).
   handwritten.add('sleeper-in-fog.frag.wgsl');
   for (const file of ['lightning-channel.vert.wgsl', 'lightning-channel.frag.wgsl', 'camp-flame-and-smoke.frag.wgsl', 'camp-fire-composite.frag.wgsl']) handwritten.add(file);
   // Physical materials share the voyage's directional sky fill.

@@ -126,6 +126,8 @@ export default {
   "pier-reflection": "Pier reflection",
   "water-reflection": "Water reflection",
   "water-reflection-depth": "Water reflection depth",
+  "sleeper-body": "Sleeper body",
+  "sleeper-body-depth": "Sleeper body depth",
   "sea-image": "Sea image",
   "sea-image-depth": "Sea image depth",
   "shaded-image": "Shaded image",

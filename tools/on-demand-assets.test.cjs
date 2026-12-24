@@ -10,6 +10,7 @@ test('on-demand files include decorative fonts and art and the models of scenes 
     'assets/ui/cargo-plates.d89ea4cc6aae6bb8.webp', 'assets/ui/mail-boat.3158fafe681d0cdb.webp',
     'assets/fonts/sail-chart.208db83a9fb6cc3b.woff2',
     'assets/camp/stone-fire-pit.f8a620acee444f46.glb', 'assets/wildlife/green-sea-turtle.d3dee429cf7eb770.glb', 'assets/wildlife/humpback.ff92aa65887a0648.glb',
+    'assets/apparitions/cthulhu.bb8629e18e421840.glb',
     'assets/vessels/cabin-lantern.bc0a44d23cb1250f.glb', 'assets/archaeology/kiln-wreck.ab8e5abee24f14e3.glb']) {
     assert.equal(isOnDemand(file), true, file);
   }
