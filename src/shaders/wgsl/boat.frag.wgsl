@@ -96,6 +96,8 @@ var uWood_image: texture_2d_array<f32>;
 // False in the lean vessels and harbour works drawn while this one compiles without a program cache
 // (src/render/startup.js, #611): plain timber and canvas, without material grain, wear, lamps or coastal foliage.
 override richVessel: bool = true;
+// Trees carry in vWash the share of their pixels that is drawn and their tone (woodland.vert, near-tree.vert).
+override inWoods: bool = false;
 var<private> vWash_1: vec2<f32>;
 var<private> vW_1: vec3<f32>;
 var<private> vN_1: vec3<f32>;
@@ -705,6 +707,83 @@ fn patchEdge(uv_3: ptr<function, vec2<f32>>, centre_1: ptr<function, vec2<f32>>,
     return max(q_1.x, q_1.y);
 }
 
+// A sprig of leathery leaves. Each springs from the stem at its own angle and length, the last one from its end.
+// Farther off, where a leaf is under a few pixels, the sprig closes to a ragged tuft of the same cover.
+// `depth` runs from the heart of the crown to its surface.
+fn leafSprig(uv: vec2<f32>, seed: f32, depth: f32, tone: f32, view: vec3<f32>, albedo: ptr<function, vec3<f32>>, normal: ptr<function, vec3<f32>>, through: ptr<function, f32>) {
+    let q = vec2<f32>(2f * uv.x - 1f, uv.y);
+    let footprint = max(fwidth(q.x), fwidth(q.y));
+    let far = smoothstep(0.030f, 0.085f, footprint);
+    let edge = abs(dot(normalize(cross(dpdx(vW_1), dpdy(vW_1))), view));
+    let at = vec2<f32>(0.44f * q.x, q.y);
+    var cover = -1f;
+    var chance = vec2(0.5f);
+    var across = 0f;
+    var along = 0.5f;
+    if (far < 1f) {
+        cover = 0.007f * (1f - at.y) - abs(at.x) - 9f * step(0.74f, at.y);
+        for (var i = 0f; i < 9f; i += 1f) {
+            let h = fract(sin(vec3<f32>(12.99f, 78.23f, 39.35f) * (i + 1f) + seed * vec3<f32>(61.7f, 43.3f, 91.7f)) * 4375.85f);
+            let t = i / 8f;
+            let hand = select(-1f, 1f, fract(i * 0.5f) > 0.2f);
+            let turn = hand * mix(1.32f, 0.42f, t) * step(i, 7.5f) + 0.75f * (h.x - 0.5f);
+            let axis = vec2<f32>(sin(turn), cos(turn));
+            let from = at - vec2<f32>(0f, 0.05f + 0.62f * t);
+            let size = mix(0.34f, 0.27f, t) * (0.72f + 0.5f * h.y);
+            let run = dot(from, axis) / size;
+            let off = dot(from, vec2<f32>(axis.y, -axis.x)) / size + 0.10f * (h.z - 0.5f) * run * run;
+            let blade = (0.17f + 0.06f * h.z) * sin(3.14159f * pow(clamp(run, 0f, 1f), 0.82f)) - abs(off);
+            if (blade > 0f && run < 1f) {
+                cover = blade;
+                chance = h.xy;
+                across = off;
+                along = run;
+            }
+        }
+    }
+    var ragged = vec2<f32>(q.x + 7f * seed, q.y * 1.6f + 11f * seed) * 3.3f;
+    let clump = stoneNoise(&ragged);
+    var finer = ragged * 3.1f;
+    let tuft = 0.66f - length(vec2<f32>(0.80f * q.x, 1.72f * (q.y - 0.48f))) + 0.62f * (clump - 0.5f) + 0.52f * (stoneNoise(&finer) - 0.5f);
+    // A card seen along its own plane would show as a bar.
+    if (mix(4f * cover, tuft, far) < 0.55f * far * (1f - smoothstep(0.08f, 0.34f, edge)) || edge < 0.05f) {
+        discard;
+    }
+    let near = 1f - far;
+    let vein = (1f - smoothstep(0.008f, 0.03f, abs(across))) * near;
+    let old = smoothstep(0.93f, 0.99f, chance.x) * near;
+    let dark = mix(vec3<f32>(0.009f, 0.021f, 0.011f), vec3<f32>(0.017f, 0.024f, 0.011f), vec3(tone));
+    let light = mix(vec3<f32>(0.052f, 0.092f, 0.036f), vec3<f32>(0.108f, 0.118f, 0.046f), vec3(tone));
+    var colour = mix(dark, light, vec3(clamp(depth * depth * (0.55f + 0.45f * mix(chance.y, clump, far) + 0.12f * along), 0f, 1f)));
+    colour = mix(colour, vec3<f32>(0.115f, 0.078f, 0.032f) * depth, vec3(0.7f * old));
+    *albedo = colour * (1f + 0.35f * vein);
+    // Each leaf is cupped, and hangs a little differently from the next.
+    let tilt = (1.5f * across + 0.42f * (chance.x - 0.5f)) * near;
+    *normal = normalize(*normal + vec3<f32>(tilt, 0.12f + 0.3f * (chance.y - 0.5f) * near, -tilt));
+    *through = 0.34f * depth;
+}
+
+// The bark of an old tree in salt wind: long fissures that run with the limb, grey plates between them and pale lichen.
+// uv is metres round the limb and along it.
+fn weatheredBark(uv: vec2<f32>, pale: f32, tone: f32, foot: f32, albedo: ptr<function, vec3<f32>>, relief: ptr<function, f32>) {
+    let blur = max(fwidth(uv.x), fwidth(uv.y));
+    var slow = uv * vec2<f32>(9f, 2.6f) + vec2(5f * tone);
+    let drift = stoneNoise(&slow);
+    var strands = vec2<f32>(uv.x * 58f + 3.4f * drift, uv.y * 8.5f);
+    let ridge = abs(stoneNoise(&strands) - 0.5f) * 2f;
+    var chips = vec2<f32>(uv.x * 120f, uv.y * 43f + 2f * drift);
+    let grit = mix(stoneNoise(&chips), 0.5f, smoothstep(0.003f, 0.012f, blur));
+    let plate = mix(smoothstep(0.05f, 0.46f, ridge), 0.7f, smoothstep(0.006f, 0.03f, blur));
+    let lichen = smoothstep(0.60f, 0.74f, drift) * (0.4f + 0.6f * grit);
+    var colour = mix(vec3<f32>(0.026f, 0.021f, 0.016f), vec3<f32>(0.128f, 0.112f, 0.090f), vec3(plate * (0.62f + 0.55f * grit)));
+    colour = mix(colour, vec3<f32>(0.150f, 0.160f, 0.122f), vec3(0.55f * lichen));
+    // Moss and damp stay about the foot.
+    colour = mix(colour, vec3<f32>(0.036f, 0.046f, 0.022f), vec3(0.62f * (1f - smoothstep(0.1f, 0.9f, foot + 0.5f * drift))));
+    *albedo = colour * pale;
+    // A twig is thinner than its own fissures, and in the distance so is a bough.
+    *relief = (0.007f * plate + 0.0025f * grit) * (1f - smoothstep(0.0015f, 0.006f, blur));
+}
+
 // Fallback finish table from the frozen material shader. Unknown/plain colours keep only their rim.
 fn finishSkyResponse(material: f32, cloth: bool) -> f32 {
     if (cloth || material == 14f) { return 0.10f; }
@@ -712,7 +791,7 @@ fn finishSkyResponse(material: f32, cloth: bool) -> f32 {
     if (material == 24f || material == 25f || material == 17f || material == 18f) { return 0.22f; }
     if (material == 28f || material == 29f || material == 23f || material == 38f ||
         material == 27f || (material > 5.5f && material < 6.5f) || material == 7.25f ||
-        material == 7.375f || material == 7.40625f || material == 7.484375f || material == 7.46875f || material == 7.4375f) { return 0f; }
+        material == 7.375f || material == 7.40625f || material == 7.484375f || material == 7.46875f || material == 7.4375f || material == 7.453125f || material == 7.34375f) { return 0f; }
     if (material == 35f || material == 19.25f || material == 21f) { return 0.25f; }
     if (material == 19f || material == 2f || material == 22f || material == 30f || material == 33f) { return 0.55f; }
     if (material == 34f) { return 0.45f; }
@@ -1536,7 +1615,7 @@ fn shadeVessel() {
     }
     V_2 = normalize(unnamed.uCamPos - vW_1);
     // A blade of grass takes the light of the sky above it, from whichever side it is seen.
-    if (dot(N_2, V_2) < 0f && vM_1 != 7.40625f) {
+    if (dot(N_2, V_2) < 0f && vM_1 != 7.40625f && vM_1 != 7.453125f) {
         N_2 = -N_2;
     }
     vaultShade = 0f;
@@ -2605,6 +2684,10 @@ fn shadeVessel() {
             relief += close*.005f*(scale-1f);
             gloss_1 = 4f;
             specK_1 = .013f;
+        } else if (vM_1 == 7.34375f) {
+            weatheredBark(vUV_1, vC_1.z, vWash_1.y, vC_1.y, &alb_1, &relief);
+            gloss_1 = 4f;
+            specK_1 = 0.01f;
         } else if (vM_1 == 7.40625f) {
             gloss_1 = 4f;
             specK_1 = 0.012f;
@@ -2733,6 +2816,10 @@ fn shadeVessel() {
             trans = 0.15f * top_1;
             gloss_1 = 4f;
             specK_1 = 0.009f;
+        } else if (vM_1 == 7.453125f) {
+            leafSprig(vUV_1, fract(vC_1.z), floor(vC_1.z) / 7f, vWash_1.y, V_2, &alb_1, &N_2, &trans);
+            gloss_1 = 11f;
+            specK_1 = 0.03f;
         } else if (vM_1 == 7.4375f) {
             p_10 = vUV_1 * 2f - vec2(1f);
             uv_18 = p_10 + vec2(vC_1.z * 21.72f);
@@ -2922,7 +3009,7 @@ fn shadeVessel() {
     } else {
         // The lean vessels of #611: weathered timber, canvas sails, and no coastal foliage, whose cards take their
         // outline from the full material. (Some parts keep coordinates in their vertex colour, not a colour.)
-        if (vM_1 == 7.375f) || (vM_1 == 7.4375f) || (vM_1 == 7.46875f) || (vM_1 == 7.484375f) {
+        if (vM_1 == 7.375f) || (vM_1 == 7.4375f) || (vM_1 == 7.453125f) || (vM_1 == 7.46875f) || (vM_1 == 7.484375f) {
             discard;
         }
         alb_1 = vec3<f32>(0.3f, 0.26f, 0.21f);
@@ -2939,7 +3026,7 @@ fn shadeVessel() {
             relief = cloth.relief;
         }
     }
-    if ((((((((((vM_1 == 1f) && (unnamed.uCanvasMetres.x == 0f)) || (vM_1 == 5f)) || (vM_1 == 15f)) || (vM_1 == 40f)) || (vM_1 == 46f)) || (vM_1 == 31f)) || (vM_1 == 17f)) || (vM_1 == 18f)) || (vM_1 == 19f)) || (vM_1 == 22f) {
+    if ((((((((((vM_1 == 1f) && (unnamed.uCanvasMetres.x == 0f)) || (vM_1 == 5f)) || (vM_1 == 15f)) || (vM_1 == 40f)) || (vM_1 == 46f)) || (vM_1 == 31f)) || (vM_1 == 17f)) || (vM_1 == 18f)) || (vM_1 == 19f)) || (vM_1 == 22f) || (vM_1 == 7.34375f) {
         dx_5 = dpdx(vW_1);
         dy_5 = dpdy(vW_1);
         across_1 = cross(dy_5, N_2);
@@ -3234,6 +3321,14 @@ fn main(@location(4) vWash: vec2<f32>, @location(0) vW: vec3<f32>, @location(1) 
     if richVessel {
     } else {
         if leanDissolveCell(leanPixel.xy) >= unnamed.uLeanShare {
+            discard;
+        }
+    }
+    // The far card of a tree keeps the grains below its share, the near tree those above.
+    if inWoods {
+        let grain = leanDissolveCell(leanPixel.xy);
+        let hidden = select(1f + vWash.x - grain, grain - vWash.x, vWash.x >= 0f);
+        if (hidden > 0f || vWash.x == 0f) {
             discard;
         }
     }
