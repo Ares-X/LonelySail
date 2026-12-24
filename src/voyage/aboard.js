@@ -43,7 +43,7 @@ export let
 // Only a played voyage reaches these.
 export let
   Archaeology, CampCooking, ChartSurvey, FishMarket, FishingEcology, FishingHUD, FishingRodMotion, FishingStation,
-  HarbourContracts, HelmAssist, Keys, PortOffice, Provisions, StoryEvents, StoryPlaces, Treasury, VoyageLog, campScene, portLightPool, clearGraphicsVoyage,
+  HarbourContracts, HelmAssist, Keys, PortOffice, Provisions, ShipHistory, StoryEvents, StoryPlaces, Treasury, VoyageLog, campScene, portLightPool, clearGraphicsVoyage,
   advanceWorldCircuit, crossPolarFrame, departureSailArea, feedingCell, feedingTurn, fishingGroundAt, frame, input, keyHelm, modalPaused,
   readGraphicsVoyage, resetVoyageClock, schoolProfile, setSail, stopAnimationLoop, strikeGrounding, voyageRate;
 
@@ -52,7 +52,7 @@ export function comeAboard(crew) {
     Anchorage, Archaeology, Cabin, CampCooking, CampLife, CampShore, ChartSurvey, DeckWalk, DeepShadow, EncounterVessel, FishMarket,
     Fishing, FishingEcology, FishingHUD, FishingRodMotion, FishingStation, FishingVisual, FogShip, FogVoyage, FogWater, FreeSeaEncounters, SeaWatch,
     Freight, HarbourContracts, HelmAssist, HomeBay, Keys, Ledger, MailRelay, Naturalist, OffshoreMail, PassagePilot,
-    PortOffice, Provisions, SailTrial, ShoreSalvage, Snd, StoryCutscene, StoryEvents, StoryPlaces, TempleView, Treasury, UI, VoyageLog, VoyageSurvival,
+    PortOffice, Provisions, SailTrial, ShipHistory, ShoreSalvage, Snd, StoryCutscene, StoryEvents, StoryPlaces, TempleView, Treasury, UI, VoyageLog, VoyageSurvival,
     advanceWorldCircuit, drawFrontSpray, drawDeckCargo, drawAdrift, campScene, portLightPool, clearGraphicsVoyage, crossPolarFrame, departureSailArea, feedingCell, feedingTurn, fishingGroundAt,
     frame, input, isDeparturePreview, keyHalyard, keyHelm, modalPaused, readGraphicsVoyage,
     permitsShoalFeedingSign, refreshDepartureWeather, resetVoyageClock, schoolProfile, setSail, stopAnimationLoop, strikeGrounding, voyageRate, workedWaterNear

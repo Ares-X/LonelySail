@@ -66,6 +66,23 @@ export const voyageLogRecord={
   }
 };
 
+export const shipHistoryRecord={
+  noteLimit:24, tempers:['shoal','seas','cargo','passage'],
+  kinds:['torn','mended','canvas','patched','hull','cargo','catch','swept','raised'],
+  fresh:()=>({metres:0,shoal:0,crests:0,deliveries:0,wave:null,seas:[],notes:[],tempers:[]}),
+  valid(history) {
+    const water=value=>value===null || (typeof value==='string' && value.length<=48);
+    const dated=entry=>Number.isSafeInteger(entry?.day) && entry.day>0 && water(entry.water);
+    return [history.metres,history.shoal].every(n=>Number.isFinite(n) && n>=0) &&
+      [history.crests,history.deliveries].every(n=>Number.isSafeInteger(n) && n>=0) &&
+      (history.wave===null || (dated(history.wave) && Number.isFinite(history.wave.height))) &&
+      [history.seas,history.notes,history.tempers].every(Array.isArray) && history.seas.every(dated) &&
+      history.notes.length<=this.noteLimit && history.notes.every(note=>dated(note) && this.kinds.includes(note.kind) &&
+        (note.cargo===undefined || typeof note.cargo==='string')) &&
+      history.tempers.length<=2 && history.tempers.every(id=>this.tempers.includes(id));
+  }
+};
+
 export const albumRecord={
   capacity:8,
   validateArchiveAlbum(journal) {
