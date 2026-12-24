@@ -16,6 +16,10 @@ const PineCampSite = (() => {
       return {u:dx*vz-dz*vx,v:dx*vx+dz*vz};
     },
     get pines() { return pineIsland.scenery.edge; },
+    walk:{uMin:-13,uMax:13,vMin:-11,vMax:11.5},
+    // Where the tide leaves timber, and the feet of the trees that drop their dead wood.
+    strand:{count:5,from:-9,to:12.5,top:-3,bottom:-11,level:.98},
+    get windfalls() { return this.pines.filter(({u,v})=>Math.abs(u)<11 && v<10.5).map(({u,v})=>[u,v]); },
     sand(u,v) {
       // Follow the worn landing path and the strip of bare ground around the
       // fire ring used by the shore material. Step off them into pine litter.

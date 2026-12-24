@@ -2,12 +2,18 @@
 //   cut    metres along the grain, and a board number plus the fraction from one edge to the other;
 //   colour the timber's history, not a colour: [what is left of the pitch or paint 0–1,
 //          rubbed bare 0–1 (negative: grime in a corner), how new the stock is 0–1].
-import { BufferAttribute, CatmullRomCurve3, CylinderGeometry, Quaternion, TubeGeometry, Vector3 } from 'three';
+// Each ship was built of what grew near her yard: grown() names the timber and, on agedPaint, what it was painted with.
+import { BufferAttribute, BufferGeometry, CatmullRomCurve3, CylinderGeometry, Quaternion, TubeGeometry, Vector3 } from 'three';
 import { TAU, clamp, lerp, smooth } from '../../core/math.js';
 import { vesselMaterial } from '../materials.js';
+import { bevelledBeam } from './timber.js';
 import { addGeometry } from './to-mesh.js';
 
 const white=[1,1,1];
+/** Timbers and paints as aged-timber.wgsl numbers them. */
+export const pine=0, hardwood=1, bamboo=2, cinnabar=1, chalk=2, lampblack=3;
+/** The third history channel for stock of a given kind: newness 0–1. */
+export const grown=(kind,newness)=>2*kind+clamp(newness,0,1);
 // A fixed draw per board, so she is the same boat on every visit.
 export const chance=n=>{ const v=Math.sin(n*127.1+311.7)*43758.5453; return v-Math.floor(v); };
 // Slow wandering of an edge along its length, -1 to 1. Metres in, one draw per unit.
@@ -106,6 +112,50 @@ export function sweptTimber({rows,seed,history,sides=14,steps=20}) {
   return timber;
 }
 
+/**
+ * A thin pole bent through the given points. bend is the axis square to the plane it bends in. A culm of bamboo swells
+ * at its nodes, one every `nodes` metres of its cut, which is where the shader draws them.
+ */
+export function bentPole(mesh,{points,radius,seed,history,sides=9,spacing=.3,nodes=0,bend=[1,0,0]},material=vesselMaterial.agedSpar) {
+  const path=new CatmullRomCurve3(points.map(v=>new Vector3(...v))), length=path.getLength(), from=nodes?nodes*Math.floor(9*chance(seed))+.4*nodes:3*chance(seed);
+  const stations=[0,length], ribs=[];
+  if(nodes)for(let s=nodes-from%nodes;s<length;s+=nodes)if(s>.03&&s<length-.03){ ribs.push(s);stations.push(s-.013,s,s+.013); }
+  for(let s=spacing;s<length-.05;s+=spacing)if(!ribs.some(r=>Math.abs(r-s)<.08))stations.push(s);
+  stations.sort((a,b)=>a-b);
+  const axis=new Vector3(...bend), at=new Vector3(), along=new Vector3(), p=[],n=[],cut=[],index=[];
+  const ring=(s,scale=1,cap=0)=>{
+    path.getPointAt(clamp(s/length,0,1),at);path.getTangentAt(clamp(s/length,0,1),along);
+    const over=axis.clone().cross(along).normalize(), out=along.clone().cross(over);
+    const r=scale*radius(s/length)*(ribs.includes(s)?1.13:1)*(1+.03*wander(s*1.7,seed));
+    for(let k=0;k<=sides;k++){
+      const a=TAU*k/sides, d=out.clone().multiplyScalar(Math.cos(a)).addScaledVector(over,Math.sin(a));
+      p.push(at.x+r*d.x,at.y+r*d.y,at.z+r*d.z);
+      n.push(...(cap?along.clone().multiplyScalar(cap):d).toArray());
+      cut.push(...(cap?[r*Math.cos(a)+seed,4*seed+.5+.45*scale*Math.sin(a)]:[from+s,4*seed+3.999*k/sides]));
+    }
+  };
+  const skin=(row,flip)=>{ for(let k=0;k<sides;k++){ const a=row+k,b=a+1,c=b+sides+1,d=a+sides+1; index.push(...(flip?[a,b,c,a,c,d]:[a,c,b,a,d,c])); } };
+  stations.forEach((s,i)=>{ if(i)skin((i-1)*(sides+1)); ring(s); });
+  for(const [s,cap] of [[0,-1],[length,1]]){ const row=p.length/3; ring(s,1,cap); ring(s,.02,cap); skin(row,cap<0); }
+  const pole=new BufferGeometry();
+  pole.setIndex(index);
+  pole.setAttribute('position',new BufferAttribute(new Float32Array(p),3));
+  pole.setAttribute('normal',new BufferAttribute(new Float32Array(n),3));
+  pole.setAttribute('cut',new BufferAttribute(new Float32Array(cut),2));
+  const solid=pole.toNonIndexed(), colors=new Float32Array(solid.attributes.position.count*3);
+  for(let i=0;i<colors.length;i+=3)colors.set(history,i);
+  solid.setAttribute('color',new BufferAttribute(colors,3));
+  addGeometry(mesh,solid,white,material);
+}
+
+/** A squared board between two corners, laid by a hand that did not measure twice. skew turns it, in radians, about `about`. */
+export function addBoard(mesh,lo,hi,{bevel=.006,skew=0,about='z',...finish},material=vesselMaterial.agedTimber) {
+  const size=hi.map((v,i)=>v-lo[i]);
+  const board=sawn(bevelledBeam({width:size[0],height:size[1],length:size[2],bevel:Math.min(bevel,.3*Math.min(...size))}),finish);
+  if(skew)board[about==='x'?'rotateX':about==='y'?'rotateY':'rotateZ'](skew);
+  addGeometry(mesh,board.translate(...lo.map((v,i)=>v+size[i]/2)),white,material);
+}
+
 /** Old rope through the given centres, in metres. tint is the hemp's linear albedo. */
 export function agedCord(mesh,{points,radius,segments,sides=6,tint,closed=false},material=vesselMaterial.agedCord) {
   const path=new CatmullRomCurve3(points.map(v=>v.isVector3?v:new Vector3(...v)),closed);
@@ -116,12 +166,12 @@ export function agedCord(mesh,{points,radius,segments,sides=6,tint,closed=false}
   addGeometry(mesh,line,tint,material);
 }
 
-/** Turns of a lashing round a spar: axis along `along`, one turn per rope thickness. */
-export function lashing(mesh,{at,along,radius,turns,rope,tint,sides=5}) {
+/** Turns of a lashing round a spar: axis along `along`, one turn per rope thickness, each drawn with `round` chords. */
+export function lashing(mesh,{at,along,radius,turns,rope,tint,sides=5,round=14}) {
   const axis=new Vector3(...along).normalize(), side=new Vector3(0,0,1).cross(axis);
   if(side.lengthSq()<1e-4)side.set(1,0,0);
   side.normalize();
-  const over=axis.clone().cross(side), steps=turns*14;
+  const over=axis.clone().cross(side), steps=turns*round;
   const points=Array.from({length:steps+1},(_,i)=>{
     const a=TAU*i*turns/steps, d=(i/steps-.5)*turns*rope*2.02, r=radius+rope*(.86+.09*wander(i*.22,turns));
     return new Vector3(...at).addScaledVector(axis,d).addScaledVector(side,r*Math.cos(a)).addScaledVector(over,r*Math.sin(a));

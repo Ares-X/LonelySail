@@ -180,7 +180,9 @@ export const shores = {
           [24, 2, -59],
         ],
         3,
-      ),posts:[-43.52,-47.65,-50.34,-53.1,-55.67,-58.16,-60.5]},
+      ),
+      // The lighter rides the tide and the pier does not. Seaward of the hinge a gangway rolls on her after deck.
+      hinge:[24,1.95,4.6],posts:[-43.52,-47.65,-50.34,-53.1,-55.67,-58.16,-60.5]},
       walk(
         sceneLabels['shore-seawall-street'],
         [

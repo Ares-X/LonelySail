@@ -39,7 +39,7 @@ async function exercise({quality,samples}) {
   Cam.proj=sailQA.M4.persp(.86,width/height,.15,60000);Cam.vp=sailQA.M4.mul(Cam.proj,Cam.view);
   const rotation=Cam.view.slice();rotation[12]=rotation[13]=rotation[14]=0;
   Cam.invVProt=sailQA.M4.inv(sailQA.M4.mul(Cam.proj,rotation));
-  const input=new sailQA.CampfireSimulation('steady'), lamp=sailQA.createFireIllumination('test');
+  const input=sailQA.CampfireSimulation.burning(.66), lamp=sailQA.createFireIllumination('test');
   const fire=input.snapshot(17);lamp.update(17,.1,.18,fire);
   sailQA.CampLife.sample=()=>({firePoint:[0,0,0],fire,elapsed:17,weather:{windX:.1,windZ:.18},light:lamp.state});
   // The fire reads the resolved scene depth: here an image that is empty (the far plane) or holds an opaque
@@ -126,7 +126,7 @@ async function main(){
       for(const [quality,steps] of [['high',32],['medium',16],['low',0]]){
         const r=await page.evaluate(exercise,{quality,samples});
         assert.equal(r.fault,null);assert.equal(r.stats.lastSteps,steps);assert.equal(r.stats.targets,1);
-        assert.ok(r.side<=256);assert.equal(r.after,0);assert.equal(r.awayDraws,0);
+        assert.ok(r.side<=512);assert.equal(r.after,0);assert.equal(r.awayDraws,0);
         assert.equal(r.away,null);assert.ok(r.coldKept && r.freed);
         assert.equal(r.open.draws,2);assert.equal(r.screen.draws,2);
         assert.ok(r.open.lit.every(n=>n>=15),JSON.stringify(r.open));

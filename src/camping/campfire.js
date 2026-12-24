@@ -1,15 +1,13 @@
 import { clamp, lerp } from '../core/math.js';
 
 // Adapted from YunYanJi's CampfireSimulation and fireIllumination at 01acc695.
-const CAMPFIRE_LEVELS = {
-  out: { flame: 0, embers: 0, heat: 0 },
-  embers: { flame: 0, embers: .58, heat: .23 },
-  small: { flame: .27, embers: .52, heat: .40 },
-  steady: { flame: .62, embers: .78, heat: .70 },
-  roaring: { flame: .98, embers: 1, heat: 1 },
-};
-const CAMPFIRE_FUEL_PER_LOG = .18;
-export const CAMPFIRE_LOG_SLOTS = 4;
+// The hearth is its fuel. A heap of five billets burns for most of a night, sinks as it goes and ends as coals.
+export const HEARTH_BILLETS = 5;
+export const BILLET = 1 / HEARTH_BILLETS;
+// Below this there is nothing left to flame, only a bed that goes on glowing.
+const COALS = .12;
+const flameOf = fuel => .98 * clamp((fuel - .1) / .7, 0, 1) ** .8;
+const DRAW = .0026, REST = -.285, COAL_BURN = .00035;
 
 function checkCampfireTime(seconds) {
   if (!Number.isFinite(seconds) || seconds < 0) {
@@ -18,24 +16,28 @@ function checkCampfireTime(seconds) {
 }
 
 export class CampfireSimulation {
-  #initialState;
-  #state;
-  #fuel;
-  #flame;
-  #heat;
-  #embers;
-  #addedLogs;
-  #feedId;
-  #feedTime;
-  #extinguishedAt;
-  #revision = -1;
+  #fuel = 0;
+  #lit = false;
+  #flame = 0;
+  #heat = 0;
+  #embers = 0;
+  #feedId = 0;
+  #feedTime = null;
+  #extinguishedAt = null;
 
-  constructor(initialState = 'steady') {
-    if (typeof initialState !== 'string' || !Object.hasOwn(CAMPFIRE_LEVELS, initialState)) {
-      throw new RangeError('Unknown campfire state');
-    }
-    this.#initialState = initialState;
-    this.reset();
+  // A hearth that is already burning evenly, for whoever finds one.
+  static burning(fuel) {
+    const fire = new CampfireSimulation();
+    fire.#fuel = fuel; fire.#lit = fuel > 0;
+    fire.#settle(1);
+    return fire;
+  }
+
+  #settle(approach) {
+    const flame = this.#lit ? flameOf(this.#fuel) : 0, bed = this.#lit ? Math.min(1, this.#fuel / .08) : 0;
+    this.#flame = lerp(this.#flame, flame, approach);
+    this.#heat = lerp(this.#heat, bed * (.2 + .8 * flame), approach);
+    this.#embers = lerp(this.#embers, bed * (.5 + .5 * flame), approach);
   }
 
   // delta and elapsed come from the same caller-owned clock. elapsed is the end of this step.
@@ -43,24 +45,23 @@ export class CampfireSimulation {
     checkCampfireTime(delta);
     checkCampfireTime(elapsed);
     if (delta === 0) return;
-
-    if (this.#state !== 'out') {
-      const burnRate = this.#state === 'embers' ? .000025 : .00008 + CAMPFIRE_LEVELS[this.#state].flame * .00024;
-      const secondsLeft = this.#fuel / burnRate;
-      this.#fuel = Math.max(0, this.#fuel - delta * burnRate);
-      if (this.#fuel === 0) {
-        this.#state = 'out';
-        this.#extinguishedAt = Math.max(0, elapsed - (delta - secondsLeft));
-        this.#revision += 1;
+    if (this.#lit) {
+      // A tall fire eats its wood faster than a low one. Both parts have a closed form, so one long step
+      // over a night burns exactly what its frames would have.
+      let left = delta;
+      if (this.#fuel > COALS) {
+        const flaming = Math.log((this.#fuel - REST) / (COALS - REST)) / DRAW;
+        if (left < flaming) { this.#fuel = REST + (this.#fuel - REST) * Math.exp(-DRAW * left); left = 0; }
+        else { this.#fuel = COALS; left -= flaming; }
+      }
+      const coals = this.#fuel / COAL_BURN;
+      if (left < coals) this.#fuel -= left * COAL_BURN;
+      else {
+        this.#fuel = 0; this.#lit = false;
+        this.#extinguishedAt = Math.max(0, elapsed - (left - coals));
       }
     }
-
-    const level = CAMPFIRE_LEVELS[this.#state];
-    const fuelResponse = Math.min(1, this.#fuel / CAMPFIRE_FUEL_PER_LOG);
-    const approach = -Math.expm1(-delta / 1.35);
-    this.#flame = lerp(this.#flame, level.flame * fuelResponse, approach);
-    this.#heat = lerp(this.#heat, level.heat * fuelResponse, approach);
-    this.#embers = lerp(this.#embers, level.embers * fuelResponse, approach);
+    this.#settle(-Math.expm1(-delta / 1.35));
   }
 
   // Rest advances only the fire. Rebase the two transient effects onto the
@@ -72,83 +73,56 @@ export class CampfireSimulation {
   }
 
   checkpoint() {
-    return {state:this.#state, fuel:this.#fuel, addedLogs:this.#addedLogs, feedId:this.#feedId,
-      flame:this.#flame, heat:this.#heat, embers:this.#embers,
+    return {fuel:this.#fuel, lit:this.#lit, feedId:this.#feedId, flame:this.#flame, heat:this.#heat, embers:this.#embers,
       feedTime:this.#feedTime, extinguishedAt:this.#extinguishedAt};
   }
 
   static restore(saved, elapsed) {
-    if (!saved || typeof saved.state !== 'string' || !Object.hasOwn(CAMPFIRE_LEVELS, saved.state) ||
+    if (!saved || typeof saved.lit !== 'boolean' ||
         ![saved.fuel,saved.flame,saved.heat,saved.embers].every(v=>Number.isFinite(v) && v>=0 && v<=1) ||
-        !Number.isInteger(saved.addedLogs) || saved.addedLogs<0 || saved.addedLogs>CAMPFIRE_LOG_SLOTS ||
-        !Number.isSafeInteger(saved.feedId) || saved.feedId<saved.addedLogs ||
+        !Number.isSafeInteger(saved.feedId) || saved.feedId<0 ||
         ![saved.feedTime,saved.extinguishedAt].every(t=>t===null || (Number.isFinite(t) && t<=elapsed))) return null;
-    const fire=new CampfireSimulation(saved.state);
-    fire.#fuel=saved.fuel; fire.#addedLogs=saved.addedLogs; fire.#feedId=saved.feedId;
+    const fire=new CampfireSimulation();
+    fire.#fuel=saved.fuel; fire.#lit=saved.lit && saved.fuel>0; fire.#feedId=saved.feedId;
     fire.#flame=saved.flame; fire.#heat=saved.heat; fire.#embers=saved.embers;
     fire.#feedTime=saved.feedTime; fire.#extinguishedAt=saved.extinguishedAt;
     return fire;
   }
 
-  setState(state, elapsed, immediate = false) {
-    if (typeof state !== 'string' || !Object.hasOwn(CAMPFIRE_LEVELS, state)) return false;
-    checkCampfireTime(elapsed);
-    if (state === 'out' && this.#state !== 'out') this.#extinguishedAt = elapsed;
-    this.#state = state;
-    this.#revision += 1;
-    if (state !== 'out') this.#fuel = Math.max(this.#fuel, .12);
-    if (immediate || state === 'out' || state === 'embers') {
-      const level = CAMPFIRE_LEVELS[state];
-      this.#flame = level.flame;
-      this.#heat = level.heat;
-      this.#embers = level.embers;
-    }
+  ignite() {
+    if (this.#lit || !this.#fuel) return false;
+    this.#lit = true;
     return true;
   }
 
   addWood(elapsed) {
     checkCampfireTime(elapsed);
-    if (this.#fuel >= .98 && this.#addedLogs >= CAMPFIRE_LOG_SLOTS) return false;
-    this.#fuel = Math.min(1, this.#fuel + CAMPFIRE_FUEL_PER_LOG);
-    this.#addedLogs = Math.min(CAMPFIRE_LOG_SLOTS, this.#addedLogs + 1);
+    if (this.#fuel > 1 - BILLET * .5) return false;
+    this.#fuel = Math.min(1, this.#fuel + BILLET);
     this.#feedTime = elapsed;
     this.#feedId += 1;
-    this.#revision += 1;
-    if (this.#state === 'embers') this.#state = 'small';
     return true;
-  }
-
-  reset() {
-    this.#state = this.#initialState;
-    this.#fuel = .66;
-    const level = CAMPFIRE_LEVELS[this.#state];
-    this.#flame = level.flame;
-    this.#heat = level.heat;
-    this.#embers = level.embers;
-    this.#addedLogs = 0;
-    this.#feedId = 0;
-    this.#feedTime = null;
-    this.#extinguishedAt = null;
-    this.#revision += 1;
   }
 
   snapshot(elapsed) {
     checkCampfireTime(elapsed);
     const feedAge = this.#feedTime === null ? null : Math.max(0, elapsed - this.#feedTime);
-    const catching = feedAge !== null && feedAge < 24
+    const burning = this.#lit && this.#fuel > COALS;
+    const catching = this.#lit && feedAge !== null && feedAge < 24
       ? -Math.expm1(-feedAge * .65) * Math.exp(-feedAge / 9) : 0;
-    const smoulder = feedAge !== null && feedAge < 16 ? Math.exp(-feedAge / 4) : 0;
-    const burning = this.#state !== 'out' && this.#state !== 'embers';
+    const smoulder = this.#lit && feedAge !== null && feedAge < 16 ? Math.exp(-feedAge / 4) : 0;
     const flame = burning ? clamp(this.#flame + catching * .22, 0, 1) : 0;
-    const cold = this.#state === 'out';
-    const smoke = cold
+    const smoke = !this.#lit
       ? (this.#extinguishedAt === null ? 0 : .16 * Math.exp(-Math.max(0, elapsed - this.#extinguishedAt) / 5))
-      : clamp(.08 + flame * .24 + smoulder * .3, 0, 1);
+      : clamp(.05 + flame * .17 + smoulder * .2, 0, 1);
     return {
-      state: this.#state, fuel: this.#fuel,
-      heat: cold ? 0 : clamp(this.#heat + catching * .1, 0, 1),
-      flame, embers: cold ? 0 : this.#embers, smoke,
-      addedLogs: this.#addedLogs, feedId: this.#feedId, feedAge, revision: this.#revision,
+      state: !this.#lit ? 'out' : burning ? 'burning' : 'embers', fuel: this.#fuel,
+      // The billets that still have a shape: the last one goes when only coals are left.
+      billets: this.#fuel > COALS ? Math.min(HEARTH_BILLETS, Math.ceil(this.#fuel / BILLET - .35)) : 0,
+      full: this.#fuel > 1 - BILLET * .5,
+      heat: this.#lit ? clamp(this.#heat + catching * .1, 0, 1) : 0,
+      flame, embers: this.#lit ? this.#embers : 0, smoke,
+      feedId: this.#feedId, feedAge,
     };
   }
 }

@@ -1,0 +1,199 @@
+// The water's edge on a sandy shore, shared by the land (island.frag.wgsl) and the sea (ocean.frag.wgsl). Their two meshes
+// cross along the straight sides of the terrain's cells. Both hand this strip over to the same shading, worked out from the
+// smooth bed in uStrandMap (world/strand.js) at the point they cover, so the crossing leaves no mark: where the water ends
+// is decided here. Each includes this text with strand-bed.wgsl and thin-lace.wgsl, declares uBubbleRaft and the uniforms uSwash,
+// uSurf, uSunDir, uMoonDir, uAmbTop, uNight and uShallow, and gives its own light and mirrored sky.
+
+fn strandHash(p: vec2<f32>) -> f32 {
+    var q = fract(vec3<f32>(p.x, p.y, p.x) * 0.1031f);
+    q = q + dot(q, q.yzx + 33.33f);
+    return fract((q.x + q.y) * q.z);
+}
+
+fn strandNoise(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let f = p - i;
+    let u = f * f * f * (f * (f * 6f - 15f) + 10f);
+    var h = vec4(0f);
+    for (var k = 0u; k < 4u; k++) { h = vec4(h.yzw, strandHash(i + vec2<f32>(f32(k & 1u), f32(k >> 1u)))); }
+    return mix(mix(h.x, h.y, u.x), mix(h.z, h.w, u.x), u.y);
+}
+
+// How much of a low sun or moon clears the hills behind the beach, for the water and for the islands that have no survey of
+// their own relief: as soft as coastalVisibility (island.frag.wgsl), so that a hill's shadow runs on across the water's edge.
+fn strandSun(xz: vec2<f32>, height: f32, light: vec3<f32>) -> f32 {
+    let wide = unnamed.uStrand[1];
+    let level = length(light.xz);
+    if (wide.w == 0f || light.y < -0.02f || light.y > 0.75f * level) { return 1f; }
+    var horizon = 0f;
+    var run = 22f;
+    for (var i = 0; i < 5; i++) {
+        let at = xz + light.xz * (run / level);
+        let off = abs(at - unnamed.uCamPos.xz) * wide.z * 256f;
+        let hill = textureSampleLevel(uStrandMap_image, uStrandMap_sampler, (at + wide.xy) * wide.z, 1i, 0f).x;
+        horizon = max(horizon, (hill - max(height, 0f) - 2.7f) / run * (1f - smoothstep(90f, 108f, max(off.x, off.y))));
+        run *= 2.08f;
+    }
+    return smoothstep(-0.055f, 0.078f, light.y / level - horizon);
+}
+
+fn strandTone(at: vec4<f32>) -> vec3<f32> {
+    let ends = at.zw / max(at.y, 0.001f);
+    // The brown sands are redder than the pale ones.
+    return vec3<f32>(ends.x, mix(ends.y, ends.x, mix(0.48f, 0.68f, smoothstep(0.2f, 0.32f, ends.x))), ends.y);
+}
+
+struct Strand {
+    // How far this shading stands in for the land's own, up to where the beach is dry, and for the sea's, out to where it is deep.
+    ashore: f32,
+    afloat: f32,
+    // Metres of the bed above the still water, below it where negative, and of water over it.
+    above: f32,
+    water: f32,
+    // How sandy the ground is, its height and its slopes along x and z once smoothed, and its colour when dry.
+    sandy: f32,
+    height: f32,
+    rise: vec2<f32>,
+    tone: vec3<f32>,
+    damp: f32,
+    sheen: f32,
+    foam: f32,
+    normal: vec3<f32>,
+}
+
+const noStrand = Strand(0f, 0f, 0f, 0f, 0f, 0f, vec2<f32>(0f), vec3<f32>(0f), 0f, 0f, 0f, vec3<f32>(0f, 1f, 0f));
+
+// tide: the level, and how far up the ebb has left the shore wet. dx, dy: the metres one pixel spans.
+fn strandEdge(xz: vec2<f32>, tide: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> Strand {
+    let bed = strandAt(xz);
+    var s = noStrand;
+    s.above = bed.at.x - tide.x;
+    s.water = max(0f, -s.above);
+    let ebb = max(0f, tide.y - tide.x);
+    if (bed.at.y * bed.cover < 0.004f || s.above < -1.6f) { return s; }
+    s.tone = strandTone(bed.at);
+    // The slope of the smooth bed, and the way out to sea.
+    let e = 2.5f;
+    let rise = vec2<f32>(strandAt(xz + vec2<f32>(e, 0f)).at.x - strandAt(xz - vec2<f32>(e, 0f)).at.x,
+        strandAt(xz + vec2<f32>(0f, e)).at.x - strandAt(xz - vec2<f32>(0f, e)).at.x) / (2f * e);
+    s.height = bed.at.x;
+    s.rise = rise;
+    s.sandy = smoothstep(0.02f, 0.4f, bed.at.y) * bed.cover;
+    let slope = clamp(length(rise), 0.012f, 0.4f);
+    let out = -rise / max(length(rise), 0.0001f);
+    let across = max(length(dx), length(dy));
+    // Cusps and hollows a few metres across wander over a real beach. Their height follows the slope, so that the edge
+    // swings as far on a flat shore as on a steep one.
+    let ground = xz + unnamed.uStrand[2].xy;
+    let place = ground - floor(ground / 4096f) * 4096f;
+    let mids = 1f - smoothstep(0.5f, 2f, across);
+    let cusp = 6.5f * (strandNoise(place / 13f) - 0.5f) + 2f * mids * (strandNoise(place.yx / 4.1f + vec2<f32>(5.3f, 1.9f)) - 0.5f);
+    s.above += cusp * min(slope, 0.09f);
+
+    // Run-up above the still water from the offshore height and length of the swell (uSurf = sqrt(Hs L)) over the local
+    // slope, after Stockdon et al. (2006): the reach two bores in a hundred exceed. Flat water barely moves.
+    let beta = clamp(slope, 0.02f, 0.1f);
+    let runup = 1.1f * unnamed.uSurf * (0.35f * beta + 0.5f * sqrt(0.563f * beta * beta + 0.004f));
+    // Metres of sand across the slope from the still water's edge, and the same for the reach.
+    let up = s.above / slope;
+    // Each crest of the first swell band sends one bore up the sand, in step with the crest the sea draws. It comes in over
+    // the shallows as a low white line, runs up, stands, and drains back more slowly than it came.
+    let cycles = unnamed.uSwash.w - unnamed.uSwash.z * dot(unnamed.uSwash.xy, xz) + 0.55f * (strandNoise(place / 31f) - 0.5f);
+    let bore = floor(cycles);
+    let shoal = (0.10f + 0.55f * runup) / slope;
+    let still = max(0f, -s.above);
+    let energy = smoothstep(0.08f, 0.9f, runup);
+    var film = 0f;
+    var dried = 9f;
+    let coarse = 1f - smoothstep(0.12f, 0.6f, across);
+    for (var j = 0; j < 3; j++) {
+        let id = bore - f32(j);
+        let t = cycles - id;
+        // It spreads in tongues, and no two of them reach as far.
+        let tongue = 0.62f * strandNoise(place / 5.7f + vec2<f32>(0.37f, 0.71f) * id) + 0.38f * strandNoise(place.yx / 2.1f + vec2<f32>(1.3f, 0.2f) * id);
+        let reach = max(0.02f, runup * (0.38f + 0.62f * strandHash(vec2<f32>(id, 17.3f))) * (0.6f + 0.8f * tongue)) / slope;
+        let climb = clamp((t - 0.35f) / 0.3f, 0f, 1f);
+        let drain = clamp((t - 0.65f) / 0.75f, 0f, 1f);
+        // Where the front stands: off the beach, climbing, or falling back.
+        var front = reach * sin(1.5708f * climb);
+        let wobble = (tongue - 0.5f) * 0.35f * shoal;
+        if (t < 0.35f) { front = -(shoal + wobble) * (1f - t / 0.35f); }
+        if (t > 0.65f) { front = reach * (1.12f * cos(1.5708f * drain) - 0.12f); }
+        let behind = front - up;
+        let gone = smoothstep(1.4f, 1.25f, t);
+        // The sheet is thin all the way up, and thins further as it drains.
+        let sheet = smoothstep(0f, 0.35f + across, behind) * step(0.35f, t) * gone;
+        film = max(film, sheet * min(0.05f, 0.012f + 0.35f * slope * max(0f, behind)) * (1f - 0.6f * drain));
+        if (up < reach && up > 0f) {
+            let level = clamp(up / reach, 0f, 1f);
+            if (t >= 0.35f + 0.3f * asin(level) / 1.5708f) { dried = min(dried, max(0f, t - 0.65f - 0.75f * acos(level) / 1.5708f)); }
+        }
+        // Foam rides the lip in patches. Behind it the sheet of bubbles opens into lace, which the backwash draws out.
+        let running = 1f - smoothstep(0.55f, 0.75f, t);
+        let patchy = smoothstep(0.25f, 0.7f, 0.6f * tongue + 0.5f * strandNoise(place / 9f + vec2<f32>(1.9f, 0.8f) * id));
+        let breadth = mix(0.09f, 0.8f, energy) * (0.5f + tongue);
+        let since = max(0f, behind);
+        let lip = smoothstep(0f, 0.05f + 0.6f * across, behind) * exp(-since / breadth) * running * smoothstep(0.02f, 0.3f, t);
+        let trail = smoothstep(0f, 0.25f, behind) * exp(-since / (1.2f + 4.5f * energy)) * mix(0.55f, 1f, climb) * (1f - 0.75f * drain);
+        // The bubbles left where the water turned go out one by one.
+        let mark = exp(-pow((up - reach + 0.05f) / (0.07f + 0.7f * across), 2f)) * smoothstep(0.6f, 0.72f, t) * (1f - smoothstep(0.75f, 1.5f, t));
+        let froth = gone * mix(0.5f, 1f, energy) * max(max(lip * (0.45f + 0.55f * patchy), 0.5f * patchy * trail), 0.4f * mark);
+        if (froth > 0.004f) {
+            // Some of the sheet moves with the front, and with the undertow once it falls back.
+            let laid = place + out * (0.22f * front) + vec2<f32>(0.71f, 0.33f) * id + 0.35f * vec2<f32>(tongue, patchy);
+            let raft = textureSampleGrad(uBubbleRaft_image, uBubbleRaft_sampler, laid * 0.62f, dx * 0.62f, dy * 0.62f);
+            let tufts = textureSampleGrad(uBubbleRaft_image, uBubbleRaft_sampler, laid.yx * 0.23f + vec2<f32>(0.37f, 0.11f), dx.yx * 0.23f, dy.yx * 0.23f);
+            let web = 0.42f * raft.x + 0.32f * raft.y + 0.26f * tufts.x;
+            let lace = thinLace(raft, tufts, web, froth, across);
+            s.foam = max(s.foam, max(mix(0.8f * lace.x, lace.y, lip), lip * lip * energy * (0.5f + 0.5f * web)));
+        }
+    }
+    s.water = still + film;
+    let covered = smoothstep(0f, 0.012f, s.water);
+    // Just drained, the sand still mirrors the sky. It stays dark below the highest runs, and where the ebb has lately left
+    // it wet, and pales from the top down.
+    s.sheen = max(covered, 0.75f * exp(-2.1f * dried));
+    let top = 1.05f * runup + 0.3f * slope * (cusp - 2f);
+    s.damp = max(covered, 1f - smoothstep(top, top + 0.06f + 0.8f * ebb + 1.4f * slope, s.above));
+    // Ripples on the moving film, still ones in the damp sand under it.
+    let swim = place * 2.3f + out * (1.1f * unnamed.uSwash.w);
+    let ripple = vec2<f32>(strandNoise(swim + vec2<f32>(0.15f, 0f)) - strandNoise(swim - vec2<f32>(0.15f, 0f)),
+        strandNoise(swim + vec2<f32>(0f, 0.15f)) - strandNoise(swim - vec2<f32>(0f, 0.15f)));
+    let lean = ripple * (1f - smoothstep(0.03f, 0.16f, across)) * covered * (0.05f + 0.11f * smoothstep(0f, 0.15f, s.water));
+    s.normal = normalize(vec3<f32>(-rise.x * (1f - covered) - lean.x, 1f, -rise.y * (1f - covered) - lean.y));
+    s.ashore = s.sandy * (1f - smoothstep(0.02f, 0.4f, s.above - top - 0.06f - 0.8f * ebb - 1.4f * slope));
+    s.afloat = s.sandy * (1f - smoothstep(0.12f, 1.2f, still));
+    s.tone = s.tone * (0.93f + 0.1f * strandNoise(place / 3.3f) + 0.06f * coarse * (strandNoise(place * 5.1f) - 0.5f));
+    return s;
+}
+
+// The facet that mirrors the sky towards the eye. Ripples too small to draw still tilt the water, and at a low angle the eye
+// sees mostly the ones that lean towards it: a film on the sand lies nearly flat, knee-deep water is as rough as the sea.
+fn strandFace(s: Strand, V: vec3<f32>) -> vec3<f32> {
+    let facing = dot(s.normal, V);
+    let rough = mix(0.002f, 0.034f, smoothstep(0.01f, 0.4f, s.water)) * (0.35f + 0.65f * smoothstep(1f, 9f, unnamed.uSurf));
+    let seen = 0.5f * (facing + sqrt(facing * facing + 0.637f * rough));
+    return normalize(s.normal + V * (seen - facing));
+}
+
+// base: the sand when dry. sunlight and moonlight: what reaches the ground. fill: what else does. sky: what the wet surface mirrors.
+fn strandLight(s: Strand, base: vec3<f32>, V: vec3<f32>, sunlight: vec3<f32>, moonlight: vec3<f32>, fill: vec3<f32>, sky: vec3<f32>) -> vec3<f32> {
+    let L = unnamed.uSunDir;
+    let facing = max(dot(strandFace(s, V), V), 0.02f);
+    let sand = base * mix(vec3<f32>(1f), vec3<f32>(0.53f, 0.485f, 0.41f), vec3(s.damp));
+    let night = unnamed.uNight * (0.42f * moonlight + unnamed.uAmbTop * 2.2f);
+    // A shaded spot is lit by the sunny sand around it as well as by the blue of the sky.
+    let thrown = unnamed.uSunCol * base * (0.11f * max(L.y, 0f));
+    let open = sunlight * max(dot(s.normal, L), 0f) + moonlight * max(dot(s.normal, unnamed.uMoonDir), 0f) + unnamed.uAmbTop + thrown + fill + night * (1f - s.foam);
+    // Down to the sand and back up through the water, which gives some light of its own.
+    let path = s.water * (1f / max(0.36f, sqrt(1f - 0.5625f * (1f - facing * facing))) + 1f / max(0.66f, sqrt(1f - 0.5625f * (1f - L.y * L.y))));
+    let left = exp(vec3<f32>(-0.42f, -0.146f, -0.105f) * path);
+    var colour = sand * open * left + unnamed.uShallow * open * (vec3<f32>(1f) - left) * 0.45f;
+    let mirror = (0.02f + 0.98f * pow(1f - facing, 5f)) * s.sheen;
+    colour = mix(colour, sky, mirror);
+    let glint = pow(max(dot(reflect(-L, s.normal), V), 0f), 160f) * smoothstep(0f, 0.08f, L.y);
+    colour += sunlight * glint * s.sheen * (0.25f + 2.5f * mirror);
+    // Foam stands a finger high and lights from every side.
+    let froth = vec3<f32>(0.8f, 0.82f, 0.81f) * (sunlight * (0.12f + 0.62f * max(L.y, 0f)) + moonlight * 0.4f + unnamed.uAmbTop * 0.8f + thrown * 1.5f + fill * 0.8f);
+    return mix(colour, froth, vec3(0.92f * s.foam));
+}

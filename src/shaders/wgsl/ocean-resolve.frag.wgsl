@@ -9,12 +9,18 @@ struct gl_DefaultUniformBlock {
     uWaistRise: f32,
     uAftTaper: f32,
     uCoaming: f32,
+    uTide: f32,
+    uStrand: array<vec4<f32>, 3>,
 }
 
 @group(1) @binding(1) 
 var uShaded_image: texture_2d<f32>;
 @group(1) @binding(0) 
 var<uniform> unnamed: gl_DefaultUniformBlock;
+@group(1) @binding(2)
+var uStrandMap_image: texture_2d_array<f32>;
+@group(1) @binding(3)
+var uStrandMap_sampler: sampler;
 
 struct ShadedMatch {
     sample: vec4<f32>,
@@ -96,6 +102,7 @@ fn scaledSurface(at: vec2<f32>, world: vec3<f32>) -> vec4<f32> {
 
 @fragment
 fn main(@builtin(position) gl_FragCoord: vec4<f32>, @location(1) vWorld: vec3<f32>) -> @location(0) vec4<f32> {
+    if (overStrand(vWorld.xz, unnamed.uTide)) { discard; }
     if (unnamed.uSeaScale.x < 1f) {
         // The image's hull cut would step with its pixels; cut the hull here, at the scene's size.
         if (insideHull(vWorld)) {
@@ -116,3 +123,4 @@ fn main(@builtin(position) gl_FragCoord: vec4<f32>, @location(1) vWorld: vec3<f3
 }
 
 //!include hull-section.wgsl
+//!include strand-bed.wgsl
