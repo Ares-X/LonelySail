@@ -13,7 +13,7 @@ import { placePoint } from '../world/layout.js';
 import { byId, confirmAction, toast } from '../ui/dom.js';
 import { specialtyCargo, specialtyMass, specialtyPay, wearSpecialty } from './specialty-cargo.js';
 import { clamp, lerp, smooth } from '../core/math.js';
-import { FLEET } from '../vessels/junk-and-catamaran.js';
+import { FLEET } from '../vessels/fleet.js';
 import { ShipHistory } from '../vessels/ship-history.js';
 import { hasTemper } from '../vessels/fleet-catalog.js';
 import { Shipyard } from '../vessels/shipyard.js';

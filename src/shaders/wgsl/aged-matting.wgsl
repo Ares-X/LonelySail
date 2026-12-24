@@ -112,3 +112,64 @@ fn agedMatSail(uv: vec2f) -> AgedCanvas {
     }
     return sheet;
 }
+
+// The double canoe's claw: mats a cubit and a half wide, plaited from pandanus leaf and sewn edge to edge along the upper spar.
+// at is metres from the tack in the plane of the sail; claw runs spar to spar and tack to leech, 0 to 1.
+fn agedClawMat(at: vec2f, claw: vec2f) -> AgedCanvas {
+    let m = vec2f(.898f * at.x + .440f * at.y, .898f * at.y - .440f * at.x);
+    let pixel = max(length(dpdx(m)), length(dpdy(m)));
+    let fine = 1f - smoothstep(.0015f, .006f, pixel);
+    let faint = 1f - smoothstep(.02f, .09f, pixel);
+    let strips = m.x / .58f + .05f * (agedNoise(vec2f(m.y * 1.7f, 3f)) - .5f);
+    let strip = floor(strips);
+    let lengths = m.y / 2.3f + .37f * strip + .10f * (agedNoise(vec2f(m.x * 2f, 9f)) - .5f);
+    let kin = agedHash(vec2f(strip, floor(lengths)) + 6.3f);
+    let toSeam = (.5f - abs(fract(strips) - .5f)) * .58f;
+    let toJoint = (.5f - abs(fract(lengths) - .5f)) * 2.3f;
+
+    let turned = select(vec2f(.73f * m.x + .68f * m.y, .73f * m.y - .68f * m.x), vec2f(.66f * m.x - .75f * m.y, .66f * m.y + .75f * m.x), kin > .5f);
+    let weave = plaited(turned + 3.7f * kin, .021f);
+    let broad = agedNoise(m * vec2f(.9f, .6f) + 2.2f);
+    let patchy = agedNoise(m * vec2f(3.1f, 2.3f) + 9f * kin);
+    let streak = .6f * agedNoise(vec2f(at.x * 11f + 2f * patchy, at.y * .8f + 5f * kin)) + .4f * agedNoise(vec2f(at.x * 37f, at.y * 2.1f));
+    // Leaf comes off the drying ground the colour of straw and goes to ash in the sun, the outer mats first.
+    let ash = clamp(.24f + .80f * (broad - .5f) + .45f * (patchy - .5f) + .46f * (kin - .5f) + .26f * claw.y * claw.y, .02f, .85f);
+    let depth = dot(unnamed.uCanvasColor, vec3f(.3f, .59f, .11f));
+    let dye = mix(depth * vec3f(1.20f, 1f, .62f), unnamed.uCanvasColor, .70f);
+    var albedo = mix(1.10f * dye, mix(vec3f(.415f, .300f, .160f), dye * .28f / max(depth, .08f), .40f), .85f * ash);
+    albedo *= .80f + .28f * kin + .26f * (streak - .5f);
+    albedo *= 1f + weave.z * (.42f * (weave.x - .72f) + .38f * (weave.y - .5f));
+    let fibre = agedNoise(turned * vec2f(290f, 21f)) + agedNoise(turned * vec2f(21f, 290f)) - 1f;
+    albedo *= 1f + .20f * fibre * fine;
+
+    // Spray darkens the mats round the tack; mildew keeps to the spars, where she is rolled away wet.
+    let reach = length(at);
+    let toSpar = reach * min(sin(1.53f * claw.x), sin(1.53f * (1f - claw.x)));
+    let mould = smoothstep(.46f, .74f, .6f * agedNoise(m * vec2f(5.3f, 9f) + 17f) + .4f * agedNoise(m * 23f)) * exp(-toSpar / .20f);
+    albedo *= (1f - .45f * mould) * (1f - .34f * exp(-reach / .55f));
+    let brine = smoothstep(.50f, .70f, .6f * agedNoise(at * 2.1f + 41f) + .4f * agedNoise(at * 8.3f)) * (1f - smoothstep(.4f, 2.2f, at.y));
+    albedo = mix(albedo, vec3f(.42f, .40f, .35f), .30f * brine);
+    var trans = (.20f + .26f * ash) * (1f - .4f * mould) * (1f + .45f * weave.z * (.72f - weave.x));
+    var relief = .012f * agedNoise(m * vec2f(1.9f, 4.7f) + 6f) + .0014f * weave.x * weave.z;
+
+    let lap = (1f - smoothstep(.024f, .030f + pixel, min(toSeam, toJoint))) * faint;
+    let stitches = max(stitchDash(m.y / .050f + .4f * kin, toSeam - .016f, .0034f, .050f, pixel), stitchDash(m.x / .050f, toJoint - .016f, .0034f, .050f, pixel));
+    albedo *= 1f - (.06f + .10f * kin) * lap - .16f * exp(-min(toSeam, toJoint) / .02f) * faint * (1f - lap);
+    albedo = mix(albedo, vec3f(.150f, .098f, .048f), .75f * stitches);
+    trans *= 1f - .42f * lap;
+    relief += .0022f * lap;
+    // Every edge is turned over a cord. The leech has had the most hands and weather on it.
+    let toLeech = (1f - claw.y) * (mix(5.23f, 3.06f, claw.x) + .48f * sin(3.1416f * claw.x));
+    let hem = (1f - smoothstep(.050f, .058f + pixel, min(toLeech, toSpar))) * faint;
+    albedo *= 1f - .26f * hem - .20f * exp(-toLeech / .16f);
+    trans *= 1f - .6f * hem;
+    relief += .0020f * hem;
+
+    var sheet = AgedCanvas(albedo, trans, relief);
+    // Newer leaf let in where the old had gone through, and one square of a trader's sacking.
+    patchCanvas(&sheet, m, vec2f(1.02f, 2.62f), vec2f(.27f, .22f), .14f, vec3f(.360f, .262f, .130f) * (.7f + .5f * weave.y), pixel);
+    patchCanvas(&sheet, m, vec2f(2.05f, 1.46f), vec2f(.20f, .27f), -.10f, vec3f(.245f, .172f, .090f), pixel);
+    patchCanvas(&sheet, m, vec2f(.42f, 3.70f), vec2f(.19f, .30f), .05f, vec3f(.340f, .240f, .115f) * (.7f + .5f * weave.y), pixel);
+    patchCanvas(&sheet, m, vec2f(1.95f, 2.95f), vec2f(.24f, .17f), -.32f, vec3f(.195f, .118f, .058f), pixel);
+    return sheet;
+}

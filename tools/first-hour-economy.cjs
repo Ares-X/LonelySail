@@ -56,7 +56,7 @@ async function sourceHost(){
    plugins:[{name:'cpu-environment-only',setup(builder){
      builder.onLoad({filter:/\.js$/},({path:file})=>{
        const key=path.relative(root,file);
-       const contents=key==='src/vessels/junk-and-catamaran.js'?"export {FLEET_SPECS as FLEET} from './fleet-catalog.js';":standins[key];
+       const contents=key==='src/vessels/fleet.js'?"export {FLEET_SPECS as FLEET} from './fleet-catalog.js';":standins[key];
        if(contents)return {contents,loader:'js',resolveDir:path.dirname(file)};
        sourced.add(key);
      });

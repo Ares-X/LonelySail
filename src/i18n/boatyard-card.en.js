@@ -23,7 +23,7 @@ export default {
   "note-corsair": "Brown square sails hang low, and a salt-white jib draws from the bowsprit. She’s easiest to sail downwind with the square sails spread. Start the turn early: this is a heavy boat.",
   "note-junk": "Patches mark the old ochre mainsail, and the grey hemp foresail stretches over bamboo battens. The broad wooden hull rolls slowly in a beam sea.",
   "note-catamaran": "Rattan lashings tie two dugouts together beneath the bamboo deck. A crab-claw sail carries her fast on a beam reach. Steer with the long oar off the stern.",
-  "note-black-pearl": "Black sails furl in tiers from the mastheads. The bow seems to carry a bird in flight, and three lanterns burn on the stern gallery. She’s very fast downwind. Leave plenty of room to turn.",
+  "note-black-pearl": "Black sails furl in tiers from the mastheads. An albatross spreads its wings at the bow, and the three stern lanterns never go out. She’s very fast downwind. Leave plenty of room to turn.",
   "shortcutTitle": "Boatyard (B)",
   "close": "Close boatyard",
   "trial": "Sea trial",

@@ -14,7 +14,7 @@ import { junkShelter } from '../vessels/junk-geometry.js';
 import { Waves } from '../world/waves.js';
 import { Tide } from '../world/tide.js';
 import { hullData } from '../vessels/hull-data.js';
-import { FLEET } from '../vessels/junk-and-catamaran.js';
+import { FLEET } from '../vessels/fleet.js';
 import { vnJ } from '../core/noise.js';
 import { CALM_WIND, Weather } from '../world/weather.js';
 import { collisionPiers, harbourWorks, homeBayPier } from '../world/landmarks.js';

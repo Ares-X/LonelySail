@@ -18,7 +18,7 @@ import { addAnchorRollerAxles } from '../vessels/parts/anchor-roller-axles.js';
 import { vesselMaterial } from '../vessels/materials.js';
 import { hullData } from '../vessels/hull-data.js';
 import { holdAnchorRode } from '../vessels/anchor-rode.js';
-import { FLEET } from '../vessels/junk-and-catamaran.js';
+import { FLEET } from '../vessels/fleet.js';
 import { WMap, Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
 import { harbourContact } from '../world/landmarks.js';
