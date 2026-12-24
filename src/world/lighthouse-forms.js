@@ -4,10 +4,11 @@ import { Globe } from './geography.js';
 import { oldMole } from './old-mole.js';
 import { addSpar, chance, lashing } from '../vessels/parts/aged-timber.js';
 import { vesselMaterial } from '../vessels/materials.js';
-import { addGallery, addGlazing, addLantern, addRail, addRuin, addShoreOilBurner, buildLighthouse } from './lighthouse-mesh.js';
+import { addGallery, addGlazing, addLantern, addRail, addRuin, addShoreOilBurner, buildLighthouse, shaftAt } from './lighthouse-mesh.js';
 import {
   block, board, course, hewnStone, ironColour, keep, limewash, masonry, plankDoor, post, quoins, ring, roundShingles, shaft, shingles, slit, stoneKinds
 } from './lighthouse-parts.js';
+import { buildLodgeRoom, lodgeRoom, lodgeWorks } from './lodge-room.js';
 
 // The towers a captain can mend, by sea. Each is its own building, and says where a visitor can stand.
 // Metres from the tower's axis. u points at the landing unless `turn` fixes it, v is to the right of someone looking
@@ -18,7 +19,9 @@ import {
 //   door     where a visitor stands at it, bench the seat, solid(u,v,r) what stops a visitor of radius r
 //   outwork  what belongs to the tower but stands off it: the pier a hull runs into (else its mooring posts), and
 //            build(ground, shore, keeper, done) in the island's own metres with y from the sea
-//   build    (B, {done, lit, ground}): done lists the finished steps of the repair, ground(u,v) is the height of the turf
+//   room     the keeper's room, if a visitor can go in: its floor, where things are in it, solid(u,v,r), build(B, works)
+//   build    (B, {done, lit, ground, works}): done lists the finished steps of the repair, works those of the fittings,
+//            ground(u,v) is the height of the turf
 const {rustedIron,cabinWick,cabinBrass,agedPaint}=vesselMaterial;
 const floor=.35;
 const inside=(x0,x1,z0,z1)=>(u,v,r)=>u>x0-r && u<x1+r && v>z0-r && v<z1+r;
@@ -202,11 +205,15 @@ const rose={
   // Height of the laid stones, for someone walking on them.
   quay(u,v) { const [s,t]=roseQuayFind(u,v); return s>-.2 && s<roseQuay.length && Math.abs(t)<roseQuay.half ? roseQuayTop(s) : -Infinity; },
   // Where each fitting is worked on, and where the boat puts in once the steps are laid.
-  sites:{mooring:{at:roseQuayAt(3.5,-2.4),h:.9}}, stairs:roseQuayAt(roseQuay.fall-1,0),
+  sites:{mooring:{at:roseQuayAt(3.5,-2.4),h:.9},hearth:{at:[2.82,.62],h:.75,indoors:true},watch:{at:lodgeRoom.window,h:1.45,indoors:true}},
+  room:{...lodgeRoom,build:(B,works)=>buildLodgeRoom(B,{shaft:shaftAt,stone:stoneKinds.sandstone,works})},
+  stairs:roseQuayAt(roseQuay.fall-1,0),
+  // Where the tide leaves wood, beside the steps: metres along the water and up from the tide line, to u and v.
+  strand:{count:4,from:-17,to:-4,top:14,bottom:-12,at:(along,up)=>roseAlong(174-up,along)},
   turn:0, landing:roseAlong(166), watch:roseAlong(27,7), lens:19.4, gallery:18.4, ring:[1.52,1.84],
   door:[6.35,-.4], bench:roseBench, wake:[6.45,.9], faces:roseAlong(400),
   solid:any(round(0,0,2.56),inside(1.5,5.5,-1.4,1.4),inside(roseBench.x0,roseBench.x1,roseBench.z0,roseBench.z1),...rosePosts.map(([x,z])=>round(x,z,.06))),
-  build:(B,{done,lit,ground})=>buildLighthouse({on:B,furnish() {
+  build:(B,{done,lit,ground,works})=>buildLighthouse({on:B,works:lodgeWorks(works),furnish() {
     rosePorch(B,ground); cairns(B,ground,Array.from({length:8},(_,i)=>roseAlong(16+19.5*i,i%2?1.7:-1.7)));
     // The two lights that face the open sea are broken until the captain sets new ones.
     addGlazing(B,{broken:done.includes('glass') ? [] : [0,1]});

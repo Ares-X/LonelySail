@@ -1,4 +1,4 @@
-import { UI } from '../voyage/aboard.js';
+import { CampLife, UI } from '../voyage/aboard.js';
 import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId, closeDeckTools, setReadout } from '../ui/dom.js';
@@ -219,6 +219,16 @@ const CampShore = {
     this.pitch=clamp(this.pitch-dy*.0035,-1.2,1.15);
   },
   get seated() { return !!this.stance; },
+  // The roof that keeps the rain off the view (rain.vert.wgsl): the canvas of a camp in sight, or the room the captain is in.
+  get shelter() {
+    const camp=CampLife.sample();
+    if (!camp) return this.active && this.place.shelter;
+    const {uMin,uMax,vMin,vMax}=CampLife.roof;
+    return {origin:[camp.firePoint[0],camp.firePoint[2]],axes:camp.roofAxes,heights:camp.roofHeights,bounds:[uMin,uMax,vMin,vMax]};
+  },
+  hearthOf(tower) { return TowerLives.find(({keeper})=>keeper.tower.sea===tower)?.fireside; },
+  // This step's sample of the fire the captain is beside, if there is one.
+  get fire() { return this.active && this.place.fireside?.sample() || null; },
   // Sit or lie down: a stance is where the body is, how high the eyes are and what they turn to.
   settle(stance) {
     if (!this.active) return;

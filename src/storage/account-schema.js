@@ -4,6 +4,7 @@ import { HARBOURS } from '../world/geography.js';
 import { FLEET_SPECS, shipRecord } from '../vessels/fleet-catalog.js';
 import { fishingBaits } from '../fishing/species.js';
 import { contractBooks } from '../harbour/contract-books.js';
+import { isBerth } from '../world/northern-lighthouse-sites.js';
 import { towerStores, validStores } from '../harbour/tower-stores.js';
 import { storyRecord } from '../story/facts.js';
 import { archaeologyRoutes, fishRecord, homeBayOrnaments, shipHistoryRecord, surveyBytes, surveyRecord, voyageLogRecord, wreckFinds } from './account-records.js';
@@ -133,7 +134,7 @@ export const AccountSchema = {
         Object.entries(market.mealTrips).some(([id,visit])=>!HARBOURS.some(port=>port.id===id) ||
           !Number.isSafeInteger(visit) || visit<0 || visit>(trip?.count ?? 0))))
       throw Error(t('storage','tavernCommissionInvalid'));
-    if (!Number.isSafeInteger(nav.epoch) || nav.epoch<0 || !HARBOURS.some(port=>port.id===nav.berth) ||
+    if (!Number.isSafeInteger(nav.epoch) || nav.epoch<0 || !isBerth(nav.berth) ||
         !Number.isSafeInteger(nav.cargoLoss) || nav.cargoLoss<0 || !Number.isFinite(nav.weatherTime) || nav.weatherTime<0 || nav.crests.length>32 ||
         nav.crests.some(id=>typeof id!=='string' && !Number.isSafeInteger(id)) ||
         nav.wrecks.length>24 || nav.wrecks.some(w=>!record(w) || typeof w.id!=='string' || !w.id ||

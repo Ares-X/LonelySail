@@ -31,6 +31,11 @@ export function towerSite(keeper) {
       }
       return null;
     },
+    // Between the furniture of the keeper's room, a wall or a table edge is slid along the same way.
+    room(from,to) {
+      for (const [u,v] of [[to.u,to.v],[to.u,from.v],[from.u,to.v]]) if (!form.room.solid(u,v,.19)) return {u,v};
+      return null;
+    },
     // The gallery runs all the way round between the lantern and the rail.
     gallery({u,v}) {
       const a=Math.atan2(v,u), r=Math.min(ring[1],Math.max(ring[0],Math.hypot(u,v)));

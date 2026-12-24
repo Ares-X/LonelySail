@@ -394,6 +394,7 @@ const Anchorage = {
     Object.assign(Weather.cur,Weather.compute(Weather.F));
     this.refreshDawnSky();
     CampLife.rest(hours);
+    if (CampShore.place.keeper) CampShore.place.fireside?.rest(hours);
     if (CampShore.active) CampShore.place.wake?.();
     VoyageLog.update(true);
     this.save();
@@ -449,8 +450,9 @@ const Anchorage = {
     return Math.hypot(Globe.dx(x-point.x),z-point.z)<=point.radius+1;
   },
   checkpoint() {
-    const {x,z,moorings}=this.point;
-    return {x,z,...moorings && {moorings:true},cargoKg:Freight.cargoKg,camp:CampLife.checkpoint()};
+    const {x,z,moorings}=this.point, {keeper,fireside}=CampShore.place;
+    return {x,z,...moorings && {moorings:true},cargoKg:Freight.cargoKg,camp:CampLife.checkpoint(),
+      ...keeper && fireside?.fire && {hearth:{tower:keeper.tower.sea,...fireside.checkpoint()}}};
   },
   save() {
     if (Ledger.restarting || (this.point && Activity.survival!=='aboard')) return;
@@ -481,14 +483,17 @@ const Anchorage = {
   recover(saved,position,ship) {
     if (!position || position.area>.08 || ![saved.x,saved.z,saved.cargoKg].every(Number.isFinite) || saved.cargoKg<0) return null;
     const point={x:Globe.xNear(saved.x,DEPARTURE.x),z:saved.z};
+    const relight=()=>{ if (saved.hearth) CampShore.hearthOf(saved.hearth.tower)?.restore(saved.hearth,position.waveTime); };
     if (saved.moorings) {
       const posts=keepersTowers.find(({posts})=>posts?.range(point.x,point.z)<1)?.posts;
       const tied=posts && this.tieTo(posts,posts.lines(position.heading,.38*ship.length).map(line=>({...line,paid:0})));
-      return tied && this.contains(tied,position.x,position.z) ? tied : null;
+      if (!tied || !this.contains(tied,position.x,position.z)) return null;
+      relight();
+      return tied;
     }
     const survey=this.survey(point,ship,Math.max(saved.cargoKg,Freight.cargoKg),position,highestTide);
     if (typeof survey==='string' || !this.contains(survey,position.x,position.z)) return null;
-    CampLife.restore(saved.camp,position.waveTime);
+    CampLife.restore(saved.camp,position.waveTime); relight();
     return survey;
   },
   read() {

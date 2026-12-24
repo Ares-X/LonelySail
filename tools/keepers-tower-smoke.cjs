@@ -170,7 +170,7 @@ runBrowserSmoke(async browser => {
   await page.evaluate(() => {
     document.querySelector('#shore-act').click();
     life.lighting = false; // A second page would not know about the first one's order.
-    return Promise.all([life.light(), life.mend(), life.light()]);
+    return Promise.all([life.kindle(), life.mend(), life.kindle()]);
   });
   await page.waitForFunction(() => keeper.lit && !life.lighting);
   const lit = await account(page);

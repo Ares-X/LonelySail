@@ -52,7 +52,8 @@ function wishList(e,policy){
 async function simulate(e,key,seed) {
   const {AccountSchema,Ledger,Shipyard,FishMarket,Freight,ShoreSalvage,Provisions,Boat,Weather,S,Globe,
     HARBOURS,chartLeg,lerp,mulberry32,fishingSpecies,feedingWeight,fishingBottomWeight,fishingLayerWeight,fishingConditions,pickFeedingFish,currentAt,ShipHistory,OldWrecks,
-    FLEET_SPECS,VoyageSurvival,PROVISIONS_ITEMS,harbourTrip,advanceHarbourTrip,SeaRisk,tideLine,northernTowers}=e;
+    FLEET_SPECS,VoyageSurvival,PROVISIONS_ITEMS,harbourTrip,advanceHarbourTrip,SeaRisk,tideLine,northernTowers,fitted,fittingFact,storyRecord}=e;
+  const fitOut=northernTowers.find(tower=>tower.fittings);
   const rng=Object.fromEntries(['policy','sail','fish','repair','salvage','cargo'].map((name,i)=>
     [name,mulberry32((seed^Math.imul(i+1,0x9e3779b9))>>>0)]));
   const n=(which,lo,hi)=>lerp(lo,hi,rng[which]());
@@ -285,10 +286,24 @@ async function simulate(e,key,seed) {
     if(count===0)oneTime+=gain;
     return true;
   }
+  // One lot of stores for a burning tower that can be made fit to live in, as much as an Egret carries, out and back with nothing earned.
+  async function storesRun(){
+    const lot=fitOut.fittings.find(({id})=>!fitted(fitOut,id)),berth=port,at=t,before=book().coins;
+    if(!afford(lot.cost,'修塔的料'))return freight('glass');
+    await Freight.loadStores(fitOut.sea,lot.id);
+    note('purchase','stores:'+lot.id,before);
+    if(!await cruise({x:fitOut.water[0],z:fitOut.water[1]})||!wait(90))return false;
+    await Ledger.change(draft=>{Freight.useStores(draft,fitOut,lot.id);storyRecord.learn(draft.story,fittingFact(fitOut,lot.id),'tower:'+fitOut.sea);});
+    if(!await cruise(berth,false,true)||!wait(65))return false;
+    const row=rates[Boat.ship.id+':stores']??={net:0,time:0,trips:0};
+    row.net-=lot.cost;row.time+=t-at;row.trips++;
+    return true;
+  }
   // Freight until the nearest dark tower can be supplied, then out through open water and back with nothing earned.
   async function towerRun(){
     const reach=tower=>range(port,{x:tower.water[0],z:tower.water[1]});
     const tower=northernTowers.filter(site=>!book().story.facts[site.relight]).sort((a,b)=>reach(a)-reach(b))[0];
+    if(book().story.facts[fitOut.relight] && fitOut.fittings.some(({id})=>!fitted(fitOut,id)))return storesRun();
     if(!tower)return freight('glass');
     const price=tower.supplies.reduce((sum,id)=>sum+PROVISIONS_ITEMS[id].price,0);
     if(!afford(price+PROVISIONS_ITEMS.repairKit.price,'灯塔物料'))return freight('glass');

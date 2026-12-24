@@ -7,6 +7,8 @@ import { Activity } from './activity.js';
 import { CompassTape } from '../ui/compass-tape.js';
 import { finishDeparturePreview } from '../startup/departure-preview.js';
 import { HARBOURS } from '../world/geography.js';
+import { isBerth, isTowerBerth } from '../world/northern-lighthouse-sites.js';
+import { berthAt, refugeAt } from './berths.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId, closeDeckTools, setReadout, setReadoutAttribute, toast } from '../ui/dom.js';
 import { t } from '../i18n/language.js';
@@ -279,7 +281,7 @@ const VoyageSurvival = {
     const tripChanged=tracking && !this.tripSaving && advanceHarbourTrip(trip,Weather.absX(),Weather.absZ(),arrived)!==trip;
     if (!force && !tripChanged && S.simT<this.nextSave) return;
     this.nextSave=S.simT+Math.max(6,PassagePilot.effectiveRate*.7);
-    const epoch=this.epoch, position=departing || this.position(), berth=arrived || this.berth, rescueId=this.rescueId;
+    const epoch=this.epoch, position=departing || this.position(), berth=arrived || tracking && this.refuge() || this.berth, rescueId=this.rescueId;
     if (tracking && Anchorage.point) {
       // Don't overwrite a safe checkpoint during a brief surge outside the rode.
       if (!Anchorage.contains(Anchorage.point,position.x,position.z)) return;
@@ -677,7 +679,7 @@ const VoyageSurvival = {
     const record=readLocalJSON(this.wreckKey);
     if (!record || ![record.id,record.reason,record.death].every(value=>typeof value==='string' && value.length>0) ||
         !Number.isSafeInteger(record.epoch) || record.epoch<0 || !Number.isFinite(record.weatherTime) || record.weatherTime<0 ||
-        !FLEET.some(ship=>ship.id===record.ship) || !HARBOURS.some(port=>port.id===record.berth) ||
+        !FLEET.some(ship=>ship.id===record.ship) || !isBerth(record.berth) ||
         (record.journal && !VoyageLog.validVoyage(record.journal))) return null;
     return record;
   },
@@ -722,6 +724,8 @@ const VoyageSurvival = {
       if (casualty.journal) VoyageLog.merge(draft.logbook,casualty.journal);
       const lostShip=FLEET.find(hull=>hull.id===casualty.ship);
       const outcome={...casualty};
+      // Business stays with the last real port. A tower only gives the captain somewhere to stand.
+      const trip=harbourTrip(draft), port=isTowerBerth(casualty.berth) ? trip.origin : casualty.berth;
       if (lostShip && lostShip.price>0) {
         const fit=structuredClone(Shipyard.fit(lostShip.id,draft.shipyard));
         const val=Shipyard.valuation(lostShip,draft.shipyard);
@@ -733,7 +737,7 @@ const VoyageSurvival = {
           fit.condition=25; fit.policy=null;
           draft.fleet.salvage[lostShip.id]={
             id:casualty.id, ship:lostShip.id, name:shipName, fit, valuation:val,
-            fee:val.salvageFee, scrap:val.scrap, berth:casualty.berth,
+            fee:val.salvageFee, scrap:val.scrap, berth:port,
             reason:casualty.reason, x:wx, z:wz, turn:draft.finance.turn, day:ShipHistory.day(draft)
           };
           draft.finance.noClaimStreak=0;
@@ -756,7 +760,7 @@ const VoyageSurvival = {
       draft.mailRelay.active=null;
       draft.fogVoyage.active=null;
       Object.assign(nav,{epoch:nav.epoch+1,cargoLoss:nav.cargoLoss+1,berth:casualty.berth,weatherTime:casualty.weatherTime,position:null,casualty:outcome,crests:[]});
-      if (nav.tradeTrip) nav.tradeTrip={count:nav.tradeTrip.count,origin:casualty.berth,away:false};
+      if (nav.tradeTrip || port!==casualty.berth) nav.tradeTrip={count:trip.count,origin:port,away:port!==casualty.berth};
     }).then(()=>{
       if (this.wreckReceipt()?.id===casualty.id) removeLocal(this.wreckKey);
       this.pending=Ledger.state.navigation.casualty;
@@ -776,12 +780,12 @@ const VoyageSurvival = {
   },
   placeAtPort(id) {
     finishDeparturePreview(true);
-    const port=HARBOURS.find(berth=>berth.id===id) || HARBOURS[0];
+    const port=berthAt(id);
     const ship=FLEET.find(hull=>hull.id===Ledger.state?.fleet?.active) || FLEET[0];
     if (!isVoyagePreview()) UI.board(ship);
     setUnderway(false);
     Anchorage.raise(true); Anchorage.sync();
-    Object.assign(Boat,{x:0,z:0,y:Tide.level,heading:Waves.windAng-Math.PI/2-.07,u:0,v:0,speed:0,roll:0,rv:0,
+    Object.assign(Boat,{x:0,z:0,y:Tide.level,heading:port.heading ?? Waves.windAng-Math.PI/2-.07,u:0,v:0,speed:0,roll:0,rv:0,
       pitch:0,pv:0,vy:0,yawRate:0,rudder:0,area:0,waterShip:null,autoTrim:HelmAssist.trim});
     Waves.originX=port.x; Waves.originZ=port.z;
     Boat.model=M4.trs([0,0,0],Boat.heading,0,0); Boat.inv=M4.inv(Boat.model);
@@ -803,7 +807,7 @@ const VoyageSurvival = {
   },
   paintWreck(casualty) {
     // Translate the panel without altering a recorded loss or its reason.
-    setReadout(byId('wreck-return'),rescueText(casualty.epitaph?'wreckBackToStart':'wreckBackToPort'));
+    setReadout(byId('wreck-return'),rescueText(casualty.epitaph ? 'wreckBackToStart' : isTowerBerth(casualty.berth) ? 'wreckBackToTower' : 'wreckBackToPort',isTowerBerth(casualty.berth) ? {tower:t('lighthouses',casualty.berth)} : undefined));
     if (casualty.epitaph) {
       byId('wreck-badge').hidden=false; byId('wreck-badge').dataset.status='lost'; byId('wreck-badge').textContent=rescueText('wreckHardcore');
       byId('wreck-title').textContent=wreckTitle(casualty.death);
@@ -817,6 +821,8 @@ const VoyageSurvival = {
     const oldDefault=casualty.defaultShipName===undefined && casualty.insured && salvage?.id===casualty.id &&
       salvage.ship===ship.id && salvage.name===ship.name && casualty.shipName===ship.name && salvage.fit &&
       !Object.hasOwn(salvage.fit,'name');
+    // The Egret waits at the yard, or lies off the tower when the captain comes to there.
+    const showLoss=(key,values)=>{ byId('wreck-loss').textContent=rescueText(key,values)+(isTowerBerth(casualty.berth) ? rescueText('wreckTowerBoat') : ''); };
     const name=portVesselName(ship,casualty.defaultShipName===true || oldDefault ? undefined : casualty.shipName);
     byId('wreck-title').textContent=wreckTitle(casualty.death);
     byId('wreck-reason').textContent=wreckCauseText(casualty.reason);
@@ -827,15 +833,15 @@ const VoyageSurvival = {
     }
     if (!ship.price) {
       if (badge) { badge.hidden=false; badge.dataset.status='free'; badge.textContent=rescueText('wreckFreeShip'); }
-      byId('wreck-loss').textContent=rescueText('wreckFreeLoss',{name});
+      showLoss('wreckFreeLoss',{name});
       return;
     }
     if (casualty.insured) {
       if (badge) { badge.hidden=false; badge.dataset.status='insured'; badge.textContent=rescueText('wreckInsured'); }
-      byId('wreck-loss').textContent=rescueText('wreckInsuredLoss',{name,total:casualty.totalValue,fee:casualty.salvageFee});
+      showLoss('wreckInsuredLoss',{name,total:casualty.totalValue,fee:casualty.salvageFee});
     } else if (casualty.insured===false) {
       if (badge) { badge.hidden=false; badge.dataset.status='lost'; badge.textContent=rescueText('wreckLost'); }
-      byId('wreck-loss').textContent=rescueText('wreckLostSummary',{name,total:casualty.totalValue});
+      showLoss('wreckLostSummary',{name,total:casualty.totalValue});
     } else {
       if (badge) badge.hidden=true;
       byId('wreck-loss').textContent=rescueText('wreckPending',{name});
@@ -880,12 +886,14 @@ const VoyageSurvival = {
     } catch (error) { byId('wreck-loss').textContent=t('swim-rescue','wreckRetry',{message:error.message}); }
     finally {button.disabled=false;}
   },
+  // Tied up at a tower that can take her crew in.
+  refuge() { return this.danger<=0 ? refugeAt(Anchorage.point?.moorings) : undefined; },
   settledHarbour() {
     if (this.phase==='aboard' && underway && this.danger<=0 && Math.hypot(Boat.u,Boat.v)<1.1)
       return harbourAt()?.id;
   },
   refresh() {
-    this.berth=this.settledHarbour() || this.berth;
+    this.berth=this.settledHarbour() || this.phase==='aboard' && underway && this.refuge() || this.berth;
     // The urgent band carries whatever can sink the ship: an incoming crest and a
     // flooding hold. It stays up in view mode and while fishing, and clears itself.
     const a=this.lookout, notice=byId('voyage-danger'), aboard=underway && this.phase==='aboard';
