@@ -118,6 +118,11 @@ struct gl_DefaultUniformBlock {
     // and the share of the second of the two neighbouring bearings in uStreamAxes.
     uStream: vec4<f32>,
     uStreamAxes: vec4<f32>,
+    // The strand (strand.wgsl).
+    uStrand: array<vec4<f32>, 3>,
+    uSwash: vec4<f32>,
+    uSurf: f32,
+    uWetMark: f32,
 }
 
 struct SchoolPoses {
@@ -219,6 +224,10 @@ var uRipples_sampler: sampler;
 var uSwimmerMap_sampler: sampler;
 @group(1) @binding(16) 
 var uSwimmerMap_image: texture_2d<f32>;
+@group(1) @binding(38)
+var uStrandMap_image: texture_2d_array<f32>;
+@group(1) @binding(39)
+var uStrandMap_sampler: sampler;
 
 fn lightningIrradiance(delta: vec3<f32>) -> f32 {
     return unnamed.uStrike.w / (1f + dot(delta, delta) * 0.00000625f);
@@ -1033,7 +1042,7 @@ fn hullContact(localPos: vec3<f32>, bl: vec3<f32>) -> HullContact {
 
 @fragment
 fn waterDepth(@location(1) world: vec3<f32>) -> @location(0) vec4<f32> {
-    if (insideHull(world)) {
+    if (insideHull(world) || overStrand(world.xz, unnamed.uTide)) {
         discard;
     }
     return vec4<f32>(0f);
@@ -1086,6 +1095,7 @@ fn stormShade(fromBoat: vec2<f32>) -> vec2<f32> {
 
 fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     let vWorld_1 = input.vWorld;
+    if (richSea && overStrand(vWorld_1.xz, unnamed.uTide)) { discard; }
     let vXZ_1 = input.vXZ;
     let vH_1 = input.vH;
     let vWindPuff_1 = input.vWindPuff.x;
@@ -1972,6 +1982,14 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     var view = BedView(0f, 0f, 0f, 0f, vec2(0f), vec2(0f));
     bedRock = 0f;
     shoalingSlope = vec2<f32>(0f, 0f);
+    // The bed as the strand has it: the real depth along a shore, and the sand it is made of.
+    var strandBed = StrandBed(vec4<f32>(-40f, 0f, 0f, 0f), 0f);
+    var edge = noStrand;
+    if richSea {
+        strandBed = strandAt(vWorld_1.xz);
+        edge = strandEdge(vWorld_1.xz, vec2<f32>(unnamed.uTide, unnamed.uWetMark), dpdx(vWorld_1.xz), dpdy(vWorld_1.xz));
+    }
+    let ground = vec4<f32>(strandTone(strandBed.at), strandBed.at.y * strandBed.cover);
     i_22 = 0i;
     loop {
         if (i_22 < 6i) {
@@ -2022,7 +2040,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
                 shoalingSlope += film.lean;
                 continue;
             }
-            depth_4 = max(0f, vWorld_1.y - unnamed.uTide + 0.3f + 0.18f * dd);
+            depth_4 = mix(max(0f, vWorld_1.y - unnamed.uTide + 0.3f + 0.18f * dd), max(0f, vWorld_1.y - strandBed.at.x), strandBed.cover);
             if (depth_4 > 20f) {
                 continue;
             }
@@ -2035,6 +2053,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
                 bedRock = 0f;
             }
             run_3 = clamp(unnamed.uWaveH, 0.1f, 3f);
+            dd = mix(dd, (unnamed.uTide - strandBed.at.x) / 0.18f, strandBed.cover);
             if (abs(dd) > (7f + 12f * run_3)) {
                 continue;
             }
@@ -2062,7 +2081,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
             bubbles_2 = smoothstep(0.2f, 0.69f, 0.56f * film_2.w + 0.44f * film_2.z);
             pockets_1 = smoothstep(0.24f, 0.67f, 0.7f * shelf + 0.3f * film_2.w + 0.14f * crossSea_1);
             wash_2 = exp(-abs(line - frontAt) / (1f + 0.52f * reach_6)) * bubbles_2;
-            energy_2 = exposure_2 * smoothstep(0.045f, 0.55f, run_3) * (1f - smoothstep(8f, 25f, fp));
+            energy_2 = (1f - strandBed.at.y * strandBed.cover) * exposure_2 * smoothstep(0.045f, 0.55f, run_3) * (1f - smoothstep(8f, 25f, fp));
             shore = max(shore, energy_2 * (front_6 * (0.18f + 0.82f * pockets_1) + wash_2 * (0.27f + 0.56f * pockets_1)));
             continue;
         } else {
@@ -2295,7 +2314,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     }
     skyDirect = direct;
     if nearVessel {
-        vesselLightAtWorld = vWorld_1;
+        vesselLightAtWorld = vWorld_1 + vec3<f32>(1.6f * N.x, 0f, 1.6f * N.z);
         vesselLightAtSun = L;
         vesselLightAtMoon = unnamed.uMoonDir;
         let vesselLightAtSample = vesselLightAt(vesselLightAtWorld, vesselLightAtSun, vesselLightAtMoon);
@@ -2339,11 +2358,12 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
             let keyDir = select(unnamed.uMoonDir, L, L.y >= unnamed.uMoonDir.y);
             if (nearVessel && keyDir.y > 0f) {
                 let through = refract(-keyDir, normalize(mix(vec3<f32>(0f, 1f, 0f), swellNormal, vec3(0.55f))), 0.75f);
-                let entry = vWorld_1.xz + view.offset - through.xz * view.depth / vec2(max(0.34f, -through.y));
+                // Every ripple the light comes through throws it a little aside, and the shadow's outline wavers with them.
+                let entry = vWorld_1.xz + view.offset - through.xz * view.depth / vec2(max(0.34f, -through.y)) + 0.55f * min(view.depth, 5f) * N.xz;
                 beam = vesselLightAtRadius(vec3<f32>(entry.x, vWorld_1.y, entry.y), L, unnamed.uMoonDir,
                     0.73f + min(2.6f, view.depth * (0.36f + 1.8f * unnamed.uRough)));
             }
-            let bed = bedLight(view, footDx, footDy, fp, dist, bedRock, blockedSky, skyDirect, beam, fromDisc);
+            let bed = bedLight(view, footDx, footDy, fp, dist, bedRock, ground, blockedSky, skyDirect, beam, fromDisc);
             body = mix(body, bed.colour, bed.share);
             bedShine = bed.shine;
         }
@@ -2938,6 +2958,14 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         let lightningIrradianceSample = lightningIrradiance(lightningIrradianceDelta);
         col = col + vec3<f32>(1.54f, 1.792f, 2.324f) * lightningIrradianceSample * kick;
     }
+    if (edge.afloat > 0f) {
+        var ray = reflect(-V, strandFace(edge, V));
+        ray.y = abs(ray.y);
+        let sunRay = refract(-L, vec3<f32>(0f, 1f, 0f), 0.75f);
+        let net = netOnBed(vWorld_1.xz + (through_4 + sunRay.xz / vec2(min(-0.36f, sunRay.y))) * edge.water, edge.water, dpdx(vWorld_1.xz), dpdy(vWorld_1.xz), dist, fromDisc);
+        let strand = strandLight(edge, edge.tone, V, sunlight * net, moonlight, vec3(0f), skyRadianceAt(skyProbeUV(ray), 1.2f));
+        col = mix(col, strand, vec3(edge.afloat));
+    }
     let throughAir = airLeft(dist);
     let farAir = horizonAir(V);
     // Under a storm the sea goes dark and cold, and grey where the rain beats on it. Close by, the weather pass
@@ -2993,3 +3021,5 @@ fn main(input: OceanInput, @builtin(position) leanPixel: vec4<f32>) -> @location
 //!include hull-section.wgsl
 //!include lean-dissolve.wgsl
 //!include sea-light.wgsl
+//!include strand-bed.wgsl
+//!include strand.wgsl

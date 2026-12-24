@@ -329,6 +329,18 @@ function islHeightJ(I,x,z){
   // Keep every shoal a keel can reach on its drawn triangle.
   return surveyBed(height,floor,bed);
 }
+// The bed with the corners of the survey's triangles rounded off (a quadratic B-spline over its nodes). A flat beach meets
+// the water along whole cells, up to 42 m of straight edge at a time; the strand (strand.js) takes its water's edge from here.
+function strandBed(I,x,z){
+  const r=Math.hypot(x,z),bed=-(r/(I.R*islShapeJ(I,Math.atan2(z,x)))-1)*I.R*.18-.3;
+  if(!I.bedrock || bed<-6-.05*I.R || Math.max(Math.abs(x),Math.abs(z))>1.66*I.R)return islHeightJ(I,x,z);
+  const s=coastalSurvey(I,false),col=(x/s.span+.5)*s.cells,row=(z/s.span+.5)*s.cells;
+  const i=clamp(Math.round(col),1,s.cells-1),j=clamp(Math.round(row),1,s.cells-1),u=col-i,v=row-j;
+  const across=[.5*(.5-u)**2,.75-u*u,.5*(.5+u)**2],down=[.5*(.5-v)**2,.75-v*v,.5*(.5+v)**2];
+  let word=0;
+  for(let b=0;b<3;b++)for(let a=0;a<3;a++)word+=across[a]*down[b]*reliefAtNode(s,i+a-1,j+b-1);
+  return surveyBed(s.floor+s.range*word/65535,s.floor+s.range/65535,bed);
+}
 function surveyTile(s,lod){
   if(!s.heights){
     // A distant chart sounding must not allocate a full visual texture.
@@ -1850,4 +1862,4 @@ function* buildGroveWood(I,branches){
 // Queued and resident coastal work, for the diagnostic panel (#435).
 const coastWork = () => ({tiles:pendingCoastalTiles.size, scenery:pendingScenery.size, groves:pendingGroves.size,
   shoreJobs:ShorePropagation.jobs.length, resident:nearbyScenery.size});
-export { noRelief, WoodlandMesh, ISL_CELL, Islands, coastWork, SleeperPassage, addIslandScrub, bindCoastalSurvey, islandAttributes, reliefInstances, buildAtollGrove, buildIslandMesh, buildScrubMesh, coastalRadius, coastalSurvey, collectMainlandBanks, collectShoreTurf, finishScenery, islHeightJ, islShapeJ, islandMeshRows, nearbyScenery, needleIslandRows, needleSurveyMesh, outerSkerries, polarSceneryView, prepareGroveWood, requestScenery, scheduleCoastWork, islandSightRange };
+export { noRelief, WoodlandMesh, ISL_CELL, Islands, coastWork, SleeperPassage, addIslandScrub, bindCoastalSurvey, islandAttributes, reliefInstances, buildAtollGrove, buildIslandMesh, buildScrubMesh, coastalRadius, coastalSurvey, collectMainlandBanks, collectShoreTurf, finishScenery, islHeightJ, islShapeJ, strandBed, islandMeshRows, nearbyScenery, needleIslandRows, needleSurveyMesh, outerSkerries, polarSceneryView, prepareGroveWood, requestScenery, scheduleCoastWork, islandSightRange };

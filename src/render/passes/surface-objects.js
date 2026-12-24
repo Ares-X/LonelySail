@@ -6,6 +6,7 @@ import { inView, M4, TAU, add3, clamp, lerp, mulberry32, norm3, scale3, smooth }
 import { State, bindTexture, draw, drawPoints, fullscreen, setU } from '../gpu.js';
 import { Waves } from '../../world/waves.js';
 import { Tide } from '../../world/tide.js';
+import { Strand } from '../../world/strand.js';
 import { ShorePropagation } from '../../world/shore-propagation.js';
 import { RockSurf } from '../../world/rock-surf.js';
 import { Sky } from '../../world/sky.js';
@@ -193,10 +194,10 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
   bindTexture(P,'uIslandReliefMap',noRelief()); bindTexture(P,'uLastReliefMap',noRelief());
   const breakerReach=breakingReach();
   if(!depthOnly){
-    common(P,eye); setU(P,'uCamPos',eye); bindCampGround(P);
+    common(P,eye); bindCampGround(P);
     bindTexture(P,'uCoastSurface',coastMaterials.texture); setU(P,'uSurfaceReady',+coastMaterials.ready);
     setU(P,'uHorizonBias',Sky.horizonBias); setU(P,'uBreakerReach',breakerReach); setU(P,'uWet',W.rain);
-    setU(P,'uSwash',Waves.swash); setU(P,'uSurf',Math.sqrt(Waves.Hs*TAU/Waves.k[0])); ShorePropagation.bind(P);
+    setU(P,'uShallow',W.shallow); ShorePropagation.bind(P);
     bindTexture(P,'uBubbleRaft',bubbleRaft);
     setU(P,'uRockSplash',RockSurf.uniforms()); setU(P,'uRockFace',RockSurf.face);
     // The shore under the vessel, a lighthouse or a pier takes their shadow from the same depth array.
@@ -204,8 +205,9 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     setU(P,'uWorksLightVP',worksLightVP); setU(P,'uWorksReady',worksReady); setU(P,'uWorksTexel',worksTexel); setU(P,'uWorksDepth',worksDepth);
     setU(P,'uLandRange',terrain==='shade' ? 1 : 0);
   }else if(terrain==='resolve'){
-    setU(P,'uCamPos',eye); bindTexture(P,'uShaded',RT.shadedTex);
+    bindTexture(P,'uShaded',RT.shadedTex);
   }
+  Strand.bind(P); setU(P,'uCamPos',eye);
   setU(P,'uVP',vp); setU(P,'uCamXZ',[eye[0],eye[2]]); setU(P,'uReflectionPass',+mirrored); setU(P,'uTide',[Tide.level,Tide.wetMark]);
   const viewScale=.5/Math.tan(Cam.fov/2);
   const mainFocalPixels=RT.h*viewScale, focalPixels=mirrored?MirrorView.h*.84*viewScale:mainFocalPixels;
