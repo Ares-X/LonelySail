@@ -251,7 +251,7 @@ function roundHarbourBeat() {
   const {Boat,Chart,PassagePilot,Weather,HARBOURS,input,radiansPerDegree:r}=window.sailQA;
   const cape=HARBOURS.find(port=>port.id==='cape'),home=HARBOURS.find(port=>port.id==='home');
   Boat.x+=cape.x-Weather.absX(); Boat.z+=cape.z-Weather.absZ();
-  Boat.tw=[10*Math.sin(315*r),10*Math.cos(315*r)];
+  Boat.tw=[10*Math.sin(320*r),10*Math.cos(320*r)];
   Boat.heading=0;Boat.area=1;Boat.u=1;Boat.v=Boat.yawRate=0;
   Chart.target=home;Chart.passage=Chart.tacking=Chart.firstTack=null;Chart.approachFromSea=true;
   const first=Chart.pilotage();
