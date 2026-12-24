@@ -3271,7 +3271,13 @@ fn shadeLand() {
         mirrored.y = abs(mirrored.y);
         var mirrorUV = skyProbeUV(&mirrored);
         var blur = 1.2f;
-        let strand = strandLight(shoreEdge, mix(shoreEdge.tone, alb_2, vec3(inland)), V, sunlight, moonlight, ashore * inland, skyRadianceAt(&mirrorUV, &blur));
+        var glow = ashore * inland;
+        if (unnamed.uStrike.w > 0.001f) {
+            strikeSurfaceLightN = shoreEdge.normal;
+            strikeSurfaceLightPoint = vW_1;
+            glow += strikeSurfaceLight(&strikeSurfaceLightN, &strikeSurfaceLightPoint);
+        }
+        let strand = strandLight(shoreEdge, mix(shoreEdge.tone, alb_2, vec3(inland)), V, sunlight, moonlight, glow, skyRadianceAt(&mirrorUV, &blur));
         col_4 = mix(col_4, strand, vec3(shoreEdge.ashore));
     }
     // aerial perspective

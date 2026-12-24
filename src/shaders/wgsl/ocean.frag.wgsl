@@ -2963,7 +2963,13 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         ray.y = abs(ray.y);
         let sunRay = refract(-L, vec3<f32>(0f, 1f, 0f), 0.75f);
         let net = netOnBed(vWorld_1.xz + (through_4 + sunRay.xz / vec2(min(-0.36f, sunRay.y))) * edge.water, edge.water, dpdx(vWorld_1.xz), dpdy(vWorld_1.xz), dist, fromDisc);
-        let strand = strandLight(edge, edge.tone, V, sunlight * net, moonlight, vec3(0f), skyRadianceAt(skyProbeUV(ray), 1.2f));
+        // The boat's lantern, a lighthouse beam and lightning reach the sand as well.
+        var glow = lamp * (0.05f + 0.5f * max(lv.y, 0f)) + beaconLight * 0.4f;
+        if (unnamed.uStrike.w > 0.001f) {
+            let bolt = lightningDelta(vWorld_1);
+            glow += vec3<f32>(0.54f, 0.66f, 0.86f) * (2.5f * lightningIrradiance(bolt) * (0.2f + 0.68f * max(dot(edge.normal, normalize(bolt)), 0f)));
+        }
+        let strand = strandLight(edge, edge.tone, V, sunlight * net, moonlight, glow, skyRadianceAt(skyProbeUV(ray), 1.2f));
         col = mix(col, strand, vec3(edge.afloat));
     }
     let throughAir = airLeft(dist);
