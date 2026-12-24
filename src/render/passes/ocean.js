@@ -79,7 +79,7 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, ima
   setU(P, 'uSchool', Schools.u);
   const swimmer=FishingVisual.waterAnimal();
   if(swimmer){
-    const shape=swimmer.species.shape,width=FishingVisual.forms[shape]?.[0]??.186;
+    const shape=swimmer.species.shape,width=FishingVisual.form(swimmer.species)[0];
     setU(P,'uSwimmerLight',[swimmer.visibility ?? 1,swimmer.swim===undefined?0:
       clamp(1.35*swimmer.roll+.22*Math.sin(swimmer.swim),-1,1)]);
     setU(P,'uHookFish',[...swimmer.p,swimmer.length]);

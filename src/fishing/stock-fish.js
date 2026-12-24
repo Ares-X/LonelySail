@@ -1,4 +1,5 @@
 import { TAU, add3, clamp, lerp, mix3, scale3, smooth } from '../core/math.js';
+import { fishBuild } from './fish-builds.js';
 
 /* One lofted body for every fish without a model of its own. Lengths are fractions of the
    recorded length, nose at +z. The head forward of z=.26 stays rigid in the swimming stroke. */
@@ -7,7 +8,35 @@ const profiles={
   mahi:[[-.345,.12,.15],[-.29,.18,.20],[-.21,.44,.47],[-.09,.78,.82],[.055,1,.99],[.18,1,1],[.285,.90,.97],[.375,.80,.87],[.435,.68,.72],[.475,.44,.47],[.495,.07,.07]],
   ribbon:[[-.47,.03,.045],[-.38,.15,.23],[-.26,.34,.43],[-.12,.69,.71],[.055,1,.99],[.18,1,1],[.285,.86,.84],[.375,.63,.61],[.438,.41,.42],[.478,.25,.22],[.495,.045,.055]],
   gurnard:[[-.345,.12,.15],[-.29,.18,.20],[-.21,.44,.47],[-.09,.78,.82],[.055,1,.99],[.18,1,1],[.285,.94,.86],[.375,.84,.69],[.438,.68,.47],[.478,.47,.27],[.495,.09,.06]],
-  deep:[[-.345,.13,.16],[-.29,.20,.22],[-.21,.46,.49],[-.09,.80,.83],[.055,1,.99],[.18,1,1],[.285,.91,.87],[.375,.76,.69],[.438,.55,.46],[.478,.33,.245],[.495,.07,.05]]
+  deep:[[-.345,.13,.16],[-.29,.20,.22],[-.21,.46,.49],[-.09,.80,.83],[.055,1,.99],[.18,1,1],[.285,.91,.87],[.375,.76,.69],[.438,.55,.46],[.478,.33,.245],[.495,.07,.05]],
+  // Deep and thin with a short face.
+  disc:[[-.345,.13,.12],[-.29,.19,.17],[-.21,.42,.45],[-.09,.78,.88],[.055,1,1],[.18,1,.95],[.285,.88,.77],[.375,.66,.54],[.435,.45,.35],[.475,.28,.20],[.495,.06,.05]],
+  // A steep forehead over a heavy shoulder.
+  steep:[[-.345,.13,.10],[-.29,.17,.15],[-.21,.40,.42],[-.09,.76,.80],[.055,1,.97],[.18,1,1],[.285,.90,.94],[.375,.74,.76],[.435,.54,.52],[.475,.34,.29],[.495,.07,.06]],
+  // Mostly head, then a long taper.
+  tadpole:[[-.345,.14,.24],[-.29,.21,.32],[-.21,.34,.48],[-.09,.56,.70],[.055,.80,.89],[.18,.97,1],[.285,1,.97],[.375,.90,.84],[.438,.72,.62],[.478,.48,.36],[.495,.10,.08]]
+};
+
+/* Height of a fin from its front edge to its back one, how far its rays lean, and how deep the skin sags
+   between their tips. Spines stand proud of the web, soft rays round off behind. */
+const lobe=(front=.16,tail=.62)=>t=>smooth(0,front,t)*(1-.80*smooth(tail*.4,1,t));
+const finKinds={
+  spiny:{high:t=>smooth(-.04,.20,t)*(1-.42*smooth(.3,1,t)),rake:.42,sag:.36},
+  web:{high:t=>smooth(-.04,.20,t)*(1-.42*smooth(.3,1,t)),rake:.42},
+  soft:{high:lobe(.22,.9),rake:.65},
+  lobe:{high:lobe(.3)},
+  peak:{high:t=>smooth(0,.30,t)*(1-.92*smooth(.28,1,t)),rake:.7},
+  falcate:{high:t=>smooth(0,.13,t)*(.20+.80*(1-smooth(.08,.48,t)))*(1-.5*smooth(.9,1,t)),rake:.80,sag:.08},
+  blade:{high:t=>smooth(0,.35,t)*(1-.95*smooth(.3,1,t)),rake:1},
+  crest:{high:t=>smooth(0,.10,t)*(1-.86*smooth(.05,.95,t)),rake:.55,sag:.16},
+  low:{high:t=>smooth(0,.07,t)*(1-.24*t)*(1-.8*smooth(.90,1,t)),rake:.5,sag:.16},
+  round:{high:t=>smooth(-.25,.45,t)*(1-.62*smooth(.72,1,t)),rake:.75,sag:.08},
+  // A long membrane on fine swept rays, from nape to tail.
+  mane:{high:t=>(.716+.284*(1-t))*smooth(0,.07,t)*(1-smooth(.80,1,t)),rake:.55,sag:.06},
+  ribbon:{high:t=>(.588+.412*(1-t))*smooth(0,.07,t)*(1-smooth(.86,1,t)),rake:.6},
+  bill:{high:t=>(.79*Math.exp(-5.2*t)+.21)*smooth(0,.07,t)*(1-smooth(.86,1,t)),rake:.6},
+  sail:{high:t=>smooth(-.08,.22,t)*(.80+.20*Math.sin(Math.PI*t))*(1-smooth(.60,1,t)),rake:.35,sag:.07},
+  spine:{high:t=>1-.9*t,rake:.45,sag:.5}
 };
 
 // Cubic through the stations that never overshoots them, so a flank has no ripples.
@@ -21,12 +50,12 @@ function curve(points,column) {
   };
 }
 
-export function buildStockFish(b,species,[width,height,fan,fork],back,belly,hinged) {
-  const {shape}=species, billed=shape==='swordfish'||shape==='marlin', slim=shape==='ribbon'||shape==='needle';
+export function buildStockFish(b,species,{back,belly,fin},hinged) {
+  const {shape}=species, build=fishBuild(species), [width,height,fan,fork]=build.form, billed=shape==='swordfish'||shape==='marlin', slim=shape==='ribbon'||shape==='needle';
   const hairtailLip=species.id==='cutlassfish'?[0,0,.475]:null;
-  const stations=profiles[shape==='grouper'||shape==='bass' ? 'deep' : profiles[shape] ? shape : 'silver'];
+  const stations=profiles[build.profile];
   const girth=curve(stations,1), depth=curve(stations,2), first=stations[0][0];
-  const snout=billed||slim ? 0 : .13*height;
+  const snout=billed||slim ? 0 : .13*height*build.snout;
   const center=z=>(shape==='mahi'?.034:.014)*Math.sin((z+.345)/.84*Math.PI)+.008*(1-z)-snout*smooth(.27,.495,z);
   const section=(z,side,h)=>[side*width*girth(z)*Math.sqrt(Math.max(0,1-h*h)),center(z)+height*depth(z)*h,z];
   const rows=[], colors=[], flank=mix3(back,belly,.22), around=28;
@@ -61,7 +90,7 @@ export function buildStockFish(b,species,[width,height,fan,fork],back,belly,hing
   }
 
   /* Fins are thin webs between rays. Each web is a narrow ray and a paler skin that sags at its free edge. */
-  const finColor=mix3(back,belly,.11), rayColor=mix3(finColor,belly,.17);
+  const finColor=fin ? mix3(back,fin,.75) : mix3(back,belly,.11), rayColor=mix3(finColor,belly,.17);
   const web=(root,tip,rays,skin,sag=.12)=>{
     const pale=mix3(skin,belly,.05);
     for(let k=0;k<rays;k++){
@@ -72,15 +101,13 @@ export function buildStockFish(b,species,[width,height,fan,fork],back,belly,hing
     }
   };
   // A fin along the back, or along the belly, between two stations.
-  const sail=(z0,z1,high,{rays=12,below=false,rake=.45,sag=.12,skin=finColor}={})=>{
+  const sail=(z0,z1,high,{rays=clamp(Math.round((z0-z1)/.0165),2,46),below=false,rake=.45,sag=.12,skin=finColor}={})=>{
     const root=t=>{ const z=lerp(z0,z1,t), p=section(z,1,below?-1:1); return [0,p[1]+(below?.007:-.007),z]; };
     web(root,t=>{ const p=root(t), h=high(t)+.007; return [0,p[1]+(below?-h:h),p[2]-rake*h]; },rays,skin,sag);
   };
-  const lobe=(peak,front=.16,tail=.62)=>t=>peak*smooth(0,front,t)*(1-.80*smooth(tail*.4,1,t));
-
   // The tail fan spreads from the wrist to its two tips.
   const wrist=height*depth(-.325)*.82, lower=shape==='flying'?1.26:.96, tailY=.012;
-  const tailEdge=u=>[0,tailY+fan*(u<0?lower:1)*Math.sign(u)*Math.abs(u)**.86,-.512+fork*(1-Math.abs(u)**1.35)+.012*Math.abs(u)**6];
+  const tailEdge=u=>[0,tailY+fan*(u<0?lower:1)*Math.sign(u)*Math.abs(u)**.86,-.512-Math.min(0,fork)+fork*(1-Math.abs(u)**1.35)+.012*Math.abs(u)**6];
   if(first>-.46){
     const rays=18, at=(u,s)=>{
       const tip=tailEdge(u), from=[0,center(-.325)+wrist*u,-.318];
@@ -107,51 +134,32 @@ export function buildStockFish(b,species,[width,height,fan,fork],back,belly,hing
     }
     b.grid(rows,tints,1);
   }
-  if(shape==='cod'){
-    // Cod relatives have three soft dorsal lobes and two separate anal fins.
-    for(const [front,rear,high] of [[.215,.043,.073],[.015,-.142,.062],[-.158,-.27,.043]])sail(front,rear,lobe(high,.3),{rays:12});
-    for(const [front,rear,high] of [[.043,-.143,.045],[-.166,-.27,.036]])sail(front,rear,lobe(high,.3),{rays:11,below:true});
-    if(['haddock','greenland-cod','polar-cod'].includes(species.id)){
-      const lip=section(.405,1,-1); lip[0]=0;
-      const mid=add3(lip,[.003,-.027,.005]);
-      b.cyl(lip,mid,.0045,.003,7,belly,1);b.cyl(mid,add3(mid,[.002,-.025,-.007]),.003,.0006,6,belly,1);
+  const ribbonSkin=mix3(finColor,[.13,.103,.066],.38);
+  for(const below of [false,true])for(const [kind,front,rear,peak] of below ? build.under : build.over){
+    const {high,rake,sag}=finKinds[kind];
+    sail(front,rear,t=>peak*high(t),{below,rake,sag,skin:kind==='ribbon'?ribbonSkin:kind==='bill'||kind==='sail'?scale3(back,1.12):finColor});
+  }
+  // Finlets run from the last soft rays to the wrist of the tail.
+  for(let i=0,n=build.finlets;i<n;i++)for(const below of [false,true]){
+    const z=n>2 ? lerp(-.185,-.2925,i/(n-1)) : -.280-.02*i;
+    sail(z+.007,z-.007,t=>.015*(1-.75*t),{rays:1,below,rake:1.1,sag:0});
+  }
+  if(build.barbels){
+    const goat=build.barbels==='goat', lip=section(goat?.425:.405,1,-1);
+    for(const s of goat ? [-1,1] : [0]){
+      const root=[.010*s,lip[1],lip[2]], mid=add3(root,[.003+.006*s,-.027,goat?-.030:.005]), tip=add3(mid,goat ? [.004*s,-.010,-.075] : [.002,-.025,-.007]);
+      b.cyl(root,mid,.0045,.003,7,belly,1);b.cyl(mid,tip,.003,.0006,6,belly,1);
     }
-  }else if(shape==='ribbon'||shape==='marlin'){
-    const ribbon=shape==='ribbon', tall=t=>ribbon ? .020+.014*(1-t) : .114*Math.exp(-5.2*t)+.030;
-    sail(.29,ribbon?-.42:-.22,t=>tall(t)*smooth(0,.07,t)*(1-smooth(.86,1,t)),
-      {rays:ribbon?46:30,rake:.6,skin:ribbon?mix3(finColor,[.13,.103,.066],.38):scale3(back,1.12)});
-  }else if(shape==='swordfish'||shape==='pike'||shape==='needle'){
-    const front=shape==='swordfish'?.244:shape==='pike'?.104:-.156, high=shape==='swordfish'?.18:shape==='needle'?.042:.068;
-    sail(front,front-.18,t=>high*smooth(0,.30,t)*(1-.92*smooth(.28,1,t)),{rays:12,rake:.7});
-    if(shape!=='needle')sail(-.154,-.28,lobe(.046,.25),{rays:9});
-    sail(shape==='needle'?-.15:-.13,-.27,lobe(shape==='needle'?.038:.05,.25),{rays:10,below:true});
-  }else if(shape==='mahi'){
-    // Long dorsal membrane supported by fine, swept rays from nape to tail.
-    sail(.37,-.29,t=>(.068+.027*(1-t))*smooth(0,.07,t)*(1-smooth(.80,1,t)),{rays:46,rake:.55,sag:.06});
-    sail(.02,-.28,lobe(.045,.12),{rays:22,below:true,sag:.06});
-  }else if(shape==='tuna'||shape==='mackerel'){
-    sail(.165,-.03,t=>.078*smooth(0,.10,t)*(1-.86*smooth(.05,.95,t)),{rays:11,rake:.55,sag:.16});
-    for(const below of [false,true])sail(-.055,-.165,t=>(shape==='tuna'?.080:.046)*smooth(0,.35,t)*(1-.95*smooth(.3,1,t)),{rays:9,below,rake:1});
-    for(let i=0;i<6;i++)for(const below of [false,true]){
-      const z=-.185-i*.0215;
-      sail(z+.007,z-.007,t=>.015*(1-.75*t),{rays:1,below,rake:1.1,sag:0});
-    }
-  }else{
-    const spiny=['bass','grouper','bream'].includes(shape), step=10;
-    // Spines stand proud of the web in front, soft rays round off behind.
-    sail(.170,-.045,t=>(spiny?.082:.080)*smooth(-.04,.20,t)*(1-.42*smooth(.3,1,t)),{rays:step,rake:.42,sag:spiny?.36:.12});
-    sail(-.050,-.232,lobe(spiny?.066:.050,.22,.9),{rays:13,rake:.65});
-    sail(-.075,-.235,lobe(spiny?.062:.048,.18,.8),{rays:11,below:true,rake:.7,sag:spiny?.18:.12});
   }
 
   const outside=(p,side,amount=.002)=>[p[0]+side*amount,p[1],p[2]];
   // A paired fin opens from one joint. Its rays sweep from the leading edge to the trailing one.
-  const paddle=(root,s,{length,out,from,to,skin=finColor,rays=11})=>{
+  const paddle=(root,s,{length,out,from,to,skin=finColor,rays=11,seat=.014})=>{
     const ray=t=>{
       const a=lerp(from,to,t), reach=length*(.62+.38*Math.sin(Math.PI*(.32+.62*t)))*(1-.22*t);
       return [root[0]+s*out*reach,root[1]-reach*Math.sin(a),root[2]-reach*Math.cos(a)];
     };
-    const joint=t=>[root[0],root[1]-.014*t,root[2]-.004*t];
+    const joint=t=>[root[0],root[1]-.014*t*(seat===.014),root[2]-(seat===.014?.004:seat)*t];
     const middle=t=>mix3(joint(t),ray(t),.52);
     web(joint,middle,rays,skin,0); web(middle,ray,rays,scale3(skin,.90),.10);
   };
@@ -167,21 +175,23 @@ export function buildStockFish(b,species,[width,height,fan,fork],back,belly,hing
         return mix3(wing[k],wing[k+1],t*(wing.length-1)-k);
       };
       web(()=>root,t=>at(t),22,mix3(finColor,[.080,.115,.134],.55),.05);
-    }else if(shape==='gurnard'){
-      const begin=b.p.length;
+    }else if(species.id.endsWith('gurnard')){
       paddle(root,s,{length:.25,out:.72,from:-.85,to:.95,rays:16,skin:mix3(finColor,[.027,.13,.16],.75)});
-      if(species.id==='bartail-flathead')(b.pectoralBands??=[]).push({first:begin,end:b.p.length,root,side:s});
       for(let j=0;j<3;j++){
         const from=[root[0],root[1]-.021,root[2]+.015*j],to=[s*(.125+.014*j),-.101,.08+.047*j];
         b.cyl(from,to,.004,.0023,6,rayColor,2);
       }
     }else{
-      const begin=b.p.length, long=billed?.25:shape==='tuna'?.21:slim?.085:.165;
-      paddle(root,s,{length:long,out:.34,from:-.10,to:shape==='tuna'||billed?.30:.80});
+      const begin=b.p.length;
+      paddle(root,s,{length:build.pectoral,out:.34,from:-.10,to:build.pectoral>.3?.12:build.pectoral>.2?.30:.80});
       if(hinged)(b.pectoralBands??=[]).push({first:begin,end:b.p.length,root:root.map(Math.fround),side:s});
     }
-    const pelvic=shape==='cod' ? section(.215,s,-.84) : section(shape==='pike'||shape==='silver'||shape==='flying'?-.02:.105,s,-.86);
-    if(!slim && !billed)paddle(pelvic,s,{length:.095,out:.22,from:.35,to:1.15,rays:6});
+    if(build.pelvic)paddle(section(build.pelvic,s,-.86),s,{length:build.pelvicSize,out:.22,from:.20,to:.95,rays:7,seat:.024});
+    if(build.scutes)for(let i=0;i<11;i++){
+      // Keeled plates along the wrist of a jack.
+      const z=lerp(-.105,-.315,i/11), y=center(z)-.004, a=outside([section(z,s,0)[0],y,z],s,.0005), c=outside([section(z-.018,s,0)[0],y,z-.018],s,.0045);
+      for(const k of [-1,1])b.tri(a,c,[a[0],y+k*.0085,z-.012],mix3(flank,belly,.45),1);
+    }
 
     const stroke=(z,h)=>outside(section(z,s,h),s,.0024);
     // Edge of the gill cover and the preopercle ahead of it, fitted to the local cross section.
@@ -209,7 +219,7 @@ export function buildStockFish(b,species,[width,height,fan,fork],back,belly,hing
       }
     }
     // A wet eye: a shallow dome with a dark pupil, a metallic iris and a rim set into the cheek.
-    const eyeZ=shape==='grouper'?.347:shape==='mahi'?.375:.361, size=shape==='needle'?.019:.0225, at=center(eyeZ)+height*depth(eyeZ)*.27;
+    const eyeZ=build.eyeAt, size=Math.min(build.eye,.42*height*depth(build.eyeAt)), at=center(eyeZ)+height*depth(eyeZ)*.27;
     const gold=mix3([.215,.150,.050],belly,.10), rings=[[0,[.004,.007,.008]],[.30,[.004,.007,.008]],[.50,[.005,.009,.010]],[.56,gold],[.76,scale3(gold,.72)],[.84,[.030,.034,.028]],[1,mix3(flank,[.03,.03,.03],.55)]];
     const dome=[],tones=[];
     for(const [r,tint] of rings){

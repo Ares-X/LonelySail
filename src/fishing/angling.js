@@ -26,7 +26,8 @@ import {
 } from './grounds-and-gear.js';
 import { FishingEcology } from './school-ecology.js';
 import { FishMarket } from '../harbour/fish-market.js';
-import { canSwing, holdFrame, shedWater, swingLimit, swingPose, swingRisk, swingSeconds } from './bring-aboard.js';
+import { deckSpot, stainDeck } from './deck-flop.js';
+import { canSwing, shedWater, slapWater, swingLimit, swingPose, swingRisk, swingSeconds } from './bring-aboard.js';
 import { FishingRodMotion, FishingVisual } from './tackle-renderer.js';
 import { FishingSound, FishingStation, fishingSplash, lineSpray } from './station-and-sound.js';
 import { FishGuide, FishingHUD, FishingLead } from './catch-journal.js';
@@ -1844,9 +1845,7 @@ const Fishing = {
       // A rod still high from the last pump is no decision to risk a heavy fish.
       if(this.liftTarget<.5)this.rail.lowered=true;
       if(!this.held || this.liftTarget<.9 || this.rodLift<.45 || !(this.rail.lowered || this.swingRisk<.06))return false;
-      const grip=FishingStation.grip, bearing=FishingStation.bearing, pose=FishingVisual.fightPose(true);
-      const {at,fore}=holdFrame(grip,bearing,fish.length);
-      const from=M4.xform(Boat.inv,pose.mouth), to=M4.xform(Boat.inv,[at[0]+.12*fore[0],at[1]+.10,at[2]+.12*fore[2]]);
+      const spot=deckSpot(), from=M4.xform(Boat.inv,FishingVisual.fightPose(true).mouth), to=[spot[0],spot[1]+.42+.3*fish.length,spot[2]];
       lift=this.rodLanding={age:0,from,to,seconds:swingSeconds(from,to,fish.weight),slips:voyageRandom()<this.swingRisk};
       this.message=t('fish-sales','rodLiftSwing'); this.looseLine=0; this.leap=0; this.burst=0;
       FishingSound.play('flex',1); FishingSound.stopSpool();
@@ -1856,7 +1855,7 @@ const Fishing = {
     const load=clamp(.30+.40*fish.weight/swingLimit[this.rodId],0,.74)*(lift.fall?0:1);
     this.tension=lerp(this.tension,load,-Math.expm1(-dt*12)); this.linePull=this.tension; this.lineSlope=.92;
     this.windRate=this.payoutRate=0; this.headShake=0; this.warnLine(null,dt);
-    const pose=swingPose(lift,lift.age,FishingStation.bearing);
+    const pose=swingPose(lift,lift.age);
     if(lift.slips && !lift.fall && lift.age>lift.seconds*.46) {
       // The hook pulls out on the way up and the fish drops back where it came from.
       const out=FishingStation.bearing;
@@ -1882,6 +1881,14 @@ const Fishing = {
     this.target={x:pose.mouth[0]+Waves.originX,z:pose.mouth[2]+Waves.originZ};
     if(lift.age>=lift.seconds)this.finishLanding();
     return true;
+  },
+  updateAboard(dt) {
+    const fish=this.catchFish, now=FishingVisual.aboardTime, {p}=FishingVisual.heldFish();
+    shedWater(p,fish.length,this.age+.4,dt);
+    for(const knock of FishingVisual.secured.plan.knocks) if(knock.at>now-dt && knock.at<=now) {
+      if(knock.held)FishingSound.play('in-hand');
+      else { FishingSound.play('deck-slap',knock.force); slapWater(p,fish.length,knock.force); stainDeck(p,fish.length,knock.force); }
+    }
   },
   tryLand() {
     if(this.rodLanding)return false;
@@ -1926,7 +1933,6 @@ const Fishing = {
     FishingEcology.disturb(fish.school,.16);
     if (fish.school?.predator===fish.species) Schools.breakParty(fish.school.source,1200);
     FishingVisual.secureAtRail(SCOOP_TAIL_RATE);
-    if (!this.alongside(fish)) FishingSound.play('in-hand');
     this.held=false; this.leap=0; this.burst=0;
     fish.bite.fightSeconds=Math.round(this.age);
     this.transition('landed',cues.savingCatch);
@@ -2069,7 +2075,7 @@ const Fishing = {
     this.updateShoals(dt);
     if (this.phase==='bite' && this.method==='lure' && this.baitId!=='popper') this.lureWater=this.sampleLureWater();
     if (this.phase==='sound') { FishingLead.update(dt); return; }
-    if (this.phase==='landed' && !this.alongside(this.catchFish)) shedWater(FishingVisual.heldFish().p,this.catchFish.length,this.age+.4,dt);
+    if (this.phase==='landed' && !this.alongside(this.catchFish)) this.updateAboard(dt);
     if (this.phase==='lost' && this.pursuit?.away) this.swimPursuit(dt,undefined,false);
     if (this.phase==='cast') {
       const releaseAt=this.backTime+this.strokeTime, previousFlight=this.flight;
