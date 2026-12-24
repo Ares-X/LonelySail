@@ -13,7 +13,7 @@ import { MeshBuilder } from '../../vessels/geometry.js';
 import { CabinFittings } from '../../vessels/cabin-fitout.js';
 import { Weather } from '../../world/weather.js';
 import {
-  Islands, bindCoastalSurvey, buildScrubMesh, coastalSurvey, collectMainlandBanks, collectShoreTurf, nearbyScenery, noRelief,
+  Islands, bindCoastalSurvey, buildScrubMesh, coastalSurvey, collectMainlandBanks, collectShoreTurf, groveStilts, nearbyScenery, noRelief,
   nearTreeMeshes, needleSurveyMesh, polarSceneryView, prepareGroveWood, requestScenery
 } from '../../world/coastlines.js';
 import { Fish } from '../../wildlife/flying-fish.js';
@@ -271,6 +271,8 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     if(I.grove && d<2300){
       if(!I.groveWood)prepareGroveWood(I,true);
       props.push(I.groveWood);
+      const stilts=d<I.R+1300 && groveStilts(I);
+      if(stilts?.count)props.push(stilts);
     }
     const sceneryRange=I.grove?Math.min(24000,32*focalPixels+I.R):8000;
     if (I.scenery && d<sceneryRange) {
@@ -347,7 +349,8 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
   }
   let trees=false;
   for(let i=0;i<batchCount;i++){
-    const batch=sceneryBatches[i], grown=nearTreeMeshes(batch.island), near=!mirrored && nearTreesReady(grown,frameTime);
+    const batch=sceneryBatches[i], [,,,,,,,,,,,,ix,,iz]=batch.model;
+    const grown=Math.hypot(ix-eye[0],iz-eye[2])<batch.island.R+1200 ? nearTreeMeshes(batch.island) : null, near=!mirrored && nearTreesReady(grown,frameTime);
     let bound;
     for(const mesh of batch.meshes){
       const program=mesh.woodland ? PR.woodland : P;
@@ -358,7 +361,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
       if(bound!==program){
         bindCoastalSurvey(program,batch.island,batch.surveyLevel,frameTime);
         setU(program,'uModel',batch.model);
-        if(mesh.woodland)setU(program,'uStand',cardStand(near));
+        if(mesh.woodland){ setU(program,'uStand',cardStand(near)); setU(program,'uTideMark',Tide.wetMark); }
         bound=program;
       }
       draw(program,mesh,State.opaque);
@@ -366,7 +369,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     if(near){
       bindTrees(PR.nearTree);
       bindCoastalSurvey(PR.nearTree,batch.island,batch.surveyLevel,frameTime);
-      setU(PR.nearTree,'uModel',batch.model);
+      setU(PR.nearTree,'uModel',batch.model); setU(PR.nearTree,'uTideMark',Tide.wetMark);
       drawNearTrees(PR.nearTree,State.opaque,grown,batch.meshes,batch.model,eye,(x,z,h,y)=>inView(vp,x,z,1.4*h+1,y+h+1));
     }
     batch.meshes.length=0;

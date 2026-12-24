@@ -52,6 +52,7 @@ struct gl_DefaultUniformBlock {
     uT: f32,
     uLeanShare: f32,
     uVeil: f32,
+    uTideMark: f32,
 }
 
 @group(1) @binding(2) 
@@ -697,29 +698,39 @@ fn patchEdge(uv_3: ptr<function, vec2<f32>>, centre_1: ptr<function, vec2<f32>>,
 // A sprig of leathery leaves. Each springs from the stem at its own angle and length, the last one from its end.
 // Farther off, where a leaf is under a few pixels, the sprig closes to a ragged tuft of the same cover.
 // `depth` runs from the heart of the crown to its surface.
-fn leafSprig(uv: vec2<f32>, seed: f32, depth: f32, tone: f32, view: vec3<f32>, albedo: ptr<function, vec3<f32>>, normal: ptr<function, vec3<f32>>, through: ptr<function, f32>) {
+fn leafSprig(uv: vec2<f32>, seed: f32, depth: f32, sort: f32, view: vec3<f32>, albedo: ptr<function, vec3<f32>>, normal: ptr<function, vec3<f32>>, through: ptr<function, f32>) {
+    // Two is added to a mangrove's tone: its twigs end in small rosettes of broad glossy leaves, six to a sprig.
+    let grove = step(1.5f, sort);
+    let tone = sort - 2f * grove;
     let q = vec2<f32>(2f * uv.x - 1f, uv.y);
     let footprint = max(fwidth(q.x), fwidth(q.y));
-    let far = smoothstep(0.030f, 0.085f, footprint);
+    let far = smoothstep(0.030f, 0.085f, footprint * (1f + 0.9f * grove));
     let edge = abs(dot(normalize(cross(dpdx(vW_1), dpdy(vW_1))), view));
-    let at = vec2<f32>(0.44f * q.x, q.y);
+    var at = vec2<f32>(0.44f * q.x, q.y);
+    var twig = seed;
+    if (grove > 0f) {
+        let cell = vec2<f32>(floor(q.x + 1f), floor(q.y * 3f));
+        twig = fract(sin(dot(cell, vec2<f32>(12.99f, 78.23f)) + 61.7f * seed) * 4375.85f);
+        // Its own square, larger than the rosette by the room it has to stand off the middle.
+        at = (at - vec2<f32>(0.44f * (cell.x - 0.5f), (cell.y + 0.5f) / 3f) - 0.05f * vec2<f32>(sin(40f * twig), cos(40f * twig))) * 3.1f;
+    }
     var cover = -1f;
     var chance = vec2(0.5f);
     var across = 0f;
     var along = 0.5f;
     if (far < 1f) {
-        cover = 0.007f * (1f - at.y) - abs(at.x) - 9f * step(0.74f, at.y);
+        cover = mix(0.007f * (1f - at.y) - abs(at.x) - 9f * step(0.74f, at.y), -1f, grove);
         for (var i = 0f; i < 9f; i += 1f) {
-            let h = fract(sin(vec3<f32>(12.99f, 78.23f, 39.35f) * (i + 1f) + seed * vec3<f32>(61.7f, 43.3f, 91.7f)) * 4375.85f);
+            let h = fract(sin(vec3<f32>(12.99f, 78.23f, 39.35f) * (i + 1f) + twig * vec3<f32>(61.7f, 43.3f, 91.7f)) * 4375.85f);
             let t = i / 8f;
             let hand = select(-1f, 1f, fract(i * 0.5f) > 0.2f);
-            let turn = hand * mix(1.32f, 0.42f, t) * step(i, 7.5f) + 0.75f * (h.x - 0.5f);
+            let turn = hand * mix(1.32f, 0.42f, t) * step(i, 7.5f) + 0.75f * (h.x - 0.5f) + grove * (2.4f * i + 6.3f * twig);
             let axis = vec2<f32>(sin(turn), cos(turn));
-            let from = at - vec2<f32>(0f, 0.05f + 0.62f * t);
-            let size = mix(0.34f, 0.27f, t) * (0.72f + 0.5f * h.y);
+            let from = at - vec2<f32>(0f, (0.05f + 0.62f * t) * (1f - grove));
+            let size = mix(mix(0.34f, 0.27f, t), 0.46f, grove) * (0.72f + 0.5f * h.y);
             let run = dot(from, axis) / size;
             let off = dot(from, vec2<f32>(axis.y, -axis.x)) / size + 0.10f * (h.z - 0.5f) * run * run;
-            let blade = (0.17f + 0.06f * h.z) * sin(3.14159f * pow(clamp(run, 0f, 1f), 0.82f)) - abs(off);
+            let blade = (0.17f + 0.06f * h.z + 0.05f * grove) * sin(3.14159f * pow(clamp(run, 0f, 1f), 0.82f)) - abs(off);
             if (blade > 0f && run < 1f) {
                 cover = blade;
                 chance = h.xy;
@@ -731,7 +742,15 @@ fn leafSprig(uv: vec2<f32>, seed: f32, depth: f32, tone: f32, view: vec3<f32>, a
     var ragged = vec2<f32>(q.x + 7f * seed, q.y * 1.6f + 11f * seed) * 3.3f;
     let clump = stoneNoise(&ragged);
     var finer = ragged * 3.1f;
-    let tuft = 0.66f - length(vec2<f32>(0.80f * q.x, 1.72f * (q.y - 0.48f))) + 0.62f * (clump - 0.5f) + 0.52f * (stoneNoise(&finer) - 0.5f);
+    var tuft = 0.66f - length(vec2<f32>(0.80f * q.x, 1.72f * (q.y - 0.48f))) + 0.62f * (clump - 0.5f) + 0.52f * (stoneNoise(&finer) - 0.5f);
+    // The rosettes still show as light heads and dark gaps long after their leaves have run together.
+    var heads = 0.5f;
+    if (grove > 0f) {
+        var close = vec2<f32>(q.x, 1.25f * q.y) * 6.5f + vec2(31f * seed);
+        var leaves = close * 2.3f;
+        heads = mix(0.62f * stoneNoise(&close) + 0.38f * stoneNoise(&leaves), 0.5f, smoothstep(0.10f, 0.30f, footprint));
+        tuft += 1.9f * (heads - 0.47f);
+    }
     // A card seen along its own plane would show as a bar.
     if (mix(4f * cover, tuft, far) < 0.55f * far * (1f - smoothstep(0.08f, 0.34f, edge)) || edge < 0.05f) {
         discard;
@@ -739,15 +758,18 @@ fn leafSprig(uv: vec2<f32>, seed: f32, depth: f32, tone: f32, view: vec3<f32>, a
     let near = 1f - far;
     let vein = (1f - smoothstep(0.008f, 0.03f, abs(across))) * near;
     let old = smoothstep(0.93f, 0.99f, chance.x) * near;
-    let dark = mix(vec3<f32>(0.009f, 0.021f, 0.011f), vec3<f32>(0.017f, 0.024f, 0.011f), vec3(tone));
-    let light = mix(vec3<f32>(0.052f, 0.092f, 0.036f), vec3<f32>(0.108f, 0.118f, 0.046f), vec3(tone));
+    var dark = mix(vec3<f32>(0.009f, 0.021f, 0.011f), vec3<f32>(0.017f, 0.024f, 0.011f), vec3(tone));
+    var light = mix(vec3<f32>(0.052f, 0.092f, 0.036f), vec3<f32>(0.108f, 0.118f, 0.046f), vec3(tone));
+    dark = mix(dark, mix(vec3<f32>(0.011f, 0.027f, 0.016f), vec3<f32>(0.022f, 0.036f, 0.014f), vec3(tone)), vec3(grove));
+    light = mix(light, mix(vec3<f32>(0.066f, 0.122f, 0.046f), vec3<f32>(0.142f, 0.164f, 0.052f), vec3(tone)), vec3(grove));
     var colour = mix(dark, light, vec3(clamp(depth * depth * (0.55f + 0.45f * mix(chance.y, clump, far) + 0.12f * along), 0f, 1f)));
-    colour = mix(colour, vec3<f32>(0.115f, 0.078f, 0.032f) * depth, vec3(0.7f * old));
+    colour *= mix(1f, mix(0.46f, 1.86f, smoothstep(0.36f, 0.68f, heads)), far * grove);
+    colour = mix(colour, mix(vec3<f32>(0.115f, 0.078f, 0.032f), vec3<f32>(0.290f, 0.215f, 0.040f), vec3(grove)) * depth, vec3(0.7f * old));
     *albedo = colour * (1f + 0.35f * vein);
     // Each leaf is cupped, and hangs a little differently from the next.
     let tilt = (1.5f * across + 0.42f * (chance.x - 0.5f)) * near;
     *normal = normalize(*normal + vec3<f32>(tilt, 0.12f + 0.3f * (chance.y - 0.5f) * near, -tilt));
-    *through = 0.34f * depth;
+    *through = mix(0.34f, 0.55f, grove) * depth;
 }
 
 // The bark of an old tree in salt wind: long fissures that run with the limb, grey plates between them and pale lichen.
@@ -771,6 +793,36 @@ fn weatheredBark(uv: vec2<f32>, pale: f32, tone: f32, foot: f32, albedo: ptr<fun
     *relief = (0.007f * plate + 0.0025f * grit) * (1f - smoothstep(0.0015f, 0.006f, blur));
 }
 
+// The stilt of a mangrove and what the tide does to it: silt dried on to just above the highest water, a brown film of
+// weed below, a belt of barnacles, and wood still wet up to the last water's mark. Returns how wet it is.
+fn stiltRoot(uv: vec2<f32>, pale: f32, at: vec3<f32>, albedo: ptr<function, vec3<f32>>, relief: ptr<function, f32>) -> f32 {
+    weatheredBark(uv, pale, 0.37f, 9f, albedo, relief);
+    *albedo *= vec3<f32>(1.75f, 1.38f, 1.06f);
+    let blur = max(max(fwidth(uv.x), fwidth(uv.y)), 0.0002f);
+    var broad = at.xz * 1.7f + vec2(0.9f * at.y);
+    let ragged = stoneNoise(&broad) - 0.5f;
+    let level = at.y + 0.26f * ragged;
+    let silt = smoothstep(1.05f, 0.80f, level) * smoothstep(0.42f, 0.72f, level);
+    *albedo = mix(*albedo, vec3<f32>(0.205f, 0.188f, 0.150f), vec3(0.55f * silt));
+    let film = smoothstep(0.60f, 0.12f, level);
+    *albedo = mix(*albedo, mix(vec3<f32>(0.040f, 0.041f, 0.020f), vec3<f32>(0.061f, 0.052f, 0.031f), vec3(ragged + 0.5f)), vec3(0.82f * film));
+    // Shells crowd in patches, each a pale ring about a dark mouth. They sit in cells of the space the root runs through.
+    let grid = at * 27f;
+    let cell = floor(grid);
+    let h = fract(sin(vec3<f32>(dot(cell, vec3<f32>(12.99f, 78.23f, 37.72f)), dot(cell, vec3<f32>(39.35f, 11.13f, 83.16f)), dot(cell, vec3<f32>(73.16f, 52.24f, 9.15f)))) * 4375.85f);
+    let belt = smoothstep(0.62f, 0.34f, level) * smoothstep(-1.1f, -0.5f, level);
+    var clump = at.xz * 4.1f + vec2(3.1f * at.y);
+    let crowd = belt * smoothstep(0.36f, 0.68f, stoneNoise(&clump));
+    let shell = length(fract(grid) - 0.5f - 0.40f * (h - 0.5f)) / (0.26f + 0.26f * h.z);
+    let ring = smoothstep(1f, 0.82f, shell) * step(fract(7f * h.x + h.y), crowd * 0.9f);
+    let far = smoothstep(0.008f, 0.022f, blur);
+    *albedo = mix(*albedo, vec3<f32>(0.255f, 0.235f, 0.185f) * (0.6f + 0.6f * h.y) * mix(0.35f, 1f, smoothstep(0.16f, 0.42f, shell)), vec3(mix(ring, 0.42f * crowd, far)));
+    *relief += 0.006f * ring * (1f - far) * smoothstep(1f, 0.4f, shell);
+    let soaked = 1f - smoothstep(0.02f, 0.20f, at.y + 0.14f * ragged - unnamed.uTideMark);
+    *albedo *= 1f - 0.42f * soaked;
+    return soaked;
+}
+
 // Fallback finish table from the frozen material shader. Unknown/plain colours keep only their rim.
 fn finishSkyResponse(material: f32, cloth: bool) -> f32 {
     if (cloth || material == 14f) { return 0.10f; }
@@ -778,7 +830,7 @@ fn finishSkyResponse(material: f32, cloth: bool) -> f32 {
     if (material == 24f || material == 25f || material == 17f || material == 18f) { return 0.22f; }
     if (material == 28f || material == 29f || material == 23f || material == 38f ||
         material == 27f || (material > 5.5f && material < 6.5f) || material == 7.25f ||
-        material == 7.375f || material == 7.40625f || material == 7.484375f || material == 7.46875f || material == 7.4375f || material == 7.453125f || material == 7.34375f) { return 0f; }
+        material == 7.375f || material == 7.40625f || material == 7.484375f || material == 7.46875f || material == 7.4375f || material == 7.453125f || material == 7.34375f || material == 7.328125f) { return 0f; }
     if (material == 35f || material == 19.25f || material == 21f) { return 0.25f; }
     if (material == 19f || material == 2f || material == 22f || material == 30f || material == 33f) { return 0.55f; }
     if (material == 34f) { return 0.45f; }
@@ -2667,6 +2719,10 @@ fn shadeVessel() {
             relief += close*.005f*(scale-1f);
             gloss_1 = 4f;
             specK_1 = .013f;
+        } else if (vM_1 == 7.328125f || (vM_1 == 7.34375f && vWash_1.y > 1.5f)) {
+            let soaked = stiltRoot(vUV_1, vC_1.z, vW_1 - vec3<f32>(unnamed.uModel[3].x, 0f, unnamed.uModel[3].z), &alb_1, &relief);
+            gloss_1 = mix(4f, 34f, soaked);
+            specK_1 = mix(0.01f, 0.09f, soaked);
         } else if (vM_1 == 7.34375f) {
             weatheredBark(vUV_1, vC_1.z, vWash_1.y, vC_1.y, &alb_1, &relief);
             gloss_1 = 4f;
@@ -3009,7 +3065,7 @@ fn shadeVessel() {
             relief = cloth.relief;
         }
     }
-    if ((((((((((vM_1 == 1f) && (unnamed.uCanvasMetres.x == 0f)) || (vM_1 == 5f)) || (vM_1 == 15f)) || (vM_1 == 40f)) || (vM_1 == 46f)) || (vM_1 == 31f)) || (vM_1 == 17f)) || (vM_1 == 18f)) || (vM_1 == 19f)) || (vM_1 == 22f) || (vM_1 == 7.34375f) {
+    if ((((((((((vM_1 == 1f) && (unnamed.uCanvasMetres.x == 0f)) || (vM_1 == 5f)) || (vM_1 == 15f)) || (vM_1 == 40f)) || (vM_1 == 46f)) || (vM_1 == 31f)) || (vM_1 == 17f)) || (vM_1 == 18f)) || (vM_1 == 19f)) || (vM_1 == 22f) || (vM_1 == 7.34375f) || (vM_1 == 7.328125f) {
         dx_5 = dpdx(vW_1);
         dy_5 = dpdy(vW_1);
         across_1 = cross(dy_5, N_2);

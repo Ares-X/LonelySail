@@ -6,7 +6,7 @@ import { State, beginPass, bindTexture, draw, endPass, setU } from '../gpu.js';
 import { rigSpanMesh } from '../../vessels/vessel-mesh.js';
 import { vesselMaterial } from '../../vessels/materials.js';
 import { bindShoreWind } from '../voyage-uniforms.js';
-import { Islands, nearTreeMeshes, nearbyScenery } from '../../world/coastlines.js';
+import { Islands, groveStilts, nearTreeMeshes, nearbyScenery } from '../../world/coastlines.js';
 import { cardStand, drawNearTrees, nearTreesReady } from './near-trees.js';
 import { Waves } from '../../world/waves.js';
 import { Sky } from '../../world/sky.js';
@@ -338,7 +338,11 @@ function drawWorksShadow(timer, works) {
       bindShoreWind(q,Cam.shoreTime??0);
       drawNearTrees(q,State.caster,grown,[wood],model,eye,(x,z)=>Math.hypot(x-centre[0],z-centre[2])<radius+12,true);
     }
-    if(grove)draw(p,grove,State.caster);
+    if(grove){
+      draw(p,grove,State.caster);
+      const stilts=groveStilts(standing);
+      if(stilts?.count)draw(p,stilts,State.caster);
+    }
   }
   const buildings=group.map(s=>s.object).filter(o=>o!==canopy);
   if(buildings.length)drawHarbourShadow(worksLightVP,buildings);
