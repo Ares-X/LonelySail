@@ -24,9 +24,9 @@ struct ProbeOut { @builtin(position) position: vec4<f32>, @location(0) @interpol
 }`;
 }
 const shaders={
-  // The sea surface: the game's ocean vertex stage, vWorld and vH.
+  // The sea surface: the game's ocean vertex stage. vWorld stands on the tide, vH is the wave alone.
   surface:probeVertex('ocean',()=>`aPos_1 = aPos; gl_VertexIndex_1 = i32(probeIndex); gl_InstanceIndex_1 = 0i; displaceOceanVertex();
-  let value = vec4<f32>(vWorld, vH);`),
+  let value = vec4<f32>(vWorld, vWorld.y);`),
   // The water a breaking sea stands on.
   breaker:probeVertex('shore-breaker',()=>`let point = seaPoint(aPos.xy, aPos.z).at; let value = vec4<f32>(point, point.y);`),
   // The surface point under a hull-contact vertex (the shared wave stage of the rain stage).
@@ -145,7 +145,7 @@ async function probe({kind,shaders,fragment}){
 // strength of matching CPU and vertex formulas alone.
 async function drawnContact({x,z}){
   const size=18,span=7;
-  // The game's ocean vertex stage, with vH written out as a 16-bit value.
+  // The game's ocean vertex stage, with vH, the wave without the tide, written out as a 16-bit value.
   const programWater=sailQA.program({vert:sailQA.PR.ocean.wgsl.vert,frag:`@fragment fn main(@location(6) vH: f32) -> @location(0) vec4<f32> {
       let value = floor(clamp((vH + 16.0) / 32.0, 0.0, 1.0) * 65535.0 + 0.5);
       return vec4<f32>(floor(value / 256.0) / 255.0, (value % 256.0) / 255.0, 0.0, 1.0);
@@ -184,7 +184,7 @@ async function drawnContact({x,z}){
             if(!Math.round(pixels[off+3]*255))throw new Error('Gap inside nearshore hull contact mesh');
             const wx=x+((ix+.5)/size-.5)*span,wz=z+((iz+.5)/size-.5)*span;
             if(sailQA.Islands.heightAt(wx,wz)>-.5)continue;
-            const height=32*(Math.round(pixels[off]*255)*256+Math.round(pixels[off+1]*255))/65535-16;
+            const height=32*(Math.round(pixels[off]*255)*256+Math.round(pixels[off+1]*255))/65535-16+sailQA.Tide.level;
             const error=Math.abs(height-sailQA.Waves.height(wx,wz));
             maximum=Math.max(maximum,error);sum+=error*error;n++;
           }
