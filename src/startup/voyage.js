@@ -9,7 +9,7 @@ import { chooseRainStart, rainApproachHeading } from '../voyage/rain-lighthouse.
 import { Globe, HARBOURS, sleeperBank } from '../world/geography.js';
 import { Waves } from '../world/waves.js';
 import { Tide } from '../world/tide.js';
-import { FLEET } from '../vessels/junk-and-catamaran.js';
+import { FLEET } from '../vessels/fleet.js';
 import { OVR, WMap, Weather, rlyehFront } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
 import { installNorthernLighthouses } from '../world/ancient-lighthouses.js';

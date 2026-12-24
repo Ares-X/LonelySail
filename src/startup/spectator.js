@@ -7,7 +7,7 @@ import { coastMaterials, initializeStaticTargets } from '../render/static-target
 import { RenderResolution, resize } from '../render/targets.js';
 import { initializeWaterplanes } from '../vessels/hull-dynamics.js';
 import { Boat } from '../vessels/boat-state.js';
-import { FLEET } from '../vessels/junk-and-catamaran.js';
+import { FLEET } from '../vessels/fleet.js';
 import { createObserverScene } from '../voyage/observer-scene.js';
 import { Fish } from '../wildlife/flying-fish.js';
 import { Birds } from '../wildlife/seabirds.js';

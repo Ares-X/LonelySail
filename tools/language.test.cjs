@@ -682,7 +682,7 @@ test('anchorage, berth, hull and temple readouts change language without changin
     worldPropCollectors:new Set(),Globe:{dx:x=>x,xNear:x=>x},
     CompassTape:{mark(){}},FLEET:[ship,cutter],Shipyard:{fit:()=>({condition:90}),floodThreshold:()=>threshold},
     voyageProgressPrefix:()=> 'test.',isVoyagePreview:()=>false,readLocalJSON:()=>null,vesselMaterial:{},
-    Fishing:{phase:'off'},Waves:{windAng:0,Hs:.6,transmission:1},DEPARTURE:{x:42},Islands:{chartDepth:()=>-32},Tide:{level:0,lowest:()=>-.4},highestTide:.75,oldMole:(await import('../src/world/old-mole.js')).oldMole,fishingBedAt:()=>bed,PassagePilot:{},modalPaused:()=>false,harbourAt:()=>null,underway:true,
+    Fishing:{phase:'off'},Waves:{windAng:0,Hs:.6,transmission:1},DEPARTURE:{x:42},Islands:{chartDepth:()=>-32},Tide:{level:0,lowest:()=>-.4},highestTide:.75,keepersTowers:[],isTowerBerth:()=>false,oldMole:(await import('../src/world/old-mole.js')).oldMole,fishingBedAt:()=>bed,PassagePilot:{},modalPaused:()=>false,harbourAt:()=>null,underway:true,
     Cabin:{close(){}},Cam:{},CampShore:{place:{}},SailTrial:{stop(){trialStops++;}},
     FogVoyage:{},OffshoreMail:{},MailRelay:{},Freight:{current:()=>null},FishMarket:{basket:()=>null}};
   for (const path of ['home-bay','anchorage','survival','temple-view']) {

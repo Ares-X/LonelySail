@@ -11,7 +11,7 @@ import { addGeometry } from './to-mesh.js';
 
 const white=[1,1,1];
 /** Timbers and paints as aged-timber.wgsl numbers them. */
-export const pine=0, hardwood=1, bamboo=2, cinnabar=1, chalk=2, lampblack=3;
+export const pine=0, hardwood=1, bamboo=2, charred=3, smoked=4, bleached=5, cinnabar=1, chalk=2, lampblack=3, ochre=4;
 /** The third history channel for stock of a given kind: newness 0–1. */
 export const grown=(kind,newness)=>2*kind+clamp(newness,0,1);
 // A fixed draw per board, so she is the same boat on every visit.

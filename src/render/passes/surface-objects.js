@@ -37,7 +37,7 @@ import { drawHarbourObjects } from '../harbour-pass.js';
 import { beamHeading, lighthouseBeacons } from '../lighthouse-beacons.js';
 import { MailboatRenderer } from './mailboat.js';
 import { cardStand, drawNearTrees, nearTreesReady } from './near-trees.js';
-import { FreeSeaEncounters, FogShip, FogWater, CampLife, CampShore, FogVoyage, Cabin, FishingVisual, SailTrial, EncounterVessel, OldWrecks, ShoreSalvage, MailRelay, Anchorage, OffshoreMail, drawAdrift } from '../../voyage/aboard.js';
+import { FreeSeaEncounters, FogShip, FogWater, CampLife, CampShore, FogVoyage, Cabin, FishingVisual, SailTrial, EncounterVessel, OldWrecks, ShoreSalvage, MailRelay, Anchorage, OffshoreMail, drawAdrift, windowLamps } from '../../voyage/aboard.js';
 
 function buildTrialBuoy(port) {
   const b = new MeshBuilder(), iron = [.105,.091,.072], oak = [.32,.193,.09];
@@ -282,7 +282,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     if(I.grove && d<2300){
       if(!I.groveWood)prepareGroveWood(I,true);
       props.push(I.groveWood);
-      const stilts=d<I.R+900 && groveStilts(I,d<I.R+300);
+      const stilts=d<I.R+900 && groveStilts(I);
       if(stilts)props.push(...stilts);
     }
     const sceneryRange=I.grove?Math.min(24000,32*focalPixels+I.R):8000;
@@ -290,7 +290,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
       const relief=I.kind===tabletSite.kind && d<900 && nearbyScenery.get(tabletSite.id)?.mesh;
       props.push(relief || I.scenery);
     }
-    if(I.outwork && d<8000)props.push(I.outwork);
+    if(I.outwork && d<8000)props.push(...I.outwork);
     if(!I.scenery && I.bedrock && I.R<=1250 && (I.sandCay?d<I.R+970:I.H>10 && d<I.R+3400)){
       if(!nearbyScenery.has(I.s))nearTreeMeshes(I);
       const scrub=nearbyScenery.get(I.s) ||
@@ -303,7 +303,8 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     }
   }
   if(landOnly)return;
-  lights.push(...lighthouseBeacons(eye,vp));
+  const beacons=lighthouseBeacons(eye,vp);
+  lights.push(...beacons,...mirrored ? [] : windowLamps(beacons,eye));
   P=PR.boat; bindScenery(P,vp,eye,lightVP,lanternPos,mirrored);
   if(!mirrored)drawPlayerShip(P,false);
   Anchorage.draw(P);

@@ -24,7 +24,7 @@ import { homeCliff } from './home-relief.js';
 import { farmed, fromLane, lookout } from './home-farms.js';
 import { addPalms } from './palm-grove.js';
 import { TURF_CELL, TURF_REACH, addShoreTurf } from './shore-turf.js';
-import { TURNS, boleAt, growTrees, sorts } from './near-trees.js';
+import { TURNS, boleAt, growTrees, low, sorts } from './near-trees.js';
 import { stilts } from './mangroves.js';
 import { ShorePropagation } from './shore-propagation.js';
 import { addCliffFall, addQuayArmour, addShoreBoulder, buildDagonTablet, placeShoreRocks } from './landmarks.js';
@@ -655,6 +655,7 @@ const Islands = {
     const include=I=>{
       const range=Math.hypot(Globe.dx(I.x-ax),I.z-az);
       if(I.grove && !I.groveWood && range<6000) prepareGroveWood(I,range<2600);
+      if(I.grove && range<I.R+300) groveStilts(I,true);
       if(range<RAD+I.R*1.65) out.push(this.imageNear(I,ax));
     };
     for(const I of this.landmarks) include(I);
@@ -992,7 +993,8 @@ function buildIslandMesh(seg,rings,survey){
 // Retain the centres and spread of actual crowns in island-local metres.
 // They follow the same lifetime as each streamed mesh, including seam images.
 // Where the woods have trees with boughs and leaves for the eye to come close to (near-trees.js).
-const closeWoods=new Set(['charted-wind-chain-1']);
+const closeWoods=new Set(['charted-setsail','charted-pines','-87,18','-87,16','-86,17','-84,16','-80,13','-97,9','charted-red-coast-0','charted-red-coast-3',
+  'charted-wind-chain-0','charted-wind-chain-1','charted-wind-chain-2']);
 class WoodlandMesh extends MeshBuilder {
   crowns = [];
   plants = [];
@@ -1000,7 +1002,7 @@ class WoodlandMesh extends MeshBuilder {
   // The cards from `first` on also stand as a near tree of this sort. Returns what marks them, for parts of the plant in other meshes.
   alsoNear(first,x,y,z,h,width,wind,exposed,tone,sort=sorts.tree) {
     if(!this.close)return 0;
-    const turn=Math.floor(TURNS*ihash(Math.round(8*x),Math.round(8*z),617));
+    const turn=Math.floor(TURNS*ihash(Math.round(8*x),Math.round(8*z),617))+(h<low.under?TURNS:0);
     this.plants.push(x,y,z,h,width,wind,exposed,tone,sort,turn);
     // The vertex stage reads the turn out of the cards' stiffness (woodland.vert.wgsl).
     this.mark(first,2+2*turn);
@@ -1207,6 +1209,7 @@ function windThorn(B,r,x,y,z,h,wind){
     coastalLeafFan(B,r,head[0]+h*.3*(r()-.5),y+h*(.88+.1*r()),head[2]+h*.3*(r()-.5),w,w*.7,r()*TAU,tone+.08);
   }
   B.rooted(first,y,.3);
+  B.alsoNear(first,x,y,z,.94*h,1,wind,.7,tone-.3);
 }
 
 // A pine that has grown up in the wind: flat tiers carried to leeward on a bent stem. `near` ones are passed on foot.
@@ -1306,6 +1309,7 @@ function* addIslandScrub(B,I){
           }else for(let arm=0;arm<3;arm++)
             coastalLeafFan(patch,r,bx+.3*w*(r()-.5),by+w*(.34+.16*r()),bz+.3*w*(r()-.5),w,w*(.55+.3*r()),turn+arm*2.1,shade);
           patch.rooted(first,by,.52);
+          if(beside)patch.alsoNear(first,bx,by,bz,1.05*w,1.2,wind,1-lee,shade-.35,sorts.shrub);
         }
       }else if(j<(woodland?3:2) && grade<.70 && y>3.5 && lee+.60*inland>(woodland?.53:.67)){
         coastalTree(patch,r,x,y,z,height*(.63+.47*r()),wind+.31*(r()-.5),1-lee,conifer,tone);
@@ -1408,10 +1412,10 @@ function* addHillsideWoods(B,I,sector,count){
       const t=TAU*r(),d=Math.sqrt(r())*size;
       const tx=x+Math.cos(t)*d,tz=z+Math.sin(t)*d*.83,base=islHeightJ(I,tx,tz)-.50;
       if(base<1)continue;
-      // No firs stand among the near trees, which are of the warm coast; its windward woods are lower and lean.
+      // No firs stand among the near trees of the warm coast. Windward woods are lower and lean.
       const bare=B.close?windward:0;
       const h=height*(.67+.77*r())*(1-.24*d/size)*(1-.34*bare),az=r()*Math.PI;
-      const broad=r()<mixed || B.close,shade=broad?.73+.26*r():.05+.52*r();
+      const broad=r()<mixed || B.close && climate.warm>.55,shade=broad?.73+.26*r():.05+.52*r();
       const span=h*(broad?.31+.16*r():.24+.12*r()),lean=(r()-.4)*h*.12+.2*h*bare*Math.cos(climate.windAngle);
       const leanZ=.2*h*bare*Math.sin(climate.windAngle);
       B.crowns.push(tx+lean,base+.78*h,tz,span);
@@ -1427,7 +1431,7 @@ function* addHillsideWoods(B,I,sector,count){
         B.tri(footL,topR,topL,[uv[0],uv[2],uv[3]],mat,[left,up,up]);
       }
       B.rooted(first,base);
-      B.alsoNear(first,tx,base+.5,tz,h-.5,1.05,climate.windAngle,bare,4*(shade-.73)*.8);
+      if(broad)B.alsoNear(first,tx,base+.5,tz,h-.5,1.05,climate.windAngle,bare,4*(shade-.73)*.8);
     }
   }
 }
@@ -1516,7 +1520,7 @@ function addCoastalBed(B,I,r,x,z,along,length,depth,relief,color){
   B.grid(faces,tones,coastMaterial.coastalBed,true);
 }
 function* buildMainlandBank(I,sector,count){
-  const B=new WoodlandMesh(), seed=Math.floor(I.s[0]*8513), r=mulberry32(seed+sector*7919);
+  const B=new WoodlandMesh(I), seed=Math.floor(I.s[0]*8513), r=mulberry32(seed+sector*7919);
   const granite=I.landGroup==='north-reach', arid=I.landGroup==='red-coast';
   const rock=scale3(I.bedrock,granite?.70:.74);
   for(let group=0;group<8;group++){
@@ -1898,7 +1902,7 @@ function* buildGroveWood(I,branches){
 }
 
 // Their stilts are finer still. They are built between frames well before they can be made out, or at once for a voyage
-// that starts among them.
+// that starts among them, before its first frame.
 function groveStilts(I,immediate=false){
   const key=I.s+'/stilts';
   const entry=nearbyScenery.get(key) || requestScenery(key,I.x,I.z,I.R+2600,buildGroveStilts(I.groveRoots));

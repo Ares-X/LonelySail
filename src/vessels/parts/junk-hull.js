@@ -5,6 +5,7 @@ import { vesselMaterial } from '../materials.js';
 import { addGeometry } from './to-mesh.js';
 import { shapedTimber } from './timber.js';
 import { addBoard, boardCut, buttedStations, chalk, chance, cinnabar, grown, hardwood, lampblack, sawn, wander } from './aged-timber.js';
+import { runPlank as run } from './planking.js';
 
 const white=[1,1,1];
 const {agedPlanking,agedDeck,agedTimber,agedPaint,rustedIron}=vesselMaterial;
@@ -21,19 +22,6 @@ const rail=[[-.092,-.012],[.030,-.012],[.040,.004],[.038,.034],[.018,.046],[-.07
 const deckBoard=[[-.5,-.03],[.5,-.03],[.5,-.012],[.482,-.012],[.476,-.004],[.44,0],[-.44,0],[-.476,-.004],[-.482,-.012],[-.5,-.012]];
 // Rise, station and half-width of the great scarfed stem.
 const stem=[[.86,4.54,.13],[1.36,4.73,.14],[1.98,4.85,.103],[2.48,5.0,.077]];
-
-/** Run a section along the ship between two stations. at(offset,share,z) returns the point and its history. Its butts sink into their seams. */
-function run(mesh,section,{from,to,side,seed,spacing=.2,butts=[true,true]},at,material=agedPlanking) {
-  const knots=buttedStations(to-from,spacing), last=knots.length-1;
-  addGeometry(mesh,shapedTimber({section,steps:last,frame:(offset,share,t)=>{
-    // Stations run aft to forward on the port-hand mould only, which keeps the faces outward on both sides.
-    const n=Math.round((side>0?t:1-t)*last), z=lerp(from,to,knots[n]);
-    const sunk=n===0&&butts[0] || n===last&&butts[1];
-    const {point,history,across=share}=at(offset,share,z);
-    if(sunk){ point[0]-=side*.006; history[1]=-.8; }
-    return {point,tint:history,cut:boardCut(seed,z,across,offset)};
-  }}),white,material);
-}
 
 function strakes(mesh,hull,side,half) {
   for(let band=0;band<levels.length-1;band++){

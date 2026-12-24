@@ -1,6 +1,7 @@
 import {Color} from 'three';
 import {stops, weather} from '../scene/port/grade.js';
 import {Cam} from '../../voyage/camera.js';
+import {mix3,scale3} from '../../core/math.js';
 import {State, canvasTarget, beginPass, bindTexture, draw, stripQuad, drawFS, endPass, generateMips, resolveMirror, setU} from '../gpu.js';
 import {RT, deckTarget} from '../targets.js';
 import {shadowTex} from '../static-targets.js';
@@ -41,6 +42,9 @@ export function drawShoreWeather(shore,raining) {
   const smoke=14*shore.flues.length/3;
   setU(P,'uFlues',shore.flues);
   setU(P,'uSmokeCount',smoke);
+  // Metres a puff drifts, rises and drifts over its life, and how thick it is.
+  setU(P,'uSmoke',[-1.64,2.5,0,.19]);
+  setU(P,'uSmokeColor',scale3(mix3([.47,.45,.41],[.123,.165,.22],shore.lamp),shore.storage));
   setU(P,'uGutters',shore.gutters);
   const drops=raining?20800+44*shore.gutters.length/6:0;
   if(smoke+drops)draw(P,stripQuad,State.blended,0,4,smoke+drops);

@@ -2,12 +2,13 @@ import { TAU, add3, scale3 } from '../core/math.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { Globe } from './geography.js';
 import { oldMole } from './old-mole.js';
-import { chance } from '../vessels/parts/aged-timber.js';
+import { addSpar, chance, lashing } from '../vessels/parts/aged-timber.js';
 import { vesselMaterial } from '../vessels/materials.js';
-import { addGallery, addGlazing, addLantern, addRail, addRuin, addShoreOilBurner, buildLighthouse } from './lighthouse-mesh.js';
+import { addGallery, addGlazing, addLantern, addRail, addRuin, addShoreOilBurner, buildLighthouse, shaftAt } from './lighthouse-mesh.js';
 import {
-  block, board, course, ironColour, keep, limewash, masonry, plankDoor, post, quoins, ring, roundShingles, shaft, shingles, slit, stoneKinds
+  block, board, course, hewnStone, ironColour, keep, limewash, masonry, plankDoor, post, quoins, ring, roundShingles, shaft, shingles, slit, stoneKinds
 } from './lighthouse-parts.js';
+import { buildLodgeRoom, lodgeRoom, lodgeWorks } from './lodge-room.js';
 
 // The towers a captain can mend, by sea. Each is its own building, and says where a visitor can stand.
 // Metres from the tower's axis. u points at the landing unless `turn` fixes it, v is to the right of someone looking
@@ -16,15 +17,30 @@ import {
 //   landing  where the boat's crew steps ashore
 //   gallery  height of the walk round the lamp, ring its inner and outer radius, lens the height of the flame
 //   door     where a visitor stands at it, bench the seat, solid(u,v,r) what stops a visitor of radius r
-//   outwork  what belongs to the tower but stands off it: the pier a hull runs into, and build(ground,shore) in the
-//            island's own metres with y from the sea
-//   build    (B, {done, lit, ground}): done lists the finished steps of the repair, ground(u,v) is the height of the turf
+//   outwork  what belongs to the tower but stands off it: the pier a hull runs into (else its mooring posts), and
+//            build(ground, shore, keeper, done) in the island's own metres with y from the sea
+//   room     the keeper's room, if a visitor can go in: its floor, where things are in it, solid(u,v,r), build(B, works)
+//   build    (B, {done, lit, ground, works}): done lists the finished steps of the repair, works those of the fittings,
+//            ground(u,v) is the height of the turf
 const {rustedIron,cabinWick,cabinBrass,agedPaint}=vesselMaterial;
 const floor=.35;
 const inside=(x0,x1,z0,z1)=>(u,v,r)=>u>x0-r && u<x1+r && v>z0-r && v<z1+r;
 const round=(x,z,radius)=>(u,v,r)=>Math.hypot(u-x,v-z)<radius+r;
 const any=(...shapes)=>(u,v,r)=>shapes.some(shape=>shape(u,v,r));
 
+// One old block by its middle, turned by yaw and tipped by up to `tumble` either way. size is [along, up, across]. Its
+// corners were never square, and feet and water have taken the edge off the top.
+function slab(B,x,y,z,yaw,[l,h,d],s,tumble) {
+  const c=Math.cos(yaw), n=Math.sin(yaw), p=tumble*(chance(s+3)-.5), q=tumble*(chance(s+4)-.5), stone=hewnStone(chance(s+13));
+  const u=[c,p,n], w=[-n,q,c], v=[-p*c+q*n,1,-p*n-q*c], worn=Math.min(.055,.2*h);
+  const at=(a,b,e)=>add3([x,y,z],add3(scale3(u,a),add3(scale3(v,b),scale3(w,e))));
+  const rings=[[-h/2,0],[h/2-worn,0],[h/2,worn]].map(([up,inset],level)=>[[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j],k)=>{
+    const off=n=>.045*(chance(s+20+4*Math.min(level,1)+k+9*n)-.5);
+    return at(i*(l/2-inset)+off(1),up+(level ? .4*off(2) : 0),j*(d/2-inset)+off(3));
+  }));
+  for(let level=0;level<2;level++) for(let k=0;k<4;k++) { const j=(k+1)%4; B.quad(rings[level][k],rings[level+1][k],rings[level+1][j],rings[level][j],limewash,stone); }
+  const [e,f,g,o]=rings[2]; B.quad(e,o,g,f,limewash,stone);
+}
 const burner=(B,lens,lit)=>addShoreOilBurner(B,0,lens,0,.36,lit?cabinWick:rustedIron);
 // The last can of oil, empty, on its side behind the burner.
 function emptyCan(B,up) {
@@ -105,11 +121,99 @@ function rosePorch(B,ground) {
   board(B,[5.56,yard-.02,1.36],[.05,1.36,.06],[.028,0,0],[0,0,.028],{seed:281,rub:.5});
 }
 
+// The stones of the boat steps: a low quay from the top of the beach, level at first, then down into the water.
+const roseQuay={from:164,length:29.4,aside:1,turn:.22,step:1.05,half:1.35,top:1.42,fall:21,rise:.275};
+function roseQuayTop(s) {
+  const {top,rise,step,fall}=roseQuay;
+  return s<fall ? top-.20*Math.max(0,2-Math.floor(s/step)) : top-rise*Math.ceil((s-fall)/step);
+}
+// Metres along the quay and across it, to and from the tower's u and v.
+const roseQuayAt=(s,t)=>{ const c=Math.cos(roseQuay.turn), n=Math.sin(roseQuay.turn); return roseAlong(roseQuay.from+c*s-n*t,roseQuay.aside+n*s+c*t); };
+function roseQuayFind(u,v) {
+  const c=Math.cos(roseQuay.turn), n=Math.sin(roseQuay.turn), a=offX*u+offZ*v-roseQuay.from, b=offZ*u-offX*v-roseQuay.aside;
+  return [c*a+n*b,c*b-n*a];
+}
+
+function boatSteps(B,at,ground,laid) {
+  const {step,half,length,fall}=roseQuay, course=.42, [ax,az]=at(0,0), [bx,bz]=at(1,0), yaw=Math.atan2(bz-az,bx-ax);
+  for(let from=0,row=0;from<length-.1;row++) {
+    // Rows keep to the steps where there are any, and are as long as the stones were in between.
+    const steps=from<2*step-.01 || from>fall-1.6, long=steps ? (from>2*step && from<fall-.01 ? fall-from : step) : .8+.62*chance(8100+row);
+    const along=from+long/2, top=roseQuayTop(along), wide=chance(8160+row)<.4 ? [.52,.48] : [.30+.09*chance(8170+row),.36];
+    if(wide.length<3 && wide[0]+wide[1]<.99) wide.push(1-wide[0]-wide[1]);
+    let edge=-half;
+    for(const [k,share] of wide.entries()) {
+      const across=edge+share*half, [x,z]=at(along,across), bed=ground(x,z)-.2; edge+=2*share*half;
+      for(let n=0,y=top;y>bed && n<7;n++,y-=course) {
+        const s=8200+row*61+k*17+n*7, loose=!laid && (n===0 ? chance(s)<.62 : n===1 && chance(s)<.22);
+        const size=[long-.012-.03*chance(s+1),course-.006,2*share*half-.012-.03*chance(s+2)];
+        if(!loose) { slab(B,x,y-course/2-(n ? 0 : .03*chance(s+5)),z,yaw+.03*(chance(s+6)-.5),size,s,laid ? .035 : .15); continue; }
+        // Fallen to one side or the other, and half buried where it stopped.
+        const side=chance(s+8)<.5 ? -1 : 1, [fx,fz]=at(along+1.4*(chance(s+9)-.5),side*(half+.6+1.5*chance(s+10)));
+        slab(B,fx,ground(fx,fz)+.02+.1*chance(s+11),fz,yaw+3*chance(s+12),size,s,.75);
+      }
+    }
+    from+=long;
+  }
+  // Broken pieces nobody could use again lie along its foot.
+  for(let i=0;i<26;i++) {
+    const s=9900+i*37, side=i%2 ? 1 : -1, [x,z]=at(2+chance(s+30)*(length-3),side*(half+.12+.5*chance(s+31)**2)), l=.20+.34*chance(s+32);
+    slab(B,x,ground(x,z)+.05*l,z,TAU*chance(s+33),[l,.6*l,.75*l],s,.8);
+  }
+}
+
+// One mooring post. The old head has rotted to a stump; new oak is scarfed onto it, hooped, ringed and capped.
+function mooringPost(B,[x,z],bed,seed,sound) {
+  const lean=[.030*(chance(seed)-.5),.030*(chance(seed+1)-.5)], at=y=>[x+lean[0]*(y-bed),y,z+lean[1]*(y-bed)];
+  const radius=y=>.245-.007*(y-bed), rot=.72+.55*chance(seed+2), head=2.95, weed=[.040,.051,.031];
+  const timber=(from,to,r,finish,n)=>addSpar(B,{from:at(from),to:at(to),radius:r,seed:seed+n,finish,sides:14,steps:8,crook:.012},vesselMaterial.agedTimber);
+  // Weed as high as the neap tides leave it wet.
+  B.cyl(at(bed-1),at(-.32),radius(bed)+.012,radius(-.32)+.012,12,weed,15);
+  timber(-.40,sound ? .95 : rot,t=>radius(0)*(sound ? 1 : 1-.42*t**3),t=>[0,-.25+.3*t,.05],1);
+  // A second pile rakes in from the side away from the berth.
+  const rake=1.05*(chance(seed+4)<.5 ? -1 : 1);
+  addSpar(B,{from:[x+rake,bed-.4,z+.5*rake],to:add3(at(sound ? .92 : .55),[.24*Math.sign(rake),0,.12*Math.sign(rake)]),radius:t=>.185-.03*t,seed:seed+9,finish:()=>[0,-.2,.05],sides:12,steps:8},vesselMaterial.agedTimber);
+  if(!sound) {
+    // What is left of the head: splinters round a hollow, and one hoop that slipped.
+    for(let i=0;i<9;i++) { const a=i*TAU/9+chance(seed+i), r=.10+.05*chance(seed+20+i), h=.10+.30*chance(seed+30+i), [px,,pz]=at(rot);
+      board(B,[px+r*Math.cos(a)-.03,rot-.12,pz+r*Math.sin(a)-.025],[.05*(chance(seed+40+i)-.5),h,.05*(chance(seed+50+i)-.5)],[.055,0,0],[0,0,.045],{seed:seed+60+i,rub:-.3,stock:.05}); }
+    B.cyl(at(.16),at(.23),radius(0)+.028,radius(0)+.026,14,ironColour,rustedIron);
+    return;
+  }
+  timber(.80,head,()=>.238,t=>[.12*t,.25,.92],2);
+  for(const y of [.55,.93,1.62,2.56]) B.cyl(at(y),at(y+.075),.272,.270,16,ironColour,rustedIron,true);
+  // A tarred cap sheds the rain off the end grain.
+  B.cyl(at(head-.02),at(head+.05),.305,.30,14,[.035,.030,.027],2,true); B.cyl(at(head+.05),at(head+.17),.30,.04,14,[.035,.030,.027],2,true);
+  // The ring hangs from an eyebolt through the hoop, and the spare line is made up above it.
+  for(const side of [-1,1]) {
+    const [px,,pz]=at(1.62), a=side*1.57+.5, out=[Math.cos(a),0,Math.sin(a)], along=[-out[2],0,out[0]];
+    B.cyl([px+.24*out[0],1.66,pz+.24*out[2]],[px+.36*out[0],1.66,pz+.36*out[2]],.024,.024,7,ironColour,rustedIron,true);
+    for(let i=0;i<14;i++) { const ringAt=k=>{ const q=k*TAU/14; return add3([px+.35*out[0],1.52+.135*Math.cos(q),pz+.35*out[2]],scale3(along,.135*Math.sin(q))); }; B.cyl(ringAt(i),ringAt(i+1),.018,.018,6,ironColour,rustedIron); }
+  }
+  lashing(B,{at:at(2.0),along:[lean[0],1,lean[1]],radius:.262,turns:7,rope:.022,tint:[.42,.33,.20]});
+}
+
+function roseLanding(ground,shore,keeper,done) {
+  const B=new MeshBuilder(), island=({x,z})=>[Globe.dx(x-shore.x),z-shore.z];
+  boatSteps(B,(s,t)=>island(keeper.world(...roseQuayAt(s,t))),ground,done.includes('steps'));
+  for(const [i,end] of keeper.posts.ends.entries()) { const at=island(end); mooringPost(B,at,ground(...at),8800+i*131,done.includes('heads')); }
+  return B.build();
+}
+
 const rose={
+  outwork:{build:roseLanding},
+  // Height of the laid stones, for someone walking on them.
+  quay(u,v) { const [s,t]=roseQuayFind(u,v); return s>-.2 && s<roseQuay.length && Math.abs(t)<roseQuay.half ? roseQuayTop(s) : -Infinity; },
+  // Where each fitting is worked on, and where the boat puts in once the steps are laid.
+  sites:{mooring:{at:roseQuayAt(3.5,-2.4),h:.9},hearth:{at:[2.82,.62],h:.75,indoors:true},watch:{at:lodgeRoom.window,h:1.45,indoors:true}},
+  room:{...lodgeRoom,build:(B,works)=>buildLodgeRoom(B,{shaft:shaftAt,stone:stoneKinds.sandstone,works})},
+  stairs:roseQuayAt(roseQuay.fall-1,0),
+  // Where the tide leaves wood, beside the steps: metres along the water and up from the tide line, to u and v.
+  strand:{count:4,from:-17,to:-4,top:14,bottom:-12,at:(along,up)=>roseAlong(174-up,along)},
   turn:0, landing:roseAlong(166), watch:roseAlong(27,7), lens:19.4, gallery:18.4, ring:[1.52,1.84],
   door:[6.35,-.4], bench:roseBench, wake:[6.45,.9], faces:roseAlong(400),
   solid:any(round(0,0,2.56),inside(1.5,5.5,-1.4,1.4),inside(roseBench.x0,roseBench.x1,roseBench.z0,roseBench.z1),...rosePosts.map(([x,z])=>round(x,z,.06))),
-  build:(B,{done,lit,ground})=>buildLighthouse({on:B,furnish() {
+  build:(B,{done,lit,ground,works})=>buildLighthouse({on:B,works:lodgeWorks(works),furnish() {
     rosePorch(B,ground); cairns(B,ground,Array.from({length:8},(_,i)=>roseAlong(16+19.5*i,i%2?1.7:-1.7)));
     // The two lights that face the open sea are broken until the captain sets new ones.
     addGlazing(B,{broken:done.includes('glass') ? [] : [0,1]});

@@ -45,6 +45,7 @@ struct gl_DefaultUniformBlock {
     uReflectionVP: mat4x4<f32>,
     uRippleTile: f32,
     uWorldT: f32,
+    uBio: f32,
     uSeaArea: array<vec4<f32>, 4>,
     uSeaShape: array<vec4<f32>, 4>,
     uIslA: array<vec4<f32>, 6>,
@@ -311,6 +312,9 @@ fn main(@location(0) vWorld: vec3<f32>, @location(1) vNormal: vec3<f32>, @locati
         let light = underCeiling(galeFoam(broke + crestLight * (1.2f * unnamed.uGaleSea.x * hollow), 1f, .6f + .4f * heap), (1.35f * hollow - .1f) * (.82f + .26f * face.y));
         colour = mix(colour, light, white);
     }
+    // On a night when the sea is alight, the breaking water shines by itself.
+    let alight = clamp(unnamed.uBio - 1f, 0f, 1f);
+    colour = colour * (1f - .45f * alight * white) + vec3<f32>(.004f, .082f, .165f) * (alight * max(white, .5f * film) * (.12f + 1.3f * grain * grain + .5f * edge));
     if (cover < .02f) { discard; }
     return vec4<f32>(mix(horizonAir(V), colour, airLeft(dist)) * cover, cover);
 }

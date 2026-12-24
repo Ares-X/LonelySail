@@ -61,9 +61,10 @@ runBrowserSmoke(async browser=>{
     assert.ok(deep.phase==='wait' && deep.falling<1 && deep.settled===6,JSON.stringify(deep));
     const layers=await page.evaluate(()=>{
       const fish=id=>sailQA.Fishing.species.find(s=>s.id===id);
-      const at=(id,d,c)=>sailQA.fishingLayerWeight(fish(id),d,c);
+      const at=(id,d,c,period)=>sailQA.fishingLayerWeight(fish(id),d,c,period);
       return {surface:[at('halfbeak',.5,20),at('halfbeak',6,20)],
-        deep:[at('oilfish',.5,20),at('oilfish',6,20)],
+        // By day the oilfish keeps below a float's reach. It comes up to feed after dark.
+        deep:[at('oilfish',.5,20,'night'),at('oilfish',6,20,'night')],
         bed:[at('japanese-flounder',2,2.1),at('japanese-flounder',2,20)]};
     });
     assert.ok(layers.surface[0]>layers.surface[1]*2 && layers.deep[1]>layers.deep[0]*2 && layers.bed[0]>layers.bed[1]*2);

@@ -6,7 +6,7 @@ import { draw, makeMesh, setU } from './gpu.js';
 import { Waves } from '../world/waves.js';
 import { buildOcean } from './ocean-mesh.js';
 import { MeshBuilder } from '../vessels/geometry.js';
-import { FLEET } from '../vessels/junk-and-catamaran.js';
+import { FLEET } from '../vessels/fleet.js';
 import {
   Islands, buildAtollGrove, buildIslandMesh, buildPalmGrove, coastalRadius, coastalSurvey, finishScenery, islShapeJ,
   islandAttributes, islandMeshRows, needleIslandRows, outerSkerries, reliefInstances, requestScenery
@@ -36,11 +36,7 @@ function currentOceanMesh() {
 const oceanMesh={draw(P,state,cx,cz,camera){currentOceanMesh().draw(P,state,cx,cz,camera);}};
 const fleetMeshes = new Map();
 function vesselMeshes(ship) {
-  if (!fleetMeshes.has(ship)) {
-    const parts=ship.build(ship);
-    for(const sail of parts.sails) sail.cutSize=sail.clothSize || [sail.plan.chord,sail.plan.high-sail.plan.low];
-    fleetMeshes.set(ship,parts);
-  }
+  if (!fleetMeshes.has(ship)) fleetMeshes.set(ship,ship.build(ship));
   return fleetMeshes.get(ship);
 }
 function selectVesselMesh(ship) {
@@ -141,7 +137,7 @@ function buildScenery() {
   const mainlandCoast=buildIslandMesh(112,[30,26,3]);
   for(const I of Islands.worldLand){
     if(I.grove) I.scenery=buildAtollGrove(I);
-    if(I.campBeach?.name==='palm') I.outwork=buildPalmGrove(I);
+    if(I.campBeach?.name==='palm') I.outwork=[buildPalmGrove(I)];
     // Keep the actual ice front visible while its view-dependent rings stream.
     if(I.iceCap) I.iceHorizon=finishScenery(islandMeshRows(24,[4,2,1],I,null,true));
   }

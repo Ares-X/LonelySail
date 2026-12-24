@@ -3,9 +3,10 @@ import { M4, add3, clamp, lerp, mix3, scale3, smooth } from '../core/math.js';
 import { MeshBuilder } from './geometry.js';
 import { hullData } from './hull-data.js';
 import { pearlCordMaterial, vesselMaterial } from './materials.js';
-import { boardCut, chance, sawn, wander } from './parts/aged-timber.js';
+import { chance, sawn, wander } from './parts/aged-timber.js';
+import { bareRibs } from './parts/bare-ribs.js';
 import { looseEnd, rag, rope, spar } from './parts/old-rigging.js';
-import { bevelledBeam, shapedTimber } from './parts/timber.js';
+import { bevelledBeam } from './parts/timber.js';
 import { addGeometry } from './parts/to-mesh.js';
 import { pearlGlass } from '../shaders/vessels.js';
 
@@ -25,13 +26,13 @@ const plans={
     loot:{board:[0,1.02,-3.25],crate:[-.35,1.1,-.2],purse:[-.45,1.1,-2.0]}},
   'black-pearl':{pitch:.13,roll:-.42,sink:3.1,cut:[7.4,-.22],stumps:[-7.25,-1.3,7.15],holes:[[1.2,1.0,2.0,.6],[-5.0,.7,1.2,.45]],
     fallen:{mast:-1.3,to:[11.0,7.6,-4.9],cloth:[[.055,.052,.048],[.022,.020,.018]],drop:5.2,battens:0},
-    loot:{board:[0,2.5,-14.4],crate:[-2.2,2.75,-3.2],purse:[-1.7,4.1,-6.6]}}
+    loot:{board:[0,1.91,-14.05],crate:[-2.2,2.75,-3.0],purse:[-1.25,4.76,-7.05]}}
 };
 export const wreckPlan=ship=>plans[ship.id];
 const wreckPose=({pitch,roll})=>M4.trs([0,0,0],0,pitch,roll);
 
 const glass=new Set([3,vesselMaterial.cabinPane,vesselMaterial.cabinLens,vesselMaterial.cabinWick,vesselMaterial.parcelGlass,...Object.values(pearlGlass)]);
-const readsHistory=m=>m>=vesselMaterial.agedPlanking && m<=vesselMaterial.rustedIron;
+const readsHistory=m=>m>=vesselMaterial.agedPlanking && m<=vesselMaterial.rustedIron || m===vesselMaterial.agedBronze || m===vesselMaterial.agedCarving;
 
 /** Copies a part of the sound ship into the wreck, less whatever stood above the break or has rotted out. */
 function salvagePart(mesh,part,{plan,pose,at=[0,0,0],lost}) {
@@ -63,25 +64,6 @@ function salvagePart(mesh,part,{plan,pose,at=[0,0,0],lost}) {
     for(let k=2;k<kept.length;k++)for(const v of [kept[0],kept[k-1],kept[k]])put(v,part.m[i]);
   }
   return broken;
-}
-
-/** A frame of the hull standing bare in the hole, over the dark of the hold. */
-function bareRibs(mesh,ship,centre,[z,,reach],seed) {
-  const lines=hullData(ship), stock=clamp(ship.depth*.055,.045,.12), side=-1;
-  const lining=[];
-  for(let i=0;i<=10;i++){
-    const zz=lerp(z-reach-.25,z+reach+.25,i/10);
-    lining.push(Array.from({length:13},(_,k)=>lines.section(centre,zz,k/12,side,-3.2*stock)));
-  }
-  mesh.grid(lining,lining.map(row=>row.map(()=>pitchDark)),0,false); mesh.grid(lining,lining.map(row=>row.map(()=>pitchDark)),0,true);
-  const count=Math.max(3,Math.round(2*reach/(5*stock)));
-  for(let i=0;i<=count;i++){
-    const at=lerp(z-reach,z+reach,i/count)+.3*stock*wander(i*1.9,seed), broken=chance(seed+i)>.72?.72:1;
-    addGeometry(mesh,shapedTimber({section:[[-stock,-stock],[stock,-stock],[stock,stock],[-stock,stock]],steps:9,frame:(o,h,t)=>{
-      const s=lerp(.12,broken,1-t), p=lines.section(centre,at+o,s,side,h-1.1*stock);
-      return {point:p,tint:[.12,.2*wander(4*s,seed+i),.08],cut:boardCut(seed+i,ship.depth*s,(o+stock)/(2*stock),h)};
-    }}),white,vesselMaterial.agedTimber);
-  }
 }
 
 function brokenStump(mesh,ship,points,z,seed) {

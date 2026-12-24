@@ -1,10 +1,11 @@
-import { TAU, add3, scale3 } from '../core/math.js';
+import { TAU } from '../core/math.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { pearlFinish } from '../shaders/vessels.js';
 import { vesselMaterial } from '../vessels/materials.js';
 import {
-  block, board, corbels, course, ironColour, limewash, masonry, quoins, ring, shaft, shingles, slit, stoneKinds
+  corbels, course, ironColour, limewash, masonry, ring, shaft, slit, stoneKinds
 } from './lighthouse-parts.js';
+import { addLodge } from './lighthouse-lodge.js';
 
 const lighthouseLensY=19.4;
 const {rustedIron}=vesselMaterial;
@@ -19,7 +20,7 @@ function addShoreOilBurner(mesh,x,y,z,radius,wickMaterial=3){
 // The red band was mixed from ochre and has faded under eighty summers.
 const redBand=[.335,.100,.058];
 const shaftShape={radius:2.3,taper:.0467,foot:-1.2};
-const shaftAt=y=>shaftShape.radius-shaftShape.taper*y;
+export const shaftAt=y=>shaftShape.radius-shaftShape.taper*y;
 
 function addTowerFoot(B,stone) {
   course(B,-1.2,.62,2.56,stone);
@@ -110,47 +111,12 @@ export function addGlazing(B,{up=0,k=1,broken=[]}) {
   }
 }
 
-// The keeper's house against the shaft: a rubble box under a shingled roof, with one shuttered window.
-function addLodge(B,stone,gone) {
-  const x0=1.5, x1=5.5, half=1.4, eaves=3.12, ridge=4.34, wall=masonry(stone,gone,true);
-  B.box(x0,-1.1,-half,x1,eaves,half,limewash,wall);
-  const gable=(x,out)=>out ? B.tri([x,eaves,half],[x,eaves,-half],[x,ridge-.05,0],limewash,wall) : B.tri([x,eaves,-half],[x,eaves,half],[x,ridge-.05,0],limewash,wall);
-  gable(x1,true); gable(2.2,false);
-  for(const sz of [1,-1]) quoins(B,{x:x1,z:sz*half,y0:-.2,y1:eaves-.04,sx:1,sz,stone});
-  const over=.27, x=[1.62,x1+.26], drop=(ridge-eaves)/half*over;
-  for(const [sz,seed] of [[1,811],[-1,1913]])
-    shingles(B,{eave:[x[0],eaves-drop,sz*(half+over)],along:[x[1]-x[0],0,0],up:[0,ridge-eaves+drop+.05,-sz*(half+over)],seed});
-  // Barge boards and a ridge board, all from different years.
-  const rake=[0,ridge-eaves+drop+.03,0];
-  for(const sz of [1,-1]) board(B,[x[1]-.01,eaves-drop-.13,sz*(half+over)],[0,rake[1],-sz*(half+over)],[0,.17,0],[.032,0,0],{seed:71+sz,coat:.25,stock:.1});
-  for(const sz of [1,-1]) board(B,[x[0],ridge-.045,sz*.15],[x[1]-x[0]+.03,0,0],[0,.115,-sz*.145],[0,.022,sz*.018],{seed:88+sz,rub:.1,stock:.2});
-  // A squat chimney on the lee side.
-  const chimney=[2.55,3.35,.50];
-  block(B,chimney,[.52,0,0],[0,1.55,0],[0,0,.46],limewash,masonry(stone,.75,true));
-  block(B,add3(chimney,[-.05,1.50,-.05]),[.62,0,0],[0,.10,0],[0,0,.56],limewash,masonry(stone,.875,true));
-  addShutteredWindow(B,3.35,1.32,half,stone);
-}
-
-function addShutteredWindow(B,x,y,z,stone) {
-  const w=.62, h=.78, m=masonry(stone,.875,true);
-  B.quad([x,y,z+.012],[x+w,y,z+.012],[x+w,y+h,z+.012],[x,y+h,z+.012],[.006,.007,.008],0);
-  block(B,[x-.13,y-.13,z-.1],[w+.26,0,0],[0,.13,0],[0,0,.18],limewash,m);
-  block(B,[x-.16,y+h,z-.1],[w+.32,0,0],[0,.20,0],[0,0,.145],limewash,m);
-  for(const sx of [x-.05,x+w-.01]) board(B,[sx,y,z-.02],[0,h,0],[.06,0,0],[0,0,.055],{seed:141+sx,coat:.3});
-  // One leaf is shut. The other has dropped on its lower hinge.
-  const leaf=(o,across,tilt,seed)=>{
-    for(let i=0;i<2;i++) board(B,add3(o,scale3(across,i*.5+.01)),[tilt,h-.03,0],scale3(across,.47),[0,0,.026],{seed:seed+i,coat:.62,stock:.1,material:vesselMaterial.agedPaint});
-    for(const up of [.12,.56]) board(B,add3(o,[tilt*up,up,.026]),scale3(across,.98),[0,.075,0],[0,0,.022],{seed:seed+4+up,coat:.5,material:vesselMaterial.agedPaint});
-  };
-  leaf([x,y+.01,z+.03],[w/2,0,0],0,151);
-  leaf([x+w+.02,y-.02,z+.045],[w/2,-.02,0],-.045,161);
-}
-
 /**
  * The lights on the open shores share one shape. gone is the share of their limewash the weather has taken.
- * furnish adds what only one tower has (lighthouse-forms.js) before the mesh is built. `on` receives the building, unfinished.
+ * furnish adds what only one tower has (lighthouse-forms.js) before the mesh is built, works is what has been done to its
+ * house (lighthouse-lodge.js). `on` receives the building, unfinished.
  */
-function buildLighthouse({burner=false,stone=stoneKinds.sandstone,gone=.25,furnish,on}={}) {
+function buildLighthouse({burner=false,stone=stoneKinds.sandstone,gone=.25,furnish,works,on}={}) {
   const B=on || new MeshBuilder();
   shaft(B,{...shaftShape,material:masonry(stone,gone),lifts:[[3,limewash],[6,limewash],[9,limewash],[15,redBand],[17.75,limewash]]});
   addTowerFoot(B,stone);
@@ -160,7 +126,7 @@ function buildLighthouse({burner=false,stone=stoneKinds.sandstone,gone=.25,furni
   addLantern(B);
   // The regional flashes use the shared glow; a closed shutter must not leave a luminous wick mesh.
   if(burner) addShoreOilBurner(B,0,lighthouseLensY,0,.36);
-  addLodge(B,stone,Math.min(.875,gone+.125));
+  addLodge(B,stone,Math.min(.875,gone+.125),works);
   furnish?.(B);
   return on || B.build();
 }

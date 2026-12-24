@@ -4,7 +4,7 @@ import { vesselMeshes } from '../render/scene-resources.js';
 import { State, draw as drawGeometry, setU } from '../render/gpu.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { addSeatedHelmsman } from '../vessels/helmsman-geometry.js';
-import { FLEET } from '../vessels/junk-and-catamaran.js';
+import { FLEET } from '../vessels/fleet.js';
 import { uploadTillerSleeve } from '../vessels/tiller-sleeve.js';
 import { S } from '../voyage/state.js';
 import { Islands } from '../world/coastlines.js';

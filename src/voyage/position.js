@@ -9,7 +9,7 @@ import { fromRlyeh, isVoyagePreview, voyage } from './catalog.js';
 import { validWorldCircuit } from './world-circuit.js';
 import { Globe } from '../world/geography.js';
 import { Waves } from '../world/waves.js';
-import { FLEET } from '../vessels/junk-and-catamaran.js';
+import { FLEET } from '../vessels/fleet.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { OVR, Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
@@ -109,7 +109,9 @@ function returnToVoyage(b,moored=false) {
   Weather.hour=b.hour; Weather.hourTgt=null; Weather.lastSolarX=b.x;
   if (wasPreviewing) Weather.init();
   if (b.hourTgt!=null) Weather.jumpHour(b.hourTgt);
-  PassagePilot.departureHeading=null; Cam.first=true; Islands.update(0);
+  PassagePilot.departureHeading=null; Cam.first=true;
+  // The coasts about the new place are made ready now, behind the cover when a saved voyage opens.
+  Islands.timer=0; Islands.update(0);
 }
 
 export {

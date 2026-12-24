@@ -2,7 +2,7 @@ import sceneLabels from '../core/scene-identifiers.js';
 import { Boat } from '../vessels/boat-state.js';
 import { storageScale } from './context.js';
 import { Globe } from '../world/geography.js';
-import { M4 } from '../core/math.js';
+import { M4, scale3 } from '../core/math.js';
 import { State, bindTexture, draw, setU } from './gpu.js';
 import { PR } from './programs.js';
 import { Waves } from '../world/waves.js';
@@ -21,7 +21,7 @@ import { boatCommon, vesselLightVP, worksDepth, worksLightVP, worksReady, worksT
 import { noRelief } from '../world/coastlines.js';
 import { mirrorProjectionScale } from './frame.js';
 import { harbourRenderer } from './coordinator.js';
-import { FogWater, CampLife, Ledger, Freight, FogVoyage } from '../voyage/aboard.js';
+import { FogWater, CampLife, CampShore, Ledger, Freight, FogVoyage } from '../voyage/aboard.js';
 
 const warmHarbourLight=[1,.59,.22], greenHarbourLight=[.19,1,.60], towerLight=[1,.79,.48];
 const unlitSecondLamp=[0,0,0,0];
@@ -54,16 +54,22 @@ const moored=new Float32Array(5*4).map((_,i)=>i%2?.02:.13);
 
 // Light thrown back up from the turf round a lighthouse. Everything else here stands over the sea and has its glint from below.
 const turf=[.105,.098,.062];
+// Limewash and old boards warm what light goes round the room.
+const plaster=[.23,.19,.14];
 function bindGroundLight(P,inland) {
   if (P.inland===inland) return;
+  // Within four walls no sun or moon falls on anything, and only a little of the sky comes in.
+  const walls=inland==='walls', sky=walls ? .26 : 1, sun=+!walls;
+  for (const [name,light,share] of [['uSunCol','sunCol',sun],['uMoonCol','moonCol',sun],
+    ['uHorizonBias','horizonBias',sun],['uDiffuseTop','ambTop',sky],['uAmbTop','solidSky',sky]]) setU(P,name,scale3(Sky[light],share));
   P.inland=inland;
   const high=Math.max(0,Sky.sunDir[1]);
-  setU(P,'uAmbBot',inland ? Sky.solidSky.map((c,i)=>.16*c+turf[i]*(c+Sky.sunCol[i]*high)) : Sky.ambBot);
+  setU(P,'uAmbBot',walls ? Sky.solidSky.map((c,i)=>c*plaster[i]) : inland ? Sky.solidSky.map((c,i)=>.16*c+turf[i]*(c+Sky.sunCol[i]*high)) : Sky.ambBot);
 }
 
 function bindHarbourObject(P,object) {
   const {model,light}=object;
-  bindGroundLight(P,!!object.inland);
+  bindGroundLight(P,object.inland);
   const wet=object.wet ?? Weather.cur.rain*.65;
   if (P.propWet!==wet) { setU(P,'uWet',wet); P.propWet=wet; }
   setU(P,'uModel',model); bindWind(P,model); setU(P,'uLanternCol',light.colour);
@@ -95,7 +101,7 @@ function drawHarbourPass(objects,pass) {
     bindHarbourPass(P,pass);
     for (const object of objects) { bindHarbourObject(P,object); draw(P,object.mesh,State.opaque); }
   }
-  const sample=CampLife.sample();
+  const sample=CampLife.sample() || CampShore.fire;
   const berth=HarbourScene.ports[0], {port,work}=berth;
   const berthX=Globe.dx(port.x-Waves.originX)+work.x, berthZ=port.z-Waves.originZ+work.z;
   const closeToCargo=Math.hypot(berthX-pass.eye[0],berthZ-pass.eye[2])<115;
@@ -129,10 +135,11 @@ function collectHarbourObjects(eye,vp,frameTime,lights=[],mirrored=true) {
   }
   for (const beacon of lights) {
     if (beacon.harbour || beacon.vessel) continue;
-    const [x,,z]=beacon.p;
+    // Of the tower a visitor is indoors in, the mesh is the room, by the room's own light.
+    const [x,,z]=beacon.p, room=beacon.key.keeper?.room;
     beacon.flame=1+.048*Math.sin(S.t*6.3+beacon.ph)+.019*Math.sin(S.t*10.7+beacon.ph);
-    objects.push({key:beacon.key,name:sceneLabels["lighthouse"],mesh:beacon.mesh||lightMesh,inland:true,model:M4.trs(beacon.p,0,0,0),
-      light:{colour:towerLight,lamp:[x,beacon.lens,z],intensity:1.05*beacon.power*beacon.flame,secondLamp:beacon.near || unlitSecondLamp}});
+    objects.push({key:beacon.key,name:sceneLabels["lighthouse"],mesh:beacon.mesh||lightMesh,inland:room ? 'walls' : true,wet:room && 0,model:M4.trs(beacon.p,0,0,0),
+      light:room || {colour:towerLight,lamp:[x,beacon.lens,z],intensity:1.05*beacon.power*beacon.flame,secondLamp:beacon.near || unlitSecondLamp}});
   }
   return objects;
 }
