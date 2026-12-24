@@ -7,6 +7,18 @@ diagnostic(off, derivative_uniformity);
 //!include aged-canvas.wgsl
 //!include torn-canvas.wgsl
 //!include aged-masonry.wgsl
+
+// Air caught in blown glass: one bubble to a cell a few centimetres across, bright on its upper lip.
+fn seedsInGlass(p: vec3f) -> vec3f {
+    let q = p * 41f;
+    let cell = floor(q);
+    let pick = agedHash(cell.xy + cell.z * vec2f(17.3f, 5.1f));
+    let at = fract(q) - vec3f(.3f + .4f * pick, .3f + .4f * fract(pick * 7.1f), .3f + .4f * fract(pick * 13.7f));
+    let size = .07f + .20f * fract(pick * 31.3f);
+    let blur = max(fwidth(q.x), max(fwidth(q.y), fwidth(q.z)));
+    let ball = 1f - smoothstep(size - .04f, size + .02f + blur, length(at));
+    return unnamed.uAmbTop * ball * step(.45f, pick) * (1f - smoothstep(.3f, .9f, blur)) * (.10f + .55f * smoothstep(0f, size, at.y));
+}
 struct gl_DefaultUniformBlock {
     uLightVP: mat4x4<f32>,
     uWorksLightVP: mat4x4<f32>,
@@ -2416,7 +2428,11 @@ fn shadeVessel() {
             skyRadianceAtUv5 = uv_10;
             skyRadianceAtLod5 = 0.65f;
             let skyRadianceAtSample5 = skyRadianceAt(&skyRadianceAtUv5, &skyRadianceAtLod5);
-            emit = mix(refractedValue * vC1Value, skyRadianceAtSample5, vec3(fresnel_2));
+            // Looking along the wall of a float the light crosses more glass, and it comes out deeper. Seeds of air hang in it.
+            let limb = 1f - clamp(dot(V_2, N_2), 0f, 1f);
+            let offGlass = vW_1 - unnamed.uModel[3].xyz;
+            let blown = vec3<f32>(dot(offGlass, unnamed.uModel[0].xyz), dot(offGlass, unnamed.uModel[1].xyz), dot(offGlass, unnamed.uModel[2].xyz));
+            emit = mix(refractedValue * vC1Value * mix(1.5f, 0.45f, limb * limb) + seedsInGlass(blown), skyRadianceAtSample5, vec3(fresnel_2));
             alb_1 = alb_1 * 0.24f;
             gloss_1 = 110f;
             specK_1 = 0.63f;

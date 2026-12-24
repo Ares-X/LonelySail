@@ -17,7 +17,7 @@ import { coastMaterials, reflectionTex, shadowTex } from './static-targets.js';
 import { Storm } from '../world/storm.js';
 import { Cam } from '../voyage/camera.js';
 import { S } from '../voyage/state.js';
-import { boatCommon, dryWash, vesselLightVP, worksDepth, worksLightVP, worksReady, worksTexel } from './passes/vessels.js';
+import { boatCommon, vesselLightVP, worksDepth, worksLightVP, worksReady, worksTexel } from './passes/vessels.js';
 import { noRelief } from '../world/coastlines.js';
 import { mirrorProjectionScale } from './frame.js';
 import { harbourRenderer } from './coordinator.js';
@@ -43,6 +43,15 @@ function lightHarbourPort(object) {
   }
 }
 
+// Boat.apparent is the wind over her own deck. A flag ashore or on a moored hull streams with the true wind, turned into that object's axes.
+function bindWind(P,model) {
+  const [x,z]=Boat.tw;
+  setU(P,'uApparent',[x*model[0]+z*model[2],x*model[8]+z*model[10]]);
+}
+
+// The wash along the player's hull says nothing of a moored one: these lie quiet, wet a hand above the water.
+const moored=new Float32Array(5*4).map((_,i)=>i%2?.02:.13);
+
 // Light thrown back up from the turf round a lighthouse. Everything else here stands over the sea and has its glint from below.
 const turf=[.105,.098,.062];
 function bindGroundLight(P,inland) {
@@ -57,7 +66,7 @@ function bindHarbourObject(P,object) {
   bindGroundLight(P,!!object.inland);
   const wet=object.wet ?? Weather.cur.rain*.65;
   if (P.propWet!==wet) { setU(P,'uWet',wet); P.propWet=wet; }
-  setU(P,'uModel',model); setU(P,'uLanternCol',light.colour);
+  setU(P,'uModel',model); bindWind(P,model); setU(P,'uLanternCol',light.colour);
   setU(P,'uLanternOn',light.intensity); setU(P,'uLanternPos',light.lamp);
   setU(P,'uSecondLamp',light.secondLamp);
 }
@@ -69,9 +78,9 @@ function bindHarbourPass(P,pass) {
   boatCommon(P,W,pass.lanternPos);
   setU(P,'uVP',pass.vp); setU(P,'uCamPos',pass.eye);
   setU(P,'uLightVP',pass.lightVP); setU(P,'uMirrorPlane',pass.mirrored?[0,1,0,-Tide.level]:[0,0,0,0]);
-  setU(P,'uApparent',Boat.apparent); setU(P,'uRigKind',-1);
+  setU(P,'uRigKind',-1);
   setU(P,'uWashStation',1/waterplanes.get(Boat.ship)[0].z);
-  setU(P,'uHullWash',Boat.hullWash || dryWash);
+  setU(P,'uHullWash',moored);
   setU(P,'uBreakerReach',.36+.65*Math.min(Waves.Hs,3.8));
   P.propWet=null; P.inland=false;
   setU(P,'uSurfaceReady',+coastMaterials.ready);
@@ -146,11 +155,11 @@ function cargoShadowUniforms() {
 }
 
 // The same berth meshes stand in the sun's depth map, and the cargo on them with a depth stage of its own. Only the vertex stream
-// matters here, so the program receives the fitted light, the clock and the apparent wind that pose the pennants.
+// matters here, so the program receives the fitted light, the clock and the wind that pose the pennants.
 function drawHarbourShadow(lightVP, objects) {
   if (!objects.length) return;
   const P=PR.worksShadow;
-  setU(P,'uVP',lightVP); setU(P,'uCamXZ',[Boat.x,Boat.z]); setU(P,'uT',S.t); setU(P,'uApparent',Boat.apparent);
-  for (const object of objects) { setU(P,'uModel',object.model); draw(P,object.mesh,State.caster); }
+  setU(P,'uVP',lightVP); setU(P,'uCamXZ',[Boat.x,Boat.z]); setU(P,'uT',S.t);
+  for (const object of objects) { setU(P,'uModel',object.model); bindWind(P,object.model); draw(P,object.mesh,State.caster); }
   harbourRenderer.drawShadow(lightVP);
 }
