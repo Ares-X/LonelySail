@@ -5,11 +5,14 @@ fn plaited(at: vec2f, strip: f32) -> vec3f {
     let cell = at / strip + vec2f(.16f * sin(at.y * 9f), .16f * sin(at.x * 11f));
     let ij = floor(cell);
     let rib = abs(fract(cell) - .5f) * 2f;
-    let sum = ij.x + ij.y;
-    let over = step(2f, sum - 4f * floor(sum / 4f));
+    let turn = ij.x + ij.y - 4f * floor((ij.x + ij.y) / 4f);
+    let over = step(2f, turn);
+    // A strip dives at both ends of its float, so the surface never jumps from one strip to the next.
+    let along = turn - 2f * over + mix(fract(cell.y), fract(cell.x), over);
+    let float_1 = smoothstep(0f, .30f, min(along, 2f - along));
     let shown = 1f - smoothstep(.16f, .62f, max(fwidth(cell.x), fwidth(cell.y)));
     let draw = mix(agedHash(vec2f(ij.x, 2f + floor(at.y / .9f))), agedHash(vec2f(5f + floor(at.x / .9f), ij.y)), over);
-    return vec3f(mix(1f - pow(rib.x, 3f), 1f - pow(rib.y, 3f), over), draw, shown);
+    return vec3f(float_1 * mix(1f - pow(rib.x, 3f), 1f - pow(rib.y, 3f), over), draw, shown);
 }
 
 fn agedMatting(uv: vec2f, tone: f32, up: f32) -> AgedCanvas {
@@ -31,7 +34,7 @@ fn agedMatting(uv: vec2f, tone: f32, up: f32) -> AgedCanvas {
     let lost = step(.93f, weave.y) * weave.z * smoothstep(.45f, .6f, agedNoise(uv * 4.3f + 29f));
     albedo *= 1f - .62f * lost;
     albedo *= 1f - .42f * unnamed.uWet;
-    return AgedCanvas(albedo, 0f, .0019f * (weave.x - .7f) * weave.z - .0022f * lost + .0002f * fibre * fine);
+    return AgedCanvas(albedo, 0f, .0019f * (weave.x - .7f) * weave.z - .0030f * lost * weave.x + .0002f * fibre * fine);
 }
 
 // A battened sail of matting. uv runs luff to leech and foot to head over six bays, as the mesh is cut (parts/junk-rig.js).
@@ -60,11 +63,11 @@ fn agedMatSail(uv: vec2f) -> AgedCanvas {
     // The dye stood up to the weather only in the lee of the battens and in the newer mats. Elsewhere the bare cane is coming through.
     let shelter = exp(-toSpar / .07f);
     let bleach = clamp(.47f + .62f * (broad - .5f) + .42f * (patchy - .5f) + .50f * (kin - .5f) + .22f * uv.y - .30f * shelter + .25f * (streak - .5f), .04f, .92f);
-    let cane = vec3f(.265f, .222f, .160f);
+    let cane = vec3f(.310f, .252f, .165f);
     // Cane never takes a dye as clean as cotton does: its own drab shows through even a new bath.
     let depth = dot(unnamed.uCanvasColor, vec3f(.3f, .59f, .11f));
-    let dye = mix(depth * vec3f(1.12f, 1f, .80f), unnamed.uCanvasColor, .66f);
-    var albedo = mix(.74f * dye, mix(cane, dye * .22f / max(depth, .08f), .30f), .88f * bleach);
+    let dye = mix(depth * vec3f(1.20f, 1f, .62f), unnamed.uCanvasColor, .66f);
+    var albedo = mix(.86f * dye, mix(cane, dye * .22f / max(depth, .08f), .30f), .88f * bleach);
     albedo *= .74f + .34f * kin + .20f * (streak - .5f);
     albedo *= 1f + weave.z * (.40f * (weave.x - .72f) + .34f * (weave.y - .5f));
     let fibre = agedNoise(turned * vec2f(290f, 21f)) + agedNoise(turned * vec2f(21f, 290f)) - 1f;
@@ -77,8 +80,8 @@ fn agedMatSail(uv: vec2f) -> AgedCanvas {
     let brine = smoothstep(.50f, .70f, .6f * agedNoise(m * 2.1f + 41f) + .4f * agedNoise(m * 8.3f)) * (1f - smoothstep(.02f, .45f, uv.y));
     albedo = mix(albedo, vec3f(.40f, .38f, .33f), .26f * brine);
 
-    var trans = (.10f + .24f * bleach) * (1f - .45f * mould) * (1f + .45f * weave.z * (.72f - weave.x));
-    var relief = .010f * agedNoise(m * vec2f(2.1f, 5.3f) + 6f) + .0015f * (weave.x - .7f) * weave.z;
+    var trans = (.17f + .26f * bleach) * (1f - .45f * mould) * (1f + .45f * weave.z * (.72f - weave.x));
+    var relief = .010f * agedNoise(m * vec2f(2.1f, 5.3f) + 6f) + .0015f * weave.x * weave.z * smoothstep(0f, .008f, min(toSeam, toSpar));
     // Mats overlap a hand's breadth and are sewn through with cane; the batten pocket is a second thickness.
     let lap = (1f - smoothstep(.030f, .036f + pixel, toSeam)) * faint;
     let stitches = stitchDash(m.y / .055f + .4f * kin, toSeam - .020f, .0035f, .055f, pixel);

@@ -46,7 +46,7 @@ export function buildJunkGeometry(ship = junkSpecification) {
   // The russet main has faded to the colour of old brick; the foresail was never dyed.
   const sails = [
     rigJunkMast(hull, {z: -.46, base: 2.32, scale: 1.22, color: [.46, .125, .045], deck: lines.deck(-.46), sheet: [-.33, gantryY, stockZ]}),
-    rigJunkMast(hull, {z: 2.72, base: 1.78, scale: .81, color: [.33, .275, .180], deck: lines.deck(2.72), sheet: face(-1, -.55, 1)}),
+    rigJunkMast(hull, {z: 2.72, base: 1.78, scale: .81, color: [.40, .320, .190], deck: lines.deck(2.72), sheet: face(-1, -.55, 1)}),
   ];
   return { hull, sails, lanternCover,
     attach:{
