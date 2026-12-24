@@ -14,37 +14,14 @@ function lamp({post,box},x,y,z) {
   post(tar,x,y+2.39,z+.61,.36,.11,.36);
 }
 
-function road(kit,{points,width,posts},timber,detail) {
-  // port/ways.js lays the worn steps and handrails of the near streets.
-  if(detail && !timber)return;
-  const {place,box,post}=kit;
+// The roads and the pier from across the water. port/ways.js and port/pier.js build the ones within reach.
+function road({place,box},{points,width},timber) {
   for(let i=1;i<points.length;i++) {
     const [x,y,z]=points[i-1], [a,b,c]=points[i];
-    const length=Math.hypot(a-x,c-z), rise=b-y;
+    const length=Math.hypot(a-x,c-z), rise=b-y, span=Math.hypot(length,rise), pitch=-Math.atan2(rise,length);
     place(x,y,z,Math.atan2(a-x,c-z));
-    const steps=detail?Math.ceil(Math.max(length/.34,rise/.17)):1;
-    const run=length/steps;
-    if(detail && i===2) {
-      box(tar,0,-.18,length/2,width-.05,.2,length);
-    } else if(detail) {
-      for(let j=0;j<steps;j++) {
-        const wear=Math.sin(j*42.4);
-        box(wear>.4?0x89654a:oak,.014*wear,rise*(j+1)/steps-.1,(j+.5)*run,width,.2,run-.008,.003*wear);
-      }
-    } else box(timber?oak:0x5f5a51,0,rise/2-.22,length/2,width,.48,Math.hypot(length,rise),0,0,-Math.atan2(rise,length));
-    for(const s of [-1,1]) {
-      const rail=s*(width/2-.13);
-      if(timber)box(tar,rail,rise/2-.32,length/2,.22,.39,Math.hypot(length,rise),0,0,-Math.atan2(rise,length));
-      if(!detail)continue;
-      // The last bays have wrapped bollards and sagging lines instead.
-      const railed=posts && i===2?Math.abs(posts[0]-z):length;
-      const count=Math.ceil(railed/3.9);
-      for(let j=0;j<count;j++) {
-        post(tar,rail,1.04+rise*j/count-2.44,j*railed/count,.28,4.88,.28);
-        post(oak,rail,.91+rise*j/count,j*railed/count,.31,.14,.31);
-      }
-      box(oak,rail,.9+rise/2,railed/2,.083,.092,Math.hypot(railed,rise),0,0,-Math.atan2(rise,length));
-    }
+    box(timber?oak:0x5f5a51,0,rise/2-.22,length/2,width,.48,span,0,0,pitch);
+    if(timber)for(const s of [-1,1])box(tar,s*(width/2-.13),rise/2-.32,length/2,.22,.39,span,0,0,pitch);
   }
   place();
 }
@@ -94,9 +71,9 @@ export function* buildTown(plan,look,detail) {
     23.09,3.705,-46.50,2.7, 25.18,2.39,-46.95,2.1, 17.2,3.5,-65,7, 21.4,4.09,-65.4,6,
     30.4,4,-66.6,7, 27.16,4.1,-65,6, -8.81,4.02,-67.44,5.2, 51,4,-67,5
   ];
-  for(const [i,path] of plan.walks.entries()) {
+  if(!detail)for(const [i,path] of plan.walks.entries()) {
     if(cape&&i===0)continue; // The working pier follows the surveyed tidal bed.
-    road(kit,path,i===0,detail);
+    road(kit,path,i===0);
   }
   if(cape) {
     if(!detail) {

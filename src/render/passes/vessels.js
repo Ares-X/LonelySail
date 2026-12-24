@@ -6,7 +6,8 @@ import { State, beginPass, bindTexture, draw, endPass, setU } from '../gpu.js';
 import { rigSpanMesh } from '../../vessels/vessel-mesh.js';
 import { vesselMaterial } from '../../vessels/materials.js';
 import { bindShoreWind } from '../voyage-uniforms.js';
-import { Islands, nearbyScenery } from '../../world/coastlines.js';
+import { Islands, groveStilts, nearTreeMeshes, nearbyScenery } from '../../world/coastlines.js';
+import { cardStand, drawNearTrees, nearTreesReady } from './near-trees.js';
 import { Waves } from '../../world/waves.js';
 import { Sky } from '../../world/sky.js';
 import { MeshBuilder } from '../../vessels/geometry.js';
@@ -246,7 +247,7 @@ function drawOverboardSailor(P) {
   draw(P,overboardBody,State.opaque);
 }
 
-export { boatCommon, drawLanternShadow, drawWorksShadow, drawFilteredRigging, drawOverboardSailor, drawVessel, drawVesselShadow, dryWash, vesselAnimationTime };
+export { boatCommon, drawLanternShadow, drawWorksShadow, drawFilteredRigging, drawOverboardSailor, drawVessel, drawVesselShadow, vesselAnimationTime };
 
 // The harbour works and lighthouses near the camera take the second shadow
 // layer. The fit follows the nearest group and holds the vessel while it lies
@@ -260,7 +261,7 @@ const worksFit={target:null,cargo:0,light:[0,0,0],centre:[0,0,0],radius:0,origin
 export { worksDepth, worksFit, worksLightVP, worksReady, worksTexel };
 function drawWorksShadow(timer, works) {
   const lightDir = Sky.sunDir[1] >= Sky.moonDir[1] ? Sky.sunDir : Sky.moonDir;
-  let wood, grove, x, z, pines, nearest=Infinity;
+  let wood, grove, standing, x, z, pines, nearest=Infinity;
   for(const island of Islands.active){
     const dx=island.x-Waves.originX, dz=island.z-Waves.originZ;
     const edge=Math.hypot(dx-Cam.pos[0],dz-Cam.pos[2])-island.R;
@@ -268,7 +269,7 @@ function drawWorksShadow(timer, works) {
     const mesh=island.scenery??nearbyScenery.get(island.s)?.mesh;
     if(!mesh?.woodland)continue;
     pines=island.kind==='pines';
-    nearest=edge; x=dx; z=dz; wood=mesh; grove=island.groveWood;
+    nearest=edge; x=dx; z=dz; wood=mesh; grove=island.groveWood; standing=island;
   }
   if ((!works?.length && !wood) || lightDir[1] <= 0) { worksReady=0; return; }
   const eye=Cam.pos;
@@ -328,8 +329,19 @@ function drawWorksShadow(timer, works) {
     model[12]=x;model[14]=z;
     setU(p,'uModel',model);setU(p,'uVP',worksLightVP);setU(p,'uCamXZ',[eye[0],eye[2]]);
     bindShoreWind(p,Cam.shoreTime??0);
+    const grown=nearTreeMeshes(standing), near=nearTreesReady(grown);
+    setU(p,'uStand',cardStand(near));
     draw(p,wood,State.caster);
-    if(grove)draw(p,grove,State.caster);
+    if(near){
+      const q=PR.nearTreeShadow;
+      setU(q,'uModel',model);setU(q,'uVP',worksLightVP);setU(q,'uCamXZ',[eye[0],eye[2]]);
+      bindShoreWind(q,Cam.shoreTime??0);
+      drawNearTrees(q,State.caster,grown,[wood],model,eye,(x,z)=>Math.hypot(x-centre[0],z-centre[2])<radius+12,true);
+    }
+    if(grove){
+      draw(p,grove,State.caster);
+      for(const stilts of groveStilts(standing) || [])draw(p,stilts,State.caster);
+    }
   }
   const buildings=group.map(s=>s.object).filter(o=>o!==canopy);
   if(buildings.length)drawHarbourShadow(worksLightVP,buildings);

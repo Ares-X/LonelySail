@@ -35,7 +35,7 @@ export function bindShoreButtonTouches(panel) {
   });
 }
 
-export const SHORE_WALK_SPEED=1.75;
+export const SHORE_WALK_SPEED=2.05;
 
 export function advanceShoreGait(state,distance,dt,reducedMotion=false,pace=SHORE_WALK_SPEED) {
   // Advance the gait from accepted terrain displacement, not input intent.

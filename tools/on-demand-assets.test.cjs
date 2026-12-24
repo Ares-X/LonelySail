@@ -63,6 +63,7 @@ test('camp keeps the fallback and releases decoded ownership after prepareProps 
 
   function setup(reject = false, cleanupReject = false) {
     const mesh = () => new Mesh(new BoxGeometry(),new MeshStandardMaterial());
+    const tally = () => Object.assign(new Group(),{visible:false,show(){}});
     const asset=new Group(), first=mesh(), second=mesh(), fallback=mesh(), furniture=mesh();
     const sheltered=mesh(), pines=mesh();furniture.add(sheltered);
     asset.add(first,second);
@@ -89,9 +90,11 @@ test('camp keeps the fallback and releases decoded ownership after prepareProps 
       '../props.js':{prepareProps},
       './pine-edge.js':{pineEdge:()=>pines},
       './camp-assets.js':{loadCampProps,disposeCampProps:disposeVoyageObject},
-      './camp-furniture.js':{makeCampFurniture:()=>({furniture,sheltered,setLogCount(){}}),makeHearthFallback:()=>fallback},
+      './camp-furniture.js':{makeCampFurniture:()=>({furniture,sheltered,dry:new Group(),billets:tally(),stack:tally(),creel:new Group()}),
+        makeHearthFallback:()=>fallback,makeFallenWood:mesh,makeArmful:tally},
       './camp-grill.js':{makeCampGrill:()=>({group:new Group(),update(){},dispose(){}})},
-      '../../voyage/aboard.js':{CampCooking:{round:null}},
+      '../../voyage/aboard.js':{CampCooking:{round:null,creel:[]},CampShore:{seated:false},CampLife:{wood:{pieces:[],lying:[],carried:0,stacked:0}}},
+      '../../voyage/camera.js':{Cam:{pos:[0,0,0],dir:[0,0,1]}},
       './scene-material.js':{TEXTURED_PROP_RENDER_ORDER:10000}
     };
     const module = {exports:{}};
@@ -103,7 +106,7 @@ test('camp keeps the fallback and releases decoded ownership after prepareProps 
     assert.equal(camp.prepare(null),false);
     assert.equal(camp.prepare({site:{ground:()=>0},roof:{},storageScale:1,sky:{fogCol:[0,0,0]},
       sample:{visit:1,roofAxes:[1,0,0,1],firePoint:[0,0,0],weather:{wetOpen:.5,wetCovered:.03,fog:0},
-        light:{red:1,green:1,blue:1,localX:0,localY:0,localZ:0,intensity:0,coalHeat:0},fire:{addedLogs:0}}}),true);
+        light:{red:1,green:1,blue:1,localX:0,localY:0,localZ:0,intensity:0,coalHeat:0},fire:{billets:0}}}),true);
     assert.equal(sheltered.material.userData.scene.wet,.03);
     assert.equal(furniture.material.userData.scene.wet,.5);
     assert.equal(pines.material.userData.scene.wet,.5);

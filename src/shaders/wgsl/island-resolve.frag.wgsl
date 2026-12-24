@@ -5,12 +5,17 @@ struct gl_DefaultUniformBlock {
     uReflectionPass: f32,
     uTide: vec2<f32>,
     uCamPos: vec3<f32>,
+    uStrand: array<vec4<f32>, 3>,
 }
 
 @group(1) @binding(0) 
 var<uniform> unnamed: gl_DefaultUniformBlock;
 @group(1) @binding(1) 
 var uShaded_image: texture_2d<f32>;
+@group(1) @binding(2)
+var uStrandMap_image: texture_2d_array<f32>;
+@group(1) @binding(3)
+var uStrandMap_sampler: sampler;
 
 struct ShadedMatch {
     sample: vec4<f32>,
@@ -54,7 +59,7 @@ fn shadedSurface(world: vec3<f32>, pixel: vec2<i32>, side: f32) -> ShadedMatch {
 
 @fragment
 fn main(@location(3) vH: f32, @builtin(position) gl_FragCoord: vec4<f32>, @location(0) vW: vec3<f32>) -> @location(0) vec4<f32> {
-    if (vH < unnamed.uTide.x + select(-2.5f, 0f, unnamed.uReflectionPass > 0.5f)) {
+    if (vH < unnamed.uTide.x + select(-2.5f, 0f, unnamed.uReflectionPass > 0.5f) || (unnamed.uReflectionPass < 0.5f && underStrand(vW.xz, unnamed.uTide.x))) {
         discard;
     }
     let best = shadedSurface(vW, vec2<i32>(gl_FragCoord.xy), 1f);
@@ -64,3 +69,5 @@ fn main(@location(3) vH: f32, @builtin(position) gl_FragCoord: vec4<f32>, @locat
     }
     return vec4<f32>(best.sample.rgb, 1f);
 }
+
+//!include strand-bed.wgsl

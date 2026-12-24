@@ -259,13 +259,13 @@ function drawProp(object, camera, sky, gathered) {
   setU(P, 'sceneStorage', own.storage); setU(P, 'sceneWet', own.wet); setU(P, 'sceneFog', own.fog); setU(P, 'sceneFogColor', own.fogColor);
   if(P.u.uHandLamp)setU(P,'uHandLamp',own.lantern);
   if(P.u.uCoals)setU(P,'uCoals',own.coals);
+  if(kind==='pineEdge'||kind==='colourUv')bindTexture(P,'uWood',coastMaterials.wood);
   if(kind==='pineEdge'){
     bindShoreWind(P);
     setU(P,'uFootsteps',own.steps);
     setU(P,'uRoot',object.userData.rootY??-1);
   }else if(kind==='colourUv'){
     setU(P,'uCanvasAir',own.air);
-    setU(P,'uCanopy',own.roof);
     setU(P,'uRoast',object.userData.roast??UNCOOKED);
   }
   if (kind==='shore') {

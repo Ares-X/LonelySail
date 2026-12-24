@@ -463,7 +463,7 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
             let damp=(1.0-smoothstep(.05,.85,foot))*smoothstep(-.6,-.1,p.y-unnamed.uDeckY+.6);
             let weed=1.0-smoothstep(-2.1,-1.0,foot);
             let streaks=smoothstep(.56,.86,stain(plane*vec2f(6.2,.42)))*(.4+.6*patina);
-            base*=mix(vec3f(1),vec3f(.4,.44,.36),.8*damp)*mix(vec3f(1),vec3f(.3,.42,.25),weed)*(1.0-.4*streaks);
+            base*=mix(vec3f(1),vec3f(.4,.44,.36),.8*damp)*mix(vec3f(1),mix(vec3f(.74,.72,.44),vec3f(.40,.58,.22),smoothstep(.35,.65,.6*patch+.4*wear)),weed)*(1.0-.4*streaks);
         }
         // Feet and wheels have worn the paving flat. Lamplight along it would comb the strata into fur.
         n=timberNormal(n,p,rockUV,bump,mix(.51,.13,smoothstep(.8,.97,n.y))*detail);

@@ -270,7 +270,7 @@ async function main() {
     // 6) Rainy camp fire: fails when firestarter === 0, succeeds and consumes 1 when firestarter === 1; dry succeeds at 0.
     const rainCheck = await page.evaluate(async () => {
       await sailQA.Ledger.change(draft => { draft.provisions.firestarter = 0; });
-      const sim = new sailQA.CampfireSimulation('out');
+      const sim = new sailQA.CampfireSimulation();
       sailQA.CampShore.distanceTo = () => 1.0;
       sailQA.CampLife.site = {};
       sailQA.CampLife.fire = sim;
@@ -280,31 +280,35 @@ async function main() {
         weather: {rain: 0.6, windX: 0, windZ: 0, sunElevation: 0.3},
         listener: {distance: 1.0, roof: 0},
       };
+      sailQA.CampLife.wood = {held: 4, spend() { return this.held > 0 && !!this.held--; }, stack() {}};
       sailQA.CampLife.refresh = () => { sailQA.CampLife.current.fire = sim.snapshot(sailQA.S.simT); };
 
       // Rain without firestarter -> stays out.
-      sailQA.CampLife.act('ignite');
+      const refused = sailQA.CampLife.hearthOrder();
+      await sailQA.CampLife.ignite();
       const rainNoTinder = sim.snapshot(sailQA.S.simT).state;
 
       // Rain with 1 firestarter -> lights & consumes 1.
       await sailQA.Ledger.change(draft => { draft.provisions.firestarter = 1; });
-      sailQA.CampLife.act('ignite');
-      return {rainNoTinder};
+      await sailQA.CampLife.ignite();
+      return {rainNoTinder, refused:refused[0], order:!!refused[1], wood: sailQA.CampLife.wood.held};
     });
-    assert.equal(rainCheck.rainNoTinder, 'out');
-    await page.waitForFunction(() => sailQA.Ledger.state.provisions.firestarter === 0 && sailQA.CampLife.fire.snapshot(sailQA.S.simT).state === 'small');
+    assert.deepEqual(rainCheck, {rainNoTinder: 'out', refused: '柴是湿的，点不着', order: false, wood: 1});
+    await page.waitForFunction(() => sailQA.Ledger.state.provisions.firestarter === 0 && sailQA.CampLife.fire.snapshot(sailQA.S.simT).state === 'burning');
 
-    const dryIgnite = await page.evaluate(() => {
-      sailQA.CampLife.fire.setState('out', sailQA.S.simT, true);
+    const dryIgnite = await page.evaluate(async () => {
+      sailQA.CampLife.fire = new sailQA.CampfireSimulation();
+      sailQA.CampLife.refresh = () => { sailQA.CampLife.current.fire = sailQA.CampLife.fire.snapshot(sailQA.S.simT); };
+      sailQA.CampLife.wood.held = 3;
       sailQA.CampLife.current.fire = sailQA.CampLife.fire.snapshot(sailQA.S.simT);
       sailQA.CampLife.current.weather.rain = 0;
-      const ok = sailQA.CampLife.act('ignite');
+      await sailQA.CampLife.ignite();
       const state = sailQA.CampLife.fire.snapshot(sailQA.S.simT).state;
       sailQA.CampLife.site = null;
       sailQA.CampLife.current = null;
-      return {ok, state, left: sailQA.Ledger.state.provisions.firestarter};
+      return {state, left: sailQA.Ledger.state.provisions.firestarter};
     });
-    assert.deepEqual(dryIgnite, {ok: true, state: 'small', left: 0});
+    assert.deepEqual(dryIgnite, {state: 'burning', left: 0});
 
     // 9) Shipwreck clears provisions (repairKit, firestarter, meals) in the SAME single-transaction Ledger.change!
     const wreckResult = await page.evaluate(async () => {
@@ -357,10 +361,7 @@ async function main() {
           mackerel: {count: 4, value: 80, kg: +(cap - 2.0).toFixed(3)}, // 4 equal portions filling exact capacity
         };
       });
-      const actions = document.createElement('div');
-      actions.style.cssText = 'position:fixed;inset:0 0 auto;z-index:999;background:#fff;color:#111;padding:8px';
-      document.body.append(actions);
-      const sim = new sailQA.CampfireSimulation('steady');
+      const sim = sailQA.CampfireSimulation.burning(1);
       const sample = {
         visit: 7, elapsed: 0, firePoint: [0, .15, -2], canvasPoint: [1, 1, -2], pinesPoint: [-2, 2, -7],
         weather: {rain: 0, windX: 0, windZ: 0, sunElevation: .3}, listener: {roof: 0}, light: {height: 0},
@@ -368,6 +369,7 @@ async function main() {
       const f = window.packFixture = {sim, time: 0, sample};
       Object.defineProperty(sailQA.CampShore, 'active', {configurable: true, value: true});
       sailQA.CampShore.distanceTo = () => 0;
+      sailQA.CampShore.place.attend = () => {};
       sailQA.CampLife.site = {}; sailQA.CampLife.sample = () => f.sample;
       f.advance = seconds => {
         f.time += seconds; sim.advance(seconds, f.time);
@@ -375,21 +377,25 @@ async function main() {
         sailQA.CampCooking.update(seconds);
       };
       f.advance(0);
-      sailQA.CampCooking.mount(actions);
+      sailQA.CampCooking.enter();
+      f.orders = () => sailQA.CampCooking.things().flatMap(({act, also}) => [act, also]).filter(Boolean);
+      f.give = text => f.orders().find(([label]) => label.startsWith(text))[1]();
     });
 
-    // Verify reserved scad is excluded from #camp-fish options, only mackerel available.
-    const options = await mobile.evaluate(() => Array.from(document.querySelectorAll('#camp-fish option'), o => o.value));
-    assert.deepEqual(options, ['mackerel']);
+    // Reserved scad stays out of the creel, only mackerel is there to grill.
+    assert.deepEqual(await mobile.evaluate(() => sailQA.CampCooking.creel), ['mackerel']);
 
     const fullCargoBeforePack = await mobile.evaluate(() => sailQA.Freight.cargoKg);
+    const cook = () => mobile.evaluate(() => {
+      packFixture.give('架上');
+      packFixture.advance(12);
+      packFixture.give('翻面');
+      packFixture.advance(24);
+      return packFixture.orders().map(([label, order]) => [label, !!order]);
+    });
     const cookAndPack = async expectedMeals => {
-      await mobile.locator('#camp-grill').tap();
-      await mobile.evaluate(() => packFixture.advance(12));
-      await mobile.locator('#camp-turn').tap();
-      await mobile.evaluate(() => packFixture.advance(24));
-      assert.equal(await mobile.locator('#camp-pack').isEnabled(), true);
-      await mobile.locator('#camp-pack').tap();
+      assert.deepEqual(await cook(), [['趁热吃', true], ['包好带上船', true]]);
+      await mobile.evaluate(() => packFixture.give('包好带上船'));
       await mobile.waitForFunction(n => sailQA.Ledger.state.provisions.meals.length === n, expectedMeals);
     };
     await cookAndPack(1);
@@ -400,13 +406,8 @@ async function main() {
     await cookAndPack(2);
     await cookAndPack(3);
 
-    // 4th fish cooked -> #camp-pack must be disabled at 3-meal cap.
-    await mobile.locator('#camp-grill').tap();
-    await mobile.evaluate(() => packFixture.advance(12));
-    await mobile.locator('#camp-turn').tap();
-    await mobile.evaluate(() => packFixture.advance(24));
-    assert.equal(await mobile.locator('#camp-pack').isDisabled(), true, '4th meal must be blocked by 3-meal cap');
-    assert.equal(await mobile.locator('#camp-serve').isEnabled(), true, 'normal eating at camp still enabled');
+    // A 4th fish can still be eaten by the fire, but not packed past the 3-meal cap.
+    assert.deepEqual(await cook(), [['趁热吃', true], ['船上最多带三份热食。', false]]);
 
     // Eating a packed meal consumes 1 and reduces Freight.cargoKg.
     const ate = await mobile.evaluate(async () => {

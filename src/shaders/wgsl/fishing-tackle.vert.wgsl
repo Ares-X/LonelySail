@@ -12,7 +12,6 @@ struct gl_DefaultUniformBlock {
     uBlank: array<vec3<f32>, 17>,
     uTurns: vec4<f32>,
     uWheelParts: vec4<f32>,
-    uPalm: vec2<f32>,
     uShoal: array<vec4<f32>, 50>,
 }
 
@@ -52,11 +51,6 @@ fn membraneWave(z: f32, front: f32, waveNumber: f32, beat: f32, amplitude: f32) 
 }
 
 fn positionFishingTackle(modelMatrix: mat4x4<f32>, motion: vec2<f32>, instance: u32) {
-    var jointAngle: f32;
-    var reelAngle: f32;
-
-    var cuffBend: f32;
-
     var position = meshPosition;
     var normal = meshNormal;
     vC = meshColor;
@@ -79,13 +73,21 @@ fn positionFishingTackle(modelMatrix: mat4x4<f32>, motion: vec2<f32>, instance: 
         normal[2u] = (normal[2u] - (normal[0u] * wave[1u]));
     } else {
         if (unnamed.uKind == 1f) {
+            // Out of the water nothing holds the head still: the whole body bends (z = -3, or -4 across a disc).
+            let flop = unnamed.uPose.z < -2.5f;
             let tailLength = max((0.26f - position[2u]), 0f);
             // The local nose points towards +Z, so the wave moves to -Z.
-            let disc = unnamed.uPose.z == -1f;
+            let disc = unnamed.uPose.z == -1f || unnamed.uPose.z == -4f;
             let frequency = select(-8f, 8f, unnamed.uPose.z < 0f);
             let bendPhase = motion.y + frequency * position.z;
-            let flex = motion.x * tailLength * tailLength * sin(bendPhase);
-            let slope = motion.x * tailLength * (frequency * tailLength * cos(bendPhase) - 2f * sin(bendPhase));
+            var flex = motion.x * tailLength * tailLength * sin(bendPhase);
+            var slope = motion.x * tailLength * (frequency * tailLength * cos(bendPhase) - 2f * sin(bendPhase));
+            if flop {
+                let bow = motion.x * sin(motion.y);
+                let whip = 0.42f * motion.x * sin(2f * motion.y + 1.1f);
+                flex = bow * (2f * position.z * position.z - 0.17f) + whip * position.z * (0.5f - abs(position.z));
+                slope = bow * 4f * position.z + whip * (0.5f - 2f * abs(position.z));
+            }
             let axis = select(vec2(1f, 0f), vec2(0f, 1f), disc);
             normal.z -= dot(normal.xy, axis) * slope;
             position.x += flex * axis.x;
@@ -95,82 +97,55 @@ fn positionFishingTackle(modelMatrix: mat4x4<f32>, motion: vec2<f32>, instance: 
                 let vertexId = f32(meshVertex);
                 let entersReel = (vertexId >= unnamed.uWheelParts.x);
                 let insideReel = entersReel && (vertexId < unnamed.uWheelParts.w);
-                // The handle pivots independently of the spool. The glove follows the handle pin.
+                // The crank turns about x. A fixed spool and its rotor turn about the line of the rod,
+                // a drum reel (uPose.x = 1) about the same shaft as its crank.
+                let wheel = unnamed.uPose.x > 0.5f;
                 if insideReel {
                     let crank = vertexId >= unnamed.uWheelParts.z;
-                    if crank {
-                        jointAngle = unnamed.uTurns.z;
-                    } else {
-                        if (vertexId < unnamed.uWheelParts.y) {
-                            reelAngle = unnamed.uTurns.x;
-                        } else {
-                            reelAngle = unnamed.uTurns.y;
-                        }
-                        jointAngle = reelAngle;
-                    }
-                    let rotationAngle = jointAngle;
-                    let rotation = mat2x2<f32>(vec2<f32>(cos(rotationAngle), sin(rotationAngle)), vec2<f32>(-(sin(rotationAngle)), cos(rotationAngle)));
-                    if crank {
-                        let pivot = vec2<f32>(-0.09f, 0.09f);
-                        let crankPosition = (pivot + (rotation * (position.yz - pivot)));
-                        position[1u] = crankPosition.x;
-                        position[2u] = crankPosition.y;
-                        let crankNormal = (rotation * normal.yz);
-                        normal[1u] = crankNormal.x;
-                        normal[2u] = crankNormal.y;
-                    } else {
-                        if (position[2u] <= 0.27f) {
-                            let pivot_1 = vec2<f32>(0f, -0.106f);
-                            // The line bed and its turning mark sit between the two brass flanges.
-                            let radial = position.xy - pivot_1;
-                            let wound = vertexId < unnamed.uWheelParts.y && length(radial) < 0.044f;
-                            let spoolPosition = pivot_1 + rotation * radial * select(1f, unnamed.uTurns.w, wound);
-                            position[0u] = spoolPosition.x;
-                            position[1u] = spoolPosition.y;
-                            let spoolNormal = (rotation * normal.xy);
-                            normal[0u] = spoolNormal.x;
-                            normal[1u] = spoolNormal.y;
-                            if (vertexId < unnamed.uWheelParts.y) {
-                                position[2u] = (position[2u] + (0.008f * sin(unnamed.uTurns.z)));
-                            }
-                        }
+                    let winding = vertexId < unnamed.uWheelParts.y;
+                    let angle = select(select(unnamed.uTurns.y, unnamed.uTurns.x, winding), unnamed.uTurns.z, crank);
+                    let rotation = mat2x2<f32>(vec2<f32>(cos(angle), sin(angle)), vec2<f32>(-sin(angle), cos(angle)));
+                    if crank || wheel {
+                        let pivot = select(vec2<f32>(-0.104f, 0.068f), vec2<f32>(-0.074f, 0.070f), wheel);
+                        let radial = position.yz - pivot;
+                        // The wound line thins as it runs out between the two flanges.
+                        let fill = select(1f, unnamed.uTurns.w, meshMaterial == 19f);
+                        let turned = pivot + rotation * radial * fill;
+                        position = vec3<f32>(position.x, turned);
+                        normal = vec3<f32>(normal.x, rotation * normal.yz);
+                    } else if position.z <= 0.27f {
+                        let pivot = vec2<f32>(0f, -0.106f);
+                        let fill = select(1f, unnamed.uTurns.w, meshMaterial == 19f);
+                        position = vec3<f32>(pivot + rotation * (position.xy - pivot) * fill, position.z);
+                        normal = vec3<f32>(rotation * normal.xy, normal.z);
+                        // The spool rises and falls as the rotor lays line on it.
+                        if winding { position.z += 0.006f * sin(unnamed.uTurns.z); }
                     }
                 }
-                if (vertexId >= unnamed.uPalm.x) {
-                    let distal = 1f - smoothstep(0.09f, 0.55f, -(position[2u]));
-                    let pin = mat2x2<f32>(vec2<f32>(cos(unnamed.uTurns.z), sin(unnamed.uTurns.z)), vec2<f32>(-(sin(unnamed.uTurns.z)), cos(unnamed.uTurns.z))) * vec2<f32>(-0.045f, -0.041f);
-                    let faceNormalZ = normal[2u];
-                    if (position[2u] < -0.05f) {
-                        cuffBend = (2f * normal[0u]);
-                    } else {
-                        cuffBend = 0f;
+                if position.z > 0.27f {
+                    // A float or lead rod carries a painted tip.
+                    if unnamed.uPose.w > 0.5f && position.z > 0.82f * unnamed.uPose.z && vM != 3f && abs(position.y) < 0.0055f {
+                        let band = fract((unnamed.uPose.z - position.z) / 0.095f);
+                        vC = select(vec3<f32>(0.92f, 0.105f, 0.026f), vec3<f32>(0.92f, 0.74f, 0.46f), band < 0.5f);
+                        vM = 6f;
                     }
-                    normal = vec3<f32>((-(faceNormalZ) - cuffBend), normal[1u], -(normal[0u]));
-                    position = (vec3<f32>(-(position[2u]), position[1u], (-(position[0u]) + (2f * min(0f, (position[2u] + 0.05f))))) * 0.85f);
-                    let rotatedPin = pin;
-                    position = (position + (vec3<f32>(0.081f, -0.09f, 0.09f) + (vec3<f32>(0f, rotatedPin.x, rotatedPin.y) * distal)));
-                    position = (position + (vec3<f32>(0.58f, -0.52f, -0.32f) * (1f - unnamed.uPalm.y)));
-                } else {
-                    if (position[2u] > 0.27f) {
-                        let tipBandActive = (unnamed.uPose.w > 0.5f);
-                        let pastTipBand = tipBandActive && (position[2u] > (0.82f * unnamed.uPose.z));
-                        let pastPaintedTip = pastTipBand;
-                        let paintNonMetal = pastPaintedTip && (vM != 3f);
-                        let paintedTipMaterial = paintNonMetal;
-                        let paintRodStripe = paintedTipMaterial && (abs(position[1u]) < 0.012f);
-                        if paintRodStripe {
-                            let band = fract(((unnamed.uPose.z - position[2u]) / 0.095f));
-                            vC = select(vec3<f32>(0.92f, 0.105f, 0.026f), vec3<f32>(0.92f, 0.74f, 0.46f), vec3((band < 0.5f)));
-                            vM = 6f;
-                        }
-                        let blankZ = clamp(((position[2u] - 0.27f) / (unnamed.uPose.z - 0.27f)), 0f, 1f) * 16f;
-                        let blankSegment = min(15i, i32(blankZ));
-                        let forward = normalize(((unnamed.uBlank[(blankSegment + 1i)]) - unnamed.uBlank[blankSegment]));
-                        let right = normalize(vec3<f32>(forward[2u], 0f, -(forward[0u])));
-                        let up = cross(forward, right);
-                        position = ((mix(unnamed.uBlank[blankSegment], (unnamed.uBlank[(blankSegment + 1i)]), vec3((blankZ - f32(blankSegment)))) + (right * position[0u])) + (up * position[1u]));
-                        normal = (((right * normal[0u]) + (up * normal[1u])) + (forward * normal[2u]));
-                    }
+                    // A curve through the nodes, so neither a loaded blank nor a sleeve shows its joints.
+                    let along = clamp((position.z - 0.27f) / (unnamed.uPose.z - 0.27f), 0f, 1f) * 16f;
+                    let node = min(15i, i32(along));
+                    let t = along - f32(node);
+                    let p1 = unnamed.uBlank[node];
+                    let p2 = unnamed.uBlank[node + 1i];
+                    let p0 = select(2f * p1 - p2, unnamed.uBlank[max(node - 1i, 0i)], node > 0i);
+                    let p3 = select(2f * p2 - p1, unnamed.uBlank[min(node + 2i, 16i)], node < 15i);
+                    let m1 = 0.5f * (p2 - p0);
+                    let m2 = 0.5f * (p3 - p1);
+                    let c2 = 3f * (p2 - p1) - 2f * m1 - m2;
+                    let c3 = 2f * (p1 - p2) + m1 + m2;
+                    let forward = normalize(m1 + t * (2f * c2 + 3f * t * c3));
+                    let right = normalize(vec3<f32>(forward.z, 0f, -forward.x));
+                    let up = cross(forward, right);
+                    position = p1 + t * (m1 + t * (c2 + t * c3)) + right * position.x + up * position.y;
+                    normal = right * normal.x + up * normal.y + forward * normal.z;
                 }
             } else {
                 if (unnamed.uKind == 3f) {

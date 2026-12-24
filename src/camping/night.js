@@ -24,10 +24,10 @@ function finishNight() {
 export function restAshore(hours,finish) {
   if (calmInterface()) { finish(); return; }
   const panel=byId('camp-night');
-  night={time:0,hours,pitch:CampShore.pitch,finish,place:CampShore.place.night()};
+  night={time:0,hours,pitch:CampShore.pitch,finish,place:CampShore.place.night(hours)};
   panel.oncancel=e=>{e.preventDefault();finishNight();};
   byId('camp-skip').onclick=finishNight;
-  panel.dataset.campAria=CampShore.place.rest.ask;
+  panel.dataset.campAria=CampShore.place.rest;
   applyCampText(panel);
   panel.showModal();
 }

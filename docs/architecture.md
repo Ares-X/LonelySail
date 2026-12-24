@@ -16,7 +16,7 @@
 | 风浪、岛岸、船体和生物 | `src/world/`、`src/vessels/`、`src/wildlife/`；`src/core/math.js` 提供共享数学函数 |
 | 航线、掌舵、镜头和海图 | `src/voyage/`、`src/input/`、`src/navigation/` |
 | 港务、鱼市、垂钓、相册及存档 | `src/harbour/`、`src/fishing/`、`src/journal/`、`src/storage/` |
-| 登岸、步行、营火与烤鱼 | `src/camping/` 定义营地位置、交互和燃烧状态，`shore.js` 只管登岸和步行，可登岸的地点各自提供地形、阻挡、座位和操作（`pine-camp.js`、`tower-life.js`），`src/voyage/anchorage.js` 判定泊位，`src/audio/camp-ambience.js` 处理营火和天幕雨声 |
+| 登岸、步行、营火与烤鱼 | `src/camping/` 定义营地位置、交互和燃烧状态，`shore.js` 只管登岸、步行和坐卧，可登岸的地点各自提供地形、阻挡和手边的东西（`pine-camp.js`、`tower-life.js`），`reach.js` 判断眼前是哪一样并给出操作，`src/voyage/anchorage.js` 判定泊位，`src/audio/camp-ambience.js` 处理营火和天幕雨声 |
 | 环境声、航行配乐和材质原图 | `src/audio/` 生成声音，`assets/` 恢复游戏锁定的正式素材 |
 
 ## 新增港务委托
@@ -82,11 +82,15 @@
 
 以起航港的打捞物为例，航簿保存玩家归还了哪些物品。打捞模块从物品类型取得共享网格，按陈列位置生成稳定键，把局部姿态乘以当前浮驳的变换，再将实例交给港口场景。场景按键复用节点，依次提交至倒影与主画面，码头夜灯也照亮架上的物品。这个入口接受由 MeshBuilder 创建、使用船体材质的网格，几何资源与实例键分别管理。新增同类内容只需在玩法模块里组装实例，可沿用同一套相机、遮挡与资源释放流程。[已有物件示例](../src/harbour/shore-salvage.js) · [港口通道](../src/render/harbour-pass.js) · [灯岬实景](https://lonelysail.app/?scene=01)
 
-风剪松岛的「林边锚地」同时是海图航标和手册里的场景航线。船在沙底抛锚后，登岸按钮切换到步行镜头。营地直接使用海岛地形，`CampLife` 按航行时钟更新火势、风雨和遮蔽。近景物件、火焰通道、声音与烤鱼共用这份模拟状态。登岸时营地按需解析火塘 GLB，字节来自文档保留的文件。再次登岸可以从已保留的模型数据重建。返船时营地取消在途请求，释放自有几何、材质与纹理，移除火焰渲染目标和程序。[营地交互](../src/camping/shore.js) · [场景与资源生命周期](../src/render/scene/camp.js) · [素材来源](https://github.com/Ares-X/LonelySail-Assets/blob/main/docs/asset-library.md)
+风剪松岛的「林边锚地」同时是海图航标和手册里的场景航线。船在沙底抛锚后，登岸按钮切换到步行镜头。营地直接使用海岛地形，`CampLife` 按航行时钟更新火势、风雨和遮蔽。火由柴量决定（[campfire.js](../src/camping/campfire.js)），柴是每天清晨按种子摆在潮线和林边的漂木与枯枝（[firewood.js](../src/camping/firewood.js)）。地点用 `things()` 列出手边的东西，每样写明位置、大小、够得着的距离和一两件能做的事，[reach.js](../src/camping/reach.js) 按鼠标或视线选中一样，加一种操作只在地点里加一项。旧帆布、旧木和毛毯的材质在 [camp-wear.wgsl](../src/shaders/wgsl/camp-wear.wgsl)，和船上共用木纹扫描。近景物件、火焰通道、声音与烤鱼共用这份模拟状态。登岸时营地按需解析火塘 GLB，字节来自文档保留的文件。再次登岸可以从已保留的模型数据重建。返船时营地取消在途请求，释放自有几何、材质与纹理，移除火焰渲染目标和程序。[营地交互](../src/camping/shore.js) · [场景与资源生命周期](../src/render/scene/camp.js) · [素材来源](https://github.com/Ares-X/LonelySail-Assets/blob/main/docs/asset-library.md)
 
 北半球七座旧灯塔开局熄灭，可以登岸修好。[northern-lighthouse-sites.js](../src/world/northern-lighthouse-sites.js) 给每座塔写明点亮的剧情事实（`relight`）、修理步骤（`steps`）、用掉的物料（`supplies`），航标下不能停船的另给停泊点（`berth`）。是否点亮只看账本里那条事实，点灯时和扣除物料在同一次事务写入。风暴海峡塔下的旧石堤在 [old-mole.js](../src/world/old-mole.js)，挡浪（[anchorage.js](../src/voyage/anchorage.js)）、船体碰撞、自动航线和模型用同一条弧线。灯质、海图注记、港里人的话和过夜都读 `towerState()`，一座塔不读别座的事实。每座塔的建筑、灯室高度、门、长凳、登岸点和阻挡在 [lighthouse-forms.js](../src/world/lighthouse-forms.js)，按塔的本地坐标写，朝向由停泊点决定，[keepers-tower.js](../src/world/keepers-tower.js) 按修到哪一步生成网格。石墙、木板、木瓦、檐托、狭窗等部件在 [lighthouse-parts.js](../src/world/lighthouse-parts.js)，廊台和灯室在 [lighthouse-mesh.js](../src/world/lighthouse-mesh.js)。旧石墙的材质在 [aged-masonry.wgsl](../src/shaders/wgsl/aged-masonry.wgsl)，用 `masonry(石料, 石灰剥落的份额, 平面)` 取编号。登岸后的动作在 [tower-life.js](../src/camping/tower-life.js)，文字在 `src/i18n/towers.*.js`。加一座塔：写一份数据、一个外形、两种语言的文字，再在 `content/story/world.json` 登记事实和说法。
 
 少见的海上异闻由 [strange-turns.js](../src/world/strange-turns.js) 排班：船上时钟每四小时一段、海图每 6.4 公里一格，同一段时间在同一片水里问多少次都是同一个答案，刷新和反复切换天气改不了它。见过之后的歇息按船上时钟计，和进行中的遭遇一起写进船位存档。[雾中旧船](../src/voyage/fog-ship.js)是第一个用它的，船体在 [vessels/fog-ship.js](../src/vessels/fog-ship.js)，绘制在 [passes/fog-ship.js](../src/render/passes/fog-ship.js)。她隐去时先被更浓的雾盖住，剩下的按 `uVeil` 逐点让给背后的海天。[水下巨影](../src/voyage/deep-shadow.js)没有模型，只是一个位置、航向和深度，由海面着色器的 `deepBody` 沿折射后的视线算到那个深度，把水色和倒影压暗，再在它上方留一片较平的水。它从深处升起，又沉回去，看得见多少全由深度决定。
+
+岛上的树平时是和整座岛一起烘好的交叉面片。列入 `closeWoods`（[coastlines.js](../src/world/coastlines.js)）的岛另记下每棵阔叶树和灌木的位置、高度、朝向和迎风程度，走近后由 [near-trees.js](../src/world/near-trees.js) 换成有枝有叶的树，[绘制](../src/render/passes/near-trees.js)按实例批量进行。约 26–44 米以内是单片叶子，再远是成簇的叶子，190–260 米换回面片。每棵树在这段距离里有自己的切换位置，用同一套颗粒逐点交换，面片和近景树不会同时变。针叶树、棕榈和石头仍只有面片。观景包不带近景树。
+
+浮翠环礁的六座红树小岛（`buildAtollGrove`）全部走这条路，树形另有三种红树骨架。支柱根按每棵树的位置由 [mangroves.js](../src/world/mangroves.js) 生成，从弯着的树干分出，落到脚下实际的滩面并伸进沙里 0.6 米，所以高低潮都对得上。它们在离岸约 0.9 公里以内才绘制，第一次靠近时在帧间分步生成，每二十来棵树一份网格，免得哪一帧要上传整座岛；开场就在岛边时当场生成，再远只剩树干和树冠面片。根上的淤泥线、褐色水膜和藤壶按海拔画在 [boat.frag.wgsl](../src/shaders/wgsl/boat.frag.wgsl) 的 `stiltRoot`，湿痕跟着 `Tide.wetMark` 升降。最外一圈树长在平均海面下半米到上半米之间，灯塔登岸处 15 米内不长。
 
 日影使用一张三层的深度纹理数组（[static-targets.js](../src/render/static-targets.js)，每层 512×512）：第 0 层是船体投影，第 1 层是附近港口物件、灯塔和树冠的投影，第 2 层另给船灯照雾时的船体遮挡使用。[drawWorksShadow](../src/render/passes/vessels.js) 选择相机附近的一组投影物；船停靠在旁边时，第 1 层的范围会纳入船体，但船在日月光下的投影仍画在第 0 层。没有参与投影的树冠时，深度缓存仍有效、目标和泊位货具及世界原点没变、光向未偏出阈值且原拟合仍覆盖当前范围，就复用第 1 层。附近树冠参与投影时会随岸风更新这一层；离开树冠后也会先重绘一次，再恢复静态缓存。船体、港口、岛屿和海面着色器通过 `solidLightAt` 读取同一张图，所以浮驳的立柱、货箱和遮阳篷会在甲板与海面上留下影子，灯塔把影子铺到草坡上。接收面沿法线退后一个纹素，并按受光斜率加大深度偏置，圆柱形的塔身和竖直的板墙在受光面不再出现自阴影条纹。附近没有可用的投影物或日月都未升出地平线时，`uWorksReady` 让接收面不取样第 1 层；缓存仍有效时，一帧没有重新绘制并不表示没有阴影。起航港泊位上的 GLTF 货具两头都接上这一层：木桶、果箱、船箱等在场景渲染器里用一层只写深度的材质补画进第 1 层（Three 的相机直接带上拟合好的光线矩阵，模型矩阵不用再传一套），它们的 PBR 材质经 `shadeVoyageObject` 用同一套 `solidLightAt` 读取两层，所以邻箱和遮阳篷的影子会落到货具上，货具也在甲板与海面上留影；缆绳、抄网这类细件的影子小于一个纹素，分辨不出。风剪松岛营地和漂流灯等世界物件保留各自的着色器，不参与这一层。
 
@@ -147,7 +151,8 @@
 ## 海水与云光的实现参考
 
 - 岩岸浅水从 `uShoreSurvey` 读取船只测深所用的海床剖面。波面法线决定视线在水底的落点，阳光入水和海床反光返回水面的两段路径分别计算颜色衰减。[Tideline 的水下折射](https://github.com/ProfRino/tideline/blob/7999581dcd61e158e8277d9b54592b45c790e2b3/src/tideline.js#L713-L729)
-- 浅滩上的光网由 `src/render/passes/sun-net.js` 每帧画出：一张光线网格穿过一小片细浪，按折射落到海床，三角形被挤小多少就亮多少，折叠处叠加，平均亮度始终是 1。三个深度各画一张，深处用更长的浪，网眼更大。近处没有晒得到太阳的浅滩时不画。水下神殿头顶的海面读同一组细浪的坡度。
+- 浅滩上的光网由 `src/render/passes/sun-net.js` 每帧画出：一张光线网格穿过一小片细浪，按折射落到海床，三角形被挤小多少就亮多少，折叠处叠加，平均亮度始终是 1。三个深度各画一张，深处用更长的浪，网眼更大。近处没有晒得到太阳的浅滩时不画。水下神殿头顶的海面读同一组细浪的坡度。浅水里怎么用这张网由 `sea-light.wgsl` 的 `netOnBed` 决定：大浪把光聚成一片一片，网眼有大有小，太阳低、水深、下雨或阴天时变淡。
+- 沙滩的水边由陆地和海面共用一份着色（[strand.wgsl](../src/shaders/wgsl/strand.wgsl)），水到哪里、浪推多高、泡沫、薄水、湿沙都只在这里算。地形网格的格子有十几到四十米，直接拿它和海面相交会露出直边，所以 [strand.js](../src/world/strand.js) 每帧在镜头周围补两张平滑过的岸边水深图（每格 1 米和 6 米），存高度、沙的多少和沙色。平滑沙面在水下的地方陆地网格让开，在水上的地方海面网格让开（`strand-bed.wgsl` 的 `underStrand` 和 `overStrand`，深度、着色和多重采样各阶段都要用）。这张图只管画面，搁浅、测深和靠泊仍用原来的地形函数。玄武岩、冰、淤泥和没有沙的岬角不走这一份，见 `strandSand`。
 - 破浪会在退下去的水面留下残沫。海面顶点着色器用现有波速重建同一水团在两个较早时刻的挤压程度，片元着色器用它调整泡沫覆盖。[SeedOcean 的泡沫补充与消散](https://github.com/reed-soul/SeedOcean/blob/115e0ba0d79c46fcb1a0fe27df2046651aa2c103/src/core/fft/maps.js#L63-L86)
 - 层云和积云共用随透光率变化的间接散射近似。天空和海面倒影复用同一组云光函数，太阳移动时两者的受光方向一致。[Takram 的云内多次散射](https://github.com/takram-design-engineering/three-geospatial/blob/b012ad06d858fc035d88aacfd73f092f93c994e4/packages/clouds/src/shaders/clouds.frag#L397-L415)
 
