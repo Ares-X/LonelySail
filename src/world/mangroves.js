@@ -41,18 +41,18 @@ function arch(r,from,bearing,reach,lift,girth,bedAt,parts) {
 
 // `boleAt(y)` is the middle of the bole y metres above its foot. `wet` runs from 0 on dry ground to 1 in the tide.
 function* stilts(B,r,{height,wet,ground,boleAt,bedAt}) {
-  const count=Math.round(lerp(2.2*r(),9+4*r(),wet)), first=r()*TAU, crown=height*lerp(.09,.31+.15*r(),wet), pale=.8+.35*r();
+  const count=Math.round(lerp(1.8*r(),clamp(2.5+.95*height,5,10)+3.5*r(),wet)), first=r()*TAU, crown=height*lerp(.09,.31+.15*r(),wet), pale=.8+.35*r();
   for(let i=0;i<count;i++){
     // The oldest are lowest and thickest; later ones start higher and stride farther.
     const age=(i+r())/count, y=crown*lerp(.35,1.12,age), bearing=first+i*2.4+.8*(r()-.5);
     const reach=height*lerp(.07,.19,wet)*lerp(.7,1.9,age)*(.65+.7*r()), girth=clamp(height*.0125*lerp(1.25,.55,age)*(.6+.8*r()),.022,.19);
-    const points=arch(r,boleAt(y),bearing,reach,.16*y*r(),girth,bedAt,wet>.3?7:4);
-    limb(B,points,girth>.08?6:4,pale*(.9+.25*r()));
+    const points=arch(r,boleAt(y),bearing,reach,.16*y*r(),girth,bedAt,wet>.3?6:3);
+    limb(B,points,girth>.09?5:girth>.045?4:3,pale*(.9+.25*r()));
     yield;
     // Some fork again on the way down.
     for(let fork=r()<.55*wet?1+(r()<.35):0;fork>0;fork--){
-      const at=points[2+Math.floor(3*r())];
-      limb(B,arch(r,at.p,bearing+(r()<.5?-1:1)*(.5+.8*r()),reach*(.25+.45*r()),.05*y,at.r*(.55+.25*r()),bedAt,5),3,pale);
+      const at=points[Math.min(2+Math.floor(3*r()),points.length-4)];
+      limb(B,arch(r,at.p,bearing+(r()<.5?-1:1)*(.5+.8*r()),reach*(.25+.45*r()),.05*y,at.r*(.55+.25*r()),bedAt,4),3,pale);
     }
   }
   // Young roots still on their way down from the boughs, thin as rope.

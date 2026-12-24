@@ -1888,13 +1888,18 @@ function groveStilts(I,immediate=false){
   return entry.mesh;
 }
 function* buildGroveStilts(roots){
-  const mesh=new WoodlandMesh();
-  for(const root of roots){
-    const first=mesh.count;
-    yield* stilts(mesh,mulberry32(root.seed),root);
-    mesh.rooted(first,root.ground);
+  // A few trees to a mesh, so that no one frame has a whole island's roots to hand to the GPU.
+  const meshes=[];
+  for(let i=0;i<roots.length;i+=24){
+    const mesh=new WoodlandMesh();
+    for(const root of roots.slice(i,i+24)){
+      const first=mesh.count;
+      yield* stilts(mesh,mulberry32(root.seed),root);
+      mesh.rooted(first,root.ground);
+    }
+    if(mesh.count){ yield; meshes.push(mesh.build()); yield; }
   }
-  return mesh.build();
+  return meshes;
 }
 
 // Queued and resident coastal work, for the diagnostic panel (#435).

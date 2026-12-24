@@ -340,8 +340,7 @@ function drawWorksShadow(timer, works) {
     }
     if(grove){
       draw(p,grove,State.caster);
-      const stilts=groveStilts(standing);
-      if(stilts?.count)draw(p,stilts,State.caster);
+      for(const stilts of groveStilts(standing) || [])draw(p,stilts,State.caster);
     }
   }
   const buildings=group.map(s=>s.object).filter(o=>o!==canopy);

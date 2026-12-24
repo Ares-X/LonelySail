@@ -272,7 +272,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
       if(!I.groveWood)prepareGroveWood(I,true);
       props.push(I.groveWood);
       const stilts=d<I.R+900 && groveStilts(I,d<I.R+300);
-      if(stilts?.count)props.push(stilts);
+      if(stilts)props.push(...stilts);
     }
     const sceneryRange=I.grove?Math.min(24000,32*focalPixels+I.R):8000;
     if (I.scenery && d<sceneryRange) {
