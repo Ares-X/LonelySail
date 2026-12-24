@@ -1,4 +1,5 @@
 'use strict';
+const {pitchCamp} = require('./shore-hand.cjs');
 const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
@@ -20,6 +21,7 @@ async function recordVoyage(browser,file,dir){
     await page.locator('#shore-land').click(); await tick(page,1.5);
     const axes=await walkingAxes(page,null);
     await walkTo(page,null,axes,1.3,-.8);
+    await pitchCamp(page);
     await page.evaluate(()=>{sailQA.CampLife.wood.stacked=5;});
     await reach(page,null,'hearth','生火');
     await reach(page,null,'hearth','添柴');
@@ -107,7 +109,7 @@ async function checkWeather(browser,file){
     const beach=await read();
     await walkTo(page,null,await walkingAxes(page,null),8.7,7.75);
     const trees=await read();
-    assert.ok(beach.sand>.1 && trees.sand<.02 && trees.leaves>beach.leaves*5);
+    assert.ok(beach.sand>.1 && trees.sand<.02 && trees.leaves>beach.leaves*5,JSON.stringify({beach,trees}));
     assert.ok(trees.wind>.01 && trees.sea<beach.sea*.5 && trees.deck<.001);
     await page.evaluate(()=>sailQA.CampShore.look(Math.PI/.004,0));
     const turned=await read();
@@ -142,7 +144,7 @@ runBrowserSmoke(async browser=>{
       // Freeze the camera and drive the real fire simulation and 25 Hz mix
       // deterministically. Camp-voyage covers walking and boarding from the helm.
       const fire=sailQA.CampfireSimulation.burning(.5), glow=sailQA.createFireIllumination('test-pines');
-      const frame={visit:1,elapsed:0,firePoint:[1,.15,-2],canvasPoint:[1,1,-2],pinesPoint:[-2,2,-7],
+      const frame={beach:'pine',visit:1,elapsed:0,firePoint:[1,.15,-2],canvasPoint:[1,1,-2],brushPoint:[-2,2,-7],
         weather:{rain:0,windX:0,windZ:0,sunElevation:.3},listener:{roof:0,sand:0,wetness:0},light:glow.state};
       const fixture=window.audioCamp={fire,frame,ashore:true};
       // A different fire, as after some hours or on another visit. Its wood count goes on, as one hearth's does.

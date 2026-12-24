@@ -8,7 +8,7 @@ import { buildOcean } from './ocean-mesh.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import {
-  Islands, buildAtollGrove, buildIslandMesh, coastalRadius, coastalSurvey, finishScenery, islShapeJ,
+  Islands, buildAtollGrove, buildIslandMesh, buildPalmGrove, coastalRadius, coastalSurvey, finishScenery, islShapeJ,
   islandAttributes, islandMeshRows, needleIslandRows, outerSkerries, reliefInstances, requestScenery
 } from '../world/coastlines.js';
 import {
@@ -141,6 +141,7 @@ function buildScenery() {
   const mainlandCoast=buildIslandMesh(112,[30,26,3]);
   for(const I of Islands.worldLand){
     if(I.grove) I.scenery=buildAtollGrove(I);
+    if(I.campBeach?.name==='palm') I.outwork=buildPalmGrove(I);
     // Keep the actual ice front visible while its view-dependent rings stream.
     if(I.iceCap) I.iceHorizon=finishScenery(islandMeshRows(24,[4,2,1],I,null,true));
   }

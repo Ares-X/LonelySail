@@ -66,7 +66,7 @@ test('camp keeps the fallback and releases decoded ownership after prepareProps 
     const mesh = () => new Mesh(new BoxGeometry(),new MeshStandardMaterial());
     const tally = () => Object.assign(new Group(),{visible:false,show(){}});
     const asset=new Group(), first=mesh(), second=mesh(), fallback=mesh(), furniture=mesh();
-    const sheltered=mesh(), pines=mesh();furniture.add(sheltered);
+    const sheltered=mesh(), pines=mesh(), growth=new Group();growth.add(pines);
     asset.add(first,second);
     const released = Object.fromEntries(Object.entries({first,second,fallback,furniture,pines}).map(([key,node])=>{
       const counts=[0,0];
@@ -89,12 +89,16 @@ test('camp keeps the fallback and releases decoded ownership after prepareProps 
       '../../core/scene-identifiers.js':require('../src/core/scene-identifiers.js'),
       three,
       '../props.js':{prepareProps},
-      './pine-edge.js':{pineEdge:()=>pines},
+      './beach-ground.js':{beachGround:()=>({group:growth,clear:()=>[pines]})},
+      './storm-petrels.js':{stormPetrels:()=>{throw Error('No petrels in the pines');}},
+      '../../world/camp-canopy-layout.js':{campRoof:{uMin:-3,uMax:1,vMin:1,vMax:4}},
+      '../../world/geography.js':{Globe:{dx:x=>x}},
+      '../../world/waves.js':{Waves:{originX:0,originZ:0}},
       './camp-assets.js':{loadCampProps,disposeCampProps:disposeVoyageObject},
-      './camp-furniture.js':{makeCampFurniture:()=>({furniture,sheltered,dry:new Group(),billets:tally(),stack:tally(),creel:new Group()}),
-        makeHearthFallback:()=>fallback,makeFallenWood:mesh,makeArmful:tally},
+      './camp-furniture.js':{makeCampFurniture:()=>({shelter:furniture,sheltered,stack:tally(),creel:new Group()}),
+        makeHearth:()=>({ashes:mesh(),billets:tally()}),makeHearthFallback:()=>fallback,makeFallenWood:mesh,makeArmful:tally,makePlot:mesh},
       './camp-grill.js':{makeCampGrill:()=>({group:new Group(),update(){},dispose(){}})},
-      '../../voyage/aboard.js':{CampCooking:{round:null,creel:[]},CampShore:{seated:false},CampLife:{wood:{pieces:[],lying:[],carried:0,stacked:0}}},
+      '../../voyage/aboard.js':{CampCooking:{round:null,creel:[]},CampShore:{seated:false,place:{}},CampLife:{up:true,hearth:{u:0,v:0},wood:{pieces:[],lying:[],carried:0,stacked:0}}},
       '../../voyage/camera.js':{Cam:{pos:[0,0,0],dir:[0,0,1]}},
       './scene-material.js':{TEXTURED_PROP_RENDER_ORDER:10000}
     };
@@ -104,9 +108,10 @@ test('camp keeps the fallback and releases decoded ownership after prepareProps 
       require:name=>{assert.ok(Object.hasOwn(dependencies,name),name);return dependencies[name];}
     },{filename:file});
     const scene=new Scene(), camp=module.exports.campScene(scene);
+    const beach={name:'pine',axes:[1,0,0,1],fire:{x:0,z:0},ground:()=>0}, site={...beach,beach};
     assert.equal(camp.prepare(null),false);
-    assert.equal(camp.prepare({site:{ground:()=>0},roof:{},storageScale:1,sky:{fogCol:[0,0,0]},
-      sample:{visit:1,roofAxes:[1,0,0,1],firePoint:[0,0,0],weather:{wetOpen:.5,wetCovered:.03,fog:0},
+    assert.equal(camp.prepare({site,storageScale:1,sky:{fogCol:[0,0,0]},
+      sample:{visit:1,rise:1,roofAxes:[1,0,0,1],firePoint:[0,0,0],weather:{wetOpen:.5,wetCovered:.03,fog:0},
         light:{red:1,green:1,blue:1,localX:0,localY:0,localZ:0,intensity:0,coalHeat:0},fire:{billets:0}}}),true);
     assert.equal(sheltered.material.userData.scene.wet,.03);
     assert.equal(furniture.material.userData.scene.wet,.5);

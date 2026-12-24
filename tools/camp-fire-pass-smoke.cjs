@@ -14,7 +14,7 @@ async function exercise({quality,samples}) {
   device.pushErrorScope('validation');
   let wetCPU;
   if(quality==='high'){
-    sailQA.CampShore.active=true;sailQA.CampShore.player=sailQA.PineCampSite.world(-2.1,3.2);sailQA.CampLife.enter(sailQA.PineCampSite);
+    sailQA.CampShore.active=true;sailQA.CampShore.player=sailQA.CampShore.camp.world(-2.1,3.2);sailQA.CampLife.enter(sailQA.CampShore.camp);sailQA.CampLife.pitch({u:0,v:0});
     const evolve=sailQA.CampLife.advanceWetness, skip=value=>value, paired=[], full=[];
     for(let round=0;round<35;round++){
       let effect,baseline;

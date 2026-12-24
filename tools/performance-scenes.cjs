@@ -185,13 +185,14 @@ async function configurePines(page,station){
     const b={...sailQA.voyagePosition(),x:island.x+sailQA.voyage.dx,z:island.z+sailQA.voyage.dz,
       u:sailQA.voyage.speed??2.4,v:0,heading:-sailQA.voyage.course*Math.PI/180,area:sailQA.voyage.area??1,hour:sailQA.voyage.hour,hourTgt:null};
     if(ashore){
-      const water=sailQA.PineCampSite.landingWater;
+      const water=sailQA.CampShore.camp.landingWater;
       Object.assign(b,{x:water.x,z:water.z-sailQA.Anchorage.bow,heading:0,area:0,u:0});
     }
     sailQA.returnToVoyage(b); sailQA.resetInput(); sailQA.steadyDeparture();
     if(ashore){
       sailQA.Anchorage.drop();
       if(!sailQA.CampShore.land())throw Error('Could not land at the pine anchorage');
+      sailQA.CampLife.pitch({u:0,v:0});
     }
   },station==='ashore');
   if(station!=='ashore')return;

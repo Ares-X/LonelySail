@@ -46,4 +46,21 @@ async function offered(page, id, text) {
   return page.locator('#' + await lookAt(page, id, text)).isEnabled();
 }
 
-module.exports = {lookAt, order, offered};
+// Put the canvas up in the middle of the beach, and stop by its fire. The order belongs to the ground ahead of the captain.
+async function pitchCamp(page, press) {
+  await page.evaluate(() => {
+    const {CampShore} = sailQA, {site} = CampShore;
+    CampShore.player = site.world(.91, -.38); CampShore.face(site.world(-1.2, 1.9), -.5);
+  });
+  await order(page, null, '在这里支天幕', press);
+  await page.waitForFunction(() => { sailQA.step(.05); return sailQA.CampLife.sample().rise === 1; });
+  const {pitched, hearth} = await page.evaluate(() => {
+    const {CampLife, CampShore, Ledger} = sailQA;
+    CampShore.player = CampShore.site.world(1.3, -.8);
+    sailQA.step(.05);
+    return {pitched:CampLife.pitched, hearth:Ledger.state.camp.hearths[CampLife.pitched.id]};
+  });
+  assert.ok(Math.hypot(pitched.u, pitched.v) < .3 && hearth.u === pitched.u && hearth.v === pitched.v, JSON.stringify({pitched, hearth}));
+}
+
+module.exports = {lookAt, order, offered, pitchCamp};
