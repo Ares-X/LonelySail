@@ -6,9 +6,12 @@ import {pineEdge} from './pine-edge.js';
 import {prepareProps} from '../props.js';
 import {disposeCampProps,loadCampProps} from './camp-assets.js';
 import {makeCampGrill} from './camp-grill.js';
-import {makeCampFurniture,makeHearthFallback} from './camp-furniture.js';
+import {makeArmful,makeCampFurniture,makeFallenWood,makeHearthFallback} from './camp-furniture.js';
 import {TEXTURED_PROP_RENDER_ORDER} from './scene-material.js';
 import {CampCooking} from '../../voyage/aboard.js';
+import {CampShore} from '../../camping/shore.js';
+import {CampLife} from '../../camping/life.js';
+import {Cam} from '../../voyage/camera.js';
 
 function buildCamp(frame) {
   const {site,roof,sample}=frame, base=site.ground(0,0);
@@ -34,8 +37,32 @@ function buildCamp(frame) {
     });
   }
   camp.furniture.add(pineEdge(site,roof));
-  prepare(camp.furniture);prepare(fallback);props.add(camp.furniture,fallback);
+  prepare(camp.furniture);prepare(fallback);prepare(camp.dry);props.add(camp.furniture,fallback,camp.dry);
   camp.sheltered.material.userData.scene=covered;
+  // The wood lying about, one mesh to a piece, and what of it is in the captain's arms.
+  const fallen=new Group(), armful=makeArmful();
+  props.add(fallen);group.add(armful);armful.matrixAutoUpdate=false;armful.frustumCulled=false;prepare(armful);
+  let littered=null;
+  function litter({pieces,lying}) {
+    if(pieces!==littered) {
+      for(const mesh of fallen.children)disposeCampProps(mesh);
+      fallen.clear();littered=pieces;
+      for(const piece of pieces){const mesh=makeFallenWood(ground,piece);mesh.userData.id=piece.id;fallen.add(mesh);}
+      prepare(fallen);
+    }
+    for(const mesh of fallen.children)mesh.visible=lying.some(({id})=>id===mesh.userData.id);
+  }
+  const ahead=new Vector3(), right=new Vector3(), over=new Vector3();
+  // The arms follow the eyes only part of the way down and up, and swing a little with each step.
+  function carry(wood) {
+    armful.show(CampShore.seated ? 0 : wood.carried);
+    if(!armful.visible)return;
+    ahead.fromArray(Cam.dir);right.set(-ahead.z,0,ahead.x).normalize();
+    const low=Math.min(0,Math.asin(ahead.y))*.72, sway=.012*CampShore.gaitAmount*Math.sin(CampShore.stride*.5);
+    ahead.set(right.z*Math.cos(low),Math.sin(low),-right.x*Math.cos(low));over.crossVectors(right,ahead);
+    armful.matrix.makeBasis(right,over,ahead).setPosition(Cam.pos[0]+right.x*sway,Cam.pos[1]-Math.abs(sway)*.5-CampShore.bob*.4,Cam.pos[2]+right.z*sway);
+    armful.matrixWorldNeedsUpdate=true;
+  }
   const grill=makeCampGrill(ground,prepare);props.add(grill.group);
   loadCampProps(controller.signal).then(asset=>{
     if(controller.signal.aborted) {disposeCampProps(asset);return;}
@@ -69,17 +96,18 @@ function buildCamp(frame) {
       fire.position.set(firePoint[0]+light.localX,firePoint[1]+light.localY,firePoint[2]+light.localZ);
       fire.intensity=(light.intensity+.14*light.coalHeat)*.19;
       look.coals=[...firePoint,light.coalHeat];
-      look.lantern=sample.lantern;look.steps=sample.steps;look.roof=[roof.uMin,roof.vMin,roof.uMax,roof.vMax];
+      look.lantern=sample.lantern;look.steps=sample.steps;
       look.air=[weather.roofX*ux+weather.roofZ*uz,weather.roofX*vx+weather.roofZ*vz,sample.elapsed];
       look.storage=storageScale;look.wet=weather.wetOpen;
       look.fog=weather.fog;look.fogColor=sky.fogCol;
       Object.assign(covered,look);covered.wet=weather.wetCovered;
-      camp.setLogCount(sample.fire.addedLogs);
+      camp.billets.show(sample.fire.billets);camp.stack.show(CampLife.wood.stacked);camp.creel.visible=CampCooking.creel.length>0;
+      litter(CampLife.wood);carry(CampLife.wood);
       grill.update(CampCooking.round,sample.elapsed);
     },
     dispose() {
       controller.abort(); group.removeFromParent();
-      disposeCampProps(pit); disposeCampProps(camp.furniture);grill.dispose();group.clear();
+      disposeCampProps(pit); disposeCampProps(camp.furniture);disposeCampProps(camp.dry);disposeCampProps(fallen);disposeCampProps(armful);grill.dispose();group.clear();
     }
   };
 }

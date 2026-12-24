@@ -1,6 +1,6 @@
 import { advanceNight, restAshore } from '../camping/night.js';
 import { applyCampText, campText } from '../camping/text.js';
-import { CampLife, CampCooking, VoyageLog, HelmAssist } from './aboard.js';
+import { CampLife, VoyageLog, HelmAssist } from './aboard.js';
 import { navigationText } from '../navigation/text.js';
 import { toggleFishing } from '../fishing/station-and-sound.js';
 import { Activity } from './activity.js';
@@ -340,14 +340,14 @@ const Anchorage = {
     if (this.exposed(point)) { localizedToast(campText('anchorRestExposed'),byId('anchor-watch').lang); return; }
     const ashore=CampShore.active;
     if (ashore && !CampShore.place.canRest()) return;
-    if (ashore && CampCooking.round) { toast(campText('putAwayBeforeRest')); return; }
-    const dialog=byId('decision');
-    if (!ashore) dialog.lang=byId('anchor-watch').lang;
-    const confirmed=ashore
-      ? await confirmAction(campText(CampShore.place.rest.ask),campText(CampShore.place.rest.confirm),campText('restButton'))
-      : await confirmAction(campText('anchorRest'),campText('anchorRestConfirm'),campText('restButton'));
-    if (!ashore) dialog.removeAttribute('lang');
-    if (!confirmed) return;
+    // Ashore the captain has already lain down to it.
+    if (!ashore) {
+      const dialog=byId('decision');
+      dialog.lang=byId('anchor-watch').lang;
+      const confirmed=await confirmAction(campText('anchorRest'),campText('anchorRestConfirm'),campText('restButton'));
+      dialog.removeAttribute('lang');
+      if (!confirmed) return;
+    }
     if (ashore!==CampShore.active) return;
     if (point!==this.point || !VoyageSurvival.canAct || this.exposed(point)) return;
     VoyageLog.update(true);
@@ -405,7 +405,7 @@ const Anchorage = {
   },
   checkpoint() {
     const {x,z}=this.point;
-    return {x,z,cargoKg:Freight.cargoKg,fire:CampLife.saveFire()};
+    return {x,z,cargoKg:Freight.cargoKg,camp:CampLife.checkpoint()};
   },
   save() {
     if (Ledger.restarting || (this.point && Activity.survival!=='aboard')) return;
@@ -437,7 +437,7 @@ const Anchorage = {
     const point={x:Globe.xNear(saved.x,DEPARTURE.x),z:saved.z};
     const survey=this.survey(point,ship,Math.max(saved.cargoKg,Freight.cargoKg),position);
     if (typeof survey==='string' || !this.contains(survey,position.x,position.z)) return null;
-    CampLife.restoreFire(saved.fire,position.waveTime);
+    CampLife.restore(saved.camp,position.waveTime);
     return survey;
   },
   read() {

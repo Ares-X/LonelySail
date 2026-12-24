@@ -1,7 +1,6 @@
 // Camp furniture and the cloth between the four fixed posts.
 struct gl_DefaultUniformBlock {
     uCanvasAir: vec3<f32>,
-    uCanopy: vec4<f32>,
     modelMatrix: mat4x4<f32>,
     modelViewMatrix: mat4x4<f32>,
     projectionMatrix: mat4x4<f32>,
@@ -69,13 +68,13 @@ fn main_1() {
     vNormal = normalize(_e49);
     let _e51 = position_1;
     transformed = _e51;
-    // Only the cloth carries its actual plan position as the weave UV.
-    if (unnamed.uCanopy.z>unnamed.uCanopy.x && all(uv_1==position_1.xz)) {
-        let uv = clamp((uv_1-unnamed.uCanopy.xy)/(unnamed.uCanopy.zw-unnamed.uCanopy.xy),vec2(0f),vec2(1f));
+    // Only the fly overhead (camp-wear.wgsl) moves with the wind.
+    if (uv_1.x>=-30.5f && uv_1.x<=-28.5f) {
+        let uv = clamp(vec2(uv_1.x+30f,uv_1.y),vec2(0f),vec2(1f));
         let pin = 16f*uv.x*uv.y*(1f-uv.x)*(1f-uv.y);
         let wind = unnamed.uCanvasAir.xy;
         let speed = length(wind);
-        let phase = unnamed.uCanvasAir.z*7f-dot(wind,uv_1)*3f/max(1f,speed);
+        let phase = unnamed.uCanvasAir.z*7f-dot(wind,position_1.xz)*3f/max(1f,speed);
         transformed.y += pin*min(.16f,speed*.009f)*(.55f+.31f*sin(phase)+.14f*sin(phase*2.2f));
     }
     let _e52 = uv_1;
