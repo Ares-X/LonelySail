@@ -7,7 +7,7 @@ import {stormPetrels} from './storm-petrels.js';
 import {prepareProps} from '../props.js';
 import {disposeCampProps,loadCampProps} from './camp-assets.js';
 import {makeCampGrill} from './camp-grill.js';
-import {makeArmful,makeCampFurniture,makeFallenWood,makeHearth,makeHearthFallback,makePlot} from './camp-furniture.js';
+import {makeArmful,makeCampFurniture,makeFallenWood,makeKeepsake,makeHearth,makeHearthFallback,makePlot} from './camp-furniture.js';
 import {TEXTURED_PROP_RENDER_ORDER} from './scene-material.js';
 import {CampCooking,CampLife,CampShore} from '../../voyage/aboard.js';
 import {Cam} from '../../voyage/camera.js';
@@ -43,7 +43,7 @@ function buildShore(beach,look) {
   const fallen=new Group(), armful=dress(makeArmful(),look), plot=dress(makePlot(),look);
   props.add(fallen,plot);hands.add(armful);
   armful.matrixAutoUpdate=plot.matrixAutoUpdate=false;armful.frustumCulled=false;
-  let littered=null, trodden;
+  let littered=null, trodden, washed=null, find=null;
   function litter({pieces,lying}) {
     if(pieces!==littered) {
       for(const mesh of fallen.children)disposeCampProps(mesh);
@@ -52,6 +52,13 @@ function buildShore(beach,look) {
       dress(fallen,look);
     }
     for(const mesh of fallen.children)mesh.visible=lying.some(({id})=>id===mesh.userData.id);
+  }
+  // The one thing a tide has left besides, until it is picked up.
+  function strand(thing) {
+    if(thing===washed)return;
+    if(find) {props.remove(find);disposeCampProps(find);}
+    washed=thing;find=thing && dress(makeKeepsake(ground,thing),look);
+    if(find)props.add(find);
   }
   const ahead=new Vector3(), right=new Vector3(), over=new Vector3(), away=new Vector3();
   // The arms follow the eyes only part of the way down and up, and swing a little with each step.
@@ -80,9 +87,9 @@ function buildShore(beach,look) {
     update(at) {
       const {hearth}=CampLife;
       if(trodden!==hearth) { for(const mesh of growth.clear(hearth))dress(mesh,look); trodden=hearth; }
-      litter(CampLife.wood);carry(CampLife.wood);layOut(CampLife.up ? null : at);
+      litter(CampLife.wood);strand(CampLife.washed);carry(CampLife.wood);layOut(CampLife.up ? null : at);
     },
-    dispose() { disposeCampProps(fallen);disposeCampProps(armful);disposeCampProps(plot);disposeCampProps(growth.group); }
+    dispose() { strand(null);disposeCampProps(fallen);disposeCampProps(armful);disposeCampProps(plot);disposeCampProps(growth.group); }
   };
 }
 
@@ -90,9 +97,9 @@ function buildShore(beach,look) {
 function buildCamp(site,look,covered) {
   const base=site.ground(0,0), ground=(x,z)=>site.ground(x,z)-base;
   const props=siteGroup(site.axes), controller=new AbortController();
-  const {ashes,billets}=makeHearth(ground), fallback=makeHearthFallback(ground);
-  let pit=fallback, assetState='loading', shelter=null;
-  props.add(dress(ashes,look),dress(fallback,look));
+  const {ashes,billets}=makeHearth(ground);
+  let pit=null, assetState='loading', shelter=null;
+  props.add(dress(ashes,look));
   const grill=makeCampGrill(ground,object=>dress(object,look));props.add(grill.group);
   function rig() {
     const camp=makeCampFurniture(ground), dry=new Group(), group=new Group();
@@ -115,11 +122,11 @@ function buildCamp(site,look,covered) {
       catch (cleanupError) { throw new AggregateError([error,cleanupError],"Could not clean up the failed campfire-ring installation"); }
       throw error;
     }
-    props.remove(fallback);disposeCampProps(fallback);
     pit=asset;props.add(pit);assetState='ready';
   }).catch(error=>{
     if(controller.signal.aborted) return;
-    assetState='fallback';console.warn("Using shore stones for the campfire ring",error);
+    pit=makeHearthFallback(ground);props.add(dress(pit,look));assetState='fallback';
+    console.warn("Using shore stones for the campfire ring",error);
   });
   return {
     props, get assetState(){return assetState;},
@@ -137,7 +144,7 @@ function buildCamp(site,look,covered) {
       billets.show(sample.fire.billets);
       grill.update(CampCooking.round,sample.elapsed);
     },
-    dispose() { controller.abort();disposeCampProps(pit);disposeCampProps(ashes);if(shelter)disposeCampProps(shelter.group);grill.dispose(); }
+    dispose() { controller.abort();if(pit)disposeCampProps(pit);disposeCampProps(ashes);if(shelter)disposeCampProps(shelter.group);grill.dispose(); }
   };
 }
 

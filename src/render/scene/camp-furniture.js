@@ -5,6 +5,7 @@ import {BufferGeometry,Color,CylinderGeometry,Float32BufferAttribute,Icosahedron
   Matrix4,Mesh,MeshStandardMaterial,Quaternion,Vector3,DoubleSide} from 'three';
 import {mulberry32,smooth,TAU} from '../../core/math.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {keepsakeShape} from '../../vessels/keepsakes.js';
 import {campBed,campBenchSeat,campCanopyPosts,campCanvasHeight,campCreel,campRoof,campStack} from '../../world/camp-canopy-layout.js';
 
 // The surfaces of camp-wear.wgsl: where each begins in the vertex UV.
@@ -328,6 +329,18 @@ export function makeFallenWood(ground,{kind,u,v,turn,seed}) {
     parts.push(stick(from,to,thick*(drift ? .55 : .5),thick*(drift ? .34 : .16),seed+i*3+1,{sides:6,...look}));
   }
   return new Mesh(merged(parts),worn());
+}
+
+// A find where the last wave left it, sunk a little into the sand on the slope there.
+export function makeKeepsake(ground,{kind,u,v,turn}) {
+  const {p,n,c}=keepsakeShape(kind), geometry=shape(p,c,new Float32Array(p.length/3*2),n);
+  const mesh=new Mesh(geometry,new MeshStandardMaterial({vertexColors:true,roughness:kind==='float' || kind==='bottle' ? .18 : .7,side:DoubleSide}));
+  const slope=new Vector3(ground(u-.1,v)-ground(u+.1,v),.2,ground(u,v-.1)-ground(u,v+.1)).normalize();
+  mesh.quaternion.setFromUnitVectors(new Vector3(0,1,0),slope).multiply(new Quaternion().setFromAxisAngle(new Vector3(0,1,0),turn));
+  mesh.position.set(u,ground(u,v)-.006,v);
+  // Big enough to be noticed on the way past.
+  if (kind!=='float' && kind!=='bottle') mesh.scale.setScalar(1.7);
+  return mesh;
 }
 
 // The armful as the captain sees it: ends across the crook of the arm, in metres right, up and ahead of the eye.

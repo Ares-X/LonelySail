@@ -57,6 +57,7 @@ import { toggleFishing } from '../fishing/station-and-sound.js';
 import { FishingHUD } from '../fishing/catch-journal.js';
 import { S, resumeVoyage, setUnderway, underway } from './state.js';
 import { Ledger } from '../storage/ledger.js';
+import { workPace } from '../camping/rested.js';
 import { provisionsRecord } from '../storage/provisions-record.js';
 import { Freight } from '../harbour/freight.js';
 import { FishMarket } from '../harbour/fish-market.js';
@@ -390,7 +391,7 @@ const VoyageSurvival = {
     else if (listing<.25) this.flood=Math.max(0,this.flood-dt*.005);
     // A bucket clears water but leaves the breach open. The kit still
     // seals it permanently. Work by hand, without the pilot or fast time.
-    if (this.bailing) this.flood=Math.max(0,this.flood-dt*.065);
+    if (this.bailing) this.flood=Math.max(0,this.flood-dt*.065*workPace());
     const dangerousSea=SeaRisk.current?.level>=3 && Waves.Hs>=2.3;
     const canCapsize=dangerousSea || this.flood>=.45;
     this.tiltTime=canCapsize && listing>1.25?this.tiltTime+dt:Math.max(0,this.tiltTime-2*dt);

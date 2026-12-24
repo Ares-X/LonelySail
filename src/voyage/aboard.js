@@ -38,8 +38,11 @@ export let
   drawAdrift=nothing,
   drawChimneySmoke=nothing,
   windowLamps=()=>[],
+  drawFarLamp=nothing,
+  drawKeepsakes=nothing,
   isDeparturePreview=()=>false,
   keyHalyard={rate:.3},
+  nightSea=()=>null,
   permitsShoalFeedingSign=()=>false,
   refreshDepartureWeather=nothing,
   workedWaterNear=()=>null;
@@ -56,8 +59,8 @@ export function comeAboard(crew) {
     Fishing, FishingEcology, FishingHUD, FishingRodMotion, FishingStation, FishingVisual, FogShip, FogVoyage, FogWater, FreeSeaEncounters, SeaWatch,
     Freight, HarbourContracts, HelmAssist, HomeBay, Keys, Ledger, MailRelay, Naturalist, OffshoreMail, OldWrecks, PassagePilot,
     PortOffice, Provisions, SailTrial, ShipHistory, ShoreSalvage, Snd, StoryCutscene, StoryEvents, StoryPlaces, TempleView, Treasury, UI, VoyageLog, VoyageSurvival,
-    advanceWorldCircuit, drawFrontSpray, drawDeckCargo, drawAdrift, drawChimneySmoke, windowLamps, campScene, portLightPool, clearGraphicsVoyage, crossPolarFrame, departureSailArea, feedingCell, feedingTurn, fishingGroundAt,
-    frame, input, isDeparturePreview, keyHalyard, keyHelm, modalPaused, readGraphicsVoyage,
+    advanceWorldCircuit, drawFrontSpray, drawDeckCargo, drawAdrift, drawChimneySmoke, windowLamps, drawFarLamp, drawKeepsakes, campScene, portLightPool, clearGraphicsVoyage, crossPolarFrame, departureSailArea, feedingCell, feedingTurn, fishingGroundAt,
+    frame, input, isDeparturePreview, keyHalyard, keyHelm, modalPaused, nightSea, readGraphicsVoyage,
     permitsShoalFeedingSign, refreshDepartureWeather, resetVoyageClock, schoolProfile, setSail, stopAnimationLoop, strikeGrounding, voyageRate, workedWaterNear
   }=crew);
 }

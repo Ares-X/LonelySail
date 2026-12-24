@@ -2,8 +2,10 @@
 import { comeAboard } from '../voyage/aboard.js';
 import { ShipHistory } from '../vessels/ship-history.js';
 import { Shipyard } from '../vessels/shipyard.js';
+import { drawKeepsakes } from '../vessels/keepsakes.js';
 import { drawAdrift, drawDeckCargo } from '../render/passes/deck-cargo.js';
 import { drawChimneySmoke, windowLamps } from '../render/passes/lived-in-towers.js';
+import { drawFarLamp } from '../render/passes/far-lamp.js';
 import { drawFrontSpray } from '../render/passes/front-spray.js';
 import { installFrontEvents } from '../world/front-events.js';
 import { installStormLookout } from '../world/waves.js';
@@ -13,6 +15,7 @@ import { portLightPool } from '../render/scene/port/light-pool.js';
 import { campScene } from '../render/scene/camp.js';
 import { CampLife } from '../camping/life.js';
 import { CampShore } from '../camping/shore.js';
+import { nightSea } from '../camping/night-sea.js';
 import { EncounterVessel } from '../community/encounter-vessel.js';
 import { Fishing } from '../fishing/angling.js';
 import { FishingHUD } from '../fishing/catch-journal.js';
@@ -71,8 +74,8 @@ export function boardVoyage() {
     Fishing, FishingEcology, FishingHUD, FishingRodMotion, FishingStation, FishingVisual, FogShip, FogVoyage, FogWater, FreeSeaEncounters, SeaWatch,
     Freight, HarbourContracts, HelmAssist, HomeBay, Keys, Ledger, MailRelay, Naturalist, OffshoreMail, OldWrecks, PassagePilot,
     PortOffice, Provisions, SailTrial, ShipHistory, ShoreSalvage, Snd, StoryCutscene, StoryEvents, StoryPlaces, TempleView, Treasury, UI, VoyageLog, VoyageSurvival,
-    advanceWorldCircuit, drawFrontSpray, drawDeckCargo, drawAdrift, drawChimneySmoke, windowLamps, campScene, portLightPool, clearGraphicsVoyage, crossPolarFrame, departureSailArea, feedingCell, feedingTurn, fishingGroundAt,
-    frame, input, isDeparturePreview, keyHalyard, keyHelm, modalPaused, readGraphicsVoyage,
+    advanceWorldCircuit, drawFrontSpray, drawDeckCargo, drawAdrift, drawChimneySmoke, windowLamps, drawFarLamp, drawKeepsakes, campScene, portLightPool, clearGraphicsVoyage, crossPolarFrame, departureSailArea, feedingCell, feedingTurn, fishingGroundAt,
+    frame, input, isDeparturePreview, keyHalyard, keyHelm, modalPaused, nightSea, readGraphicsVoyage,
     permitsShoalFeedingSign, workedWaterNear, refreshDepartureWeather, resetVoyageClock, schoolProfile, setSail, stopAnimationLoop,
     strikeGrounding:(id,closing)=>Shipyard.strike(id,closing), voyageRate
   });

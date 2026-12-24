@@ -128,6 +128,7 @@ export function initializeLanguageSettings() {
       ['living-ashore-heading','livingAshoreHeading'], ['living-ashore-hands','livingAshoreHands'], ['living-tower-stores','livingTowerStores'],
       ['living-ashore-pitch','livingAshorePitch'],
       ['living-ashore-fire','livingAshoreFire'], ['living-ashore-fish','livingAshoreFish'],
+      ['living-ashore-morning','livingAshoreMorning'],
       ['living-mail-heading','livingMailHeading'], ['living-mail-approach','livingMailApproach'],
       ['trial-sailing-view-label','trialSailingView'], ['trial-view-chase','trialViewChase'],
       ['trial-view-distant','trialViewDistant'], ['trial-view-deck','trialViewDeck'],

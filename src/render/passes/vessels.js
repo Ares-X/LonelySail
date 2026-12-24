@@ -25,7 +25,7 @@ import { Storm } from '../../world/storm.js';
 import { Cam } from '../../voyage/camera.js';
 import { S } from '../../voyage/state.js';
 import { drawHarbourShadow, harbourCargoCasters } from '../harbour-pass.js';
-import { FishingVisual, VoyageSurvival, drawDeckCargo } from '../../voyage/aboard.js';
+import { FishingVisual, VoyageSurvival, drawDeckCargo, drawKeepsakes } from '../../voyage/aboard.js';
 
 // The pennant's two rates are 8.1 and 18.63 rad/s. The lamp and water
 // glints use tenths of a radian/s. Their shared phase repeats at 100 turns.
@@ -119,7 +119,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
   if(pushing) drawPole(P,state,crew,phase,render);
   if (mastCount) setU(P,'uRigFlexTransform',rigidSpars);
   if(state.ship.id==='junk') CabinFittings.draw(P,state,render);
-  if (state===Boat) drawDeckCargo(P,parts,render);
+  if (state===Boat) { drawDeckCargo(P,parts,render); drawKeepsakes(P,state,render); }
   for (const part of parts.helmParts) {
     const angle = state.rudder * part.gain;
     const [x,y,z] = part.pivot;

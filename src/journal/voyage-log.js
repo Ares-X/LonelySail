@@ -8,6 +8,7 @@ import { runtimeHalted } from '../startup/runtime-status.js';
 import { bearingDeg, inView, clamp, compassPoint } from '../core/math.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { Weather } from '../world/weather.js';
+import { Waves } from '../world/waves.js';
 import { distanceText } from '../navigation/chart.js';
 import { shipClock } from '../input/helm.js';
 import { Cam } from '../voyage/camera.js';
@@ -21,6 +22,7 @@ import { storyPlaces } from '../story/places.js';
 import { StoryEvents } from '../story/events.js';
 import { crossedMidnight, recordDay } from './daily-log.js';
 import { sightInView } from './sea-sights.js';
+import { nightSea } from '../camping/night-sea.js';
 import { recordedShip, savedJournalLabel, savedWaterName } from './text.js';
 
 // Keep the latest reading in an uninterrupted run before thinning isolated
@@ -80,6 +82,12 @@ const VoyageLog = {
     this.pending.push({id,label,x:position.x,z:position.z,water:position.water,clock:position.clock});
     fitWatch(this.pending);
   },
+  // From a camping beach, what is out at sea in the dark, if it is in view.
+  fromShore() {
+    const seen=nightSea();
+    if (!seen || seen.strength<.5) return null;
+    return seen.kind==='lamp' && !inView(Cam.vp,Globe.dx(seen.x-Waves.originX),seen.z-Waves.originZ,0,0,seen.y) ? null : 'night-'+seen.kind;
+  },
   // A sight counts once it has held for ten minutes on the ship's clock, with the
   // boat under way and clear of port.
   lookUp(port) {
@@ -88,7 +96,7 @@ const VoyageLog = {
     if (now-(this.lastSample?.time ?? now)>30) this.greySince=null;
     if (sun>.02 && W.cloud>.77) this.greySince??=now;
     else if (sun>.02) this.greySince=null;
-    const sight=port || Anchorage.point || HomeBay.held ? null : sightInView({W,sun,moon:Sky.moonDir[1],hour:Weather.hour,
+    const sight=port || HomeBay.held ? null : Anchorage.point ? this.fromShore() : sightInView({W,sun,moon:Sky.moonDir[1],hour:Weather.hour,
       sinceStorm:now-this.stormAt,greyFor:this.greySince===null ? 0 : now-this.greySince});
     if (sight!==this.sight) { this.sight=sight; this.sightSince=now; }
     return sight && now-this.sightSince>=10 ? sight : undefined;

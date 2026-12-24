@@ -6,7 +6,6 @@ import { State, bindTexture, setU } from '../gpu.js';
 import { HullWater } from '../../world/hull-water.js';
 import { Strand } from '../../world/strand.js';
 import { Waves } from '../../world/waves.js';
-import { Sky } from '../../world/sky.js';
 import { Weather } from '../../world/weather.js';
 import { Schools, StarTide } from '../../wildlife/schools.js';
 import { Whales } from '../../wildlife/whales.js';
@@ -75,7 +74,7 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, ima
   setU(P,'uWesterly',Math.max(W.westerly*smooth(3.5,8.2,breakingWind),smooth(.4,.95,galeWind)));
   Strand.bind(P);
   placeSea(P); setU(P,'uSeaImage',+image);
-  setU(P, 'uFoamAmt', Waves.whitecapAmount); setU(P, 'uBio', W.bio * smooth(-0.02, -0.12, Sky.sunDir[1]));
+  setU(P, 'uFoamAmt', Waves.whitecapAmount); 
   if(Boat.ship.hullOffset) setU(P,'uBridgeDeck',vessel.sprayPlatform);
   setU(P, 'uSchool', Schools.u);
   const swimmer=FishingVisual.waterAnimal();

@@ -1,4 +1,10 @@
 export default {
+  "night-glow.0": "Every wave that broke tonight lit up blue along the edge and went dark again. Forgot to feed the fire.",
+  "night-glow.1": "There is light in the water. Threw a pebble in and the splash shone too.",
+  "night-glow.2": "Blue in all the breakers across the bay. It lights nothing but itself.",
+  "night-lamp.0": "One lamp out on the skyline, going very slowly. Somebody’s boat, still not home at this hour.",
+  "night-lamp.1": "A light went by far out. The swell kept hiding it, and each time it came up a little further on.",
+  "night-lamp.2": "Saw a lamp at sea from the beach. They could probably see my fire.",
   "mirror.0": "Not a breath of wind. Sail hung dead and the mast went straight down into the water.",
   "mirror.1": "Dumped the rinse water from the teapot over the rail and broke the mast’s reflection in half.",
   "mirror.2": "Dead glass all the way out. Left the helm lashed and had a slow mug of tea.",
