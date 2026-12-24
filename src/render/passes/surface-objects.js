@@ -35,7 +35,7 @@ import { drawHarbourObjects } from '../harbour-pass.js';
 import { beamHeading, lighthouseBeacons } from '../lighthouse-beacons.js';
 import { MailboatRenderer } from './mailboat.js';
 import { cardStand, drawNearTrees, nearTreesReady } from './near-trees.js';
-import { FreeSeaEncounters, FogShip, FogWater, CampLife, CampShore, FogVoyage, Cabin, FishingVisual, SailTrial, EncounterVessel, ShoreSalvage, MailRelay, Anchorage, OffshoreMail, drawAdrift } from '../../voyage/aboard.js';
+import { FreeSeaEncounters, FogShip, FogWater, CampLife, CampShore, FogVoyage, Cabin, FishingVisual, SailTrial, EncounterVessel, OldWrecks, ShoreSalvage, MailRelay, Anchorage, OffshoreMail, drawAdrift } from '../../voyage/aboard.js';
 
 function buildTrialBuoy(port) {
   const b = new MeshBuilder(), iron = [.105,.091,.072], oak = [.32,.193,.09];
@@ -317,7 +317,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     setU(P,'uLanternPos',lanternPos); setU(P,'uLanternOn',S.lanternOn); setU(P,'uLanternCol',[1,.6,.26]); setU(P,'uWet',Boat.wet);
   }
   drawKelp(P,vp);
-  ShoreSalvage.draw(P);
+  ShoreSalvage.draw(P); OldWrecks.draw(P,vp);
   FreeSeaEncounters.active?.pod?.draw(P,omit);
   EncounterVessel.draw(P,vp,eye,frameTime,mirrored);
   setU(P,'uModel',M4.ident()); setU(P,'uWet',W.rain*.55);

@@ -5,6 +5,7 @@ import { CLAW_OPENING } from '../shaders/vessels.js';
 import { Waves } from '../world/waves.js';
 import { hullData } from './hull-data.js';
 import { floatHull, gravity, keelDraft, sampleHullFlow, seaDensity, waterplanes } from './hull-dynamics.js';
+import { hasTemper } from './fleet-catalog.js';
 import { shipFit, sailArea } from './shipyard.js';
 import { Islands, islHeightJ } from '../world/coastlines.js';
 import { harbourContact } from '../world/landmarks.js';
@@ -346,7 +347,7 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
   const sweep=input.waveTurn ? .27*bladeWet*input.waveTurn*(1-smooth(.5,1.8,Math.abs(sternAhead))) : 0;
   const rudderSide = rudderLoad * rc - sweep;
   // Waterline drag rises sharply above each hull's displacement speed.
-  const u = boat.u, hullSpeed=ship.hullSpeed*(1+.05*fit.rig);
+  const u = boat.u, hullSpeed=ship.hullSpeed*(1+.05*fit.rig+(hasTemper(fit,'passage') ? .05 : 0));
   let drag=0, surge=0, sway=0, waterMoment=0, meanAhead=0, wetHull=0;
   for(let i=0;i<3;i++){
     const s=sections[i], w=s.massFraction, wet=sameHull?boat.sectionWet[i]:1, ahead=u-flow[2*i+1];
@@ -507,7 +508,7 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
   boat.speed = boat.u;
 
   const sailMoment=sections.hydro.dryMassKg*gravity*maxHeelLever*Math.tanh(heelLever/maxHeelLever);
-  floatHull(boat,sections,Waves,massKg,dt,sinH,cosH,sameHull,sailMoment,linePitch,lineRoll,rigForce.vertical/ship.inertia-lineDown);
+  floatHull(boat,sections,Waves,massKg,dt,sinH,cosH,sameHull,sailMoment,linePitch,lineRoll,rigForce.vertical/ship.inertia-lineDown,hasTemper(fit,'seas') ? 1.7 : 1);
   const invStep=sameHull&&dt>0 ? 1/dt : 0;
   let alongSlope=0,crossSlope=0;
   for(const row of sections.hydro.rows){

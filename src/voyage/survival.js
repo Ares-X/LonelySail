@@ -20,6 +20,7 @@ import { bootRoot, isDepartureQueued } from '../startup/cover-state.js';
 import { M4, angWrap, clamp, lerp, smooth, radiansPerDegree } from '../core/math.js';
 import { Waves } from '../world/waves.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
+import { ShipHistory } from '../vessels/ship-history.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { SeaRisk, Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
@@ -47,7 +48,7 @@ import { HelmAssist, PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import { Keys, resetInput } from '../input/helm.js';
 import { Naturalist } from '../journal/naturalist.js';
 import { VoyageLog } from '../journal/voyage-log.js';
-import { savedJournalLabel, savedWaterName, voyageWaterText } from '../journal/text.js';
+import { savedJournalLabel, savedWaterName, temperLabels, voyageWaterText } from '../journal/text.js';
 import { Fishing } from '../fishing/angling.js';
 import { toggleFishing } from '../fishing/station-and-sound.js';
 import { FishingHUD } from '../fishing/catch-journal.js';
@@ -94,6 +95,9 @@ function leaveHardcore() {
   location.replace(url.href);
 }
 
+// Metres. Inside this the bottom shows and the shore is within a few boat lengths.
+const shoalWater=12;
+
 // Irreversible loss is first recorded as a small receipt. If the page closes
 // before IndexedDB commits, the next tab can finish the same transaction.
 const VoyageSurvival = {
@@ -106,7 +110,7 @@ const VoyageSurvival = {
   flood:0, danger:0, stormWatch:0, tiltTime:0, sinkTime:0, nextSave:6, epoch:0,
   berth:'home', lookout:null, seen:new Set(), warned:new Map(), swimKeys:new Map(),
   moored:false, wreckKey:voyageProgressPrefix()+'wreck', departureKey:'lone-sail.departing-position', ship:null, pending:null, practiceLoss:0, ripped:null,
-  adrift:[], heave:null, heaved:false,
+  adrift:[], heave:null, heaved:false, crests:[], logged:null,
   init() {
     byId('voyage-climb').onclick=()=>this.climb();
     byId('wreck-return').onclick=()=>this.returnToPort();
@@ -280,6 +284,7 @@ const VoyageSurvival = {
       position.anchorage=Anchorage.checkpoint();
     }
     if (tripChanged) this.tripSaving=true;
+    const leg=tracking && this.leg(position);
     const live=Freight.current(), cargo=live && {id:live.id,x:live.x,z:live.z,elapsed:live.elapsed,condition:live.condition,shift:live.shift || 0};
     return Ledger.change(draft=>{
       const nav=draft.navigation;
@@ -297,8 +302,17 @@ const VoyageSurvival = {
       Object.assign(nav,{position,berth,weatherTime:position.weatherTime});
       const onboard=draft.freight.cargo;
       if (cargo && onboard?.id===cargo.id && onboard.owner===Freight.owner) Object.assign(onboard,cargo);
+      const temper=leg && ShipHistory.sail(draft,position.ship,leg);
+      if (temper) VoyageLog.merge(draft.logbook,VoyageLog.seaEvent('sea:'+temperLabels[temper],temperLabels[temper]));
       return landfall;
     }).then(landfall=>{if (landfall) PortOffice.landfall(landfall);}).catch(error=>toast(error.message)).finally(()=>{if (tripChanged) this.tripSaving=false;});
+  },
+  // What the hull went through since the last entry, for her own history.
+  leg({ship,distance}) {
+    const from=this.logged, crests=this.crests;
+    this.logged={ship,distance}; this.crests=[];
+    if (from?.ship!==ship || distance<from.distance) return null;
+    return {metres:distance-from.distance,shoal:Islands.heightAt(Boat.x,Boat.z)>-shoalWater,height:Waves.Hs,crests};
   },
   // A helm order names the turn of the bow. Keep the same hand on the
   // tiller through sternway and the final countersteer, until the crest passes.
@@ -414,12 +428,14 @@ const VoyageSurvival = {
     Ledger.change(draft=>{
       if (draft.navigation.epoch!==epoch || draft.navigation.casualty || draft.fleet.active!==ship) return;
       draft.shipyard[ship]={...Shipyard.fit(ship,draft.shipyard),torn};
+      ShipHistory.note(draft,ship,'torn');
       VoyageLog.merge(draft.logbook,entry);
     }).catch(error=>toast(error.message)).finally(()=>{if (this.ripped===torn) this.ripped=null;});
   },
   get leakSealed() { return Shipyard.fit(Boat.ship.id).leakSealed===true && !this.practiceLoss; },
   condition() { return Math.max(0,Shipyard.fit(Boat.ship.id).condition-this.practiceLoss); },
   strike(crest,notice) {
+    if (!isVoyagePreview()) this.crests.push(crest.height);
     const ship=Boat.ship;
     const yaw=angWrap(crest.bearing-Boat.heading), angle=Math.abs(yaw);
     const beam=Math.abs(Math.sin(yaw));
@@ -716,18 +732,17 @@ const VoyageSurvival = {
           draft.fleet.salvage[lostShip.id]={
             id:casualty.id, ship:lostShip.id, name:shipName, fit, valuation:val,
             fee:val.salvageFee, scrap:val.scrap, berth:casualty.berth,
-            reason:casualty.reason, x:wx, z:wz, turn:draft.finance.turn
+            reason:casualty.reason, x:wx, z:wz, turn:draft.finance.turn, day:ShipHistory.day(draft)
           };
           draft.finance.noClaimStreak=0;
           draft.finance.claimPenalty=2;
           outcome.insured=true; outcome.salvageFee=val.salvageFee; outcome.totalValue=val.total; outcome.shipName=shipName;
         } else {
-          nav.wrecks.push({
+          ShipHistory.lost(draft,{
             id:casualty.id, ship:lostShip.id, name:shipName, reason:casualty.reason,
             ...(!fit.name ? {defaultShipName:true} : {}),
             x:wx, z:wz, turn:draft.finance.turn, totalValue:val.total
-          });
-          if (nav.wrecks.length>24) nav.wrecks.shift();
+          },fit.history);
           outcome.insured=false; outcome.totalValue=val.total; outcome.shipName=shipName;
         }
       }

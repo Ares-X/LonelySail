@@ -183,7 +183,7 @@ function buildShipsWheel(oak, brass) {
   wheel.cyl([0,0,.075],[0,0,.545],.048,.048,12,brass,2,true);
   wheel.cyl([0,0,.177],[0,0,.407],.115,.115,18,oak,15,true);
   for (const z of [.169,.404]) wheel.cyl([0,0,z],[0,0,z+.012],.133,.133,18,oak,15,true);
-  return wheel.build();
+  return wheel;
 }
 
 function addWheelBitts(B, hub, deckY, oak, bronze) {

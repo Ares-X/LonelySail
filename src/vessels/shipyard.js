@@ -16,11 +16,11 @@ import { RigStrain } from './rig-strain.js';
 import { vessel } from '../render/scene-resources.js';
 import { RT, renderProfiles } from '../render/targets.js';
 import { RIG_SIDES, RIG_SPANS, rigSpans, runningRigLayout, sheetColor } from './geometry.js';
-import { insuranceTerm, nameLimit, cleanName } from './fleet-catalog.js';
-import { Anchorage, CampShore, ChartSurvey, Fishing, FishMarket, Freight, HomeBay, Ledger, PortOffice, Provisions, readGraphicsVoyage, StoryEvents, Treasury, UI, VoyageSurvival } from '../voyage/aboard.js';
+import { insuranceTerm, nameLimit, cleanName, hasTemper, standardFit } from './fleet-catalog.js';
+import { Anchorage, CampShore, ChartSurvey, Fishing, FishMarket, Freight, HomeBay, Ledger, PortOffice, Provisions, readGraphicsVoyage, ShipHistory, StoryEvents, Treasury, UI, VoyageSurvival } from '../voyage/aboard.js';
 
 
-function originalYardText(key,values) {
+export function originalYardText(key,values) {
   const line=originalBoatyard(key);
   return values ? line.replace(/\{(\w+)\}/g,(_,name)=>values[name]) : line;
 }
@@ -28,7 +28,6 @@ function yardError(key,values) {
   return Object.assign(new Error(originalYardText(key,values)),{yardKey:key,yardValues:values});
 }
 
-const standardFit={helm:0, rig:0, hull:0, lamp:0, condition:100, dye:'original', wardrobe:[], policy:null, torn:null};
 const sailDyes={
     original:{name:/* @__PURE__ */ originalYardText('cloth-original'), price:0},
     indigo:{name:/* @__PURE__ */ originalYardText('cloth-indigo'), price:28, cloth:[.068,.22,.32], jib:[.21,.37,.42]},
@@ -318,6 +317,7 @@ const Shipyard = {
       const restored={...this.standard, ...record.fit, leakSealed:false, condition:25, policy:null, torn:null};
       draft.fleet.owned[shipId]=true;
       draft.shipyard[shipId]=restored;
+      ShipHistory.note(draft,shipId,'raised',{water:ShipHistory.water(record.x,record.z)});
       delete draft.fleet.salvage[shipId];
       return {ship,record,fee:record.fee,loan};
     });
@@ -331,12 +331,12 @@ const Shipyard = {
       const ship=FLEET.find(item=>item.id===shipId);
       const name=record.name || ship?.name || shipId;
       if (record.scrap>0) Treasury.post(draft,record.scrap,originalYardText('shipLedgerScrap',{name}));
-      draft.navigation.wrecks.push({
+      ShipHistory.lost(draft,{
         id:record.id, ship:shipId, name, reason:record.reason || originalYardText('salvageForfeitedCause'),
         ...(record.fit && !Object.hasOwn(record.fit,'name') && name===ship?.name ? {defaultShipName:true} : {}),
-        x:record.x, z:record.z, turn:record.turn ?? draft.finance.turn, totalValue:record.valuation?.total || 0
-      });
-      if (draft.navigation.wrecks.length>24) draft.navigation.wrecks.shift();
+        x:record.x, z:record.z, turn:record.turn ?? draft.finance.turn, totalValue:record.valuation?.total || 0,
+        ...(record.day && {day:record.day})
+      },record.fit?.history);
       delete draft.fleet.salvage[shipId];
       return {ship,record,scrap:record.scrap};
     });
@@ -440,7 +440,8 @@ const Shipyard = {
         if (draft.navigation.epoch!==epoch || draft.navigation.casualty ||
             (!isVoyagePreview() && draft.fleet.active!==shipId)) return false;
         const fit=this.fit(shipId,draft.shipyard);
-        const loss=Math.ceil((closing-.8)*3*this.impactFactor(shipId,draft.shipyard));
+        // A hull that has worked the shoals takes the sand more gently.
+        const loss=Math.ceil((closing-.8)*3*this.impactFactor(shipId,draft.shipyard)*(hasTemper(fit,'shoal') ? .7 : 1));
         draft.shipyard[shipId]={...fit, leakSealed:false, condition:Math.max(0,fit.condition-loss)};
         return true;
       });
@@ -500,6 +501,7 @@ const Shipyard = {
         const current=this.fit(ship.id,draft.shipyard);
         draft.shipyard[ship.id]=change(current);
         Treasury.post(draft,-price,ship.name+' · '+name);
+        if (id==='repair' || id==='canvas') ShipHistory.note(draft,ship.id,id==='repair' ? 'hull' : 'canvas');
       }).then(()=>{
         if (id!=='stern-lantern-cover') StoryEvents.emit('refit',id);
         return display.success;

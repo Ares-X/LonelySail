@@ -29,7 +29,7 @@ const standins={
  'src/voyage/aboard.js':nothing+
    "export {Ledger} from '../storage/ledger.js';export {Fishing} from '../fishing/angling.js';"+
    "export {Freight} from '../harbour/freight.js';export {FishMarket} from '../harbour/fish-market.js';"+
-   "export {Treasury} from '../harbour/treasury.js';export {Provisions} from '../harbour/provisions.js';"+
+   "export {Treasury} from '../harbour/treasury.js';export {ShipHistory} from '../vessels/ship-history.js';export {Provisions} from '../harbour/provisions.js';"+
    "export {PortOffice} from '../harbour/port-office.js';export {VoyageSurvival} from './survival.js';"+
    "export const Anchorage={point:null},CampShore={active:false},ChartSurvey={},FreeSeaEncounters={active:null},HomeBay={},readGraphicsVoyage=noop,StoryEvents={emit:noop},UI={toast:noop,shipyardWarning:noop};"
 };

@@ -207,7 +207,7 @@ function buildCorsair(ship) {
           deck:upper ? [side*(m.w-.09),m.lowerY+.045,.105]
                      : [side*(half(leadZ)-.06),deck(leadZ)+railHeight(leadZ)-.10,leadZ]});
       }
-      sails.push({mesh: mesh.build(), plan: measureCanvas(true,mesh), z: m.z, footY: top, rig: 'square', sheetLeads,
+      sails.push({mesh, plan: measureCanvas(true,mesh), z: m.z, footY: top, rig: 'square', sheetLeads,
         reefBand: upper ? [.72,1] : [0,.72],
         color: upper ? [.069,.060,.065] : index===0 ? [.060,.051,.056] : [.065,.056,.061]});
     }
@@ -242,9 +242,9 @@ function buildCorsair(ship) {
     }
   }
   J.grid(P, UV, 1, false);
-  sails.push({mesh:J.build(),plan:measureCanvas(false,J),z:tip[2],footY:tip[1],rig:'jib',headZ:jibHead[2]-tip[2],headY:jibHead[1],color:[.61,.564,.48]});
+  sails.push({mesh:J,plan:measureCanvas(false,J),z:tip[2],footY:tip[1],rig:'jib',headZ:jibHead[2]-tip[2],headY:jibHead[1],color:[.61,.564,.48]});
   addPennant(B,masts[1].z,masts[1].h,.98,.17,[.155,.111,.093],.36);
-  return {hull: B.build(), sails,
+  return {hull: B, sails,
     attach:{
       eye:{at:[.27, cabinTop + 1.64, -5.55]}, 'lamp.stern':{at:lantern}, 'cargo.bed':{at:[.91,cabinTop+.097,-4.02]},
       'crew.bow.feet':deckStation(.63,hullData(ship).walkable(.63,4.22),4.22,.18),
@@ -256,7 +256,7 @@ function buildCorsair(ship) {
       'fishing.troll':fishingHand(ship,-.32,1.06,1.42)
     }, helmParts: [
     {mesh: buildShipsWheel(oak, brass), pivot: wheelHub, axis: 'wheel', gain: -3.2},
-    {mesh: rudder.build(), pivot: rudderPivot, axis: 'rudder', gain: -1}
+    {mesh: rudder, pivot: rudderPivot, axis: 'rudder', gain: -1}
   ]};
 }
 
@@ -1133,7 +1133,7 @@ function addPearlRig(B, ship, tip) {
       sheetLeads.push({squareClew:true,toYard:!!lower,spars:[[side*footHalf,foot,yardZ]],
         deck:lower ? [side*(lower.half-.06),lower.top+.07,yardZ] : [side*beam(z)*.97,deck(z)+.40,z]});
     }
-    sails.push({rig:'square',z:m.z,footY:top,reefBand:layer,clothSize:[2*half,height],gaskets:[bays,bundleDrop],color:canvas[ink],sheetLeads,mesh:part.build(),plan:measureCanvas(true,part)});
+    sails.push({rig:'square',z:m.z,footY:top,reefBand:layer,clothSize:[2*half,height],gaskets:[bays,bundleDrop],color:canvas[ink],sheetLeads,mesh:part,plan:measureCanvas(true,part)});
     return {top,half};
   }
   const courses=[0,.52], topsails=[.52,.84], topgallants=[.84,1];
@@ -1180,7 +1180,7 @@ function addPearlRig(B, ship, tip) {
       deck:[side*beam(leadZ)*.92,fairlead,leadZ]}));
     sails.push({rig,z:tack[2],footY:tack[1],headY:head[1],headZ:head[2]-tack[2],reefBand,
       sheetTravel:rig==='lateen'?.37:.56,
-      clothSize:[length,height],color:colour,sheetLeads,mesh:part.build(),plan:measureCanvas(false,part)});
+      clothSize:[length,height],color:colour,sheetLeads,mesh:part,plan:measureCanvas(false,part)});
   }
   function staysail(from,to,lo,hi,length,rise,colour,reef,leadZ){
     line(from,to,.039);
@@ -1372,7 +1372,7 @@ function buildBlackPearl(ship) {
     hull.cyl([0,pivot[1]+y,-12.85],[0,pivot[1]+y,pivot[2]],.135,.12,8,iron,2);
     rudder.box(-.153,y-.061,-.65,.153,y+.061,.09,iron,2);
   }
-  return {hull:hull.build(),sails,flexMasts,
+  return {hull,sails,flexMasts,
     sprayPlatform:[half(-10.0),quarterLevel,-13,-6.50],
     attach:{
       // Keep both eye heights outside the sheets' sweep as the staysails reef.
@@ -1384,7 +1384,7 @@ function buildBlackPearl(ship) {
       'fishing.hand':fishingHand(ship,-.186,1.39,1.42)
     },
     helmParts:[{mesh:buildShipsWheel(oak,bronze),pivot:hub,axis:'wheel',gain:-4.2},
-      {mesh:rudder.build(),pivot,axis:'rudder',gain:-1}]};
+      {mesh:rudder,pivot,axis:'rudder',gain:-1}]};
 }
 
 export { buildBlackPearl, buildCorsair };

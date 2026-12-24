@@ -37,6 +37,8 @@ export function voyageWaterText(saved) {
 }
 
 export const savedSightingTitle=key=>zhJournal[key];
+// What a boat has grown used to, said the same way in the log and in her own accounts.
+export const temperLabels={shoal:'temperShoal',seas:'temperSeas',cargo:'temperCargo',passage:'temperPassage'};
 export const savedJournalLabel=(key,values)=>values ? zhJournal[key].replace(/\{(\w+)\}/g,(_,field)=>values[field]) : zhJournal[key];
 
 // Keep the old caption intact. Only a newly recorded built-in hull carries

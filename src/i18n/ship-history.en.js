@@ -1,0 +1,21 @@
+export default {
+  title:"Old accounts",
+  blank:"This boat has not been far yet. The page is empty.",
+  sailed:"{distance} sailed so far.",
+  seas:"Seas visited: {seas}.",
+  sea:"{water} (day {day})",
+  wave:"The highest sea was {height} m, on day {day}, {water}.",
+  delivery:"1 cargo delivered safely.",
+  deliveries:"{count} cargoes delivered safely.",
+  entry:"Day {day}, {water}. {text}",
+  "note-torn":"Too much wind. The sail tore.",
+  "note-mended":"Anchored and sewed up the sail.",
+  "note-canvas":"New canvas fitted.",
+  "note-patched":"Patched the planks at sea and stopped the leak.",
+  "note-hull":"The shipwright repaired the hull.",
+  "note-cargo":"In trouble. Pushed some cargo overboard: {cargo}.",
+  "note-catch":"In trouble. Tipped out a basket of fish.",
+  "note-swept":"A big sea swept the deck and took some cargo: {cargo}.",
+  "note-relic":"A name board came aboard from an old wreck.",
+  "note-raised":"The boat sank here, and was later raised and repaired."
+};

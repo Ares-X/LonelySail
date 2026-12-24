@@ -1,0 +1,21 @@
+export default {
+  title:"旧账",
+  blank:"这条船还没走过远路，账上是空的。",
+  sailed:"到如今走了 {distance}。",
+  seas:"去过{seas}。",
+  sea:"{water}（第{day}日）",
+  wave:"见过最高的浪有 {height} 米，第{day}日，{water}。",
+  delivery:"平安交过 1 趟货。",
+  deliveries:"平安交过 {count} 趟货。",
+  entry:"第{day}日，{water}。{text}",
+  "note-torn":"风太大，帆撕开一道口子。",
+  "note-mended":"抛下锚，把破帆缝上了。",
+  "note-canvas":"换了新帆布。",
+  "note-patched":"在海上补了船板，把漏堵住。",
+  "note-hull":"船匠修好了船壳。",
+  "note-cargo":"船撑不住，推了一件{cargo}下海。",
+  "note-catch":"船撑不住，倒掉一筐鱼。",
+  "note-swept":"大浪扫过甲板，卷走一件{cargo}。",
+  "note-relic":"从旧船上拆回一块名牌。",
+  "note-raised":"船沉在这里。后来捞上来，重新修好。"
+};

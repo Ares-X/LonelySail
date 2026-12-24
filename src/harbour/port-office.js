@@ -16,6 +16,7 @@ import { Naturalist } from '../journal/naturalist.js';
 import { Archaeology } from '../journal/archaeology.js';
 import { VoyageLog } from '../journal/voyage-log.js';
 import { VoyageJournal } from '../journal/voyage-journal.js';
+import { lostLedger, shipLedger } from '../journal/ship-ledger.js';
 
 import { FishMarket } from './fish-market.js';
 import { deskOpen, desksOpenedBy } from './port-desks.js';
@@ -183,7 +184,11 @@ const PortOffice = {
       Provisions.render(this.content);
       FishMarket.render(this.content,'tackle');
     } else if (['market','fishhold'].includes(this.tab)) FishMarket.render(this.content,this.tab);
-    else if (this.tab==='shipyard') Shipyard.render(this.content,(key,values)=>t('ship-fittings',key,values),boatyardInsurance);
+    else if (this.tab==='shipyard') {
+      Shipyard.render(this.content,(key,values)=>t('ship-fittings',key,values),boatyardInsurance);
+      const {wrecks}=Ledger.state.navigation;
+      this.content.querySelector('.yard-policy-card').after(shipLedger(Shipyard.fit(Boat.ship.id).history),...(wrecks.length ? [lostLedger(wrecks)] : []));
+    }
     else if (contract) contract.office(this.content,port);
     else if (this.tab==='finance') renderTreasury(this.content,shareOpen,boatyardInsurance);
     else if (this.tab==='journal') {

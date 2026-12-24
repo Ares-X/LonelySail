@@ -1160,7 +1160,7 @@ test('the actual salvager pays the same price and preserves the stored wreck and
       assert.equal(receipt,'Gave up 手写船名 and collected 70 silver. The wreck is marked on the chart.');
       assert.equal(Ledger.state.coins,270);
       assert.deepEqual(Ledger.state.navigation.wrecks,[{id:record.id,ship:ship.id,name:record.name,reason:record.reason,
-        x:record.x,z:record.z,turn:0,totalValue:700}]);
+        x:record.x,z:record.z,turn:0,totalValue:700,day:1,salvaged:[],history:null}]);
       assert.deepEqual(Ledger.state.finance.entries.map(({amount,label})=>[amount,label]),[[70,'沉船残值折现 · 手写船名']]);
       assert.equal(contractEntry(Ledger.state.finance.entries[0].label,'en'),'Wreck value paid out · 手写船名');
       assert.equal(contractEntry(Ledger.state.finance.entries[0].label,'zh'),'沉船残值折现 · 手写船名');

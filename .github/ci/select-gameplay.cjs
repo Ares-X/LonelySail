@@ -57,6 +57,8 @@ const scenarios = {
   sounding: ['src/fishing/catch-journal.js', 'src/fishing/tackle-renderer.js', 'src/vessels/parts/sounding-lead.js'],
   'harbour-freight': ['src/harbour/'],
   'storm-rescue': ['src/vessels/rig-strain.js', 'src/voyage/survival.js', 'tools/storm-rescue-smoke.cjs'],
+  'ship-history': ['src/vessels/ship-history.js', 'src/journal/ship-ledger.js', 'src/vessels/shipyard.js', 'src/voyage/survival.js', 'src/harbour/treasury.js'],
+  'old-wrecks': ['src/harbour/old-wrecks.js', 'src/vessels/wrecked-ship.js', 'src/vessels/ship-history.js', 'src/journal/ship-ledger.js', 'src/voyage/survival.js'],
   'weather-survey': [
     'src/harbour/contracts.js', 'src/harbour/contract-catalog.js',
     'src/harbour/weather-survey.js', 'src/harbour/port-office.js', 'src/views/port-office.html',
