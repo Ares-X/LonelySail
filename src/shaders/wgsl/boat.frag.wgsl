@@ -677,16 +677,6 @@ fn hullMoisture(uv_2: ptr<function, vec2<f32>>, grain_2: ptr<function, f32>) -> 
         + 0.0011f * film_1 * sheet);
 }
 
-// Signed distance in cloth coordinates to an off-square piece of sailcloth.
-fn patchEdge(uv_3: ptr<function, vec2<f32>>, centre_1: ptr<function, vec2<f32>>, halfSize: ptr<function, vec2<f32>>, skew: ptr<function, f32>) -> f32 {
-    var p_6: vec2<f32>;
-    var q_1: vec2<f32>;
-    p_6 = *uv_3 - *centre_1;
-    p_6 = p_6 + vec2<f32>(*skew * p_6.y, -0.35f * *skew * p_6.x);
-    q_1 = abs(p_6) - *halfSize;
-    return max(q_1.x, q_1.y);
-}
-
 // Fallback finish table from the frozen material shader. Unknown/plain colours keep only their rim.
 fn finishSkyResponse(material: f32, cloth: bool) -> f32 {
     if (cloth || material == 14f) { return 0.10f; }
