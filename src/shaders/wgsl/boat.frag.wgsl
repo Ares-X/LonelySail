@@ -7,6 +7,7 @@ diagnostic(off, derivative_uniformity);
 //!include torn-canvas.wgsl
 //!include aged-matting.wgsl
 //!include aged-masonry.wgsl
+//!include evernight.wgsl
 struct gl_DefaultUniformBlock {
     uLightVP: mat4x4<f32>,
     uWorksLightVP: mat4x4<f32>,
@@ -690,13 +691,12 @@ fn patchEdge(uv_3: ptr<function, vec2<f32>>, centre_1: ptr<function, vec2<f32>>,
 fn finishSkyResponse(material: f32, cloth: bool) -> f32 {
     if (cloth || material == 14f) { return 0.10f; }
     if (material == 26f) { return 0.35f; }
-    if (material == 24f || material == 25f || material == 17f || material == 18f) { return 0.22f; }
+    if (material == 17f || material == 18f) { return 0.22f; }
     if (material == 28f || material == 29f || material == 23f || material == 38f ||
         material == 27f || (material > 5.5f && material < 6.5f) || material == 7.25f ||
         material == 7.375f || material == 7.40625f || material == 7.484375f || material == 7.46875f || material == 7.4375f) { return 0f; }
     if (material == 35f || material == 19.25f || material == 21f) { return 0.25f; }
-    if (material == 19f || material == 2f || material == 22f || material == 30f || material == 33f) { return 0.55f; }
-    if (material == 34f) { return 0.45f; }
+    if (material == 19f || material == 2f || material == 22f) { return 0.55f; }
     if (material == 46f) { return 0.75f; }
     if (material == 32f) { return 0.6f; }
     if (material == 8.0625f || material == 8.09375f || material == 8.3125f) { return 0.16f; }
@@ -780,63 +780,21 @@ fn shadeVessel() {
     var overlap: f32;
     var binding: f32;
     var whip: f32;
-    var uv_4: vec2<f32>;
     var metres: vec2<f32>;
     var seed: vec2<f32>;
-    var bleach: f32;
-    var stoneNoiseP5: vec2<f32>;
-    var slub: f32;
-    var stoneNoiseP6: vec2<f32>;
-    var boltWidth: f32;
-    var stoneHashP3: vec2<f32>;
     var bolt: f32;
     var piece: f32;
-    var stock: f32;
-    var stoneHashP4: vec2<f32>;
-    var lengthOfCut: f32;
     var along: f32;
-    var cutStock: f32;
-    var stoneHashP5: vec2<f32>;
-    var seam_1: f32;
-    var crossSeam: f32;
-    var widthAtHeight: f32;
-    var local_6: f32;
     var outer: f32;
-    var seamDistance: f32;
     var pixel: f32;
-    var aa_1: f32;
-    var lap_1: f32;
-    var centre_2: vec2<f32>;
-    var stoneHashP6: vec2<f32>;
-    var stoneHashP7: vec2<f32>;
-    var halfCut: vec2<f32>;
     var cut: f32;
-    var stoneHashP8: vec2<f32>;
-    var patchEdgeUv: vec2<f32>;
-    var patchEdgeCentre: vec2<f32>;
-    var patchEdgeHalfSize: vec2<f32>;
-    var patchEdgeSkew: f32;
     var repair: f32;
-    var edge_2: f32;
-    var stitch: f32;
     var corner: f32;
-    var doubler: f32;
-    var oldCut: f32;
     var weathered: f32;
-    var stoneNoiseP7: vec2<f32>;
-    var chafe: f32;
     var thin: f32;
     var body: f32;
-    var yarn: vec2<f32>;
-    var resolved: vec2<f32>;
     var ridges: vec2<f32>;
-    var pucker: f32;
-    var relief_1: f32;
-    var du: vec3<f32>;
-    var dv: vec3<f32>;
     var across: vec3<f32>;
-    var up_1: vec3<f32>;
-    var det: f32;
     var uv_5: vec2<f32>;
     var seed_1: vec2<f32>;
     var age: f32;
@@ -876,7 +834,6 @@ fn shadeVessel() {
     var weave: vec2<f32>;
     var resolved_1: vec2<f32>;
     var weaveRib: f32;
-    var replacement: vec3<f32>;
     var join: f32;
     var corner_1: f32;
     var diagonal: f32;
@@ -902,59 +859,17 @@ fn shadeVessel() {
     var skyProbeUVD: vec3<f32>;
     var skyRadianceAtUv: vec2<f32>;
     var skyRadianceAtLod: f32;
-    var uv_6: vec2<f32>;
-    var sweep: f32;
-    var stoneNoiseP17: vec2<f32>;
     var rings: f32;
-    var stoneNoiseP18: vec2<f32>;
     var pores: f32;
-    var stoneNoiseP19: vec2<f32>;
     var fibres: f32;
     var exposed: f32;
-    var face_2: f32;
     var pitch: vec3<f32>;
-    var greyOak: vec3<f32>;
-    var split_2: f32;
-    var run_1: f32;
-    var stoneNoiseP20: vec2<f32>;
-    var moisture: vec3<f32>;
-    var hullMoistureUv: vec2<f32>;
-    var hullMoistureGrain: f32;
     var wash: f32;
-    var film_2: f32;
     var salt: f32;
-    var boot: f32;
-    var crust: f32;
-    var stoneNoiseP21: vec2<f32>;
-    var speck: f32;
-    var stoneNoiseP22: vec2<f32>;
-    var colony: f32;
-    var bed: vec2<f32>;
-    var cell_2: vec2<f32>;
-    var centre_3: vec2<f32>;
-    var stoneHashP12: vec2<f32>;
-    var stoneHashP13: vec2<f32>;
-    var shellDist: f32;
     var fine: f32;
-    var shell: f32;
-    var chalk: vec3<f32>;
-    var relief_2: f32;
-    var dx_1: vec3<f32>;
-    var dy_1: vec3<f32>;
-    var tx_1: vec3<f32>;
-    var ty_1: vec3<f32>;
-    var det_2: f32;
     var turn: f32;
     var twist: f32;
     var h: f32;
-    var section: vec2<f32>;
-    var sweep_1: f32;
-    var stoneNoiseP23: vec2<f32>;
-    var fibre_1: f32;
-    var stoneNoiseP24: vec2<f32>;
-    var split_3: f32;
-    var fine_1: f32;
-    var bare: f32;
     var uv_7: vec2<f32>;
     var plank: f32;
     var side: f32;
@@ -1089,30 +1004,11 @@ fn shadeVessel() {
     var skyProbeUVD4: vec3<f32>;
     var skyRadianceAtUv4: vec2<f32>;
     var skyRadianceAtLod4: f32;
-    var uv_9: vec2<f32>;
-    var patchiness: f32;
-    var stoneNoiseP48: vec2<f32>;
-    var fibre_3: f32;
-    var stoneNoiseP49: vec2<f32>;
-    var facet: f32;
-    var stoneNoiseP50: vec2<f32>;
-    var bare_1: f32;
-    var incised: f32;
-    var cut_3: f32;
-    var dx_2: vec3<f32>;
-    var dy_2: vec3<f32>;
-    var tx_2: vec3<f32>;
-    var ty_2: vec3<f32>;
-    var det_3: f32;
     var oxide_1: f32;
     var stoneNoiseP51: vec2<f32>;
     var pit: f32;
     var stoneNoiseP52: vec2<f32>;
     var exposed_1: f32;
-    var tarnish: f32;
-    var stoneNoiseP53: vec2<f32>;
-    var fleck: f32;
-    var stoneNoiseP54: vec2<f32>;
     var ray_3: vec3<f32>;
     var through: vec3<f32>;
     var uv_10: vec2<f32>;
@@ -1500,7 +1396,7 @@ fn shadeVessel() {
     emit = vec3<f32>(0f, 0f, 0f);
     rubbedOak = (vM_1 == 36f) || (vM_1 == 37f);
     let oldWood = (vM_1 > 46.5f) && (vM_1 < 51.5f);
-    let agedKind = (vM_1 > 46.5f) && (vM_1 < 60f);
+    let agedKind = (vM_1 > 46.5f) && (vM_1 < 61.5f);
     var rent = Rent(1f, 1f, 0f);
     // The claw sail keeps its reach along and up the cloth in the vertex colour.
     let clothUV = select(vUV_1, vC_1.xy, unnamed.uRigKind == 4f);
@@ -1525,8 +1421,14 @@ fn shadeVessel() {
                 surface = agedTimber(vM_1, N_2);
             } else if (vM_1 < 53.5f) {
                 surface = rustedIron(N_2);
-            } else {
+            } else if (vM_1 < 59.5f) {
                 surface = agedMasonry(vM_1, N_2);
+            } else if (vM_1 == 60f) {
+                surface = agedBronze(N_2);
+                // The side lanterns light the castings round them.
+                emit = surface.albedo * unnamed.uLanternCol * unnamed.uLanternOn * vWash_1.x * 1.2f;
+            } else {
+                surface = agedCarving(N_2);
             }
             alb_1 = surface.albedo;
             N_2 = surface.normal;
@@ -1537,7 +1439,7 @@ fn shadeVessel() {
             } else {
                 timberFilm = surface.film;
             }
-            envK = 0.05f + 0.20f * surface.film;
+            envK = select(0.05f, 0.05f + 1.1f * surface.spec, vM_1 == 60f) + 0.20f * surface.film;
         } else if ((vM_1 > 0.5f) && (vM_1 < 1.5f)) && (unnamed.uRigKind == 4f) {
             // Two-over, two-under split bamboo. The reed lifts over its neighbour,
             // with finer longitudinal grain and natural waxy silica sheen across each crown.
@@ -1597,109 +1499,15 @@ fn shadeVessel() {
             trans = (0.29f + 0.38f * wear + 0.1f * split_1) * (1f - 0.5f * lap) * (1f - 0.61f * overlap) * (1f - 0.55f * hem) * (1f - 0.46f
                 * unnamed.uWet);
         } else if ((vM_1 > 0.5f) && (vM_1 < 1.5f)) && (unnamed.uCanvasMetres.x > 0f) {
-            uv_4 = vUV_1;
-            metres = uv_4 * unnamed.uCanvasMetres;
-            // Crown skirts overlap the leader. The notches between boughs are also
-            // present in the reflection. At distance the finest needle detail filters out.
-            seed = vec2<f32>(unnamed.uClothSeed, -0.73f * unnamed.uClothSeed);
-            if (unnamed.uRigKind == 1f) {
-                metres.x = metres.x * (1f - uv_4.y);
+            let canvas = blackCanvas(vUV_1, unnamed.uRigKind == 1f);
+            if (canvas.edge < 0f) {
+                discard;
             }
-            stoneNoiseP5 = metres * vec2<f32>(0.68f, 0.41f) + seed;
-            let stoneNoiseSample5 = stoneNoise(&stoneNoiseP5);
-            bleach = stoneNoiseSample5;
-            stoneNoiseP6 = metres * vec2<f32>(15f, 2.7f) + seed;
-            let stoneNoiseSample6 = stoneNoise(&stoneNoiseP6);
-            slub = stoneNoiseSample6;
-            stoneHashP3 = seed;
-            let stoneHashSample3 = stoneHash(&stoneHashP3);
-            boltWidth = 0.74f + 0.15f * stoneHashSample3;
-            bolt = metres.x / boltWidth + 0.18f * (uv_4.y - 0.5f) + 0.022f * (bleach - 0.5f);
-            piece = floor(bolt);
-            stoneHashP4 = vec2<f32>(piece, unnamed.uClothSeed);
-            let stoneHashSample4 = stoneHash(&stoneHashP4);
-            stock = stoneHashSample4;
-            lengthOfCut = 2.75f + 2.6f * stock;
-            along = (metres.y + 0.14f * fract(bolt) + 5.8f * stock) / lengthOfCut;
-            stoneHashP5 = vec2<f32>(piece + 31f * floor(along), unnamed.uClothSeed + 17f);
-            let stoneHashSample5 = stoneHash(&stoneHashP5);
-            cutStock = stoneHashSample5;
-            seam_1 = min(fract(bolt), 1f - fract(bolt)) * boltWidth;
-            crossSeam = min(fract(along), 1f - fract(along)) * lengthOfCut;
-            let uCanvasMetres0uValue = unnamed.uCanvasMetres.x;
-            if (unnamed.uRigKind == 1f) {
-                local_6 = 1f - uv_4.y;
-            } else {
-                local_6 = 1f;
-            }
-            widthAtHeight = uCanvasMetres0uValue * local_6;
-            outer = min(min(metres.x, widthAtHeight - metres.x), min(metres.y, unnamed.uCanvasMetres.y - metres.y));
-            seamDistance = min(min(seam_1, crossSeam), outer);
-            pixel = max(fwidth(metres.x), fwidth(metres.y));
-            aa_1 = max(0.002f, min(pixel, 0.12f));
-            lap_1 = (1f - smoothstep(0.011f, 0.028f + 0.55f * aa_1, seamDistance)) * (1f - smoothstep(0.08f, 0.22f, pixel));
-            let uCanvasMetresValue = unnamed.uCanvasMetres;
-            stoneHashP6 = seed;
-            let stoneHashSample6 = stoneHash(&stoneHashP6);
-            stoneHashP7 = seed + vec2(7f);
-            let stoneHashSample7 = stoneHash(&stoneHashP7);
-            centre_2 = uCanvasMetresValue * vec2<f32>(0.24f + 0.5f * stoneHashSample6, 0.28f + 0.44f * stoneHashSample7);
-            halfCut = min(vec2<f32>(0.49f, 0.38f), unnamed.uCanvasMetres * vec2<f32>(0.12f, 0.1f));
-            let halfCutValue = halfCut;
-            let slubValue = slub;
-            stoneHashP8 = seed + vec2(5f);
-            let stoneHashSample8 = stoneHash(&stoneHashP8);
-            patchEdgeUv = metres;
-            patchEdgeCentre = centre_2;
-            patchEdgeHalfSize = halfCutValue + vec2(0.01f * (slubValue - 0.5f));
-            patchEdgeSkew = 0.13f - 0.27f * stoneHashSample8;
-            let patchEdgeSample = patchEdge(&patchEdgeUv, &patchEdgeCentre, &patchEdgeHalfSize, &patchEdgeSkew);
-            // The old main has been mended with separate pieces of heavier cloth.
-            // Patches interrupt the bolt seams and pass less light than their surround.
-            cut = patchEdgeSample;
-            repair = 1f - smoothstep(-aa_1, aa_1, cut);
-            edge_2 = min(abs(cut + 0.03f), seamDistance);
-            stitch = (1f - smoothstep(0.003f, 0.008f + aa_1, abs(edge_2 - 0.014f))) * (0.48f + 0.52f * cos(6.28318f * (metres.y
-                + metres.x) / 0.048f));
-            stitch = stitch * (1f - smoothstep(0.013f, 0.045f, pixel));
-            // Corner doublings spread the pull of the sheet and halyard. Each
-            // smaller triangle laps the one below, with whipped thread at the edge.
-            corner = min(uv_4.x, 1f - uv_4.x);
-            doubler = 1f - smoothstep(0.88f, 1.03f, corner * unnamed.uCanvasMetres.x / 1.02f + metres.y / 1.18f);
-            // A replacement length runs from selvedge to selvedge up to its scarf.
-            // The oldest exposed stock has lost most of its black dressing; a fresh
-            // overlap stays dark and thick even when the sun is behind the sail.
-            oldCut = smoothstep(0.78f, 0.96f, cutStock);
-            stoneNoiseP7 = metres * vec2<f32>(0.26f, 0.42f) + seed * 0.5f + vec2(bleach * 0.8f);
-            let stoneNoiseSample7 = stoneNoise(&stoneNoiseP7);
-            weathered = stoneNoiseSample7;
-            chafe = smoothstep(0.3f, 0.82f, weathered * 0.6f + bleach * 0.4f);
-            thin = smoothstep(0.35f, 0.88f, 0.32f * slub + 0.38f * chafe + 0.3f * stock) * (1f - repair) * (1f - doubler);
-            body = 0.78f + 0.5f * stock + 0.33f * (bleach - 0.5f) + 0.12f * (slub - 0.5f);
-            alb_1 = unnamed.uCanvasColor * body * mix(vec3<f32>(0.85f, 0.92f, 1f), vec3<f32>(1.26f, 1.14f, 0.96f), vec3(chafe));
-            alb_1 = alb_1 + vec3<f32>(0.021f, 0.022f, 0.02f) * chafe;
-            alb_1 = mix(alb_1, vec3<f32>(0.133f, 0.118f, 0.099f) * (0.61f + 0.59f * chafe), vec3(oldCut * (0.67f + 0.27f * bleach)));
-            alb_1 = mix(alb_1, unnamed.uCanvasColor * vec3<f32>(0.63f, 0.65f, 0.69f) * (0.82f + 0.32f * slub), vec3(repair));
-            alb_1 = alb_1 * (1f - 0.34f * lap_1 - 0.23f * doubler);
-            alb_1 = alb_1 + (vec3<f32>(0.023f, 0.022f, 0.02f) * stitch + vec3<f32>(0.012f, 0.013f, 0.014f) * thin);
-            yarn = metres * vec2<f32>(42f, 55f) + vec2(0.21f * slub);
-            resolved = vec2(1f) - smoothstep(vec2<f32>(0.18f, 0.18f), vec2<f32>(0.62f, 0.62f), fwidth(yarn));
-            ridges = resolved * cos(yarn * 6.28318f);
-            alb_1 = alb_1 * (1f + 0.042f * ridges.x + 0.027f * ridges.y);
-            // Each side pulls toward the same seam. The phase is continuous across
-            // the join, including when the camera sees it from the back of the sail.
-            pucker = exp(-seam_1 * 13f) * sin(metres.y * 9f + stock * 3f) * (1f - smoothstep(0.06f, 0.24f, pixel));
-            relief_1 = 0.0075f * lap_1 + 0.0055f * repair + 0.014f * pucker + 0.00032f * (ridges.x + ridges.y);
-            du = dpdx(vW_1);
-            dv = dpdy(vW_1);
-            across = cross(dv, N_2);
-            up_1 = cross(N_2, du);
-            det = dot(du, across);
-            N_2 = normalize(N_2 * max(abs(det), 0.00000001f) - (across * dpdx(relief_1) + up_1 * dpdy(relief_1)) * sign(det));
-            gloss_1 = 4f;
-            specK_1 = 0.0009f + 0.0011f * thin;
-            trans = (0.09f + 1.39f * thin + 0.21f * oldCut) * (1f - 0.76f * lap_1) * (1f - 0.88f * repair) * (1f - 0.77f * doubler)
-                * (1f - 0.64f * unnamed.uWet);
+            alb_1 = canvas.sheet.albedo;
+            trans = canvas.sheet.trans * (1f - 0.55f * unnamed.uWet);
+            relief = canvas.sheet.relief;
+            gloss_1 = 3.5f;
+            specK_1 = 0.002f;
         } else if ((vM_1 > 0.5f) && (vM_1 < 1.5f)) && ((unnamed.uRigKind == 5f) || (unnamed.uRigKind == 3f)) {
             var canvas: AgedCanvas;
             if (unnamed.uRigKind == 5f) {
@@ -1834,77 +1642,6 @@ fn shadeVessel() {
             emit = emit + skyRadianceAtSample * ironFr * (1f - 0.84f * rust);
             gloss_1 = mix(72f, 14f, rust);
             specK_1 = mix(0.36f, 0.038f, rust);
-        } else if (vM_1 == 24f) || (vM_1 == 25f) {
-            uv_6 = vUV_1;
-            stoneNoiseP17 = uv_6 * vec2<f32>(0.33f, 1.58f);
-            let stoneNoiseSample17 = stoneNoise(&stoneNoiseP17);
-            // Raised latewood follows the growth rings around knots in worn oak.
-            sweep = stoneNoiseSample17;
-            stoneNoiseP18 = vec2<f32>(uv_6.x * 0.94f, uv_6.y * 21f + 2.6f * sweep);
-            let stoneNoiseSample18 = stoneNoise(&stoneNoiseP18);
-            rings = stoneNoiseSample18;
-            stoneNoiseP19 = uv_6 * vec2<f32>(3.7f, 83f) + vec2<f32>(rings, 2.9f * rings);
-            let stoneNoiseSample19 = stoneNoise(&stoneNoiseP19);
-            pores = stoneNoiseSample19;
-            fibres = 1f - smoothstep(0.23f, 0.84f, fwidth(uv_6.y) * 83f);
-            exposed = smoothstep(0.34f, 0.8f, 0.51f * sweep + 0.33f * rings + 0.16f * pores);
-            face_2 = smoothstep(0.01f, 0.05f, vC_1.x);
-            pitch = vC_1 * vec3<f32>(0.57f, 0.64f, 0.66f);
-            greyOak = vec3<f32>(0.121f, 0.126f, 0.121f) * (0.78f + 0.23f * sweep + 0.15f * rings);
-            alb_1 = mix(pitch, greyOak, vec3(exposed * (0.31f + 0.55f * face_2)));
-            split_2 = 1f - smoothstep(0.02f, 0.125f, abs(pores - 0.36f));
-            alb_1 = alb_1 * (1f - 0.29f * split_2 * exposed * fibres);
-            stoneNoiseP20 = uv_6 * vec2<f32>(8.1f, 0.69f) + vec2(0.55f * sweep);
-            let stoneNoiseSample20 = stoneNoise(&stoneNoiseP20);
-            run_1 = stoneNoiseSample20;
-            hullMoistureUv = uv_6;
-            hullMoistureGrain = rings;
-            let hullMoistureSample = hullMoisture(&hullMoistureUv, &hullMoistureGrain);
-            moisture = hullMoistureSample;
-            wash = moisture.x;
-            film_2 = moisture.y * (0.84f + 0.16f * (1f - exposed));
-            salt = (1f - smoothstep(0.075f, 0.42f, abs(uv_6.y - 0.21f + 0.21f * sweep))) * smoothstep(0.48f, 0.69f,
-                run_1) * exposed;
-            alb_1 = mix(alb_1, vec3<f32>(0.206f, 0.2f, 0.166f), vec3(salt * 0.46f * (1f - wash)));
-            // The shooting hull has a rough, pale boot-top. Shells sit in patches
-            // on the old immersed timber, revealed as the ship climbs out of a wave.
-            boot = uv_6.y + 0.29f * (sweep - 0.5f) + 0.13f * (pores - 0.5f);
-            stoneNoiseP21 = uv_6 * vec2<f32>(2.7f, 3.4f) + vec2(0.81f * sweep);
-            let stoneNoiseSample21 = stoneNoise(&stoneNoiseP21);
-            crust = stoneNoiseSample21;
-            stoneNoiseP22 = uv_6 * vec2<f32>(15.7f, 17.3f) + vec2(1.7f * crust);
-            let stoneNoiseSample22 = stoneNoise(&stoneNoiseP22);
-            speck = stoneNoiseSample22;
-            colony = smoothstep(-1.12f, -0.64f, boot) * (1f - smoothstep(-0.19f, 0.11f, boot)) * smoothstep(0.31f, 0.7f,
-                0.57f * crust + 0.34f * speck + 0.09f * rings);
-            // Rough joints run through detached blocks on the same bedding plane.
-            // The sunlit fracture shows lighter grains inside the darker rind.
-            bed = uv_6 * vec2<f32>(24f, 30f);
-            cell_2 = floor(bed);
-            stoneHashP12 = cell_2;
-            let stoneHashSample12 = stoneHash(&stoneHashP12);
-            stoneHashP13 = cell_2 + vec2(4.7f);
-            let stoneHashSample13 = stoneHash(&stoneHashP13);
-            centre_3 = vec2(0.26f) + vec2<f32>(stoneHashSample12, stoneHashSample13) * 0.48f;
-            shellDist = length(fract(bed) - centre_3);
-            fine = 1f - smoothstep(0.23f, 0.69f, max(fwidth(bed.x), fwidth(bed.y)));
-            shell = (1f - smoothstep(0.05f, 0.24f, shellDist)) * 0.8f - smoothstep(0f, 0.08f, 0.1f - shellDist) * 0.6f;
-            chalk = mix(vec3<f32>(0.09f, 0.09f, 0.058f), vec3<f32>(0.3f, 0.285f, 0.218f), vec3(0.39f + 0.33f * pores
-                + shell * fine * 0.3f));
-            alb_1 = mix(alb_1, chalk, vec3(0.87f * colony));
-            alb_1 = alb_1 * mix(vec3<f32>(1f, 1f, 1f), vec3<f32>(0.49f, 0.53f, 0.57f), vec3(max(wash, 0.69f * film_2)));
-            relief_2 = 0.0047f * rings + 0.0021f * pores * fibres - 0.0026f * split_2 * fibres + 0.006f * shell * fine
-                * colony + moisture.z;
-            dx_1 = dpdx(vW_1);
-            dy_1 = dpdy(vW_1);
-            tx_1 = cross(dy_1, N_2);
-            ty_1 = cross(N_2, dx_1);
-            det_2 = dot(dx_1, tx_1);
-            N_2 = normalize(N_2 - (tx_1 * dpdx(relief_2) + ty_1 * dpdy(relief_2)) * sign(det_2) * (1f - 0.46f * film_2)
-                / vec3(max(abs(det_2), 0.00001f)));
-            gloss_1 = mix(12f, 77f, film_2);
-            specK_1 = mix(0.014f, 0.52f, film_2);
-            hullFilm = film_2;
         } else if (vM_1 == 35f) {
             // Three hemp strands turn around a standing line. At sailing distance
             // their ridges merge into the diffuse colour of the tarred fibres.
@@ -1913,24 +1650,6 @@ fn shadeVessel() {
             alb_1 = vec3<f32>(0.8439f, 0.7395f, 0.5916f) * vC_1.z * (1f + 0.23f * twist);
             gloss_1 = 8f;
             specK_1 = 0.009f;
-        } else if (vM_1 == 34f) {
-            // Use a longitudinal cut through the timber. Grain continues around the
-            // round spar, with only a slow turn along its height as the tree grew.
-            h = dot(vW_1 - unnamed.uModel[3].xyz, unnamed.uModel[1].xyz);
-            section = vUV_1 * mat2x2<f32>(vec2<f32>(0.93f, 0.37f), vec2<f32>(-0.37f, 0.93f));
-            stoneNoiseP23 = section * 4.2f + vec2<f32>(0.52f, -0.25f) * h;
-            let stoneNoiseSample23 = stoneNoise(&stoneNoiseP23);
-            sweep_1 = stoneNoiseSample23;
-            stoneNoiseP24 = section * 41f + vec2<f32>(0.95f, 0.57f) * h + vec2(2.3f * sweep_1);
-            let stoneNoiseSample24 = stoneNoise(&stoneNoiseP24);
-            fibre_1 = stoneNoiseSample24;
-            split_3 = 1f - smoothstep(0.01f, 0.084f, abs(fibre_1 - 0.33f));
-            fine_1 = 1f - smoothstep(0.22f, 0.75f, 41f * max(fwidth(section.x), fwidth(section.y)));
-            bare = smoothstep(0.38f, 0.77f, 0.61f * sweep_1 + 0.39f * fibre_1);
-            alb_1 = mix(vC_1 * vec3<f32>(0.64f, 0.69f, 0.71f), vec3<f32>(0.237f, 0.201f, 0.147f), vec3(bare * 0.84f));
-            alb_1 = alb_1 * (1f - 0.29f * split_3 * fine_1);
-            gloss_1 = 10f;
-            specK_1 = 0.012f;
         } else if (vM_1 == 31f) {
             uv_7 = vUV_1;
             plank = floor(uv_7.x / 0.28f);
@@ -2253,35 +1972,6 @@ fn shadeVessel() {
                 * (0.65f + 0.35f * patina_1);
             gloss_1 = mix(26f, 68f, metalness);
             specK_1 = mix(0.14f, 0.44f, metalness);
-        } else if (vM_1 == 30f) {
-            uv_9 = vUV_1;
-            stoneNoiseP48 = uv_9 * 4.7f;
-            let stoneNoiseSample48 = stoneNoise(&stoneNoiseP48);
-            patchiness = stoneNoiseSample48;
-            stoneNoiseP49 = uv_9 * vec2<f32>(63f, 5.6f)
-                + vec2<f32>(2.6f * patchiness, 0f);
-            let stoneNoiseSample49 = stoneNoise(&stoneNoiseP49);
-            fibre_3 = stoneNoiseSample49;
-            stoneNoiseP50 = uv_9 * vec2<f32>(17f, 24f) + vec2(0.92f * fibre_3);
-            let stoneNoiseSample50 = stoneNoise(&stoneNoiseP50);
-            facet = stoneNoiseSample50;
-            bare_1 = smoothstep(0.36f, 0.78f, 0.52f * patchiness + 0.32f * fibre_3 + 0.16f * facet);
-            incised = (1f - smoothstep(0.12f, 0.29f, fibre_3))
-                * (1f - smoothstep(0.22f, 0.8f, fwidth(uv_9.x) * 63f));
-            alb_1 = vC_1 * mix(vec3<f32>(0.47f, 0.48f, 0.48f),
-                vec3<f32>(1.11f, 1.01f, 0.87f), vec3(bare_1))
-                * (0.88f + 0.28f * facet - 0.28f * incised);
-            cut_3 = 0.0041f * facet - 0.0016f * incised;
-            dx_2 = dpdx(vW_1);
-            dy_2 = dpdy(vW_1);
-            tx_2 = cross(dy_2, N_2);
-            ty_2 = cross(N_2, dx_2);
-            det_3 = dot(dx_2, tx_2);
-            N_2 = normalize(N_2 - (tx_2 * dpdx(cut_3) + ty_2
-                * dpdy(cut_3)) * sign(det_3) / vec3(max(0.00001f, abs(det_3))));
-            gloss_1 = mix(15f, 9f, bare_1);
-            specK_1 = mix(0.018f, 0.008f, bare_1);
-            emit = emit + alb_1 * unnamed.uLanternCol * unnamed.uLanternOn * vWash_1.x * 1.45f;
         } else if (vM_1 == 32f) {
             stoneNoiseP51 = vUV_1 * 9.2f;
             let stoneNoiseSample51 = stoneNoise(&stoneNoiseP51);
@@ -2293,17 +1983,6 @@ fn shadeVessel() {
             alb_1 = mix(vC_1 * vec3<f32>(0.55f, 0.68f, 0.67f), vC_1 * vec3<f32>(1.32f, 1.13f, 0.82f), vec3(exposed_1)) * (0.89f + 0.19f * pit);
             gloss_1 = mix(18f, 55f, exposed_1);
             specK_1 = mix(0.027f, 0.12f, exposed_1);
-        } else if (vM_1 == 33f) {
-            stoneNoiseP53 = vUV_1 * vec2<f32>(4.7f, 8.1f);
-            let stoneNoiseSample53 = stoneNoise(&stoneNoiseP53);
-            tarnish = stoneNoiseSample53;
-            stoneNoiseP54 = vUV_1 * 59f;
-            let stoneNoiseSample54 = stoneNoise(&stoneNoiseP54);
-            fleck = stoneNoiseSample54;
-            alb_1 = vC_1 * mix(vec3<f32>(0.59f, 0.68f, 0.65f), vec3<f32>(1.2f, 1.13f, 0.94f), vec3(tarnish)) * (0.88f + 0.22f * fleck);
-            gloss_1 = 25f + 18f * tarnish;
-            specK_1 = 0.023f + 0.037f * tarnish;
-            emit = emit + alb_1 * unnamed.uLanternCol * unnamed.uLanternOn * vWash_1.x;
         } else if (vM_1 == 27f) {
             ray_3 = reflect(-V_2, N_2);
             through = refract(-V_2, N_2, 0.65789473f);
@@ -2328,7 +2007,7 @@ fn shadeVessel() {
             clear = smoothstep(0.008f, 0.14f, min(edge_4.x, edge_4.y)) * (0.69f + 0.3f * veil);
             evening = 1f - smoothstep(-0.085f, 0.18f, unnamed.uSunDir.y);
             grazing_2 = pow(1f - max(0f, dot(N_2, V_2)), 3f);
-            lamp_1 = vC_1.z * vC_1.z * (0.023f + 0.59f * evening) * (0.5f + 0.5f * clear);
+            lamp_1 = vC_1.z * vC_1.z * (0.085f + 0.56f * evening) * (0.5f + 0.5f * clear);
             reflected_3 = smoothstep(-0.09f, 0.35f, reflect(-V_2, N_2).y + 0.12f * (veil - 0.5f));
             alb_1 = vec3<f32>(0.042f, 0.034f, 0.026f) * (0.66f + 0.38f * clear);
             emit = vec3<f32>(0.88f, 0.367f, 0.107f) * lamp_1 + mix(unnamed.uAmbBot, unnamed.uAmbTop, vec3(reflected_3)) * (0.009f + 0.105f * grazing_2) * (0.46f + 0.54f * clear);
@@ -2337,7 +2016,8 @@ fn shadeVessel() {
         } else if (vM_1 == 29f) {
             uv_12 = vC_1.xy;
             edge_5 = min(uv_12, vec2(1f) - uv_12);
-            a = vC_1.z;
+            let pale = step(12f, vC_1.z);
+            a = vC_1.z - 25.132741f * pale;
             r_1 = mix(0.178f, 0.316f, uv_12.y);
             c = cos(a);
             sn = sin(a);
@@ -2351,7 +2031,8 @@ fn shadeVessel() {
             d_1 = ray_4 / bulb;
             nearest = p_7 - d_1 * max(0f, dot(p_7, d_1) / dot(d_1, d_1));
             dist2_ = dot(nearest, nearest);
-            lit = max(unnamed.uLanternOn, 0.4f * (1f - smoothstep(-0.09f, 0.105f, unnamed.uSunDir.y)));
+            // They burn by day too.
+            lit = max(unnamed.uLanternOn, 0.22f + 0.28f * (1f - smoothstep(-0.09f, 0.105f, unnamed.uSunDir.y)));
             rim_2 = smoothstep(0f, 0.16f, min(edge_5.x, edge_5.y));
             stoneNoiseP56 = uv_12 * vec2<f32>(4.1f, 2.7f) + vec2<f32>(8.7f * a, 0f);
             let stoneNoiseSample56 = stoneNoise(&stoneNoiseP56);
@@ -2361,7 +2042,7 @@ fn shadeVessel() {
             halo = exp(-0.16f * dist2_);
             alb_1 = vec3<f32>(0.062f, 0.047f, 0.031f) * soot;
             reflected_4 = smoothstep(-0.1f, 0.4f, reflect(-V_2, N_2).y + 0.12f * (veil_1 - 0.5f));
-            emit = vec3<f32>(0.019f, 0.014f, 0.008f) * soot + mix(unnamed.uAmbBot, unnamed.uAmbTop, vec3(reflected_4)) * 0.045f * rim_2 + (vec3<f32>(0.19f, 0.08f, 0.022f) + vec3<f32>(1.2f, 0.48f, 0.095f) * halo + vec3<f32>(3.55f, 2.52f, 1.35f) * wick_1) * lit * soot * pulse;
+            emit = vec3<f32>(0.019f, 0.014f, 0.008f) * soot + mix(unnamed.uAmbBot, unnamed.uAmbTop, vec3(reflected_4)) * 0.045f * rim_2 + (vec3<f32>(0.19f, 0.08f, 0.022f) + vec3<f32>(1.2f, 0.48f, 0.095f) * halo + vec3<f32>(3.55f, 2.52f, 1.35f) * wick_1) * mix(vec3<f32>(1f, 1f, 1f), vec3<f32>(0.95f, 1.36f, 2.30f), pale) * lit * soot * pulse;
             gloss_1 = 67f;
             specK_1 = 0.13f;
         } else if (vM_1 == 38f) {
@@ -2822,7 +2503,7 @@ fn shadeVessel() {
             relief = cloth.relief;
         }
     }
-    if ((((((((((vM_1 == 1f) && (unnamed.uCanvasMetres.x == 0f)) || (vM_1 == 5f)) || (vM_1 == 15f)) || (vM_1 == 40f)) || (vM_1 == 46f)) || (vM_1 == 31f)) || (vM_1 == 17f)) || (vM_1 == 18f)) || (vM_1 == 19f)) || (vM_1 == 22f) {
+    if (((((((((vM_1 == 1f) || (vM_1 == 5f)) || (vM_1 == 15f)) || (vM_1 == 40f)) || (vM_1 == 46f)) || (vM_1 == 31f)) || (vM_1 == 17f)) || (vM_1 == 18f)) || (vM_1 == 19f)) || (vM_1 == 22f) {
         dx_5 = dpdx(vW_1);
         dy_5 = dpdy(vW_1);
         across_1 = cross(dy_5, N_2);
@@ -2840,7 +2521,7 @@ fn shadeVessel() {
         local_13 = unnamed.uWet;
     }
     surfaceWet = local_13;
-    if ((((vM_1 == 17f) || (vM_1 == 18f)) || (vM_1 == 24f)) || (vM_1 == 25f)) || (vM_1 == 31f) {
+    if (vM_1 == 17f) || (vM_1 == 18f) || (vM_1 == 31f) {
         surfaceWet = 0f;
     }
     if agedKind && (vM_1 != 52f) {
@@ -2852,10 +2533,10 @@ fn shadeVessel() {
     if (((vM_1 == 40f) || (vM_1 == 41f)) || (vM_1 == 42f)) || (vM_1 == 43f) {
         surfaceWet = 0f;
     }
-    if (vM_1 == 34f) || (vM_1 == 35f) {
+    if (vM_1 == 35f) {
         surfaceWet = surfaceWet * 0.19f;
     }
-    if ((((vM_1 == 30f) || (vM_1 == 32f)) || (vM_1 == 33f)) || (vM_1 == 28f)) || (vM_1 == 29f) {
+    if (vM_1 == 32f) || (vM_1 == 28f) || (vM_1 == 29f) {
         surfaceWet = surfaceWet * 0.24f;
     }
     cloth = (vM_1 > 0.5f) && (vM_1 < 1.5f);
@@ -2948,9 +2629,9 @@ fn shadeVessel() {
     scatter = local_17;
     lit_1 = hemi + (sunlight * ndl_2 + moonlight * max(dot(N_2, unnamed.uMoonDir), 0f)) * scatter;
     col = alb_1 * lit_1;
-    let phi9560Value = ((((((vM_1 == 17f) || (vM_1 == 18f)) || (vM_1 == 24f)) || (vM_1 == 25f)) || (vM_1 == 45f)) || (vM_1 == 5f)) || (vM_1 == 15f);
+    let phi9560Value = (vM_1 == 17f) || (vM_1 == 18f) || (vM_1 == 45f) || (vM_1 == 5f) || (vM_1 == 15f);
     let rubbedOakValue = rubbedOak;
-    vesselHull = (phi9560Value || rubbedOakValue || (agedKind && (vM_1 < 53.5f)));
+    vesselHull = (phi9560Value || rubbedOakValue || (agedKind && ((vM_1 < 53.5f) || (vM_1 > 59.5f))));
     let sampleValue = (vesselHull || cloth);
     let conditionValue86 = sampleValue && (vW_1.y > -0.6f);
     if conditionValue86 && (vW_1.y < 8.5f) {

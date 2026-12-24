@@ -25,13 +25,13 @@ const plans={
     loot:{board:[0,1.02,-3.25],crate:[-.35,1.1,-.2],purse:[-.45,1.1,-2.0]}},
   'black-pearl':{pitch:.13,roll:-.42,sink:3.1,cut:[7.4,-.22],stumps:[-7.25,-1.3,7.15],holes:[[1.2,1.0,2.0,.6],[-5.0,.7,1.2,.45]],
     fallen:{mast:-1.3,to:[11.0,7.6,-4.9],cloth:[[.055,.052,.048],[.022,.020,.018]],drop:5.2,battens:0},
-    loot:{board:[0,2.5,-14.4],crate:[-2.2,2.75,-3.2],purse:[-1.7,4.1,-6.6]}}
+    loot:{board:[0,1.91,-14.05],crate:[-2.2,2.75,-3.0],purse:[-1.25,4.76,-7.05]}}
 };
 export const wreckPlan=ship=>plans[ship.id];
 const wreckPose=({pitch,roll})=>M4.trs([0,0,0],0,pitch,roll);
 
 const glass=new Set([3,vesselMaterial.cabinPane,vesselMaterial.cabinLens,vesselMaterial.cabinWick,vesselMaterial.parcelGlass,...Object.values(pearlGlass)]);
-const readsHistory=m=>m>=vesselMaterial.agedPlanking && m<=vesselMaterial.rustedIron;
+const readsHistory=m=>m>=vesselMaterial.agedPlanking && m<=vesselMaterial.rustedIron || m===vesselMaterial.agedBronze || m===vesselMaterial.agedCarving;
 
 /** Copies a part of the sound ship into the wreck, less whatever stood above the break or has rotted out. */
 function salvagePart(mesh,part,{plan,pose,at=[0,0,0],lost}) {

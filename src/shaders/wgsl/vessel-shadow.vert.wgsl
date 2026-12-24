@@ -257,8 +257,6 @@ fn positionVessel() {
     var toLamp: vec3<f32>;
     var r2_: f32;
     var local_2: vec2<f32>;
-    var tarredSide: bool;
-    var tarredEnd: bool;
     var along: f32;
     var local_3: vec2<f32>;
     var local_4: f32;
@@ -382,7 +380,7 @@ fn positionVessel() {
     if (aMat_1 == 26f) {
         vUV = vec2<f32>(aPos_1.z + aPos_1.x * 0.68f, aPos_1.y - aPos_1.x * 0.54f);
     }
-    if ((aMat_1 == 30f) || (aMat_1 == 32f)) || (aMat_1 == 33f) {
+    if (aMat_1 == 32f) || (aMat_1 == 60f) {
         vUV = vec2<f32>(aPos_1.x + 0.43f * aPos_1.z, aPos_1.y + 0.31f * aPos_1.z - 0.19f * aPos_1.x);
         // The main point light is the centre lantern. Bake the adjacent side
         // lantern's falloff into its fixed carvings; the flame intensity stays live.
@@ -400,16 +398,12 @@ fn positionVessel() {
         }
         vUV = local_2;
     }
-    tarredSide = (aMat_1 == 24f);
-    tarredEnd = (aMat_1 == 25f);
-    let sampleValue = (tarredSide || tarredEnd);
-    let conditionValue8 = sampleValue || (aMat_1 == 5f);
-    if (((conditionValue8 || (aMat_1 == 15f)) || (aMat_1 == 17f)) || (aMat_1 == 18f)) || (aMat_1 == 45f) || (aMat_1 == 47f) {
-        if tarredSide || (aMat_1 == 17f) {
+    if (aMat_1 == 5f) || (aMat_1 == 15f) || (aMat_1 == 17f) || (aMat_1 == 18f) || (aMat_1 == 45f) || (aMat_1 == 47f) {
+        if (aMat_1 == 17f) {
             along = aPos_1.z * unnamed.uWashStation;
             vUV = vec2<f32>(aPos_1.z, aPos_1.y - 0.18f * max(0f, along) * max(0f, along) - 0.045f * min(0f, along) * min(0f, along));
         } else {
-            if (tarredEnd || (aMat_1 == 18f)) || (abs(aNor_1.z) > 0.88f) {
+            if (aMat_1 == 18f) || (abs(aNor_1.z) > 0.88f) {
                 local_3 = aPos_1.xy;
             } else {
                 let aPos12uValue = aPos_1.z;
@@ -422,9 +416,7 @@ fn positionVessel() {
             }
             vUV = local_3;
         }
-        let sampleValue2 = (tarredSide || tarredEnd);
-        let conditionValue16 = (sampleValue2 || (aMat_1 == 17f)) || (aMat_1 == 47f);
-        if conditionValue16 || (aMat_1 == 18f) {
+        if (aMat_1 == 17f) || (aMat_1 == 47f) || (aMat_1 == 18f) {
             station_1 = clamp(2f + 2f * aPos_1.z * unnamed.uWashStation, 0f, 4f);
             i_1 = min(i32(station_1), 3i);
             levels = mix(unnamed.uHullWash[i_1], unnamed.uHullWash[i_1 + 1i], vec4(station_1 - f32(i_1)));

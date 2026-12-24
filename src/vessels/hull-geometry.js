@@ -1,5 +1,5 @@
 import { TAU, lerp, mix3, scale3, smooth } from '../core/math.js';
-import { pearlDeckMaterial, vesselMaterial } from './materials.js';
+import { vesselMaterial } from './materials.js';
 import { hullData } from './hull-data.js';
 
 // Attach points share one shape: a position in the hull frame and, where a crewman faces somewhere, a yaw.
@@ -12,29 +12,11 @@ function fishingHand(ship,station,handHeight,yaw) {
   const z=station*ship.length, hull=hullData(ship);
   return {at:[ship.hullOffset+hull.halfBeam(z)+.49,hull.deck(z)+handHeight,z],yaw};
 }
-function addFleetHull(B, ship, centerX, palette, battery) {
+function addFleetHull(B, ship, centerX, palette) {
   const stations = 44, stern = -ship.length / 2;
   const hull = hullData(ship);
   const section = (z,s,side,relief=0) => hull.section(centerX,z,s,side,relief);
-  const cuts=Array.from({length:stations+1},(_,i)=>stern+ship.length*i/stations);
-  const stationsZ=battery ? cuts.slice() : cuts;
-  const solidRuns=[];
-  if(battery){
-    // Keep both jambs as real section planes; the other strakes continue
-    // unbroken alongside them. No underlying face closes an open embrasure.
-    for(const z of battery.centres) stationsZ.push(z-battery.halfWidth,z+battery.halfWidth);
-    stationsZ.sort((a,b)=>a-b);
-    let first=0;
-    for(const z of battery.centres){
-      solidRuns.push([first,stationsZ.indexOf(z-battery.halfWidth)+1]);
-      first=stationsZ.indexOf(z+battery.halfWidth);
-    }
-    solidRuns.push([first,stationsZ.length]);
-  }
-  const tarred = palette.tarred, sideWood = tarred ? vesselMaterial.tarredPlank : vesselMaterial.planking;
-  const endWood = tarred ? vesselMaterial.tarredTransom : vesselMaterial.transom;
-  const easedFace = tarred ? [0,.055,.48,.945,1] : [0,.09,.92,1];
-  const crown = (z,s,f) => .024*Math.sin(Math.PI*f)*smooth(0,.22,s)*smooth(0,.82,ship.length/2-Math.abs(z));
+  const stationsZ=Array.from({length:stations+1},(_,i)=>stern+ship.length*i/stations);
   const stain = [.044,.042,.036];
   const levels = [0,.19,.32,.44,.55,.64,.72,.80,.873,.94,1];
   for (const side of [-1,1]) {
@@ -43,22 +25,20 @@ function addFleetHull(B, ship, centerX, palette, battery) {
       // whole turn of the bilge up to the separate sewn-on washstrake.
       const rows=stationsZ.map(z=>levels.map(s=>section(z,s,side)));
       const colors=rows.map(row=>row.map(p=>mix3(palette.bottom,palette.side,smooth(-.26,.18,p[1]/ship.depth))));
-      B.grid(rows,colors,sideWood,side>0);
+      B.grid(rows,colors,vesselMaterial.planking,side>0);
       continue;
     }
     for(let band=0;band<levels.length-1;band++){
       const low=levels[band],high=levels[band+1], rows=[], colors=[];
-      const face=tarred || band>=4 ? easedFace : [0,.5,1];
+      const face=band>=4 ? [0,.09,.92,1] : [0,.5,1];
       const mould=(z,f)=>{
         const s=lerp(low,high,f);
-        if(tarred) return crown(z,s,f);
         const shoulder=Math.min(1,f/.09,(1-f)/.08);
         return .009*ship.depth*shoulder*smooth(0,.32,s)*smooth(0,.34,ship.length/2-z);
       };
       const timber=mix3(palette.sideAlt,palette.side,.5+.37*Math.sin(band*8.84+side*1.6));
       // A staggered scarf between board ends accommodates the hull's changing girth.
       const joint=11+(band*11+(side+1)*3)%24;
-      const pierced=battery && low>=battery.sill && high<=battery.head;
       for(let i=0;i<stationsZ.length;i++){
         const z=stationsZ[i];
         const plank=[], tint=[];
@@ -67,32 +47,12 @@ function addFleetHull(B, ship, centerX, palette, battery) {
           const pos=section(z,level,side,mould(z,f));
           const wetWood=mix3(palette.bottom,timber,smooth(-.30,.17,pos[1]/ship.depth));
           plank.push(pos);
-          const bevel=f===0 || f===1 ? (tarred ? .42 : band>=4 ? .56 : 1) : 1;
+          const bevel=f===0 || f===1 ? (band>=4 ? .56 : 1) : 1;
           tint.push(scale3(wetWood,bevel*(i<=joint?.91:1.065)*(.94+.06*f)));
         }
         rows.push(plank); colors.push(tint);
         if(i===0)continue;
-        if(tarred && band>=4 && i>=2 && i<stationsZ.length-2 && i%10===joint%10
-           && !(pierced && battery.centres.some(c=>Math.abs(c-z)<battery.halfWidth+.18))){
-          // A sloping plank butt and two sunken wooden plugs cross the fair
-          // curve of the board. The plugs are flush, including at the bow.
-          const at=(dz,f) => {
-            const level=lerp(low,high,f), along=z+dz;
-            return section(along,level,side,crown(along,level,f)+.004);
-          };
-          for(const [a,b] of [[0,.48],[.48,1]]){
-            const scarf=(f,w)=>at(.115*(f-.5)+w,f);
-            B.quad(scarf(a,0),scarf(a,.014),scarf(b,.014),scarf(b,0),stain,0);
-          }
-          for(const [dz,f] of [[-.092,.31],[.093,.69]]){
-            const peg=scale3(timber,1.24);
-            for(let k=0;k<6;k++){
-              const ring=j=>at(dz+.029*Math.cos(j*TAU/6),f+.078*Math.sin(j*TAU/6));
-              B.tri(at(dz,f),ring(k),ring(k+1),peg,sideWood);
-            }
-          }
-        }
-        if(!tarred && band>=4 && i===joint){
+        if(band>=4 && i===joint){
           const width=.008*ship.depth, rake=.072*ship.depth;
           const at=(dz,f)=>{
             const zz=z+dz+rake*(f-.5);
@@ -105,13 +65,11 @@ function addFleetHull(B, ship, centerX, palette, battery) {
           for(const [d,f] of [[-.055,.34],[.055,.68]]){
             const plug=scale3(timber,1.19);
             const ring=k=>at(ship.depth*(d+.012*Math.cos(k*TAU/6)),f+.065*Math.sin(k*TAU/6));
-            for(let k=0;k<6;k++) B.tri(at(d*ship.depth,f),ring(k),ring(k+1),plug,sideWood);
+            for(let k=0;k<6;k++) B.tri(at(d*ship.depth,f),ring(k),ring(k+1),plug,vesselMaterial.planking);
           }
         }
       }
-      if(pierced){
-        for(const [a,b] of solidRuns) B.grid(rows.slice(a,b),colors.slice(a,b),sideWood,side>0);
-      } else B.grid(rows,colors,sideWood,side>0);
+      B.grid(rows,colors,vesselMaterial.planking,side>0);
     }
   }
   // Bevelled transom boards between the exposed ends of the side planks.
@@ -136,7 +94,7 @@ function addFleetHull(B, ship, centerX, palette, battery) {
         const tint=j===1?scale3(stain,.80):j===2?scale3(stock,.69):stock;
         for(let i=1;i<across.length;i++){
           const x=across[i-1],next=across[i];
-          B.quad(slice(a,next,lo),slice(a,x,lo),slice(b,x,hi),slice(b,next,hi),tint,endWood);
+          B.quad(slice(a,next,lo),slice(a,x,lo),slice(b,x,hi),slice(b,next,hi),tint,vesselMaterial.transom);
         }
       }
     }
@@ -150,22 +108,18 @@ function addFleetHull(B, ship, centerX, palette, battery) {
       };
       const t=.032*ship.depth, proud=edge+.006;
       const stock=scale3(mix3(palette.side,palette.sideAlt,.5+.36*Math.sin(band*4.3)),1.31);
-      B.quad(end(0,0,0),end(0,0,proud),end(.96,0,proud),end(.96,0,0),stock,sideWood);
-      B.quad(end(.03,0,proud),end(.03,t,proud),end(.96,t,proud),end(.96,0,proud),stock,endWood);
+      B.quad(end(0,0,0),end(0,0,proud),end(.96,0,proud),end(.96,0,0),stock,vesselMaterial.planking);
+      B.quad(end(.03,0,proud),end(.03,t,proud),end(.96,t,proud),end(.96,0,proud),stock,vesselMaterial.transom);
       B.quad(end(.03,t,proud),end(.03,t+.005,0),end(.96,t+.005,0),end(.96,t,proud),stain,0);
     }
   } else {
     // The carved counter closes the after end of each canoe.
     for(let j=0;j<levels.length-1;j++) B.quad(section(stern,levels[j],1),section(stern,levels[j],-1),
-      section(stern,levels[j+1],-1),section(stern,levels[j+1],1),palette.bottom,endWood);
+      section(stern,levels[j+1],-1),section(stern,levels[j+1],1),palette.bottom,vesselMaterial.transom);
   }
   const deckPoint=(z,f)=>[centerX+f*hull.halfBeam(z)*.985,hull.deckSurface(z),z];
-  for(let i=0;i<cuts.length-1;i++){
-    const z0=cuts[i],z1=cuts[i+1];
-    if(tarred){
-      B.quad(deckPoint(z0,1),deckPoint(z0,-1),deckPoint(z1,-1),deckPoint(z1,1),palette.deck,pearlDeckMaterial);
-      continue;
-    }
+  for(let i=0;i<stationsZ.length-1;i++){
+    const z0=stationsZ[i],z1=stationsZ[i+1];
     for(let p=0;p<10;p++){
       const a=-1+p*.2, b=(p+1)*.2-1, seam=p?.008:0;
       const board=Math.floor((i+p*3+8)/16);
