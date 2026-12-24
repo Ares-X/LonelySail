@@ -143,7 +143,7 @@ async function warningFrame({pilot=true,warning=true}={}) {
     },
     setReadout(el,text){el.textContent=text;},setReadoutAttribute(el,key,value){el[key]=value;},
     Sky:{updateLighting(){}},S:{},Anchorage:{point:null},modalPaused:()=>false,
-    SeaWatch:{remaining:0}, DeepShadow:{holdsPace:false}, FogShip:{holdsPace:false}, manualPace:{fast:!pilot,available:()=>true},
+    SeaWatch:{remaining:0}, DeepShadow:{holdsPace:false}, FogShip:{holdsPace:false}, OldWrecks:{holdsPace:false}, manualPace:{fast:!pilot,available:()=>true},
     PassagePilot:{target:pilot?{id:'cape'}:null,rate:24,
       get effectiveRate() { return host.VoyageSurvival.stormWatch ? 1 : this.rate; },
       stop(reason){if(this.target)orders.push(reason);this.target=null;}}

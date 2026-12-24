@@ -10,14 +10,6 @@ import { buildSloopGeometry } from './sloop-geometry.js';
 import { FLEET_SPECS } from './fleet-catalog.js';
 import { measureCanvas } from './sail-plan.js';
 
-function buildJunk(ship) {
-  return uploadVessel(buildJunkGeometry(ship));
-}
-
-function buildSloop(ship) {
-  return uploadVessel(buildSloopGeometry(ship));
-}
-
 function buildCatamaran(ship) {
   const hull = new MeshBuilder(), width = ship.hullOffset, halfLength = ship.length / 2;
   const heartwood = [.112,.063,.033], rubbed = [.198,.121,.061], coir = [.248,.157,.075], tar = [.049,.034,.021];
@@ -257,7 +249,7 @@ function buildCatamaran(ship) {
   const leadHand=add3(sitting,[.34,.43,.49]);
   const sheetLeads=[{spars:[onSail(1,.86)],deck:leadHand},{spars:[onSail(1,.86)],deck:[width,beamY+.10,-.36]}];
   sheetLeads.push({spars:[onSail(0,.006)],deck:[0,beamY+.235,forwardBeam],clawSpar:0});
-  const sails=[{mesh:sail.build(),plan:measureCanvas(false,sail),z:mastZ,footY,rig:'claw',tackZ,headZ,headY,
+  const sails=[{mesh:sail,plan:measureCanvas(false,sail),z:mastZ,footY,rig:'claw',tackZ,headZ,headY,
     color:[.224,.078,.019],sheetLeads}];
 
   // The quarter sweep pivots in the steersman's right fist. Keeping the grip
@@ -405,7 +397,9 @@ function buildCatamaran(ship) {
     hull.cyl([x,lightY-.07,z],[x,lightY+.11,z],.012,.014,5,coir,0);
   }
   hull.cyl([lightX,lightY+.1,lightZ],[lightX,lightY+.145,lightZ],.144,.072,9,heartwood,0,true);
-  return {hull:hull.build(),sails,
+  return {hull,sails,
+    // The steersman is part of the hull; a wreck goes without him.
+    crew:[at(-.5,.02,-.45),at(.55,1.1,.62)],
     sprayPlatform:[1.26,beamY+.23,aftBeam-.095,forwardBeam+.095],
     attach:{
       eye:{at:[-.69,beamY+1.38,-2.10]}, 'lamp.stern':{at:lantern}, 'cargo.bed':{at:[.62,cargoY-.008,-1.03]},
@@ -416,11 +410,12 @@ function buildCatamaran(ship) {
       'crew.stern.feet':deckStation(.42,beamY+.24,-2.73,Math.PI-.33),
       'fishing.hand':fishingHand(ship,-.32,1.06,1.42)
     },
-    helmParts:[{mesh:blade.build(),pivot:stock,axis:'rudder',gain:-.46}]};
+    helmParts:[{mesh:blade,pivot:stock,axis:'rudder',gain:-.46}]};
 }
 
-const builders={sloop:buildSloop, corsair:buildCorsair, junk:buildJunk, catamaran:buildCatamaran, 'black-pearl':buildBlackPearl};
-const FLEET=FLEET_SPECS.map(ship=>({...ship, build:builders[ship.id]}));
+// geometry(ship) lays her out in memory; build(ship) also puts her on the graphics card.
+const geometries={sloop:buildSloopGeometry, corsair:buildCorsair, junk:buildJunkGeometry, catamaran:buildCatamaran, 'black-pearl':buildBlackPearl};
+const FLEET=FLEET_SPECS.map(ship=>({...ship, geometry:geometries[ship.id], build:hull=>uploadVessel(geometries[ship.id](hull))}));
 
 // Each hull has its own rig, rudder, planking and sail wardrobe.
 

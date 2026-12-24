@@ -20,7 +20,7 @@ import { insuranceTerm, nameLimit, cleanName, hasTemper, standardFit } from './f
 import { Anchorage, CampShore, ChartSurvey, Fishing, FishMarket, Freight, HomeBay, Ledger, PortOffice, Provisions, readGraphicsVoyage, ShipHistory, StoryEvents, Treasury, UI, VoyageSurvival } from '../voyage/aboard.js';
 
 
-function originalYardText(key,values) {
+export function originalYardText(key,values) {
   const line=originalBoatyard(key);
   return values ? line.replace(/\{(\w+)\}/g,(_,name)=>values[name]) : line;
 }
@@ -331,12 +331,12 @@ const Shipyard = {
       const ship=FLEET.find(item=>item.id===shipId);
       const name=record.name || ship?.name || shipId;
       if (record.scrap>0) Treasury.post(draft,record.scrap,originalYardText('shipLedgerScrap',{name}));
-      draft.navigation.wrecks.push({
+      ShipHistory.lost(draft,{
         id:record.id, ship:shipId, name, reason:record.reason || originalYardText('salvageForfeitedCause'),
         ...(record.fit && !Object.hasOwn(record.fit,'name') && name===ship?.name ? {defaultShipName:true} : {}),
-        x:record.x, z:record.z, turn:record.turn ?? draft.finance.turn, totalValue:record.valuation?.total || 0
-      });
-      if (draft.navigation.wrecks.length>24) draft.navigation.wrecks.shift();
+        x:record.x, z:record.z, turn:record.turn ?? draft.finance.turn, totalValue:record.valuation?.total || 0,
+        ...(record.day && {day:record.day})
+      },record.fit?.history);
       delete draft.fleet.salvage[shipId];
       return {ship,record,scrap:record.scrap};
     });

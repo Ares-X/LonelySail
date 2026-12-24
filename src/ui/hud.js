@@ -57,6 +57,7 @@ import { showDockModels } from '../render/passes/dock-preview.js';
 import { Ledger } from '../storage/ledger.js';
 import { readLocal, removeLocal, removeSession, voyageProgressPrefix, voyageSlot, writeLocal } from '../storage/keys.js';
 import { SaveArchive } from '../storage/save-archive.js';
+import { OldWrecks } from '../harbour/old-wrecks.js';
 import { ShoreSalvage } from '../harbour/shore-salvage.js';
 import { MailRelay } from '../harbour/mail-relay.js';
 import { Freight } from '../harbour/freight.js';
@@ -796,6 +797,7 @@ const UI = {
     if (Activity.naturalist) Naturalist.update();
     FogVoyage.hud();
     hailPacket(VoyageEncounters.active,ShoreSalvage.freeDeck() && !CampShore.active);
+    OldWrecks.watch(!CampShore.active && ShoreSalvage.freeDeck());
     ShoreSalvage.hud(); MailRelay.hud(); Mailwatch.update(); Anchorage.sync(); Archaeology.hud();
     showFirstSteps();
     const bft = [0.3, 1.6, 3.4, 5.5, 8, 10.8, 13.9, 17.2, 20.8, 24.5, 28.5, 32.7].findIndex(v => W.wind < v);

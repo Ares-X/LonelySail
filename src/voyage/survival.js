@@ -732,18 +732,17 @@ const VoyageSurvival = {
           draft.fleet.salvage[lostShip.id]={
             id:casualty.id, ship:lostShip.id, name:shipName, fit, valuation:val,
             fee:val.salvageFee, scrap:val.scrap, berth:casualty.berth,
-            reason:casualty.reason, x:wx, z:wz, turn:draft.finance.turn
+            reason:casualty.reason, x:wx, z:wz, turn:draft.finance.turn, day:ShipHistory.day(draft)
           };
           draft.finance.noClaimStreak=0;
           draft.finance.claimPenalty=2;
           outcome.insured=true; outcome.salvageFee=val.salvageFee; outcome.totalValue=val.total; outcome.shipName=shipName;
         } else {
-          nav.wrecks.push({
+          ShipHistory.lost(draft,{
             id:casualty.id, ship:lostShip.id, name:shipName, reason:casualty.reason,
             ...(!fit.name ? {defaultShipName:true} : {}),
             x:wx, z:wz, turn:draft.finance.turn, totalValue:val.total
-          });
-          if (nav.wrecks.length>24) nav.wrecks.shift();
+          },fit.history);
           outcome.insured=false; outcome.totalValue=val.total; outcome.shipName=shipName;
         }
       }
