@@ -122,16 +122,17 @@ runBrowserSmoke(async browser => {
   await stand(page, 'watch');
   await order(page, 'bunk', '躺下');
   await order(page, null, '睡到天亮');
-  await until(page, () => sailQA.S.wt > 0 && sailQA.Weather.hour > 5 && sailQA.Weather.hour < 10 && !sailQA.Anchorage.night);
+  await until(page, () => sailQA.S.wt > 0 && sailQA.Weather.hour > 5 && sailQA.Weather.hour < 10 && !document.querySelector('#camp-night').open);
   const morning = await page.evaluate(() => ({wt:sailQA.S.wt, hour:sailQA.Weather.hour, indoors:life.indoors, stance:sailQA.CampShore.stance?.id}));
   assert.ok(morning.indoors && morning.stance === 'bunk', JSON.stringify(morning));
   assert.ok(Math.abs((morning.wt - evening.wt)/60 - ((morning.hour - evening.hour + 24)%24)) < .1, JSON.stringify({evening, morning}));
   await order(page, null, '起身');
+  await until(page, () => !sailQA.CampShore.seated && !sailQA.CampShore.crossing);
 
   // The window reads the game's own tide and forecast.
   await page.evaluate(() => { const {Weather} = sailQA; Weather.setOverride(-1); Weather.paused = false; for (let i = 0; i < 1500 && Weather.preview.amount > .02; i++) sailQA.step(.05); });
   await stand(page, 'watch');
-  const note = await page.evaluate(() => { for (let i = 0; i < 4; i++) sailQA.step(.05); sailQA.render(); return document.querySelector('#shore-note').textContent; });
+  const note = await page.evaluate(() => { for (let i = 0; i < 4; i++) sailQA.step(.05); sailQA.render(); return document.querySelector('#shore-note').innerText; });
   const said = await page.evaluate(() => { const {Tide, Weather} = sailQA; return {level:Math.abs(Tide.turns(1)[0].level).toFixed(1), pressure:Math.round(Weather.cur.pressure)}; });
   for (const words of ['高潮', '低潮', said.level + ' 米', said.pressure + ' 百帕', '3 小时后', '6 小时后', '12 小时后']) assert.ok(note.includes(words), words + ' in ' + note);
 
