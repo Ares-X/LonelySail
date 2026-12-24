@@ -904,37 +904,19 @@ fn shadeVessel() {
     var hullFilm: f32;
     var envK: f32;
     var emit: vec3<f32>;
-    var loom: vec2<f32>;
-    var panel: vec2<f32>;
     var hand: f32;
     var stoneHashP: vec2<f32>;
     var wear: f32;
     var stoneNoiseP: vec2<f32>;
-    var edge_1: vec2<f32>;
-    var lap: f32;
     var angle: f32;
-    var ca: f32;
-    var sa: f32;
     var bias: vec2<f32>;
-    var reed: vec2<f32>;
-    var visible: vec2<f32>;
-    var plait: vec2<f32>;
     var over: f32;
-    var crossing: f32;
-    var split_1: f32;
     var stoneNoiseP2: vec2<f32>;
-    var band: f32;
     var stoneHashP2: vec2<f32>;
-    var reefWear: f32;
     var stoneNoiseP3: vec2<f32>;
-    var foxing: f32;
     var stoneNoiseP4: vec2<f32>;
-    var fibre: f32;
-    var alongLap: f32;
     var hem: f32;
-    var overlap: f32;
     var binding: f32;
-    var whip: f32;
     var metres: vec2<f32>;
     var seed: vec2<f32>;
     var bolt: f32;
@@ -1563,64 +1545,6 @@ fn shadeVessel() {
                 timberFilm = surface.film;
             }
             envK = select(0.05f, 0.05f + 1.1f * surface.spec, vM_1 == 60f) + 0.20f * surface.film;
-        } else if ((vM_1 > 0.5f) && (vM_1 < 1.5f)) && (unnamed.uRigKind == 4f) {
-            // Two-over, two-under split bamboo. The reed lifts over its neighbour,
-            // with finer longitudinal grain and natural waxy silica sheen across each crown.
-            loom = mat2x2<f32>(vec2<f32>(0.985f, -0.174f), vec2<f32>(0.174f, 0.985f)) * vUV_1;
-            panel = loom * vec2<f32>(1.04f, 1.4f);
-            panel.x = panel.x + (0.47f * floor(panel.y) + 0.028f * sin(loom.y * 8f));
-            stoneHashP = floor(panel) + vec2(7.2f);
-            let stoneHashSample = stoneHash(&stoneHashP);
-            hand = stoneHashSample;
-            stoneNoiseP = loom * 3.5f + vec2(2f * hand);
-            let stoneNoiseSample = stoneNoise(&stoneNoiseP);
-            wear = stoneNoiseSample;
-            edge_1 = abs(fract(panel + vec2(0.5f)) - vec2(0.5f));
-            lap = 1f - smoothstep(0.004f, 0.016f + clamp(max(fwidth(panel.x), fwidth(panel.y)), 0f, 0.038f), min(edge_1.x, edge_1.y));
-            // The strips in a plaited mat cross on the bias. Their cut ends stop at
-            // the sewn edge; successive pieces need not share exactly the same grain.
-            angle = 0.68f + 0.24f * (hand - 0.5f);
-            ca = cos(angle);
-            sa = sin(angle);
-            // Mending canvas is cut on a different grain. A little of the original
-            // seam shows through the single cloth; the turned rim is two plies thick.
-            bias = mat2x2<f32>(vec2<f32>(ca, -sa), vec2<f32>(sa, ca)) * loom;
-            reed = (bias + vec2<f32>(0.009f * sin(bias.y * 7f + hand * 8f), 0.013f * sin(bias.x * 5f + wear))) * vec2<f32>(25f, 29f);
-            visible = vec2(1f) - smoothstep(vec2<f32>(0.18f, 0.18f), vec2<f32>(0.66f, 0.66f), fwidth(reed));
-            plait = cos(reed * 6.28318f) * visible;
-            let reedValue = floor(reed.x) + floor(reed.y);
-            over = reedValue - floor(reedValue / 2f) * 2f;
-            crossing = mix(plait.x, plait.y, over);
-            stoneNoiseP2 = loom * vec2<f32>(58f, 15f);
-            let stoneNoiseSample2 = stoneNoise(&stoneNoiseP2);
-            split_1 = stoneNoiseSample2;
-            stoneHashP2 = vec2<f32>(floor(reed.x), floor(panel.y));
-            let stoneHashSample2 = stoneHash(&stoneHashP2);
-            band = stoneHashSample2 - 0.5f;
-            stoneNoiseP3 = loom * vec2<f32>(3.3f, 6.2f) + vec2(0.78f * wear);
-            let stoneNoiseSample3 = stoneNoise(&stoneNoiseP3);
-            reefWear = stoneNoiseSample3;
-            stoneNoiseP4 = loom * vec2<f32>(1.9f, 3.7f) + vec2(2f * reefWear);
-            let stoneNoiseSample4 = stoneNoise(&stoneNoiseP4);
-            foxing = stoneNoiseSample4;
-            fibre = 0.3f + 0.15f * hand + 0.39f * reefWear + 0.3f * foxing + 0.22f * crossing + 0.19f * band * visible.x + 0.16f
-                * (split_1 - 0.5f);
-            alb_1 = unnamed.uCanvasColor * fibre * mix(1f, 0.76f, lap);
-            alb_1 = mix(alb_1, alb_1 * vec3<f32>(1.18f, 1.11f, 0.81f), vec3(wear * 0.39f));
-            // The top mat covers the cut ends of the one below. Light picks up
-            // its folded lip and the diagonal plait before dying in the overlap.
-            alongLap = fract(panel.y);
-            hem = 1f - smoothstep(0.018f, 0.045f, min(vC_1.x, 1f - vC_1.x) * vC_1.y);
-            overlap = 1f - smoothstep(0.018f, 0.085f, alongLap);
-            binding = 1f - smoothstep(0.008f, 0.022f + min(fwidth(panel.y), 0.035f), abs(alongLap - 0.048f));
-            whip = 0.5f + 0.5f * cos(85f * loom.x + vC_1.y * 15f);
-            alb_1 = alb_1 * (1f - 0.18f * overlap - 0.15f * hem);
-            alb_1 = alb_1 + unnamed.uCanvasColor * 0.16f * binding * whip * (1f - smoothstep(0.025f, 0.065f, fwidth(loom.x)));
-            relief = 0.014f * overlap + 0.012f * hem + 0.0018f * crossing;
-            gloss_1 = 4f;
-            specK_1 = 0.012f;
-            trans = (0.29f + 0.38f * wear + 0.1f * split_1) * (1f - 0.5f * lap) * (1f - 0.61f * overlap) * (1f - 0.55f * hem) * (1f - 0.46f
-                * unnamed.uWet);
         } else if ((vM_1 > 0.5f) && (vM_1 < 1.5f)) && (unnamed.uCanvasMetres.x > 0f) {
             let canvas = blackCanvas(vUV_1, unnamed.uRigKind == 1f);
             if (canvas.edge < 0f) {
@@ -1631,12 +1555,14 @@ fn shadeVessel() {
             relief = canvas.sheet.relief;
             gloss_1 = 3.5f;
             specK_1 = 0.002f;
-        } else if ((vM_1 > 0.5f) && (vM_1 < 1.5f)) && ((unnamed.uRigKind == 5f) || (unnamed.uRigKind == 3f) || (unnamed.uRigKind == 2f) || (unnamed.uRigKind == 1f)) {
+        } else if ((vM_1 > 0.5f) && (vM_1 < 1.5f)) && (unnamed.uRigKind > 0.5f) {
             var canvas: AgedCanvas;
             if (unnamed.uRigKind == 5f) {
                 canvas = agedCanvas(vUV_1, unnamed.uSailSize, unnamed.uCanvasColor);
             } else if (unnamed.uRigKind == 2f) || (unnamed.uRigKind == 1f) {
                 canvas = mendedCanvas(vUV_1, unnamed.uSailSize, unnamed.uRigKind == 1f);
+            } else if (unnamed.uRigKind == 4f) {
+                canvas = agedClawMat(vUV_1, vC_1.xy);
             } else {
                 canvas = agedMatSail(vUV_1);
             }

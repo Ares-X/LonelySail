@@ -289,7 +289,6 @@ fn positionVessel() {
     var gaffSurfaceUv3: vec2<f32>;
     var gaffSurfaceUv4: vec2<f32>;
     var across_1: f32;
-    var local_13: f32;
     var turn: f32;
     var fold: mat2x2<f32>;
     var throat_1: vec2<f32>;
@@ -353,7 +352,6 @@ fn positionVessel() {
     var w: vec4<f32>;
     var flexRigPointP: vec3<f32>;
     var rel: vec2<f32>;
-    var conditionValue29: bool;
     p_1 = aPos_1;
     n = aNor_1;
     if (((aMat_1 == 7.375f) || (aMat_1 == 7.4375f)) || (aMat_1 == 7.46875f)) || (aMat_1 == 7.484375f) {
@@ -514,12 +512,8 @@ fn positionVessel() {
             p_1.z = pComponents2.y;
         }
     } else if (unnamed.uRigKind == 4f) {
-        if canvas {
-            local_13 = aCol_1.x;
-        } else {
-            local_13 = select(0f, 1f, (aMat_1 == 16f));
-        }
-        across_1 = local_13;
+        // Whatever is tied to the lower spar swings with it.
+        across_1 = select(aBatten_1.x, aCol_1.x, canvas);
         turn = -1.53f * (1f - unnamed.uReef.y) * across_1;
         fold = mat2x2<f32>(vec2<f32>(cos(turn), sin(turn)), vec2<f32>(-sin(turn), cos(turn)));
         throat_1 = vec2<f32>(unnamed.uReef.x, unnamed.uJib.x);
@@ -687,14 +681,7 @@ fn positionVessel() {
     let uModelValue2 = unnamed.uModel;
     vN = mat3x3<f32>(uModelValue2[0].xyz, uModelValue2[1].xyz, uModelValue2[2].xyz) * n;
     vC = aCol_1;
-    let washDeckValue = washDeck;
-    conditionValue29 = washDeckValue;
-    if !(washDeckValue) {
-        let uRigKindValue2 = (unnamed.uRigKind == 4f);
-        let conditionValue28 = uRigKindValue2 && (aMat_1 == 16f);
-        conditionValue29 = conditionValue28;
-    }
-    vM = select(aMat_1, 15f, conditionValue29);
+    vM = select(aMat_1, 15f, washDeck);
     // Aged timber and rope carry their own cut (src/vessels/parts/aged-timber.js).
     if ((aMat_1 > 46.5f) && (aMat_1 < 53.5f)) || ((aMat_1 == 20f) && (unnamed.uRigKind == 5f)) {
         vUV = aSleeveUV_1;

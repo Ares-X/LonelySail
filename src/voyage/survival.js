@@ -20,7 +20,7 @@ import { bootRoot, isDepartureQueued } from '../startup/cover-state.js';
 import { M4, angWrap, clamp, lerp, smooth, radiansPerDegree } from '../core/math.js';
 import { Waves } from '../world/waves.js';
 import { Tide } from '../world/tide.js';
-import { FLEET } from '../vessels/junk-and-catamaran.js';
+import { FLEET } from '../vessels/fleet.js';
 import { ShipHistory } from '../vessels/ship-history.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { SeaRisk, Weather } from '../world/weather.js';

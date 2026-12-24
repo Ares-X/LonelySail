@@ -9,7 +9,7 @@ import { fromRlyeh, isVoyagePreview, voyage } from './catalog.js';
 import { validWorldCircuit } from './world-circuit.js';
 import { Globe } from '../world/geography.js';
 import { Waves } from '../world/waves.js';
-import { FLEET } from '../vessels/junk-and-catamaran.js';
+import { FLEET } from '../vessels/fleet.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { OVR, Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';

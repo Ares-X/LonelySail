@@ -93,7 +93,7 @@ module.exports = {
   "vessels/hull-data.js": "hullData",
   "vessels/junk-geometry.js": "junkShelter",
   "vessels/materials.js": "vesselMaterial",
-  "vessels/junk-and-catamaran.js": "FLEET",
+  "vessels/fleet.js": "FLEET",
   "vessels/mailboat.js": "MailboatWater",
   "vessels/rig-strain.js": "RigStrain",
   "vessels/boat-state.js": "Boat",

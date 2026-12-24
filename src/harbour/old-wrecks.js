@@ -5,7 +5,7 @@ import { State, draw, setU } from '../render/gpu.js';
 import { chartWreckName } from '../i18n/boatyard-card.js';
 import { byId, setReadout, toast } from '../ui/dom.js';
 import { Boat } from '../vessels/boat-state.js';
-import { FLEET } from '../vessels/junk-and-catamaran.js';
+import { FLEET } from '../vessels/fleet.js';
 import { originalYardText } from '../vessels/shipyard.js';
 import { ShipHistory } from '../vessels/ship-history.js';
 import { buildWreckedShip, nameBoard, wreckPlan } from '../vessels/wrecked-ship.js';

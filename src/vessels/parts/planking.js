@@ -21,8 +21,8 @@ export function runPlank(mesh,section,{from,to,side,seed,spacing=.2,butts=[true,
   }}),white,material);
 }
 
-/** Lay a deck of long planks. beam(z) is its half-width, level(z) its walking surface; walked(x,z) how much it has been trodden, 0-1. wood is her timber, newer that of the odd replaced board. */
-export function layDeck(mesh,{from,to,beam,level,walked,lanes,seed:first,spacing=.75,wood,newer}) {
+/** Lay a deck of long planks. beam(z) is its half-width either side of centre, level(z) its walking surface; walked(x,z) how much it has been trodden, 0-1. wood is her timber, newer that of the odd replaced board. */
+export function layDeck(mesh,{from,to,beam,level,walked,lanes,seed:first,spacing=.75,wood,newer,centre=0}) {
   const width=2/lanes, long=to-from;
   for(let i=0;i<lanes;i++){
     const mid=-1+width*(i+.5), jog=.10*wander(i*1.9,71+first);
@@ -32,7 +32,7 @@ export function layDeck(mesh,{from,to,beam,level,walked,lanes,seed:first,spacing
       const start=cuts[k], knots=buttedStations(cuts[k+1]-start,spacing), last=knots.length-1;
       addGeometry(mesh,shapedTimber({section:board,steps:last,frame:(across,depth,t)=>{
         const n=Math.round(t*last), z=lerp(start,cuts[k+1],knots[n]), seam=depth<-.01, sunk=n===0||n===last;
-        const x=(mid+across*width)*beam(z), tread=walked(x,z)*(.75+.25*wander(z*.9,i*.4+9));
+        const x=centre+(mid+across*width)*beam(z), tread=walked(x,z)*(.75+.25*wander(z*.9,i*.4+9));
         const damp=smooth(.74,.99,Math.abs(mid))*(.40+.16*wander(z*1.7,i));
         return {point:[x,level(z)+depth-(sunk&&!seam?.006:0),z],tint:[seam?.9:back?.05:.16+.1*wander(z*.6,seed),seam?-.65:sunk?-.6:tread-damp,stock],cut:boardCut(seed,z,across+.5,depth)};
       }}),white,vesselMaterial.agedDeck);

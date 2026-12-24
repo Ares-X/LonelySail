@@ -25,12 +25,26 @@ struct Stock {
     sheer: f32,       // no nail weeps above this height
     lime: f32,        // seams payed with lime putty instead of pitch
     water: f32,       // how far the sea has wetted her above the drawn waterline, in metres
+    hulls: f32,       // how far each hull lies off the middle line, in metres
 }
 fn stockOf(kind: f32, painted: bool) -> Stock {
     var stock = Stock(vec3f(.208f, .191f, .163f), vec3f(1.55f), vec3f(.225f, .152f, .087f), vec3f(.36f, .312f, .238f),
-        vec3f(.150f, .083f, .040f), vec3f(.0185f, .0162f, .0135f), .70f, .565f, -3.15f, .60f, 0f, 0f);
+        vec3f(.150f, .083f, .040f), vec3f(.0185f, .0162f, .0135f), .70f, .565f, -3.15f, .60f, 0f, 0f, 0f);
     if (painted && kind < .5f) { stock.coat = vec3f(.112f, .118f, .083f); }
-    if (kind > 3.5f) {
+    if (kind > 4.5f) {
+        // Breadfruit wood off a low island: sunned to bone, oiled by hands, blacked below with soot and sap. She has no nail in her.
+        stock.aged = vec3f(.262f, .213f, .150f);
+        stock.heart = vec3f(1.85f, 1.42f, 1.02f);
+        stock.fresh = vec3f(.300f, .180f, .082f);
+        stock.trodden = vec3f(.385f, .318f, .224f);
+        stock.handled = vec3f(.165f, .090f, .040f);
+        stock.coat = vec3f(.0225f, .0185f, .0150f);
+        stock.grey = .68f;
+        stock.room = 1000f;
+        stock.first = 99f;
+        stock.sheer = -9f;
+        stock.hulls = 1.36f;
+    } else if (kind > 3.5f) {
         // Northern oak under years of tar and gun smoke. Her new wood is whatever fir a port could sell.
         stock.aged = vec3f(.132f, .108f, .082f);
         stock.heart = vec3f(1.02f, .80f, .60f);
@@ -116,13 +130,13 @@ fn agedTimber(kind: f32, N: vec3f) -> AgedTimber {
     let pixel = max(length(vec2f(dpdx(uv.x), dpdy(uv.x))), .12f * length(vec2f(dpdx(uv.y), dpdy(uv.y))));
     let offset = vW_1 - unnamed.uModel[3].xyz;
     let here = vec3f(dot(offset, unnamed.uModel[0].xyz), dot(offset, unnamed.uModel[1].xyz), dot(offset, unnamed.uModel[2].xyz));
-    // Only the outside of a plank meets the sea. Its inner face weathers like the rest of the joinery.
-    let shell = kind == 47f && dot(N, unnamed.uModel[0].xyz) * sign(here.x) > -.3f;
 
     let kind_1 = floor(.5f * vC_1.z + .01f);
     let painted = kind == 51f;
     let cane = spar && kind_1 == 2f;
     let yard = stockOf(kind_1, painted);
+    // Only the outside of a plank meets the sea. Its inner face weathers like the rest of the joinery.
+    let shell = kind == 47f && dot(N, unnamed.uModel[0].xyz) * sign(here.x - yard.hulls * sign(here.x)) > -.3f;
 
     // A round spar shows four faces of the scan in turn, each fading into the next so no joint runs up the mast.
     let group = 4f * floor(uv.y / 4f);

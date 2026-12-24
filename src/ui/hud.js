@@ -24,7 +24,7 @@ import { Waves } from '../world/waves.js';
 import { skyReading } from '../world/sky.js';
 import {chartedPlaceName, worldWords} from '../i18n/world-places.js';
 import {seaBearingCue,seaEncounterNames} from '../world/sea-encounter-text.js';
-import { FLEET } from '../vessels/junk-and-catamaran.js';
+import { FLEET } from '../vessels/fleet.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { OVR, Weather } from '../world/weather.js';
 import { DeckWash } from '../vessels/deck-wash.js';

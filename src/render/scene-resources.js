@@ -6,7 +6,7 @@ import { draw, makeMesh, setU } from './gpu.js';
 import { Waves } from '../world/waves.js';
 import { buildOcean } from './ocean-mesh.js';
 import { MeshBuilder } from '../vessels/geometry.js';
-import { FLEET } from '../vessels/junk-and-catamaran.js';
+import { FLEET } from '../vessels/fleet.js';
 import {
   Islands, buildAtollGrove, buildIslandMesh, buildPalmGrove, coastalRadius, coastalSurvey, finishScenery, islShapeJ,
   islandAttributes, islandMeshRows, needleIslandRows, outerSkerries, reliefInstances, requestScenery

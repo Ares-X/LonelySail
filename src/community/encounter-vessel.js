@@ -7,7 +7,7 @@ import { shoreCanvas } from '../shaders/vessels.js';
 import { Waves } from '../world/waves.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { hullData } from '../vessels/hull-data.js';
-import { FLEET } from '../vessels/junk-and-catamaran.js';
+import { FLEET } from '../vessels/fleet.js';
 import { Weather } from '../world/weather.js';
 
 // The low-detail ships share the fleet's hull sections, proportions and rig
