@@ -24,6 +24,8 @@ import { homeCliff } from './home-relief.js';
 import { farmed, fromLane, lookout } from './home-farms.js';
 import { addPalms } from './palm-grove.js';
 import { TURF_CELL, TURF_REACH, addShoreTurf } from './shore-turf.js';
+import { TURNS, boleAt, growTrees, sorts } from './near-trees.js';
+import { stilts } from './mangroves.js';
 import { ShorePropagation } from './shore-propagation.js';
 import { addCliffFall, addQuayArmour, addShoreBoulder, buildDagonTablet, placeShoreRocks } from './landmarks.js';
 import { S, scenePresented, underway } from '../voyage/state.js';
@@ -329,6 +331,18 @@ function islHeightJ(I,x,z){
   const floor=s.floor+s.range/65535; // Word 1 represents a submerged, clipped node.
   // Keep every shoal a keel can reach on its drawn triangle.
   return surveyBed(height,floor,bed);
+}
+// The bed with the corners of the survey's triangles rounded off (a quadratic B-spline over its nodes). A flat beach meets
+// the water along whole cells, up to 42 m of straight edge at a time; the strand (strand.js) takes its water's edge from here.
+function strandBed(I,x,z){
+  const r=Math.hypot(x,z),bed=-(r/(I.R*islShapeJ(I,Math.atan2(z,x)))-1)*I.R*.18-.3;
+  if(!I.bedrock || bed<-6-.05*I.R || Math.max(Math.abs(x),Math.abs(z))>1.66*I.R)return islHeightJ(I,x,z);
+  const s=coastalSurvey(I,false),col=(x/s.span+.5)*s.cells,row=(z/s.span+.5)*s.cells;
+  const i=clamp(Math.round(col),1,s.cells-1),j=clamp(Math.round(row),1,s.cells-1),u=col-i,v=row-j;
+  const across=[.5*(.5-u)**2,.75-u*u,.5*(.5+u)**2],down=[.5*(.5-v)**2,.75-v*v,.5*(.5+v)**2];
+  let word=0;
+  for(let b=0;b<3;b++)for(let a=0;a<3;a++)word+=across[a]*down[b]*reliefAtNode(s,i+a-1,j+b-1);
+  return surveyBed(s.floor+s.range*word/65535,s.floor+s.range/65535,bed);
 }
 function surveyTile(s,lod){
   if(!s.heights){
@@ -977,8 +991,22 @@ function buildIslandMesh(seg,rings,survey){
 
 // Retain the centres and spread of actual crowns in island-local metres.
 // They follow the same lifetime as each streamed mesh, including seam images.
+// Where the woods have trees with boughs and leaves for the eye to come close to (near-trees.js).
+const closeWoods=new Set(['charted-wind-chain-1']);
 class WoodlandMesh extends MeshBuilder {
   crowns = [];
+  plants = [];
+  constructor(I) { super(); this.close=!!I?.grove || closeWoods.has(I?.id); }
+  // The cards from `first` on also stand as a near tree of this sort. Returns what marks them, for parts of the plant in other meshes.
+  alsoNear(first,x,y,z,h,width,wind,exposed,tone,sort=sorts.tree) {
+    if(!this.close)return 0;
+    const turn=Math.floor(TURNS*ihash(Math.round(8*x),Math.round(8*z),617));
+    this.plants.push(x,y,z,h,width,wind,exposed,tone,sort,turn);
+    // The vertex stage reads the turn out of the cards' stiffness (woodland.vert.wgsl).
+    this.mark(first,2+2*turn);
+    return 2+2*turn;
+  }
+  mark(first,taken) { for(let i=first;i<this.count;i++)this.flex[2*i+1]+=taken; }
   // Record the actual root level while the plant is being built. Stones
   // and other rigid triangles left between the plants get zero reach.
   rooted(first,level,stiffness=1) {
@@ -993,6 +1021,7 @@ class WoodlandMesh extends MeshBuilder {
     }
     const mesh = super.build();
     mesh.crowns = new Float32Array(this.crowns);
+    if(this.plants.length)mesh.plants=new Float32Array(this.plants);
     mesh.woodland=!!this.flex;
     return mesh;
   }
@@ -1076,9 +1105,10 @@ function coastalTree(B,r,x,y,z,h,wind,exposed,conifer,tone){
     coastalTwig(B,snag,[snag[0]-.08*h*dx,snag[1]+.13*h,snag[2]-.08*h*dz],.009*h,saltwood);
   }
   B.rooted(first,y);
+  if(!conifer)B.alsoNear(first,x,y,z,.98*h,1,wind,exposed,tone);
 }
 
-function coastalThicket(B,r,x,y,z,w,wind,tone){
+function coastalThicket(B,r,x,y,z,w,wind,tone,exposed=.5){
   const first=B.count;
   const phase=r()*TAU;
   for(let arm=0;arm<3;arm++){
@@ -1087,6 +1117,7 @@ function coastalThicket(B,r,x,y,z,w,wind,tone){
     coastalLeafFan(B,r,bx,y+w*(.21+.19*r()),bz,mass,mass*(.37+.25*r()),wind+.62*a,tone);
   }
   B.rooted(first,y,.52);
+  B.alsoNear(first,x,y,z,.72*w,1.2,wind,exposed,tone,sorts.shrub);
 }
 
 // Strand grasses colonise dry sand in scattered runners. Seaweed cast by a
@@ -1280,7 +1311,7 @@ function* addIslandScrub(B,I){
         coastalTree(patch,r,x,y,z,height*(.63+.47*r()),wind+.31*(r()-.5),1-lee,conifer,tone);
       }else{
         const w=(1.3+2.3*r())*scale*(.75+.60*lee)*(woodland?1.22:1);
-        coastalThicket(patch,r,x,y-.10*w,z,w,wind,tone+.05);
+        coastalThicket(patch,r,x,y-.10*w,z,w,wind,tone+.05,1-lee);
       }
     }
   }
@@ -1346,6 +1377,8 @@ function* addHillsideWoods(B,I,sector,count){
     const grade=Math.hypot(e-w,n-s)/72,basin=clamp(((e+w+n+s)*.25-y)/8,-1,1);
     const green=fbmJ(x*.0063,z*.0054,seed,3);
     const lee=clamp((w-e)*.009+(n-s)*.004,-.24,.24);
+    // How open the ground is to the prevailing wind: its side of the island, less so in a hollow.
+    const windward=clamp(.5-.62*Math.cos(a-climate.windAngle)-.35*basin,0,1);
     let size,stems,height,mixed;
     if(island){
       const edge=green+.23*basin+lee-(volcanic?.45:.31)-.52*smooth(.42,.95,grade)
@@ -1375,9 +1408,12 @@ function* addHillsideWoods(B,I,sector,count){
       const t=TAU*r(),d=Math.sqrt(r())*size;
       const tx=x+Math.cos(t)*d,tz=z+Math.sin(t)*d*.83,base=islHeightJ(I,tx,tz)-.50;
       if(base<1)continue;
-      const h=height*(.67+.77*r())*(1-.24*d/size),az=r()*Math.PI;
-      const broad=r()<mixed,shade=broad?.73+.26*r():.05+.52*r();
-      const span=h*(broad?.31+.16*r():.24+.12*r()),lean=(r()-.4)*h*.12;
+      // No firs stand among the near trees, which are of the warm coast; its windward woods are lower and lean.
+      const bare=B.close?windward:0;
+      const h=height*(.67+.77*r())*(1-.24*d/size)*(1-.34*bare),az=r()*Math.PI;
+      const broad=r()<mixed || B.close,shade=broad?.73+.26*r():.05+.52*r();
+      const span=h*(broad?.31+.16*r():.24+.12*r()),lean=(r()-.4)*h*.12+.2*h*bare*Math.cos(climate.windAngle);
+      const leanZ=.2*h*bare*Math.sin(climate.windAngle);
       B.crowns.push(tx+lean,base+.78*h,tz,span);
       const first=B.count;
       const mat=coastMaterial.hillsideTrees;
@@ -1385,12 +1421,13 @@ function* addHillsideWoods(B,I,sector,count){
       for(let k=0;k<2;k++){
         const cx=Math.cos(az+k*Math.PI/2),cz=Math.sin(az+k*Math.PI/2);
         const footL=[tx-span*cx,base,tz-span*cz],footR=[tx+span*cx,base,tz+span*cz];
-        const topL=[footL[0]+lean,base+h,footL[2]],topR=[footR[0]+lean,base+h,footR[2]];
+        const topL=[footL[0]+lean,base+h,footL[2]+leanZ],topR=[footR[0]+lean,base+h,footR[2]+leanZ];
         const left=[-.68*cx,.73,-.68*cz],right=[.68*cx,.73,.68*cz],up=[0,1,0];
         B.tri(footL,footR,topR,[uv[0],uv[1],uv[2]],mat,[left,right,up]);
         B.tri(footL,topR,topL,[uv[0],uv[2],uv[3]],mat,[left,up,up]);
       }
       B.rooted(first,base);
+      B.alsoNear(first,tx,base+.5,tz,h-.5,1.05,climate.windAngle,bare,4*(shade-.73)*.8);
     }
   }
 }
@@ -1614,7 +1651,7 @@ function releaseDistantScenery(x,z){
   }
 }
 function* buildScrubMesh(I){
-  const b=new WoodlandMesh();
+  const b=new WoodlandMesh(I);
   if(I.sandCay)yield* addCayStrand(b,I);
   else {
     if(I.type<3)yield* addIslandScrub(b,I);
@@ -1691,7 +1728,7 @@ function polarSceneryView(I,pixels,frameTime){
   return view;
 }
 function* buildShoreTurf(I,cx,cz,near){
-  const B=new WoodlandMesh(), climate=seaClimateAt(I.x,I.z,0), wind=climate.windAngle, arid=climate.moisture<.45;
+  const B=new WoodlandMesh(I), climate=seaClimateAt(I.x,I.z,0), wind=climate.windAngle, arid=climate.moisture<.45;
   const town=I.kind==='setsail' && shores.home.origin, seed=Math.floor(I.s[1]*6151);
   const stone=scale3(I.bedrock,.9);
   yield* addShoreTurf(B,{cx,cz,seed,wind,arid,near,heightAt:(x,z)=>islHeightJ(I,x,z),
@@ -1704,6 +1741,11 @@ function* buildShoreTurf(I,cx,cz,near){
     (r,x,y,z,w)=>coastalThicket(B,r,x,y-.05,z,w,wind,arid || town?.62:.36+.3*r()),
     (r,x,y,z,w)=>addShoreBoulder(B,I,r,x,y,z,w,w*(.6+.35*r()),w*(.5+.4*r()),stone,r()*TAU));
   return B.build();
+}
+// The near trees' meshes. First asked for just ahead of the island's own wood, so they are there before the eye is.
+function nearTreeMeshes(I){
+  if(!I.grove && !closeWoods.has(I.id))return null;
+  return (nearbyScenery.get('near trees') || requestScenery('near trees',I.x,I.z,I.R+4500,growTrees())).mesh;
 }
 // Cells of standing grass follow the eye along any surveyed shore.
 function collectShoreTurf(I,lx,lz,eye,vp,out){
@@ -1745,89 +1787,87 @@ function collectMainlandBanks(I,lx,lz,eye,vp,out){
   }
 }
 
-// Buttressed roots stand in actual ground. Each tree ends in several
-// overlapping broadleaf crowns; the navigable gap between islets is open sea.
 // The palms stand off the camping beach of their cay; the scrub behind them stays the island's own.
 function buildPalmGrove(I) {
   const B=new WoodlandMesh(), beach=I.campBeach, [,,vx,vz]=beach.axes;
   addPalms(B,(u,v)=>{ const p=beach.world(u,v), x=Globe.dx(p.x-I.x), z=p.z-I.z; return [x,islHeightJ(I,x,z),z]; },[-vx,-vz]);
   return B.build();
 }
+// Mangroves on a low sand bank. The oldest stand on its crest, the ones at the edge on stilts in the tide; the navigable
+// gap between islets is open sea. What is built here is their distant look, and the plants that near-trees.js stands up.
 function buildAtollGrove(I) {
-  const branches=[], trunks=I.trunks=[], B=new WoodlandMesh(), seed=Math.floor(I.p[0]*5801)+717, r=mulberry32(seed), bark=[.13,.089,.048];
+  const branches=[], roots=[], trunks=I.trunks=[], B=new WoodlandMesh(I), seed=Math.floor(I.p[0]*5801)+717, r=mulberry32(seed), bark=[.13,.089,.048];
+  const bedAt=(x,z)=>islHeightJ(I,x,z);
   // Three interlocking leaf sprays give each crown volume from the deck and
   // from above. The shared cutout material opens the perimeter into leaflets.
-  function tree(x,z,ground,h,crownRadius,shoreline){
-    const start=B.count;
+  function tree(x,z,ground,h,crownRadius){
     trunks.push({x,z,h});
-    function branch(...cylinder){branches.push({cylinder,ground});}
-    const a=r()*TAU,dx=Math.cos(a),dz=Math.sin(a),splay=h*(.13+.08*r());
-    const base=[x,ground-.38,z],fork=[x+splay*.24,ground+h*.40,z-splay*.11];
-    const top=[x+dx*splay,ground+h*.76,z+dz*splay];
+    const start=B.count, a=r()*TAU, dx=Math.cos(a),dz=Math.sin(a), splay=h*(.13+.08*r());
+    // One in the tide leans out over it, towards the light; on the crest they stand straighter.
+    const wet=1-smooth(.5,2.6,ground), wind=Math.atan2(z,x)+1.5*(r()-.5), exposed=lerp(.12,.35+.65*r(),wet);
+    const plant={x,z,h:h+.25*crownRadius,wind,exposed,sort:sorts.mangrove};
+    plant.width=1.75*crownRadius/plant.h*(.86+.28*r());
+    const bole=up=>{ const p=boleAt(plant,up); return [x+p[0],ground+p[1],z+p[2]]; };
+    const base=bole(0),fork=bole(h*.40),top=bole(h*.74), own=[];
+    base[1]-=.38;
+    const branch=(...cylinder)=>own.push({cylinder,ground});
     B.crowns.push(top[0],top[1],top[2],crownRadius);
-    if(shoreline){
-      branch(base,fork,h*.038,h*.030,6,bark,7); branch(fork,top,h*.030,h*.015,5,bark,7);
-      // Prop roots arch away from the bole and enter the tidal bank. The
-      // surveyed footing follows the real slope even for the seaward legs.
-      for(let leg=0;leg<4;leg++){
-        const angle=a+leg*TAU/4+.48*r(),distance=h*(.28+.31*r());
-        const lx=distance*Math.cos(angle),lz=distance*Math.sin(angle);
-        const knee=[x+.62*lx+.12*lz,ground+h*(.14+.13*r()),z+.62*lz-.12*lx];
-        const toe=[x+lx,islHeightJ(I,x+lx,z+lz)-.33,z+lz];
-        branch([x+splay*.24,ground+h*(.31+.19*r()),z-splay*.11],knee,h*.029,h*.017,4,bark,7);
-        branch(knee,toe,h*.018,h*.009,4,scale3(bark,.77),7);
-        if(leg===0){
-          const tx=x+.92*lx+.39*lz,tz=z+.92*lz-.39*lx;
-          branch(knee,[tx,islHeightJ(I,tx,tz)-.22,tz],h*.012,h*.004,4,scale3(bark,.71),7);
-        }
-      }
-    }else branch(base,top,h*.035,h*.013,5,bark,7);
+    branch(base,fork,h*.026,h*.022,5,bark,7); branch(fork,top,h*.022,h*.012,5,bark,7);
     const age=ihash(Math.round(x),Math.round(z),seed+85);
     const join=crownRadius*(.36+.37*age);
     for(let lobe=0;lobe<3;lobe++){
       const arm=a+lobe*TAU/3+.50*r(),reach=join*(1+.30*Math.sin(arm));
       const bx=top[0]+reach*Math.cos(arm),bz=top[2]+reach*Math.sin(arm);
-      const by=top[1]+h*((lobe===0?.19:.01)+.18*r()),size=crownRadius*(.61+.34*r());
+      const by=top[1]+h*((lobe===0?.10:-.13)+.16*r()),size=crownRadius*(.58+.30*r());
       const first=[top[0]-.20*dx*splay,top[1]-h*(.12+.07*lobe),top[2]-.20*dz*splay];
       const elbow=[.5*(first[0]+bx),by-.12*h,.5*(first[2]+bz)];
       branch(first,elbow,h*(.024+.005*age),h*.013,4,bark,7);
-      branches.push({ground,twig:[elbow,[bx,by,bz],h*.015,bark]});
-      coastalCrown(B,r,bx,by,bz,size,size*(.43+.16*r()),arm,coastMaterial.mangroveLeaves);
+      own.push({ground,twig:[elbow,[bx,by,bz],h*.015,bark]});
+      coastalCrown(B,r,bx,by,bz,size,size*(.68+.22*r()),arm,coastMaterial.mangroveLeaves);
     }
     B.rooted(start,ground);
+    const taken=B.alsoNear(start,x,ground,z,plant.h,plant.width,wind,exposed,2+r(),plant.sort);
+    for(const part of own)branches.push({...part,taken});
+    roots.push({seed:Math.floor(r()*2**31),height:h,wet,ground,boleAt:bole,bedAt});
   }
-  const spacing=12.8, bound=Math.ceil(I.R*1.56/spacing);
+  const spacing=11.6, bound=Math.ceil(I.R*1.56/spacing);
   for(let row=-bound;row<=bound;row++) for(let col=-bound;col<=bound;col++){
-    const x=(col+.5*(row&1)+.64*(r()-.5))*spacing,z=(row+.61*(r()-.5))*spacing*.90;
+    const x=(col+.5*(row&1)+.86*(r()-.5))*spacing,z=(row+.84*(r()-.5))*spacing*.90;
     const d=Math.hypot(x,z),radius=I.R*islShapeJ(I,Math.atan2(z,x));
     if(d>.935*radius) continue;
     const stand=fbmJ(x*.032,z*.032,seed,3),edge=1-d/radius;
-    const ground=islHeightJ(I,x,z); if(ground<.45)continue;
+    const ground=bedAt(x,z); if(ground<.45)continue;
     // Someone once cut a way up to the light, and nothing tall has grown back in it.
     const open=Math.min(I.keptClear?.(x,z) ?? Infinity,(I.campBeach?.clearance(x,z) ?? Infinity)+3); if(open<7.5)continue;
+    // Close stands, thin ones and gaps where an old tree came down.
+    const gap=vnJ(x*.047,z*.047,seed+19), thin=.62*smooth(.52,.24,gap);
     // Sheltered stands interlock across the high ground. Low shrubs fill
     // gaps between exposed trunks while leaving occasional bare rock and sand.
-    if(stand>.29 || edge>.26){
+    if((stand>.29 || edge>.26) && r()>thin){
       const heightPatch=vnJ(x*.023,z*.023,seed+51);
-      const h=(7+7*stand+3*r())*(.66+.31*smooth(.10,.32,edge)+.37*heightPatch);
-      tree(x,z,ground,h,4.95+3.2*stand+1.25*r(),edge<.12);
+      const h=(7+7*stand+3*r())*(.66+.31*smooth(.10,.32,edge)+.37*heightPatch)*(.66+.52*r());
+      tree(x,z,ground,h,(4.95+3.2*stand+1.25*r())*(.70+.028*h));
     }
-    if(open>12 && (stand>.40 || edge<.17)){
-      const bx=x+spacing*(r()-.5),bz=z+spacing*(r()-.5),floor=islHeightJ(I,bx,bz);
-      const first=B.count;
-      const w=3.4+3.5*r(); coastalCrown(B,r,bx,floor+w*.39,bz,w,w*(.44+.14*r()),r()*TAU,coastMaterial.mangroveLeaves);
-      B.rooted(first,floor,.58);
+    if(open>12 && (stand>.40 || edge<.17 || thin>.3)){
+      const bx=x+spacing*(r()-.5),bz=z+spacing*(r()-.5),floor=bedAt(bx,bz);
+      // Young trees fill in below, crowns near the ground.
+      const h=2.5+2.9*r(); if(floor>.1)tree(bx,bz,floor,h,h*(.60+.22*r()));
     }
   }
-  const fringe=Math.ceil(TAU*I.R/9.1);
+  // The edge of the bank, from its beach out to where the bed lies half a metre under the mean sea. Trees keep in
+  // companies there with open sand between, the smallest farthest out.
+  const fringe=Math.ceil(TAU*I.R/4.6);
   for(let j=0;j<fringe;j++){
-    const a=(j+.44*r())*TAU/fringe, gap=vnJ(Math.cos(a)*5.1,Math.sin(a)*5.1,seed+8);
-    if(gap<.32)continue;
-    const radius=I.R*islShapeJ(I,a)*(.951+.043*r()),x=radius*Math.cos(a),z=radius*Math.sin(a),ground=islHeightJ(I,x,z);
-    if(ground<-.05 || I.keptClear?.(x,z)<6 || I.campBeach?.clearance(x,z)<3)continue;
-    const h=3.7+3.7*r();tree(x,z,ground,h,h*(.59+.14*r()),true);
+    const a=(j+.8*r())*TAU/fringe, gap=vnJ(Math.cos(a)*5.1,Math.sin(a)*5.1,seed+8), level=lerp(-.55,.45,r()), young=r();
+    if(gap<.36 || r()>2.2*(gap-.22))continue;
+    let radius=I.R*islShapeJ(I,a)*1.12;
+    while(radius>.8*I.R*islShapeJ(I,a) && bedAt(radius*Math.cos(a),radius*Math.sin(a))<level)radius-=.4;
+    const x=radius*Math.cos(a),z=radius*Math.sin(a),ground=bedAt(x,z);
+    // Boats come in to the landing of a tower.
+    if(ground<-.7 || I.keptClear?.(x,z)<15 || I.campBeach?.clearance(x,z)<5)continue;
+    const h=lerp(3.1,8.4,young**1.3)*lerp(.80,1.05,smooth(-.5,.5,ground));tree(x,z,ground,h,h*(.52+.20*r()));
   }
-  I.groveJob={steps:buildGroveWood(I,branches)};
+  I.groveJob={steps:buildGroveWood(I,branches)}; I.groveRoots=roots;
   return B.build();
 }
 
@@ -1851,12 +1891,39 @@ function* buildGroveWood(I,branches){
     if(part.twig)coastalTwig(wood,...part.twig);
     else wood.cyl(...part.cylinder);
     wood.rooted(first,part.ground);
+    if(part.taken)wood.mark(first,part.taken);
   }
   I.groveWood=wood.build();
   return I.groveWood;
 }
 
+// Their stilts are finer still. They are built between frames well before they can be made out, or at once for a voyage
+// that starts among them.
+function groveStilts(I,immediate=false){
+  const key=I.s+'/stilts';
+  const entry=nearbyScenery.get(key) || requestScenery(key,I.x,I.z,I.R+2600,buildGroveStilts(I.groveRoots));
+  if(immediate && entry.steps){
+    entry.mesh=finishScenery(entry.steps); entry.steps=null;
+    pendingScenery.delete(entry);
+  }
+  return entry.mesh;
+}
+function* buildGroveStilts(roots){
+  // A few trees to a mesh, so that no one frame has a whole island's roots to hand to the GPU.
+  const meshes=[];
+  for(let i=0;i<roots.length;i+=24){
+    const mesh=new WoodlandMesh();
+    for(const root of roots.slice(i,i+24)){
+      const first=mesh.count;
+      yield* stilts(mesh,mulberry32(root.seed),root);
+      mesh.rooted(first,root.ground);
+    }
+    if(mesh.count){ yield; meshes.push(mesh.build()); yield; }
+  }
+  return meshes;
+}
+
 // Queued and resident coastal work, for the diagnostic panel (#435).
 const coastWork = () => ({tiles:pendingCoastalTiles.size, scenery:pendingScenery.size, groves:pendingGroves.size,
   shoreJobs:ShorePropagation.jobs.length, resident:nearbyScenery.size});
-export { noRelief, WoodlandMesh, ISL_CELL, Islands, coastWork, SleeperPassage, addIslandScrub, bindCoastalSurvey, islandAttributes, reliefInstances, buildAtollGrove, buildIslandMesh, buildPalmGrove, buildScrubMesh, coastalRadius, coastalSurvey, collectMainlandBanks, collectShoreTurf, finishScenery, islHeightJ, islShapeJ, islandMeshRows, nearbyScenery, needleIslandRows, needleSurveyMesh, outerSkerries, polarSceneryView, prepareGroveWood, requestScenery, scheduleCoastWork, islandSightRange };
+export { noRelief, WoodlandMesh, ISL_CELL, Islands, coastWork, SleeperPassage, addIslandScrub, bindCoastalSurvey, islandAttributes, reliefInstances, buildAtollGrove, buildIslandMesh, buildPalmGrove, buildScrubMesh, coastalRadius, coastalSurvey, collectMainlandBanks, collectShoreTurf, finishScenery, groveStilts, islHeightJ, islShapeJ, strandBed, islandMeshRows, nearbyScenery, nearTreeMeshes, needleIslandRows, needleSurveyMesh, outerSkerries, polarSceneryView, prepareGroveWood, requestScenery, scheduleCoastWork, islandSightRange };

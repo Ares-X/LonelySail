@@ -1,7 +1,8 @@
+import sceneLabels from '../core/scene-identifiers.js';
 import { Globe, HARBOURS } from '../world/geography.js';
 import { inView, M4 } from '../core/math.js';
 import { Waves } from '../world/waves.js';
-import { harbourModel, harbourWorks } from '../world/landmarks.js';
+import { browModel, harbourModel, harbourWorks } from '../world/landmarks.js';
 
 // One record per charted berth. The colour pass and water reflection share the
 // same mesh, floating pose, lamp positions and saved cargo.
@@ -17,6 +18,16 @@ const HarbourScene = {
       const lamps=work.lamps.map(()=>[0,0,0]);
       return {key:port,name:port.name,port,work,mesh:work.mesh,model:M4.ident(),x:NaN,z:NaN,stamp:null,
         lamps,light:{lamp:lamps[0],secondLamp:[0,0,0,0]}};
+    });
+    const home=this.ports.find(({work})=>work.brow);
+    const brow={key:'home:brow',name:sceneLabels["gangway"],mesh:home.work.brow,light:home.light};
+    this.addPortProps((berth,objects)=>{
+      if (berth!==home) return;
+      if (brow.stamp!==berth.stamp || brow.x!==berth.x || brow.z!==berth.z) {
+        brow.model=browModel(berth.x-berth.work.x,berth.z-berth.work.z,berth.model);
+        brow.stamp=berth.stamp; brow.x=berth.x; brow.z=berth.z;
+      }
+      objects.push(brow);
     });
   },
   propCollectors:new Set(),

@@ -2,10 +2,11 @@ import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { runtimeHalted } from '../startup/runtime-status.js';
 import { Globe, templeSite } from '../world/geography.js';
-import { M4 } from '../core/math.js';
+import { M4, smooth } from '../core/math.js';
 import { beginCommands, beginPass, endPass, submitCommands } from './gpu.js';
 import { pipelinesReady } from './startup.js';
 import { Waves } from '../world/waves.js';
+import { Strand } from '../world/strand.js';
 import { Tide } from '../world/tide.js';
 import { WMap, Weather, elderWeather } from '../world/weather.js';
 import { Fish } from '../wildlife/flying-fish.js';
@@ -39,7 +40,7 @@ import { MirrorView, beginMirror, finishMirror } from './mirror-target.js';
 import { shoreBreakers } from './passes/shore-breakers.js';
 import { finishScene, resolveSceneDepth, sceneAir, scenePass } from './passes/composite.js';
 import { CampFirePass } from './passes/camp-fire.js';
-import { CampLife, CampShore, Fishing, HomeBay, drawFarLamp } from '../voyage/aboard.js';
+import { CampLife, CampShore, Fishing, HomeBay, drawFarLamp, nightSea } from '../voyage/aboard.js';
 
 // The mirror and main view share simulation poses, the coast streaming deadline and one GPU device.
 const mirrorProjectionScale = .84;
@@ -73,6 +74,10 @@ function drawVoyageFrame(omit, timer) {
     submitCommands();
     return true;
   }
+  // The sea off the palm cay is alight every night, off the other warm beaches on a few.
+  const beach=CampShore.place?.beach, abroad=nightSea();
+  Strand.fire=Math.max(abroad?.kind==='glow' ? 1.6*abroad.strength : 0,beach?.name==='palm' ? smooth(120,60,Math.hypot(Globe.dx(Waves.originX+Cam.pos[0]-beach.fire.x),Waves.originZ+Cam.pos[2]-beach.fire.z)) : 0);
+  Strand.survey(Cam.pos);
   // Catch-up steps still advance every animal and water contact. Both views
   // share the final poses, including when a test or photo renders twice.
   if (wildlifeFrameTime !== S.simT || Schools.survey!==Fishing.shoals) {

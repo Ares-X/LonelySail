@@ -142,7 +142,7 @@ function finishLeanStart(stands,started,later) {
   });
 }
 function finishStartupPrograms() {
-  bindWindPatches([PR.ocean, PR.oceanResolve, PR.shoreBreaker, PR.woodland, PR.woodShadow, PR.pineEdge, PR.shore, PR.portShadow].filter(p=>!p.absent));
+  bindWindPatches([PR.ocean, PR.oceanResolve, PR.shoreBreaker, PR.woodland, PR.woodShadow, PR.nearTree, PR.nearTreeShadow, PR.pineEdge, PR.shore, PR.portShadow].filter(p=>!p.absent));
   // Water parcels use the same dispersion as boat physics at both foam ages.
   const foamLag=new Float32Array(NW*4);
   for(let i=0;i<NW;i++){

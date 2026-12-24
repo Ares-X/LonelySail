@@ -9,6 +9,8 @@ import {house} from './port/houses.js';
 import {createParts,seeded,V} from './port/kit.js';
 import {distantTimber,houses,limewash,saltAir,silverHouse} from './port/weathering.js';
 import {bollard,cargo,lantern,winch} from './port/fittings.js';
+import {distantFront,housePaint} from './port/facade.js';
+import {pier} from './port/pier.js';
 import {glassFloat,fishBox,fishRack,gull} from './port/harvest.js';
 import {hangingNet,canvasLoad,creel,tarpaulin} from './port/nets.js';
 import {upperStreet} from './port/upper-street.js';
@@ -113,7 +115,7 @@ export function building(kit,lot,i,detail,look) {
     }
     const end=kind==='shop'?'west':name===sceneLabels['shore-chandler']?'east':null;
     const shell=!!end && !!look.hall;
-    const front=house(K,root,{...lot,rise,style,shell,route:'code',stone:masonry,close:!look.home||Math.hypot(x+27,z+107)<21});
+    const front=house(K,root,{...lot,rise,style,shell,route:'code',stone:masonry,trim:look.home&&housePaint(lot.at),close:!look.home||Math.hypot(x+27,z+107)<21});
     if(shell)fitHall(K,front,lot,look.hall.scene,rise,end);
     if(kind==='shop')bench(K,front,.52,.096,2.27);
     if(name===sceneLabels["harbor-office"]) {
@@ -132,7 +134,9 @@ export function building(kit,lot,i,detail,look) {
     if(name===sceneLabels["shipwrights-workshop"])look.lightSources.push(...lampPoints(K));
   } else {
     const tile=i%3===1?0x5b4840:slate;
-    silhouette(kit,{...lot,paint:lot.stone||kind==='market'?lot.paint:distantTimber(lot.paint,years)},rise,distantTimber(tile,houses[4]));
+    const wall=lot.stone?lot.paint:distantTimber(lot.paint,years), dressed=look.home&&!lot.stone;
+    silhouette(kit,{...lot,paint:wall},rise,distantTimber(tile,houses[4]));
+    if(dressed)distantFront(kit,{...lot,wall,trim,rise});
   }
   if(name===sceneLabels["harbor-office"])watch(kit,d,detail);
   if(!detail)return;
@@ -233,6 +237,7 @@ export function quayDetails(kit,plan,look) {
     layDeck(K,deck,0,(start+lip)/2,bridge.width,start-lip,false,true);
     const apron=K.group(g,sceneLabels["shopfront-platform"],x,y+.10,0);
     layDeck(K,apron,0,(lip-65.12)/2,21,lip+65.12,false,true);
+    pier(K,g,bridge);
     for(const u of [-1,1]) {
       // Leave a boarding gap by the skiff, with the line ending on its own post.
       const posts=u>0?[bridge.posts[0],-46.58,...bridge.posts.slice(1)]:bridge.posts;

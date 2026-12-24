@@ -6,6 +6,7 @@
 
 - 海图手写字使用马善政毛笔楷书的字形子集，依 SIL Open Font License 1.1 内嵌在离线 HTML 中。 [字体来源和许可证](https://github.com/googlefonts/mashanzheng)
 - 岸岩与地被贴图使用 Poly Haven 的 CC0 摄影材质（[Marble Cliff 05](https://polyhaven.com/a/marble_cliff_05)、[Cliff Side](https://polyhaven.com/a/cliff_side)、[Coast Sand Rocks 02](https://polyhaven.com/a/coast_sand_rocks_02)，[许可说明](https://polyhaven.com/license)），已直接嵌入 HTML 以便离线使用。
+- 近处阔叶树和灌木的枝干骨架由 [ez-tree](https://github.com/dgreenheck/ez-tree) 1.1.0（MIT，© 2024 Daniel Greenheck）生成，[bake-trees.mjs](../tools/bake-trees.mjs) 把枝条中心线和半径写进 `src/world/tree-skeletons.js`。树皮、叶片、远近两级网格和风由游戏自己画，包里的贴图和代码不进游戏，它也不在 `package.json` 里。
 
 ## 官网的自动航行背景
 
