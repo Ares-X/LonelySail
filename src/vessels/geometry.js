@@ -1,6 +1,6 @@
-import { TAU, scale3 } from '../core/math.js';
+import { scale3 } from '../core/math.js';
 import { destroyVesselMesh, vesselMesh } from './vessel-mesh.js';
-import { pearlHemp, wheelWood } from '../shaders/vessels.js';
+import { pearlHemp } from '../shaders/vessels.js';
 import { pearlCordMaterial } from './materials.js';
 import { MeshGeometry } from './mesh-geometry.js';
 import { padCuts } from './parts/to-mesh.js';
@@ -147,89 +147,4 @@ class MeshBuilder extends MeshGeometry {
   build() { return uploadVesselGeometry(this); }
 }
 
-function buildShipsWheel(oak, brass) {
-  const wheel = new MeshBuilder();
-  // Eight felloe pieces, each with a scarf and rounded, hand-worn arrises.
-  const profile=[[.426,-.026],[.437,-.043],[.449,-.049],[.495,-.049],[.508,-.037],
-    [.516,-.019],[.516,.022],[.499,.047],[.444,.047],[.427,.031],[.426,-.026]];
-  for (let piece=0;piece<8;piece++) {
-    const rim=[], finish=[];
-    for (const t of [0,.022,.20,.40,.60,.80,.978,1]) {
-      const row=[], tones=[];
-      for (const [r,z] of profile) {
-        const a=(piece+t)*TAU/8+.29+(r-.47)*1.6;
-        row.push([r*Math.sin(a),r*Math.cos(a),z]);
-        const joint=t===0 || t===1, rubbed=r>.495 || z<-.04;
-        tones.push(scale3(oak,(joint?.60:rubbed?1.19:1)*(.77+.07*Math.sin(piece*2.6))));
-      }
-      rim.push(row); finish.push(tones);
-    }
-    wheel.grid(rim,finish,wheelWood.felloe,false);
-  }
-  const grip = (angle,r) => [Math.sin(angle)*r,Math.cos(angle)*r,0];
-  const turns = [[.065,.035],[.31,.025],[.42,.043],[.51,.035],[.54,.027],[.59,.045],[.63,.044],[.655,.030],[.662,.014]];
-  for (let i = 0; i < 8; i++) {
-    const a = TAU*i/8;
-    for (let j = 1; j < turns.length; j++) {
-      const [r0,w0] = turns[j-1], [r1,w1] = turns[j];
-      const band = i === 0 && j >= 6;
-      wheel.cyl(grip(a,r0),grip(a,r1),w0,w1,12,band ? brass : oak,band ? 2 : wheelWood.spoke,j===turns.length-1);
-    }
-  }
-  // The iron spindle passes through a timber nave and turns the barrel ahead of it.
-  wheel.cyl([0,0,-.095],[0,0,.082],.103,.133,16,oak,15,true);
-  wheel.cyl([0,0,-.074],[0,0,-.049],.113,.117,16,brass,2,true);
-  wheel.cyl([0,0,-.107],[0,0,-.095],.043,.047,8,brass,2,true);
-  wheel.cyl([0,0,.075],[0,0,.545],.048,.048,12,brass,2,true);
-  wheel.cyl([0,0,.177],[0,0,.407],.115,.115,18,oak,15,true);
-  for (const z of [.169,.404]) wheel.cyl([0,0,z],[0,0,z+.012],.133,.133,18,oak,15,true);
-  return wheel;
-}
-
-function addWheelBitts(B, hub, deckY, oak, bronze) {
-  const [x,y,z]=hub;
-  const foot=deckY-y, at=(side,h,d)=>[x+side,y+h,z+d];
-  const iron=[.076,.069,.054], ropeTone=.156;
-  B.box(x-.193,deckY,z+.065,x+.193,deckY+.044,z+.54,oak,15);
-  // Bearing cheeks stand clear of the turns of rope between them.
-  for (const d of [.116,.469]) {
-    const levels=[[foot+.04,.151],[foot+.115,.151],[-.22,.079],[-.088,.090],[.02,.076],[.065,.038]];
-    for (let i=1;i<levels.length;i++) {
-      const [a,wa]=levels[i-1], [b,wb]=levels[i];
-      for (const face of [-.032,.032])
-        B.quad(at(-wa,a,d+face),at(wa,a,d+face),at(wb,b,d+face),at(-wb,b,d+face),oak,15);
-      for (const side of [-1,1])
-        B.quad(at(wa*side,a,d-.032),at(wa*side,a,d+.032),at(wb*side,b,d+.032),at(wb*side,b,d-.032),oak,15);
-    }
-    B.quad(at(-.038,.065,d-.032),at(.038,.065,d-.032),at(.038,.065,d+.032),at(-.038,.065,d+.032),oak,15);
-    B.cyl(at(0,0,d-.038),at(0,0,d+.038),.061,.061,14,bronze,2,true);
-    for(const side of [-1,1]) B.cyl(at(side*.101,foot+.09,d-.038),at(side*.101,foot+.09,d+.038),.015,.015,7,iron,2,true);
-  }
-  // Each end leaves the barrel tangentially and descends into a deck fairlead.
-  // The axle turns inside the rope as one fall pays out and the other hauls in.
-  const wrap=t=>at(.135*Math.cos(t*9*Math.PI),.135*Math.sin(t*9*Math.PI),.195+.193*t);
-  const falls=Array.from({length:73},(_,i)=>wrap(i/72));
-  for(const t of [0,1]) {
-    const [sx,,sz]=wrap(t), offset=t?-.018:.018;
-    const foot=[sx+offset,deckY+.075,sz];
-    if(t===0) falls.unshift(foot); else falls.push(foot);
-    B.cyl([sx+offset,deckY+.044,sz],[sx+offset,deckY+.078,sz],.051,.042,10,iron,2,true);
-    B.cyl([sx+offset,deckY+.078,sz],[sx+offset,deckY+.080,sz],.027,.027,10,scale3(iron,.41),0,true);
-  }
-  B.cord(falls,.021,ropeTone);
-}
-
-function addCapstan(B, capstanZ, capstanY, oak, tar, brass) {
-  // The capstan's bars cross above its bell, leaving room to walk around it.
-  B.cyl([0, capstanY, capstanZ], [0, capstanY + .11, capstanZ], .37, .31, 12, tar, 2);
-  B.cyl([0, capstanY + .10, capstanZ], [0, capstanY + .66, capstanZ], .30, .19, 12, oak,15);
-  B.cyl([0, capstanY + .64, capstanZ], [0, capstanY + .76, capstanZ], .285, .27, 12, brass, 2);
-  for (let i = 0; i < 12; i++) {
-    const rim = k => [.27 * Math.cos(k * TAU / 12), capstanY + .76, capstanZ + .27 * Math.sin(k * TAU / 12)];
-    B.tri([0, capstanY + .78, capstanZ], rim(i + 1), rim(i), oak,15);
-  }
-  for (const dx of [-1, 1]) B.cyl([-.57, capstanY + .70, capstanZ - .46 * dx],
-    [.57, capstanY + .70, capstanZ + .46 * dx], .037, .037, 8, oak,15,true);
-}
-
-export { RIG_SIDES, RIG_SPANS, runningRigLayout, sheetColor, MeshBuilder, addCapstan, addWheelBitts, buildShipsWheel, replaceVesselPart, rigSpans, uploadVessel, vesselPartSnapshot };
+export { RIG_SIDES, RIG_SPANS, runningRigLayout, sheetColor, MeshBuilder, replaceVesselPart, rigSpans, uploadVessel, vesselPartSnapshot };

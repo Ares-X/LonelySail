@@ -266,7 +266,6 @@ fn positionVessel() {
     var local_5: vec2<f32>;
     var local_6: f32;
     var canvas: bool;
-    var a: f32;
     var local_7: vec2<f32>;
     var local_8: vec2<f32>;
     var uv_2: vec2<f32>;
@@ -443,13 +442,6 @@ fn positionVessel() {
     canvas = (aMat_1 > 0.5f) && (aMat_1 < 1.5f);
     if (aMat_1 == 22f) {
         vUV = aCol_1.xy;
-    }
-    if (aMat_1 == 36f) {
-        vUV = vec2<f32>(aPos_1.x + 0.63f * aPos_1.y, length(aPos_1.xy) + 0.58f * aPos_1.z);
-    }
-    if (aMat_1 == 37f) {
-        a = floor(atan2(aPos_1.x, aPos_1.y) / 0.7853982f + 0.5f) * 0.7853982f;
-        vUV = vec2<f32>(dot(aPos_1.xy, vec2<f32>(sin(a), cos(a))), dot(aPos_1.xy, vec2<f32>(cos(a), -sin(a))) + 0.65f * aPos_1.z);
     }
     if (aMat_1 == 23f) {
         vUV = aPos_1.xy;

@@ -136,19 +136,6 @@ function addFleetHull(B, ship, centerX, palette) {
   }
 }
 
-// A solid blade from ordered convex sections in the y/z plane. Its stock is the local y axis.
-function addRudderBlade(mesh, outline, thickness, color) {
-  const faces = [-1, 1].map(side => outline.map(([y, z]) => [side * thickness / 2, y, z]));
-  for (let i = 1; i < outline.length - 1; i++) {
-    mesh.tri(faces[0][0], faces[0][i], faces[0][i + 1], color, 5);
-    mesh.tri(faces[1][0], faces[1][i + 1], faces[1][i], color, 5);
-  }
-  for (let i = 0; i < outline.length; i++) {
-    const next = (i + 1) % outline.length;
-    mesh.quad(faces[0][i], faces[1][i], faces[1][next], faces[0][next], color, 5);
-  }
-}
-
 function addPennant(mesh, z, top, length, height, color, notch) {
   // Both edges reach the tip; the midline is shortened for a swallowtail.
   const painted = typeof color === 'function';
@@ -165,24 +152,4 @@ function addPennant(mesh, z, top, length, height, color, notch) {
   }
 }
 
-function addPaneLantern(mesh, [x,y,z], size, brass, frame, pane) {
-  const point=(r,h,a=0)=>[x+size*r*Math.sin(a),y+size*h,z+size*r*Math.cos(a)];
-  for(const [lo,hi,r0,r1,tone] of [
-    [-.185,-.155,.077,.124,brass],[-.155,-.124,.124,.101,frame],
-    [.130,.148,.142,.158,brass],[.148,.209,.158,.087,frame],
-    [.209,.242,.082,.061,brass],[.253,.269,.081,.042,frame]
-  ]) {
-    mesh.cyl(point(0,lo),point(0,hi),r0*size,r1*size,8,tone,2,true);
-  }
-  for(let i=0;i<8;i++){
-    const a=i*TAU/8, b=(i+1)*TAU/8;
-    const low=point(.099,-.124,a), high=point(.14,.130,a);
-    mesh.quad(low,point(.099,-.124,b),point(.14,.130,b),high,scale3(pane,.89+.09*Math.cos(i*2)),3);
-    mesh.cyl(low,high,.009*size,.008*size,6,brass,2);
-    if(i%2===0) {
-      mesh.cyl(point(.055,.23,a),point(.055,.259,a),.008*size,.005*size,5,brass,2);
-    }
-  }
-}
-
-export { addFleetHull, addPaneLantern, addPennant, addRudderBlade, deckStation, fishingHand };
+export { addFleetHull, addPennant, deckStation, fishingHand };

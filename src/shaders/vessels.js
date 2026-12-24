@@ -7,8 +7,7 @@ const pearlFinish = {bronze:32};
 const farPierLens=3.25; // the second green light on the finished landing stage
 const shoreCanvas=19.25; // dock awnings, postal sails and hand-sized signal flags
 const pearlSideLamp = [2.27,6.44,-14.06];
-const wheelWood = {felloe:36, spoke:37};
 // Mean albedo of the tarred hemp, shared by the tubes and the filtered sailing rig.
 const pearlHemp = [.8439,.7395,.5916], pearlSheetTone = .15;
 const pearlYardZ = .34;
-export { CLAW_OPENING, coastMaterial, farPierLens, junkDeckWashSpan, pearlFinish, pearlGlass, pearlHemp, pearlSheetTone, pearlSideLamp, pearlYardZ, shoreCanvas, wheelWood };
+export { CLAW_OPENING, coastMaterial, farPierLens, junkDeckWashSpan, pearlFinish, pearlGlass, pearlHemp, pearlSheetTone, pearlSideLamp, pearlYardZ, shoreCanvas };

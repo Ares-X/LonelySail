@@ -883,7 +883,6 @@ fn shadeVessel() {
     var hullFilm: f32;
     var envK: f32;
     var emit: vec3<f32>;
-    var rubbedOak: bool;
     var loom: vec2<f32>;
     var panel: vec2<f32>;
     var hand: f32;
@@ -920,7 +919,6 @@ fn shadeVessel() {
     var bolt: f32;
     var piece: f32;
     var along: f32;
-    var outer: f32;
     var pixel: f32;
     var cut: f32;
     var repair: f32;
@@ -994,7 +992,6 @@ fn shadeVessel() {
     var skyProbeUVD: vec3<f32>;
     var skyRadianceAtUv: vec2<f32>;
     var skyRadianceAtLod: f32;
-    var rings: f32;
     var pores: f32;
     var fibres: f32;
     var exposed: f32;
@@ -1005,37 +1002,8 @@ fn shadeVessel() {
     var turn: f32;
     var twist: f32;
     var h: f32;
-    var uv_7: vec2<f32>;
-    var plank: f32;
     var side: f32;
-    var phase: f32;
-    var butt: f32;
-    var piece_1: f32;
-    var stock_1: f32;
-    var stoneHashP14: vec2<f32>;
-    var sweep_2: f32;
-    var stoneNoiseP25: vec2<f32>;
-    var grain_3: f32;
-    var stoneNoiseP26: vec2<f32>;
-    var finePore: f32;
-    var stoneNoiseP27: vec2<f32>;
-    var seam_2: f32;
-    var aa_4: f32;
-    var oakum: f32;
-    var bevel: f32;
-    var seamAO: f32;
-    var plugs: vec2<f32>;
-    var plug: f32;
     var crown: f32;
-    var warmOak: vec3<f32>;
-    var puddle: f32;
-    var dampSpray: f32;
-    var film_3: f32;
-    var res: f32;
-    var bend: f32;
-    var stoneNoiseP28: vec2<f32>;
-    var rings_1: f32;
-    var resolved_2: f32;
     var shell_1: bool;
     var bend_1: f32;
     var stoneNoiseP29: vec2<f32>;
@@ -1529,7 +1497,6 @@ fn shadeVessel() {
     hullFilm = 0f;
     envK = -1f;
     emit = vec3<f32>(0f, 0f, 0f);
-    rubbedOak = (vM_1 == 36f) || (vM_1 == 37f);
     let oldWood = (vM_1 > 46.5f) && (vM_1 < 51.5f);
     let agedKind = (vM_1 > 46.5f) && (vM_1 < 61.5f);
     var rent = Rent(1f, 1f, 0f);
@@ -1787,72 +1754,6 @@ fn shadeVessel() {
             alb_1 = vec3<f32>(0.8439f, 0.7395f, 0.5916f) * vC_1.z * (1f + 0.23f * twist);
             gloss_1 = 8f;
             specK_1 = 0.009f;
-        } else if (vM_1 == 31f) {
-            uv_7 = vUV_1;
-            plank = floor(uv_7.x / 0.28f);
-            let uv70uValue = uv_7.x;
-            // A spray follows the woody bough. Three tapered fans leave gaps
-            // between twigs and thin towards the salt-exposed tip.
-            side = uv70uValue - floor(uv70uValue / 0.28f) * 0.28f;
-            let plankValue = plank;
-            phase = (plankValue - floor(plankValue / 4f) * 4f) * 1.21f;
-            let uv7Value = uv_7.y + phase;
-            butt = uv7Value - floor(uv7Value / 4.84f) * 4.84f;
-            piece_1 = floor((uv_7.y + phase) / 4.84f);
-            stoneHashP14 = vec2<f32>(plank, piece_1);
-            let stoneHashSample14 = stoneHash(&stoneHashP14);
-            stock_1 = stoneHashSample14;
-            stoneNoiseP25 = uv_7 * vec2<f32>(6f, 0.78f) + vec2(stock_1 * 2f);
-            let stoneNoiseSample25 = stoneNoise(&stoneNoiseP25);
-            sweep_2 = stoneNoiseSample25;
-            stoneNoiseP26 = uv_7 * vec2<f32>(86f, 3f) + vec2<f32>(2.2f * sweep_2, stock_1);
-            let stoneNoiseSample26 = stoneNoise(&stoneNoiseP26);
-            grain_3 = stoneNoiseSample26;
-            stoneNoiseP27 = uv_7 * vec2<f32>(210f, 9f) + vec2<f32>(3.1f * grain_3, stock_1 * 5f);
-            let stoneNoiseSample27 = stoneNoise(&stoneNoiseP27);
-            finePore = stoneNoiseSample27;
-            seam_2 = min(min(side, 0.28f - side), min(butt, 4.84f - butt));
-            aa_4 = max(0.001f, fwidth(uv_7.x) + fwidth(uv_7.y) * 0.18f);
-            oakum = (1f - smoothstep(0.002f, 0.0065f + aa_4, seam_2)) * 0.0085f / (0.0085f + aa_4);
-            bevel = smoothstep(0.003f, 0.02f, seam_2) * (1f - smoothstep(0.02f, 0.042f, seam_2));
-            seamAO = 1f - 0.22f * exp(-seam_2 / 0.016f);
-            plugs = vec2<f32>(min(side, 0.28f - side) - 0.058f, min(butt, 4.84f - butt) - 0.079f);
-            plug = 1f - smoothstep(0.009f, 0.014f + min(0.004f, aa_4), length(plugs));
-            plug = plug * (1f - smoothstep(0.01f, 0.045f, aa_4));
-            // Overlapping scaffold limbs carry crowns at different heights. Small
-            // gaps below outer branches expose sky, grass, or a tree behind them.
-            crown = sin(3.14159f * clamp(side / 0.28f, 0f, 1f));
-            warmOak = mix(vC_1 * vec3<f32>(1.06f, 0.97f, 0.86f), vC_1 * vec3<f32>(0.92f, 1f, 1.06f)
-                + vec3<f32>(0.032f, 0.03f, 0.025f), vec3(0.45f + 0.35f * sweep_2));
-            alb_1 = warmOak * (0.62f + 0.32f * stock_1 + 0.24f * sweep_2 + 0.18f * grain_3 + 0.08f * (finePore
-                - 0.5f)) * seamAO * (1f - 0.32f * plug);
-            alb_1 = mix(alb_1, vec3<f32>(0.022f, 0.021f, 0.019f), vec3(oakum));
-            // Rain pools into shallow plank hollows; even dry decks keep a subtle salt-burnished
-            // satin sheen and faint damp spray patches along the waterways.
-            puddle = unnamed.uWet * smoothstep(0.26f, 0.76f, 0.54f * sweep_2 + 0.26f * (1f - stock_1) + 0.2f
-                * grain_3);
-            dampSpray = (1f - unnamed.uWet) * smoothstep(0.6f, 0.9f, 0.58f * sweep_2 + 0.26f * (1f - stock_1)
-                + 0.16f * grain_3) * 0.26f;
-            film_3 = clamp(max(puddle, dampSpray), 0f, 1f) * (1f - 0.85f * oakum);
-            alb_1 = alb_1 * (1f - 0.42f * puddle - 0.12f * dampSpray);
-            res = 1f - smoothstep(0.012f, 0.065f, aa_4);
-            relief = (0.0014f * grain_3 + 0.0007f * finePore + 0.0009f * crown + 0.001f * bevel - 0.0032f
-                * oakum - 0.0012f * plug) * res * (1f - 0.58f * puddle);
-            timberFilm = max(film_3, 0.18f * (1f - oakum) * (1f - 0.45f * unnamed.uWet));
-            gloss_1 = mix(mix(20f, 32f, crown * (1f - oakum)), 112f, puddle);
-            specK_1 = mix(mix(0.048f, 0.092f, bevel + 0.5f * crown) * (1f - 0.85f * oakum), 0.34f, puddle);
-        } else if rubbedOak {
-            stoneNoiseP28 = vUV_1 * vec2<f32>(2f, 6f);
-            let stoneNoiseSample28 = stoneNoise(&stoneNoiseP28);
-            // Hands burnish the rim and handles. Their turned profile supplies the
-            // normal; fine growth rings only tint the surface where a pixel resolves them.
-            bend = stoneNoiseSample28;
-            rings_1 = vUV_1.y * 18f + 0.65f * bend;
-            resolved_2 = 1f - smoothstep(0.16f, 0.5f, fwidth(rings_1));
-            alb_1 = alb_1 * (0.95f + 0.13f * (bend - 0.5f) + 0.052f * cos(6.2831855f * rings_1) * resolved_2);
-            timberFilm = 0.11f + 0.26f * unnamed.uWet;
-            gloss_1 = 36f;
-            specK_1 = 0.088f;
         } else if ((((vM_1 == 5f) || (vM_1 == 15f)) || (vM_1 == 17f)) || (vM_1 == 18f)) || (vM_1 == 46f) {
             shell_1 = (vM_1 == 17f) || (vM_1 == 18f);
             stoneNoiseP29 = vUV_1 * vec2<f32>(0.94f, 3.1f);
@@ -2656,7 +2557,7 @@ fn shadeVessel() {
             relief = cloth.relief;
         }
     }
-    if (((((((((vM_1 == 1f) || (vM_1 == 5f)) || (vM_1 == 15f)) || (vM_1 == 40f)) || (vM_1 == 46f)) || (vM_1 == 31f)) || (vM_1 == 17f)) || (vM_1 == 18f)) || (vM_1 == 19f)) || (vM_1 == 22f) || (vM_1 == 7.34375f) || (vM_1 == 7.328125f) {
+    if ((((((((vM_1 == 1f) || (vM_1 == 5f)) || (vM_1 == 15f)) || (vM_1 == 40f)) || (vM_1 == 46f)) || (vM_1 == 17f)) || (vM_1 == 18f)) || (vM_1 == 19f)) || (vM_1 == 22f) || (vM_1 == 7.34375f) || (vM_1 == 7.328125f) {
         dx_5 = dpdx(vW_1);
         dy_5 = dpdy(vW_1);
         across_1 = cross(dy_5, N_2);
@@ -2674,7 +2575,7 @@ fn shadeVessel() {
         local_13 = unnamed.uWet;
     }
     surfaceWet = local_13;
-    if (vM_1 == 17f) || (vM_1 == 18f) || (vM_1 == 31f) {
+    if (vM_1 == 17f) || (vM_1 == 18f) {
         surfaceWet = 0f;
     }
     if agedKind && (vM_1 != 52f) {
@@ -2783,8 +2684,7 @@ fn shadeVessel() {
     lit_1 = hemi + (sunlight * ndl_2 + moonlight * max(dot(N_2, unnamed.uMoonDir), 0f)) * scatter;
     col = alb_1 * lit_1;
     let phi9560Value = (vM_1 == 17f) || (vM_1 == 18f) || (vM_1 == 45f) || (vM_1 == 5f) || (vM_1 == 15f);
-    let rubbedOakValue = rubbedOak;
-    vesselHull = (phi9560Value || rubbedOakValue || (agedKind && ((vM_1 < 53.5f) || (vM_1 > 59.5f))));
+    vesselHull = (phi9560Value || (agedKind && ((vM_1 < 53.5f) || (vM_1 > 59.5f))));
     let sampleValue = (vesselHull || cloth);
     let conditionValue86 = sampleValue && (vW_1.y > -0.6f);
     if conditionValue86 && (vW_1.y < 8.5f) {
@@ -2873,9 +2773,7 @@ fn shadeVessel() {
         col += sunlight * grazingSheen(N_2, V_2, L, gloss_1) * smoothstep(0.02f, 0.07f, specK_1);
     }
     let phi10069Value = (vM_1 == 5f) || (vM_1 == 15f);
-    let rubbedOakValue2 = rubbedOak;
-    let sampleValue2 = (phi10069Value || rubbedOakValue2);
-    if (sampleValue2 || (vM_1 == 31f)) {
+    if phi10069Value {
         coatFr = 0.04f + 0.54f * pow(1f - ndv, 3.6f);
         coatGloss = mix(68f, 148f, unnamed.uWet);
         coatMask = (0.28f + 0.72f * timberFilm) * smoothstep(-0.02f, 0.18f, ndl_2);
@@ -2889,7 +2787,7 @@ fn shadeVessel() {
     let nightFinishValue = (nightFinish > 0f);
     conditionValue92 = nightFinishValue;
     if nightFinishValue {
-        conditionValue92 = vesselHull || (vM_1 == 31f);
+        conditionValue92 = vesselHull;
     }
     if conditionValue92 {
         moonDew = pow(1f - ndv, 3.1f) * (0.32f + 0.68f * ndm) * (1f - 0.8f * vaultShade);
