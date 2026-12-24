@@ -37,6 +37,14 @@ async function tieUp(page) {
   await page.locator('#shore-drop').click();
   await page.evaluate(() => { for (let i = 0; i < 500; i++) sailQA.step(.05); });
 }
+// Three kilometres off the tower, she goes down.
+async function sink(page) {
+  await page.evaluate(() => { const {returnToVoyage, Boat, step, VoyageSurvival} = sailQA, {x, z, seaward} = keeper.posts;
+    returnToVoyage({ship:Boat.ship.id, x:x + 3000*seaward[0], z:z + 3000*seaward[1], heading:0, u:0, v:0, area:0, sheet:.6, autoTrim:true, hour:10, hourTgt:null});
+    for (let i = 0; i < 20; i++) step(.05, 0);
+    VoyageSurvival.lose('进水沉没'); });
+  await page.waitForFunction(() => sailQA.Ledger.state.navigation.casualty);
+}
 async function ashore(page) {
   await page.locator('#shore-land').click();
   await until(page, () => sailQA.CampShore.active && !sailQA.CampShore.crossing);
@@ -69,6 +77,26 @@ runBrowserSmoke(async browser => {
   await buy('hearth').click();
   await page.waitForFunction(() => sailQA.Ledger.state.freight.cargo?.parts?.length === 1);
   for (const id of ['mooring', 'watch']) assert.ok(!await buy(id).count() || await buy(id).isDisabled(), 'the Egret has no room for ' + id);
+  // Lost on the way, the lot goes down with her: nothing comes back, and the desk sells another.
+  await page.keyboard.press('Escape');
+  await page.locator('#launch').click();
+  await page.waitForFunction(() => document.querySelector('#hud').classList.contains('underway'));
+  await sink(page);
+  const lost = {coins:350, parts:null, works:[], facts:['rose_swell_light']};
+  const left = async () => { const {coins, parts, works, facts} = await state(page); return {coins, parts, works, facts}; };
+  assert.deepEqual(await left(), lost);
+  await page.reload();
+  await waitForVoyageFrame(page);
+  await page.waitForFunction(() => sailQA.VoyageSurvival.loaded && document.querySelector('#wreck-report').open);
+  await choose(page);
+  await page.locator('#wreck-return').click();
+  await page.waitForFunction(() => !sailQA.Ledger.state.navigation.casualty && !document.querySelector('#wreck-report').open);
+  assert.deepEqual(await left(), lost);
+  await page.evaluate(() => sailQA.Ledger.change(draft => { draft.coins = 500; }));
+  await page.keyboard.press('k');
+  await page.locator('[data-office=freight]').click();
+  await buy('hearth').click();
+  await page.waitForFunction(() => sailQA.Ledger.state.freight.cargo?.parts?.length === 1);
   await page.locator('[data-office-key=stores-return]').click();
   await page.waitForFunction(() => !sailQA.Ledger.state.freight.cargo);
   await page.keyboard.press('Escape');
@@ -158,11 +186,7 @@ runBrowserSmoke(async browser => {
   // Lost at sea afterwards. The captain comes back to the tower with the free Egret, and business stays with the port.
   await page.locator('#anchor-raise').click();
   await page.evaluate(() => { for (let i = 0; i < 200; i++) sailQA.step(.05); });
-  await page.evaluate(() => { const {returnToVoyage, Boat, step, VoyageSurvival} = sailQA, {x, z, seaward} = keeper.posts;
-    returnToVoyage({ship:Boat.ship.id, x:x + 3000*seaward[0], z:z + 3000*seaward[1], heading:0, u:0, v:0, area:0, sheet:.6, autoTrim:true, hour:10, hourTgt:null});
-    for (let i = 0; i < 20; i++) step(.05, 0);
-    VoyageSurvival.lose('进水沉没'); });
-  await page.waitForFunction(() => sailQA.Ledger.state.navigation.casualty);
+  await sink(page);
   await page.evaluate(() => { for (let i = 0; i < 80; i++) sailQA.step(.05); });
   assert.match(await page.locator('#wreck-loss').textContent(), /白鹭已经送到塔下/);
   await page.locator('#wreck-return').filter({hasText:'回帆海盆灯塔'}).click();
