@@ -3,13 +3,14 @@ import { Globe } from '../world/geography.js';
 import { lerp, smooth } from '../core/math.js';
 import { BILLET, CampfireSimulation, createFireIllumination } from './campfire.js';
 import { ARMFUL, Firewood } from './firewood.js';
-import { campRoof } from '../world/camp-canopy-layout.js';
+import { campRoof, openSky } from '../world/camp-canopy-layout.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
 import { Weather } from '../world/weather.js';
 import { CampAudio } from '../audio/camp-ambience.js';
 import { Storm } from '../world/storm.js';
 import { CampCooking } from './cooking.js';
+import { CampSite, campBeaches } from './beaches.js';
 import { campText } from './text.js';
 import { poseHandLamp } from './controls.js';
 import { Ledger } from '../storage/ledger.js';
@@ -21,15 +22,21 @@ import { harbourRenderer } from '../render/coordinator.js';
 
 // The simulation owns time. Rendering, sound and cooking all borrow this step's sample.
 const CampLife = {
-  roof:campRoof, visit:0, site:null, current:null, wood:null,
+  visit:0, beach:null, site:null, current:null, wood:null,
+  // There is one canvas aboard. pitched says on which beach it stands, and where, until it is taken down.
+  pitched:null, rigged:0,
+  get up() { return !!this.pitched && this.pitched.id===this.beach?.id; },
+  get roof() { return this.up ? campRoof : openSky; },
+  // The stones of the last fire on this beach.
+  get hearth() { return this.up ? this.pitched : Ledger.state?.camp?.hearths[this.beach?.id] ?? null; },
   coverage(u,v) {
     const r=this.roof;
     return smooth(-.10,.12,Math.min(u-r.uMin,r.uMax-u,v-r.vMin,r.vMax-v));
   },
   sample() { return this.current; },
-  inReach() { return !!this.site && CampShore.distanceTo(0,0)<=2.9; },
-  // This is the single hearth on Wind-Pine Isle. Off shore, catch up only
-  // when it is visited, saved or rested beside. No graphics stay allocated.
+  inReach() { return this.up && CampShore.distanceTo(0,0)<=2.9; },
+  // There is a single fire. Off shore, catch up only when it is visited, saved or rested beside.
+  // No graphics stay allocated.
   advanceFire() {
     if (!this.fire) return;
     // A navigation restore can move the voyage clock back, as for ground moisture.
@@ -38,12 +45,14 @@ const CampLife = {
   },
   checkpoint() {
     this.advanceFire();
-    return {fire:this.fire?.checkpoint(),wood:this.wood?.checkpoint()};
+    return {fire:this.fire?.checkpoint(),wood:this.wood?.checkpoint() ?? this.stowed?.wood,beach:this.wood?.beach.id ?? this.stowed?.id,pitched:this.pitched};
   },
   restore(saved,time) {
     this.fire=CampfireSimulation.restore(saved?.fire,time);
     this.fireTime=time;
-    this.wood=null; this.stowed=saved?.wood;
+    this.wood=null; this.stowed=saved?.wood && {id:saved.beach,wood:saved.wood};
+    const at=saved?.pitched, beach=at && campBeaches.find(({id})=>id===at.id);
+    this.pitched=beach && Number.isFinite(at.u) && Number.isFinite(at.v) && !beach.refuses(at.u,at.v) ? {id:at.id,u:at.u,v:at.v} : null;
   },
   rest(hours) {
     if (!this.fire) return;
@@ -53,37 +62,73 @@ const CampLife = {
     this.wood?.refresh();
     if (this.current) { this.refresh(0); CampCooking.update(0); }
   },
-  enter(site) {
-    if (this.site===site) return;
-    if (this.site) this.leave();
-    this.site=site;
-    if (!this.fire) {
-      this.fire=new CampfireSimulation();
-      this.fireTime=S.simT;
-    }
+  enter(beach) {
+    if (this.beach===beach) return;
+    if (this.beach) this.leave();
+    this.beach=beach;
+    // Away from the beach it was left on, the canvas is back aboard and that fire is out.
+    if (this.pitched && !this.up) this.strike();
+    this.fire??=new CampfireSimulation();
+    this.fireTime??=S.simT;
     this.advanceFire();
-    if (!this.wood) { this.wood=new Firewood(site); this.wood.restore(this.stowed); }
+    if (this.wood?.beach!==beach) {
+      this.wood=new Firewood(beach);
+      if (this.stowed?.id===beach.id) this.wood.restore(this.stowed.wood);
+      this.stowed=null;
+    }
     this.wood.refresh();
-    this.illumination=createFireIllumination(site.id);
-    const r=this.roof;
-    this.origin=site.fire;
-    this.floorY=site.ground(0,0);
-    const canvasU=(r.uMin+r.uMax)*.5, canvasV=(r.vMin+r.vMax)*.5;
-    this.canvasOrigin=site.world(canvasU,canvasV);
-    this.pinesOrigin=site.world(1.5,8.5);
-    this.current={visit:++this.visit,elapsed:S.simT,fire:null,light:this.illumination.state,
-      steps:new Float32Array(8*4),lantern:[0,0,0,0],firePoint:[0,0,0],weather:{wetOpen:0,wetCovered:0},listener:{},roofAxes:site.axes,
-      canvasPoint:[0,site.ground(canvasU,canvasV)+(r.frontHeight+r.backHeight)*.5,0],
-      pinesPoint:[0,site.ground(1.5,8.5)+2.6,0],
-      roofHeights:[site.ground((r.uMin+r.uMax)*.5,r.vMin)+r.frontHeight,
-                   site.ground((r.uMin+r.uMax)*.5,r.vMax)+r.backHeight]};
-    const ground=this.lastGround;
-    if (ground?.site===site) {
+    this.illumination=createFireIllumination(beach.id);
+    this.current={beach:beach.name,visit:++this.visit,elapsed:S.simT,fire:null,light:this.illumination.state,rise:+this.up,
+      steps:new Float32Array(8*4),lantern:[0,0,0,0],firePoint:[0,0,0],weather:{wetOpen:0,wetCovered:0},listener:{},roofAxes:beach.axes,
+      canvasPoint:[0,0,0],brushPoint:[0,beach.ground(1.5,8.5)+2.6,0],roofHeights:[0,0]};
+    this.brushOrigin=beach.world(1.5,8.5);
+    const ground=this.lastGround, same=ground?.beach===beach;
+    if (same) {
       this.current.weather.wetOpen=ground.open;
       this.current.weather.wetCovered=ground.covered;
     }
-    this.refresh(ground?.site===site ? Math.max(0,S.simT-ground.time) : 0);
+    this.settle();
+    this.refresh(same ? Math.max(0,S.simT-ground.time) : 0);
     CampCooking.enter();
+  },
+  // Everything about the camp is measured from its fire. Take those measures again when the fire has moved.
+  settle() {
+    const site=this.site=new CampSite(this.beach,this.hearth ?? undefined), sample=this.current;
+    this.rigged++;
+    this.origin=site.fire;
+    this.floorY=site.ground(0,0);
+    const {roof}=this, u=(roof.uMin+roof.uMax)*.5, v=(roof.vMin+roof.vMax)*.5;
+    this.canvasOrigin=site.world(u,v);
+    if (!this.up) return;
+    sample.canvasPoint[1]=site.ground(u,v)+(roof.frontHeight+roof.backHeight)*.5;
+    sample.roofHeights[0]=site.ground(u,roof.vMin)+roof.frontHeight;
+    sample.roofHeights[1]=site.ground(u,roof.vMax)+roof.backHeight;
+  },
+  // The canvas goes up with its fire at u, v on the beach. The ring of stones is what stays when it comes down.
+  pitch({u,v}) {
+    if (this.up || this.beach.refuses(u,v)) return false;
+    const {beach}=this;
+    this.pitched={id:beach.id,u,v};
+    this.fire=new CampfireSimulation(); this.fireTime=S.simT;
+    this.current.rise=0;
+    this.current.weather.wetCovered=this.current.weather.wetOpen;
+    this.settle(); this.refresh(0);
+    CampAudio.gather();
+    const old=Ledger.state?.camp?.hearths[beach.id];
+    if (Ledger.state && (old?.u!==u || old.v!==v)) Ledger.change(draft=>{
+      draft.camp??={hearths:{}};
+      draft.camp.hearths[beach.id]={u,v};
+    }).catch(error=>toast(error.message));
+    return true;
+  },
+  // Rolled up and carried back. What was burning is put out, and wood left over stays by the stones.
+  strike() {
+    this.wood?.stack();
+    this.pitched=null;
+    this.fire=new CampfireSimulation(); this.fireTime=S.simT;
+    if (!this.current) return;
+    this.settle(); this.refresh(0);
+    CampAudio.gather();
   },
   advanceWetness(value,target,dt) {
     return lerp(value,target,-Math.expm1(-dt/(target>value?25:180)));
@@ -92,22 +137,24 @@ const CampLife = {
     const sample=this.current, listener=sample.listener, local=sample.weather;
     const w=Weather.cur, pos=CampShore.player, uv=this.site.local(pos.x,pos.z);
     sample.elapsed=S.simT;
+    if (this.up) sample.rise=Math.min(1,sample.rise+dt/1.6);
     sample.fire=this.fire.snapshot(S.simT);
     sample.firePoint[0]=Globe.dx(this.origin.x-Waves.originX);
     sample.firePoint[1]=this.floorY+.11;
     sample.firePoint[2]=this.origin.z-Waves.originZ;
     sample.canvasPoint[0]=Globe.dx(this.canvasOrigin.x-Waves.originX);
     sample.canvasPoint[2]=this.canvasOrigin.z-Waves.originZ;
-    sample.pinesPoint[0]=Globe.dx(this.pinesOrigin.x-Waves.originX);
-    sample.pinesPoint[2]=this.pinesOrigin.z-Waves.originZ;
+    sample.brushPoint[0]=Globe.dx(this.brushOrigin.x-Waves.originX);
+    sample.brushPoint[2]=this.brushOrigin.z-Waves.originZ;
     local.rain=w.rain; local.wind=w.wind; local.fog=w.fog;
     local.sunElevation=Sky.sunDir[1]; local.sun=Math.max(0,local.sunElevation);
     [local.windX,local.windZ]=windAt(this.origin.x,this.origin.z,w);
     [local.roofX,local.roofZ]=windAt(this.canvasOrigin.x,this.canvasOrigin.z,w);
     const trail=sample.steps;
-    if(!trail[3] || Math.hypot(uv.u-trail[0],uv.v-trail[1])>.25) {
+    const u=uv.u+this.site.u, v=uv.v+this.site.v;
+    if(!trail[3] || Math.hypot(u-trail[0],v-trail[1])>.25) {
       trail.copyWithin(4,0,-4);
-      trail[0]=uv.u;trail[1]=uv.v;trail[3]=1;
+      trail[0]=u;trail[1]=v;trail[3]=1;
     }
     trail[2]=S.simT;
     // One swinging pool of light for the sand, the undergrowth and the pit.
@@ -136,12 +183,12 @@ const CampLife = {
   },
   // The hearth, the wood lying about and whatever is over the fire, for the hand that reaches for them (reach.js).
   things() {
-    const things=[{id:'hearth',u:0,v:0,h:.2,r:.62,reach:2.9,act:this.hearthOrder()}];
+    const things=this.up ? [{id:'hearth',u:0,v:0,h:.2,r:.62,reach:2.9,act:this.hearthOrder()}] : [];
     if (!CampShore.seated && this.wood.carried<ARMFUL) for (const piece of this.wood.lying) {
-      things.push({id:piece.id,u:piece.u,v:piece.v,h:.1,r:.35,reach:2,
+      things.push({id:piece.id,...this.site.from(piece),h:.1,r:.35,reach:2,
         act:[campText(piece.kind==='drift' ? 'takeDriftwood' : 'takeBough'),()=>this.gather(piece)]});
     }
-    return things.concat(CampCooking.things());
+    return this.up ? things.concat(CampCooking.things()) : things;
   },
   hearthOrder() {
     const {fire,weather}=this.current, laid=Math.round(fire.fuel/BILLET);
@@ -188,10 +235,10 @@ const CampLife = {
     if (!this.current) return;
     CampCooking.leave();
     this.wood.stack();
-    this.lastGround={site:this.site,time:S.simT,open:this.current.weather.wetOpen,covered:this.current.weather.wetCovered};
+    this.lastGround={beach:this.beach,time:S.simT,open:this.current.weather.wetOpen,covered:this.current.weather.wetCovered};
     CampFirePass.release();
     harbourRenderer?.camp.release();
-    this.site=this.current=this.illumination=null;
+    this.beach=this.site=this.current=this.illumination=null;
   }
 };
 

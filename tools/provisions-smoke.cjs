@@ -272,7 +272,7 @@ async function main() {
       await sailQA.Ledger.change(draft => { draft.provisions.firestarter = 0; });
       const sim = new sailQA.CampfireSimulation();
       sailQA.CampShore.distanceTo = () => 1.0;
-      sailQA.CampLife.site = {};
+      Object.assign(sailQA.CampLife, {site:{}, beach:{id:'test'}, pitched:{id:'test', u:0, v:0}});
       sailQA.CampLife.fire = sim;
       sailQA.CampLife.current = {
         visit: 99,
@@ -304,7 +304,7 @@ async function main() {
       sailQA.CampLife.current.weather.rain = 0;
       await sailQA.CampLife.ignite();
       const state = sailQA.CampLife.fire.snapshot(sailQA.S.simT).state;
-      sailQA.CampLife.site = null;
+      Object.assign(sailQA.CampLife, {site:null, beach:null, pitched:null});
       sailQA.CampLife.current = null;
       return {state, left: sailQA.Ledger.state.provisions.firestarter};
     });
@@ -363,14 +363,14 @@ async function main() {
       });
       const sim = sailQA.CampfireSimulation.burning(1);
       const sample = {
-        visit: 7, elapsed: 0, firePoint: [0, .15, -2], canvasPoint: [1, 1, -2], pinesPoint: [-2, 2, -7],
+        visit: 7, elapsed: 0, firePoint: [0, .15, -2], canvasPoint: [1, 1, -2], brushPoint: [-2, 2, -7],
         weather: {rain: 0, windX: 0, windZ: 0, sunElevation: .3}, listener: {roof: 0}, light: {height: 0},
       };
       const f = window.packFixture = {sim, time: 0, sample};
       Object.defineProperty(sailQA.CampShore, 'active', {configurable: true, value: true});
       sailQA.CampShore.distanceTo = () => 0;
       sailQA.CampShore.place.attend = () => {};
-      sailQA.CampLife.site = {}; sailQA.CampLife.sample = () => f.sample;
+      Object.assign(sailQA.CampLife, {site:{}, beach:{id:'test'}, pitched:{id:'test', u:0, v:0}}); sailQA.CampLife.sample = () => f.sample;
       f.advance = seconds => {
         f.time += seconds; sim.advance(seconds, f.time);
         f.sample.elapsed = f.time; f.sample.fire = sim.snapshot(f.time);

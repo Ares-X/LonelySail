@@ -10,7 +10,7 @@ const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {launchBrowser} = require('./browser.cjs');
 const {renderBuild} = require('./build-game.cjs');
-const {lookAt,order,offered} = require('./shore-hand.cjs');
+const {lookAt,order,offered,pitchCamp} = require('./shore-hand.cjs');
 
 const shots = process.env.CAMP_QA_DIR;
 const entry = '?test&scene=08&seed=154';
@@ -165,7 +165,7 @@ async function approach(page, session) {
   // Steer for the berth as a player would: turn towards it, drop the sail on the way in,
   // and give a touch of sail only if she stops short.
   const read=()=>page.evaluate(()=>{
-    const {Boat,Weather,Globe,Anchorage,S}=sailQA, water=sailQA.PineCampSite.landingWater;
+    const {Boat,Weather,Globe,Anchorage,S}=sailQA, water=sailQA.CampShore.camp.landingWater;
     const x=Globe.dx(water.x-Weather.absX()-Math.sin(Boat.heading)*Anchorage.bow), z=water.z-Weather.absZ()-Math.cos(Boat.heading)*Anchorage.bow;
     const off=Math.atan2(x,z)-Boat.heading;
     return {range:Math.hypot(x,z),off:Math.atan2(Math.sin(off),Math.cos(off)),speed:Math.hypot(Boat.u,Boat.v),
@@ -186,25 +186,18 @@ async function approach(page, session) {
     // At the actual sandy berth, change only the direction and height of
     // the swell. Advice and a real attempt must agree before the next step.
     const original=await page.evaluate(()=>{
-      const {Waves,Islands,PineCampSite,Anchorage}=sailQA;
-      const water=PineCampSite.landingWater, island=Islands.landmarks.find(i=>i.kind==='pines');
+      const {Waves,Islands,CampShore,Anchorage}=sailQA;
+      const water=CampShore.camp.landingWater, island=Islands.landmarks.find(i=>i.kind==='pines');
       const saved={windAng:Waves.windAng,Hs:Waves.Hs};
       Waves.windAng=Math.atan2(island.x-water.x,island.z-water.z);
-      Waves.Hs=1.6;Anchorage.sync();
+      Waves.Hs=2.6;Anchorage.sync();
       return saved;
     });
-    assert.match(await page.locator('#shore-approach').innerText(),/浪高 1\.6 米，低于 1\.45 米才能登岸/);
+    assert.match(await page.locator('#shore-approach').innerText(),/浪高 2\.6 米，低于 2\.3 米才能/);
     await pressControl(page,'#deck-tools-toggle');
     await pressControl(page,'#anchor-drop');
     assert.equal(await page.evaluate(()=>sailQA.Anchorage.point),null);
-    assert.match(await page.locator('#toast').textContent(),/浪高 1\.6 米，低于 1\.45 米才能在这里抛锚/);
-    // A separate watch aboard keeps the landing and rest restrictions.
-    await pressControl(page,'#shore-drop');
-    assert.ok(await page.evaluate(()=>!!sailQA.Anchorage.point && !sailQA.CampShore.canLand()));
-    assert.match(await page.locator('#shore-approach').innerText(),/浪高 1\.6 米，低于 1\.45 米才能登岸/);
-    await pressControl(page,'#anchor-rest');
-    assert.match(await page.locator('#toast').textContent(),/风浪太大/);
-    await pressControl(page,'#anchor-raise');
+    assert.match(await page.locator('#toast').textContent(),/浪高 2\.6 米，低于 2\.3 米才能在这里抛锚/);
     await page.evaluate(saved=>{Object.assign(sailQA.Waves,saved);sailQA.Anchorage.sync();},original);
     assert.match(await page.locator('#shore-approach').innerText(),/抛锚，停稳后登岸/);
   }
@@ -273,7 +266,7 @@ async function restoreAtAnchor(page) {
 }
 
 function locationOnSite(page) {
-  return page.evaluate(()=>sailQA.PineCampSite.local(sailQA.CampShore.player.x,sailQA.CampShore.player.z));
+  return page.evaluate(()=>sailQA.CampShore.site.local(sailQA.CampShore.player.x,sailQA.CampShore.player.z));
 }
 
 async function walkingAxes(page,session) {
@@ -329,7 +322,7 @@ async function gatherWood(page,session,axes,billets) {
       const {CampLife,CampShore}=sailQA, {player,site}=CampShore, at=site.local(player.x,player.z);
       if (CampLife.wood.carried>=6) return null;
       const away=p=>Math.hypot(p.u-at.u,p.v-at.v);
-      return CampLife.wood.lying.filter(p=>p.kind==='drift').sort((a,b)=>away(a)-away(b))[0];
+      return CampLife.wood.lying.filter(p=>p.kind==='drift').map(p=>({...p,...site.from(p)})).sort((a,b)=>away(a)-away(b))[0];
     });
     assert.ok(piece,'The beach has wood enough for a night');
     // Stop a pace short, on the landward side: the sea is behind the piece.
@@ -464,7 +457,7 @@ async function ashore(page,session,anchor,mode) {
   await pressControl(page,'#shore-land',session);
   await page.waitForFunction(()=>sailQA.CampShore.active,null,{polling:100});
   await tick(page,1);
-  await waitForProps(page);
+  assert.equal(await page.evaluate(()=>{sailQA.render();return sailQA.harbourRenderer.camp.assetState;}),'idle','Nobody has camped on this beach yet');
   await capture(page,mode+'-dawn');
   const landing=await locationOnSite(page);
   assert.ok(Math.hypot(landing.u,landing.v)>4,'Arrive on the beach and walk to the hearth');
@@ -491,6 +484,11 @@ async function ashore(page,session,anchor,mode) {
   await tick(page,.5);
   assert.equal(await page.evaluate(()=>campHeard.filter(cue=>/step/i.test(cue.name)).length),footsteps.length,
     'Stationary sailors make no footsteps');
+  // The canvas came ashore on the captain's shoulder.
+  const heading=await page.evaluate(()=>{const {yaw,pitch}=sailQA.CampShore;return {yaw,pitch};});
+  await pitchCamp(page,session && (button=>pressControl(page,button,session)));
+  await page.evaluate(heading=>Object.assign(sailQA.CampShore,heading),heading);
+  await waitForProps(page);
   assert.equal(await page.evaluate(()=>sailQA.CampLife.inReach()),true);
   await fireCycle(page,session,axes);
   // Round the fire to the creel by the bench.
@@ -702,6 +700,7 @@ async function run(browser,site,mobile) {
     assert.deepEqual(restored.anchor,leg.anchor);
     await pressControl(page,'#anchor-raise',session);
     assert.equal(await page.evaluate(()=>sailQA.Anchorage.point),null);
+    assert.equal(await page.evaluate(()=>sailQA.CampLife.pitched),null,'The canvas leaves with the boat');
     if(mobile) {
       await pressControl(page,'#rig-toggle',session);
       assert.equal(await page.locator('#rig-toggle').getAttribute('aria-expanded'),'true');

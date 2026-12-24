@@ -4,22 +4,22 @@ import { Weather } from '../world/weather.js';
 
 export const ARMFUL=6;
 // How many dawns have broken since the ship's clock was set. Each brings a new tide line to walk along.
-const dawns=()=>Math.round((S.wt/60-(Weather.hour+18)%24)/24);
+const dawns=()=>Math.floor((S.wt/60-(Weather.hour+18)%24)/24+.5);
 
-// What the sea and the wind have left within a walk of one hearth: spars and planks along the last tide mark,
-// dead boughs under the trees. The same dawn always lays out the same wood.
-function windfall(site,dawn) {
-  const random=mulberry32(Math.imul(dawn+977,0x9e3779b1)^site.id.length*7919), pieces=[];
-  const strand=site.strand;
+// What the sea and the wind have left along one beach: spars and planks at the last tide mark, dead boughs under
+// the trees. The same dawn always lays out the same wood.
+function windfall(beach,dawn) {
+  const random=mulberry32(Math.imul(dawn+977,0x9e3779b1)^beach.id.length*7919), pieces=[];
+  const {strand}=beach;
   for (let i=0;i<strand.count;i++) {
     const u=strand.from+(strand.to-strand.from)*(i+.2+.6*random())/strand.count, level=strand.level+.35*random();
     // Down the beach from the grass until the ground falls to the tide mark.
     let v=strand.top;
-    while (v>strand.bottom && site.ground(u,v)>level) v-=.25;
-    if (site.ground(u,v)<level-.5) continue;
+    while (v>strand.bottom && beach.ground(u,v)>level) v-=.25;
+    if (beach.ground(u,v)<level-.5) continue;
     pieces.push({id:'drift-'+i,kind:'drift',u,v:v+.25,turn:(random()-.5)*1.1,seed:1+Math.floor(random()*90),billets:2});
   }
-  site.windfalls.forEach(([u,v],i)=>{
+  beach.trees.filter(({u,v})=>Math.abs(u)<11 && v<10.5).forEach(({u,v},i)=>{
     const a=random()*TAU, away=1.1+random()*.9;
     pieces.push({id:'bough-'+i,kind:'bough',u:u+away*Math.cos(a),v:v+away*Math.sin(a),turn:random()*TAU,
       seed:1+Math.floor(random()*90),billets:1});
@@ -27,16 +27,16 @@ function windfall(site,dawn) {
   return pieces;
 }
 
-// The wood of one camp: what still lies about, what the captain carries and what is stacked by the bench.
+// The wood of one beach: what still lies about, what the captain carries and what is stacked by the bench.
 export class Firewood {
   carried=0;
   stacked=0;
-  constructor(site) { this.site=site; this.refresh(); }
+  constructor(beach) { this.beach=beach; this.refresh(); }
   refresh() {
     const dawn=dawns();
     if (dawn===this.dawn) return;
     this.dawn=dawn; this.taken=new Set();
-    this.pieces=windfall(this.site,dawn);
+    this.pieces=windfall(this.beach,dawn);
   }
   get lying() { return this.pieces.filter(({id})=>!this.taken.has(id)); }
   get held() { return this.carried+this.stacked; }

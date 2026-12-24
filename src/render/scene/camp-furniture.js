@@ -1,11 +1,11 @@
 import sceneLabels from '../../core/scene-identifiers.js';
 // Campsite metres: x runs along the beach, +z goes inland. Every foot and
 // stake uses the same island survey as the walkable ground.
-import {BufferGeometry,Color,CylinderGeometry,Float32BufferAttribute,Group,IcosahedronGeometry,
+import {BufferGeometry,Color,CylinderGeometry,Float32BufferAttribute,IcosahedronGeometry,
   Matrix4,Mesh,MeshStandardMaterial,Quaternion,Vector3,DoubleSide} from 'three';
 import {mulberry32,smooth,TAU} from '../../core/math.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {campBed,campBenchSeat,campCanopyPosts,campCanvasHeight,campCreel,campStack} from '../../world/camp-canopy-layout.js';
+import {campBed,campBenchSeat,campCanopyPosts,campCanvasHeight,campCreel,campRoof,campStack} from '../../world/camp-canopy-layout.js';
 
 // The surfaces of camp-wear.wgsl: where each begins in the vertex UV.
 const FLY=-30, WICKER=-38, WOOL=-34, TIMBER=100, ROUND=500;
@@ -123,18 +123,9 @@ function stick(a,b,r0,r1,seed,options) {
   }),run.map(t=>r0+(r1-r0)*t),{seed,...options});
 }
 
-export function makeCampFurniture(ground,roof) {
-  const parts=[], axis=new Vector3(0,1,0), transform=new Matrix4(), rotation=new Quaternion();
-  const foot=(x,z,h)=>new Vector3(x,ground(x,z)+h,z);
-  function rod(a,b,r0,r1,tint,sides=9) {
-    const delta=b.clone().sub(a), geometry=new CylinderGeometry(r1,r0,delta.length(),sides,1).toNonIndexed();
-    rotation.setFromUnitVectors(axis,delta.normalize());
-    transform.compose(a.clone().lerp(b,.5),rotation,new Vector3(1,1,1));
-    const colours=new Float32Array(geometry.attributes.position.count*3);
-    for(let i=0;i<colours.length;i+=3)new Color(tint).toArray(colours,i);
-    geometry.setAttribute('color',new Float32BufferAttribute(colours,3));
-    geometry.applyMatrix4(transform);parts.push(geometry);
-  }
+// The fire's own ground: what lies round the ring and in it, and stays there when the camp has moved on.
+export function makeHearth(ground) {
+  const parts=[], foot=(x,z,h)=>new Vector3(x,ground(x,z)+h,z);
   // Split billets retain a curved bark face and two torn, planar faces.
   // Each chopping blow leaves a different shoulder and a sloping end.
   function billet(a,b,radius,scorched,seed) {
@@ -185,27 +176,6 @@ export function makeCampFurniture(ground,roof) {
     g.setAttribute('color',new Float32BufferAttribute(colors,3));
     g.computeVertexNormals();parts.push(g);
   }
-  // The fly, its bolt rope and the four odd poles that hold it up.
-  const {uMin,uMax,vMin,vMax}=roof, canvas=campCanvasHeight(roof,ground);
-  parts.push(sheet(40,32,(u,v)=>({p:[uMin+(uMax-uMin)*u,canvas(u,v),vMin+(vMax-vMin)*v],uv:[FLY+u,v],colour:[1,1,1]})));
-  const hem=(from,to)=>limb(Array.from({length:25},(_,i)=>{
-    const u=from[0]+(to[0]-from[0])*i/24, v=from[1]+(to[1]-from[1])*i/24;
-    return new Vector3(uMin+(uMax-uMin)*u,canvas(u,v)-.004,vMin+(vMax-vMin)*v);
-  }),Array(25).fill(.0085),{sides:5,surface:'rope',tint:0x6d6049});
-  parts.push(hem([0,0],[1,0]),hem([1,0],[1,1]),hem([1,1],[0,1]),hem([0,1],[0,0]));
-  const rope=points=>parts.push(limb(points,points.map(()=>.0068),{sides:5,surface:'rope',tint:0x6f6350}));
-  campCanopyPosts(roof).forEach(({u:x,v:z,footU,footV,front,side,radius,tipRadius},k)=>{
-    const top=foot(x,z,front?roof.frontHeight:roof.backHeight), base=foot(footU,footV,-.08), head=top.clone().add(new Vector3(0,.10+.05*(k%3),0));
-    const bend=t=>base.clone().lerp(head,t).add(new Vector3(.022*Math.sin(3*t+k*2),0,.020*Math.sin(5*t+k)));
-    const levels=[0,.16,.34,.52,.7,.86,1];
-    parts.push(limb(levels.map(bend),levels.map(t=>radius*1.08+(tipRadius-radius)*t),{sides:11,seed:7+k*5,history:k===1 ? SPAR : DRIFT}));
-    const peg=foot(x+side*.9,z+(front?-.74:.92),.11);
-    parts.push(stick(foot(peg.x+.05*side,peg.z,-.1),peg.clone().add(new Vector3(-.02*side,.03,0)),.021,.016,31+k,{sides:6}));
-    const mid=top.clone().lerp(peg,.5);mid.y-=.035;rope([top,mid,peg]);
-    // Turns of the lashing round the head, and its loose end.
-    for(let j=0;j<4;j++){const a=top.clone();a.y+=.012-j*.015;rod(a,a.clone().add(new Vector3(.004,.012,.003)),.043,.043,j%2?0x8b7b5d:0x9a8a6c,9);}
-    rope([top.clone().add(new Vector3(.03*side,-.04,-.03)),top.clone().add(new Vector3(.055*side,-.12,-.035)),top.clone().add(new Vector3(.045*side,-.24,-.02))]);
-  });
   // Loose stones at the rim belong to the pit, outside the forest litter.
   const random=mulberry32(25467);
   for(let i=0;i<46;i++){
@@ -248,8 +218,7 @@ export function makeCampFurniture(ground,roof) {
     const angle=k*2.19, near=.14+.05*k, far=.40;
     billet(foot(near*Math.cos(angle),near*Math.sin(angle),.05),foot(far*Math.cos(angle+.2),far*Math.sin(angle+.2),.055),.045,true,k*3);
   }
-  const furniture=new Mesh(merged(parts.splice(0)),worn());
-  furniture.name=sceneLabels["woodland-awning-and-hearth"];
+  const ashes=new Mesh(merged(parts.splice(0)),worn());
   // The wood on the fire, each piece laid across the last.
   for(let i=0;i<5;i++) {
     const angle=.43+i*1.94, reach=.30+.03*(i%3), dx=reach*Math.cos(angle), dz=reach*Math.sin(angle);
@@ -257,6 +226,46 @@ export function makeCampFurniture(ground,roof) {
     parts.push(stick(foot(-dx,-dz,lift),foot(dx+.04,dz,lift+.05),r,r*.8,23+i,i%2 ? {surface:'bark',tint:0x5b4635} : {}));
   }
   const billets=tally(parts.splice(0),worn());
+  ashes.add(billets);
+  return {ashes,billets};
+}
+
+export function makeCampFurniture(ground) {
+  const roof=campRoof;
+  const parts=[], axis=new Vector3(0,1,0), transform=new Matrix4(), rotation=new Quaternion();
+  const foot=(x,z,h)=>new Vector3(x,ground(x,z)+h,z);
+  function rod(a,b,r0,r1,tint,sides=9) {
+    const delta=b.clone().sub(a), geometry=new CylinderGeometry(r1,r0,delta.length(),sides,1).toNonIndexed();
+    rotation.setFromUnitVectors(axis,delta.normalize());
+    transform.compose(a.clone().lerp(b,.5),rotation,new Vector3(1,1,1));
+    const colours=new Float32Array(geometry.attributes.position.count*3);
+    for(let i=0;i<colours.length;i+=3)new Color(tint).toArray(colours,i);
+    geometry.setAttribute('color',new Float32BufferAttribute(colours,3));
+    geometry.applyMatrix4(transform);parts.push(geometry);
+  }
+  // The fly, its bolt rope and the four odd poles that hold it up.
+  const {uMin,uMax,vMin,vMax}=roof, canvas=campCanvasHeight(roof,ground);
+  parts.push(sheet(40,32,(u,v)=>({p:[uMin+(uMax-uMin)*u,canvas(u,v),vMin+(vMax-vMin)*v],uv:[FLY+u,v],colour:[1,1,1]})));
+  const hem=(from,to)=>limb(Array.from({length:25},(_,i)=>{
+    const u=from[0]+(to[0]-from[0])*i/24, v=from[1]+(to[1]-from[1])*i/24;
+    return new Vector3(uMin+(uMax-uMin)*u,canvas(u,v)-.004,vMin+(vMax-vMin)*v);
+  }),Array(25).fill(.0085),{sides:5,surface:'rope',tint:0x6d6049});
+  parts.push(hem([0,0],[1,0]),hem([1,0],[1,1]),hem([1,1],[0,1]),hem([0,1],[0,0]));
+  const rope=points=>parts.push(limb(points,points.map(()=>.0068),{sides:5,surface:'rope',tint:0x6f6350}));
+  campCanopyPosts(roof).forEach(({u:x,v:z,footU,footV,front,side,radius,tipRadius},k)=>{
+    const top=foot(x,z,front?roof.frontHeight:roof.backHeight), base=foot(footU,footV,-.08), head=top.clone().add(new Vector3(0,.10+.05*(k%3),0));
+    const bend=t=>base.clone().lerp(head,t).add(new Vector3(.022*Math.sin(3*t+k*2),0,.020*Math.sin(5*t+k)));
+    const levels=[0,.16,.34,.52,.7,.86,1];
+    parts.push(limb(levels.map(bend),levels.map(t=>radius*1.08+(tipRadius-radius)*t),{sides:11,seed:7+k*5,history:k===1 ? SPAR : DRIFT}));
+    const peg=foot(x+side*.9,z+(front?-.74:.92),.11);
+    parts.push(stick(foot(peg.x+.05*side,peg.z,-.1),peg.clone().add(new Vector3(-.02*side,.03,0)),.021,.016,31+k,{sides:6}));
+    const mid=top.clone().lerp(peg,.5);mid.y-=.035;rope([top,mid,peg]);
+    // Turns of the lashing round the head, and its loose end.
+    for(let j=0;j<4;j++){const a=top.clone();a.y+=.012-j*.015;rod(a,a.clone().add(new Vector3(.004,.012,.003)),.043,.043,j%2?0x8b7b5d:0x9a8a6c,9);}
+    rope([top.clone().add(new Vector3(.03*side,-.04,-.03)),top.clone().add(new Vector3(.055*side,-.12,-.035)),top.clone().add(new Vector3(.045*side,-.24,-.02))]);
+  });
+  const shelter=new Mesh(merged(parts.splice(0)),worn());
+  shelter.name=sceneLabels["woodland-awning-and-hearth"];
 
   // Two planks from some boat on two rounds of a drift log. The sitting height is that of the registered seat.
   const {v:seatV,boards}=campBenchSeat, {u:left,endU:right,y,radius}=boards[0], topY=y+radius;
@@ -299,9 +308,7 @@ export function makeCampFurniture(ground,roof) {
   parts.push(limb(Array.from({length:19},(_,i)=>{const p=rim(i*TAU/18,1,1.05);return new Vector3(p[0],floor+.219,p[2]);}),Array(19).fill(.009),{sides:6,seed:62}));
   rope([[-.02,.13],[-.012,.04],[0,-.05],[.004,-.118]].map(([x,z],i)=>new Vector3(campCreel.u+x,floor+[.225,.25,.249,.215][i],campCreel.v+z)));
   const creel=new Mesh(merged(parts.splice(0)),sheltered.material);
-  const dry=new Group();dry.add(sheltered,stack,creel);
-  furniture.add(billets);
-  return {furniture,dry,sheltered,billets,stack,creel};
+  return {shelter,sheltered,stack,creel};
 }
 
 // One piece of wood as the sea or the wind left it: a silvered length of timber, or a dead bough with its forks.
@@ -332,6 +339,24 @@ export function makeArmful() {
       i%3===1 ? {surface:'bark',tint:0x58442f} : {}));
   }
   return tally(parts,worn());
+}
+
+// Four pegs and a cord round the ground the canvas would take, with a few stones where its fire would be.
+export function makePlot() {
+  const {uMin,uMax,vMin,vMax}=campRoof, parts=[], corners=[[uMin,vMin],[uMax,vMin],[uMax,vMax],[uMin,vMax]].map(([x,z])=>new Vector3(x,.13,z));
+  corners.forEach((corner,k)=>{
+    parts.push(stick(corner.clone().setY(-.55),corner.clone().add(new Vector3(.015*(k%2),.10,.012)),.021,.017,31+k,{sides:6}));
+    const next=corners[(k+1)%4], run=Array.from({length:9},(_,i)=>corner.clone().lerp(next,i/8).add(new Vector3(0,-.05*Math.sin(Math.PI*i/8),0)));
+    parts.push(limb(run,run.map(()=>.008),{sides:5,surface:'rope',tint:0x8d7f62}));
+  });
+  for(let i=0;i<7;i++){
+    const a=i*TAU/7, g=new IcosahedronGeometry(.085+.03*Math.sin(i*2.7),1);
+    g.scale(1.25,.62,.9);g.rotateY(a*2);g.translate(.5*Math.cos(a),.02,.5*Math.sin(a));
+    const colours=new Float32Array(g.attributes.position.count*3);
+    for(let k=0;k<colours.length;k+=3)new Color(0x5a4e45).toArray(colours,k);
+    g.setAttribute('color',new Float32BufferAttribute(colours,3));parts.push(g);
+  }
+  return new Mesh(merged(parts),worn());
 }
 
 export function makeHearthFallback(ground) {
