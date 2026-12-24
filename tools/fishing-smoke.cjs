@@ -95,6 +95,8 @@ async function checkFishingDrift(page) {
       Waves.windAng=Boat.heading+Math.PI*.52;
       Waves.setSea(wind,swell,.5,0);
       const weather={...Weather.cur,wind};
+      // Slack water: the tide would carry the boat along whatever the wind and the swell did.
+      Boat.streamAcross=Boat.streamAhead=()=>0;
       const input={sail:0,sheet:0,steer:0,spill:false};
       const gust={k:1,dir:0};
       const initial={x:Boat.x,z:Boat.z,area:Boat.area};
