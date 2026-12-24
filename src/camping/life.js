@@ -16,6 +16,7 @@ import { campText } from './text.js';
 import { poseHandLamp } from './controls.js';
 import { Ledger } from '../storage/ledger.js';
 import { campRecord } from '../storage/camp-record.js';
+import { slept } from './rested.js';
 import { toast } from '../ui/dom.js';
 import { S } from '../voyage/state.js';
 import { CampFirePass } from '../render/passes/camp-fire.js';
@@ -57,6 +58,8 @@ const CampLife = {
     this.pitched=beach && Number.isFinite(at.u) && Number.isFinite(at.v) && !beach.refuses(at.u,at.v) ? {id:at.id,u:at.u,v:at.v} : null;
   },
   rest(hours) {
+    // A night in the bunk is any other night. One ashore, by a camp or in a tower, is a good one.
+    if (CampShore.active && hours>4) Ledger.change(slept).catch(error=>toast(error.message));
     if (!this.fire) return;
     this.advanceFire();
     // The night burns the fire by the ship's clock, a minute of sailing to the hour, as sitting up would have.

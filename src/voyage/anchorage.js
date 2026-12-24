@@ -40,7 +40,6 @@ import { S, underway } from './state.js';
 import { modalPaused } from '../ui/voyage-pause.js';
 import { skyCapture } from '../render/passes/atmosphere.js';
 import { Ledger } from '../storage/ledger.js';
-import { slept } from '../camping/rested.js';
 import { MailRelay } from '../harbour/mail-relay.js';
 import { Freight } from '../harbour/freight.js';
 import { readGraphicsVoyage, voyageCheckpoint, voyagePosition } from './position.js';
@@ -374,10 +373,7 @@ const Anchorage = {
     Object.assign(Weather.cur,Weather.compute(Weather.F));
     this.refreshDawnSky();
     CampLife.rest(hours);
-    if (CampShore.active) {
-      CampShore.place.wake?.();
-      if (hours>4) Ledger.change(slept).catch(error=>toast(error.message));
-    }
+    if (CampShore.active) CampShore.place.wake?.();
     VoyageLog.update(true);
     this.save();
     localizedToast(campText('anchorDawn'),byId('anchor-watch').lang);

@@ -50,7 +50,7 @@ test('the published build marks every on-demand file and keeps the startup set c
   assert.deepEqual(offline.models, web.models);
 });
 
-test('camp keeps the fallback and releases decoded ownership after prepareProps rejects', async t => {
+test('camp falls back and releases decoded ownership after prepareProps rejects', async t => {
   const {readFileSync} = require('node:fs');
   const {runInNewContext} = require('node:vm');
   const {transformSync} = require('esbuild');
@@ -118,18 +118,19 @@ test('camp keeps the fallback and releases decoded ownership after prepareProps 
     return {camp,scene,fallback,asset,released,prepared,warnings,deliver};
   }
 
-  await t.test('ready asset is disposed once at exit, not during fallback swap',async()=>{
+  await t.test('the stones wait for the scanned ring, which is disposed once at exit',async()=>{
     const x=setup();
+    assert.equal(x.camp.assetState,'loading');assert.equal(x.fallback.parent,null);
     x.deliver();await settle();
     assert.equal(x.camp.assetState,'ready');
-    assert.deepEqual(x.released.fallback,[1,1]);
+    assert.equal(x.fallback.parent,null);
     assert.deepEqual(x.released.first,[0,0]);
     assert.equal(x.prepared.size,2);
     assert.deepEqual(x.released.pines,[0,0]);
     x.camp.release();
     assert.deepEqual(x.released.pines,[1,1]);
     assert.deepEqual(x.released.first,[1,1]);assert.deepEqual(x.released.second,[1,1]);
-    assert.deepEqual(x.released.fallback,[1,1]);
+    assert.deepEqual(x.released.fallback,[0,0]);
     assert.equal(x.prepared.size,0);
     assert.equal(x.warnings.length,0);
   });

@@ -97,9 +97,9 @@ function buildShore(beach,look) {
 function buildCamp(site,look,covered) {
   const base=site.ground(0,0), ground=(x,z)=>site.ground(x,z)-base;
   const props=siteGroup(site.axes), controller=new AbortController();
-  const {ashes,billets}=makeHearth(ground), fallback=makeHearthFallback(ground);
-  let pit=fallback, assetState='loading', shelter=null;
-  props.add(dress(ashes,look),dress(fallback,look));
+  const {ashes,billets}=makeHearth(ground);
+  let pit=null, assetState='loading', shelter=null;
+  props.add(dress(ashes,look));
   const grill=makeCampGrill(ground,object=>dress(object,look));props.add(grill.group);
   function rig() {
     const camp=makeCampFurniture(ground), dry=new Group(), group=new Group();
@@ -122,11 +122,11 @@ function buildCamp(site,look,covered) {
       catch (cleanupError) { throw new AggregateError([error,cleanupError],"Could not clean up the failed campfire-ring installation"); }
       throw error;
     }
-    props.remove(fallback);disposeCampProps(fallback);
     pit=asset;props.add(pit);assetState='ready';
   }).catch(error=>{
     if(controller.signal.aborted) return;
-    assetState='fallback';console.warn("Using shore stones for the campfire ring",error);
+    pit=makeHearthFallback(ground);props.add(dress(pit,look));assetState='fallback';
+    console.warn("Using shore stones for the campfire ring",error);
   });
   return {
     props, get assetState(){return assetState;},
@@ -144,7 +144,7 @@ function buildCamp(site,look,covered) {
       billets.show(sample.fire.billets);
       grill.update(CampCooking.round,sample.elapsed);
     },
-    dispose() { controller.abort();disposeCampProps(pit);disposeCampProps(ashes);if(shelter)disposeCampProps(shelter.group);grill.dispose(); }
+    dispose() { controller.abort();if(pit)disposeCampProps(pit);disposeCampProps(ashes);if(shelter)disposeCampProps(shelter.group);grill.dispose(); }
   };
 }
 
