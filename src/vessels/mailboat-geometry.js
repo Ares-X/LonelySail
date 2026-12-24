@@ -22,7 +22,7 @@ function sheet(mesh,point,tint,columns,rows) {
   }
   mesh.grid(at,colors,shoreCanvas,false); mesh.grid(at,colors,shoreCanvas,true);
 }
-const stained=(cloth,u,v,seed)=>scale3(mix3(cloth,scale3(cloth,.42),smooth(.1,.9,wander(5*u+2*wander(3*v,seed),seed)*.6+wander(7*v,seed+4)*.4)),.94+.16*wander(23*u+3*v,seed+7));
+const stained=(cloth,u,v,seed)=>scale3(mix3(cloth,scale3(cloth,.66),smooth(-.2,1,wander(9*u+1.5*wander(4*v,seed),seed)*.55+wander(5*v+2*u,seed+4)*.45)),.95+.10*wander(23*u+3*v,seed+7)+.05*wander(17*v,seed+9));
 
 function awning(mesh) {
   const legs=[[-.81,.57,-.8,1.67],[.81,.57,.8,1.43]];
