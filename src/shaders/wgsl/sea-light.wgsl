@@ -578,14 +578,31 @@ fn surveyedBed(survey: i32, place: vec2<f32>, R: f32, bed: f32, height: f32, eye
 }
 
 // The stone or sand down there in the light that reaches it. share: how much of it comes back out, by colour.
-// shine: what an unshaded bed sends up. rock: 1 on a surveyed coast. beam: what a hull leaves of the sun and the moon.
+// shine: what an unshaded bed sends up. rock: 1 on a surveyed coast. ground: the dry colour of a sandy shore's bed, and how
+// far it is one. beam: what a hull leaves of the sun and the moon.
 struct BedLight {
     colour: vec3<f32>,
     share: vec3<f32>,
     shine: f32,
 }
 
-fn bedLight(bed: BedView, dx: vec2<f32>, dy: vec2<f32>, fp: f32, range: f32, rock: f32, blockedSky: f32, open: vec2<f32>, beam: vec2<f32>, fromDisc: f32) -> BedLight {
+// The sun's net where it falls on the bed, 1 in the mean. Cloud light comes from all over and casts none, nor does an inch
+// of water, and silt and depth blur it away. The swell above gathers it here and spreads it there, so it comes in patches,
+// and its meshes run from small to wide where two of them lie across each other.
+fn netOnBed(foot: vec2<f32>, depth: f32, dx: vec2<f32>, dy: vec2<f32>, range: f32, fromDisc: f32) -> f32 {
+    let strength = fromDisc*fromDisc*smoothstep(.05f, .6f, depth)*exp(-.24f*depth)*(1f - .7f*unnamed.uRain)
+        *smoothstep(.08f, .5f, unnamed.uSunDir.y)*(1f - smoothstep(60f, 130f, range));
+    if (strength < .004f) { return 1f; }
+    let period = vec2<f32>(128f, 128f);
+    let gathered = pnoise(0.11f*foot + 0.0625f*unnamed.uWindTravel, period);
+    let wide = smoothstep(0.3f, 0.7f, pnoise(foot*0.17f + vec2(2.3f*gathered), period));
+    let bent = foot + 1.3f*vec2<f32>(gathered, wide);
+    let turned = mat2x2<f32>(vec2<f32>(0.6f, 0.8f), vec2<f32>(-0.8f, 0.6f));
+    let net = mix(sunNet(bent, depth, dx, dy), sunNet(turned*bent, 1.7f*depth, turned*dx, turned*dy), wide);
+    return mix(1f, net, strength*(0.18f + 0.82f*smoothstep(.28f, .72f, gathered)));
+}
+
+fn bedLight(bed: BedView, dx: vec2<f32>, dy: vec2<f32>, fp: f32, range: f32, rock: f32, ground: vec4<f32>, blockedSky: f32, open: vec2<f32>, beam: vec2<f32>, fromDisc: f32) -> BedLight {
     let period = vec2<f32>(128f, 128f);
     let L = unnamed.uSunDir;
     let bank = pnoise(bed.place * 0.063f, period);
@@ -594,9 +611,16 @@ fn bedLight(bed: BedView, dx: vec2<f32>, dy: vec2<f32>, fp: f32, range: f32, roc
     let sandCol = vec3<f32>(1.65f, 1.32f, 0.86f) * light;
     let stoneCol = mix(vec3<f32>(0.44f, 0.55f, 0.48f) * light, vec3<f32>(0.94f, 0.91f, 0.72f) * light, vec3(bank));
     var substrate = mix(stoneCol, sandCol, vec3(sand * mix(0.94f, 0.4f, rock)));
+    // Off the beach the swell has winnowed the sand paler and cleaner.
+    let washed = mix(ground.xyz, max(ground.xyz, vec3<f32>(0.42f, 0.38f, 0.29f)), vec3(0.75f * smoothstep(0.25f, 1.6f, bed.depth)));
+    substrate = mix(substrate, washed * vec3<f32>(0.53f, 0.485f, 0.41f) * (0.88f + 0.2f * bank), vec3(ground.w));
     let resolved = 1f - smoothstep(0.06f, 0.42f, fp);
     let gravel = pnoise((mat2x2<f32>(vec2<f32>(0.76f, 0.65f), vec2<f32>(-0.65f, 0.76f)) * bed.place + vec2(bank * 2.5f)) * 2.6f, period);
-    substrate = substrate * (1f - 0.34f * resolved * (1f - 0.72f * sand) * smoothstep(0.46f, 0.8f, gravel));
+    substrate = substrate * (1f - 0.34f * resolved * (1f - 0.72f * sand) * (1f - ground.w) * smoothstep(0.46f, 0.8f, gravel));
+    // Eelgrass grows in torn beds where the sand is never bared.
+    let blades = pnoise(bed.place * 0.31f + vec2(1.7f * bank), period);
+    let meadow = smoothstep(0.55f, 0.78f, 0.62f * pnoise(bed.place * 0.047f + vec2(3.7f), period) + 0.24f * blades + 0.14f * mix(0.5f, gravel, resolved) + 0.05f);
+    substrate = mix(substrate, vec3<f32>(0.035f, 0.055f, 0.026f), vec3(0.8f * meadow * ground.w * smoothstep(1.3f, 2.8f, bed.depth)));
     var lit = unnamed.uAmbTop * (1f - blockedSky * 0.88f / (1f + bed.depth * bed.depth)) * 0.78f + unnamed.uMoonCol * open.y * beam.y * 0.14f;
     var openBed = lit;
     if (L.y > 0f) {
@@ -604,10 +628,7 @@ fn bedLight(bed: BedView, dx: vec2<f32>, dy: vec2<f32>, fp: f32, range: f32, roc
         let sunPath = bed.depth / -sunRay.y;
         let sunLeft = exp(vec3<f32>(-0.42f, -0.146f, -0.105f) * sunPath);
         openBed += unnamed.uSunCol * open.x * L.y * sunLeft;
-        // Cloud light comes from all over and casts no net. Nor does an inch of water; silt blurs it again below.
-        let netted = fromDisc*smoothstep(.03f, .45f, bed.depth)*exp(-.13f*bed.depth)*(1f - .55f*unnamed.uRain)
-            *(1f - smoothstep(90f, 150f, range));
-        let net = mix(1f, sunNet(bed.place - sunRay.xz*sunPath, bed.depth, dx, dy), netted);
+        let net = netOnBed(bed.place - sunRay.xz*sunPath, bed.depth, dx, dy, range, fromDisc);
         // Short sand ripples follow the shoreline. Only their lit slope shows;
         // unresolved ridges average out as the view looks along the surface.
         let ripple = sin(13f * length(bed.place) + 5.8f * bank + 2.7f * gravel);

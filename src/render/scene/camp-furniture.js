@@ -1,58 +1,138 @@
 import sceneLabels from '../../core/scene-identifiers.js';
 // Campsite metres: x runs along the beach, +z goes inland. Every foot and
 // stake uses the same island survey as the walkable ground.
-import {BufferGeometry,Color,CylinderGeometry,Float32BufferAttribute,IcosahedronGeometry,
+import {BufferGeometry,Color,CylinderGeometry,Float32BufferAttribute,Group,IcosahedronGeometry,
   Matrix4,Mesh,MeshStandardMaterial,Quaternion,Vector3,DoubleSide} from 'three';
-import {mulberry32} from '../../core/math.js';
+import {mulberry32,smooth,TAU} from '../../core/math.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {campBenchSeat,campCanopyPosts,campCanvasHeight} from '../../world/camp-canopy-layout.js';
+import {campBed,campBenchSeat,campCanopyPosts,campCanvasHeight,campCreel,campStack} from '../../world/camp-canopy-layout.js';
 
-function canvasGeometry(ground,roof) {
-  const positions=[],colours=[],uvs=[],indices=[];
-  const columns=32,rows=32,height=campCanvasHeight(roof,ground);
-  const colour=new Color(), base=new Color(0xa08451), hem=new Color(0x554e36);
-  for (let j=0;j<=rows;j++) for (let i=0;i<=columns;i++) {
-    const u=i/columns,v=j/rows;
-    const x=roof.uMin+(roof.uMax-roof.uMin)*u, z=roof.vMin+(roof.vMax-roof.vMin)*v;
-    positions.push(x,height(u,v),z);
-    const border=Math.min(i,j,columns-i,rows-j), seam=i===11||i===22;
-    colour.copy(base).lerp(hem,border===0?.80:seam?.29:0);
-    colour.multiplyScalar(.90+.10*Math.sin(u*5.2+v*.8)+.035*Math.cos(14*u-2*v));
-    colours.push(colour.r,colour.g,colour.b); uvs.push(x,z);
-    if(i===columns || j===rows) continue;
-    const a=j*(columns+1)+i, b=a+1,c=a+columns+1;
-    indices.push(a,c,b,c,c+1,b);
-  }
+// The surfaces of camp-wear.wgsl: where each begins in the vertex UV.
+const FLY=-30, WICKER=-38, WOOL=-34, TIMBER=100, ROUND=500;
+// Histories of old timber: what is left of the paint, how far it is rubbed bare, how new it is.
+const DRIFT=[0,.12,.06], SPAR=[.24,.18,.34], PLANK=[.42,.55,.22];
+const worn=()=>new MeshStandardMaterial({vertexColors:true,roughness:.91,side:DoubleSide});
+
+function shape(positions,colours,uvs,normals) {
   const g=new BufferGeometry();
   g.setAttribute('position',new Float32BufferAttribute(positions,3));
-  g.setAttribute('color',new Float32BufferAttribute(colours,3));
   g.setAttribute('uv',new Float32BufferAttribute(uvs,2));
+  g.setAttribute('color',new Float32BufferAttribute(colours,3));
+  if(normals)g.setAttribute('normal',new Float32BufferAttribute(normals,3));else g.computeVertexNormals();
+  return g;
+}
+
+// A sheet laid over columns by rows: at(i,j) gives each point, its UV and its colour.
+function sheet(columns,rows,at) {
+  const positions=[],colours=[],uvs=[],indices=[];
+  for(let j=0;j<=rows;j++)for(let i=0;i<=columns;i++) {
+    const {p,uv,colour}=at(i/columns,j/rows);
+    positions.push(...p);uvs.push(...uv);colours.push(...colour);
+    if(i===columns || j===rows)continue;
+    const a=j*(columns+1)+i, b=a+1, c=a+columns+1;
+    indices.push(a,c,b,c,c+1,b);
+  }
+  const g=shape(positions,colours,uvs);
   g.setIndex(indices);g.computeVertexNormals();
   const flat=g.toNonIndexed();g.dispose();return flat;
 }
 
+// A pole, a branch or a rope: a bent run of points with a radius at each, closed by its end grain.
+function limb(points,radii,{sides=9,seed=1,history=DRIFT,surface='round',tint}={}) {
+  const positions=[],colours=[],uvs=[],normals=[],rings=[];
+  let along=0;
+  const across=new Vector3(), up=new Vector3();
+  for(let k=0;k<points.length;k++) {
+    const run=points[Math.min(k+1,points.length-1)].clone().sub(points[Math.max(k-1,0)]).normalize();
+    if(k)along+=points[k].distanceTo(points[k-1]);
+    if(!k)across.set(run.z,0,-run.x);
+    if(across.lengthSq()<1e-6)across.set(1,0,0);
+    across.addScaledVector(run,-across.dot(run)).normalize();up.crossVectors(run,across);
+    rings.push(Array.from({length:sides+1},(_,i)=>{
+      const a=i*TAU/sides, wrap=i%sides, n=across.clone().multiplyScalar(Math.cos(a)).addScaledVector(up,Math.sin(a));
+      const r=radii[k]*(surface==='rope' ? 1 : 1+.10*Math.sin(3*wrap*TAU/sides+seed+1.7*along)+.05*Math.sin(wrap*7.3+seed*3+along*9));
+      const uv=surface==='round' ? [ROUND+4*(seed%90)+3.9999*i/sides,along+seed*.37] : surface==='bark' ? [2+.9*i/sides,along*1.7] : [.2+along,i*.004];
+      return {p:points[k].clone().addScaledVector(n,r),n,uv};
+    }));
+  }
+  const colour=surface==='round' ? history : new Color(tint).toArray();
+  const put=(q,normal,uv,c)=>{positions.push(...q);normals.push(...normal);uvs.push(...uv);colours.push(...c);};
+  for(let k=1;k<rings.length;k++)for(let i=0;i<sides;i++)
+    for(const [m,j] of [[k-1,i],[k-1,i+1],[k,i+1],[k-1,i],[k,i+1],[k,i]]){const {p,n,uv}=rings[m][j];put(p,n,uv,colour);}
+  if(surface!=='rope')for(const [k,sign] of [[0,-1],[rings.length-1,1]]) {
+    const centre=points[k], ring=rings[k], normal=points[Math.min(k+1,points.length-1)].clone().sub(points[Math.max(k-1,0)]).normalize().multiplyScalar(sign);
+    const cut=surface==='round' ? [.23,.195,.145] : [.23,.17,.11];
+    for(let i=0;i<sides;i++)for(const q of [null,ring[i],ring[i+1]]) {
+      const a=q && Math.atan2(q.p.clone().sub(centre).dot(up),q.p.clone().sub(centre).dot(across));
+      put(q ? q.p : centre,normal,q ? [6+.38*Math.cos(a),.38*Math.sin(a)] : [6,0],q ? cut.map(c=>c*.62) : cut);
+    }
+  }
+  return shape(positions,colours,uvs,normals);
+}
+
+// A sawn board that has cupped, sagged and lost its corners.
+function board(a,b,width,thick,seed,history) {
+  const run=b.clone().sub(a), length=run.length(), along=run.normalize(), side=new Vector3(along.z,0,-along.x).normalize(), up=side.clone().cross(along);
+  if(up.y<0){up.negate();side.negate();}
+  const w=width*.5, t=thick, c=.011;
+  // Round the section from the lower left. The last number is the way across the scanned board.
+  const section=[[-w+c,-t,.9],[-w,-t+c,.96],[-w,-c,.03],[-w+c,0,.05],[-w*.35,.002,.32],[w*.35,.002,.68],[w-c,0,.95],[w,-c,.97],[w,-t+c,.04],[w-c,-t,.1]];
+  const levels=9, rows=[];
+  for(let k=0;k<=levels;k++) {
+    const u=k/levels, sag=-.013*Math.sin(Math.PI*u), warp=.006*Math.sin(5*u+seed);
+    rows.push(section.map(([x,y,f],i)=>{
+      const bite=(k===0 || k===levels) ? (k ? -1 : 1)*(.012+.018*Math.abs(Math.sin(seed*3+i*1.9))) : 0;
+      const edge=Math.abs(x)>w-.02 ? .005*Math.sin(u*17+seed*2+Math.sign(x)) : 0;
+      return {p:a.clone().addScaledVector(along,length*u+bite).addScaledVector(side,x+edge).addScaledVector(up,y+sag+warp*x/w),uv:[TIMBER+seed+f,length*u+seed*.61]};
+    }));
+  }
+  const positions=[],colours=[],uvs=[];
+  const put=({p,uv})=>{positions.push(p.x,p.y,p.z);uvs.push(...uv);colours.push(...history);};
+  const n=section.length;
+  for(let k=0;k<levels;k++)for(let i=0;i<n;i++) {
+    const j=(i+1)%n, q=[rows[k][i],rows[k+1][i],rows[k+1][j],rows[k][j]];
+    // One face belongs to one board of the scan, whichever way the edge numbers run.
+    const flip=Math.abs(q[0].uv[0]-q[2].uv[0])>.5, f=v=>flip ? {p:v.p,uv:[TIMBER+seed+.05,v.uv[1]]} : v;
+    for(const v of [q[0],q[1],q[2],q[0],q[2],q[3]])put(f(v));
+  }
+  for(const k of [0,levels])for(let i=1;i<n-1;i++)for(const v of [rows[k][0],rows[k][i],rows[k][i+1]]) {
+    positions.push(v.p.x,v.p.y,v.p.z);
+    const d=v.p.clone().sub(k ? b : a);uvs.push(6+d.dot(side)*1.1+.05,d.dot(up)*2.1+.09);colours.push(.23,.195,.145);
+  }
+  return shape(positions,colours,uvs);
+}
+
+const merged=parts=>{const g=mergeGeometries(parts);for(const part of parts)part.dispose();return g;};
+const count=g=>g.attributes.position.count;
+// Like parts laid one after another, of which only the first so many show.
+function tally(parts,material) {
+  const ends=[0];
+  for(const part of parts)ends.push(ends.at(-1)+count(part));
+  const mesh=new Mesh(merged(parts),material);
+  mesh.show=n=>{mesh.visible=n>0;mesh.geometry.setDrawRange(0,ends[Math.min(n,parts.length)]);};
+  mesh.show(0);
+  return mesh;
+}
+
+// A bent stick between two points, thinner at the far end.
+function stick(a,b,r0,r1,seed,options) {
+  const run=Array.from({length:7},(_,i)=>i/6), bow=.045*a.distanceTo(b);
+  return limb(run.map(t=>{
+    const w=bow*Math.sin(Math.PI*t), s=.4*bow*Math.sin(TAU*t);
+    return a.clone().lerp(b,t).add(new Vector3(w*Math.sin(seed*2.3)+s,.5*w*Math.sin(seed*1.7),w*Math.cos(seed*3.1)-s));
+  }),run.map(t=>r0+(r1-r0)*t),{seed,...options});
+}
+
 export function makeCampFurniture(ground,roof) {
-  const parts=[],logEnds=[], axis=new Vector3(0,1,0), transform=new Matrix4(), rotation=new Quaternion();
+  const parts=[], axis=new Vector3(0,1,0), transform=new Matrix4(), rotation=new Quaternion();
+  const foot=(x,z,h)=>new Vector3(x,ground(x,z)+h,z);
   function rod(a,b,r0,r1,tint,sides=9) {
-    const delta=b.clone().sub(a), geometry=new CylinderGeometry(r1,r0,delta.length(),sides,3).toNonIndexed();
+    const delta=b.clone().sub(a), geometry=new CylinderGeometry(r1,r0,delta.length(),sides,1).toNonIndexed();
     rotation.setFromUnitVectors(axis,delta.normalize());
     transform.compose(a.clone().lerp(b,.5),rotation,new Vector3(1,1,1));
-    const {position:attr,normal:norm,uv}=geometry.attributes,colors=[],color=new Color(),bark=new Color(tint),heartwood=new Color(0x9f744b);
-    for(let i=0;i<attr.count;i++) {
-      const x=attr.getX(i),z=attr.getZ(i), angle=Math.atan2(z,x);
-      const cut=Math.abs(norm.getY(i))>.93 && r0>.09;
-      color.copy(bark);
-      // Use the same grain and end-ring UV ranges as the cut billets.
-      if(cut) {
-        color.lerp(heartwood,.53);
-        uv.setXY(i,6+x*.38/r0,z*.38/r0);
-      } else if(r0>.025) {
-        uv.setXY(i,2+uv.getX(i)*.91,attr.getY(i));
-      }
-      color.multiplyScalar(.87+.19*Math.cos(5*angle+.7)+.05*Math.sin(11*angle+attr.getY(i)*2.7));
-      colors.push(color.r,color.g,color.b);
-    }
-    geometry.setAttribute('color',new Float32BufferAttribute(colors,3));
+    const colours=new Float32Array(geometry.attributes.position.count*3);
+    for(let i=0;i<colours.length;i+=3)new Color(tint).toArray(colours,i);
+    geometry.setAttribute('color',new Float32BufferAttribute(colours,3));
     geometry.applyMatrix4(transform);parts.push(geometry);
   }
   // Split billets retain a curved bark face and two torn, planar faces.
@@ -105,17 +185,27 @@ export function makeCampFurniture(ground,roof) {
     g.setAttribute('color',new Float32BufferAttribute(colors,3));
     g.computeVertexNormals();parts.push(g);
   }
-  const foot=(x,z,h)=>new Vector3(x,ground(x,z)+h,z);
-  const rope=(a,b,r=.009)=>rod(a,b,r,r,0xb2a389,5);
-  parts.push(canvasGeometry(ground,roof));
-  for(const {u:x,v:z,footU,footV,front,side,radius,tipRadius} of campCanopyPosts(roof)) {
-    const top=foot(x,z,front?roof.frontHeight:roof.backHeight),post=foot(footU,footV,-.06);
-    rod(post,top.clone().add(new Vector3(0,.085,0)),radius,tipRadius,0x64533c);
+  // The fly, its bolt rope and the four odd poles that hold it up.
+  const {uMin,uMax,vMin,vMax}=roof, canvas=campCanvasHeight(roof,ground);
+  parts.push(sheet(40,32,(u,v)=>({p:[uMin+(uMax-uMin)*u,canvas(u,v),vMin+(vMax-vMin)*v],uv:[FLY+u,v],colour:[1,1,1]})));
+  const hem=(from,to)=>limb(Array.from({length:25},(_,i)=>{
+    const u=from[0]+(to[0]-from[0])*i/24, v=from[1]+(to[1]-from[1])*i/24;
+    return new Vector3(uMin+(uMax-uMin)*u,canvas(u,v)-.004,vMin+(vMax-vMin)*v);
+  }),Array(25).fill(.0085),{sides:5,surface:'rope',tint:0x6d6049});
+  parts.push(hem([0,0],[1,0]),hem([1,0],[1,1]),hem([1,1],[0,1]),hem([0,1],[0,0]));
+  const rope=points=>parts.push(limb(points,points.map(()=>.0068),{sides:5,surface:'rope',tint:0x6f6350}));
+  campCanopyPosts(roof).forEach(({u:x,v:z,footU,footV,front,side,radius,tipRadius},k)=>{
+    const top=foot(x,z,front?roof.frontHeight:roof.backHeight), base=foot(footU,footV,-.08), head=top.clone().add(new Vector3(0,.10+.05*(k%3),0));
+    const bend=t=>base.clone().lerp(head,t).add(new Vector3(.022*Math.sin(3*t+k*2),0,.020*Math.sin(5*t+k)));
+    const levels=[0,.16,.34,.52,.7,.86,1];
+    parts.push(limb(levels.map(bend),levels.map(t=>radius*1.08+(tipRadius-radius)*t),{sides:11,seed:7+k*5,history:k===1 ? SPAR : DRIFT}));
     const peg=foot(x+side*.9,z+(front?-.74:.92),.11);
-    rod(foot(peg.x+.035*side,peg.z,-.08),peg,.026,.021,0x5f422a);
-    const mid=top.clone().lerp(peg,.55);mid.y-=.038;rope(top,mid);rope(mid,peg);
-    for(let j=0;j<3;j++){const a=top.clone();a.y-=j*.019;rod(a,a.clone().add(new Vector3(0,.016,0)),.046,.046,0x978867,9);}
-  }
+    parts.push(stick(foot(peg.x+.05*side,peg.z,-.1),peg.clone().add(new Vector3(-.02*side,.03,0)),.021,.016,31+k,{sides:6}));
+    const mid=top.clone().lerp(peg,.5);mid.y-=.035;rope([top,mid,peg]);
+    // Turns of the lashing round the head, and its loose end.
+    for(let j=0;j<4;j++){const a=top.clone();a.y+=.012-j*.015;rod(a,a.clone().add(new Vector3(.004,.012,.003)),.043,.043,j%2?0x8b7b5d:0x9a8a6c,9);}
+    rope([top.clone().add(new Vector3(.03*side,-.04,-.03)),top.clone().add(new Vector3(.055*side,-.12,-.035)),top.clone().add(new Vector3(.045*side,-.24,-.02))]);
+  });
   // Loose stones at the rim belong to the pit, outside the forest litter.
   const random=mulberry32(25467);
   for(let i=0;i<46;i++){
@@ -129,27 +219,8 @@ export function makeCampFurniture(ground,roof) {
     for(let k=0;k<colours.length;k+=3) c.toArray(colours,k);
     g.setAttribute('color',new Float32BufferAttribute(colours,3));parts.push(g);
   }
-  const outside=parts.length;
-  // A split, bark-edged pine bench on two sleepers. The sitting height is
-  // measured at the centre of the registered seat, facing the beach.
-  const {u:seatX,v:seatZ,boards}=campBenchSeat;
-  for(const x of [seatX-.70,seatX+.70]) rod(foot(x,seatZ-.30,.08),foot(x,seatZ+.30,.09),.14,.13,0x594b3b,11);
-  for(const {u,v,endU,endV,y,radius,tipRadius} of boards) {
-    rod(foot(u,v,y),foot(endU,endV,y),radius,tipRadius,0x897450,14);
-  }
-  // The wood pile is under the low eave; rough diameters and end grain stay
-  // visible beside the seat. Only the four hearth billets change with feeding.
-  for(let k=0;k<9;k++){
-    const x=-3.12+(k%4)*.137,z=3.49+(k%3)*.07,y=.012+Math.floor(k/4)*.072;
-    billet(foot(x,z,y),foot(x+.039*Math.sin(k),z+.61+.09*Math.sin(3*k),y+.018),.075,false,k+10);
-  }
-  const dryParts=parts.splice(outside);
-  const sheltered=new Mesh(mergeGeometries(dryParts),new MeshStandardMaterial({vertexColors:true,roughness:.91,side:DoubleSide}));
-  sheltered.name=sceneLabels["sheltered-seat-and-woodpile"];
-  for(const part of dryParts) part.dispose();
   // Fractured charcoal in the same opaque batch as the billets. UVs below
-  // COAL_UV (three-4.frag.wgsl), far off the clearing's plan metres carried by
-  // the canvas, encode heat on the broken faces and ash on the exposed top.
+  // COAL_UV (three-4.frag.wgsl) encode heat on the broken faces and ash on the exposed top.
   for (let i=0;i<76;i++) {
     const a=i*2.4+random()*.34, r=.43*Math.sqrt(random());
     const x=r*Math.cos(a), z=r*Math.sin(a), size=.018+.053*random()**2;
@@ -172,22 +243,95 @@ export function makeCampFurniture(ground,roof) {
     g.setAttribute('color',new Float32BufferAttribute(colors,3));
     parts.push(g);
   }
-  for(let k=0;k<5;k++){
-    const angle=k*2.19,dx=.31*Math.cos(angle),dz=.31*Math.sin(angle);
-    billet(foot(-dx,-dz,.07+.018*k),foot(dx,dz,.08+.021*k),.068,true,k*3);
+  // Charred ends of earlier fires, which nobody clears out.
+  for(let k=0;k<3;k++){
+    const angle=k*2.19, near=.14+.05*k, far=.40;
+    billet(foot(near*Math.cos(angle),near*Math.sin(angle),.05),foot(far*Math.cos(angle+.2),far*Math.sin(angle+.2),.055),.045,true,k*3);
   }
-  const vertexCount=()=>parts.reduce((n,g)=>n+g.attributes.position.count,0);
-  const initialCount=vertexCount();
-  for(let i=0;i<4;i++) {
-    const angle=.43+i*1.94,dx=.32*Math.cos(angle),dz=.32*Math.sin(angle);
-    billet(foot(-dx,-dz,.12+i*.028),foot(dx+.055,dz,.16+i*.033),.076,false,i+23);
-    logEnds.push(vertexCount());
+  const furniture=new Mesh(merged(parts.splice(0)),worn());
+  furniture.name=sceneLabels["woodland-awning-and-hearth"];
+  // The wood on the fire, each piece laid across the last.
+  for(let i=0;i<5;i++) {
+    const angle=.43+i*1.94, reach=.30+.03*(i%3), dx=reach*Math.cos(angle), dz=reach*Math.sin(angle);
+    const lift=.075+i*.034, r=.044+.007*Math.sin(i*2.3);
+    parts.push(stick(foot(-dx,-dz,lift),foot(dx+.04,dz,lift+.05),r,r*.8,23+i,i%2 ? {surface:'bark',tint:0x5b4635} : {}));
   }
-  const geometry=mergeGeometries(parts);for(const part of parts) part.dispose();
-  geometry.setDrawRange(0,initialCount);
-  const material=new MeshStandardMaterial({vertexColors:true,roughness:.91,side:DoubleSide});
-  const furniture=new Mesh(geometry,material);furniture.name=sceneLabels["woodland-awning-and-hearth"];furniture.add(sheltered);
-  return {furniture,sheltered,setLogCount(count){geometry.setDrawRange(0,logEnds[count-1]??initialCount);}};
+  const billets=tally(parts.splice(0),worn());
+
+  // Two planks from some boat on two rounds of a drift log. The sitting height is that of the registered seat.
+  const {v:seatV,boards}=campBenchSeat, {u:left,endU:right,y,radius}=boards[0], topY=y+radius;
+  for(const [k,x] of [left+.27,right-.24].entries())
+    parts.push(limb([foot(x-.01,seatV-.25,.185),foot(x,seatV,.19),foot(x+.02,seatV+.24,.185)],[.178,.19,.182],{sides:15,seed:3+k*9}));
+  boards.forEach(({v,endV},k)=>parts.push(board(foot(left-.05*k,v,topY),foot(right+.04-.06*k,endV,topY-.004),.183,.043,5+k*4,k ? [.12,.7,.28] : PLANK)));
+  // A pallet of old sailcloth, a blanket turned back from it and a coat rolled up for the head.
+  const {u:bedU,v:bedV,length,width}=campBed;
+  const soft=(x,z,w,l,h,lift,uvAt,colourAt,wrinkle)=>sheet(26,40,(s,t)=>{
+    const du=(s-.5)*w, dv=(t-.5)*l, edge=smooth(0,.10,Math.min(s,1-s)*w)*smooth(0,.10,Math.min(t,1-t)*l);
+    const px=x+du, pz=z+dv, fold=wrinkle*(Math.sin(px*17+3*Math.sin(pz*5))+.7*Math.sin(pz*23+4*Math.sin(px*7)));
+    return {p:[px,ground(px,pz)+.004+edge*(h+lift(s,t)+fold),pz],uv:uvAt(px,pz),colour:colourAt(s,t)};
+  });
+  const cloth=(px,pz)=>[WOOL+px-bedU,pz-bedV];
+  parts.push(soft(bedU,bedV,width,length,.052,()=>0,cloth,()=>[.27,.232,.17],.0035));
+  parts.push(soft(bedU+.015,bedV-.29,width+.15,length*.66,.076,(s,t)=>.038*smooth(.80,.86,t)*(1-smooth(.95,1,t)),cloth,(s,t)=>{
+    const stripe=[.10,.16,.74].some(at=>Math.abs(t-at)<.018);
+    return stripe ? [.30,.235,.15] : [.082,.098,.108];
+  },.0065));
+  parts.push(soft(bedU-.02,bedV+.72,.52,.30,.135,()=>0,(px,pz)=>[WOOL+1+px-bedU,pz-bedV],()=>[.075,.066,.052],.007));
+  const sheltered=new Mesh(merged(parts.splice(0)),worn());
+  sheltered.name=sceneLabels["sheltered-seat-and-woodpile"];
+
+  // What was carried up and stacked, three deep, by the end of the bench.
+  for(let k=0;k<14;k++) {
+    const row=k<6 ? 0 : k<11 ? 1 : 2, i=k-[0,6,11][row], z=campStack.v+.045*row+i*.092, r=.034+.010*Math.sin(k*2.7)**2, lift=.036+row*.069;
+    const shift=.05*Math.sin(k*4.1), l=.27+.05*Math.sin(k*1.9);
+    parts.push(stick(foot(campStack.u-l+shift,z,lift),foot(campStack.u+l+shift,z+.02*Math.sin(k*3),lift+.006),r,r*.82,41+k,
+      k%3 ? {} : {surface:'bark',tint:0x584331}));
+  }
+  const stack=tally(parts.splice(0),sheltered.material);
+
+  // The fish creel, split willow gone grey, its lid tied down with a bit of line.
+  const wicker=[.235,.19,.128], belly=t=>.82+.24*Math.sin(Math.PI*(.12+.8*t));
+  const rim=(a,t,grow=1)=>[campCreel.u+.165*belly(t)*grow*Math.cos(a),0,campCreel.v+.115*belly(t)*grow*Math.sin(a)*(Math.sin(a)>0 ? .72 : 1)];
+  const floor=ground(campCreel.u,campCreel.v);
+  parts.push(sheet(36,10,(s,t)=>{const p=rim(s*TAU,t);p[1]=floor+.005+.215*t;return {p,uv:[WICKER+.92*s,.215*t],colour:wicker};}));
+  parts.push(sheet(36,6,(s,t)=>{const p=rim(s*TAU,1,1.06*(1-t));p[1]=floor+.222+.022*Math.sin(Math.PI*.5*t);
+    return {p,uv:[WICKER+.5+p[0]-campCreel.u,p[2]-campCreel.v+.3],colour:wicker.map(c=>c*.9)};}));
+  parts.push(limb(Array.from({length:19},(_,i)=>{const p=rim(i*TAU/18,1,1.05);return new Vector3(p[0],floor+.219,p[2]);}),Array(19).fill(.009),{sides:6,seed:62}));
+  rope([[-.02,.13],[-.012,.04],[0,-.05],[.004,-.118]].map(([x,z],i)=>new Vector3(campCreel.u+x,floor+[.225,.25,.249,.215][i],campCreel.v+z)));
+  const creel=new Mesh(merged(parts.splice(0)),sheltered.material);
+  const dry=new Group();dry.add(sheltered,stack,creel);
+  furniture.add(billets);
+  return {furniture,dry,sheltered,billets,stack,creel};
+}
+
+// One piece of wood as the sea or the wind left it: a silvered length of timber, or a dead bough with its forks.
+export function makeFallenWood(ground,{kind,u,v,turn,seed}) {
+  const parts=[], random=mulberry32(seed*131+7), drift=kind==='drift';
+  const length=drift ? 1.05+.45*random() : .85+.4*random(), thick=drift ? .046+.018*random() : .021+.007*random();
+  const at=(along,aside,lift)=>{
+    const x=u+along*Math.cos(turn)-aside*Math.sin(turn), z=v+along*Math.sin(turn)+aside*Math.cos(turn);
+    return new Vector3(x,ground(x,z)+lift,z);
+  };
+  const look=drift ? {history:[random()<.3 ? .35 : 0,.1,.1*random()]} : {surface:'bark',tint:random()<.5 ? 0x5f4a38 : 0x4f4238};
+  const bow=(random()-.5)*(drift ? .22 : .4), run=Array.from({length:12},(_,i)=>i/11);
+  parts.push(limb(run.map(t=>at((t-.5)*length,bow*Math.sin(Math.PI*t),thick*(.72-.25*t)+(drift ? 0 : .05*t))),run.map(t=>thick*(1-(drift ? .42 : .7)*t)*(t===0 ? .86 : 1)),{seed,sides:drift ? 11 : 7,...look}));
+  for(let i=0;i<(drift ? 1+Math.round(random()) : 4);i++) {
+    const t=.3+.16*i+.1*random(), sign=i%2 ? 1 : -1, reach=drift ? .10+.08*random() : .22+.25*random(), bent=bow*Math.sin(Math.PI*t);
+    const from=at((t-.5)*length,bent,thick*.6), to=at((t-.5)*length+reach*.8,bent+sign*reach*.62,(drift ? .07 : .10)*random()+thick);
+    parts.push(stick(from,to,thick*(drift ? .55 : .5),thick*(drift ? .34 : .16),seed+i*3+1,{sides:6,...look}));
+  }
+  return new Mesh(merged(parts),worn());
+}
+
+// The armful as the captain sees it: ends across the crook of the arm, in metres right, up and ahead of the eye.
+export function makeArmful() {
+  const parts=[];
+  for(let i=0;i<6;i++) {
+    const row=i<3 ? 0 : i<5 ? 1 : 2, k=i-[0,3,5][row], z=.47+.055*k+.03*row, y=-.375+.040*row, skew=.035*Math.sin(i*2.7);
+    parts.push(stick(new Vector3(-.27+.05*Math.sin(i*4),y+skew*.4,z+skew),new Vector3(.33+.05*Math.cos(i*3),y+.02,z-skew),.023+.005*Math.sin(i*1.9),.018,71+i,
+      i%3===1 ? {surface:'bark',tint:0x58442f} : {}));
+  }
+  return tally(parts,worn());
 }
 
 export function makeHearthFallback(ground) {

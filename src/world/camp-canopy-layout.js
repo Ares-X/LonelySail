@@ -14,15 +14,22 @@ export function campCanopyPosts(roof) {
   return posts;
 }
 
-const benchU=-1.3, benchV=2.25;
+// A sail that has done its years, cut down to a fly. Its low back is to the weather, its open side to the fire and the sea.
+export const campRoof=Object.freeze({uMin:-3.6,uMax:.3,vMin:1.85,vMax:4.65,frontHeight:2.05,backHeight:1.22});
+
+const benchU=-.85, benchV=2.25;
 export const campBenchSeat=Object.freeze({
   u:benchU,v:benchV,
   boards:Object.freeze([[-.10,.106],[.085,.117]].map(([offset,radius])=>{
     const v=benchV+offset;
-    return Object.freeze({u:benchU-.98,v,endU:benchU+.98,endV:v+.016,
+    return Object.freeze({u:benchU-.85,v,endU:benchU+.85,endV:v+.016,
       y:.43-radius,radius,tipRadius:radius*.93});
   }))
 });
+// The bedroll lies clear of the bench, its foot towards the fire. The wood is stacked at the dry end of the seat.
+export const campBed=Object.freeze({u:-2.85,v:3.45,length:1.85,width:.74});
+export const campStack=Object.freeze({u:-.35,v:2.95});
+export const campCreel=Object.freeze({u:.12,v:2.42});
 
 // Same bias-cut canvas for the eye and the visible mesh. Sample the four
 // anchors once, then evaluate the sag and creases in normalised coordinates.

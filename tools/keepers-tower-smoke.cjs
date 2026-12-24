@@ -7,6 +7,7 @@
 const assert = require('node:assert/strict');
 const {runBrowserSmoke} = require('./browser.cjs');
 const {waitForVoyageFrame} = require('./game-ready.cjs');
+const {lookAt, order} = require('./shore-hand.cjs');
 const {qaGameURL} = require('./qa-build.cjs');
 const game = qaGameURL(process.argv[2]);
 
@@ -18,7 +19,7 @@ const account = page => page.evaluate(() => {
 const choose = (page, sea) => page.evaluate(sea => {
   window.life = sailQA.TowerLives.find(({keeper}) => keeper.tower.sea === sea); window.keeper = window.life.keeper;
 }, sea);
-const status = page => page.locator('#tower-status').textContent();
+const status = page => page.locator('#shore-note').textContent();
 
 async function buy(page, id) {
   await page.locator('#provision-buy-' + id).click();
@@ -65,7 +66,7 @@ async function ashoreAtTheDoor(page) {
 }
 
 async function climb(page) {
-  await page.locator('#tower-climb').click();
+  await order(page, 'door', '上塔');
   await page.waitForFunction(() => life.up && !life.climb);
 }
 
@@ -97,7 +98,7 @@ async function relight(page, sea, work, spent) {
   assert.ok(reached, sea + ': the captain can walk from the beach to the door');
   assert.match(await status(page), /值守簿/);
   await climb(page);
-  for (const label of work) await page.locator('#tower-mend', {hasText:label}).click();
+  for (const label of work) await order(page, 'lamp', label);
   await page.waitForFunction(() => keeper.lit && !life.lighting);
   assert.deepEqual(await page.evaluate(spent => spent.map(id => sailQA.Ledger.state.provisions[id]), spent), spent.map(() => 1));
   assert.match(await page.evaluate(() => life.mark.description), /^你点亮了它/);
@@ -144,16 +145,18 @@ runBrowserSmoke(async browser => {
   assert.match(dark.note, /^目前未点亮/);
   await ashoreAtTheDoor(page);
   assert.match(await status(page), /值守簿/);
-  assert.equal(await page.locator('#tower-rest').isVisible(), false, 'nobody sleeps at the dark tower');
+  await order(page, 'bench', '坐在木凳上');
+  assert.equal(await page.evaluate(() => sailQA.CampShore.place.otherwise()), null, 'nobody sleeps at the dark tower');
+  await page.keyboard.press('Escape');
   await climb(page);
   assert.match(await status(page), /^还缺灯塔灯油/);
-  assert.equal(await page.locator('#tower-mend').isVisible(), false);
+  assert.equal(await page.evaluate(() => life.mending()), null);
 
   // The oil comes aboard. Break the work off after two steps: nothing is spent, and it starts over.
   await page.evaluate(() => sailQA.Ledger.change(draft => { draft.provisions.lampOil = 1; }));
   const ready = await account(page);
   assert.equal(ready.coins, start.coins - 24);
-  for (const label of ['嵌上玻璃', '添灯油']) await page.locator('#tower-mend', {hasText:label}).click();
+  for (const label of ['嵌上玻璃', '添灯油']) await order(page, 'lamp', label);
   assert.deepEqual(await page.evaluate(() => keeper.done), ['glass', 'oil']);
   await page.locator('#shore-return').click();
   assert.deepEqual(await account(page), ready, 'leaving halfway spends nothing');
@@ -162,10 +165,10 @@ runBrowserSmoke(async browser => {
   // Light it, with the last order given four times at once.
   await ashoreAtTheDoor(page);
   await climb(page);
-  for (const label of ['嵌上玻璃', '添灯油']) await page.locator('#tower-mend', {hasText:label}).click();
-  await page.locator('#tower-mend', {hasText:'点灯'}).waitFor();
+  for (const label of ['嵌上玻璃', '添灯油']) await order(page, 'lamp', label);
+  await lookAt(page, 'lamp', '点灯');
   await page.evaluate(() => {
-    document.querySelector('#tower-mend').click();
+    document.querySelector('#shore-act').click();
     life.lighting = false; // A second page would not know about the first one's order.
     return Promise.all([life.light(), life.mend(), life.light()]);
   });
@@ -173,13 +176,14 @@ runBrowserSmoke(async browser => {
   const lit = await account(page);
   assert.deepEqual([lit.oil, lit.glass, lit.fact, lit.coins], [0, 0, true, ready.coins]);
   assert.match(await status(page), /^火苗稳住了/);
-  assert.equal(await page.locator('#tower-mend').isVisible(), false);
+  assert.equal(await page.evaluate(() => life.mending()), null);
   assert.match(await page.evaluate(() => life.mark.description), /^你点亮了它/);
 
   // A night at its foot.
-  await page.locator('#tower-descend').click();
-  await page.locator('#tower-rest').click();
-  await page.locator('#decision button', {hasText:'休息'}).last().click();
+  await order(page, 'lamp', '下塔');
+  await page.waitForFunction(() => !life.up && !life.climb);
+  await order(page, 'bench', '坐在木凳上');
+  await order(page, null, '在塔下过夜');
   await page.locator('#camp-skip').click();
   const morning = await page.evaluate(() => ({hour:sailQA.Weather.hour, seated:sailQA.CampShore.seated,
     night:keeper.night, anchored:!!sailQA.Anchorage.point}));

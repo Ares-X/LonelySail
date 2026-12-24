@@ -9,11 +9,11 @@ import { lighthouseBerth } from '../navigation/northern-lighthouse-marks.js';
 import { CampAudio } from '../audio/camp-ambience.js';
 import { storyRecord } from '../story/facts.js';
 import { Shipyard } from '../vessels/shipyard.js';
-import { byId, calmInterface, setReadout, toast } from '../ui/dom.js';
+import { byId, calmInterface, toast } from '../ui/dom.js';
 import { t } from '../i18n/language.js';
 import { Anchorage, CampShore, Ledger, Snd } from '../voyage/aboard.js';
 import { Cam } from '../voyage/camera.js';
-import { applyCampText, campText } from './text.js';
+import { campText } from './text.js';
 import { poseHandLamp } from './controls.js';
 import { towerSite } from './tower-site.js';
 
@@ -27,28 +27,25 @@ const towerText=(tower,key,values)=>t('towers',tower.sea+'-'+key,values);
 // One of the northern towers: walk up from the beach, climb to the lamp, mend and light it, sleep under it.
 const towerLife=keeper=>{ const {tower,form}=keeper, {bench,door}=form, site=towerSite(keeper), seat=[(bench.x0+bench.x1)*.5+.03,(bench.z0+bench.z1)*.5]; return {
   keeper, site, name:'tower', get title() { return t('lighthouses',tower.sea); }, get area() { return this.title; }, reach:50, holds:true,
-  seat:{u:seat[0],v:seat[1],look:site.world(...form.faces),pitch:-.03},
-  rest:{ask:'towerRest',confirm:'towerRestConfirm'},
+  seat:{id:'bench',u:seat[0],v:seat[1],rise:1.05,look:site.world(...form.faces),pitch:-.03}, rest:'towerRest',
   mark:lighthouseBerth(tower),
   nightSight:1,
   // The approach card opens in reach of the chart mark, which may lie well away from the berth.
   hail:450+Math.hypot(Globe.dx(tower.water[0]-keeper.berth[0]),tower.water[1]-keeper.berth[1]),
-  up:false, climb:null, work:0, controls:null, lantern:null, lighting:false,
+  up:false, climb:null, work:0, lantern:null, lighting:false,
   get pace() { return this.up ? 1.2 : 2.6; },
 
   // The finest ground takes a few seconds to survey. Have it ready before the boat reaches the beach.
   approach(distance) { if (distance<700) prepareLandingSurvey(keeper.shore); },
   enter() {
     this.up=false; this.climb=null; this.work=keeper.done.length; this.lantern=[0,0,0,0];
-    this.mount(byId('camp-actions'));
   },
   leave() {
     // Until the lamp burns nothing has been spent: what was carried up goes back down to the boat.
     const kept=keeper.done.filter(step=>byHand.includes(step));
     if (kept.length<this.work && !keeper.lit) toast(campText('towerCarriedBack'));
     keeper.done=kept; keeper.night=0;
-    this.controls.group.remove();
-    this.controls=this.lantern=this.climb=null; this.up=false;
+    this.lantern=this.climb=null; this.up=false;
     this.shade(0); CampAudio.leave();
   },
   update(dt,viewDt) {
@@ -57,11 +54,10 @@ const towerLife=keeper=>{ const {tower,form}=keeper, {bench,door}=form, site=tow
     poseHandLamp(lamp,Globe.dx(player.x-Waves.originX),this.floor(uv),player.z-Waves.originZ,CampShore);
     // By the burning lamp the captain needs no lantern.
     lamp[3]=this.up && keeper.lit ? 0 : .8*(1-smooth(-.16,.075,Sky.sunDir[1]));
-    this.syncControls();
   },
 
   floor({u,v}) { return this.up ? this.site.ground(0,0)-.35+form.gallery : this.site.ground(u,v); },
-  eye(uv,seated,bob) { return this.floor(uv)+(seated ? 1.05 : 1.62)+bob; },
+  eye(uv,rise,bob) { return this.floor(uv)+(rise ?? 1.62)+bob; },
   step(from,to) {
     if (this.climb) return null;
     return this.up ? this.site.gallery(to) : this.site.step(from,to);
@@ -79,8 +75,20 @@ const towerLife=keeper=>{ const {tower,form}=keeper, {bench,door}=form, site=tow
   },
 
   atDoor() { return !this.up && !this.climb && CampShore.distanceTo(...door)<=1.8; },
-  canSit(from) { return !this.up && !this.climb && from.u>bench.x0-.1 && Math.hypot(from.u-seat[0],from.v-seat[1])<=1.7; },
-  canRest() { return keeper.lit && this.atDoor(); },
+  canRest() { return keeper.lit && !this.up && CampShore.seated; },
+  things() {
+    if (this.climb || CampShore.seated) return [];
+    if (this.up) return [{id:'lamp',u:0,v:0,floor:this.floor({u:0,v:0}),h:1.35,r:.6,reach:4,act:this.mending(),also:this.wayDown}];
+    return [{id:'door',u:door[0],v:door[1],h:1.25,r:.8,reach:1.9,act:[campText('towerClimb'),()=>this.takeStairs(true)]},
+      {id:'bench',u:seat[0],v:seat[1],h:.45,r:.5,reach:1.9,act:[campText('sit'),()=>CampShore.settle(this.seat)]}];
+  },
+  // The stair is always a step away on the gallery. Down on the bench, a burning lamp overhead is reason enough to stay the night.
+  otherwise() {
+    if (this.climb) return null;
+    if (this.up) return {also:this.wayDown};
+    return this.canRest() ? {act:[campText('towerRest'),()=>Anchorage.rest()]} : null;
+  },
+  get wayDown() { return [campText('towerDescend'),()=>this.takeStairs(false)]; },
 
   shade(amount) { byId('tower-stair').style.opacity=amount; },
   takeStairs(up) {
@@ -103,7 +111,6 @@ const towerLife=keeper=>{ const {tower,form}=keeper, {bench,door}=form, site=tow
     const {world}=this.site;
     CampShore.player=world(...up ? stairhead(form) : door);
     if (up) CampShore.face(world(0,0),-.10); else CampShore.face(this.seat.look,-.05);
-    CampShore.syncSeat();
   },
 
   aboard:id=>(Ledger.state?.provisions?.[id] || 0)>0,
@@ -120,7 +127,9 @@ const towerLife=keeper=>{ const {tower,form}=keeper, {bench,door}=form, site=tow
       this.work++; keeper.done=tower.steps.slice(0,this.work);
       if (step==='glass') Snd.glassTap(); else if (step!=='oil') this.tread(false);
     }
-    this.syncControls();
+  },
+  mending() {
+    return this.ready() ? [campText('towerMend-'+tower.steps[this.work]),this.lighting ? null : ()=>this.mend()] : null;
   },
   light() {
     if (this.lighting) return;
@@ -132,27 +141,12 @@ const towerLife=keeper=>{ const {tower,form}=keeper, {bench,door}=form, site=tow
       if (!tower.supplies.every(id=>provisions[id]>0)) throw Error(campText('towerSpent'));
       for (const id of tower.supplies) provisions[id]--;
       storyRecord.learn(draft.story,tower.relight,'tower:'+tower.sea);
-    }).then(()=>{ if (this.controls) CampAudio.transient('ignite',.45,0); })
+    }).then(()=>{ if (this.lantern) CampAudio.transient('ignite',.45,0); })
       .catch(error=>toast(error.message))
-      .finally(()=>{ this.lighting=false; if (this.controls) this.syncControls(); });
+      .finally(()=>{ this.lighting=false; });
   },
 
-  mount(parent) {
-    const group=document.createElement('div');
-    const button=(id,key,run)=>{
-      const b=document.createElement('button'); b.type='button'; b.id=id; b.dataset.campText=key; b.onclick=run;
-      group.append(b); return b;
-    };
-    const status=document.createElement('span');
-    status.id='tower-status'; status.setAttribute('role','status');
-    this.controls={group,rest:button('tower-rest','towerRest',()=>Anchorage.rest()),
-      mend:button('tower-mend','towerMend-flame',()=>this.mend()),
-      climb:button('tower-climb','towerClimb',()=>this.takeStairs(true)),
-      descend:button('tower-descend','towerDescend',()=>this.takeStairs(false)),status};
-    group.append(status);
-    applyCampText(group);
-    parent.append(group); this.syncControls();
-  },
+  // What there is to see and to read here, in a line at the foot of the view.
   words() {
     if (this.climb) return '';
     if (!this.up) return !this.atDoor() ? '' : keeper.lit ? campText('towerBookLit') : towerText(tower,'book');
@@ -164,19 +158,6 @@ const towerLife=keeper=>{ const {tower,form}=keeper, {bench,door}=form, site=tow
     if (missing.length) return campText('towerMissing',{item:t('provisions','supply-'+missing[0])});
     return step==='flame' ? campText('towerWork-flame') : towerText(tower,step);
   },
-  syncControls() {
-    const c=this.controls, show=(node,on)=>{ if (node.hidden===on) node.hidden=!on; };
-    const mending=this.ready();
-    show(c.climb,this.atDoor()); show(c.descend,this.up && !this.climb); show(c.rest,this.canRest()); show(c.mend,mending);
-    if (mending) {
-      c.mend.dataset.campText='towerMend-'+tower.steps[this.work];
-      setReadout(c.mend,campText(c.mend.dataset.campText));
-      if (c.mend.disabled!==this.lighting) c.mend.disabled=this.lighting;
-    }
-    const words=this.words();
-    setReadout(c.status,words); show(c.status,!!words); show(c.group,!!words || this.up);
-  },
-
   // Out on the grass, looking back: the lamp goes on flashing while the stars turn, a little hurried like them.
   night() {
     CampShore.player=this.site.world(...form.watch);
@@ -189,8 +170,9 @@ const towerLife=keeper=>{ const {tower,form}=keeper, {bench,door}=form, site=tow
     keeper.night=0;
     CampShore.resetMovement();
     CampShore.bob=CampShore.gaitAmount=0;
-    CampShore.standing=this.site.world(...form.wake);
-    CampShore.takeSeat(); CampShore.syncSeat(); Cam.update(0);
+    CampShore.player=this.site.world(...form.wake); CampShore.standing=CampShore.stance=null;
+    CampShore.settle(this.seat);
+    CampShore.crossing=null; Cam.update(0);
   }
 }; };
 

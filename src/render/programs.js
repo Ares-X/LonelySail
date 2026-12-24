@@ -9,6 +9,8 @@ const absent = name => new Proxy({}, {get(_, key) {
   throw Error(`The shader program "${name}" is not in this bundle (read ${String(key)})`);
 }});
 const make = (id, name, options) => WGSL[id] ? wgslProgram(WGSL[id], name, options) : absent(name);
+// Trees dissolve into their distant cards, which the vessels' fragment stage does for these programs alone.
+const inWoods = P => P.absent ? P : variant(P, P.name, {constants:{inWoods:1}});
 
 const PR = {
   sky: make('sky', 'sky'), skyUpsample: make('sky-upsample', 'sky upsample'), sunBeams: make('sun-beams', 'sun beams'), ocean: make('ocean', 'ocean', {unfilterable:['uHullWave']}), boat: make('boat', 'boat'),
@@ -63,7 +65,9 @@ const PR = {
   portShadow: make('port-shadow','port vegetation shadow'),
   shore: make('port-town', 'port town'),
   propColour: make('three', 'prop colour'),
-  woodland: make('woodland','wind in trees'),
+  woodland: inWoods(make('woodland','wind in trees')),
+  nearTree: inWoods(make('near-tree','near trees')),
+  nearTreeShadow: make('near-tree-shadow','near tree shadow'),
   woodShadow: make('woodland-shadow','canopy shadow'),
   pineEdge: make('pine-edge', 'camp forest edge'),
   propColourUv: make('three-4', 'prop colour uv'),

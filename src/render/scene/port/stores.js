@@ -279,16 +279,17 @@ export function shelfStock(K, g, x, y, z, n) {
   }
 }
 
-// Dressed blocks face the quay below its coping. Tide and weed have had the lower courses.
+// Dressed blocks face the quay below its coping. Tide and weed have had the lower courses, which step out
+// into a footing of heavier stone where the shore falls away.
 function quayFacing(K, g) {
   const { rand } = K.aged;
   for (let row = 0; row < 5; row++) {
-    const h = 0.44, y = 1.69 - (row + 0.5) * h;
-    for (let x = -13 - rand(0, 0.8); x < 60;) {
-      const w = rand(0.72, 1.5);
-      if (rand() > 0.03)
-        K.box(g, 'rock', [0x8d8576, 0x7b7568, 0x9a917f][Math.floor(rand(0, 3))], x + w / 2, y, -54.86, w - 0.022, h - 0.02, 0.17,
-          [rand(-0.012, 0.012), rand(-0.02, 0.02), 0], rand(0.72, 1.12));
+    const h = 0.44, y = 1.69 - (row + 0.5) * h, foot = Math.max(0, row - 1), out = foot * 0.2;
+    for (let x = -60 - rand(0, 0.8); x < 60;) {
+      const w = rand(0.72, 1.5) * (foot ? 1.4 : 1), jut = foot ? rand(-0.05, 0.05) : 0;
+      if (foot || rand() > 0.03)
+        K.box(g, 'rock', [0x8d8576, 0x7b7568, 0x9a917f][Math.floor(rand(0, 3))], x + w / 2, y, -54.86 + (out + jut) / 2, w - 0.022, h - 0.02, 0.17 + out + jut,
+          [rand(-0.012, 0.012), rand(-0.02, 0.02) / (1 + foot), 0], rand(0.72, 1.12));
       x += w;
     }
   }

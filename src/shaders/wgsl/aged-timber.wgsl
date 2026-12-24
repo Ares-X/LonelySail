@@ -1,7 +1,8 @@
 // Timber that has worked for decades: scanned boards (assets/harbour/wood-*), silvered, tarred, rubbed and split.
 // Every board brings the cut it was sawn to in vUV: metres along the grain, and across the grain as a whole number that
 // picks one of the scan's boards plus the fraction from edge to edge. Its vertex colour is no colour but its history:
-// x what is left of the pitch or paint, y how far it is rubbed bare (negative: grime in a corner), z how new the stock is.
+// x what is left of the pitch or paint, y how far it is rubbed bare (negative: grime in a corner), z how new the stock is,
+// plus twice the kind of timber (or, on painted boards, of paint) as numbered in src/vessels/parts/aged-timber.js.
 struct AgedTimber {
     albedo: vec3f,
     gloss: f32,
@@ -9,10 +10,45 @@ struct AgedTimber {
     spec: f32,
     film: f32,
 }
-struct BoardScan {
-    colour: vec3f,
-    rough: f32,
-    bump: vec3f,
+
+// What a yard built with. Albedos are linear, for a board of average light and dark in the scan.
+struct Stock {
+    aged: vec3f,      // gone grey in the weather
+    heart: vec3f,     // tint of the scanned grain where the grey has not reached
+    fresh: vec3f,     // a board put in lately
+    trodden: vec3f,   // rubbed pale by feet and ropes
+    handled: vec3f,   // rubbed dark by hands
+    coat: vec3f,      // pitch, oil or paint over it
+    grey: f32,        // how much of it has turned
+    room: f32,        // spacing of the frames, and so of its fastenings, in metres
+    first: f32,
+    sheer: f32,       // no nail weeps above this height
+    lime: f32,        // seams payed with lime putty instead of pitch
+}
+fn stockOf(kind: f32, painted: bool) -> Stock {
+    var stock = Stock(vec3f(.208f, .191f, .163f), vec3f(1.55f), vec3f(.225f, .152f, .087f), vec3f(.36f, .312f, .238f),
+        vec3f(.150f, .083f, .040f), vec3f(.0185f, .0162f, .0135f), .70f, .565f, -3.15f, .60f, 0f);
+    if (painted && kind < .5f) { stock.coat = vec3f(.112f, .118f, .083f); }
+    if (kind > .5f) {
+        // Southern hardwood, oiled every season: red-brown where the oil has held, a warm drab where it has not.
+        stock.aged = vec3f(.168f, .138f, .106f);
+        stock.heart = vec3f(1.32f, 1.02f, .86f);
+        stock.fresh = vec3f(.190f, .098f, .048f);
+        stock.trodden = vec3f(.255f, .204f, .146f);
+        stock.handled = vec3f(.105f, .046f, .022f);
+        stock.coat = vec3f(.0370f, .0190f, .0105f);
+        stock.grey = .60f;
+        stock.room = .74f;
+        stock.first = -3.9f;
+        stock.sheer = .92f;
+        stock.lime = 1f;
+        if painted {
+            stock.coat = vec3f(.150f, .036f, .020f);
+            if (kind > 1.5f) { stock.coat = vec3f(.42f, .395f, .33f); }
+            if (kind > 2.5f) { stock.coat = vec3f(.014f, .013f, .012f); }
+        }
+    }
+    return stock;
 }
 
 fn agedNoise(p: vec2f) -> f32 {
@@ -22,16 +58,6 @@ fn agedNoise(p: vec2f) -> f32 {
 fn agedHash(p: vec2f) -> f32 {
     var q = p;
     return stoneHash(&q);
-}
-
-// Thirteen boards lie across the scan, the first groove 40 px down. Stay clear of the grooves: the mesh has its own.
-fn scanBoard(band: f32, f: f32, along: f32, dx: vec2f, dy: vec2f) -> BoardScan {
-    let row = band - 13f * floor(band / 13f);
-    let at = vec2f(along / 1.9f, (40f + 78.769f * (row + .08f + .84f * f)) / 1024f);
-    let rgb = textureSampleGrad(uWood_image, uWood_sampler, at, 0, dx, dy).rgb;
-    let bump = textureSampleGrad(uWood_image, uWood_sampler, at, 1, dx, dy).rgb * 2f - 1f;
-    let rough = textureSampleGrad(uWood_image, uWood_sampler, at, 2, dx, dy).g;
-    return BoardScan(pow((rgb + .055f) / 1.055f, vec3f(2.4f)), rough, bump);
 }
 
 // Froth and suds on a deck that is still draining: x along, y across the ship, in metres.
@@ -66,6 +92,11 @@ fn agedTimber(kind: f32, N: vec3f) -> AgedTimber {
     // Only the outside of a plank meets the sea. Its inner face weathers like the rest of the joinery.
     let shell = kind == 47f && dot(N, unnamed.uModel[0].xyz) * sign(here.x) > -.3f;
 
+    let kind_1 = floor(.5f * vC_1.z + .01f);
+    let painted = kind == 51f;
+    let cane = spar && kind_1 > 1.5f;
+    let yard = stockOf(kind_1, painted);
+
     // A round spar shows four faces of the scan in turn, each fading into the next so no joint runs up the mast.
     let group = 4f * floor(uv.y / 4f);
     let turn = uv.y - group;
@@ -91,17 +122,17 @@ fn agedTimber(kind: f32, N: vec3f) -> AgedTimber {
     let fibre = mix(.5f, agedNoise(vec2f(uv.x * 4.5f, across * 31f)), near) + .8f * close * (agedNoise(vec2f(uv.x * 23f, across * 118f)) - .5f);
 
     // Salt and sun have taken the brown out of old boards; a replaced one is still the colour of honey.
-    let stock = clamp(vC_1.z, 0f, 1f);
+    let stock = clamp(vC_1.z - 2f * kind_1, 0f, 1f);
     let rub = clamp(vC_1.y, 0f, 1f);
     let grime = clamp(-vC_1.y, 0f, 1f);
-    let silver = vec3f(.208f, .191f, .163f) * light;
-    var wood = mix(scan.colour * 1.55f, silver, clamp(.70f - .55f * stock + .7f * (broad - .5f), 0f, 1f));
-    wood = mix(wood, vec3f(.225f, .152f, .087f) * light, .80f * smoothstep(.45f, .9f, stock));
+    let silver = yard.aged * light;
+    var wood = mix(scan.colour * yard.heart, silver, clamp(yard.grey - .55f * stock + .7f * (broad - .5f), 0f, 1f));
+    wood = mix(wood, yard.fresh * light, .80f * smoothstep(.45f, .9f, stock));
     wood *= (.74f + .5f * kin) * (.88f + .24f * fibre);
     let burnish = rub * smoothstep(.12f, .62f, .55f * broad + .45f * light * .6f + .5f * rub);
     // Boots leave old boards pale; hands leave sound ones dark and close-grained.
     let handled = smoothstep(.55f, .8f, stock);
-    wood = mix(wood, mix(vec3f(.36f, .312f, .238f), vec3f(.150f, .083f, .040f), handled) * (.55f + .45f * light), .8f * burnish);
+    wood = mix(wood, mix(yard.trodden, yard.handled, handled) * (.55f + .45f * light), .8f * burnish);
 
     // What is left of the coat keeps to the low grain and lets go in flakes with a crisp edge.
     let hold = .36f * agedNoise(vec2f(uv.x * 2.3f + 31f * kin, across * 2.7f)) + .24f * agedNoise(vec2f(uv.x * 13f, across * 9f + 17f * kin))
@@ -109,9 +140,8 @@ fn agedTimber(kind: f32, N: vec3f) -> AgedTimber {
     let edge = .035f + .16f * smoothstep(.002f, .02f, pixel);
     let left = vC_1.x * 1.08f - .16f - hold * .86f;
     let coat = smoothstep(-edge, edge, left) * (1f - .9f * burnish);
-    let pitch = vec3f(.0185f, .0162f, .0135f) * (.6f + .55f * light);
-    let lead = vec3f(.112f, .118f, .083f) * (.62f + .38f * light) * (.8f + .4f * broad);
-    var albedo = mix(wood, select(pitch, lead, kind == 51f), coat * select(.93f, .88f, kind == 51f));
+    let dressing = yard.coat * select(.6f + .55f * light, (.62f + .38f * light) * (.8f + .4f * broad), painted);
+    var albedo = mix(wood, dressing, coat * select(.93f, .88f, painted));
 
     // A flake lets go from its edge: a lifted, greyer lip runs round each island.
     albedo *= 1f + .55f * near * coat * exp(-pow((left - edge) / .035f, 2f));
@@ -125,6 +155,19 @@ fn agedTimber(kind: f32, N: vec3f) -> AgedTimber {
     let split = (1f - smoothstep(.4f * gape, gape + .7f * pixel, .13f * abs(f - line))) * min(1f, gape / (.5f * pixel));
     albedo *= 1f - .8f * split;
     var relief = .0009f * coat + .0005f * fibre * near - .0019f * split;
+    if cane {
+        // Bamboo: a hard skin gone from straw to grey, blotched with mildew, and a pale ring over a dark scar at every node.
+        let node = (fract(uv.x / .31f + .5f) - .5f) * .31f;
+        let blot = agedNoise(vec2f(uv.x * 7f, turn * 2.1f + 13f * kin)) * .6f + .4f * agedNoise(vec2f(uv.x * 37f, turn * 9f));
+        let thread = agedNoise(vec2f(uv.x * 3.1f, turn * 47f)) - .5f;
+        let culm = mix(vec3f(.205f, .180f, .138f), vec3f(.262f, .196f, .100f), clamp(1.2f * stock + .5f * (broad - .5f), 0f, 1f));
+        albedo = culm * (.80f + .30f * kin + .30f * thread * near) * (1f - .52f * smoothstep(.52f, .74f, blot)) * (1f - .75f * split);
+        albedo *= 1f - .55f * exp(-pow((node + .004f) / .0045f, 2f)) * near;
+        albedo = mix(albedo, vec3f(.33f, .30f, .24f), .45f * exp(-pow((node - .012f) / .009f, 2f)) * near);
+        relief = .0004f * thread * near - .0015f * split;
+        scan.bump = vec3f(0f, 0f, 1f);
+        scan.rough = .55f + .3f * blot;
+    }
 
     var damp = unnamed.uWet * (.78f + .22f * broad);
     let up = smoothstep(.3f, .95f, N.y);
@@ -139,16 +182,16 @@ fn agedTimber(kind: f32, N: vec3f) -> AgedTimber {
         albedo = mix(albedo, mix(vec3f(.016f, .019f, .012f), vec3f(.040f, .058f, .020f), moss * moss) * (.6f + .5f * light), .9f * weed);
         let crust = smoothstep(.40f, .72f, .6f * agedNoise(vec2f(beam * 3.1f, here.y * 19f)) + .4f * agedNoise(vec2f(beam * 27f, here.y * 31f)));
         let line = smoothstep(.17f, .25f, swash) * (1f - smoothstep(.27f, .43f, swash));
-        albedo = mix(albedo, vec3f(.30f, .295f, .265f) * (.7f + .3f * light), .5f * line * crust);
+        albedo = mix(albedo, vec3f(.30f, .295f, .265f) * (.7f + .3f * light), (.5f - .2f * yard.lime) * line * crust);
         // The clenched fastenings weep rust down the strakes at every frame.
-        let frame = round((here.z + 3.15f) / .565f);
-        let from = here.z + 3.15f - .565f * frame;
+        let frame = round((here.z - yard.first) / yard.room);
+        let from = here.z - yard.first - yard.room * frame;
         let bleed = agedHash(vec2f(frame, select(1.3f, 6.1f, here.x > 0f)));
         let wander = .014f * (agedNoise(vec2f(here.y * 7f, frame)) - .5f);
-        let streak = exp(-pow((from + wander) / (.008f + .02f * bleed), 2f)) * smoothstep(.12f, .3f, here.y) * (1f - smoothstep(.50f, .60f, here.y));
+        let streak = exp(-pow((from + wander) / (.008f + .02f * bleed), 2f)) * smoothstep(.12f, .3f, here.y) * (1f - smoothstep(yard.sheer - .1f, yard.sheer, here.y));
         let run = streak * smoothstep(.25f, .9f, bleed) * (.45f + .55f * agedNoise(vec2f(here.y * 11f, 4f * frame + here.z * 160f)));
         let head = length(vec2f(from, (f - .17f) * .115f));
-        let nail = (1f - smoothstep(.006f, .0085f + pixel, head)) * near * step(abs(here.x), 1.2f);
+        let nail = (1f - smoothstep(.006f, .0085f + pixel, head)) * near * step(abs(here.x), 1.2f + .4f * yard.lime);
         let halo = exp(-pow(head / .03f, 2f)) * (.3f + .7f * bleed);
         albedo = mix(albedo, albedo * vec3f(1.15f, .52f, .24f) + vec3f(.030f, .0085f, .0015f), clamp(.85f * run + .55f * halo * step(.2f, here.y), 0f, 1f));
         albedo = mix(albedo, vec3f(.034f, .020f, .013f), .85f * nail);
@@ -156,6 +199,12 @@ fn agedTimber(kind: f32, N: vec3f) -> AgedTimber {
         // Weed and dirt pack the lap between two strakes, so its thin upper edge never shines.
         landing = smoothstep(.085f, .15f, min(f, 1f - f));
         albedo *= .45f + .55f * landing;
+        if (yard.lime > 0f) {
+            // Lime and oil, pale where it is sound. It has cracked out of a good third of the seams.
+            let putty = (1f - smoothstep(.022f, .040f + 4f * pixel, min(f, 1f - f))) * smoothstep(.40f, .52f, agedNoise(vec2f(here.z * 1.9f, 3.1f * round(uv.y) + select(0f, 9f, here.x > 0f)))
+                + .22f * (agedNoise(vec2f(here.z * 23f, uv.y)) - .5f));
+            albedo = mix(albedo, vec3f(.27f, .25f, .205f) * (.7f + .5f * broad), .72f * putty * smoothstep(.16f, .32f, here.y) * (1f - smoothstep(.006f, .03f, pixel)));
+        }
         var washUV = vec2f(beam, here.y);
         var washGrain = light * .6f;
         let moisture = hullMoisture(&washUV, &washGrain);
@@ -181,7 +230,7 @@ fn agedTimber(kind: f32, N: vec3f) -> AgedTimber {
     }
     // Seams hold dirt, not light: no water lies there to catch the sky.
     let open = landing * (1f - smoothstep(.12f, .5f, grime));
-    film *= open;
+    film *= open * select(1f, .30f, cane);
     albedo *= 1f - .9f * grime;
     albedo *= mix(vec3f(1f), vec3f(.40f, .385f, .385f), damp);
     if (deck && film > 0f && vWash_1.y > 0f) {

@@ -2,7 +2,7 @@
 // #209: how fast each way of playing earns, and what it buys. Wallets, prices and quotas are production
 // transactions; passages, casts and landings are timed scenarios, not player telemetry or sea physics.
 // node tools/ten-hour-economy.cjs [--seeds=20] [--policy=angler] [--pace=1] [--hours=10] [--json] [--trace]
-// Wreck salvage waits for PR #1475 and ocean currents for PR #1473: neither is in this tree.
+// Passages run with and against the ocean's own stream; the tide moves no money.
 const assert=require('node:assert/strict');
 const {sourceHost,memoryAccount,workshop,checkTransactions,passage,catchWeight,seaCosts,lightTower,autopilotFactor,learnerFactor}=
   require('./first-hour-economy.cjs');
@@ -22,6 +22,7 @@ const policies={
   deep:{...sailor,label:'深放钓底',actions:['deep'],...practised},
   freight:{...sailor,label:'只送灯具',actions:['glass']},
   money:{...sailor,label:'挑最赚的货',actions:['earning']},
+  loser:{...sailor,label:'丢一条船再捞（没买船险）',actions:['glass'],losesShip:3},
   keeper:{...sailor,label:'送货养灯塔',actions:['tower']},
   wandering:{label:'边逛边做（不快进）',actions:['fish','salvage','glass','pause'],boatFactor:learnerFactor,pace:1,strikes:.33,
     catchRate:.35,cast:[85,158],parts:['helm','hull'],maxPart:1,boats:['junk'],dyes:true}
@@ -50,7 +51,7 @@ function wishList(e,policy){
 
 async function simulate(e,key,seed) {
   const {AccountSchema,Ledger,Shipyard,FishMarket,Freight,ShoreSalvage,Provisions,Boat,Weather,S,Globe,
-    HARBOURS,chartLeg,lerp,mulberry32,fishingSpecies,feedingWeight,fishingBottomWeight,fishingLayerWeight,fishingConditions,pickFeedingFish,
+    HARBOURS,chartLeg,lerp,mulberry32,fishingSpecies,feedingWeight,fishingBottomWeight,fishingLayerWeight,fishingConditions,pickFeedingFish,currentAt,ShipHistory,OldWrecks,
     FLEET_SPECS,VoyageSurvival,PROVISIONS_ITEMS,harbourTrip,advanceHarbourTrip,SeaRisk,tideLine,northernTowers}=e;
   const rng=Object.fromEntries(['policy','sail','fish','repair','salvage','cargo'].map((name,i)=>
     [name,mulberry32((seed^Math.imul(i+1,0x9e3779b9))>>>0)]));
@@ -100,11 +101,21 @@ async function simulate(e,key,seed) {
     const to=other(),leg=chartLeg(port.x,port.z,to.x,to.z),f=metres/leg.range;
     return {x:lerp(port.x,leg.x,f),z:lerp(port.z,leg.z,f)};
   }
+  // Speed over the ground along the straight course: the stream helps or hinders, and holding the course across it costs way.
+  function madeGood(from,to,speed){
+    const dx=Globe.dx(to.x-from.x),dz=to.z-from.z,length=Math.max(1,Math.hypot(dx,dz)),legs=Math.max(4,Math.ceil(length/500));
+    let time=0;
+    for(let i=0;i<legs;i++){
+      const [x,z]=currentAt(from.x+dx*(i+.5)/legs,from.z+dz*(i+.5)/legs),along=(x*dx+z*dz)/length,across=(x*dz-z*dx)/length;
+      time+=length/legs/(along+Math.sqrt(speed*speed-across*across));
+    }
+    return length/time;
+  }
   async function cruise(to,cargo=false,arrival=false){
     const from=site, fit=Shipyard.fit(Boat.ship.id), towed=FishMarket.lashedFish(book().fishMarket)?.kg??0;
     const speed=Boat.ship.hullSpeed*(1+.05*fit.rig)*n('sail',...policy.boatFactor)*(1-.003*Math.max(0,70-fit.condition))
       /Math.sqrt(1+.5*towed/(towed+130*Boat.ship.inertia));
-    const clocks=passage(Math.max(15,range(from,to)/speed),pace),steps=Math.ceil(clocks.ship/90),dt=clocks.ship/steps;
+    const clocks=passage(Math.max(15,range(from,to)/madeGood(from,to,speed)),pace),steps=Math.ceil(clocks.ship/90),dt=clocks.ship/steps;
     onDock=false;
     for(let i=1;i<=steps;i++){
       if(!wait(clocks.player/steps,clocks.world/steps))return false;
@@ -295,6 +306,39 @@ async function simulate(e,key,seed) {
     row.net-=price;row.time+=t-at;row.trips++;
     return true;
   }
+  // An uninsured hull goes down half way over. The settlement below repeats VoyageSurvival.settle, which needs the page;
+  // what can still be got off her is the game's own transaction.
+  let sailedHere=0;
+  async function losing(){
+    if(Boat.ship.id==='sloop'||book().navigation.wrecks.length||sailedHere++<policy.losesShip)return freight('glass');
+    const lost=Boat.ship,berth=port,to=other(),value=Shipyard.valuation(lost).total;
+    if(!await cruise(station(range(port,to)/2)))return false;
+    const {x,z}=site;
+    await Ledger.change(draft=>{
+      ShipHistory.lost(draft,{id:'ten-hour-wreck',ship:lost.id,name:lost.name,reason:'capsized',defaultShipName:true,x,z,turn:draft.finance.turn,totalValue:value},Shipyard.fit(lost.id,draft.shipyard).history);
+      delete draft.fleet.owned[lost.id];delete draft.shipyard[lost.id];
+      draft.fleet.owned.sloop=true;draft.fleet.active='sloop';
+      draft.navigation.epoch++;draft.navigation.berth=berth.id;
+    });
+    assetCoins-=value;Boat.ship=FLEET_SPECS.find(s=>s.id==='sloop');VoyageSurvival.epoch=book().navigation.epoch;
+    setPoint(berth);port=berth;onDock=true;
+    // An assumption: half a minute to read the report and cast off again, then the three finds one after another.
+    if(!wait(30))return false;
+    const at=t,before=book().coins,[wreck]=book().navigation.wrecks;
+    if(!await cruise(wreck))return false;
+    Boat.x=Globe.dx(wreck.x);
+    for(let i=0;i<3;i++){
+      if(!wait(n('salvage',30,60)))return false;
+      const near=OldWrecks.approach(book().navigation.wrecks[0]);
+      await OldWrecks.salvage(wreck.id,near.id);
+      assert.equal(book().navigation.wrecks[0].salvaged.length,i+1);
+    }
+    const net=note('revenue','wreck',before,{lost:value});
+    if(!await cruise(to,false,true)||!wait(65))return false;
+    const row=rates['sloop:wreck']??={net:0,time:0,trips:0};
+    row.net+=net;row.time+=t-at;row.trips++;
+    return true;
+  }
   async function upkeep(){
     const ship=Boat.ship;
     if(rng.repair()<policy.strikes){await Shipyard.strike(ship.id,n('repair',2.3,4.4));await flush();}
@@ -322,7 +366,7 @@ async function simulate(e,key,seed) {
     assetCoins-=note('purchase',goal.key,coins);
   }
   const act={fish:fishTrip,angle:anglingPassage,deep:deepPassage,bluefin:bluefinTrip,salvage,tower:towerRun,
-    pause:async()=>wait(n('policy',135,350)),glass:()=>freight('glass'),earning:()=>freight(bestCargo())};
+    pause:async()=>wait(n('policy',135,350)),glass:()=>policy.losesShip?losing():freight('glass'),earning:()=>freight(bestCargo())};
   while(t<horizon){
     const action=policy.actions[Math.floor(rng.policy()*policy.actions.length)];
     if(!await act[action]())break;

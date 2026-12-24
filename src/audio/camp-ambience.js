@@ -128,6 +128,10 @@ const CampAudio = {
     this.transient('ignite',reach*.48,pan);
   },
 
+  gather() {
+    if(this.isAudible())this.transient('woodB',.17,.12,0,1.32);
+  },
+
   quiet(voice,immediate) {
     if(immediate){voice.finish(true);return;}
     if(voice.stopping)return;
@@ -172,7 +176,9 @@ const CampAudio = {
     // neither the wind nor the rain drowns them out.
     const darkness=1-smooth(-.20,-.045,weather.sunElevation);
     const insectWeather=(1-smooth(.12,.58,weather.rain))*(1-smooth(6,15,wind));
-    this.bed('night',.29*pineReach*darkness*insectWeather,pinePan,.98,elapsed);
+    // They sing through the evening. In the small hours only a few are left.
+    const late=weather.hour<12 ? smooth(.5,3.5,weather.hour) : 0;
+    this.bed('night',.29*pineReach*darkness*insectWeather*(1-.74*late),pinePan,.98,elapsed);
 
     const [canvasDistance,canvasPan]=Snd.location(...canvasPoint);
     const clothReach=1/(1+(canvasDistance/4)**2);

@@ -1,5 +1,5 @@
 import { harbourAt, requireHarbour } from './port.js';
-import { harbourTrip, tripsPerSeason } from './voyage-trips.js';
+import { harbourTrip, tripRange, tripsPerSeason } from './voyage-trips.js';
 import { fishRecord } from '../storage/account-records.js';
 import { randomId } from '../core/voyage-random.js';
 import { nextEclipse } from '../world/eclipse.js';
@@ -382,7 +382,7 @@ const FishMarket = {
         button(actions,marketText('handFish'),()=>this.finish(order.ticket,true,item),!item || portId!==order.port,'market-deliver');
         button(actions,marketText('cancelOrder'),()=>this.finish(order.ticket,false),portId!==order.port,'market-cancel',marketText('cancelReceipt'));
       } else if (port && this.servedThisTrip(Ledger.state,portId)) {
-        recipes.append(el('p',marketText('servedTrip')));
+        recipes.append(el('p',marketText('servedTrip',{range:tripRange})));
       } else {
         // When the hold could supply several dishes, show the matching house specialty before the all-fish soup.
         const choices=this.menu.map(recipe=>({recipe,item:this.ingredients(recipe,market.hold)}));
@@ -506,7 +506,7 @@ const FishMarket = {
       const rules=el('details','','market-rules'), summary=el('summary',t('fish-sales','rules'));
       summary.dataset.officeKey='market-rules';
       rules.append(summary,el('p',t('fish-sales','bonusRule',{rate:Math.round(100*this.seasonBonusRate),cap:this.seasonBonusCap}),'market-explain'),
-        el('p',t('fish-sales','ratesRule',{discount:this.discount,stockCap:this.stockCap,recovery:this.recovery,trips:tripsPerSeason}),'market-explain'));
+        el('p',t('fish-sales','ratesRule',{discount:this.discount,stockCap:this.stockCap,recovery:this.recovery,trips:tripsPerSeason,range:tripRange}),'market-explain'));
       board.append(rules);
       return;
     }
