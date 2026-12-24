@@ -43,8 +43,10 @@ async function main() {
   await new Promise(resolve => server.listen(0, resolve));
   const browser = await launchBrowser({args:webgpuArgs()});
   try {
-    const page = await (await browser.newContext({viewport:{width:1280, height:720}})).newPage(), problems = [];
+    const page = await (await browser.newContext({viewport:{width:1280, height:720}})).newPage(), problems = [], warnings = [];
     page.on('pageerror', error => problems.push(String(error.message)));
+    // The observer reports why it stopped in a console warning, and sends the site only lonelysail:error.
+    page.on('console', message => { if (message.type() === 'warning') warnings.push(message.text()); });
     page.on('response', response => { if (response.status() >= 400) problems.push(response.status() + ' ' + response.url()); });
     await page.addInitScript(watchDevice);
     await page.goto('http://localhost:' + server.address().port + '/__harness');
@@ -62,10 +64,10 @@ async function main() {
           }, {id, hour:hour % 24, weather, phase:(hour * 7 + weather * 13) % 90});
           await page.waitForFunction(() => window.log.slice(window.firstMessage).some(m => m.type === 'lonelysail:presented' || m.type === 'lonelysail:error'), null, {timeout:30000});
           const outcome = await page.evaluate(() => window.log.slice(window.firstMessage).find(m => m.type === 'lonelysail:presented' || m.type === 'lonelysail:error').type);
+          assert.equal(outcome, 'lonelysail:presented', `${id} at ${hour} h, weather ${weather}: ${outcome}\n${warnings.join('\n')}`);
           // Chance events (a strike, a flying fish) need frames to pass: let the scene run for seventy-five more.
           const frames = await frame.evaluate(() => window.frameCount);
           await frame.waitForFunction(count => window.frameCount >= count + 75, frames, {timeout:30000});
-          assert.equal(outcome, 'lonelysail:presented', `${id} at ${hour} h, weather ${weather}: ${outcome}`);
           shown++;
         }
       }

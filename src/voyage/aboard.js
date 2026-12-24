@@ -12,7 +12,7 @@ export let
   DeepShadow={active:null,update:nothing},
   EncounterVessel={draw:nothing},
   Fishing={phase:'off',shoals:[]},
-  FishingVisual={waterAnimal:()=>null,draw:nothing},
+  FishingVisual={waterAnimal:()=>null,risingString:()=>[],draw:nothing},
   FogShip={active:null,draw:nothing,update:nothing},
   FogVoyage={live:null,companion:null,holding:false},
   FogWater={draw:nothing},
