@@ -259,12 +259,12 @@ export function initializeLanguageSettings() {
       ['chart-survey-alias-label','chartSurveyAlias'], ['chart-survey-alias','chartSurveyAliasPlaceholder','placeholder'],
       ['chart-survey-alias-save','chartSurveyAliasSave'], ['chart-survey-coordinate-label','chartSurveyCoordinates'],
       ['chart-survey-card','chartSurveyDownload'],
-      ['chart-key-boat','chartKeyBoat'], ['chart-key-wind','chartKeyWind'], ['chart-key-storm','chartKeyStorm'],
+      ['chart-key-boat','chartKeyBoat'], ['chart-key-wind','chartKeyWind'], ['chart-key-storm','chartKeyStorm'], ['chart-key-current','chartKeyCurrent'],
       ['chart-key-own-track','chartKeyOwnTrack'], ['chart-key-escort','chartKeyEscort'], ['chart-key-pilot','chartKeyPilot'],
       ['chart-out','chartZoomOut','aria-label'], ['chart-in','chartZoomIn','aria-label'],
       ['chart-center','chartCenterBoat','aria-label'],
       ['chart-steer','chartTakeHelm'], ['clear-target','chartClearTarget'], ['chart-sea-notes','chartMarginalia'],
-      ['tack-options','chartTackGroup','aria-label'], ['chart-wind-label','chartTrueWindFrom'], ['chart-heading-label','chartHeading'],
+      ['tack-options','chartTackGroup','aria-label'], ['chart-wind-label','chartTrueWindFrom'], ['chart-heading-label','chartHeading'], ['chart-current-label','chartCurrentToward'],
       ['chart-weather-title','chartForecastTitle'], ['chart-weather-table','chartForecastTable','aria-label'],
       ['chart-weather-time','chartForecastShipTime'], ['chart-weather-here','chartForecastHere'], ['chart-weather-route','chartForecastAlongRoute']
     ]) {

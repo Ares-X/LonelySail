@@ -177,7 +177,7 @@
   #chart{width:calc(100vw - 16px)}
   #chart .panel-head{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 8px;padding:8px 10px}
   .chart-title-block{gap:7px}.chart-seal{width:29px;height:29px}#chart-title{font-size:clamp(17px,5.4vw,21px)}.chart-scales button{min-width:42px;padding:4px 5px}
-  .chart-readings{grid-column:1/-1;grid-row:2;margin:0;gap:14px}.chart-readings div{display:flex;align-items:baseline;gap:5px}
+  .chart-readings{grid-column:1/-1;grid-row:2;margin:0;gap:14px}.chart-readings div{white-space:nowrap}
   .chart-readings dt,.chart-readings dd{font-size:11px}#chart .panel-close{grid-column:3;grid-row:1}
   .chart-body{grid-template-columns:1fr;grid-template-rows:minmax(155px,1fr) auto;height:calc(100dvh - 122px)}
   .chart-aside{border-left:0;border-top:1px solid #b2ad9e;padding:6px 10px;max-height:min(35dvh,305px)}

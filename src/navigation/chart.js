@@ -17,6 +17,7 @@ import { DeepSoundings } from '../fishing/deep-soundings.js';
 import { TAU, angWrap, clamp, lerp, smooth, radiansPerDegree, bearingDeg } from '../core/math.js';
 import { CALM_WIND, OVR, SeaRisk, Weather } from '../world/weather.js';
 import { Islands, islShapeJ, islandSightRange } from '../world/coastlines.js';
+import { currentAt, seaCurrent } from '../world/currents.js';
 import { harbourContact } from '../world/landmarks.js';
 import { fogChartless, northernFog, placePoint } from '../world/layout.js';
 import { northernLighthouseMarks } from './northern-lighthouse-marks.js';
@@ -383,10 +384,18 @@ const markedWaters=voyages.filter(v=>v.waterMark).map(v=>({
 }));
 const woodlandAnchorage=markedWaters.find(m=>m.voyageId==='pine-camp');
 function inWaterDirectory(place) { return place.kind==='sea' || !!place.voyageId || place.pole!==undefined; }
+const knots=rate=>navigationText('chartKnots',{speed:(rate*1.944).toFixed(1)});
+const towards=bearing=>CompassTape.direction(bearing)+' '+bearingText(bearing);
+function seaCurrentNote(place) {
+  const current=place?.kind==='sea' && seaCurrent(place.id);
+  if (!current) return '';
+  return ' '+(current.turns ? navigationText('chartCurrentTurns',{rate:knots(current.rate)}) :
+    navigationText('chartCurrentSets',{direction:towards(current.bearing),rate:knots(current.rate)}));
+}
 function showTargetWords(place) {
   setReadout(byId('chart-destination'),place ? ChartSurvey.name(place) : navigationText('chartChooseDestination'));
   const water=fishingGrounds[place?.id];
-  setReadout(byId('chart-note'),place ? chartedPlaceNote(place)+(water ? ' '+journalChoice('hint',place.id,water.hint) : '') : '');
+  setReadout(byId('chart-note'),place ? chartedPlaceNote(place)+seaCurrentNote(place)+(water ? ' '+journalChoice('hint',place.id,water.hint) : '') : '');
 }
 const Chart = {
   woodlandAnchorage,
@@ -1117,10 +1126,11 @@ const Chart = {
       navigationText(Boat.area>.1 && Math.hypot(Boat.u,Boat.v)>.6?'quaySlow':'quayReady'));
     if (missed) setReadout(el.lastElementChild,navigationText(cargo.warp.pulling?'quayWarpPulling':'quayWarpMissed'));
     if (byId('chart').open) {
-      const speed=navigationText('chartKnots',{speed:(p.windSpeed*1.944).toFixed(1)});
-      const from=p.windFrom===null ? navigationText('chartLightAir') : CompassTape.direction(p.windFrom)+' '+bearingText(p.windFrom);
-      setReadout(byId('wind-reading'),from+' · '+speed);
-      setReadout(byId('heading-reading'),CompassTape.direction(p.heading)+' '+bearingText(p.heading));
+      setReadout(byId('wind-reading'),(p.windFrom===null ? navigationText('chartLightAir') : towards(p.windFrom))+' · '+knots(p.windSpeed));
+      setReadout(byId('heading-reading'),towards(p.heading));
+      const [setX,setZ]=currentAt(Weather.absX(),Weather.absZ()), set=Math.hypot(setX,setZ);
+      setReadout(byId('current-reading'),!fixKnown ? '—' : set<.05 ? navigationText('chartSlackWater') :
+        towards(bearingDeg(Math.atan2(-setX,setZ)))+' · '+knots(set));
       if(fixKnown && !I && this.nearest) note=navigationText('chartPickNearby');
       setReadout(byId('pilot-note'),note);
       const riskReadout=byId('chart-risk');

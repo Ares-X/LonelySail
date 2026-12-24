@@ -105,7 +105,7 @@ const OffshoreMail = {
     const t=this.live;
     if (!t || !underway || this.busy || dt<=0) return;
     const result=MailboatWater.step(t.hull,dt,t,Boat,{
-      wind:Waves.windAng, waveHeight:Waves.Hs, tugX:Weather.absX(), tugZ:Weather.absZ(), depthAt:mailboatDepthAt
+      wind:Waves.windAng, waveHeight:Waves.Hs, tugX:Weather.absX(), tugZ:Weather.absZ(), depthAt:mailboatDepthAt, stream:Boat.stream
     });
     this.strain=result.strain;
     if (t.stage==='tow' && result.parted) {

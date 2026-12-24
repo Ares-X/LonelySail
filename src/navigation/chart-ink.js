@@ -1,4 +1,5 @@
 import { drawSeas, etching, vignette } from './chart-seas.js';
+import { drawCurrents } from './chart-currents.js';
 import { DEPARTURE, Globe } from '../world/geography.js';
 import { clamp, mulberry32, smooth, TAU } from '../core/math.js';
 
@@ -150,6 +151,7 @@ export function drawAtlas(sheet,ctx,view,survey,art){
     }
     c.stroke();
     drawSeas(c,art,view,survey);
+    drawCurrents(c,view,survey);
     if(period<=2048){
       // One complete turn around the globe. Crop at the same meridian as
       // the live marks, and repeat only the strip crossing the date line.
