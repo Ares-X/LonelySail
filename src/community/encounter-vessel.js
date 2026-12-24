@@ -1,95 +1,29 @@
-import { Boat } from '../vessels/boat-state.js';
+import { Boat, maxBrace } from '../vessels/boat-state.js';
 import { Globe } from '../world/geography.js';
 import { communityV1 } from './world-v1.js';
-import { inView, M4, TAU, add3, angWrap, clamp, cross3, lerp, mix3, norm3, scale3, smooth } from '../core/math.js';
-import { State, draw, setU } from '../render/gpu.js';
-import { shoreCanvas } from '../shaders/vessels.js';
+import { inView, M4, TAU, angWrap, clamp, lerp, smooth } from '../core/math.js';
+import { setU } from '../render/gpu.js';
+import { drawVessel } from '../render/passes/vessels.js';
 import { Waves } from '../world/waves.js';
-import { MeshBuilder } from '../vessels/geometry.js';
-import { hullData } from '../vessels/hull-data.js';
 import { FLEET } from '../vessels/fleet.js';
 import { Weather } from '../world/weather.js';
 
-// The low-detail ships share the fleet's hull sections, proportions and rig
-// silhouettes. They stay outside physics, navigation hazards and the ledger.
-const encounterShipShapes = {
-  sloop: {wood:[.30,.25,.17], cloth:[.69,.68,.58], masts:[[1.04,6.63]]},
-  junk: {wood:[.31,.16,.079], cloth:[.56,.146,.058], masts:[[-.46,7.05],[2.72,4.86]]},
-  catamaran: {wood:[.23,.138,.067], cloth:[.49,.27,.105], masts:[[.42,5.1]]},
-  corsair: {wood:[.29,.21,.137], cloth:[.55,.48,.37], masts:[[-2.51,9.34],[1.57,11.70]]},
-  'black-pearl': {wood:[.098,.084,.070], cloth:[.15,.123,.097], masts:[[-7.4,16.1],[.22,24.15],[7.2,21.1]]}
-};
+// The other player's own meshes: the running rigging is laid out for one trim at a time, even when both sail the same ship.
+const met=new Map();
+function shipMet(ship) {
+  if (!met.has(ship)) met.set(ship,ship.build(ship));
+  return met.get(ship);
+}
 
-function buildEncounterVessel(ship) {
-  const hull=new MeshBuilder(), sails=new MeshBuilder();
-  const {wood,cloth,masts}=encounterShipShapes[ship.id];
-  const keel=scale3(wood,.52), deck=mix3(wood,[.49,.37,.22],.46), timber=15;
-  const offsets=ship.hullOffset ? [-ship.hullOffset,ship.hullOffset] : [0];
-  const levels=[0,.38,.72,1], stations=12;
-  for (const center of offsets) {
-    const rings=Array.from({length:stations+1},(_,i)=>{
-      const z=ship.length*(i/stations-.5);
-      const sheer=ship.id==='junk' ? .29*smooth(ship.length*.23,ship.length*.50,Math.abs(z)) : 0;
-      return [-1,1].map(side=>levels.map(level=>{
-        const point=hullData(ship).section(center,z,level,side,0);
-        point[1]+=sheer*level;
-        return point;
-      }));
-    });
-    for (let i=1;i<rings.length;i++) {
-      const [a,b]=rings[i-1], [c,d]=rings[i];
-      for (let j=1;j<levels.length;j++) {
-        const tint=j===1 ? keel : j===2 ? wood : scale3(wood,1.26);
-        hull.quad(a[j-1],c[j-1],c[j],a[j],tint,timber);
-        hull.quad(d[j-1],b[j-1],b[j],d[j],tint,timber);
-      }
-      hull.quad(a.at(-1),c.at(-1),d.at(-1),b.at(-1),deck,timber);
-    }
-    const [a,b]=rings[0];
-    for (let j=1;j<levels.length;j++) hull.quad(a[j-1],a[j],b[j],b[j-1],wood,timber);
-  }
-  if (ship.hullOffset) {
-    const width=ship.hullOffset+.19, y=hullData(ship).deck(0);
-    hull.box(-width,y,-1.57,width,y+.18,1.57,deck,timber);
-  } else if (ship.id==='junk' || ship.id==='black-pearl') {
-    const width=ship.beam*.32, rock=hullData(ship).deck(-ship.length*.31);
-    hull.box(-width,rock,-ship.length*.43,width,rock+ship.depth*.72,-ship.length*.21,wood,timber);
-    hull.box(-width-.06,rock+ship.depth*.72,-ship.length*.45,width+.06,rock+ship.depth*.81,-ship.length*.19,deck,timber);
-  }
-
-  function clothFace(points,tint=cloth) {
-    if (points.length===3) {
-      sails.tri(points[0],points[1],points[2],tint,shoreCanvas);
-      return;
-    }
-    const across=norm3(cross3(add3(points[1],scale3(points[0],-1)),add3(points[2],scale3(points[0],-1))));
-    const bend=mix3(mix3(points[0],points[2],.5),mix3(points[1],points[3],.5),.5);
-    const belly=add3(bend,scale3(across,ship.beam*.06));
-    for (let i=0;i<4;i++) sails.tri(points[i],points[(i+1)%4],belly,tint,shoreCanvas);
-  }
-  for (const [z,top] of masts) {
-    hull.cyl([0,hullData(ship).deck(z),z],[0,top,z],ship.beam*.035,ship.beam*.017,6,deck,timber);
-    if (ship.squareRig) {
-      for (const [start,end,width] of [[.40,.65,.84],[.67,.84,.66],[.86,.96,.45]]) {
-        const span=ship.beam*width, foot=top*start, head=top*end;
-        hull.cyl([-span,head,z],[span,head,z],.045,.045,4,deck,timber);
-        clothFace([[-span*.88,head,z],[span*.88,head,z],[span,foot,z+.22],[-span,foot,z+.22]]);
-      }
-    } else if (ship.id==='junk') {
-      const width=top*.48;
-      for (let i=0;i<5;i++) {
-        const lower=i/5, upper=(i+1)/5, y=top*(.35+.61*lower), high=top*(.35+.61*upper);
-        const leech=z-width*(1-.41*lower), highLeech=z-width*(1-.41*upper);
-        const shade=i%2 ? cloth : scale3(cloth,.84);
-        clothFace([[0,y,z+.12],[0,high,z+.12],[.10,high+.23,highLeech],[.12,y+.23,leech]],shade);
-      }
-    } else if (ship.hullOffset) {
-      clothFace([[0,1.46,1.64],[.06,6.16,-1.88],[.18,3.05,4.13]]);
-    } else {
-      clothFace([[0,1.59,z],[0,5.28,z],[.14,6.35,z-1.71],[.22,1.63,z-3.85]]);
-    }
-  }
-  return {hull:hull.build(),sails:sails.build()};
+/** Only position, heading and the share of sail set come over the wire. The rest is trimmed here to the wind both boats share. */
+function trimmed(ship,heading,area) {
+  const wind=Waves.windAng-heading, air=Weather.cur.wind, apparent=[Math.sin(wind)*air,Math.cos(wind)*air];
+  const off=Math.acos(clamp(-Math.cos(wind),-1,1)), lee=apparent[0]<0 ? -1 : 1;
+  const eased=clamp(ship.squareRig ? Math.max(off*.62-.38,Math.min(.87,off-.34)) : off-.34,.14,1.45);
+  const fill=.55*smooth(.5,9,air)*smooth(.35,.8,off);
+  return {ship,apparent,aws:air,area,spill:0,rudder:0,luff:0,jibLuff:0,sternLanternCover:true,canvasDye:{},
+    boom:-lee*eased,jib:-lee*clamp(off-.34,0,.85),yard:lee*clamp(Math.PI/2-eased,0,maxBrace),
+    billow:(ship.squareRig ? 1 : lee)*fill,jibBillow:lee*fill};
 }
 
 // Interpolate in public v1, but only draw absolute coordinates the new chart
@@ -100,9 +34,9 @@ function peerChartOffset(x) {
   return Globe.xNear(x,communityV1.datumX)===x && Math.abs(dx)<Globe.width/2 ? dx : null;
 }
 const EncounterVessel = {
-  samples:[], meshes:new Map(), visible:false, framePose:null, frameTime:-Infinity, model:null,
+  samples:[], visible:false, framePose:null, frameTime:-Infinity, model:null,
   receive({x,z,heading,ship,sail}, now=performance.now()) {
-    if (![x,z,heading,sail,now].every(Number.isFinite) || !Object.hasOwn(encounterShipShapes,ship) ||
+    if (![x,z,heading,sail,now].every(Number.isFinite) || !FLEET.some(known=>known.id===ship) ||
         Math.abs(heading)>TAU || sail<0 || sail>1 || communityV1.xNear(x)!==x ||
         !communityV1.contains(z)) return;
     const latest=this.samples.at(-1);
@@ -175,20 +109,8 @@ const EncounterVessel = {
       const pitch=clamp(Math.atan2(stern-bow,2*length),-.28,.28), roll=clamp(Math.atan2(star-port,2*beam),-.33,.33);
       this.model=M4.trs([x,(bow+stern+star+port)*.25-.12*ship.depth,z],pose.heading,pitch,roll);
     }
-    if (!this.meshes.has(ship.id)) this.meshes.set(ship.id,buildEncounterVessel(ship));
-    const {hull,sails}=this.meshes.get(ship.id);
     setU(P,'uWet',Weather.cur.rain*.62);
-    setU(P,'uModel',this.model);
-    draw(P,hull,State.opaque);
-    if (pose.sail>.015) {
-      const rig=this.model.slice(), fraction=lerp(.13,1,pose.sail), foot=hullData(ship).deck(0);
-      for (let i=0;i<3;i++) {
-        rig[12+i]+=rig[4+i]*foot*(1-fraction);
-        rig[4+i]*=fraction;
-      }
-      setU(P,'uModel',rig);
-      draw(P,sails,State.opaque);
-    }
+    drawVessel(P,shipMet(ship),{...trimmed(ship,pose.heading,lerp(.13,1,pose.sail)*(pose.sail>.015)),model:this.model});
     if (!mirrored) this.visible=true;
   }
 };

@@ -36,11 +36,7 @@ function currentOceanMesh() {
 const oceanMesh={draw(P,state,cx,cz,camera){currentOceanMesh().draw(P,state,cx,cz,camera);}};
 const fleetMeshes = new Map();
 function vesselMeshes(ship) {
-  if (!fleetMeshes.has(ship)) {
-    const parts=ship.build(ship);
-    for(const sail of parts.sails) sail.cutSize=sail.clothSize || [sail.plan.chord,sail.plan.high-sail.plan.low];
-    fleetMeshes.set(ship,parts);
-  }
+  if (!fleetMeshes.has(ship)) fleetMeshes.set(ship,ship.build(ship));
   return fleetMeshes.get(ship);
 }
 function selectVesselMesh(ship) {

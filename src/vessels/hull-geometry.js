@@ -1,5 +1,3 @@
-import { TAU, lerp, mix3, scale3, smooth } from '../core/math.js';
-import { vesselMaterial } from './materials.js';
 import { hullData } from './hull-data.js';
 
 // Attach points share one shape: a position in the hull frame and, where a crewman faces somewhere, a yaw.
@@ -12,130 +10,6 @@ function fishingHand(ship,station,handHeight,yaw) {
   const z=station*ship.length, hull=hullData(ship);
   return {at:[ship.hullOffset+hull.halfBeam(z)+.49,hull.deck(z)+handHeight,z],yaw};
 }
-function addFleetHull(B, ship, centerX, palette) {
-  const stations = 44, stern = -ship.length / 2;
-  const hull = hullData(ship);
-  const section = (z,s,side,relief=0) => hull.section(centerX,z,s,side,relief);
-  const stationsZ=Array.from({length:stations+1},(_,i)=>stern+ship.length*i/stations);
-  const stain = [.044,.042,.036];
-  const levels = [0,.19,.32,.44,.55,.64,.72,.80,.873,.94,1];
-  for (const side of [-1,1]) {
-    if (ship.hullOffset) {
-      // The canoe bottom is hewn from a trunk. Carry its grain through the
-      // whole turn of the bilge up to the separate sewn-on washstrake.
-      const rows=stationsZ.map(z=>levels.map(s=>section(z,s,side)));
-      const colors=rows.map(row=>row.map(p=>mix3(palette.bottom,palette.side,smooth(-.26,.18,p[1]/ship.depth))));
-      B.grid(rows,colors,vesselMaterial.planking,side>0);
-      continue;
-    }
-    for(let band=0;band<levels.length-1;band++){
-      const low=levels[band],high=levels[band+1], rows=[], colors=[];
-      const face=band>=4 ? [0,.09,.92,1] : [0,.5,1];
-      const mould=(z,f)=>{
-        const s=lerp(low,high,f);
-        const shoulder=Math.min(1,f/.09,(1-f)/.08);
-        return .009*ship.depth*shoulder*smooth(0,.32,s)*smooth(0,.34,ship.length/2-z);
-      };
-      const timber=mix3(palette.sideAlt,palette.side,.5+.37*Math.sin(band*8.84+side*1.6));
-      // A staggered scarf between board ends accommodates the hull's changing girth.
-      const joint=11+(band*11+(side+1)*3)%24;
-      for(let i=0;i<stationsZ.length;i++){
-        const z=stationsZ[i];
-        const plank=[], tint=[];
-        for(const f of face){
-          const level=lerp(low,high,f);
-          const pos=section(z,level,side,mould(z,f));
-          const wetWood=mix3(palette.bottom,timber,smooth(-.30,.17,pos[1]/ship.depth));
-          plank.push(pos);
-          const bevel=f===0 || f===1 ? (band>=4 ? .56 : 1) : 1;
-          tint.push(scale3(wetWood,bevel*(i<=joint?.91:1.065)*(.94+.06*f)));
-        }
-        rows.push(plank); colors.push(tint);
-        if(i===0)continue;
-        if(band>=4 && i===joint){
-          const width=.008*ship.depth, rake=.072*ship.depth;
-          const at=(dz,f)=>{
-            const zz=z+dz+rake*(f-.5);
-            return section(zz,lerp(low,high,f),side,mould(zz,f)+.002);
-          };
-          for(let j=1;j<face.length;j++){
-            const a=face[j-1], b=face[j];
-            B.quad(at(-width/2,a),at(width/2,a),at(width/2,b),at(-width/2,b),stain,0);
-          }
-          for(const [d,f] of [[-.055,.34],[.055,.68]]){
-            const plug=scale3(timber,1.19);
-            const ring=k=>at(ship.depth*(d+.012*Math.cos(k*TAU/6)),f+.065*Math.sin(k*TAU/6));
-            for(let k=0;k<6;k++) B.tri(at(d*ship.depth,f),ring(k),ring(k+1),plug,vesselMaterial.planking);
-          }
-        }
-      }
-      B.grid(rows,colors,vesselMaterial.planking,side>0);
-    }
-  }
-  // Bevelled transom boards between the exposed ends of the side planks.
-  // A shallow camber rolls the light across the stern while the rudder
-  // hardware retains its original clearance along the centreline.
-  if (!ship.hullOffset) {
-    const faceAt=(s,x,proud)=>{
-      const p=section(stern,s,x<0?-1:1);
-      p[0]=lerp(centerX,p[0],Math.abs(x));
-      p[2]-=proud+.014*ship.depth*(1-x*x)*Math.sin(Math.PI*s);
-      return p;
-    };
-    const across=[-1,-.5,0,.5,1], edge=.013*ship.depth;
-    for(let k=0;k<9;k++){
-      const board=mix3(palette.bottom,palette.side,.22+.68*k/9);
-      const stock=scale3(board,1+.12*Math.sin(3.8*k+.46));
-      const slice=(f,x,depth)=>faceAt((k+f)/9,x,depth);
-      // The upper arris catches skylight; the recessed lower land is dark.
-      const face=[[0,0],[.065,0],[.15,edge],[.89,edge],[1,0]];
-      for(let j=1;j<face.length;j++){
-        const [a,lo]=face[j-1],[b,hi]=face[j];
-        const tint=j===1?scale3(stain,.80):j===2?scale3(stock,.69):stock;
-        for(let i=1;i<across.length;i++){
-          const x=across[i-1],next=across[i];
-          B.quad(slice(a,next,lo),slice(a,x,lo),slice(b,x,hi),slice(b,next,hi),tint,vesselMaterial.transom);
-        }
-      }
-    }
-    // At each quarter the after ends of the side strakes show their cut
-    // thickness, with a pitch line where they seat against the transom.
-    for(const side of [-1,1]) for(let band=3;band<levels.length-1;band++){
-      const end=(f,inset,depth)=>{
-        const p=section(stern,lerp(levels[band],levels[band+1],f),side);
-        p[0]-=side*inset; p[2]-=depth;
-        return p;
-      };
-      const t=.032*ship.depth, proud=edge+.006;
-      const stock=scale3(mix3(palette.side,palette.sideAlt,.5+.36*Math.sin(band*4.3)),1.31);
-      B.quad(end(0,0,0),end(0,0,proud),end(.96,0,proud),end(.96,0,0),stock,vesselMaterial.planking);
-      B.quad(end(.03,0,proud),end(.03,t,proud),end(.96,t,proud),end(.96,0,proud),stock,vesselMaterial.transom);
-      B.quad(end(.03,t,proud),end(.03,t+.005,0),end(.96,t+.005,0),end(.96,t,proud),stain,0);
-    }
-  } else {
-    // The carved counter closes the after end of each canoe.
-    for(let j=0;j<levels.length-1;j++) B.quad(section(stern,levels[j],1),section(stern,levels[j],-1),
-      section(stern,levels[j+1],-1),section(stern,levels[j+1],1),palette.bottom,vesselMaterial.transom);
-  }
-  const deckPoint=(z,f)=>[centerX+f*hull.halfBeam(z)*.985,hull.deckSurface(z),z];
-  for(let i=0;i<stationsZ.length-1;i++){
-    const z0=stationsZ[i],z1=stationsZ[i+1];
-    for(let p=0;p<10;p++){
-      const a=-1+p*.2, b=(p+1)*.2-1, seam=p?.008:0;
-      const board=Math.floor((i+p*3+8)/16);
-      const sap=.49+.27*Math.sin(2.83*p+5.07*board)+.18*Math.sin(1.32*p-2.17*board);
-      const wood=mix3(palette.deckAlt,palette.deck,sap);
-      B.quad(deckPoint(z0,b),deckPoint(z0,a+seam),deckPoint(z1,a+seam),deckPoint(z1,b),wood,15);
-      if(seam) B.quad(deckPoint(z0,a+seam),deckPoint(z0,a),deckPoint(z1,a),deckPoint(z1,a+seam),stain,0);
-      if((i+p*3)%16===8){
-        const joint=[deckPoint(z0,b),deckPoint(z0,a+seam),deckPoint(z0+.011,a+seam),deckPoint(z0+.011,b)];
-        for(const point of joint)point[1]+=.002;
-        B.quad(...joint,stain,0);
-      }
-    }
-  }
-}
-
 function addPennant(mesh, z, top, length, height, color, notch) {
   // Both edges reach the tip; the midline is shortened for a swallowtail.
   const painted = typeof color === 'function';
@@ -152,4 +26,4 @@ function addPennant(mesh, z, top, length, height, color, notch) {
   }
 }
 
-export { addFleetHull, addPennant, deckStation, fishingHand };
+export { addPennant, deckStation, fishingHand };

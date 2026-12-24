@@ -87,7 +87,10 @@ function uploadVessel(vessel) {
     vessel.rigLayout=runningRigLayout(vessel);
   }
   vessel.hull = uploadHull(vessel,vessel.rigLayout);
-  for (const sail of vessel.sails) sail.mesh = uploadVesselGeometry(sail.mesh);
+  for (const sail of vessel.sails) {
+    sail.cutSize = sail.clothSize || [sail.plan.chord, sail.plan.high - sail.plan.low];
+    sail.mesh = uploadVesselGeometry(sail.mesh);
+  }
   for (const part of vessel.helmParts) {
     part.mesh = part.sleeve ? uploadTillerSleeve(part.sleeve, part.mesh) : uploadVesselGeometry(part.mesh);
   }
