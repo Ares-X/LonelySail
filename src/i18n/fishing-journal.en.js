@@ -220,8 +220,6 @@ export default {
   "steady": "Steady the fish",
   "net": "Landing net",
   "steadyHint": "Steady the fish in the water (N)",
-  "switchNet": "Switch to net",
-  "switchNetHint": "Lower the fish into the water and use the net (N)",
   "netHint": "Guide the net in front of the fish's head (N)",
   "sounding": "Sounding",
   "atRail": "Fish alongside",

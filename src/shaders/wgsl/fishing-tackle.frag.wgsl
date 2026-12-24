@@ -14,6 +14,7 @@ struct gl_DefaultUniformBlock {
     uSkinWater: vec4<f32>,
     uMarking: vec4<f32>,
     uSeaTint: vec3<f32>,
+    uAxis: vec3<f32>,
     uMirror: f32,
     uTide: f32,
     uDensity: f32,
@@ -31,6 +32,34 @@ var<uniform> unnamed: gl_DefaultUniformBlock;
 fn skyRadianceAt(uv: vec2<f32>, lod: f32) -> vec3<f32> {
     let reflectedRadiance = textureSampleLevel(uSkyReflection_image, uSkyReflection_sampler, uv, lod);
     return reflectedRadiance.xyz;
+}
+
+fn grain(at: vec3<f32>) -> f32 {
+    let cell = floor(at);
+    let f = at - cell;
+    let w = f * f * (3f - 2f * f);
+    let base = dot(cell, vec3(127.1f, 311.7f, 74.7f));
+    let low = fract(sin(vec4(base, base + 127.1f, base + 311.7f, base + 438.8f)) * 4375.85f);
+    let high = fract(sin(vec4(base, base + 127.1f, base + 311.7f, base + 438.8f) + vec4(74.7f)) * 4375.85f);
+    let plane = mix(low, high, w.z);
+    return mix(mix(plane.x, plane.y, w.x), mix(plane.z, plane.w, w.x), w.y);
+}
+
+// Tilt a normal by the slope of a relief given in metres at each pixel.
+fn relieved(normal: vec3<f32>, at: vec3<f32>, relief: f32) -> vec3<f32> {
+    let px = dpdx(at);
+    let py = dpdy(at);
+    let r1 = cross(py, normal);
+    let r2 = cross(normal, px);
+    let area = dot(px, r1);
+    let slope = sign(area) * (dpdx(relief) * r1 + dpdy(relief) * r2);
+    return normalize(max(abs(area), 1e-12f) * normal - slope);
+}
+
+// The sky in a direction, closed off by the dark sea below the horizon.
+fn mirrored(direction: vec3<f32>, lod: f32) -> vec3<f32> {
+    let uv = vec2<f32>(atan2(direction.x, direction.z) / 6.2831855f + 0.5f, asin(clamp(direction.y, 0f, 1f)) / 1.5707963f);
+    return mix(unnamed.uLower * 0.34f, skyRadianceAt(uv, lod), smoothstep(-0.10f, 0.16f, direction.y));
 }
 
 // The unbent chart carries handedness. Both the paper plate and the
@@ -100,6 +129,74 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
     }
     var shine = 27f;
     var metal = 0.11f;
+    // gloss: share of clear sky in a wet or polished face. polish: how blurred it is.
+    var gloss = 0f;
+    var polish = 3f;
+    var tintedMirror = 0f;
+    let detail = 1f - smoothstep(0.0004f, 0.0022f, length(fwidth(vLocal)));
+    if vM == 3f {
+        // Brass and bronze that has lived in salt air: bright on the edges, dull where nobody rubs it.
+        let bloom = grain(vLocal * 210f) * 0.6f + grain(vLocal * 640f) * 0.4f;
+        albedo *= mix(1f, 0.72f + 0.42f * bloom, detail);
+        // A little green sits where the metal stays wet.
+        let salt = smoothstep(0.56f, 0.80f, grain(vLocal * 74f + vec3(3f)));
+        albedo = mix(albedo, vec3(0.085f, 0.135f, 0.100f), 0.42f * salt * f32(unnamed.uKind != 1f));
+        gloss = 0.46f - 0.26f * salt;
+        tintedMirror = 1f;
+        polish = 2.2f + 1.6f * bloom;
+    } else if vM == 14f {
+        // Varnished cane and hardwood: long fibres under a clear coat.
+        let fibre = grain(vec3(vLocal.xy * 900f, vLocal.z * 26f)) - 0.5f;
+        let pore = grain(vec3(vLocal.xy * 1700f, vLocal.z * 90f));
+        albedo *= mix(1f, 1f + 0.34f * fibre - 0.30f * smoothstep(0.72f, 0.95f, pore), detail);
+        gloss = 0.05f;
+        polish = 1.4f;
+        shine = 190f;
+        metal = 0.42f;
+    } else if vM == 15f {
+        // Cork: pale crumbs, darker seams between rings, pits worn smooth by the palm.
+        let crumb = grain(vLocal * 520f) * 0.6f + grain(vLocal * 1300f) * 0.4f;
+        let pit = smoothstep(0.70f, 0.84f, grain(vLocal * vec3(430f, 430f, 260f) + vec3(7f)));
+        let seam = 1f - smoothstep(0f, 0.0007f, abs(fract(vLocal.z / 0.0127f) - 0.5f) * 0.0127f);
+        albedo *= mix(1f, 0.80f + 0.42f * crumb - 0.52f * pit - 0.26f * seam, detail);
+        surfaceNormal = relieved(surfaceNormal, vP, -0.00035f * pit * detail);
+        shine = 12f;
+        metal = 0.02f;
+    } else if vM == 16f {
+        // Glove leather: fine creases, rubbed paler on the high places, still damp.
+        let crease = grain(vLocal * vec3(260f, 260f, 420f)) * 0.55f + grain(vLocal * 780f) * 0.45f;
+        albedo *= mix(1f, 0.74f + 0.50f * crease, detail);
+        surfaceNormal = relieved(surfaceNormal, vP, 0.00016f * crease * detail);
+        gloss = 0.018f;
+        polish = 4f;
+        shine = 16f;
+        metal = 0.045f;
+    } else if vM == 17f {
+        let pore = grain(vLocal * 900f);
+        albedo *= mix(1f, 0.93f + 0.13f * pore, detail);
+        surfaceNormal = relieved(surfaceNormal, vP, 0.00010f * pore * detail);
+        gloss = 0.02f;
+        polish = 3.6f;
+        shine = 34f;
+        metal = 0.05f;
+    } else if vM == 18f {
+        // Waxed canvas: a plain weave with a little nap.
+        let around = atan2(vLocal.y, vLocal.x) * 0.06f;
+        let weave = sin(vLocal.z * 5200f * 0.42f) * sin(around * 5200f);
+        let nap = grain(vec3(around * 90f, vLocal.z * 34f, 3f));
+        albedo *= 1f + 0.16f * weave * (1f - smoothstep(0.0002f, 0.0011f, length(fwidth(vLocal)))) + 0.24f * (nap - 0.5f);
+        shine = 9f;
+        metal = 0.018f;
+    } else if vM == 19f {
+        // Silk under varnish, or line lying in turns.
+        let turns = cos(vLocal.z * 6.2831853f / 0.00062f);
+        let fine = 1f - smoothstep(0.00012f, 0.0004f, fwidth(vLocal.z));
+        albedo *= 1f + 0.22f * turns * fine;
+        gloss = 0.03f;
+        polish = 2.4f;
+        shine = 70f;
+        metal = 0.16f;
+    }
     let edge = (1f - max(0f, dot(surfaceNormal, V))) * (1f - max(0f, dot(surfaceNormal, V)));
     if (vM == 1f) {
         let fishZ = vLocal.z;
@@ -180,20 +277,29 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
             }
             albedo = mix(baseCoat, spotTint, vec3((spot * flank)));
         }
-        var scaleGrid = vec2<f32>((tailCoordinate * 90f), (verticalFin * 88f));
+        // Overlapping scales lie towards the tail. Their free edges catch the light one by one.
+        var scaleGrid = vec2<f32>(tailCoordinate * 74f, verticalFin * 82f);
         let scaleRow = floor(scaleGrid.y);
-        scaleGrid.x = (scaleGrid.x + ((scaleRow - (floor((scaleRow / 2f)) * 2f)) * 0.5f));
+        scaleGrid.x += (scaleRow - 2f * floor(scaleRow * 0.5f)) * 0.5f;
         let tile = fract(scaleGrid) - vec2(0.5f);
-        let pixel = fwidth(scaleGrid);
-        let ridge = (1f - smoothstep(0.035f, 0.19f, abs((length((vec2<f32>(tile[0u], (tile[1u] * 0.83f)) + vec2<f32>(0f, 0.18f))) - 0.48f)))) * (1f - smoothstep(0.2f, 0.85f, max(pixel.x, pixel.y)));
-        albedo = (albedo * (1f + ((0.16f * ridge) * flank)));
-        shine = 74f;
-        metal = 0.13f;
-        albedo = mix(albedo, (albedo * vec3<f32>(0.76f, 0.98f, 1.14f)), vec3((edge * 0.64f)));
+        let pixel = max(fwidth(scaleGrid.x), fwidth(verticalFin) * 82f);
+        let scaleDetail = (1f - smoothstep(0.16f, 0.62f, pixel)) * (1f - smoothstep(0.24f, 0.33f, fishZ)) * smoothstep(-0.40f, -0.30f, fishZ);
+        let rim = length(vec2<f32>(tile.x - 0.16f, tile.y * 0.92f));
+        let lip = 1f - smoothstep(0.035f, 0.13f, abs(rim - 0.50f));
+        let plate = 1f - smoothstep(0f, 0.52f, rim);
+        let shade = fract(sin(dot(floor(scaleGrid), vec2(12.99f, 78.23f))) * 437.58f) - 0.5f;
+        albedo *= 1f + scaleDetail * (0.20f * plate - 0.17f * lip + 0.16f * shade);
+        surfaceNormal = normalize(surfaceNormal + scaleDetail * (0.13f * shade * unnamed.uAxis - 0.16f * tile.y * lip * vec3(0f, 1f, 0f)));
+        shine = 150f;
+        metal = 0.20f;
+        gloss = 0.045f;
+        polish = 1.6f;
     } else {
         if (vM == 8f) {
-            metal = 0.08f;
-            shine = 103f;
+            metal = 0.20f;
+            shine = 170f;
+            gloss = 0.05f;
+            polish = 1.5f;
         } else {
             if (vM == 2f) {
                 // Fine ribs fan from the peduncle and run aft on fin webs.
@@ -205,13 +311,23 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
                 let visible = 1f - smoothstep(0.24f, 0.60f, fwidth(ray));
                 if unnamed.uKind == 1f {
                     albedo *= 1f + visible*(0.56f*relief - 0.12f);
+                    gloss = 0.03f;
+                    polish = 2.4f;
                 }
                 metal = 0.18f;
-                shine = 21f;
+                shine = 46f;
             } else {
                 if (vM == 3f) {
-                    metal = 0.44f;
-                    shine = 80f;
+                    metal = 0.62f;
+                    shine = 120f;
+                    if unnamed.uKind == 1f {
+                        // An eye is a wet lens, not a brass button.
+                        gloss = 0.06f;
+                        tintedMirror = 0f;
+                        polish = 0.6f;
+                        shine = 420f;
+                        metal = 0.9f;
+                    }
                 } else {
                     if (vM == 4f) {
                         albedo = (albedo * (0.91f + (0.09f * sin(((vLocal.z * 214f) + (1.4f * sin((vLocal.x * 370f))))))));
@@ -228,10 +344,12 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
                         } else {
                             if (vM == 5f) {
                                 // A two-direction thread pattern cuts holes in the net without more geometry.
-                                let netUV = vec2<f32>((vLocal.z + (0.82f * vLocal.x)), (vLocal.z - (0.82f * vLocal.x))) * 17f;
+                                let netUV = vec2(vC.x + vC.y, vC.x - vC.y) * 0.5f;
                                 let netCell = fract(netUV);
                                 let netEdge = min(netCell, (vec2(1f) - netCell));
-                                if (min(netEdge[0u], netEdge[1u]) > 0.04f) {
+                                // Knots sit where the diagonals cross. Far off, a cord never gets thinner than its pixel.
+                                let knot = 0.035f * (1f - smoothstep(0.05f, 0.16f, max(netEdge.x, netEdge.y)));
+                                if min(netEdge.x, netEdge.y) > max(0.045f + knot, 0.42f * fwidth(netUV.x)) {
                                     discard;
                                 }
                                 albedo = (vec3<f32>(0.034f, 0.058f, 0.044f) * (0.78f + (0.22f * cos((netUV.x * 3.14f)))));
@@ -269,6 +387,8 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
     }
     var lambert = mix(unnamed.uLower, unnamed.uAmbient, vec3((0.3f + (0.7f * max(surfaceNormal[1u], 0f))))) * 0.86f;
     lambert = (lambert + ((unnamed.uDirect * (0.055f + (0.55f * max(dot(surfaceNormal, unnamed.uSun), 0f)))) + (unnamed.uMoonlight * (0.13f + (0.53f * max(dot(surfaceNormal, unnamed.uMoon), 0f))))));
+    // Metal gives most of its light back as a reflection, not as paint.
+    lambert *= 1f - 0.42f * tintedMirror;
     let lamp = unnamed.uLamp.xyz - vP;
     let lampLight = unnamed.uLamp.w / (1f + (dot(lamp, lamp) * 0.44f));
     var shadedColor = albedo * (lambert + ((vec3<f32>(0.62f, 0.41f, 0.22f) * lampLight) * (0.4f + (0.6f * max(dot(surfaceNormal, normalize(lamp)), 0f)))));
@@ -281,12 +401,30 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
         let thread = vec3(0.155f, 0.18f, 0.19f)*dusk + vec3(0.35f, 0.24f, 0.13f)*lampLight;
         shadedColor += vC * thread;
     }
-    if (vM == 1f) {
-        let refl = reflect(-(V), surfaceNormal);
-        let silver = smoothstep(-0.05f, 0.09f, -(vLocal.y)) * (0.5f + (0.5f * edge));
-        let reflectedUV = vec2<f32>(((atan2(refl[0u], refl[2u]) / 6.2831855f) + 0.5f), (asin(clamp(refl[1u], 0f, 1f)) / 1.5707963f));
-        let sky = skyRadianceAt(reflectedUV, 2.8f);
-        shadedColor = (shadedColor + (mix((unnamed.uLower * 0.28f), sky, vec3(smoothstep(-0.08f, 0.4f, refl[1u]))) * ((0.037f + (0.095f * silver)) + (0.045f * edge))));
+    let facing = max(dot(surfaceNormal, V), 0f);
+    let bounce = reflect(-V, surfaceNormal);
+    let isFin = unnamed.uKind == 1f && vM == 2f;
+    if unnamed.uKind == 1f && (vM == 1f || vM == 8f) {
+        // Guanine in the flank is a stack of tiny mirrors: it borrows the colour of the sky and shifts with the angle.
+        let light = clamp(1.9f * dot(vC, vec3(0.30f, 0.52f, 0.18f)), 0f, 1f);
+        let silver = light * (0.35f + 0.65f * smoothstep(0.060f, -0.030f, vLocal.y));
+        let shift = 0.5f + 0.5f * cos(6.2831853f * (vec3(0.02f, 0.36f, 0.66f) + 1.15f * facing + 3.4f * vLocal.y + 0.35f * vLocal.z));
+        let sky = mirrored(bounce, 3.1f);
+        let sheen = mix(vec3(dot(sky, vec3(0.3f, 0.5f, 0.2f))), sky, 0.45f);
+        shadedColor += sheen * mix(vec3(1f), 0.72f + 0.62f * shift, 0.62f) * (0.05f + 0.30f * silver) * (0.55f + 0.45f * edge);
+        shadedColor *= mix(vec3(1f), 0.86f + 0.28f * shift, 0.34f * (1f - facing) + 0.12f);
+    }
+    if isFin {
+        // Thin webs glow when the light is behind them.
+        let through = max(dot(-surfaceNormal, unnamed.uSun), 0f);
+        shadedColor += vC * unnamed.uDirect * 0.42f * through;
+    }
+    if gloss > 0f {
+        let fresnel = gloss + (1f - gloss) * pow(1f - facing, 5f) * select(0.62f, 1f, tintedMirror > 0f);
+        let tint = mix(vec3(1f), albedo * 1.9f, tintedMirror * (1f - pow(1f - facing, 5f)));
+        shadedColor += mirrored(bounce, polish) * fresnel * tint;
+        // Lamp and hearth pick out the same wet faces at night.
+        shadedColor += vec3<f32>(0.62f, 0.41f, 0.22f) * lampLight * tint * (gloss + 0.12f) * pow(max(dot(bounce, normalize(lamp)), 0f), 0.4f * shine);
     }
     if (vM == 6f) {
         shadedColor = (shadedColor + (vC * (0.3f + (0.45f * (1f - smoothstep(-0.08f, 0.08f, unnamed.uSun.y))))));

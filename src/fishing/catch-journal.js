@@ -1220,13 +1220,12 @@ const FishingHUD = {
     this.landingCue=cue;
     const land=byId('fish-land');
     const netBusy=Number.isFinite(rail?.netAge), handling=rail && Fishing.alongside(catchFish);
-    land.hidden=!rail;
+    land.hidden=!rail || !!Fishing.rodLanding;
     if (rail) {
-      const lifting=Fishing.rodLanding;
-      land.querySelector('span').textContent=lifting?j('switchNet'):handling?j('steady'):j('net');
-      land.title=lifting?j('switchNetHint'):handling?j('steadyHint'):j('netHint');
+      land.querySelector('span').textContent=handling?j('steady'):j('net');
+      land.title=handling?j('steadyHint'):j('netHint');
       land.dataset.open=String(cue);
-      land.disabled=netBusy || rail.stage==='scoop' || !!(lifting?.rest || lifting?.netRequested);
+      land.disabled=netBusy || rail.stage==='scoop';
     }
     const stageTitle=phase==='sound'?j('sounding'):rail?j('atRail'):title;
     const stage=byId('fish-stage');
