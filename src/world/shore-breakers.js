@@ -8,6 +8,7 @@ import { shoreDrops } from './rock-surf.js';
 import { RAY_GAP, RAY_STEP } from './shore-rays.js';
 import { ShorePropagation } from './shore-propagation.js';
 import { Waves } from './waves.js';
+import { Tide } from './tide.js';
 
 const G = 9.81;
 // Floats a section, as Section in shore-breaker.vert.wgsl: place and heading, form, time and motion, place along the crest.
@@ -80,7 +81,7 @@ const ShoreBreakers = {
       at[ray * SECTION + 4] = height;
       let j = 0, before = 0;
       for (; j < steps - 1; j++) {
-        const depth = points[p + 4 * j + 2], ratio = depth > 0 ? height * points[p + 4 * j + 3] / (BREAKING * depth) : 2;
+        const depth = points[p + 4 * j + 2] + Tide.level, ratio = depth > 0 ? height * points[p + 4 * j + 3] / (BREAKING * depth) : 2;
         if (ratio >= 1) { j -= j ? (ratio - 1) / Math.max(ratio - before, 1e-3) : 0; break; }
         before = ratio;
       }
@@ -96,7 +97,7 @@ const ShoreBreakers = {
     for (let ray = 0; ray < count; ray++) {
       const p = ray * span, q = p + 4 * k, o = ray * SECTION, full = at[o + 4];
       const a = lerp(points[q], points[q + 4], f), b = lerp(points[q + 1], points[q + 5], f);
-      const depth = lerp(points[q + 2], points[q + 6], f), share = lerp(points[q + 3], points[q + 7], f);
+      const depth = lerp(points[q + 2], points[q + 6], f) + Tide.level, share = lerp(points[q + 3], points[q + 7], f);
       // Heading and speed from the steps either side; a ray that has landed keeps those it came in with.
       let j = k;
       while (j > 0 && !(points[p + 4 * j + 6] > 0)) j--;
@@ -116,7 +117,7 @@ const ShoreBreakers = {
       if (age > 0) {
         // Once over, it sheds height until it stands no higher than the depth carries.
         for (let i = Math.max(0, broke); i < k; i++) {
-          const water = Math.max(.15, points[p + 4 * i + 2]);
+          const water = Math.max(.15, points[p + 4 * i + 2] + Tide.level);
           height -= Math.max(0, height - .42 * water) * Math.min(.5, .16 * speed * RAY_STEP / water);
         }
       }

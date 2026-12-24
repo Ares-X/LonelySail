@@ -129,6 +129,8 @@ module.exports = {
   "world/seabed.js": "seabedAt seamounts",
   "world/shore-breakers.js": "ShoreBreakers",
   "world/storm-breakers.js": "StormBreakers",
+  "world/currents.js": "currentAt",
+  "world/tide.js": "Tide highestTide lowestTide",
   "world/coastlines.js": "Islands SleeperPassage bindCoastalSurvey coastalSurvey coastalSurveys islHeightJ islShapeJ islandMeshRows nearbyScenery needleSurveyMesh pendingCoastalTiles pendingGroves pendingScenery polarSceneryView releaseDistantScenery releaseDistantSurveys requestScenery",
   "world/drift-lantern.js": "DriftLantern",
   "world/keepers-tower.js": "keepersTowers",

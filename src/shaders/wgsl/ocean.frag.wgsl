@@ -11,6 +11,7 @@ struct Padded_i32 {
 }
 
 struct gl_DefaultUniformBlock {
+    uTide: f32,
     uCloudBase: f32,
     uStrike: vec4<f32>,
     uSunDir: vec3<f32>,
@@ -113,6 +114,10 @@ struct gl_DefaultUniformBlock {
     // through, then the metres down to its back and the turn of its slow swimming.
     uDeep: vec4<f32>,
     uDeepSwim: vec2<f32>,
+    // The current around the boat (render/passes/ocean.js): how far it has carried the surface, how plainly that shows,
+    // and the share of the second of the two neighbouring bearings in uStreamAxes.
+    uStream: vec4<f32>,
+    uStreamAxes: vec4<f32>,
 }
 
 struct SchoolPoses {
@@ -1984,7 +1989,8 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
             p = unnamed.uIslC[i_22];
             sh = 1f + a_15.x * sin(2f * th_2 + p.x) + a_15.y * sin(3f * th_2 + p.y) + a_15.z * sin(5f * th_2 + p.z)
                 + a_15.w * sin(7f * th_2 + p.w);
-            dd = (r_3 / (R * sh) - 1f) * R;
+            // Metres from the water's edge, which the tide carries up and down the beach.
+            dd = (r_3 / (R * sh) - 1f) * R + unnamed.uTide / 0.18f;
             if (unnamed.uIslA[i_22][3u] < 0f) {
                 blackSilt = max(blackSilt, exp(-max(dd, 0f) / (23f + R * 0.36f)));
             }
@@ -2016,7 +2022,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
                 shoalingSlope += film.lean;
                 continue;
             }
-            depth_4 = max(0f, vWorld_1.y + 0.3f + 0.18f * dd);
+            depth_4 = max(0f, vWorld_1.y - unnamed.uTide + 0.3f + 0.18f * dd);
             if (depth_4 > 20f) {
                 continue;
             }
@@ -2154,6 +2160,17 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         foam = max(foam, breaking_1);
         freshBubbles = max(freshBubbles, breaking_1 * 0.76f);
     }
+    // Running water gathers its surface into long smooth lanes, with ruffled water between them.
+    var lane = 0f;
+    if (unnamed.uStream.z > .001f) {
+        let carried = vXZ_1 - unnamed.uStream.xy + 2f*warp;
+        let d = unnamed.uStreamAxes;
+        let axisA = mat2x2(vec2(d.x,-4f*d.y),vec2(d.y,4f*d.x));
+        let axisB = mat2x2(vec2(d.z,-4f*d.w),vec2(d.w,4f*d.z));
+        let film = mix(textureSampleGrad(uSeaFilm_image,uSeaFilm_sampler,axisA*carried,axisA*footDx,axisA*footDy),
+            textureSampleGrad(uSeaFilm_image,uSeaFilm_sampler,axisB*carried,axisB*footDx,axisB*footDy),unnamed.uStream.w);
+        lane = unnamed.uStream.z*smoothstep(.47f,.58f,film.z);
+    }
     foam = clamp(foam + max(shore, rockFoam), 0f, 1f);
     let nearShare = wakeFoam/max(.001f, wakeFoam + (1f - wakeFoam)*foam);
     foam = wakeFoam + (1f - wakeFoam)*foam;
@@ -2165,7 +2182,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     if richSea && unnamed.uDeep.w > 0.001f {
         deepWay = deepBody(vWorld_1.xz, V, mix(swellNormal.xz, N.xz, 0.3f));
     }
-    slick = max(max(glass * (2f - glass), evening * 0.68f), 0.8f * deepWay.y) * (1f - 0.85f * clamp(wake + wakeC, 0f, 1f));
+    slick = max(max(max(glass * (2f - glass), evening * 0.68f), 0.8f * deepWay.y), 0.94f * lane) * (1f - 0.85f * clamp(wake + wakeC, 0f, 1f));
     if (slick > 0.001f) {
         longFace = normalize(oceanSwell);
         // Swell passes under a slick. Wind waves roughen its reflection in
@@ -2177,7 +2194,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         mirrorFace.z = mirrorFaceComponents.y;
         envN = normalize(mix(envN, mirrorFace, vec3(slick)));
     }
-    resolvedWind = wind.moving * (1f - smoothstep(0.11f, 0.82f, fp));
+    resolvedWind = wind.moving * (1f - smoothstep(0.11f, 0.82f, fp)) * (1f - 0.9f * lane);
     if (resolvedWind > 0.001f) {
         ridges = smoothstep(0.035f, 0.22f, capRidge);
         let envNComponents = envN.xz - facets.facet * resolvedWind * (0.15f + 0.28f * ridges) * scarDamp;

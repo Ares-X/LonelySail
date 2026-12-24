@@ -75,8 +75,10 @@ async function upwindDeparture(page) {
 }
 
 async function anchorLanguage(page,point) {
-  const card=page.locator('#anchor-watch'), holding=page.locator('#anchor-holding'), depth=point.depth.toFixed(1);
-  assert.equal(await holding.textContent(),`锚泊中 · ${depth} 米 · 砂砾底`);
+  const card=page.locator('#anchor-watch'), holding=page.locator('#anchor-holding');
+  const water=await page.evaluate(()=>[sailQA.Tide.level,sailQA.Tide.lowest(25)]);
+  const [depth,low]=water.map(tide=>(point.depth+tide).toFixed(1));
+  assert.equal(await holding.textContent(),`锚泊中 · 水深 ${depth} 米，低潮 ${low} 米 · 砂砾底`);
   async function choose(language) {
     await page.keyboard.press('h');
     await page.locator('#help button[data-manual="settings"]').click();
@@ -85,7 +87,7 @@ async function anchorLanguage(page,point) {
     const after=await page.evaluate(state);
     for (const key of ['point','clock','sim','cargo']) assert.deepEqual(after[key],before[key],key);
     assert.equal(await card.getAttribute('lang'),language==='en'?'en':'zh-Hans');
-    assert.equal(await holding.textContent(),language==='en'?`At anchor · ${depth} m · Sand and gravel`:`锚泊中 · ${depth} 米 · 砂砾底`);
+    assert.equal(await holding.textContent(),language==='en'?`At anchor · ${depth} m deep, ${low} m at low tide · Sand and gravel`:`锚泊中 · 水深 ${depth} 米，低潮 ${low} 米 · 砂砾底`);
     await page.keyboard.press('Escape');
   }
   await choose('en');
@@ -119,7 +121,7 @@ async function driftingAngler(page) {
       Waves.setSea=()=>{Waves.windAng=0; Weather.cur.wind=4;S.gust.k=1;S.gust.dir=0;};
       Waves.setSea();Waves.stormEncounter=()=>null;
       const cape=Islands.landmarks.find(i=>i.kind==='lighthouse');
-      sailQA.returnToVoyage({...sailQA.voyagePosition(),x:cape.x,z:cape.z-108.4,
+      sailQA.returnToVoyage({...sailQA.voyagePosition(),x:cape.x,z:cape.z-116,
         heading:0,u:.55,v:0,area:0,autoTrim:true});
       Islands.timer=0; Islands.update(0); sailQA.step(.02); sailQA.render();
     });

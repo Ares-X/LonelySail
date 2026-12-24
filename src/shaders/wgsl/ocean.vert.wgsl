@@ -36,6 +36,7 @@ struct gl_DefaultUniformBlock {
     uShoalC: array<vec4<f32>, 6>,
     uShoalTile: array<vec4<f32>, 2>,
     uShoalN: f32,
+    uTide: f32,
 }
 
 struct gl_PerVertex {
@@ -234,6 +235,7 @@ fn displaceOceanVertex() {
     let partials: vec2<f32> = (vec2<f32>(packet.x, -packet.y) * 1.64f - packet.yx * 1.36f) * unnamed.uSetBound;
     vSetSlope = (gradSin * partials.x + gradCos * partials.y) * keep;
     vH = P.y;
+    P.y += unnamed.uTide;
     vXZ = xz;
     vLaid = xz;
     if (fine) {

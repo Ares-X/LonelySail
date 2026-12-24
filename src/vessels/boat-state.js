@@ -31,6 +31,8 @@ export const Boat = {
   heel: 0, press: 0, trimErr: 0, ideal: 0, aback: 0, wet: 0, slamCD: 0, drive: 0, autoTrim: false, ground: 0, shoal: null, struck: null, gybe: 0,
   massKg: 0,
   hullSea: new Float32Array(6), hullWash: new Float32Array(5*4),
+  // The current the hull is standing in, over the ground: metres per second west and north.
+  stream: [0, 0],
   waterFlow: new Float64Array(6), waterAcceleration: new Float64Array(6), sectionWet: [1,1,1],
   waterShip: null, displacedM3: 0, waterborne: false, airTime: 0, reentryAge: -1,
   entryImpact: 0, entryPoint: {x:0,y:0,z:0,side:0,entry:0},
@@ -38,6 +40,9 @@ export const Boat = {
   bowWater: [0,0], bowEntry: [0,0], bowImmersion: [0,0],
   model: M4.ident(), inv: M4.ident(), hb: 0, hs: 0, tw: [0, 0], apparent: [0, 0], twFrom: 0,
   get backing() { return this.u < -.1; },
+  // The stream as the hull meets it: to port, then ahead.
+  streamAcross() { return this.stream[0]*Math.cos(this.heading) - this.stream[1]*Math.sin(this.heading); },
+  streamAhead() { return this.stream[0]*Math.sin(this.heading) + this.stream[1]*Math.cos(this.heading); },
   castOff(bearing) {
     this.heading=-bearing*radiansPerDegree; this.u=1; this.v=0; this.yawRate=0; this.rudder=0;
   },

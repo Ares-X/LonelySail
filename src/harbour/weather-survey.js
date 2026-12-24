@@ -8,6 +8,7 @@ import { DEPARTURE, Globe, HARBOURS } from '../world/geography.js';
 import { confirmAction, officeIcon } from '../ui/dom.js';
 import { Waves } from '../world/waves.js';
 import { CALM_WIND, Weather } from '../world/weather.js';
+import { Tide } from '../world/tide.js';
 import { Islands } from '../world/coastlines.js';
 import { Chart, bearingText, courseTo, distanceText } from '../navigation/chart.js';
 
@@ -68,7 +69,7 @@ const WeatherSurvey = {
     if (!underway || Activity.fishing!=='off' || Activity.temple || CampShore.active || Activity.trial==='sailing')
       return survey('firstBoat');
     if (Weather.ovr!==-1 || Weather.preview.amount>.02) return survey('naturalOnly');
-    if (Boat.ground || Islands.chartDepth(Weather.absX(),Weather.absZ()) > -this.minDepth) return survey('minDepth');
+    if (Boat.ground || Islands.chartDepth(Weather.absX(),Weather.absZ()) > Tide.level-this.minDepth) return survey('minDepth');
     if (Math.hypot(Boat.u,Boat.v)>this.maxSpeed) return survey('slow');
     return '';
   },

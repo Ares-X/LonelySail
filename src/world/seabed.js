@@ -16,7 +16,8 @@ const seamounts=SeaRegions.places.map((sea,i)=>{
     crown:lerp(95,190,draw()),R:lerp(900,1350,draw()),seed:draw()*50};
 }).filter(mount=>!REEF_SEAS.includes(mount.sea));
 let slopes=null;
-function slopesNear(x,z) {
+// Every charted coast whose slope can reach this water.
+function coastsNear(x,z) {
   if (!slopes) {
     Islands.prepareChart();
     slopes=new Map();
@@ -40,7 +41,7 @@ function relief(x,z,seed) {
 function seabedAt(x,z) {
   x=Globe.xNear(x,0);
   let depth=PLAIN, rocky=0, seed=0;
-  for (const site of slopesNear(x,z)) {
+  for (const site of coastsNear(x,z)) {
     const dx=Globe.dx(x-site.x), dz=z-site.z, past=Math.hypot(dx,dz)-site.R*1.64;
     if (past>SLOPE_REACH) continue;
     const slope=-islHeightJ(site,dx,dz)+Math.max(0,past)*.10;
@@ -60,4 +61,4 @@ function seabedAt(x,z) {
   return {depth,kind:hard>.12 ? 'rock' : hard>-.35 ? 'sand' : 'silt'};
 }
 
-export { PLAIN as OPEN_PLAIN, seabedAt, seamounts };
+export { PLAIN as OPEN_PLAIN, coastsNear, seabedAt, seamounts };

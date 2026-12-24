@@ -7,6 +7,7 @@ import { Spray } from '../vessels/sailing.js';
 import { Islands } from './coastlines.js';
 import { ShorePropagation } from './shore-propagation.js';
 import { Waves } from './waves.js';
+import { Tide } from './tide.js';
 
 const RAYS = 64, RAYS_PER_SURVEY = 8, SURVEY_EVERY = 1 / 30, REACH = 260, STEP = 2;
 const SPLASHES = 8, SPLASH_LIFE = 7;
@@ -26,14 +27,14 @@ const random = (() => { let s = 0x2f6e2b1; return () => (s = Math.imul(s ^ s >>>
 
 // Where the ray from (cx, cz) along (ux, uz) first crosses the waterline, or null.
 function waterline(cx, cz, ux, uz) {
-  let prev = Islands.heightAt(cx, cz);
+  let prev = Islands.heightAt(cx, cz) - Tide.level;
   for (let r = STEP; r <= REACH; r += STEP) {
-    const h = Islands.heightAt(cx + ux * r, cz + uz * r);
+    const h = Islands.heightAt(cx + ux * r, cz + uz * r) - Tide.level;
     if ((h >= 0) !== (prev >= 0)) {
       let lo = r - STEP, hi = r;
       for (let k = 0; k < 5; k++) {
         const mid = .5 * (lo + hi);
-        if ((Islands.heightAt(cx + ux * mid, cz + uz * mid) >= 0) === (h >= 0)) hi = mid; else lo = mid;
+        if ((Islands.heightAt(cx + ux * mid, cz + uz * mid) >= Tide.level) === (h >= 0)) hi = mid; else lo = mid;
       }
       return .5 * (lo + hi);
     }
@@ -54,10 +55,10 @@ function rockFace(x, z, spacing) {
   if (g < 1e-3) return null;
   const nx = -gx / g, nz = -gz / g;
   let climb = 0;
-  for (const d of [1.5, 3, 6]) climb = Math.max(climb, Islands.heightAt(x - nx * d, z - nz * d) / d);
+  for (const d of [1.5, 3, 6]) climb = Math.max(climb, (Islands.heightAt(x - nx * d, z - nz * d) - Tide.level) / d);
   if (climb < .2) return null;
   let off = 1;
-  while (off < 8 && Islands.heightAt(x + nx * off, z + nz * off) > -1.5) off += 1;
+  while (off < 8 && Islands.heightAt(x + nx * off, z + nz * off) > Tide.level - 1.5) off += 1;
   const ax = x + Waves.originX, az = z + Waves.originZ;
   return {x: ax, z: az, key: Math.floor(ax / CELL) + ',' + Math.floor(az / CELL), nx, nz, off,
     steep: clamp((climb - .3) / 1.2, 0, 1), span: Math.min(8, .5 * spacing + .5), open: ShorePropagation.running(x + nx * off, z + nz * off)};

@@ -15,6 +15,7 @@ struct gl_DefaultUniformBlock {
     uMarking: vec4<f32>,
     uSeaTint: vec3<f32>,
     uMirror: f32,
+    uTide: f32,
     uDensity: f32,
     uPattern: f32,
     uKind: f32,
@@ -82,7 +83,7 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
     var markedCoordinate: f32;
 
     let mirrorPass = (unnamed.uMirror > 0.5f);
-    let belowMirror = mirrorPass && (vP.y < 0f);
+    let belowMirror = mirrorPass && (vP.y < unnamed.uTide);
     // Do not draw the part of the fish under the mirrored waterplane.
     if belowMirror {
         discard;

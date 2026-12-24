@@ -57,5 +57,5 @@ fn seaPoint(xz: vec2<f32>, spacing: f32) -> SeaPoint {
     let gathered = vec3<f32>(-slope.x * left.y + slope.y * across, fold, -slope.y * left.x + slope.x * across);
     var normal = mix(vec3<f32>(-slope.x, 1f - (drawn.x + drawn.y) * keep, -slope.y), gathered, unnamed.uGaleSea.x);
     normal = vec3<f32>(normal.x - passage.y * normal.y, normal.y, normal.z - passage.z * normal.y);
-    return SeaPoint(vec3<f32>(xz.x + pull.x * keep, lift * keep, xz.y + pull.y * keep), normal, fold, vec4<f32>(swell, running));
+    return SeaPoint(vec3<f32>(xz.x + pull.x * keep, lift * keep + unnamed.uTide, xz.y + pull.y * keep), normal, fold, vec4<f32>(swell, running));
 }
