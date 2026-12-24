@@ -113,21 +113,6 @@ function addFleetHull(B, ship, centerX, palette, battery) {
         for(const [a,b] of solidRuns) B.grid(rows.slice(a,b),colors.slice(a,b),sideWood,side>0);
       } else B.grid(rows,colors,sideWood,side>0);
     }
-    if(ship.id==='junk'){
-      // A replaceable rubbing strake stands off the working side below the
-      // gunwale. Dock contact polishes the rounded nose, mostly amidships.
-      const rows=[], colors=[], level=.865;
-      const bead=[[0,0],[.18,.57],[.50,1],[.84,.80],[1,.16]];
-      for(const z of stationsZ){
-        const run=z*2/ship.length;
-        const fair=smooth(0,.32,1-run)*(.86+.14*(1-run*run));
-        const rubbed=(1-run*run)*smooth(-.35,.66,.58*Math.sin(z*1.7+side)+.42*Math.cos(z*.83-side));
-        const stock=mix3(palette.sideAlt,palette.side,z<.16*ship.length?.30:.78);
-        rows.push(bead.map(([f,r])=>section(z,level+(f-.5)*.026,side,fair*ship.depth*(.014+.032*r))));
-        colors.push(bead.map(([f,r])=>mix3(scale3(stock,.54+.18*f),[.26,.190,.127],r*r*(.14+.57*rubbed))));
-      }
-      B.grid(rows,colors,sideWood,side>0);
-    }
   }
   // Bevelled transom boards between the exposed ends of the side planks.
   // A shallow camber rolls the light across the stern while the rudder
@@ -175,7 +160,6 @@ function addFleetHull(B, ship, centerX, palette, battery) {
       section(stern,levels[j+1],-1),section(stern,levels[j+1],1),palette.bottom,endWood);
   }
   const deckPoint=(z,f)=>[centerX+f*hull.halfBeam(z)*.985,hull.deckSurface(z),z];
-  const deckMaterial=ship.id==='junk' ? vesselMaterial.washDeck : 15;
   for(let i=0;i<cuts.length-1;i++){
     const z0=cuts[i],z1=cuts[i+1];
     if(tarred){
@@ -187,7 +171,7 @@ function addFleetHull(B, ship, centerX, palette, battery) {
       const board=Math.floor((i+p*3+8)/16);
       const sap=.49+.27*Math.sin(2.83*p+5.07*board)+.18*Math.sin(1.32*p-2.17*board);
       const wood=mix3(palette.deckAlt,palette.deck,sap);
-      B.quad(deckPoint(z0,b),deckPoint(z0,a+seam),deckPoint(z1,a+seam),deckPoint(z1,b),wood,deckMaterial);
+      B.quad(deckPoint(z0,b),deckPoint(z0,a+seam),deckPoint(z1,a+seam),deckPoint(z1,b),wood,15);
       if(seam) B.quad(deckPoint(z0,a+seam),deckPoint(z0,a),deckPoint(z1,a),deckPoint(z1,a+seam),stain,0);
       if((i+p*3)%16===8){
         const joint=[deckPoint(z0,b),deckPoint(z0,a+seam),deckPoint(z0+.011,a+seam),deckPoint(z0+.011,b)];

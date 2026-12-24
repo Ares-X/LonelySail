@@ -253,7 +253,7 @@ fn main(@location(0) vWorld: vec3<f32>, @location(1) vNormal: vec3<f32>, @locati
         let survey = textureSampleLevel(uShoreSurvey_image, uShoreSurvey_sampler, below / vec2(3.4f * R) + vec2(.5f), layer, 0f);
         let bed = survey.x * 20f + -9f;
         let view = surveyedBed(layer, below, R, bed, vWorld.y, V, N);
-        let lit = bedLight(view, dpdx(view.place), dpdy(view.place), fp, dist, 1f, 1f - shelter, direct, vec2(1f), fromDisc);
+        let lit = bedLight(view, dpdx(view.place), dpdy(view.place), fp, dist, 1f, vec4(0f), 1f - shelter, direct, vec2(1f), fromDisc);
         if (bed > -8.95f && vWorld.y - bed < 12f) {
             // Through a face that stands up the eye looks along the sea and not down at its bed.
             body = mix(body, lit.colour * shelter, lit.share * ((1f - hangs) * smoothstep(.5f, .93f, swell.y)));

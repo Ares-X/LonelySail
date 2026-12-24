@@ -6,6 +6,7 @@ import { inView, M4, TAU, add3, clamp, lerp, mulberry32, norm3, scale3, smooth }
 import { State, bindTexture, draw, drawPoints, fullscreen, setU } from '../gpu.js';
 import { Waves } from '../../world/waves.js';
 import { Tide } from '../../world/tide.js';
+import { Strand } from '../../world/strand.js';
 import { ShorePropagation } from '../../world/shore-propagation.js';
 import { RockSurf } from '../../world/rock-surf.js';
 import { Sky } from '../../world/sky.js';
@@ -13,8 +14,8 @@ import { MeshBuilder } from '../../vessels/geometry.js';
 import { CabinFittings } from '../../vessels/cabin-fitout.js';
 import { Weather } from '../../world/weather.js';
 import {
-  Islands, bindCoastalSurvey, buildScrubMesh, coastalSurvey, collectMainlandBanks, collectShoreTurf, nearbyScenery, noRelief,
-  needleSurveyMesh, polarSceneryView, prepareGroveWood, requestScenery
+  Islands, bindCoastalSurvey, buildScrubMesh, coastalSurvey, collectMainlandBanks, collectShoreTurf, groveStilts, nearbyScenery, noRelief,
+  nearTreeMeshes, needleSurveyMesh, polarSceneryView, prepareGroveWood, requestScenery
 } from '../../world/coastlines.js';
 import { Fish } from '../../wildlife/flying-fish.js';
 import { ReefSwimmers } from '../../wildlife/ice-and-reef.js';
@@ -35,6 +36,7 @@ import { boatCommon, drawOverboardSailor, drawVessel, vesselAnimationTime, works
 import { drawHarbourObjects } from '../harbour-pass.js';
 import { beamHeading, lighthouseBeacons } from '../lighthouse-beacons.js';
 import { MailboatRenderer } from './mailboat.js';
+import { cardStand, drawNearTrees, nearTreesReady } from './near-trees.js';
 import { FreeSeaEncounters, FogShip, FogWater, CampLife, CampShore, FogVoyage, Cabin, FishingVisual, SailTrial, EncounterVessel, OldWrecks, ShoreSalvage, MailRelay, Anchorage, OffshoreMail, drawAdrift } from '../../voyage/aboard.js';
 
 function buildTrialBuoy(port) {
@@ -126,8 +128,8 @@ function bindCampGround(P) {
   setU(P,'uClearingAxes',clearing.axes);
   // The ground of the other beaches is drawn as fine as the boat's nearest one allows, from the water on.
   const {beach}=CampShore.place, kind=beach ? ['palm','basalt','mangrove','ice'].indexOf(beach.name)+1 : 0;
-  setU(P,'uStrand',beach ? [Globe.dx(beach.fire.x-Waves.originX),0,beach.fire.z-Waves.originZ,kind] : [0,0,0,0]);
-  if(beach)setU(P,'uStrandAxes',beach.axes);
+  setU(P,'uBeach',beach ? [Globe.dx(beach.fire.x-Waves.originX),0,beach.fire.z-Waves.originZ,kind] : [0,0,0,0]);
+  if(beach)setU(P,'uBeachAxes',beach.axes);
   const sample=CampLife.sample(), ashore=CampShore.active && CampShore.place, {site}=CampLife;
   setU(P,'uHandLamp',sample?.lantern || ashore && ashore.lantern || [0,0,0,0]);
   setU(P,'uNightSight',ashore ? ashore.nightSight : 0);
@@ -202,10 +204,10 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
   bindTexture(P,'uIslandReliefMap',noRelief()); bindTexture(P,'uLastReliefMap',noRelief());
   const breakerReach=breakingReach();
   if(!depthOnly){
-    common(P,eye); setU(P,'uCamPos',eye); bindCampGround(P);
+    common(P,eye); bindCampGround(P);
     bindTexture(P,'uCoastSurface',coastMaterials.texture); setU(P,'uSurfaceReady',+coastMaterials.ready);
     setU(P,'uHorizonBias',Sky.horizonBias); setU(P,'uBreakerReach',breakerReach); setU(P,'uWet',W.rain);
-    setU(P,'uSwash',Waves.swash); setU(P,'uSurf',Math.sqrt(Waves.Hs*TAU/Waves.k[0])); ShorePropagation.bind(P);
+    setU(P,'uShallow',W.shallow); ShorePropagation.bind(P);
     bindTexture(P,'uBubbleRaft',bubbleRaft);
     setU(P,'uRockSplash',RockSurf.uniforms()); setU(P,'uRockFace',RockSurf.face);
     // The shore under the vessel, a lighthouse or a pier takes their shadow from the same depth array.
@@ -213,8 +215,9 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     setU(P,'uWorksLightVP',worksLightVP); setU(P,'uWorksReady',worksReady); setU(P,'uWorksTexel',worksTexel); setU(P,'uWorksDepth',worksDepth);
     setU(P,'uLandRange',terrain==='shade' ? 1 : 0);
   }else if(terrain==='resolve'){
-    setU(P,'uCamPos',eye); bindTexture(P,'uShaded',RT.shadedTex);
+    bindTexture(P,'uShaded',RT.shadedTex);
   }
+  Strand.bind(P); setU(P,'uCamPos',eye);
   setU(P,'uVP',vp); setU(P,'uCamXZ',[eye[0],eye[2]]); setU(P,'uReflectionPass',+mirrored); setU(P,'uTide',[Tide.level,Tide.wetMark]);
   const viewScale=.5/Math.tan(Cam.fov/2);
   const mainFocalPixels=RT.h*viewScale, focalPixels=mirrored?MirrorView.h*.84*viewScale:mainFocalPixels;
@@ -279,6 +282,8 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     if(I.grove && d<2300){
       if(!I.groveWood)prepareGroveWood(I,true);
       props.push(I.groveWood);
+      const stilts=d<I.R+900 && groveStilts(I,d<I.R+300);
+      if(stilts)props.push(...stilts);
     }
     const sceneryRange=I.grove?Math.min(24000,32*focalPixels+I.R):8000;
     if (I.scenery && d<sceneryRange) {
@@ -287,6 +292,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     }
     if(I.outwork && d<8000)props.push(I.outwork);
     if(!I.scenery && I.bedrock && I.R<=1250 && (I.sandCay?d<I.R+970:I.H>10 && d<I.R+3400)){
+      if(!nearbyScenery.has(I.s))nearTreeMeshes(I);
       const scrub=nearbyScenery.get(I.s) ||
         requestScenery(I.s,I.x,I.z,I.R+(I.sandCay?1800:4500),buildScrubMesh(I));
       if(scrub.mesh?.count)props.push(scrub.mesh);
@@ -344,27 +350,38 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     draw(P,whaleMesh,State.opaque);
   }
   setU(P,'uBend',0); setU(P,'uFluke',0); setU(P,'uWet',W.rain*.65);
+  function bindTrees(program){
+    bindScenery(program,vp,eye,lightVP,lanternPos,mirrored);
+    bindShoreWind(program,Cam.shoreTime??0);
+    setU(program,'uWet',W.rain*.65);
+    setU(program,'uPineClose',CampLife.sample()?1:0);
+    // The lantern in the sailor's hand reaches the trunks as it does their roots and the ground (hand-lamp.wgsl).
+    setU(program,'uSecondLamp',CampLife.sample()?.lantern ?? (CampShore.active && CampShore.place.lantern || [0,0,0,0]));
+  }
   let trees=false;
   for(let i=0;i<batchCount;i++){
-    const batch=sceneryBatches[i];
+    const batch=sceneryBatches[i], [,,,,,,,,,,,,ix,,iz]=batch.model;
+    const grown=Math.hypot(ix-eye[0],iz-eye[2])<batch.island.R+1200 ? nearTreeMeshes(batch.island) : null, near=!mirrored && nearTreesReady(grown,frameTime);
     let bound;
     for(const mesh of batch.meshes){
       const program=mesh.woodland ? PR.woodland : P;
       if(mesh.woodland && !trees){
-        bindScenery(program,vp,eye,lightVP,lanternPos,mirrored);
-        bindShoreWind(program,Cam.shoreTime??0);
-        setU(program,'uWet',W.rain*.65);
-        setU(program,'uPineClose',CampLife.sample()?1:0);
-        // The lantern in the sailor's hand reaches the trunks as it does their roots and the ground (hand-lamp.wgsl).
-        setU(program,'uSecondLamp',CampLife.sample()?.lantern ?? (CampShore.active && CampShore.place.lantern || [0,0,0,0]));
+        bindTrees(program);
         trees=true;
       }
       if(bound!==program){
         bindCoastalSurvey(program,batch.island,batch.surveyLevel,frameTime);
         setU(program,'uModel',batch.model);
+        if(mesh.woodland){ setU(program,'uStand',cardStand(near)); setU(program,'uTideMark',Tide.wetMark); }
         bound=program;
       }
       draw(program,mesh,State.opaque);
+    }
+    if(near){
+      bindTrees(PR.nearTree);
+      bindCoastalSurvey(PR.nearTree,batch.island,batch.surveyLevel,frameTime);
+      setU(PR.nearTree,'uModel',batch.model); setU(PR.nearTree,'uTideMark',Tide.wetMark);
+      drawNearTrees(PR.nearTree,State.opaque,grown,batch.meshes,batch.model,eye,(x,z,h,y)=>inView(vp,x,z,1.4*h+1,y+h+1));
     }
     batch.meshes.length=0;
   }

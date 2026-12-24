@@ -2,10 +2,11 @@ import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { runtimeHalted } from '../startup/runtime-status.js';
 import { Globe, templeSite } from '../world/geography.js';
-import { M4 } from '../core/math.js';
+import { M4, smooth } from '../core/math.js';
 import { beginCommands, beginPass, endPass, submitCommands } from './gpu.js';
 import { pipelinesReady } from './startup.js';
 import { Waves } from '../world/waves.js';
+import { Strand } from '../world/strand.js';
 import { Tide } from '../world/tide.js';
 import { WMap, Weather, elderWeather } from '../world/weather.js';
 import { Fish } from '../wildlife/flying-fish.js';
@@ -73,6 +74,10 @@ function drawVoyageFrame(omit, timer) {
     submitCommands();
     return true;
   }
+  // The sea off the palm cay is alight every night.
+  const beach=CampShore.place?.beach;
+  Strand.fire=beach?.name==='palm' ? smooth(120,60,Math.hypot(Globe.dx(Waves.originX+Cam.pos[0]-beach.fire.x),Waves.originZ+Cam.pos[2]-beach.fire.z)) : 0;
+  Strand.survey(Cam.pos);
   // Catch-up steps still advance every animal and water contact. Both views
   // share the final poses, including when a test or photo renders twice.
   if (wildlifeFrameTime !== S.simT || Schools.survey!==Fishing.shoals) {

@@ -173,6 +173,7 @@ export default {
   "shore-gravestone": "石碑",
   "shore-wind-bent-tree": "风弯树",
   "coastline-terrain": "岸线地形",
+  "strand-soundings": "近岸水深",
   "shore-wave-spread": "岸波传播",
   "weather-map": "天气图",
   "pine-mist-height": "松林雾高度",

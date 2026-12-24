@@ -7,7 +7,7 @@ import { fishingSpecies } from '../fishing/species.js';
 // also applies while playing. Nothing here touches the page or the scene.
 export const fishRecord={
   packSize:6,
-  baseValue:{common:4,uncommon:9,rare:18},
+  baseValue:{common:8,uncommon:16,rare:30},
   // Old holds and delivery slips kept only the value rounded at four coins per kg.
   lotKg(id,lot) {
     if (Number.isFinite(lot.kg) && lot.kg>=0) return lot.kg;

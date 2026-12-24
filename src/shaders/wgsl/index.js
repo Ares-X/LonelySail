@@ -12,6 +12,7 @@ import portFrag from './port-town.frag.wgsl';
 import threeVert from './three.vert.wgsl';
 import threeFrag from './three.frag.wgsl';
 import woodlandVert from './woodland.vert.wgsl';
+import nearTreeVert from './near-tree.vert.wgsl';
 import woodlandShadowFrag from './woodland-shadow.frag.wgsl';
 import pineEdgeVert from './pine-edge.vert.wgsl';
 import three4Vert from './three-4.vert.wgsl';
@@ -137,6 +138,8 @@ export const WGSL = {
   "three": {vert:threeVert, frag:threeFrag},
   "woodland": {vert:woodlandVert, frag:boatFrag},
   "woodland-shadow": {vert:woodlandVert, frag:woodlandShadowFrag},
+  "near-tree": {vert:nearTreeVert, frag:boatFrag},
+  "near-tree-shadow": {vert:nearTreeVert, frag:woodlandShadowFrag},
   "pine-edge": {vert:pineEdgeVert, frag:three4Frag},
   "three-4": {vert:three4Vert, frag:three4Frag},
   "three-5": {vert:three5Vert, frag:three5Frag},
