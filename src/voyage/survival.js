@@ -480,7 +480,7 @@ const VoyageSurvival = {
     const epoch=this.epoch, ship=this.ship, cargo=Freight.current();
     const drop=swept && cargo ? Freight.dropPiece(cargo) : null;
     if (drop) this.throwOver('cargo',low);
-    if (cargo && cargo.kind!=='mail' && cargo.id!==Freight.lostCargoId) {
+    if (cargo && !Freight.sturdy(cargo) && cargo.id!==Freight.lostCargoId) {
       const next=Math.max(0,cargo.condition-loss*.011);
       if (specialtyCargo[cargo.kind]) damageSpecialty(cargo,next,originalContractWord('waveDamage'));
       else {
@@ -651,7 +651,7 @@ const VoyageSurvival = {
     const cargo=Freight.voyage, z=vessel.attach['cargo.bed'].at[2], reach=hullData(Boat.ship).halfBeam(z)+Boat.ship.hullOffset+.35;
     const [x,y,at]=M4.xform(Boat.model,[side*reach,hullData(Boat.ship).deck(z)+.3,z]);
     const c=Math.cos(Boat.heading), s=Math.sin(Boat.heading), out=1.5*side;
-    this.adrift.push({parcel:kind==='catch' ? 'fish' : cargo?.origin==='home' ? 'lens' : 'float',x,y,z:at,age:0,wet:0,
+    this.adrift.push({parcel:kind==='catch' || !cargo ? 'fish' : Freight.parcel(cargo),x,y,z:at,age:0,wet:0,
       vx:s*Boat.u+c*(Boat.v+out),vy:1.1,vz:c*Boat.u-s*(Boat.v+out),turn:Boat.heading,spin:side*.9});
   },
   driftGoods(dt) {

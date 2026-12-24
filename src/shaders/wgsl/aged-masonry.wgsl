@@ -1,6 +1,7 @@
 // The wall of an old light: rough courses of stone under coats of limewash that the weather has been taking back.
 // The vertex colour is the paint. The material says the rest: 54 round about the mesh's own axis, 55 flat, +2 for a dark
-// volcanic stone and +4 for pale coral rock; the fraction is how much of the lime is gone, in eighths.
+// volcanic stone and +4 for pale coral rock; the fraction is how much of the lime is gone, in eighths. 60 is one hewn
+// block of the first stone that never had any lime, and there the fraction is its own tone.
 struct WallPoint {
     at: vec2f,    // metres along the wall and up it
     turn: f32,    // where a round wall closes: the distance to the same point counted the other way round
@@ -15,9 +16,10 @@ fn wallNoise(w: WallPoint, scale: vec2f, offset: vec2f) -> f32 {
 
 fn agedMasonry(material: f32, N: vec3f) -> AgedTimber {
     let kind = floor(material) - 54f;
-    let gone = fract(material);
-    let round = kind - 2f * floor(kind * .5f) < .5f;
-    let stoneKind = floor(kind * .5f);
+    let hewn = kind > 5.5f;
+    let gone = select(fract(material), 2f, hewn);
+    let round = !hewn && kind - 2f * floor(kind * .5f) < .5f;
+    let stoneKind = select(floor(kind * .5f), 0f, hewn);
     let offset = vW_1 - unnamed.uModel[3].xyz;
     let here = vec3f(dot(offset, unnamed.uModel[0].xyz), dot(offset, unnamed.uModel[1].xyz), dot(offset, unnamed.uModel[2].xyz));
     let pixel = max(length(dpdx(offset)), length(dpdy(offset)));
@@ -33,6 +35,8 @@ fn agedMasonry(material: f32, N: vec3f) -> AgedTimber {
         if (bearing < 0f) { wall.turn = -wall.turn; }
     } else {
         wall.at.x = dot(here, normalize(vec3f(N.z, 0f, -N.x) + vec3f(1e-5f, 0f, 0f)));
+        // A block's rough faces turn a little from one triangle to the next. Its grain must not.
+        if hewn { wall.at.x = select(here.x, here.z, abs(N.x) > abs(N.z)); }
     }
     wall.at = mix(wall.at, here.xz, step(.5f, top));
 
@@ -55,13 +59,13 @@ fn agedMasonry(material: f32, N: vec3f) -> AgedTimber {
         along = (bearing / TAU_WALL + .5f + .004f * (patchy - .5f)) * count + pick;
     }
     let column = floor(along);
-    let cut = agedHash(vec2f(select(column, column - count * floor(column / max(count, 1f)), round), course));
+    let cut = select(agedHash(vec2f(select(column, column - count * floor(column / max(count, 1f)), round), course)), fract(material), hewn);
     let long = select(.46f + .3f * pick, TAU_WALL * radius / max(count, 1f), round);
     let edge = min(min(fract(along), 1f - fract(along)) * long, min(fract(level), 1f - fract(level)) * .33f)
         + .016f * (lump - .5f) + .010f * (grit - .5f);
     let width = .016f + .014f * patchy;
-    let joint = (1f - smoothstep(.35f * width, width + .8f * pixel, edge)) * mix(.35f, 1f, mid);
-    let shoulder = smoothstep(0f, .085f, edge);
+    let joint = select((1f - smoothstep(.35f * width, width + .8f * pixel, edge)) * mix(.35f, 1f, mid), 0f, hewn);
+    let shoulder = select(smoothstep(0f, .085f, edge), 1f, hewn);
 
     // The stone itself, broken grain from the cliff scan and a tone of its own for every block.
     var scan = .555f;
@@ -112,6 +116,12 @@ fn agedMasonry(material: f32, N: vec3f) -> AgedTimber {
     let moss = smoothstep(.35f, .75f, damp * (.55f + .65f * lump) + .25f * joint * damp);
     albedo = mix(albedo, mix(vec3f(.030f, .037f, .018f), vec3f(.066f, .078f, .034f), grit), .74f * moss);
     albedo *= 1f - .26f * damp;
+
+    // Between the tides a hewn block carries weed, thickest where it hardly ever dries.
+    if hewn {
+        let weed = smoothstep(.30f, .62f, .5f * lump + .3f * grit + .55f * clamp((.62f - here.y) / .9f, 0f, 1f));
+        albedo = mix(albedo, mix(vec3f(.020f, .026f, .012f), vec3f(.046f, .058f, .022f), grit), .88f * weed * step(here.y, .75f + .2f * broad));
+    }
 
     let wet = unnamed.uWet;
     albedo *= 1f - .34f * wet * (1f - .3f * whole);

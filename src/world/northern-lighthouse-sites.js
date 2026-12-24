@@ -2,9 +2,14 @@ import { Ledger } from '../voyage/aboard.js';
 
 // A tower foot is on surveyed rock. Its chart mark is the safe approach in water, berth the place to anchor
 // where that differs. relight is the fact that it was mended, steps the work, supplies what the last step spends.
+// fittings is what a burning tower can still be given: a lot of stores by its weight and price in port, and the work it
+// takes in order. piles are the two old mooring piles off its landing, by their middle, the bearing of the line through
+// them (from +z towards +x) and the water between them.
 const northernTowers=[
   {sea:'rose-swell',owner:'charted-red-coast-0',x:-268598,z:47565,water:[-268414,47785],signal:'S',period:6,state:'unlit',
-    relight:'rose_swell_light',steps:['glass','oil','flame'],supplies:['lampGlass','lampOil']},
+    relight:'rose_swell_light',steps:['glass','oil','flame'],supplies:['lampGlass','lampOil'],
+    piles:{x:-268430,z:47735,bearing:146,gap:36},
+    fittings:[{id:'mooring',work:['heads','steps'],kg:160,cost:110}]},
   {sea:'star-tide',owner:'charted-basalt-chain-0',x:-266832,z:59430,water:[-266938,59203],signal:'SL',period:8,state:'unlit',
     berth:[-266924,59290],relight:'star_tide_light',steps:['nests','oil','flame'],supplies:['lampOil']},
   {sea:'squall-passage',owner:'charted-basalt-chain-3',x:-263025,z:61822,water:[-262919,61594],signal:'LSS',period:11,state:'ruin',
@@ -22,8 +27,12 @@ const northernTowers=[
 // The captain relit it: a story fact, learned in the transaction that spends the oil and the glass.
 const towerState=tower=>Ledger.state?.story?.facts[tower.relight] ? 'relit' : tower.state;
 
+// A fitting is a story fact too, learned in the transaction that takes its lot out of the hold.
+const fittingFact=(tower,id)=>tower.relight.replace(/light$/,id);
+const fitted=(tower,id,story=Ledger.state?.story)=>!!story?.facts[fittingFact(tower,id)];
+
 // How many dark towers still need one of these. The harbour shops sell no more than that.
 const towersWanting=(supply,story=Ledger.state?.story)=>
   northernTowers.filter(tower=>!story?.facts[tower.relight] && tower.supplies.includes(supply)).length;
 
-export { northernTowers, towerState, towersWanting };
+export { fitted, fittingFact, northernTowers, towerState, towersWanting };

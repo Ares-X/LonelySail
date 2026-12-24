@@ -5,23 +5,26 @@ import { Weather } from '../world/weather.js';
 import { Sky } from '../world/sky.js';
 import { prepareLandingSurvey } from '../world/coastlines.js';
 import { keepersTowers } from '../world/keepers-tower.js';
+import { fitted, fittingFact } from '../world/northern-lighthouse-sites.js';
 import { lighthouseBerth } from '../navigation/northern-lighthouse-marks.js';
 import { CampAudio } from '../audio/camp-ambience.js';
 import { storyRecord } from '../story/facts.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { byId, calmInterface, toast } from '../ui/dom.js';
 import { t } from '../i18n/language.js';
-import { Anchorage, CampShore, Ledger, Snd } from '../voyage/aboard.js';
+import { Anchorage, CampShore, Freight, Ledger, Snd } from '../voyage/aboard.js';
 import { Cam } from '../voyage/camera.js';
 import { campText } from './text.js';
 import { poseHandLamp } from './controls.js';
 import { towerSite } from './tower-site.js';
 
-const climbTime=1.7;
+const climbTime=1.7, jobTime=2.6;
 // Come out opposite the middle of one of the lights, clear of the lantern's posts.
 const stairhead=form=>[form.ring[1]*Math.cos(1.178),form.ring[1]*Math.sin(1.178)];
 // Work that needs nothing from the shop, and stays done when the captain rows away for the rest.
 const byHand=['nests','vines','salt'];
+// How near the work a captain has to stand.
+const siteReach=4.5;
 const towerText=(tower,key,values)=>t('towers',tower.sea+'-'+key,values);
 
 // One of the northern towers: walk up from the beach, climb to the lamp, mend and light it, sleep under it.
@@ -32,24 +35,27 @@ const towerLife=keeper=>{ const {tower,form}=keeper, {bench,door}=form, site=tow
   nightSight:1,
   // The approach card opens in reach of the chart mark, which may lie well away from the berth.
   hail:450+Math.hypot(Globe.dx(tower.water[0]-keeper.berth[0]),tower.water[1]-keeper.berth[1]),
-  up:false, climb:null, work:0, lantern:null, lighting:false,
+  up:false, climb:null, job:null, work:0, lantern:null, lighting:false,
+  get moorings() { return keeper.moorings; },
   get pace() { return this.up ? 1.2 : 2.6; },
 
   // The finest ground takes a few seconds to survey. Have it ready before the boat reaches the beach.
   approach(distance) { if (distance<700) prepareLandingSurvey(keeper.shore); },
   enter() {
-    this.up=false; this.climb=null; this.work=keeper.done.length; this.lantern=[0,0,0,0];
+    this.up=false; this.climb=null; this.job=null; this.work=keeper.done.length; this.lantern=[0,0,0,0];
   },
   leave() {
     // Until the lamp burns nothing has been spent: what was carried up goes back down to the boat.
     const kept=keeper.done.filter(step=>byHand.includes(step));
     if (kept.length<this.work && !keeper.lit) toast(campText('towerCarriedBack'));
-    keeper.done=kept; keeper.night=0;
-    this.lantern=this.climb=null; this.up=false;
+    if (Object.keys(keeper.begun).length) toast(campText('towerStoresBack'));
+    keeper.done=kept; keeper.begun={}; keeper.night=0;
+    this.lantern=this.climb=this.job=null; this.up=false;
     this.shade(0); CampAudio.leave();
   },
   update(dt,viewDt) {
     if (this.climb) this.advanceClimb(viewDt);
+    if (this.job) this.advanceJob(viewDt);
     const {player}=CampShore, lamp=this.lantern, uv=this.site.local(player.x,player.z);
     poseHandLamp(lamp,Globe.dx(player.x-Waves.originX),this.floor(uv),player.z-Waves.originZ,CampShore);
     // By the burning lamp the captain needs no lantern.
@@ -59,7 +65,7 @@ const towerLife=keeper=>{ const {tower,form}=keeper, {bench,door}=form, site=tow
   floor({u,v}) { return this.up ? this.site.ground(0,0)-.35+form.gallery : this.site.ground(u,v); },
   eye(uv,rise,bob) { return this.floor(uv)+(rise ?? 1.62)+bob; },
   step(from,to) {
-    if (this.climb) return null;
+    if (this.climb || this.job) return null;
     return this.up ? this.site.gallery(to) : this.site.step(from,to);
   },
   footfall(right,pace) {
@@ -77,10 +83,54 @@ const towerLife=keeper=>{ const {tower,form}=keeper, {bench,door}=form, site=tow
   atDoor() { return !this.up && !this.climb && CampShore.distanceTo(...door)<=1.8; },
   canRest() { return keeper.lit && !this.up && CampShore.seated; },
   things() {
-    if (this.climb || CampShore.seated) return [];
+    if (this.climb || this.job || CampShore.seated) return [];
     if (this.up) return [{id:'lamp',u:0,v:0,floor:this.floor({u:0,v:0}),h:1.35,r:.6,reach:4,act:this.mending(),also:this.wayDown}];
     return [{id:'door',u:door[0],v:door[1],h:1.25,r:.8,reach:1.9,act:[campText('towerClimb'),()=>this.takeStairs(true)]},
-      {id:'bench',u:seat[0],v:seat[1],h:.45,r:.5,reach:1.9,act:[campText('sit'),()=>CampShore.settle(this.seat)]}];
+      {id:'bench',u:seat[0],v:seat[1],h:.45,r:.5,reach:1.9,act:[campText('sit'),()=>CampShore.settle(this.seat)]},...this.fittings()];
+  },
+
+  // A burning tower can be made fit to live in. Each fitting is a lot of stores off the boat and a few hours' work on the spot.
+  fittings() {
+    const lots=keeper.lit ? Freight.storesFor(tower) : [];
+    return lots.map(({id})=>{ const {at:[u,v],h}=form.sites[id];
+      return {id,u,v,h,r:.9,reach:siteReach,act:[campText('towerFit-'+this.nextWork(id)),()=>this.startJob(id)]}; });
+  },
+  nextWork:id=>tower.fittings.find(fitting=>fitting.id===id).work[keeper.begun[id] || 0],
+  startJob(id) {
+    if (this.job) return;
+    CampShore.resetMovement();
+    this.job={id,t:0,knocks:0,done:false};
+  },
+  advanceJob(dt) {
+    const j=this.job, before=j.t;
+    // The light goes, the hammer is heard, and the work is there when it comes back.
+    j.t+=dt/jobTime;
+    if (j.t*jobTime>=.45+j.knocks*.31 && j.t<.8) { j.knocks++; this.tread(j.knocks%3===0); }
+    if (before<.5 && j.t>=.5) this.finishStep();
+    if (j.t>=.5 && !j.done) j.t=.5;
+    if (j.t>=1) this.job=null;
+    this.shade(calmInterface() ? 0 : smooth(0,.3,j.t)*(1-smooth(.7,1,j.t)));
+  },
+  // The last step spends the lot: out of the hold and into the tower in one transaction.
+  finishStep() {
+    const {job}=this, {id}=job, steps=(keeper.begun[id] || 0)+1;
+    if (steps<tower.fittings.find(fitting=>fitting.id===id).work.length) { keeper.begun[id]=steps; job.done=true; return; }
+    Ledger.change(draft=>{
+      Shipyard.requireVoyage(draft);
+      if (fitted(tower,id,draft.story)) return;
+      Freight.useStores(draft,tower,id);
+      storyRecord.learn(draft.story,fittingFact(tower,id),'tower:'+tower.sea);
+    }).then(()=>{ delete keeper.begun[id]; Freight.restow(); })
+      .catch(error=>toast(error.message))
+      .finally(()=>{ job.done=true; });
+  },
+  // What a place that can be mended looks like to someone standing by it.
+  fittingWords() {
+    const at=tower.fittings?.find(({id})=>CampShore.distanceTo(...form.sites[id].at)<=siteReach);
+    if (!at) return '';
+    if (fitted(tower,at.id)) return towerText(tower,at.id+'-done');
+    if (Freight.storesFor(tower).includes(at)) return towerText(tower,at.id+'-'+this.nextWork(at.id));
+    return towerText(tower,at.id);
   },
   // The stair is always a step away on the gallery. Down on the bench, a burning lamp overhead is reason enough to stay the night.
   otherwise() {
@@ -148,8 +198,8 @@ const towerLife=keeper=>{ const {tower,form}=keeper, {bench,door}=form, site=tow
 
   // What there is to see and to read here, in a line at the foot of the view.
   words() {
-    if (this.climb) return '';
-    if (!this.up) return !this.atDoor() ? '' : keeper.lit ? campText('towerBookLit') : towerText(tower,'book');
+    if (this.climb || this.job) return '';
+    if (!this.up) return !this.atDoor() ? keeper.lit ? this.fittingWords() : '' : keeper.lit ? campText('towerBookLit') : towerText(tower,'book');
     if (keeper.lit) return campText('towerLit',{period:tower.period});
     const step=tower.steps[this.work];
     if (byHand.includes(step)) return towerText(tower,step);

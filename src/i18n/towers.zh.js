@@ -5,6 +5,10 @@ export default {
   'rose-swell-glass':'碎玻璃还卡在窗框里。先清出来，再嵌上新的两扇。',
   'rose-swell-oil':'玻璃嵌好了，灯室里的风停了。',
   'rose-swell-talk':'跑西南的船老大说：“回帆海盆那座灯塔黑了好些年。夜里过那儿，我都绕远。”',
+  'rose-swell-mooring':'滩外两根旧桩还立着，桩头烂了，铁环不知去向。石阶塌了大半，石头散在两边。',
+  'rose-swell-mooring-heads':'桩身敲着还是实的。锯掉烂头，接上硬木，箍好铁环。',
+  'rose-swell-mooring-steps':'桩能系船了。把散掉的石头撬回原位，一级一级垫平。',
+  'rose-swell-mooring-done':'石阶一直铺到水里。桩上的新缆还有股桐油味。',
   'rose-swell-seen':'码头上有人说，回帆海盆那座塔又亮了，六秒一闪。',
 
   'star-tide-book':'门闩锈住了，推两下才开。值守簿挂在门边，最后一行写着：“鸟又进了灯室。今天赶了三回。”后面没有字了。',

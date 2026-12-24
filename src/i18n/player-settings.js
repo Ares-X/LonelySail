@@ -125,7 +125,7 @@ export function initializeLanguageSettings() {
       ['living-fish-landing-drag','livingFishLandingDrag'], ['living-fish-landing-drop','livingFishLandingDrop'],
       ['living-fish-landing-reel','livingFishLandingReel'], ['living-fish-landing-approach','livingFishLandingApproach'],
       ['living-fish-landing-attempt','livingFishLandingAttempt'],
-      ['living-ashore-heading','livingAshoreHeading'], ['living-ashore-hands','livingAshoreHands'],
+      ['living-ashore-heading','livingAshoreHeading'], ['living-ashore-hands','livingAshoreHands'], ['living-tower-stores','livingTowerStores'],
       ['living-ashore-pitch','livingAshorePitch'],
       ['living-ashore-fire','livingAshoreFire'], ['living-ashore-fish','livingAshoreFish'],
       ['living-mail-heading','livingMailHeading'], ['living-mail-approach','livingMailApproach'],

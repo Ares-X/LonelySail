@@ -4,6 +4,7 @@ import { HARBOURS } from '../world/geography.js';
 import { FLEET_SPECS, shipRecord } from '../vessels/fleet-catalog.js';
 import { fishingBaits } from '../fishing/species.js';
 import { contractBooks } from '../harbour/contract-books.js';
+import { towerStores, validStores } from '../harbour/tower-stores.js';
 import { storyRecord } from '../story/facts.js';
 import { archaeologyRoutes, fishRecord, homeBayOrnaments, shipHistoryRecord, surveyBytes, surveyRecord, voyageLogRecord, wreckFinds } from './account-records.js';
 import { SaveVersionError } from './save-messages.js';
@@ -118,7 +119,7 @@ export const AccountSchema = {
     }
     const cargo=saved.freight.cargo;
     if (record(cargo) && ((cargo.lost!==undefined && (!Number.isSafeInteger(cargo.lost) || cargo.lost<0)) ||
-        (cargo.shift!==undefined && !(Math.abs(cargo.shift)<=1)))) throw Error(t('storage','ledgerFieldInvalid',{field:'freight.cargo'}));
+        (cargo.shift!==undefined && !(Math.abs(cargo.shift)<=1)) || (cargo.kind===towerStores && !validStores(cargo)))) throw Error(t('storage','ledgerFieldInvalid',{field:'freight.cargo'}));
     const camp=saved.camp;
     if (camp!==undefined && (!record(camp) || !record(camp.hearths) ||
         Object.values(camp.hearths).some(at=>!record(at) || !Number.isFinite(at.u) || !Number.isFinite(at.v))))

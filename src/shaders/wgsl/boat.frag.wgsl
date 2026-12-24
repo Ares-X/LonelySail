@@ -1644,7 +1644,7 @@ fn shadeVessel() {
     emit = vec3<f32>(0f, 0f, 0f);
     rubbedOak = (vM_1 == 36f) || (vM_1 == 37f);
     let oldWood = (vM_1 > 46.5f) && (vM_1 < 51.5f);
-    let agedKind = (vM_1 > 46.5f) && (vM_1 < 60f);
+    let agedKind = (vM_1 > 46.5f) && (vM_1 < 61f);
     var rent = Rent(1f, 1f, 0f);
     // The claw sail keeps its reach along and up the cloth in the vertex colour.
     let clothUV = select(vUV_1, vC_1.xy, unnamed.uRigKind == 4f);

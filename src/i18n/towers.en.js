@@ -5,6 +5,10 @@ export default {
   'rose-swell-glass':'Broken glass is still stuck in the frames. Clear it out, then set the two new panes.',
   'rose-swell-oil':'The glass is in. The wind has stopped inside the lantern room.',
   'rose-swell-talk':'A skipper on the southwest run says, “That tower in the Turnsail Basin has been dark for years. At night I go the long way round.”',
+  'rose-swell-mooring':'Two old mooring posts still stand off the beach. Their heads have rotted and the rings are gone. Most of the stone steps have fallen to either side.',
+  'rose-swell-mooring-heads':'The posts still sound solid lower down. Saw off the rotten heads, splice on new oak and fit the iron rings.',
+  'rose-swell-mooring-steps':'The posts will hold a boat now. Lever the fallen stones back into place and level them one by one.',
+  'rose-swell-mooring-done':'The steps run down into the water. The new lines on the posts still smell of oil.',
   'rose-swell-seen':'Someone on the quay says the Turnsail Basin light is burning again, one flash every six seconds.',
 
   'star-tide-book':'The latch has rusted. The door gives on the second push. A watch book hangs beside it. The last entry reads: “Birds in the lantern room again. Drove them out three times today.” Nothing is written after that.',

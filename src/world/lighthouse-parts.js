@@ -61,6 +61,9 @@ export function course(B,y0,y1,radius,stone,gone=.875,sides=36) {
   ring(B,y1,radius-.8*slope-.05,radius-.5,sides,limewash,masonry(stone,gone,true));
 }
 
+/** One hewn block of sandstone, with a tone of its own from 0 to 1. */
+export const hewnStone=tone=>60+.98*tone;
+
 /** A flat annulus facing up. */
 export function ring(B,y,outer,inner,sides,colour,material) {
   for(let i=0;i<sides;i++) {

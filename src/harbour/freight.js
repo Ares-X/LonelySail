@@ -35,6 +35,8 @@ import { Treasury } from './treasury.js';
 import { Ledger } from '../storage/ledger.js';
 import { provisionsRecord } from '../storage/provisions-record.js';
 import { PortOffice } from './port-office.js';
+import { storesKg, storesLots, storesOnOffer, storesTower, towerStores } from './tower-stores.js';
+import { lighthouseMark } from '../navigation/northern-lighthouse-marks.js';
 
 const cloudMirror=placePoint('cloud-mirror');
 const offshoreFreightMark={id:'offshore-freight',kind:'sounding',get name(){return w('offshoreBuoy');},
@@ -100,13 +102,14 @@ const Freight = {
       (cargo.origin==='home'?navOriginal.quayHandoverLamps:navOriginal.quayHandoverFloats);
   },
   cargoName(cargo) {
+    if (cargo.kind===towerStores) return original('cargo.towerStores');
     return specialtyCargo[cargo.kind]?.name ?? original({mail:'cargo.mail',trade:'cargo.glassLot',offshore:'cargo.supplies',survey:'cargo.survey'}[cargo.kind] ||
       (cargo.origin==='home'?'cargo.pilotLamps':'cargo.floats'));
   },
   // A consignment is lashed down in pieces two hands can shift.
-  pieces(cargo) { return Math.ceil((specialtyCargo[cargo.kind]?.kg ?? this.bookedKg(cargo))/75); },
+  pieces(cargo) { return cargo.kind===towerStores ? cargo.parts.length : Math.ceil((specialtyCargo[cargo.kind]?.kg ?? this.bookedKg(cargo))/75); },
   aboardShare(cargo) { return 1-(cargo.lost || 0)/this.pieces(cargo); },
-  manifestKg(cargo,account=Ledger.state) { return this.bookedKg(cargo,account)*this.aboardShare(cargo); },
+  manifestKg(cargo,account=Ledger.state) { return cargo.kind===towerStores ? storesKg(cargo) : this.bookedKg(cargo,account)*this.aboardShare(cargo); },
   bookedKg(cargo,account=Ledger.state) {
     if (specialtyCargo[cargo.kind]) return specialtyMass(cargo);
     return cargo.kind==='trade' ? this.lots[cargo.terms.size].kg : this.job(cargo.kind,cargo.origin,account).kg;
@@ -158,6 +161,7 @@ const Freight = {
     return percent;
   },
   payment(cargo, account=Ledger.state) {
+    if (cargo.kind===towerStores) return 0;
     const share=this.aboardShare(cargo);
     if (specialtyCargo[cargo.kind]) return Math.round(share*specialtyPay(cargo));
     if (this.routes[cargo.kind]) {
@@ -200,6 +204,53 @@ const Freight = {
       draft.freight.cargo=cargo;
     }).then(()=>this.markDestination());
   },
+  loadStores(sea,id) {
+    return Ledger.change(draft=>{
+      Shipyard.requireVoyage(draft);
+      const from=harbourAt(), aboard=draft.freight.cargo;
+      const offer=storesOnOffer(draft).find(({tower,lot})=>tower.sea===sea && lot.id===id);
+      if (!from || !offer || (aboard && aboard.owner!==this.owner)) throw Error(lamps('errorAtPort'));
+      const {lot}=offer;
+      if (draft.coins<lot.cost) throw Error(w('storesCoins'));
+      // Close up the stack over anything the sea took, then add the new lot on top.
+      const cargo={id:randomId(),owner:this.owner,kind:towerStores,origin:from.id,destination:sea,elapsed:0,condition:1,...aboard,
+        x:Weather.absX(),z:Weather.absZ(),lost:0,parts:[...aboard ? storesLots(aboard).map(({id})=>id) : [],id]};
+      if (!Shipyard.canLoad(Boat.ship,storesKg(cargo),draft)) throw Error(lamps('errorCapacity'));
+      Treasury.post(draft,-lot.cost,w('entry.towerStores',{cargo:original('cargo.tower-'+id)},'zh'));
+      draft.freight.cargo=cargo;
+    }).then(()=>{this.restow(); this.markDestination();});
+  },
+  // The merchant takes back what hasn't been used, at the price paid.
+  returnStores(id) {
+    return Ledger.change(draft=>{
+      Shipyard.requireVoyage(draft);
+      const cargo=draft.freight.cargo;
+      if (!harbourAt() || cargo?.id!==id || cargo.kind!==towerStores || cargo.owner!==this.owner) throw Error(lamps('errorChanged'));
+      const silver=storesLots(cargo).reduce((sum,lot)=>sum+lot.cost,0);
+      Treasury.post(draft,silver,original('entry.towerStoresBack'));
+      draft.freight.cargo=null;
+      return w('storesReturned',{silver});
+    });
+  },
+  // A lot goes ashore and into the tower. The caller's transaction records the work it was for.
+  useStores(draft,tower,id) {
+    const cargo=draft.freight.cargo;
+    if (cargo?.kind!==towerStores || cargo.owner!==this.owner || cargo.id===this.lostCargoId || storesTower(cargo)!==tower) throw Error(w('jobChanged'));
+    const left=storesLots(cargo).map(lot=>lot.id);
+    if (!left.includes(id)) throw Error(w('jobChanged'));
+    cargo.parts=left.filter(part=>part!==id); cargo.lost=0;
+    if (!cargo.parts.length) draft.freight.cargo=null;
+  },
+  // The stack changed in port or at the tower: carry on from the ledger's manifest.
+  restow() {
+    const cargo=Ledger.state.freight.cargo;
+    if (this.voyage && cargo?.id===this.voyage.id) Object.assign(this.voyage,{parts:cargo.parts,lost:cargo.lost});
+    this.weighedAccount=null;
+  },
+  storesFor(tower) {
+    const cargo=Ledger.loaded && this.current();
+    return cargo?.kind===towerStores && storesTower(cargo)===tower ? storesLots(cargo) : [];
+  },
   aboardCargo(account) {
     const saved=account.freight.cargo;
     if (!saved || saved.id===this.lostCargoId || saved.owner!==this.owner) return null;
@@ -231,6 +282,7 @@ const Freight = {
     return this.surveySounding(station).station?.depth===station.depth;
   },
   nextMark(cargo) {
+    if (cargo.kind===towerStores) return lighthouseMark(storesTower(cargo));
     if (!this.routes[cargo.kind] || this.hasStation(cargo)) return HARBOURS.find(p=>p.id===cargo.destination);
     if (cargo.kind==='offshore') return offshoreFreightMark;
     return rlyehSurveyMark;
@@ -314,7 +366,7 @@ const Freight = {
     const previous=c.condition;
     c.elapsed+=dt;
     if (specialtyCargo[c.kind]) wearSpecialty(c,dt,Boat,VoyageSurvival.flood);
-    else if (c.kind!=='mail' && c.kind!=='survey') {
+    else if (c.kind!=='survey' && !this.sturdy(c)) {
       const heel=Math.max(0,Math.abs(Boat.roll)-.24);
       const strain=dt*(heel*.025+(Boat.ground>0 ? .018 : 0));
       // Re-entry is a single impulse, calibrated to one 60 Hz impact. Bow wash is integrated over time.
@@ -345,6 +397,10 @@ const Freight = {
     this.sinceSave+=dt;
     if (this.sinceSave>=10) this.checkpoint();
   },
+  // The parcel on deck that stands for the whole consignment.
+  parcel:cargo=>cargo.kind===towerStores ? 'timber' : cargo.kind==='mail' || cargo.kind==='survey' ? 'mail' : cargo.origin==='home' ? 'lens' : 'float',
+  // Neither letters nor building timber are the worse for a knock.
+  sturdy:cargo=>cargo.kind==='mail' || cargo.kind===towerStores,
   // Which way the deck load lies, from -1 hard against the starboard rail to 1 hard against
   // the port one, weighed against what this hull is built to carry.
   get list() {
@@ -376,12 +432,13 @@ const Freight = {
   losePiece(draft,live,lost,entryKey) {
     const saved=draft.freight.cargo;
     if (saved?.id!==live.id || saved.owner!==this.owner || (saved.lost || 0)!==lost-1) throw Error(w('jobChanged'));
-    const pieces=this.pieces(saved), kg=Math.round(this.bookedKg(saved,draft)/pieces);
+    const pieces=this.pieces(saved), heavy=this.manifestKg(saved,draft), stores=saved.kind===towerStores && storesLots(saved).at(-1);
     saved.condition=Math.min(saved.condition,live.condition);
     const due=this.payment(saved,draft);
     saved.lost=lost;
-    const silver=due-(lost<pieces ? this.payment(saved,draft) : 0);
-    Treasury.writeOff(draft,w(entryKey,{cargo:this.cargoName(saved),kg,silver},'zh'));
+    const kg=Math.round(heavy-this.manifestKg(saved,draft));
+    const silver=stores ? stores.cost : due-(lost<pieces ? this.payment(saved,draft) : 0);
+    Treasury.writeOff(draft,w(stores ? 'entry.lostStores' : entryKey,{cargo:stores ? original('cargo.tower-'+stores.id) : this.cargoName(saved),kg,silver},'zh'));
     ShipHistory.note(draft,draft.fleet.active,entryKey==='entry.sweptCargo' ? 'swept' : 'cargo',{cargo:this.cargoName(saved)});
     if (lost>=pieces) draft.freight.cargo=null;
   },

@@ -1,8 +1,9 @@
 import { Globe } from './geography.js';
 import { Islands, islHeightJ } from './coastlines.js';
-import { northernTowers, towerState } from './northern-lighthouse-sites.js';
+import { fitted, northernTowers, towerState } from './northern-lighthouse-sites.js';
 import { lighthouseForms } from './lighthouse-forms.js';
 import { contactPiers } from './landmarks.js';
+import { MooringPosts } from './mooring-posts.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { CampShore } from '../voyage/aboard.js';
 import { Waves } from './waves.js';
@@ -20,8 +21,18 @@ class KeepersTower {
     this.done=[];   // Steps of the repair finished on this visit. Nothing is spent until the lamp burns.
     this.night=0;   // Seconds of a night watched from ashore, while the voyage clock stands still.
     this.meshes={};
+    this.begun={};  // Work on the fittings begun on this visit, as steps finished. A lot is spent with its last step.
+    this.posts=tower.piles && new MooringPosts(tower.piles);
+    this.landings={};
   }
   get lit() { return towerState(this.tower)==='relit'; }
+  // How far a fitting has come: the steps finished, all of them once its lot is spent.
+  progress(id) {
+    const {work}=this.tower.fittings.find(fitting=>fitting.id===id);
+    return fitted(this.tower,id) ? work : work.slice(0,this.begun[id] || 0);
+  }
+  // The posts hold a boat once they are mended and the steps are laid.
+  get moorings() { return this.posts && fitted(this.tower,'mooring') ? this.posts : null; }
   get shore() { return this.island ||= Islands.worldLand.find(I=>I.id===this.tower.owner); }
   world(u,v) {
     const [c,s]=this.axes;
@@ -34,6 +45,16 @@ class KeepersTower {
   ground(u,v) {
     const {x,z}=this.world(u,v), {shore}=this;
     return islHeightJ(shore,Globe.dx(x-shore.x),z-shore.z);
+  }
+  // Where the captain's boots are: the turf, or the stones laid over it.
+  footing(u,v) {
+    const ground=this.ground(u,v), {quay}=this.form;
+    return quay && this.progress('mooring').includes('steps') ? Math.max(ground,quay(u,v)) : ground;
+  }
+  // What stands off the tower, in the island's own metres.
+  outwork() {
+    const {outwork}=this.form, done=this.posts ? this.progress('mooring') : [], {shore}=this;
+    return this.landings[done.length] ||= outwork.build((x,z)=>islHeightJ(shore,x,z),shore,this,done);
   }
   mesh() {
     const {lit}=this, done=lit ? this.tower.steps : this.done;
@@ -57,8 +78,8 @@ class KeepersTower {
       return Math.hypot(u-Math.min(form.landing[0],Math.max(0,u)),v);
     };
     if (form.outwork) {
-      shore.outwork=form.outwork.build((x,z)=>islHeightJ(shore,x,z),shore);
-      contactPiers.push(form.outwork.pier);
+      Object.defineProperty(shore,'outwork',{get:()=>this.outwork()});
+      contactPiers.push(form.outwork.pier || this.posts.pier);
     }
     light.lens=form.lens;
     Object.defineProperties(light,{
