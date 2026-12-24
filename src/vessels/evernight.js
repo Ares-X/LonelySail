@@ -8,9 +8,10 @@ import { vesselMaterial } from './materials.js';
 import { addSpar, sawn } from './parts/aged-timber.js';
 import { buildEvernightCastle } from './parts/evernight-castle.js';
 import { buildFigurehead } from './parts/evernight-figurehead.js';
-import { buildEvernightGear, manila } from './parts/evernight-gear.js';
-import { bronze, buildEvernightHull, forecastle, iron, oak, quarterdeck } from './parts/evernight-hull.js';
+import { buildEvernightGear } from './parts/evernight-gear.js';
+import { buildEvernightHull, forecastle, oak, quarterdeck } from './parts/evernight-hull.js';
 import { rigEvernight } from './parts/evernight-rig.js';
+import { bronze, iron, manila } from './parts/ship-gear.js';
 import { addWheelStand, buildAgedWheel } from './parts/ships-wheel.js';
 import { addGeometry } from './parts/to-mesh.js';
 

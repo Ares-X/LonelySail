@@ -3,7 +3,8 @@ import { TAU, add3, clamp, cross3, lerp, mix3, norm3, scale3, smooth } from '../
 import { vesselMaterial } from '../materials.js';
 import { bothSides, finished, loft, swept } from './carving.js';
 import { boardCut, chance, wander } from './aged-timber.js';
-import { bronze, oak, topside } from './evernight-hull.js';
+import { oak, topside } from './evernight-hull.js';
+import { bronze } from './ship-gear.js';
 import { shapedTimber } from './timber.js';
 import { addGeometry } from './to-mesh.js';
 

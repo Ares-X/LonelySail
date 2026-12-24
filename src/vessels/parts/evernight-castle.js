@@ -5,7 +5,9 @@ import { pearlGlass, pearlSideLamp } from '../../shaders/vessels.js';
 import { vesselMaterial } from '../materials.js';
 import { bent, bothSides, finished, loft, volute } from './carving.js';
 import { addBoard, addSpar, boardCut, chance, sawn, wander } from './aged-timber.js';
-import { bronze, layDeck, oak, quarterdeck as top, regrown } from './evernight-hull.js';
+import { oak, quarterdeck as top, regrown } from './evernight-hull.js';
+import { layDeck } from './planking.js';
+import { bronze } from './ship-gear.js';
 import { bevelledBeam, shapedTimber } from './timber.js';
 import { addGeometry } from './to-mesh.js';
 
@@ -279,8 +281,8 @@ export function buildEvernightCastle(mesh,hull) {
   gallery(mesh,faces,hull);
   coachDoor(mesh,faces[11],hull);
   const width=z=>z<-13.4?lerp(2.95,3.17,(z+14.0)/.6):lerp(3.17,3.08,(z+13.4)/4.1);
-  layDeck(mesh,{from:-13.95,to:-8.90,beam:z=>width(z)-.10,level:()=>top,lanes:19,seed:9000,walked:(x,z)=>.55+.45*Math.exp(-(x*x+(z+9.3)**2)*.5)-.4*smooth(-11.5,-13.5,z)});
-  layDeck(mesh,{from:-8.94,to:cabinFront+.04,beam:()=>1.78,level:()=>top,lanes:11,seed:9800,walked:()=>.75});
+  layDeck(mesh,{from:-13.95,to:-8.90,beam:z=>width(z)-.10,level:()=>top,lanes:19,seed:9000,wood:oak,newer:regrown,walked:(x,z)=>.55+.45*Math.exp(-(x*x+(z+9.3)**2)*.5)-.4*smooth(-11.5,-13.5,z)});
+  layDeck(mesh,{from:-8.94,to:cabinFront+.04,beam:()=>1.78,level:()=>top,lanes:11,seed:9800,wood:oak,newer:regrown,walked:()=>.75});
   taffrail(mesh);
   bothSides(mesh,(part,side)=>{ companionways(part,hull,side); quarterRails(part,side); });
   // The three lamps that never go out, on brackets sprung from the crest.

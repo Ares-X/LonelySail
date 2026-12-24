@@ -2,19 +2,17 @@ import { BoxGeometry, CylinderGeometry, LatheGeometry, Vector2 } from 'three';
 import { clamp, lerp, smooth } from '../../core/math.js';
 import { vesselMaterial } from '../materials.js';
 import { bothSides, finished, loft } from './carving.js';
-import { addBoard, boardCut, buttedStations, chance, charred, grown, sawn, wander } from './aged-timber.js';
-import { runPlank } from './planking.js';
+import { addBoard, boardCut, chance, charred, grown, sawn, wander } from './aged-timber.js';
+import { layDeck, runPlank } from './planking.js';
+import { bronze, iron } from './ship-gear.js';
 import { bevelledBeam, shapedTimber } from './timber.js';
 import { addGeometry } from './to-mesh.js';
 
 const white=[1,1,1];
-const {agedDeck,agedTimber,agedBronze,rustedIron}=vesselMaterial;
+const {agedTimber,agedBronze,rustedIron}=vesselMaterial;
 /** Charred oak, the timber she was built of. At newness 1 it is what the sea has put back in its place, and that is no longer wood. */
 export const oak=newness=>grown(charred,newness);
 export const regrown=oak(.98);
-/** Bronze keeps its history too: [rubbed bright, verdigris, 0]. */
-export const bronze=(bright,green)=>[bright,green,0];
-export const iron=[.050,.036,.027];
 export const quarterdeck=4.45, forecastle=.73;
 export const breakAt=7.5;
 
@@ -27,7 +25,6 @@ const wale=[[-.004,0],[.050,.06],[.072,.30],[.072,.70],[.050,.94],[-.004,1]];
 const bead=[[0,0],[.020,.10],[.030,.5],[.020,.90],[0,1]];
 const inner=[[-.115,0],[-.03,0],[-.002,0],[.012,.08],[.012,.92],[-.002,1],[-.03,1],[-.115,1]];
 const cap=[[-.15,0],[.045,0],[.058,.35],[.040,.92],[.015,1],[-.125,1],[-.15,.7]];
-const board=[[-.5,-.03],[.5,-.03],[.5,-.012],[.47,0],[-.47,0],[-.5,-.012]];
 
 /** Height of the solid bulwark above the sheer. */
 export const wall=z=>.51+1.63*(1-smooth(-8.9,-3.9,z))+.81*smooth(5.1,7.9,z);
@@ -152,32 +149,13 @@ function cutAlong(mesh,rings,sides,seed) {
   for(let i=first;i<mesh.count;i++){ const [x,y,z]=mesh.p.slice(3*i,3*i+3); mesh.cut.push(z,seed+.5+.35*Math.sin(9*(x+y))); }
 }
 
-/** Lay a deck of long planks. beam(z) is its half-width, level(z) its walking surface; walked(x,z) how much it has been trodden, 0-1. */
-export function layDeck(mesh,{from,to,beam,level,walked,lanes,seed:first,spacing=.75}) {
-  const width=2/lanes, long=to-from;
-  for(let i=0;i<lanes;i++){
-    const mid=-1+width*(i+.5), jog=.10*wander(i*1.9,71+first);
-    const cuts=long<5?[from,to]:[from,...(i%3===0?[.34+jog,.70+jog]:i%3===1?[.20+jog,.55+jog,.86+.4*jog]:[.45+jog,.78+jog]).map(f=>from+long*f),to];
-    for(let k=0;k<cuts.length-1;k++){
-      const seed=first+13*(4*i+k)+(i*6+k*5)%13, back=chance(seed*.61)>.955, stock=back?regrown:oak(.05+.36*chance(seed));
-      const start=cuts[k], knots=buttedStations(cuts[k+1]-start,spacing), last=knots.length-1;
-      addGeometry(mesh,shapedTimber({section:board,steps:last,frame:(across,depth,t)=>{
-        const n=Math.round(t*last), z=lerp(start,cuts[k+1],knots[n]), seam=depth<-.01, sunk=n===0||n===last;
-        const x=(mid+across*width)*beam(z), tread=walked(x,z)*(.75+.25*wander(z*.9,i*.4+9));
-        const damp=smooth(.74,.99,Math.abs(mid))*(.40+.16*wander(z*1.7,i));
-        return {point:[x,level(z)+depth-(sunk&&!seam?.006:0),z],tint:[seam?.9:back?.05:.16+.1*wander(z*.6,seed),seam?-.65:sunk?-.6:tread-damp,stock],cut:boardCut(seed,z,across+.5,depth)};
-      }}),white,agedDeck);
-    }
-  }
-}
-
 function decks(mesh,hull) {
   const inside=z=>hull.halfBeam(z)*.985;
   // The watch goes round the boat on both sides and gathers by the mainmast and the companion ladders.
-  layDeck(mesh,{from:-9.0,to:breakAt+.05,beam:inside,level:hull.deckSurface,lanes:20,seed:4000,
+  layDeck(mesh,{from:-9.0,to:breakAt+.05,beam:inside,level:hull.deckSurface,lanes:20,seed:4000,wood:oak,newer:regrown,
     walked:(x,z)=>1-smooth(.25,1.05,Math.abs(Math.abs(x)-1.75))*smooth(-3.2,-.4,z)-.55*smooth(5.6,7.2,z)});
   const raised=z=>hull.deck(z)+forecastle;
-  layDeck(mesh,{from:breakAt-.06,to:12.35,beam:z=>topside(hull,z,forecastle,-.10)[0],level:raised,lanes:15,seed:5200,spacing:.55,walked:(x,z)=>.7-.5*smooth(9,11.5,z)});
+  layDeck(mesh,{from:breakAt-.06,to:12.35,beam:z=>topside(hull,z,forecastle,-.10)[0],level:raised,lanes:15,seed:5200,wood:oak,newer:regrown,spacing:.55,walked:(x,z)=>.7-.5*smooth(9,11.5,z)});
   // The break of the forecastle: a beam on edge, boards behind it, and two doors to the lockers under the deck.
   const front=hull.halfBeam(breakAt)-.05, low=hull.deck(breakAt)-.02;
   addBoard(mesh,[-front,low+forecastle-.13,breakAt-.09],[front,low+forecastle+.045,breakAt+.03],{seed:5700,grain:'x',coat:.4,rub:.4,stock:oak(.2),bevel:.02});

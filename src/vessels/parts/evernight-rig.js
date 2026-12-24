@@ -1,4 +1,4 @@
-import { ExtrudeGeometry, Path, Shape, Vector2 } from 'three';
+import { ExtrudeGeometry, Shape, Vector2 } from 'three';
 import { TAU, add3, clamp, lerp, mix3, smooth } from '../../core/math.js';
 import { pearlYardZ as yardZ } from '../../shaders/vessels.js';
 import { MeshBuilder } from '../geometry.js';
@@ -7,8 +7,8 @@ import { pearlCordMaterial, vesselMaterial } from '../materials.js';
 import { measureCanvas } from '../sail-plan.js';
 import { bothSides, loft } from './carving.js';
 import { addBoard, addSpar, agedCord, chance, lashing, sawn, wander } from './aged-timber.js';
-import { block, manila, tarred } from './evernight-gear.js';
-import { bronze, iron, oak } from './evernight-hull.js';
+import { oak } from './evernight-hull.js';
+import { block, bronze, deadeye, iron, manila, tarred } from './ship-gear.js';
 import { addGeometry } from './to-mesh.js';
 
 const white=[1,1,1];
@@ -49,17 +49,6 @@ function fightingTop(mesh,m) {
     loft(mesh,Array.from({length:21},(_,i)=>[...at(i*TAU/20,f,y),w,w]),{sides:6,steps:1,across:[0,1,0],material:agedBronze,tint:t=>bronze(.35+.3*wander(t*9,2),.45)});
 }
 
-function deadeye(mesh,[x,y,z],flip,seed) {
-  const face=new Shape();
-  face.absarc(0,0,.150,0,TAU,false);
-  const holes=[0,1,2].map(k=>{ const a=-Math.PI/2+k*TAU/3; return [.070*Math.cos(a),.070*Math.sin(a)*flip]; });
-  for(const [u,v] of holes){ const hole=new Path(); hole.absarc(u,v,.033,0,TAU,true); face.holes.push(hole); }
-  const disc=new ExtrudeGeometry(face,{depth:.052,curveSegments:5,bevelSize:.012,bevelOffset:-.012,bevelThickness:.018,bevelSegments:1}).translate(0,0,-.026);
-  addGeometry(mesh,sawn(disc,{seed,grain:'y',coat:.55,rub:.20,stock:oak(.3)}).rotateY(Math.PI/2).translate(x,y,z),white,agedTimber);
-  // After the turn the drawing's own right-hand side looks aft.
-  return holes.map(([u,v])=>[x,y+v,z-u]);
-}
-
 function shrouds(mesh,m,hull) {
   const {z:at,platform:p,radius:r}=m, x=hull.halfBeam(at)+.18, y=hull.deck(at)+.13, reach=4*r, seed=13600+Math.round(at*5);
   addBoard(mesh,[x-.29,y-.105,at-1.52],[x+.04,y+.04,at+.60],{seed,grain:'z',coat:.5,rub:.30,stock:oak(.2),bevel:.02});
@@ -68,7 +57,7 @@ function shrouds(mesh,m,hull) {
     const z=at+dz, [cx,cy]=hull.section(0,z,.90,1,.03);
     mesh.cyl([cx,cy,z],[x+.02,y+.06,z],.034,.030,6,iron,rustedIron);
     mesh.cyl([cx-.03,cy,z],[cx+.05,cy,z],.055,.050,8,iron,rustedIron,true);
-    const low=deadeye(mesh,[x,y+.19,z],1,seed+20), high=deadeye(mesh,[x,y+.64,z],-1,seed+30);
+    const low=deadeye(mesh,[x,y+.19,z],1,seed+20,oak), high=deadeye(mesh,[x,y+.64,z],-1,seed+30,oak);
     const face=(q,d)=>[q[0]+d,q[1],q[2]];
     for(let j=0;j<3;j++){
       line(mesh,face(low[j],.044),face(high[j],.044),.016,braid);
@@ -179,7 +168,7 @@ function bowsprit(mesh,hull,tip) {
     line(mesh,[side*(hull.halfBeam(10.37)+.10),hull.deck(10.37)+1.2,10.37],on(.72),.036);
     line(mesh,[side*(hull.halfBeam(10.37)+.10),hull.deck(10.37)+1.2,10.37],add3(on(.97),[0,-.05,0]),.022);
   }
-  block(mesh,add3(on(.705),[0,-.36,0]),.10);
+  block(mesh,add3(on(.705),[0,-.36,0]),.10,oak);
 }
 
 /** Masts, spars, standing rigging and twelve sails. partners are the heights the masts pass the deck at. */
