@@ -19,6 +19,24 @@ fn strandNoise(p: vec2<f32>) -> f32 {
     return mix(mix(h.x, h.y, u.x), mix(h.z, h.w, u.x), u.y);
 }
 
+// How much of a low sun or moon clears the hills behind the beach, for the water and for the islands that have no survey of
+// their own relief: as soft as coastalVisibility (island.frag.wgsl), so that a hill's shadow runs on across the water's edge.
+fn strandSun(xz: vec2<f32>, height: f32, light: vec3<f32>) -> f32 {
+    let wide = unnamed.uStrand[1];
+    let level = length(light.xz);
+    if (wide.w == 0f || light.y < -0.02f || light.y > 0.75f * level) { return 1f; }
+    var horizon = 0f;
+    var run = 22f;
+    for (var i = 0; i < 5; i++) {
+        let at = xz + light.xz * (run / level);
+        let off = abs(at - unnamed.uCamPos.xz) * wide.z * 256f;
+        let hill = textureSampleLevel(uStrandMap_image, uStrandMap_sampler, (at + wide.xy) * wide.z, 1i, 0f).x;
+        horizon = max(horizon, (hill - max(height, 0f) - 2.7f) / run * (1f - smoothstep(90f, 108f, max(off.x, off.y))));
+        run *= 2.08f;
+    }
+    return smoothstep(-0.055f, 0.078f, light.y / level - horizon);
+}
+
 fn strandTone(at: vec4<f32>) -> vec3<f32> {
     let ends = at.zw / max(at.y, 0.001f);
     // The brown sands are redder than the pale ones.

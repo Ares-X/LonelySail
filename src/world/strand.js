@@ -3,7 +3,7 @@ import { bindTexture, makeTexture, setU, writeTexture } from '../render/gpu.js';
 import { Globe } from './geography.js';
 import { Islands, strandBed } from './coastlines.js';
 import { Tide } from './tide.js';
-import { TAU, clamp, mix3, smooth } from '../core/math.js';
+import { TAU, mix3, smooth } from '../core/math.js';
 import { Waves } from './waves.js';
 
 // The bed and the sand around the eye, from which the land and the sea both shade the water's edge (strand.wgsl). Each of

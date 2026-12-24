@@ -2326,6 +2326,9 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     worksLightAtMoon = unnamed.uMoonDir;
     let worksLightAtSample = worksLightAt(worksLightAtWorld, worksLightAtNormal, worksLightAtSun, worksLightAtMoon);
     direct = direct * worksLightAtSample;
+    if (richSea && strandBed.cover > 0f) {
+        direct = direct * mix(vec2(1f), vec2<f32>(strandSun(vWorld_1.xz, 0f, L), strandSun(vWorld_1.xz, 0f, unnamed.uMoonDir)), vec2(strandBed.cover));
+    }
     sunlight = unnamed.uSunCol * direct.x;
     moonlight = unnamed.uMoonCol * direct.y;
     amb = unnamed.uAmbTop * (1f - 0.88f * blockedSky);

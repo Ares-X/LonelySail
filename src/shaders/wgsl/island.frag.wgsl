@@ -3177,6 +3177,8 @@ fn shadeLand() {
                 local_sunMoonVisibility = vec2<f32>(visibility.y, 1f);
             }
             clouds = clouds * local_sunMoonVisibility;
+        } else {
+            clouds = clouds * mix(vec2(1f), vec2<f32>(strandSun(vW_1.xz, vH_1, unnamed.uSunDir), strandSun(vW_1.xz, vH_1, unnamed.uMoonDir)), vec2(strandAt(vW_1.xz).cover));
         }
     }
     sunlight = unnamed.uSunCol * clouds.x * (1f - 0.84f * campShadow);
