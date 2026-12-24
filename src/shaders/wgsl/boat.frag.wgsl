@@ -115,22 +115,18 @@ var<private> o: vec4<f32>;
 fn deckCatch(world: vec3<f32>, normal: vec3<f32>) -> vec2<f32> {
     let hull = mat3x3<f32>(unnamed.uModel[0].xyz, unnamed.uModel[1].xyz, unnamed.uModel[2].xyz);
     let p = (world - unnamed.uModel[3].xyz) * hull;
-    let level = smoothstep(0.45f, 0.80f, dot(normal, hull[1])) * (1f - smoothstep(0.10f, 0.22f, abs(p.y - unnamed.uCatchBody.y)));
-    if (level <= 0f) { return vec2(0f); }
+    let body = unnamed.uCatchBody;
+    if (dot(normal, hull[1]) < 0.6f || abs(p.y - body.y) > 0.16f) { return vec2(0f); }
     let d = p.xz - unnamed.uCatch.xy;
     let heading = vec2<f32>(sin(unnamed.uCatch.z), cos(unnamed.uCatch.z));
-    let lift = unnamed.uCatchBody.z;
-    let q = vec2<f32>(dot(d, heading) / (0.52f * unnamed.uCatch.w + 0.6f * lift), (d.x * heading.y - d.y * heading.x) / (1.45f * unnamed.uCatchBody.x + 0.026f + 0.6f * lift));
-    let shade = unnamed.uCatchBody.w * 0.94f * exp(-1.05f * dot(q, q)) * exp(-5f * lift);
-    let ragged = 0.5f + 0.25f * sin(31f * p.x + 2.7f * sin(23f * p.z)) + 0.25f * sin(27f * p.z + 2.1f * sin(41f * p.x));
+    let q = vec2<f32>(dot(d, heading), d.x * heading.y - d.y * heading.x) / (vec2<f32>(0.52f * unnamed.uCatch.w, 1.45f * body.x + 0.026f) + 0.6f * body.z);
+    let ragged = 0.07f * sin(19f * p.x + 1.3f * sin(15f * p.z)) + 0.05f * sin(23f * p.z);
     var wet = 0f;
     for (var i = 0i; i < 6i; i++) {
         let stain = unnamed.uStain[i];
-        if (stain.w > 0f) {
-            wet = max(wet, stain.w * (1f - smoothstep(0.55f, 1f, length(p.xz - stain.xy) / stain.z + 0.30f * (ragged - 0.4f))));
-        }
+        wet = max(wet, stain.w * (1f - smoothstep(0.55f, 1f, length(p.xz - stain.xy) / max(stain.z, 0.01f) + ragged)));
     }
-    return vec2<f32>(shade, wet) * level;
+    return vec2<f32>(0.94f * body.w * exp(-1.05f * dot(q, q) - 5f * body.z), wet);
 }
 
 fn lightningIrradiance(delta: ptr<function, vec3<f32>>) -> f32 {

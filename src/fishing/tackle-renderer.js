@@ -22,7 +22,6 @@ import { vessel } from '../render/scene-resources.js';
 import { RT, renderProfiles } from '../render/targets.js';
 import { buildFightingWhiting } from './sand-whiting-visual.js';
 import { flopStroke, heldPose, holdFrame, palmed, shoulderBehind, swingPose } from './bring-aboard.js';
-import { DeckCatch } from '../vessels/deck-catch.js';
 import { deckSpot, deckStains, planAboard } from './deck-flop.js';
 import { NetBag, netHoop, netRim } from './net-bag.js';
 import { bentRodTip } from './rod-blank.js';
@@ -45,6 +44,7 @@ import { applyFishMotion, strikeGesture } from './swim-motion.js';
    Mesh coordinates are metres for gear and fractions of fork length for animals. */
 const LANDING_TRANSFER_SECONDS=1.15;
 const NO_WHEEL=[1e9,1e9,1e9,1e9];
+const DRY_PLANKS=new Float32Array(24);
 const MINNOW_EYE=[0,.008,.083];
 const FLOAT_IDLE_PITCH=-.065;
 function floatIdleRoll(motion){return .09*Math.sin(S.t*2.3)+motion.floatLean;}
@@ -1108,11 +1108,12 @@ const FishingVisual = {
   heldFish(){
     return heldPose(Fishing.catchFish,this.secured,this.aboardTime,{grip:FishingStation.grip,bearing:FishingStation.bearing});
   },
-  /** Tells the ship what lies on her planks, for its shadow and the wet it leaves: no fish once it is in the hands. */
-  markDeck(){
+  /** What the catch leaves on the planks, in the hull's own frame. place: x, z, heading, length. body: half width,
+   *  plank height, clearance, presence. stains: x, z, size, wet. No fish once it is in the hands. */
+  deckMarks(){
     const stains=deckStains(), aboard=Activity.fishing==='landed' && Fishing.catchFish && !Fishing.alongside(Fishing.catchFish);
-    if(!stains && !aboard){DeckCatch.lay(null);return;}
-    const marks={stains,body:[1,deckSpot()[1],9,0]};
+    if(!stains && !aboard)return null;
+    const marks={stains:stains ?? DRY_PLANKS,place:[0,0,0,0],body:[1,deckSpot()[1],9,0]};
     if(aboard){
       const fish=Fishing.catchFish, {p,yaw,pitch,roll,held}=this.heldFish(), [x,y,z]=M4.xform(Boat.inv,p), {spot}=this.secured.plan;
       const [w,h,l]=this.bodyHalf(fish), on=Math.abs(Math.sin(roll)), across=lerp(w,h,on), lift=Math.max(0,y-spot[1]-lerp(h,w,on));
@@ -1120,10 +1121,23 @@ const FishingVisual = {
         const model=M4.trs(p,yaw,pitch,roll);
         // Inside the skin, so the body does not fall in its own shadow.
         [w,h,l].forEach((size,axis)=>{for(let i=0;i<3;i++)model[axis*4+i]*=.84*size;});
-        Object.assign(marks,{model:M4.mul(Boat.inv,model),place:[x,z,yaw-Boat.heading,fish.length],body:[across,spot[1],lift,1-held]});
+        Object.assign(marks,{model,caster:this.deckCaster,place:[x,z,yaw-Boat.heading,fish.length],body:[across,spot[1],lift,1-held]});
       }
     }
-    DeckCatch.lay(marks);
+    return marks;
+  },
+  // A plain body and tail for the shadow map, a unit ellipsoid that the model matrix stretches to the fish.
+  get deckCaster(){
+    if(!this.casterMesh){
+      const b=new MeshBuilder(), rows=Array.from({length:11},(_,i)=>Array.from({length:15},(_,j)=>{
+        const a=TAU*j/14,v=Math.PI*i/10,r=Math.sin(v);
+        return [r*Math.sin(a),r*Math.cos(a),-Math.cos(v)];
+      }));
+      b.grid(rows,rows.map(row=>row.map(()=>[1,1,1])),0);
+      b.tri([0,0,-.80],[0,.8,-1.28],[0,-.8,-1.28],[1,1,1],0);
+      this.casterMesh=b.build();
+    }
+    return this.casterMesh;
   },
   // With reduced motion the fish is in the hand from the start, and stays there.
   get aboardTime(){
