@@ -94,6 +94,7 @@ export default {
   takeDriftwood:"捡起漂木",
   takeBough:"捡枯枝",
   lieDown:"躺下",
+  getUp:"起身",
   sleep:"睡到天亮",
   anotherFish:"换一条",
   addWood:"添柴",

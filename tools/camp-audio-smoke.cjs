@@ -9,7 +9,7 @@ const {runBrowserSmoke} = require('./browser.cjs');
 // Capture the ambience bus in the actual world as the player walks and sits.
 // Between input changes advance gameplay against the existing audio clock.
 async function recordVoyage(browser,file,dir){
-  const {approach,tick,walkingAxes,walkTo,entry}=require('./camp-voyage-smoke.cjs');
+  const {approach,tick,walkingAxes,walkTo,reach,entry}=require('./camp-voyage-smoke.cjs');
   const context=await browser.newContext({offline:true,viewport:{width:1280,height:720}});
   try{
     const page=await context.newPage();
@@ -20,8 +20,9 @@ async function recordVoyage(browser,file,dir){
     await page.locator('#shore-land').click(); await tick(page,1.5);
     const axes=await walkingAxes(page,null);
     await walkTo(page,null,axes,1.3,-.8);
-    await page.locator('#camp-ignite').click();
-    await page.locator('#camp-add-wood').click();
+    await page.evaluate(()=>{sailQA.CampLife.wood.stacked=5;});
+    await reach(page,null,'hearth','生火');
+    await reach(page,null,'hearth','添柴');
     await page.locator('#shore-help').click();
     await page.locator('#help-tabs [data-manual=trial]').click();
     await page.locator('#weather-mode').selectOption({label:'中雨'}); await tick(page,28);
@@ -60,11 +61,13 @@ async function recordVoyage(browser,file,dir){
     await hold('雨中火塘',1.3);
     // Approach the bench from the fire side. Its seat is solid until the player sits.
     await walkTo(page,null,axes,-1.3,.8,advance);
-    await page.locator('#shore-seat').click(); await hold('天幕下坐听棚雨',1.5);
-    await page.locator('#camp-bank').click(); await hold('压低火焰，留下余烬',1.5);
-    await page.locator('#camp-add-wood').click(); await hold('向余烬添柴',1.4);
-    await page.locator('#camp-extinguish').click(); await hold('熄火后留下棚雨与海声',1.2);
-    await page.locator('#shore-seat').click();
+    await reach(page,null,'bench','坐在木凳上'); await hold('天幕下坐听棚雨',1.5);
+    // Hours of burning at once: the sound of a fire that has gone down, and of one that has gone out.
+    const burn=seconds=>page.evaluate(seconds=>sailQA.CampLife.fire.advance(seconds,sailQA.S.simT),seconds);
+    await burn(400); await hold('火塌下去，只剩余烬',1.5);
+    await reach(page,null,'hearth','添柴'); await hold('向余烬添柴',1.4);
+    await burn(2000); await hold('火熄后留下棚雨与海声',1.2);
+    await page.keyboard.press('Escape');
     await walkTo(page,null,await walkingAxes(page,null),-1.3,-.6,advance);
     await hold('走出天幕',1);
     await page.locator('#shore-return').click(); await hold('回船，岸浪仍在',1.1);
@@ -138,19 +141,21 @@ runBrowserSmoke(async browser=>{
     await page.evaluate(()=>{
       // Freeze the camera and drive the real fire simulation and 25 Hz mix
       // deterministically. Camp-voyage covers walking and boarding from the helm.
-      const fire=new sailQA.CampfireSimulation('steady'), glow=sailQA.createFireIllumination('test-pines');
+      const fire=sailQA.CampfireSimulation.burning(.5), glow=sailQA.createFireIllumination('test-pines');
       const frame={visit:1,elapsed:0,firePoint:[1,.15,-2],canvasPoint:[1,1,-2],pinesPoint:[-2,2,-7],
         weather:{rain:0,windX:0,windZ:0,sunElevation:.3},listener:{roof:0,sand:0,wetness:0},light:glow.state};
       const fixture=window.audioCamp={fire,frame,ashore:true};
+      // A different fire, as after some hours or on another visit. Its wood count goes on, as one hearth's does.
+      fixture.burn=fuel=>{ fixture.fire=sailQA.CampfireSimulation.restore({...sailQA.CampfireSimulation.burning(fuel).checkpoint(),feedId:fixture.fire.checkpoint().feedId},frame.elapsed); };
       sailQA.CampLife.sample=()=>fixture.ashore?frame:null;
       sailQA.Cam.pos=[0,1.3,0]; sailQA.Cam.view=sailQA.M4.lookAt(sailQA.Cam.pos,[0,1.3,-1],[0,1,0]);
       fixture.step=(dt=.05)=>{
         frame.elapsed+=dt;
-        fire.advance(dt,frame.elapsed); frame.fire=fire.snapshot(frame.elapsed);
+        fixture.fire.advance(dt,frame.elapsed); frame.fire=fixture.fire.snapshot(frame.elapsed);
         glow.update(frame.elapsed,.25,.1,frame.fire);
         sailQA.Snd.update(dt,{waveH:.35,wind:2,gust:1,rain:frame.weather.rain,vy:0,rv:0,slam:0,shore:10});
       };
-      fire.addWood(0); fixture.step(); // event before the real audio gesture
+      fixture.fire.addWood(0); fixture.step(); // event before the real audio gesture
       window.trackCampNodes=new Set();
       let tracking=false;
       const voice=sailQA.CampAudio.voice;
@@ -174,7 +179,7 @@ runBrowserSmoke(async browser=>{
     assert.equal(await page.evaluate(()=>sailQA.Snd.detailFoleyReady),true,'Camp detail samples decode');
     const capture=process.env.CAMP_AUDIO_CAPTURE;
     const r=await page.evaluate(async()=>{
-      const {fire,frame,step}=audioCamp,ctx=sailQA.Snd.ctx;
+      const {frame,step}=audioCamp,ctx=sailQA.Snd.ctx;
       const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
       async function run(ms){
         const end=performance.now()+ms;
@@ -222,17 +227,17 @@ runBrowserSmoke(async browser=>{
       await run(230);
       const synthRoof=sailQA.CampAudio.loops.get('roof').source.buffer===sailQA.CampAudio.buffers.roof;
       const roof=await peak(sailQA.CampAudio.loops.get('roof'),340);
-      mark('添柴'); fire.addWood(frame.elapsed); step();
+      mark('添柴'); audioCamp.fire.addWood(frame.elapsed); step();
       const woodVoice=[...sailQA.CampAudio.transients][0];
       const sampledLog=[sailQA.Snd.foley.campLog,sailQA.Snd.foley.campLogB].includes(woodVoice.source.buffer);
       const wood=await peak(woodVoice,320);
       const afterWood=sailQA.CampAudio.stats().woodEvents;
       step();step();
       const repeated=sailQA.CampAudio.stats().woodEvents;
-      mark('压低火焰，留下余烬'); fire.setState('embers',frame.elapsed); await run(140);
+      mark('压低火焰，留下余烬'); audioCamp.burn(.1); await run(140);
       const embers=await peak(sailQA.CampAudio.loops.get('embers'),900);
       const emberOnly=!sailQA.CampAudio.loops.has('flame');
-      mark('熄火，雨落在棚布'); fire.setState('out',frame.elapsed); await run(160);
+      mark('熄火，雨落在棚布'); audioCamp.burn(0); await run(160);
       const extinguished=[...sailQA.CampAudio.loops.keys()];
       const checkbox=document.getElementById('camp-roof-sound'); checkbox.click(); await run(120);
       const roofMuted=sailQA.CampAudio.stats().nodes===0; checkbox.click(); await run(100);
@@ -241,8 +246,8 @@ runBrowserSmoke(async browser=>{
       audioCamp.ashore=false; await run(100);
       const aboard=sailQA.CampAudio.stats();
       // Re-enter, mute during a feed and turn sound back on within the .25s event window.
-      audioCamp.ashore=true; frame.visit++; fire.setState('small',frame.elapsed);step();
-      sailQA.Snd.setVol(0,0); fire.addWood(frame.elapsed); step(); sailQA.Snd.setVol(0,.85);step();
+      audioCamp.ashore=true; frame.visit++; audioCamp.burn(.3);step();
+      sailQA.Snd.setVol(0,0); audioCamp.fire.addWood(frame.elapsed); step(); sailQA.Snd.setVol(0,.85);step();
       const afterMute=sailQA.CampAudio.stats().woodEvents;
       // Likewise consume events while the page was away. Use the project's
       // tab visibility lifecycle and wait for the real context suspension.
@@ -250,19 +255,19 @@ runBrowserSmoke(async browser=>{
       document.dispatchEvent(new Event('visibilitychange'));
       await ctx.suspend();
       const hidden=sailQA.CampAudio.stats();
-      fire.reset();fire.addWood(frame.elapsed);frame.fire=fire.snapshot(frame.elapsed);
+      audioCamp.burn(.3);audioCamp.fire.addWood(frame.elapsed);frame.fire=audioCamp.fire.snapshot(frame.elapsed);
       delete document.hidden;document.dispatchEvent(new Event('visibilitychange')); await ctx.resume();step();
       const afterResume=sailQA.CampAudio.stats().woodEvents;
-      fire.reset(); step();
-      fire.addWood(frame.elapsed); step(.35); const stale=sailQA.CampAudio.stats().woodEvents;
+      audioCamp.burn(.3); step();
+      audioCamp.fire.addWood(frame.elapsed); step(.35); const stale=sailQA.CampAudio.stats().woodEvents;
       const fireCheckbox=document.getElementById('camp-fire-sound'); fireCheckbox.click();
-      fire.addWood(frame.elapsed);step();fireCheckbox.click();step();
+      audioCamp.fire.addWood(frame.elapsed);step();fireCheckbox.click();step();
       const afterStemMute=sailQA.CampAudio.stats().woodEvents;
       let maxLoops=0,maxTransients=0;
       for(let i=0;i<20;i++){
-        audioCamp.ashore=true;frame.visit++;frame.listener.roof=1; fire.reset();step();
+        audioCamp.ashore=true;frame.visit++;frame.listener.roof=1; audioCamp.burn(.3);step();
         for(let j=0;j<3;j++){
-          fire.addWood(frame.elapsed);step();
+          audioCamp.fire.addWood(frame.elapsed);step();
           const counts=sailQA.CampAudio.stats();
           maxLoops=Math.max(maxLoops,counts.loops);maxTransients=Math.max(maxTransients,counts.transients);
         }

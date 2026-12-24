@@ -14,22 +14,19 @@ async function enterFixture(page) {
   await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded || document.documentElement.dataset.boot==='error');
   assert.equal(await page.evaluate(()=>!!window.sailQA?.rendererReady),true,await page.locator('#err').textContent());
   await page.evaluate(()=>{
-    const actions=document.createElement('div');
-    actions.style.cssText='position:fixed;inset:0 0 auto;z-index:999;background:#fff;color:#111;padding:8px';
-    document.body.append(actions);
-    const sim=new sailQA.CampfireSimulation('steady');
+    let sim=sailQA.CampfireSimulation.burning(.66);
     const sample={visit:1,elapsed:0,firePoint:[0,.15,-2],canvasPoint:[1,1,-2],pinesPoint:[-2,2,-7],
       weather:{rain:0,windX:0,windZ:0,sunElevation:.3},listener:{roof:0},light:{height:0}};
     const f=window.grillFixture={distance:0,sim,time:0,sample};
     Object.defineProperty(sailQA.CampShore,'active',{configurable:true,value:true});
-    sailQA.CampShore.distanceTo=()=>f.distance;
+    sailQA.CampShore.distanceTo=()=>f.distance; sailQA.CampShore.place.attend=()=>{};
     sailQA.CampLife.site={}; sailQA.CampLife.sample=()=>f.sample;
     f.advance=seconds=>{
       f.time+=seconds; sim.advance(seconds,f.time);
       f.sample.elapsed=f.time; f.sample.fire=sim.snapshot(f.time); sailQA.CampCooking.update(seconds);
     };
-    f.setFire=state=>{sim.setState(state,f.time,true); f.advance(0);};
-    f.advance(0); sailQA.CampCooking.mount(actions);
+    f.setFire=fuel=>{sim=sailQA.CampfireSimulation.burning(fuel); f.advance(0);};
+    f.advance(0); sailQA.CampCooking.enter();
   });
 }
 async function credit(page,id='sardine') {
@@ -41,13 +38,23 @@ async function credit(page,id='sardine') {
     sailQA.Fishing.pendingNotes.delete(key); sailQA.Fishing.readLog(); grillFixture.advance(0);
   },id);
 }
-async function cook(page) {
-  await page.locator('#camp-grill').tap();
-  await page.evaluate(()=>grillFixture.advance(8));
-  await page.locator('#camp-turn').tap();
-  await page.evaluate(()=>grillFixture.advance(16));
-  assert.ok(await page.locator('#camp-serve').isEnabled());
+// The orders that hang under the creel and the grill, given as Reach gives them. Camp-voyage gives them by hand.
+const orders=page=>page.evaluate(()=>sailQA.CampCooking.things().map(({act,also})=>[act,also].map(order=>order && [order[0],!!order[1]])));
+async function give(page,text) {
+  await page.evaluate(text=>{
+    const order=sailQA.CampCooking.things().flatMap(({act,also})=>[act,also]).find(order=>order?.[0]===text);
+    if (!order?.[1]) throw Error('Nothing at the fire offers '+text);
+    order[1]();
+  },text);
 }
+async function cook(page,fish='沙丁鱼') {
+  await give(page,'架上'+fish);
+  await page.evaluate(()=>grillFixture.advance(8));
+  await give(page,'翻面');
+  await page.evaluate(()=>grillFixture.advance(16));
+  assert.equal((await orders(page))[0][0][0],'趁热吃');
+}
+const said=page=>page.locator('#toast').textContent();
 async function accounting(page) {
   return page.evaluate(async()=>{
     await sailQA.Ledger.reload();
@@ -59,7 +66,7 @@ runBrowserSmoke(async browser=>{
     const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,offline:true});
     const page=await context.newPage();
     await enterFixture(page);
-    assert.ok(await page.locator('#camp-grill').isDisabled());
+    assert.deepEqual(await orders(page),[],'No creel without a catch');
     await credit(page,'scad'); await credit(page,'scad');
     await page.evaluate(async()=>{
       await sailQA.Ledger.change(({fishMarket:m})=>{
@@ -68,15 +75,15 @@ runBrowserSmoke(async browser=>{
       });
       grillFixture.advance(0);
     });
-    assert.equal(await page.locator('#camp-fish option').count(),0,'Reserved and unknown catches are unavailable');
+    assert.deepEqual(await orders(page),[],'Reserved and unknown catches are unavailable');
     await credit(page); await credit(page);
     const initial=await accounting(page);
-    await page.locator('#camp-grill').tap();
+    await give(page,'架上沙丁鱼');
     const tick=await page.evaluate(()=>{
       const r=sailQA.CampCooking.round;
-      grillFixture.setFire('small'); grillFixture.advance(1);
+      grillFixture.setFire(.3); grillFixture.advance(1);
       const small=r.core;
-      grillFixture.setFire('roaring'); grillFixture.advance(1);
+      grillFixture.setFire(1); grillFixture.advance(1);
       const large=r.core-small, timings=[];
       for(let i=0;i<600;i++){
         const t=performance.now(); sailQA.CampCooking.update(1/600); timings.push(performance.now()-t);
@@ -85,14 +92,15 @@ runBrowserSmoke(async browser=>{
     });
     assert.ok(tick.large>tick.small && tick.small>0); assert.ok(tick.p95<=1,'Camp cooking UI tick p95='+tick.p95+'ms');
     assert.equal((await accounting(page)).revision,initial.revision,'Cooking ticks never write the ledger');
-    await page.evaluate(()=>grillFixture.setFire('out'));
-    assert.ok(await page.locator('#camp-grill').isDisabled()); assert.equal(await page.evaluate(()=>sailQA.CampCooking.round),null);
-    await page.evaluate(()=>grillFixture.setFire('steady'));
+    await page.evaluate(()=>grillFixture.setFire(0));
+    assert.deepEqual(await orders(page),[[['先生火',false],null]]); assert.equal(await page.evaluate(()=>sailQA.CampCooking.round),null);
+    await page.evaluate(()=>grillFixture.setFire(.66));
     await cook(page);
     await page.evaluate(()=>{grillFixture.distance=4; grillFixture.advance(0);});
-    assert.equal(await page.evaluate(()=>sailQA.CampCooking.round),null);
+    assert.ok(await page.evaluate(()=>sailQA.CampCooking.round),'The fish waits on the grate while wood is fetched');
     assert.equal((await accounting(page)).revision,initial.revision);
     await page.evaluate(()=>{grillFixture.distance=0; grillFixture.advance(0);});
+    await page.evaluate(()=>sailQA.CampCooking.putAway());
     await cook(page);
     await enterFixture(page); // A cooked, unserved fish must survive reloading.
     assert.equal(await page.evaluate(()=>sailQA.CampCooking.round),null);
@@ -119,8 +127,8 @@ runBrowserSmoke(async browser=>{
     const race=await accounting(page);
     assert.equal(race.revision,rev+1);assert.equal(race.hold.sardine,undefined);
     assert.deepEqual(race.log,initial.log);
-    const results=await Promise.all([page,other].map(p=>p.locator('#camp-cook-status').textContent()));
-    assert.equal(results.filter(s=>s.includes('烤好了')).length,1);
+    const results=await Promise.all([page,other].map(said));
+    assert.equal(results.filter(s=>s.includes('吃掉了')).length,1);
     await other.close();
 
     await page.evaluate(backup=>sailQA.SaveArchive.apply(backup,false),backup);
@@ -149,7 +157,7 @@ runBrowserSmoke(async browser=>{
     assert.equal(sold.coins,restored.coins+sale.amount);
     await page.evaluate(()=>sailQA.CampCooking.serve());
     assert.equal((await accounting(page)).revision,sold.revision);
-    assert.match(await page.locator('#camp-cook-status').textContent(),/刚动过/);
+    assert.match(await said(page),/刚动过/);
 
     await credit(page); await cook(page);
     const cancelled=await accounting(page);
@@ -170,8 +178,9 @@ runBrowserSmoke(async browser=>{
     });
     await accounting(page);
     await page.evaluate(()=>{grillFixture.distance=0; grillFixture.advance(0);});
-    await page.locator('#camp-fish').selectOption('scad');
-    await cook(page);
+    const scad='架上'+await page.evaluate(()=>sailQA.Fishing.species.find(({id})=>id==='scad').name);
+    if ((await orders(page))[0][0][0]!==scad) await give(page,'换一条');
+    await cook(page,scad.slice(2));
     await seller.evaluate(async()=>{
       const recipe=sailQA.FishMarket.menu.find(r=>r.id==='grill');
       await sailQA.FishMarket.accept(recipe,'home',sailQA.FishMarket.terms(sailQA.Ledger.state,'home',recipe));
@@ -179,7 +188,7 @@ runBrowserSmoke(async browser=>{
     const reserved=await accounting(page);
     await page.evaluate(()=>sailQA.CampCooking.serve());
     assert.deepEqual(await accounting(page),reserved);
-    assert.match(await page.locator('#camp-cook-status').textContent(),/刚动过/);
+    assert.match(await said(page),/刚动过/);
     await seller.close();
     console.log('通过离线触屏营地烤鱼、火力与熟度、取消和重入、鱼获预留、鱼舱重量、跨标签竞态、备份及鱼谱；UI tick p95 '+tick.p95+'ms');
 });

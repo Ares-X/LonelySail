@@ -4,7 +4,7 @@ import { Weather } from '../world/weather.js';
 
 export const ARMFUL=6;
 // How many dawns have broken since the ship's clock was set. Each brings a new tide line to walk along.
-export const dawns=()=>Math.round((S.wt/60-(Weather.hour+18)%24)/24);
+const dawns=()=>Math.round((S.wt/60-(Weather.hour+18)%24)/24);
 
 // What the sea and the wind have left within a walk of one hearth: spars and planks along the last tide mark,
 // dead boughs under the trees. The same dawn always lays out the same wood.

@@ -1,13 +1,12 @@
 import { angWrap, clamp, lerp, smooth } from '../core/math.js';
 import { campBed, campBenchSeat, campCanvasHeight } from '../world/camp-canopy-layout.js';
 import { CampAudio } from '../audio/camp-ambience.js';
-import { CampLife } from '../voyage/aboard.js';
-import { Anchorage } from '../voyage/anchorage.js';
+import { Anchorage, CampLife, CampShore } from '../voyage/aboard.js';
 import { CampfireSimulation } from './campfire.js';
-import { CampShore } from './shore.js';
 import { S } from '../voyage/state.js';
 import { campText } from './text.js';
 import { PineCampSite } from './site.js';
+import { Weather } from '../world/weather.js';
 import { slideCampStep, SHORE_WALK_SPEED } from './controls.js';
 
 // The ring of stones and a step's clearance round it.
@@ -38,12 +37,17 @@ export const PineCamp={
     const {stance}=CampShore, things=CampLife.things();
     // From the blankets there is nothing to reach for. The order there is sleep itself (otherwise).
     if (stance?.id==='bed') return [];
-    things.push({id:'bed',u:campBed.u,v:campBed.v,h:.12,r:.55,reach:2.3,act:[campText('lieDown'),()=>CampShore.settle(bed)]});
+    things.push({id:'bed',u:campBed.u,v:campBed.v,h:.12,r:.55,reach:2.7,act:[campText('lieDown'),()=>CampShore.settle(bed)]});
     if (!stance) things.push({id:'bench',u:seat.u,v:seat.v,h:.4,r:.5,reach:2.1,act:[campText('sit'),()=>{ CampLife.wood.stack(); CampShore.settle(seat); }]});
     return things;
   },
   canRest() { return CampShore.stance?.id==='bed'; },
-  otherwise() { return this.canRest() ? {act:[campText('sleep'),()=>Anchorage.rest()]} : null; },
+  // Nobody turns in again just after waking.
+  otherwise() {
+    if (!this.canRest()) return null;
+    const up=[campText('getUp'),()=>CampShore.stand()], morning=Weather.hour>5 && Weather.hour<10;
+    return morning ? {act:up} : {act:[campText('sleep'),()=>Anchorage.rest()],also:up};
+  },
   gaze(from,yaw) {
     const range=Math.hypot(from.u,from.v);
     if (range>4.2 || range<.2) return undefined;
@@ -83,7 +87,7 @@ export const PineCamp={
     const {elapsed,lantern}=CampLife.sample(), lamp=lantern[3];
     const asleep=CampfireSimulation.restore(CampLife.fire.checkpoint(),S.simT);
     let slept=0;
-    return {pitch:.42,frame(t,seconds) {
+    return {pitch:.19,frame(t,seconds) {
       const s=CampLife.sample(), passed=hours*60*smooth(.08,.91,t);
       asleep.rest(Math.max(0,passed-slept),S.simT); slept=Math.max(slept,passed);
       s.elapsed=elapsed+seconds;

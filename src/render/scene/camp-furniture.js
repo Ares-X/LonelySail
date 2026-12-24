@@ -61,7 +61,7 @@ function limb(points,radii,{sides=9,seed=1,history=DRIFT,surface='round',tint}={
     for(const [m,j] of [[k-1,i],[k-1,i+1],[k,i+1],[k-1,i],[k,i+1],[k,i]]){const {p,n,uv}=rings[m][j];put(p,n,uv,colour);}
   if(surface!=='rope')for(const [k,sign] of [[0,-1],[rings.length-1,1]]) {
     const centre=points[k], ring=rings[k], normal=points[Math.min(k+1,points.length-1)].clone().sub(points[Math.max(k-1,0)]).normalize().multiplyScalar(sign);
-    const cut=surface==='round' ? [.27,.225,.165] : [.36,.25,.15];
+    const cut=surface==='round' ? [.23,.195,.145] : [.23,.17,.11];
     for(let i=0;i<sides;i++)for(const q of [null,ring[i],ring[i+1]]) {
       const a=q && Math.atan2(q.p.clone().sub(centre).dot(up),q.p.clone().sub(centre).dot(across));
       put(q ? q.p : centre,normal,q ? [6+.38*Math.cos(a),.38*Math.sin(a)] : [6,0],q ? cut.map(c=>c*.62) : cut);

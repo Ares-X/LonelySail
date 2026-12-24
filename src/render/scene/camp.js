@@ -8,9 +8,7 @@ import {disposeCampProps,loadCampProps} from './camp-assets.js';
 import {makeCampGrill} from './camp-grill.js';
 import {makeArmful,makeCampFurniture,makeFallenWood,makeHearthFallback} from './camp-furniture.js';
 import {TEXTURED_PROP_RENDER_ORDER} from './scene-material.js';
-import {CampCooking} from '../../voyage/aboard.js';
-import {CampShore} from '../../camping/shore.js';
-import {CampLife} from '../../camping/life.js';
+import {CampCooking,CampLife,CampShore} from '../../voyage/aboard.js';
 import {Cam} from '../../voyage/camera.js';
 
 function buildCamp(frame) {

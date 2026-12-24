@@ -94,6 +94,7 @@ export default {
   takeDriftwood:"Pick up driftwood",
   takeBough:"Pick up a dead branch",
   lieDown:"Lie down",
+  getUp:"Get up",
   sleep:"Sleep until dawn",
   anotherFish:"Another fish",
   addWood:"Add wood",

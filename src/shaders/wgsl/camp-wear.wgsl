@@ -88,7 +88,7 @@ fn wornTimber(uv: vec2f, n: vec3f, history: vec3f) -> Worn {
 }
 
 fn wornFly(uv: vec2f, n: vec3f, soil: vec3f) -> Worn {
-    let sheet = agedCanvas(vec2f(uv.x - FLY, uv.y), vec2f(3.9f, 3.3f), vec3f(.52f, .455f, .34f));
+    let sheet = agedCanvas(vec2f(uv.x - FLY, uv.y), vec2f(3.9f, 3.3f), vec3f(.52f, .468f, .388f));
     return Worn(sheet.albedo * soil, .97f, sheet.trans, raised(n, sheet.relief));
 }
 
