@@ -161,8 +161,8 @@ async function main() {
     await card.delete();
     await page.locator('#fish-release').click();
     assert.equal(await page.evaluate(()=>sailQA.Fishing.phase),'ready','舷边放流后可再抛竿');
-    // Any ledger write still under way would settle here.
-    await page.waitForTimeout(500);
+    // Ledger writes queue up, so a catch wrongly kept would be in the hold once this one is through.
+    await page.evaluate(()=>sailQA.Ledger.change(()=>{}));
     assert.equal(await page.evaluate(()=>sailQA.Ledger.state.fishMarket.hold['black-marlin']),undefined,'放流的黑枪鱼不入舱贩卖');
     await page.keyboard.press('Escape');
     await page.keyboard.down('a'); await page.evaluate(()=>sailQA.warm(.5)); await page.keyboard.up('a');
