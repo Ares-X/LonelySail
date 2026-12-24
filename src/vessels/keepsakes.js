@@ -4,6 +4,7 @@ import { Ledger } from '../voyage/aboard.js';
 import { MeshBuilder } from './geometry.js';
 import { vesselMaterial } from './materials.js';
 import { MeshGeometry } from './mesh-geometry.js';
+import { addBoard, addSpar, grown, hardwood, pine } from './parts/aged-timber.js';
 
 // Things found along a tide line, in metres, resting on y = 0. The beach lays one on its sand and the ship keeps them all
 // in a shallow tray in front of the cabin seat, from the same geometry.
@@ -120,19 +121,23 @@ const stations={sloop:{at:[.655,.786,-.675],yaw:0,stand:0}, junk:{at:[.80,1.19,-
   catamaran:{at:[-.16,1.50,-1.02],yaw:.08,stand:.29}, 'black-pearl':{at:[.72,4.90,-7.28],yaw:.10,stand:.45}};
 const cell=i=>[(i%4-1.5)*.127,((i>>2)-.5)*.127];
 
+// Knocked together from what was lying about, and as weathered as the boards around it.
 function fittedTray({stand}) {
-  const b=new MeshBuilder(), wood=[.25,.15,.085], dark=[.15,.088,.052], board=vesselMaterial.cabinTable;
-  b.box(-LONG,0,-WIDE,LONG,.010,WIDE,dark,board);
+  const b=new MeshBuilder(), stock=grown(pine,.25), leg=grown(hardwood,.2);
+  let seed=6100;
+  const board=(lo,hi,grain,rub=.25)=>addBoard(b,lo,hi,{seed:seed+=20,grain,coat:.1,rub,stock,bevel:.003});
+  for (const [near,far] of [[-WIDE,-.048],[-.046,.045],[.047,WIDE]]) board([-LONG,0,near],[LONG,.010,far],'x',.12);
   for (const s of [-1,1]) {
-    b.box(-LONG,.0,s*WIDE-.006,LONG,.030,s*WIDE+.006,wood,board);
-    b.box(s*LONG-.006,.0,-WIDE,s*LONG+.006,.030,WIDE,wood,board);
+    board([-LONG-.004,0,s*WIDE-.007],[LONG+.003,.031,s*WIDE+.007],'x',.35);
+    board([s*LONG-.007,0,-WIDE+.007],[s*LONG+.007,.029,WIDE-.007],'z',.35);
   }
   if (!stand) return b.build();
   for (const x of [-1,1]) {
-    for (const z of [-1,1]) b.cyl([x*(LONG-.035),0,z*(WIDE-.025)],[x*(LONG-.012),-stand,z*(WIDE-.004)],.013,.015,7,wood,0,true);
-    b.box(x*(LONG-.028)-.008,-.62*stand,-WIDE+.02,x*(LONG-.028)+.008,-.62*stand+.022,WIDE-.02,dark,board);
+    for (const z of [-1,1]) addSpar(b,{from:[x*(LONG-.035),0,z*(WIDE-.025)],to:[x*(LONG-.012),-stand,z*(WIDE-.004)],radius:t=>.013+.002*t,
+      seed:seed+=20,finish:t=>[.05,.2-.4*t,leg],sides:9,steps:6,crook:.003});
+    board([x*(LONG-.028)-.008,-.62*stand,-WIDE+.02],[x*(LONG-.028)+.008,-.62*stand+.022,WIDE-.02],'z');
   }
-  b.box(-LONG+.02,-.62*stand,-.010,LONG-.02,-.62*stand+.020,.010,dark,board);
+  board([-LONG+.02,-.62*stand,-.010],[LONG-.02,-.62*stand+.020,.010],'x');
   return b.build();
 }
 
