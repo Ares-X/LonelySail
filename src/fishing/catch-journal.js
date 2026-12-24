@@ -208,7 +208,7 @@ function fishingConditionSummary(sea,{period,weather,waterC}) {
 
 // The catalogue reads the same species, bite windows and catch records as the rod.
 const FishGuide = {
-  selected:null, target:null, targetGround:'', targetWeight:0, targetKey:voyageProgressPrefix()+'fishing-target',
+  plates:new Map(), pendingPlates:new Set(), selected:null, target:null, targetGround:'', targetWeight:0, targetKey:voyageProgressPrefix()+'fishing-target',
   init() {
     const waters=byId('fish-waters'), rarity=byId('fish-rarity'), list=byId('fish-records');
     for (const id of Object.keys(fishingGrounds)) waters.add(new Option(groundName(id),id));
@@ -293,6 +293,37 @@ const FishGuide = {
       if (byId('fish-book').open && !byId('fish-folio').hidden) this.fill();
     });
     new ResizeObserver(()=>this.paint()).observe(byId('fish-plate'));
+    this.inView=new IntersectionObserver(entries=>{
+      for (const {target,isIntersecting} of entries) {
+        if (isIntersecting) this.pendingPlates.add(target);
+        else this.pendingPlates.delete(target);
+      }
+      this.printPlates();
+    },{root:list,rootMargin:'120px'});
+  },
+  // The index prints its small plates as they scroll into view, one to a frame.
+  thumbnail(fish,record) {
+    const key=fish.id+(record?'':'/outline');
+    let plate=this.plates.get(key);
+    if (!plate) {
+      plate=document.createElement('canvas');
+      plate.setAttribute('aria-hidden','true');
+      plate.print=()=>drawFishPlate(plate,fish,!!record,specimenVisualSeed(record?.latest),{width:264,height:132});
+      this.plates.set(key,plate);
+      this.inView.observe(plate);
+    }
+    return plate;
+  },
+  printPlates() {
+    if (this.printing || !this.pendingPlates.size) return;
+    this.printing=requestAnimationFrame(()=>{
+      this.printing=0;
+      const [plate]=this.pendingPlates;
+      if (!plate) return;
+      this.pendingPlates.delete(plate); this.inView.unobserve(plate);
+      plate.print();
+      this.printPlates();
+    });
   },
   bestFor(fish,ground) {
     const record=Fishing.records[fish?.id];
@@ -405,7 +436,8 @@ const FishGuide = {
       const grade=document.createElement('span'), count=document.createElement('small');
       grade.className='fish-rarity-name'; grade.textContent=rarityName(f.rarity);
       count.textContent=record?j('caughtCount',{count:record.count}):j('undiscovered');
-      btn.append(fishName(f),grade,count); row.append(btn); rows.append(row);
+      const name=document.createElement('strong'); name.textContent=fishName(f);
+      btn.append(this.thumbnail(f,record),name,grade,count); row.append(btn); rows.append(row);
     }
     const list=byId('fish-records'), focused=list.contains(document.activeElement);
     const prevTop=list.scrollTop; list.replaceChildren(rows); list.scrollTop=resetScroll?0:prevTop;
@@ -1110,6 +1142,21 @@ const FishingHUD = {
     nav.setAttribute('aria-pressed', String(active)); nav.title = active ? j('stowKey') : j('fishKey');
     nav.querySelector('.fish-nav-label').textContent = active ? j('stow') : j('fish');
   },
+  // Lay the catch against a rule that runs from the smallest to the largest of its kind.
+  measure(fish) {
+    const row=byId('fish-measure');
+    row.hidden=!fish;
+    if (!fish) return;
+    const [least,most]=fish.species.length, along=length=>clamp((length-least)/(most-least),0,1), at=along(fish.length);
+    const rule=row.querySelector('.fish-rule'), best=byId('fish-rule-best'), former=fish.discovery?.previousLength;
+    rule.style.setProperty('--at',at);
+    best.hidden=!former;
+    if (former) rule.style.setProperty('--best',along(former));
+    byId('fish-size').textContent=j('size.'+(at<.25?0:at<.62?1:at<.88?2:3));
+    const stamp=byId('fish-stamp'), {isNew,lengthRecord,weightRecord}=fish.discovery ?? {};
+    stamp.hidden=!(isNew || lengthRecord || weightRecord);
+    if (!stamp.hidden) stamp.textContent=j(isNew?'stampFirst':'stampRecord');
+  },
   update(dt) {
     const phase = Activity.fishing, changed = this.phase !== phase, display = fishingDisplayPhase(phase);
     if (!changed && phase === 'off') {
@@ -1196,6 +1243,7 @@ const FishingHUD = {
     release.textContent=j('releaseFish')+' R';
     const save=byId('fish-save-catch');
     save.hidden=!landed || !catchFish?.note;
+    this.measure(landed ? catchFish : null);
     if (landed) {
       const caption=anglingText('saveCatch');
       if (save.textContent!==caption) save.textContent=caption;
@@ -1220,13 +1268,12 @@ const FishingHUD = {
     this.landingCue=cue;
     const land=byId('fish-land');
     const netBusy=Number.isFinite(rail?.netAge), handling=rail && Fishing.alongside(catchFish);
-    land.hidden=!rail;
+    land.hidden=!rail || !!Fishing.rodLanding;
     if (rail) {
-      const lifting=Fishing.rodLanding;
-      land.querySelector('span').textContent=lifting?j('switchNet'):handling?j('steady'):j('net');
-      land.title=lifting?j('switchNetHint'):handling?j('steadyHint'):j('netHint');
+      land.querySelector('span').textContent=handling?j('steady'):j('net');
+      land.title=handling?j('steadyHint'):j('netHint');
       land.dataset.open=String(cue);
-      land.disabled=netBusy || rail.stage==='scoop' || !!(lifting?.rest || lifting?.netRequested);
+      land.disabled=netBusy || rail.stage==='scoop';
     }
     const stageTitle=phase==='sound'?j('sounding'):rail?j('atRail'):title;
     const stage=byId('fish-stage');

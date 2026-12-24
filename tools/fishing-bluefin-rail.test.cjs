@@ -94,16 +94,16 @@ test('bluefin rail splash follows the stock tail and does not advance the castin
       return {gaps,hits,sounds,next:[next.threshold,...Array.from({length:16},voyageRandom)]};
     }
     try{
-      const hit=replay(.116,.004), right=replay(.116,.004,{slot:1});
+      const hit=replay(.128,.004), right=replay(.128,.004,{slot:1});
       assert.deepEqual(hit.hits,[12]); assert.deepEqual(hit.sounds,['rail-slap']);
       assert.ok(hit.gaps[11]>.012 && hit.gaps[12]<0 && hit.gaps[12]>-.002);
       assert.deepEqual(right.hits,[13]); assert.deepEqual(right.sounds,['rail-slap']);
-      const controls=[replay(1.2,.004),replay(-1.2,.004),replay(.43,-.055),replay(.116,.004,{railOn:false})];
+      const controls=[replay(1.2,.004),replay(-1.2,.004),replay(.43,-.055),replay(.128,.004,{railOn:false})];
       assert.ok(controls[0].gaps.every(gap=>gap<0)); assert.ok(controls[1].gaps.every(gap=>gap>.012));
       assert.ok(controls[2].gaps[0]<0 && controls[2].gaps.at(-1)>0);
       for(const c of controls){assert.deepEqual(c.hits,[]);assert.deepEqual(c.sounds,[]);}
       for(const c of [...controls,right])assert.deepEqual(c.next,hit.next);
-      assert.deepEqual(replay(.116,.004,{draw:false}).hits,[12]);
+      assert.deepEqual(replay(.128,.004,{draw:false}).hits,[12]);
       f.phase='off'; rod.step(0);
       assert.ok(!visual.bluefinSource,'leaving before the first draw must release the pending source');
       assert.equal(globalThis[probe].uploads.length,0);
