@@ -20,7 +20,7 @@ export const tarred=[.052,.043,.032], manila=[.118,.090,.056];
 /** A turned piece from rows of [radius, height]. */
 export const turned=(mesh,rows,at,finish,material=agedTimber,sides=12)=>{
   const body=new LatheGeometry(rows.map(([r,y])=>new Vector2(r,y)),sides);
-  addGeometry(mesh,(material===agedTimber?sawn(body,{grain:'y',...finish}):finished(toCreasedNormals(body,.6),finish)).translate(...at),white,material);
+  addGeometry(mesh,(material===agedBronze || material===rustedIron?finished(toCreasedNormals(body,.6),finish):sawn(body,{grain:'y',...finish})).translate(...at),white,material);
 };
 export const rope=(mesh,points,radius,tint=manila,segments=10)=>agedCord(mesh,{points,radius,segments,sides:5,tint});
 
