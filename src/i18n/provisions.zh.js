@@ -64,7 +64,7 @@ export default {
   "mealHud": "吃烤鱼 ×{count}",
   "mealTitle": "油纸烤鱼便当 · {count} / {limit} 份",
   "mealList": "已打包：{meals}。可在航具菜单随时取用。",
-  "mealHint": "在风剪松岛营火烤熟鲜鱼后，可「油纸打包带船」（最多 {limit} 份，随船计重）。",
+  "mealHint": "在风剪松岛营火烤熟鲜鱼后，可以选「包好带上船」（最多 {limit} 份，随船计重）。",
   "eat": "吃一份",
   "mealListSeparator": "、"
 };

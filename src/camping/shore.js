@@ -19,6 +19,7 @@ import { PineCamp } from './pine-camp.js';
 import { TowerLives } from './tower-life.js';
 import { applyCampText, campText } from './text.js';
 import { advanceShoreGait, bindShoreButtonTouches } from './controls.js';
+import { Reach } from './reach.js';
 import { MailRelay } from '../harbour/mail-relay.js';
 import { Freight } from '../harbour/freight.js';
 import { voyagePosition } from '../voyage/position.js';
@@ -28,14 +29,14 @@ import { FogVoyage } from '../harbour/fog-voyage.js';
 import { S, underway } from '../voyage/state.js';
 import { StoryEvents } from '../story/events.js';
 
-// Where a crew can go ashore. A place owns its ground, what stands in the way of a step, its seat and its actions.
+// Where a crew can go ashore. A place owns its ground, what stands in the way of a step and the things on it.
 const places=[PineCamp,...TowerLives];
 
 // The ship remains under Anchorage.restrain while the player walks in chart metres.
 const CampShore = {
   // The pine clearing is part of that island's ground, visited or not. The place is the nearest landing.
   camp:PineCampSite, place:PineCamp,
-  active:false, standing:null, player:null, anchor:null,
+  active:false, standing:null, stance:null, player:null, anchor:null,
   get site() { return this.place.site; },
   // The pine landing shares its mark with a sailing scene, which the chart owns.
   get mark() { return this.place.mark || Chart.woodlandAnchorage; },
@@ -43,8 +44,9 @@ const CampShore = {
   held:new Set(), releasedOnBoat:new Set(), stick:{x:0,y:0,pointer:null},
   init() {
     this.landButton=byId('shore-land'); this.approach=byId('shore-approach');
-    this.controls=byId('shore-controls'); this.seatButton=byId('shore-seat');
+    this.controls=byId('shore-controls'); this.hint=byId('shore-walk-hint'); this.note=byId('shore-note');
     bindShoreButtonTouches(this.controls);
+    Reach.init();
     this.landButton.onclick=()=>this.land();
     this.drop=byId('shore-drop');
     this.drop.onclick=()=>Anchorage.drop(true);
@@ -57,7 +59,6 @@ const CampShore = {
     };
     byId('shore-return').onclick=()=>this.returnToBoat();
     byId('shore-help').onclick=()=>UI.togglePanel('help');
-    this.seatButton.onclick=()=>this.toggleSeat();
     this.pad=byId('shore-move');
     const move=e=>{
       if (this.stick.pointer!==e.pointerId) return;
@@ -81,10 +82,7 @@ const CampShore = {
     byId('game-language').addEventListener('change',()=>queueMicrotask(()=>{
       this.syncLanguage();
       this.syncLanding();
-      if (this.active) {
-        this.syncSeat();
-        this.place.syncControls();
-      }
+      if (this.active) this.offer();
     }));
   },
   syncLanguage() {
@@ -171,12 +169,12 @@ const CampShore = {
     if (typeof Anchorage.survey(anchor,Boat.ship,Freight.cargoKg,voyagePosition(),Tide.level)==='string') return false;
     this.active=true; this.anchor=anchor; this.ship=Boat.ship;
     this.player={...this.site.landing}; this.stride=0; this.gaitAmount=0; this.bob=0;
-    this.stepDistance=0; this.rightStep=false;
+    this.stepDistance=0; this.rightStep=false; this.stillness=0;
     this.face(this.site.firstLook,-.12);
     // A longer pull from the anchorage to the beach takes longer to row.
     const row=Math.hypot(Globe.dx(this.player.x-Cam.pos[0]-Waves.originX),this.player.z-Cam.pos[2]-Waves.originZ);
     this.crossing=this.motion.matches ? null :
-      {x:Cam.pos[0]+Waves.originX,y:Cam.pos[1],z:Cam.pos[2]+Waves.originZ,t:0,seconds:clamp(row/45,1.2,2.8)};
+      {x:Cam.pos[0]+Waves.originX,y:Cam.pos[1],z:Cam.pos[2]+Waves.originZ,t:0,seconds:clamp(row/45,1.2,2.8),row:true};
     for (const code of Object.keys(Keys)) if (Keys[code]) this.releasedOnBoat.add(code);
     closeDeckTools(); resetInput(); Cam.glanceUntil=0;
     document.documentElement.toggleAttribute('data-ashore',true);
@@ -184,7 +182,7 @@ const CampShore = {
     this.controls.hidden=false;
     this.place.enter(this);
     StoryEvents.emit('camp',this.site.id);
-    this.syncLanding(); this.syncSeat(); Cam.update(0);
+    this.syncLanding(); Cam.update(0); this.offer();
     canvas.focus({preventScroll:true});
     Anchorage.save();
     return true;
@@ -192,9 +190,9 @@ const CampShore = {
   returnToBoat() {
     if (!this.active) return false;
     for (const key of this.held) this.releasedOnBoat.add(key);
-    this.place.leave(); resetInput();
-    this.active=false; this.player=this.anchor=this.ship=this.crossing=this.standing=null;
-    document.documentElement.removeAttribute('data-ashore');
+    this.place.leave(); resetInput(); Reach.leave();
+    this.active=false; this.player=this.anchor=this.ship=this.crossing=this.standing=this.stance=null;
+    for (const name of ['data-ashore','data-settled']) document.documentElement.removeAttribute(name);
     this.controls.hidden=true;
     Cam.first=true; Cam.update(0); Anchorage.save(); this.syncLanding();
     canvas.focus({preventScroll:true});
@@ -214,38 +212,50 @@ const CampShore = {
     this.pitch=pitch;
   },
   look(dx,dy) {
+    this.stir();
     this.yaw=angWrap(this.yaw-dx*.004);
     this.pitch=clamp(this.pitch-dy*.0035,-1.2,1.15);
   },
-  get seated() { return !!this.standing; },
-  canSit() {
-    return this.place.canSit(this.site.local(this.player.x,this.player.z));
-  },
-  syncSeat() {
-    const near=this.seated || this.canSit();
-    if (this.seatButton.hidden===near) this.seatButton.hidden=!near;
-    setReadout(this.seatButton,campText(this.seated ? 'stand' : 'sit'));
-  },
-  toggleSeat() {
-    if (!this.active || (!this.seated && !this.canSit())) return;
+  get seated() { return !!this.stance; },
+  // Sit or lie down: a stance is where the body is, how high the eyes are and what they turn to.
+  settle(stance) {
+    if (!this.active) return;
     this.resetMovement();
+    this.ease();
     this.bob=this.gaitAmount=0;
-    if (this.seated) this.stand();
-    else {
-      this.standing=this.player;
-      this.takeSeat();
-    }
-    this.syncSeat(); Cam.update(0);
-  },
-  takeSeat() {
-    const {seat}=this.place;
-    this.player=this.site.world(seat.u,seat.v);
-    this.face(seat.look,seat.pitch);
+    this.standing??=this.player; this.stance=stance; this.stillness=0;
+    this.player=this.site.world(stance.u,stance.v);
+    this.face(stance.look,stance.pitch);
+    Cam.update(0);
   },
   stand() {
     // The last standing spot is clear. Never start a walking step inside the seat.
+    this.ease();
     this.player=this.standing;
-    this.standing=null;
+    this.standing=this.stance=null;
+  },
+  // Let the eyes travel from where they are to the next stance instead of jumping there.
+  ease() {
+    if (this.motion.matches || this.crossing) return;
+    this.crossing={x:Cam.pos[0]+Waves.originX,y:Cam.pos[1],z:Cam.pos[2]+Waves.originZ,yaw:this.yaw,pitch:this.pitch,t:0,seconds:.9};
+  },
+  // Offer what is in reach. While the captain sits still there is only the place itself to look at.
+  offer() {
+    if (this.crossing?.row) { Reach.show(null); return; }
+    Reach.sync(this.site,this.site.local(this.player.x,this.player.z),this.place.things(),this.place.otherwise?.());
+    const words=this.place.words?.() || '';
+    if (this.note.hidden===!!words) this.note.hidden=!words;
+    if (words) setReadout(this.note,words);
+    const quiet=this.seated && this.stillness>6;
+    if (quiet!==document.documentElement.hasAttribute('data-settled')) document.documentElement.toggleAttribute('data-settled',quiet);
+  },
+  stir() { this.stillness=0; },
+  point(x,y) { this.stir(); Reach.hover(x,y); },
+  // A click on the thing itself. One that only looked round, or fell on bare ground, does nothing.
+  tap(x,y,touch) {
+    Reach.hover(x,y); this.offer();
+    if (Reach.pointed) Reach.order('act');
+    if (touch) Reach.pointer=null;
   },
   resetStick() {
     const id=this.stick.pointer;
@@ -267,7 +277,13 @@ const CampShore = {
     if (['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight'].includes(e.code)) {
       this.held.add(e.code); e.preventDefault();
     }
-    if (e.code==='Escape' && !e.repeat) { e.preventDefault(); this.returnToBoat(); }
+    this.stir();
+    if (e.repeat) return true;
+    if (Reach.key(e.code)) e.preventDefault();
+    if (e.code==='Escape') {
+      e.preventDefault();
+      if (this.seated) this.stand(); else this.returnToBoat();
+    }
     return true;
   },
   releaseKey(code) {
@@ -308,23 +324,33 @@ const CampShore = {
           footfall=true;
         }
       }
-      this.syncSeat();
+      this.stir();
+      // The walk itself is the lesson. Its keys leave the screen after the first few steps.
+      if (!this.hint.hidden && (this.walked=(this.walked || 0)+distance)>4) this.hint.hidden=true;
+      // Walking up to something on the ground brings the eyes down to it.
+      const low=forward>0 ? this.place.gaze?.(this.site.local(this.player.x,this.player.z),this.yaw) : undefined;
+      if (low<this.pitch) this.pitch=lerp(low,this.pitch,Math.exp(-1.6*distance));
     }
+    this.stillness+=viewDt;
     advanceShoreGait(this,this.crossing?0:distance,viewDt,this.motion.matches,this.place.pace);
     this.place.update(dt,viewDt);
     if(footfall) this.place.footfall(this.rightStep,Math.min(1,length,distance/(this.place.pace*viewDt)));
+    this.offer();
   },
   camera(cam) {
     let x=Globe.dx(this.player.x-Waves.originX), z=this.player.z-Waves.originZ;
-    let y=this.place.eye(this.site.local(this.player.x,this.player.z),this.seated,this.bob);
+    let y=this.place.eye(this.site.local(this.player.x,this.player.z),this.stance?.rise,this.bob);
+    let {yaw,pitch}=this;
     if (this.crossing) {
       const c=this.crossing, t=smooth(0,c.seconds,c.t);
-      x+=Globe.dx(c.x-this.player.x)*(1-t); z+=(c.z-this.player.z)*(1-t);
-      const beach=this.site.local(x+Waves.originX,z+Waves.originZ);
-      y=Math.max(lerp(c.y,y,t),this.site.ground(beach.u,beach.v)+.80);
+      x+=Globe.dx(c.x-this.player.x)*(1-t); z+=(c.z-this.player.z)*(1-t); y=lerp(c.y,y,t);
+      if (c.row) {
+        const beach=this.site.local(x+Waves.originX,z+Waves.originZ);
+        y=Math.max(y,this.site.ground(beach.u,beach.v)+.80);
+      } else { yaw=c.yaw+angWrap(yaw-c.yaw)*t; pitch=lerp(c.pitch,pitch,t); }
     }
-    const level=Math.cos(this.pitch);
-    cam.pos=[x,y,z]; cam.dir=[Math.sin(this.yaw)*level,Math.sin(this.pitch),Math.cos(this.yaw)*level];
+    const level=Math.cos(pitch);
+    cam.pos=[x,y,z]; cam.dir=[Math.sin(yaw)*level,Math.sin(pitch),Math.cos(yaw)*level];
     cam.tgt=add3(cam.pos,cam.dir); cam.up=[0,1,0]; cam.fov=65*Math.PI/180;
   }
 };

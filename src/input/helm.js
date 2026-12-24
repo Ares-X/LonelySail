@@ -420,6 +420,7 @@ function onHelmPointerDown(e) {
   canvas.setPointerCapture(e.pointerId);
 }
 function onHelmPointerMove(e) {
+  if (CampShore.active && e.pointerType==='mouse') CampShore.point(e.clientX,e.clientY);
   if (!drag) return;
   if (drag.second) {
     const finger=e.pointerId===drag.id ? drag : e.pointerId===drag.second.id ? drag.second : null;
@@ -480,6 +481,7 @@ function onHelmPointerMove(e) {
 }
 function onHelmPointerLost(e) {
   if (drag?.id!==e.pointerId && drag?.second?.id!==e.pointerId) return;
+  if (CampShore.active && Math.hypot(drag.x-drag.startX,drag.y-drag.startY)<7) CampShore.tap(drag.x,drag.y,drag.touch);
   const remaining=drag.second && (drag.id===e.pointerId ? drag.second : drag);
   if (!remaining || !canvas.hasPointerCapture(remaining.id)) { drag=null; return; }
   // A pinch ends at the surviving finger, not at the original stroke origin.

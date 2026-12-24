@@ -1,4 +1,5 @@
 import sceneLabels from '../../../core/scene-identifiers.js';
+import { paintedFront } from './facade.js';
 import { repairs } from './repairs.js';
 import { pane } from './glazing.js';
 import { roofGrowth, leanTo } from './patina.js';
@@ -255,6 +256,7 @@ export function house(
     shell = false,
     stone = false,
     close = false,
+    trim = null,
   },
 ) {
   const { box, beam, model, group, rand, anchor, aged } = K;
@@ -462,6 +464,12 @@ export function house(
       for (let s of [-1, 1])
         windowBay(K, g, 0.218 * w * s, h - 1.08, 1.07, 1, lit && (s > 0 || Math.abs(streetX) < 6), 3);
     if (rise > 1.59) windowBay(K, g, 0, h + rise * 0.29, 0.72, 0.77, lit, 2);
+    if (trim && !stone) {
+      const windows = [[0.204 * w, 1.56, 1.18, 1.07]];
+      if (h > 4.6) for (const s of [-1, 1]) windows.push([0.218 * w * s, h - 1.08, 1.07, 1]);
+      if (rise > 1.59) windows.push([0, h + rise * 0.29, 0.72, 0.77]);
+      paintedFront(K, g, { width: w, eaves: h, rise, seed: 77 + Math.round(at[0] * 13 - at[2]), paint: trim, windows, door: [-0.21 * w, 1.06, 2.1], canopy });
+    }
     box(g, 'rock', 0x9d998f, 0, 0.039, -d / 2, w + 0.22, 0.23, d + 0.28);
   }
   if (shop) {
