@@ -433,8 +433,8 @@ async function leeTrial(browser,site) {
   try {
     await boot(page,'?test&scene=pine-camp&seed=154');
     const before=await page.evaluate(site=>{
-      const {Weather,Waves,Boat,Islands,Anchorage,PineCampSite}=sailQA;
-      const island=Islands.landmarks.find(i=>i.kind==='pines'), water=PineCampSite.landingWater;
+      const {Weather,Waves,Boat,Islands,Anchorage,CampShore}=sailQA;
+      const island=Islands.landmarks.find(i=>i.kind==='pines'), water=CampShore.camp.landingWater;
       const bearing=Math.atan2(water.x-island.x,water.z-island.z);
       // Hold the offshore forcing constant, including its bearing. Aim the
       // actual wave trains once, before either hull starts moving.

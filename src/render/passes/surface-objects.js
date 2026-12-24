@@ -116,16 +116,25 @@ const trialBuoys = {
 };
 
 const sceneryBatches=[];
+const noSteps=new Float32Array(8*4);
 function bindCampGround(P) {
   // The clearing and its litter are visible from sea, even before a visit.
-  const site=CampShore.camp;
-  if(!site)return; // The website observer has no campsite.
-  const sample=CampLife.sample(), ashore=CampShore.active && CampShore.place;
+  const clearing=CampShore.camp;
+  if(!clearing)return; // The website observer has no campsite.
+  setU(P,'uClearing',[Globe.dx(clearing.fire.x-Waves.originX),clearing.fire.z-Waves.originZ]);
+  setU(P,'uClearingAxes',clearing.axes);
+  // The ground of the other beaches is drawn as fine as the boat's nearest one allows, from the water on.
+  const {beach}=CampShore.place, kind=beach ? ['palm','basalt','mangrove','ice'].indexOf(beach.name)+1 : 0;
+  setU(P,'uStrand',beach ? [Globe.dx(beach.fire.x-Waves.originX),0,beach.fire.z-Waves.originZ,kind] : [0,0,0,0]);
+  if(beach)setU(P,'uStrandAxes',beach.axes);
+  const sample=CampLife.sample(), ashore=CampShore.active && CampShore.place, {site}=CampLife;
   setU(P,'uHandLamp',sample?.lantern || ashore && ashore.lantern || [0,0,0,0]);
   setU(P,'uNightSight',ashore ? ashore.nightSight : 0);
-  setU(P,'uCampSite',[Globe.dx(site.fire.x-Waves.originX),0,site.fire.z-Waves.originZ,sample?1:0]);
-  setU(P,'uCampAxes',site.axes);
+  // The stones and the soot of an old fire show without the camp that made them.
+  setU(P,'uCampSite',sample ? [Globe.dx(site.fire.x-Waves.originX),0,site.fire.z-Waves.originZ,CampLife.up?1:CampLife.hearth?.5:.1] : [0,0,0,0]);
+  setU(P,'uFootsteps',sample ? sample.steps : noSteps);
   if(!sample)return;
+  setU(P,'uCampAxes',site.axes);
   const {firePoint:p,weather,light}=sample,roof=CampLife.roof;
   setU(P,'uCampRoof',[roof.uMin,roof.uMax,roof.vMin,roof.vMax]); setU(P,'uCampRoofY',sample.roofHeights);
   setU(P,'uCampRain',[weather.wetOpen,weather.wetCovered,weather.rain,sample.elapsed]);

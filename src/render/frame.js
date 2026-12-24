@@ -30,6 +30,7 @@ import {
   drawLightning, drawRainAndSpray, drawSeaMist, drawSkyBase, drawSpindrift, drawVoyageSky, lampFog, seaMistWeather, updateShowerAtlas,
   updateSkyReflection
 } from './passes/atmosphere.js';
+import { drawFireflies } from './passes/fireflies.js';
 import { drawNavigationLights, drawPlayerMirror, drawSurfaceObjects } from './passes/surface-objects.js';
 import { copyOceanSurface, drawOceanDepth, drawOceanSurface, oceanGridCenter } from './passes/ocean.js';
 import { mirrorBlurLevels } from './sea-light.js';
@@ -177,6 +178,7 @@ function drawVoyageFrame(omit, timer) {
   if (sceneParts.effects) {
     drawSpindrift(W, timer, shore);
     drawNavigationLights(W, lights, lanternPos);
+    drawFireflies(W);
     if(shore)drawShoreWeather(shore,W.rain>.001);
     drawRainAndSpray(W, omit, lanternPos,shore);
   }

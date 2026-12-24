@@ -406,7 +406,7 @@ const PassagePilot = {
       // Hold the advantage through the same 12 s look-ahead used for a planned turn.
       // Do not start turning outside a small anchorage's entire arrival
       // circle. A short final beat needs enough way to cross the wind.
-      const docking=this.target===Chart.woodlandAnchorage;
+      const docking=Chart.offBeach(this.target);
       // In the home roadstead lay the near edge, not the centre. Project
       // the upwind radius onto the tack before committing to the turn.
       this.bayTurn=this.target===homeBayBerth && !towing && !squarePassage &&

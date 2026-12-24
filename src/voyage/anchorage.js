@@ -246,7 +246,8 @@ const Anchorage = {
   },
   // An open berth takes the whole sea, so it needs calmer weather than one behind a ridge.
   // At the surveyed landing a crew can stay aboard on anchor watch in a moderate swell.
-  // Off the keeper's tower the sand holds and the beach is long: an open sea there is judged like a sheltered one.
+  // Off the keeper's tower and the camping beaches the ground holds and was sounded for a long scope: an open sea there
+  // is judged like a sheltered one.
   roughness(point,waiting=false) {
     const W=Weather.cur;
     if (W.storm>.50) return {kind:'Storm'};
@@ -322,6 +323,8 @@ const Anchorage = {
       this.motion={point:this.point, started:S.simT, raising:true, reach:Math.hypot(dx,dz)};
     }
     VoyageLog.update(true);
+    // The canvas never stays behind: it comes back aboard with the captain.
+    if (CampLife.pitched) CampLife.strike();
     this.point=null;
     if (!quiet) {
       resetInput();
