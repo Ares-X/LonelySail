@@ -399,7 +399,7 @@ function buildCatamaran(ship) {
   hull.cyl([lightX,lightY+.1,lightZ],[lightX,lightY+.145,lightZ],.144,.072,9,heartwood,0,true);
   return {hull,sails,
     // The steersman is part of the hull; a wreck goes without him.
-    crew:[at(-.5,.02,-.45),at(.55,1.1,.62)],
+    crew:[at(-.8,.02,-.45),at(.55,1.1,.62)],
     sprayPlatform:[1.26,beamY+.23,aftBeam-.095,forwardBeam+.095],
     attach:{
       eye:{at:[-.69,beamY+1.38,-2.10]}, 'lamp.stern':{at:lantern}, 'cargo.bed':{at:[.62,cargoY-.008,-1.03]},
