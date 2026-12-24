@@ -64,7 +64,7 @@ export default {
   "mealHud": "Eat grilled fish · {count} aboard",
   "mealTitle": "Packed grilled fish · {count} / {limit}",
   "mealList": "Packed: {meals}. Eat from Deck Tools whenever you need a meal.",
-  "mealHint": "Grill a fish at the campfire on Windswept Pine Island to wrap it in oil paper and take it aboard. Carry up to {limit}; each meal counts toward cargo weight.",
+  "mealHint": "Grill a fish over a campfire ashore to wrap it in oil paper and take it aboard. Carry up to {limit}; each meal counts toward cargo weight.",
   "eat": "Eat one meal",
   "mealListSeparator": ", "
 };

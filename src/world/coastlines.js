@@ -22,6 +22,7 @@ import { needleHeight, needleRockTriangles } from './needle-rock.js';
 import { capeUpland } from './cape-relief.js';
 import { homeCliff } from './home-relief.js';
 import { farmed, fromLane, lookout } from './home-farms.js';
+import { addPalms } from './palm-grove.js';
 import { TURF_CELL, TURF_REACH, addShoreTurf } from './shore-turf.js';
 import { TURNS, boleAt, growTrees, low, sorts } from './near-trees.js';
 import { stilts } from './mangroves.js';
@@ -1276,7 +1277,7 @@ function* addIslandScrub(B,I){
     for(let j=0;j<7;j++){
       const offset=spread*(r()-.5)*2,x=cx+offset*Math.cos(wind)-spread*(r()-.5)*Math.sin(wind);
       const z=cz+offset*Math.sin(wind)+spread*(r()-.5)*Math.cos(wind),y=islHeightJ(I,x,z);
-      if(y<2.2 || (I.light && Math.hypot(x-I.light.lx,z-I.light.lz)<8))continue;
+      if(y<2.2 || (I.light && Math.hypot(x-I.light.lx,z-I.light.lz)<8) || I.campBeach?.clearance(x,z)<2.5)continue;
       const grade=Math.hypot(islHeightJ(I,x+1,z)-y,islHeightJ(I,x,z+1)-y);
       if(grade>.94)continue;
       // The steps, walled churchyard and keeper's terrace have their own
@@ -1736,6 +1737,7 @@ function* buildShoreTurf(I,cx,cz,near){
   const stone=scale3(I.bedrock,.9);
   yield* addShoreTurf(B,{cx,cz,seed,wind,arid,near,heightAt:(x,z)=>islHeightJ(I,x,z),
     keep(x,z){
+      if(I.campBeach?.clearance(x,z)<.6)return false;
       if(!town)return true;
       const u=Globe.dx(I.x-town.x)+x,v=I.z-town.z+z;
       return !townGround(u,v) && !farmed(u,v);
@@ -1789,14 +1791,21 @@ function collectMainlandBanks(I,lx,lz,eye,vp,out){
   }
 }
 
+// The palms stand off the camping beach of their cay; the scrub behind them stays the island's own.
+function buildPalmGrove(I) {
+  const B=new WoodlandMesh(), beach=I.campBeach, [,,vx,vz]=beach.axes;
+  addPalms(B,(u,v)=>{ const p=beach.world(u,v), x=Globe.dx(p.x-I.x), z=p.z-I.z; return [x,islHeightJ(I,x,z),z]; },[-vx,-vz]);
+  return B.build();
+}
 // Mangroves on a low sand bank. The oldest stand on its crest, the ones at the edge on stilts in the tide; the navigable
 // gap between islets is open sea. What is built here is their distant look, and the plants that near-trees.js stands up.
 function buildAtollGrove(I) {
-  const branches=[], roots=[], B=new WoodlandMesh(I), seed=Math.floor(I.p[0]*5801)+717, r=mulberry32(seed), bark=[.13,.089,.048];
+  const branches=[], roots=[], trunks=I.trunks=[], B=new WoodlandMesh(I), seed=Math.floor(I.p[0]*5801)+717, r=mulberry32(seed), bark=[.13,.089,.048];
   const bedAt=(x,z)=>islHeightJ(I,x,z);
   // Three interlocking leaf sprays give each crown volume from the deck and
   // from above. The shared cutout material opens the perimeter into leaflets.
   function tree(x,z,ground,h,crownRadius){
+    trunks.push({x,z,h});
     const start=B.count, a=r()*TAU, dx=Math.cos(a),dz=Math.sin(a), splay=h*(.13+.08*r());
     // One in the tide leans out over it, towards the light; on the crest they stand straighter.
     const wet=1-smooth(.5,2.6,ground), wind=Math.atan2(z,x)+1.5*(r()-.5), exposed=lerp(.12,.35+.65*r(),wet);
@@ -1833,7 +1842,7 @@ function buildAtollGrove(I) {
     const stand=fbmJ(x*.032,z*.032,seed,3),edge=1-d/radius;
     const ground=bedAt(x,z); if(ground<.45)continue;
     // Someone once cut a way up to the light, and nothing tall has grown back in it.
-    const open=I.keptClear?.(x,z) ?? Infinity; if(open<7.5)continue;
+    const open=Math.min(I.keptClear?.(x,z) ?? Infinity,(I.campBeach?.clearance(x,z) ?? Infinity)+3); if(open<7.5)continue;
     // Close stands, thin ones and gaps where an old tree came down.
     const gap=vnJ(x*.047,z*.047,seed+19), thin=.62*smooth(.52,.24,gap);
     // Sheltered stands interlock across the high ground. Low shrubs fill
@@ -1859,7 +1868,7 @@ function buildAtollGrove(I) {
     while(radius>.8*I.R*islShapeJ(I,a) && bedAt(radius*Math.cos(a),radius*Math.sin(a))<level)radius-=.4;
     const x=radius*Math.cos(a),z=radius*Math.sin(a),ground=bedAt(x,z);
     // Boats come in to the landing of a tower.
-    if(ground<-.7 || I.keptClear?.(x,z)<15)continue;
+    if(ground<-.7 || I.keptClear?.(x,z)<15 || I.campBeach?.clearance(x,z)<5)continue;
     const h=lerp(3.1,8.4,young**1.3)*lerp(.80,1.05,smooth(-.5,.5,ground));tree(x,z,ground,h,h*(.52+.20*r()));
   }
   I.groveJob={steps:buildGroveWood(I,branches)}; I.groveRoots=roots;
@@ -1921,4 +1930,4 @@ function* buildGroveStilts(roots){
 // Queued and resident coastal work, for the diagnostic panel (#435).
 const coastWork = () => ({tiles:pendingCoastalTiles.size, scenery:pendingScenery.size, groves:pendingGroves.size,
   shoreJobs:ShorePropagation.jobs.length, resident:nearbyScenery.size});
-export { noRelief, WoodlandMesh, ISL_CELL, Islands, coastWork, SleeperPassage, addIslandScrub, bindCoastalSurvey, islandAttributes, reliefInstances, buildAtollGrove, buildIslandMesh, buildScrubMesh, coastalRadius, coastalSurvey, collectMainlandBanks, collectShoreTurf, finishScenery, groveStilts, islHeightJ, islShapeJ, strandBed, islandMeshRows, nearbyScenery, nearTreeMeshes, needleIslandRows, needleSurveyMesh, outerSkerries, polarSceneryView, prepareGroveWood, requestScenery, scheduleCoastWork, islandSightRange };
+export { noRelief, WoodlandMesh, ISL_CELL, Islands, coastWork, SleeperPassage, addIslandScrub, bindCoastalSurvey, islandAttributes, reliefInstances, buildAtollGrove, buildIslandMesh, buildPalmGrove, buildScrubMesh, coastalRadius, coastalSurvey, collectMainlandBanks, collectShoreTurf, finishScenery, groveStilts, islHeightJ, islShapeJ, strandBed, islandMeshRows, nearbyScenery, nearTreeMeshes, needleIslandRows, needleSurveyMesh, outerSkerries, polarSceneryView, prepareGroveWood, requestScenery, scheduleCoastWork, islandSightRange };

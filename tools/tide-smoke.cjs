@@ -56,11 +56,11 @@ function channel(tide) {
   return {grounded: !!Boat.shoal, through: through(), seconds, sill: -Math.max(...middle.map(p => p[2]))};
 }
 function berths() {
-  const {Tide, S, Boat, Waves, Weather, Islands, Anchorage, CampShore, HomeBay, TowerLives, PineCampSite, HARBOURS, homeBayBerth, FLEET, UI} = sailQA;
+  const {Tide, S, Boat, Waves, Weather, Islands, Anchorage, CampShore, HomeBay, TowerLives, campBeaches, HARBOURS, homeBayBerth, FLEET, UI} = sailQA;
   const {times, levels, put} = tideQA, faults = [], places = [
     ...HARBOURS.map(({id, x, z}) => ({id, x, z, reach: 40})),
     ...TowerLives.map(({site, reach}) => ({id: site.id, ...site.landingWater, reach, ground: site.ground(...Object.values(site.local(site.landing.x, site.landing.z)))})),
-    {id: 'pine', ...PineCampSite.landingWater, reach: 25, ground: PineCampSite.ground(2.4, -7)}
+    ...campBeaches.map(beach => ({id: beach.id, ...beach.landingWater, reach: 25, ground: beach.ground(...beach.ashore)}))
   ];
   for (const place of places) {
     if (place.ground < levels.high + .2) faults.push(place.id + ' landing under water');
@@ -77,7 +77,7 @@ function berths() {
     if (!HomeBay.canTie()) tied.push(ship.id + ' ' + Tide.level.toFixed(2));
   }
   // Off the pine landing towards the beach: water the sloop can lie in now and not at the next low.
-  const sloop = FLEET.find(ship => ship.id === 'sloop'), at = PineCampSite.landingWater, shore = PineCampSite.landing;
+  const sloop = FLEET.find(ship => ship.id === 'sloop'), {landingWater: at, landing: shore} = campBeaches[0];
   UI.board(sloop); S.wt = times.high;
   const answers = Array.from({length: 40}, (_, i) => {
     const point = {x: at.x + (shore.x - at.x) * i / 40, z: at.z + (shore.z - at.z) * i / 40}, survey = Anchorage.survey(point, sloop, 0, null);

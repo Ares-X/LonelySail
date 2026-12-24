@@ -27,6 +27,7 @@ struct gl_DefaultUniformBlock {
     uFogDen: f32,
     uSkyFog: f32,
     uNight: f32,
+    uSeaFire: f32,
     uSkyEye: vec3<f32>,
     uSquall: vec2<f32>,
     uWeatherMix: vec4<f32>,

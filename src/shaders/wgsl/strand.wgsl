@@ -2,7 +2,7 @@
 // cross along the straight sides of the terrain's cells. Both hand this strip over to the same shading, worked out from the
 // smooth bed in uStrandMap (world/strand.js) at the point they cover, so the crossing leaves no mark: where the water ends
 // is decided here. Each includes this text with strand-bed.wgsl and thin-lace.wgsl, declares uBubbleRaft and the uniforms uSwash,
-// uSurf, uSunDir, uMoonDir, uAmbTop, uNight and uShallow, and gives its own light and mirrored sky.
+// uSurf, uSunDir, uMoonDir, uAmbTop, uNight, uShallow and uSeaFire, and gives its own light and mirrored sky.
 
 fn strandHash(p: vec2<f32>) -> f32 {
     var q = fract(vec3<f32>(p.x, p.y, p.x) * 0.1031f);
@@ -195,5 +195,6 @@ fn strandLight(s: Strand, base: vec3<f32>, V: vec3<f32>, sunlight: vec3<f32>, mo
     colour += sunlight * glint * s.sheen * (0.25f + 2.5f * mirror);
     // Foam stands a finger high and lights from every side.
     let froth = vec3<f32>(0.8f, 0.82f, 0.81f) * (sunlight * (0.12f + 0.62f * max(L.y, 0f)) + moonlight * 0.4f + unnamed.uAmbTop * 0.8f + thrown * 1.5f + fill * 0.8f);
-    return mix(colour, froth, vec3(0.92f * s.foam));
+    // On the nights when the sea is alight, what breaks on the sand shines by itself.
+    return mix(colour, froth, vec3(0.92f * s.foam)) + vec3<f32>(0.009f, 0.092f, 0.145f) * (unnamed.uNight * unnamed.uSeaFire * s.foam);
 }

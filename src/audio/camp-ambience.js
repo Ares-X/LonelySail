@@ -2,7 +2,7 @@ import { clamp, mulberry32, smooth } from '../core/math.js';
 import { Snd } from './soundscape.js';
 import { CampCooking, CampLife } from '../voyage/aboard.js';
 
-// Local voices for Pine Bay. Wind, breaking water, sea rain and thunder keep their voyage buses.
+// Local voices of a camping beach. Wind, breaking water, sea rain and thunder keep their voyage buses.
 function makeCampSounds(ctx) {
   const rate=24000, random=mulberry32(163048);
   const buffer=seconds=>ctx.createBuffer(1,Math.round(seconds*rate),rate);
@@ -53,7 +53,18 @@ function makeCampSounds(ctx) {
     grain(tarp,at,76+random()*95,.025+random()*.038,.06+random()*.16,1.4);
     grain(tarp,at+.04+random()*.12,178+random()*98,.018,.085,1.7);
   }
-  return {flame,embers,roof,wood,stepA,stepB,tarp};
+  // A small owl on one note, drawn out and let fall at the end.
+  const voiced=(seconds,at)=>{ const sound=buffer(seconds), out=sound.getChannelData(0); let phase=0;
+    for (let i=0;i<out.length;i++) { const t=i/rate, [hz,level,rough]=at(t); phase+=2*Math.PI*hz/rate; out[i]=level*(Math.sin(phase)+.18*Math.sin(2*phase)+rough*(random()*2-1)); }
+    return sound; };
+  const owl=voiced(.62,t=>[1240-90*smooth(.34,.58,t),.5*smooth(0,.05,t)*(1-smooth(.36,.6,t)),.015]);
+  // A petrel purrs in its burrow, and breaks the purr with a hiccup.
+  const petrel=voiced(2.3,t=>{ const hiccup=smooth(1.62,1.66,t)*(1-smooth(1.80,1.92,t)), purr=smooth(0,.25,t)*(1-smooth(1.48,1.6,t));
+    return [760+60*Math.sin(t*9)+900*hiccup,.34*purr*(.35+.65*Math.max(0,Math.sin(2*Math.PI*29*t)))+.42*hiccup,.22]; });
+  // The ice wall settling: a long low groan under a run of small cracks.
+  const groan=voiced(4.4,t=>[64-19*smooth(.3,3.6,t)+7*Math.sin(t*5.2),.62*smooth(0,.7,t)*(1-smooth(2.4,4.3,t))*(.72+.28*Math.sin(2*Math.PI*(7+3*t)*t)),.05]);
+  for (let i=0;i<9;i++) grain(groan,.12+random()*2.2,210+random()*520,.004+random()*.011,.06+random()*.24,1.5);
+  return {flame,embers,roof,wood,stepA,stepB,tarp,owl,petrel,groan};
 }
 
 const CAMP_SOUNDS={
@@ -65,12 +76,17 @@ const CAMP_SOUNDS={
   sandStepA:{recording:'campSandStepA',alternate:'campStepA',synth:'stepA'},
   sandStepB:{recording:'campSandStepB',alternate:'campStepB',synth:'stepB'},
   ignite:{recording:'campIgnite'},
-  night:{recording:'campNight'}, tarp:{synth:'tarp'}
+  night:{recording:'campNight'}, tarp:{synth:'tarp'},
+  owl:{synth:'owl'}, petrel:{synth:'petrel'}, groan:{synth:'groan'}
 };
+// What is heard on each beach after dark: how thick the insects are, and who calls now and then, from how far.
+const chance=mulberry32(90173);
+const NIGHT={pine:{insects:1,call:'owl',every:[9,34],level:.075}, palm:{insects:.4}, basalt:{insects:0,call:'petrel',every:[4,15],level:.15},
+  mangrove:{insects:1.3}, ice:{insects:0,call:'groan',every:[28,85],level:.42,allDay:true}};
 
 const CampAudio = {
   fireOn:true, rainOn:true, visit:null, lastFeed:0, elapsed:0,
-  buffers:null, loops:new Map(), transients:new Set(), woodEvents:0,
+  nextCall:null, buffers:null, loops:new Map(), transients:new Set(), woodEvents:0,
 
   recording(name) {
     const {recording,alternate}=CAMP_SOUNDS[name];
@@ -161,14 +177,14 @@ const CampAudio = {
 
   leave(immediate=false) {
     if(this.visit!==null)Snd.stopGrill();
-    this.visit=null;
+    this.visit=null; this.nextCall=null;
     for(const voice of this.loops.values())this.quiet(voice,immediate);
     for(const voice of this.transients)this.quiet(voice,immediate);
   },
 
-  mixSite({elapsed,weather,listener,pinesPoint,canvasPoint}) {
+  mixSite({beach,elapsed,weather,listener,brushPoint,canvasPoint}) {
     const wind=Math.hypot(weather.windX,weather.windZ);
-    const [pineDistance,pinePan]=Snd.location(...pinesPoint);
+    const [pineDistance,pinePan]=Snd.location(...brushPoint);
     const pineReach=1/(1+(pineDistance/15)**1.7);
     const gust=.81+.13*Math.sin(elapsed*1.54)+.09*Math.sin(elapsed*3.7);
 
@@ -178,7 +194,17 @@ const CampAudio = {
     const insectWeather=(1-smooth(.12,.58,weather.rain))*(1-smooth(6,15,wind));
     // They sing through the evening. In the small hours only a few are left.
     const late=weather.hour<12 ? smooth(.5,3.5,weather.hour) : 0;
-    this.bed('night',.29*pineReach*darkness*insectWeather*(1-.74*late),pinePan,.98,elapsed);
+    const {insects,call,every,level,allDay}=NIGHT[beach];
+    this.bed('night',.29*insects*pineReach*darkness*insectWeather*(1-.74*late),pinePan,.98,elapsed);
+    if (call) {
+      const wait=()=>elapsed+every[0]+(every[1]-every[0])*chance();
+      this.nextCall??=wait();
+      if (elapsed>=this.nextCall) {
+        this.nextCall=wait();
+        const heard=(allDay ? 1 : darkness)*(1-smooth(.2,.7,weather.rain))*(1-.8*smooth(8,18,wind));
+        if (heard>.05 && !this.transients.size) this.transient(call,level*heard*(.55+.6*chance()),clamp(pinePan+1.2*(chance()-.5),-1,1),0,.92+.16*chance());
+      }
+    }
 
     const [canvasDistance,canvasPan]=Snd.location(...canvasPoint);
     const clothReach=1/(1+(canvasDistance/4)**2);
