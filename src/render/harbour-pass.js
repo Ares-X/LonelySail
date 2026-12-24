@@ -60,7 +60,7 @@ function bindGroundLight(P,inland) {
   if (P.inland===inland) return;
   // Within four walls no sun or moon falls on anything, and only a little of the sky comes in.
   const walls=inland==='walls', sky=walls ? .26 : 1;
-  if (walls || P.inland==='walls') for (const [name,light] of [['uSunCol',scale3(Sky.sunCol,+!walls)],['uMoonCol',scale3(Sky.moonCol,+!walls)],
+  if (walls || P.inland==='walls') for (const [name,light] of [['uSunCol',scale3(Sky.sunCol,+!walls)],['uMoonCol',scale3(Sky.moonCol,+!walls)],['uHorizonBias',scale3(Sky.horizonBias,+!walls)],
     ['uDiffuseTop',scale3(Sky.ambTop,sky)],['uAmbTop',scale3(Sky.solidSky,sky)]]) setU(P,name,light);
   P.inland=inland;
   const high=Math.max(0,Sky.sunDir[1]);
