@@ -10,6 +10,7 @@ import { S } from '../voyage/state.js';
 import { Islands } from '../world/coastlines.js';
 import { Globe, HARBOURS, moonGateIsland, moonGateSight } from '../world/geography.js';
 import { Waves } from '../world/waves.js';
+import { Tide } from '../world/tide.js';
 import { Weather } from '../world/weather.js';
 import original from '../i18n/harbour-services.zh.js';
 import fish from '../i18n/fishing-species.zh.js';
@@ -98,7 +99,7 @@ const FogWater = (() => {
     ship.speed=lerp(ship.speed||0,targetSpeed,1-Math.exp(-dt*.65));
     const next=Math.min(track[track.length-1].end,along+Math.min(Math.max(0,ahead),dt*ship.speed));
     const at=position(track,next);
-    if(Islands.chartDepth(at.x,at.z)>-2){ship.speed=0;return;}
+    if(Islands.chartDepth(at.x,at.z)>Tide.level-2){ship.speed=0;return;}
     ship.x=at.x;ship.z=at.z;ship.along=next;
   }
   const canvas={cloth:[.58,.236,.092],jib:[.83,.68,.44]};

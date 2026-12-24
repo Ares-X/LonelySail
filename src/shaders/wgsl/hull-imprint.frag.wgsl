@@ -11,6 +11,7 @@ struct gl_DefaultUniformBlock {
     uPassageHull: vec3<f32>,
     uPassageFront: array<vec4<f32>, 6>,
     uPassageAxis: array<Padded_vec2_f32, 6>,
+    uTide: f32,
     uStormSwell: array<vec4<f32>, 2>,
     uBoatInv: mat4x4<f32>,
     uHullSize: vec4<f32>,
@@ -33,7 +34,7 @@ struct Padded_vec2_f32 {
 // The mesh of ocean.vert.wgsl at its finest open-sea spacing, 0.4 m.
 fn openSea(xz: vec2<f32>) -> vec3<f32> {
     let sp = .4f;
-    var P = vec3(xz.x, shoreSwell(xz, unnamed.uLag, 1f, 1f).z, xz.y);
+    var P = vec3(xz.x, unnamed.uTide + shoreSwell(xz, unnamed.uLag, 1f, 1f).z, xz.y);
     var packet = vec2(0f);
     for (var i = 0i; i < 17i; i++) {
         let w = unnamed.uW[i];

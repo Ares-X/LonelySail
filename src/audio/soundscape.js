@@ -12,6 +12,7 @@ import { M4, TAU, clamp, lerp, mulberry32, smooth } from '../core/math.js';
 import { SURGE_WAVE } from '../shaders/sky.js';
 import { junkShelter } from '../vessels/junk-geometry.js';
 import { Waves } from '../world/waves.js';
+import { Tide } from '../world/tide.js';
 import { hullData } from '../vessels/hull-data.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { vnJ } from '../core/noise.js';
@@ -598,7 +599,7 @@ const Snd = {
       return;
     }
     const [px, pz] = nearest, reach = 1-smooth(4, 72, distance);
-    const lap = smooth(-.22, .36, Waves.height(px, pz)/(.23+waveH));
+    const lap = smooth(-.22, .36, (Waves.height(px, pz)-Tide.level)/(.23+waveH));
     const swell = smooth(.08, 2.2, waveH), now = this.ctx.currentTime;
     // A working harbour carries a little crockery from the shore end of its pier at dusk.
     if (nearestPort!==homeBayBerth && sunHeight<-.02 && distance<43 && this.ambientLevel) {
@@ -754,7 +755,7 @@ const Snd = {
         const facing = (dx*swellDir[0] + dz*swellDir[1])/distance;
         coast *= .30 + .70*smooth(-.65, .80, facing);
         const reach = s.shore / distance;
-        const shoreHeight = Waves.height(x + dx*reach, z + dz*reach);
+        const shoreHeight = Waves.height(x + dx*reach, z + dz*reach)-Tide.level;
         rock = s.island.type === 1 || s.island.type === 3 ? 1 : 0;
         breaker = smooth(-.03, .33, shoreHeight / (.12+H)) ** (1 + rock);
         this.P(this.shorePan.pan, .77*clamp(s.shore/3,-1,1)*this.directionPan(dx,dz), .32);

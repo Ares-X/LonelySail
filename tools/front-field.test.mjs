@@ -40,7 +40,7 @@ const src=file=>readFileSync(new URL('../src/'+file,import.meta.url),'utf8');
 test('the CPU hull and the ocean vertex shader sample the same six detached packets',()=>{
   // Run the production height sampler and capture the actual uniform upload.
   const uploads={},mod={};
-  const host={...ocean,smooth,NW:17,ND:12,ShorePropagation:{bind(){}},Islands:{bindShoals(){}},setU:(_,key,value)=>uploads[key]=value};
+  const host={...ocean,smooth,NW:17,ND:12,ShorePropagation:{bind(){}},Islands:{bindShoals(){}},Tide:{level:0},setU:(_,key,value)=>uploads[key]=value};
   compileFunction(transformSync(src('world/waves.js'),{format:'cjs'}).code,['module','require'])(mod,()=>host);
   const {Waves:w}=mod.exports;
   const wgsl=src('shaders/wgsl/sea-displacement.wgsl');

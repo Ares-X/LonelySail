@@ -7,6 +7,7 @@ struct Padded_i32 {
 }
 
 struct gl_DefaultUniformBlock {
+    uTide: f32,
     uCamPos: vec3<f32>,
     uBoatPos: vec3<f32>,
     uSunDir: vec3<f32>,
@@ -219,7 +220,7 @@ fn main(@location(0) vWorld: vec3<f32>, @location(1) vNormal: vec3<f32>, @locati
         facets.facet * resolved * (.15f + .28f * smoothstep(.035f, .22f, ridge)));
     let broad = tilted(swell, along, onward, heading, stretch, ripples.carrier * .77f);
     let variance = ripples.variance + facets.variance + .009f * wind.beaten * smoothstep(.045f, .26f, fp);
-    let skin = Skin(V, dist, fp, vWorld.y, swell, N, mirrorN, broad, variance, resolved, facets.bristle, max(glass * (2f - glass), evening * .68f), evening);
+    let skin = Skin(V, dist, fp, vWorld.y - unnamed.uTide, swell, N, mirrorN, broad, variance, resolved, facets.bristle, max(glass * (2f - glass), evening * .68f), evening);
 
     // The sky, the coast and the next wave on it.
     let mirror = mirrorSky(skin, wind);

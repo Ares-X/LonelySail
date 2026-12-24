@@ -5,6 +5,7 @@ import { Globe, tabletSite } from '../../world/geography.js';
 import { inView, M4, TAU, add3, clamp, lerp, mulberry32, norm3, scale3, smooth } from '../../core/math.js';
 import { State, bindTexture, draw, drawPoints, fullscreen, setU } from '../gpu.js';
 import { Waves } from '../../world/waves.js';
+import { Tide } from '../../world/tide.js';
 import { ShorePropagation } from '../../world/shore-propagation.js';
 import { RockSurf } from '../../world/rock-surf.js';
 import { Sky } from '../../world/sky.js';
@@ -164,7 +165,7 @@ function bindScenery(program,vp,eye,lightVP,lanternPos,mirrored) {
   setU(program,'uBreakerReach',breakingReach());
   setU(program,'uVP',vp); setU(program,'uCamPos',eye);
   // What lies under the sea leaves the mirror. The main view passes a plane that cuts nothing.
-  setU(program,'uMirrorPlane',mirrored?[0,1,0,0]:[0,0,0,0]);
+  setU(program,'uMirrorPlane',mirrored?[0,1,0,-Tide.level]:[0,0,0,0]);
   bindTexture(program,'uBoatShadow',shadowTex); bindTexture(program,'uSkyReflection',reflectionTex); setU(program,'uLightVP',lightVP);
   // Read only where a coast has a survey, which binds its own tiles.
   bindTexture(program,'uIslandReliefMap',noRelief()); bindTexture(program,'uLastReliefMap',noRelief());
@@ -206,7 +207,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
   }else if(terrain==='resolve'){
     setU(P,'uCamPos',eye); bindTexture(P,'uShaded',RT.shadedTex);
   }
-  setU(P,'uVP',vp); setU(P,'uCamXZ',[eye[0],eye[2]]); setU(P,'uReflectionPass',+mirrored);
+  setU(P,'uVP',vp); setU(P,'uCamXZ',[eye[0],eye[2]]); setU(P,'uReflectionPass',+mirrored); setU(P,'uTide',[Tide.level,Tide.wetMark]);
   const viewScale=.5/Math.tan(Cam.fov/2);
   const mainFocalPixels=RT.h*viewScale, focalPixels=mirrored?MirrorView.h*.84*viewScale:mainFocalPixels;
   for (const I of Islands.active) {
@@ -323,7 +324,10 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
   setU(P,'uModel',M4.ident()); setU(P,'uWet',W.rain*.55);
   if (Birds.soup.count && omit!==Birds) draw(P,Birds.soup.mesh,State.opaque,0,Birds.soup.count);
   setU(P,'uWet',1);
-  if (Activity.fishing !== 'off' || Schools.surfacing.length || Schools.leap || Boat.lashed) FishingVisual.draw(mirrored,vp,eye);
+  if (Activity.fishing !== 'off' || Schools.surfacing.length || Schools.leap || Boat.lashed) {
+    setU(PR.tackle,'uTide',Tide.level);
+    FishingVisual.draw(mirrored,vp,eye);
+  }
   if(Fish.count && omit!==Fish)Fish.draw(vp,eye,mirrored);
   if(ReefSwimmers.bodies.length)ReefSwimmers.draw(vp,eye,mirrored);
   for (const whale of Whales.list) {

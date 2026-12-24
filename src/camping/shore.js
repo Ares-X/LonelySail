@@ -6,6 +6,7 @@ import { Globe } from '../world/geography.js';
 import { canvas } from '../render/context.js';
 import { add3, angWrap, clamp, lerp, smooth } from '../core/math.js';
 import { Waves } from '../world/waves.js';
+import { Tide } from '../world/tide.js';
 import { Weather } from '../world/weather.js';
 import { PineCampSite } from './site.js';
 import { DeckWalk } from '../voyage/deck-walk.js';
@@ -167,7 +168,7 @@ const CampShore = {
   land() {
     if (!this.canLand()) return false;
     const anchor=Anchorage.point;
-    if (typeof Anchorage.survey(anchor,Boat.ship,Freight.cargoKg,voyagePosition())==='string') return false;
+    if (typeof Anchorage.survey(anchor,Boat.ship,Freight.cargoKg,voyagePosition(),Tide.level)==='string') return false;
     this.active=true; this.anchor=anchor; this.ship=Boat.ship;
     this.player={...this.site.landing}; this.stride=0; this.gaitAmount=0; this.bob=0;
     this.stepDistance=0; this.rightStep=false;

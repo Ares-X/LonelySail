@@ -12,6 +12,7 @@ import { Schools } from '../wildlife/schools.js';
 import { Birds } from '../wildlife/seabirds.js';
 import { Whales } from '../wildlife/whales.js';
 import { Islands } from '../world/coastlines.js';
+import { currentAt } from '../world/currents.js';
 import { DriftLantern } from '../world/drift-lantern.js';
 import { DEPARTURE, Globe, SeaRegions } from '../world/geography.js';
 import { makeSeaEncounterDirector } from '../world/sea-encounter-director.js';
@@ -118,7 +119,8 @@ function beginFishPass(random) {
 }
 function beginLantern(random,W) {
   const drive=.12+.07*Math.max(0,Math.min(4,W.wind));
-  const vx=drive*Math.sin(Waves.windAng)+.06*(random()-.5), vz=drive*Math.cos(Waves.windAng)+.06*(random()-.5);
+  const set=currentAt(Weather.absX(),Weather.absZ());
+  const vx=set[0]+drive*Math.sin(Waves.windAng)+.06*(random()-.5), vz=set[1]+drive*Math.cos(Waves.windAng)+.06*(random()-.5);
   const spot=waterAhead(random,32,-5,(x,z)=>[60,115,170].every(age=>Islands.heightAt(x+vx*age,z+vz*age)<-5));
   if(!spot)return null;
   return {...absolute(spot),vx,vz,yaw:random()*TAU,startedAt:S.simT,expiresAt:S.simT+180};
@@ -283,10 +285,11 @@ export const FreeSeaEncounters={
     if(event?.packet && !sailPacket(event)){director.end();return null;}
     const adrift=event?.crate || event?.wreck;
     if(adrift && !adrift.lift){
-      const drift=(S.simT-event.at)*(event.wreck ? .008 : .024)*W.wind;
+      const elapsed=S.simT-event.at, leeway=(event.wreck ? .008 : .024)*W.wind;
+      const set=currentAt(adrift.x,adrift.z);
       event.at=S.simT;
-      adrift.x+=Math.sin(Waves.windAng)*drift;
-      adrift.z+=Math.cos(Waves.windAng)*drift;
+      adrift.x+=(set[0]+Math.sin(Waves.windAng)*leeway)*elapsed;
+      adrift.z+=(set[1]+Math.cos(Waves.windAng)*leeway)*elapsed;
     }
     return event;
   },

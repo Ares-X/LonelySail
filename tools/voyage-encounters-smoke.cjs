@@ -82,6 +82,8 @@ async function playEncounter(page) {
     for (let i=0;i<1750;i++) {
       sailQA.step(.025);
       const w=sailQA.VoyageEncounters.active?.whale;
+      // The glass looks ahead of the boat. Steer for the whale, whatever the current does.
+      if (w) sailQA.TouchHelm.set(2.4*sailQA.Boat.yawRate-2.8*sailQA.angWrap(Math.atan2(w.x-sailQA.Boat.x,w.z-sailQA.Boat.z)-sailQA.Boat.heading));
       if (!w || w.state!=='surface' || w.t<3.1 || !sailQA.VoyageEncounters.sighting(w)) continue;
       sailQA.Cam.mode=3;
       sailQA.Cam.dbgPos=[sailQA.Boat.x+16,Math.max(6,sailQA.Boat.y+6),sailQA.Boat.z];

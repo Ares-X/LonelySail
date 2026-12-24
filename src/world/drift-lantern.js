@@ -10,6 +10,7 @@ import { addDriftLanternCage } from '../vessels/parts/drift-lantern-cage.js';
 import { addDriftLanternFooting, addDriftLanternPontoons } from '../vessels/parts/drift-lantern-timbers.js';
 import { ihash } from '../core/noise.js';
 import { Islands } from './coastlines.js';
+import { currentAt } from './currents.js';
 import { VoyageEncounters } from './voyage-encounters.js';
 import { worldPropCollectors } from '../render/harbour-scene.js';
 import { Cam } from '../voyage/camera.js';
@@ -47,8 +48,9 @@ const DriftLantern = {
     const fore=90+random()*46, cross=165+random()*39, sign=random()<.5?-1:1;
     const [fx,fz]=Boat.fwd();
     const drift=.12+.07*clamp(W.wind,0,4);
-    const vx=drift*Math.sin(Waves.windAng)+.06*(random()-.5);
-    const vz=drift*Math.cos(Waves.windAng)+.06*(random()-.5);
+    const set=currentAt(Waves.originX+Boat.x,Waves.originZ+Boat.z);
+    const vx=set[0]+drift*Math.sin(Waves.windAng)+.06*(random()-.5);
+    const vz=set[1]+drift*Math.cos(Waves.windAng)+.06*(random()-.5);
     for (const side of [sign,-sign]) {
       const x=Boat.x+fx*fore+fz*cross*side, z=Boat.z+fz*fore-fx*cross*side;
       if (this.inView(x,z,5)) continue;

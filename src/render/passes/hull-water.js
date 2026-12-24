@@ -99,7 +99,7 @@ function froth({way, stir}) {
 }
 const bands = new Float32Array(4*NW), steepness = new Float32Array(4*Math.ceil(NW/4));
 function age(pose, dt, lag, start, first) {
-  const metres = HullWater.span/N, x = pose.centreX - Waves.originX, z = pose.centreZ - Waves.originZ;
+  const metres = HullWater.span/N, x = pose.centreX - HullWater.originX, z = pose.centreZ - HullWater.originZ;
   const slide = .012*Weather.cur.wind;
   setU(whiten, 'uStep', [dt, metres, +start, pose.t % 512]);
   setU(whiten, 'uEdge', [inTile(pose.centreX, 2*HullWater.span)/metres, inTile(pose.centreZ, 2*HullWater.span)/metres, .47*F, .5*N]);
@@ -174,16 +174,16 @@ function originHeight({inv}) { return -(inv[4]*inv[12] + inv[5]*inv[13] + inv[6]
 // Texels from the floating origin to the tile's corner, texels per metre, and how far the solved water counts.
 function nearTile() {
   const perMetre = N/HullWater.span;
-  return [inTile(Waves.originX)*perMetre, inTile(Waves.originZ)*perMetre, perMetre, state.strength];
+  return [inTile(HullWater.originX)*perMetre, inTile(HullWater.originZ)*perMetre, perMetre, state.strength];
 }
 export function bindHullWater(P) {
   bindTexture(P, 'uHullWave', raised.texture); bindTexture(P, 'uHullSlope', slopes.texture);
   bindTexture(P, 'uFroth', froths[state.froth].froth); bindTexture(P, 'uFrothDrift', froths[state.froth].drift);
   bindTexture(P, 'uBubbleRaft', bubbleRaft);
   const perMetre = N/HullWater.span, newest = state.last;
-  const x = newest ? newest.centreX - Waves.originX : 0, z = newest ? newest.centreZ - Waves.originZ : 0;
+  const x = newest ? newest.centreX - HullWater.originX : 0, z = newest ? newest.centreZ - HullWater.originZ : 0;
   setU(P, 'uNearTile', nearTile());
   // The foam's pattern repeats a whole number of times over its tile.
-  setU(P, 'uFrothTile', [inTile(Waves.originX, 2*HullWater.span)*perMetre/F, inTile(Waves.originZ, 2*HullWater.span)*perMetre/F, perMetre/F, Math.round(2*HullWater.span/2.048)]);
+  setU(P, 'uFrothTile', [inTile(HullWater.originX, 2*HullWater.span)*perMetre/F, inTile(HullWater.originZ, 2*HullWater.span)*perMetre/F, perMetre/F, Math.round(2*HullWater.span/2.048)]);
   setU(P, 'uNearCentre', [x, z, .5*HullWater.span]);
 }

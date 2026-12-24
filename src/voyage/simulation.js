@@ -2,6 +2,7 @@ import { Activity } from './activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { angWrap, clamp, lerp, smooth, M4 } from '../core/math.js';
 import { crossingPole } from '../world/polar-passages.js';
+import { currentAt } from '../world/currents.js';
 import { Globe, harbourNear } from '../world/geography.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
@@ -46,8 +47,20 @@ function advanceVoyageSea(dt) {
   return advanceSeaState(dt, W, Weather.windBearing(W.storm), Weather.absX(), Weather.absZ());
 }
 const crestWatch={fast:false,closing:0};
+// The current takes hold of the hull over a few seconds. A float on the water and a swimmer beside the boat are kept in
+// place over the ground, while in a real stream they and the boat drift along together. Until fishing and rescue read
+// currentAt themselves, the water stands still for as long as either is out (#97). A trolled lure already runs with it.
+const streamHere=[0,0];
+function meetCurrent(dt,harbourCircuit) {
+  const still=harbourCircuit || (Activity.fishing!=='off' && !Fishing.troll) || Activity.survival!=='aboard';
+  if (still) streamHere.fill(0);
+  else currentAt(Weather.absX(),Weather.absZ(),streamHere);
+  const ease=-Math.expm1(-dt/2);
+  for (const i of [0,1]) Boat.stream[i]+=(streamHere[i]-Boat.stream[i])*ease;
+}
 function advanceVoyageHull(dt,helmDt,W,controls,observer=false,fast=false) {
   const harbourCircuit=!observer && isDeparturePreview();
+  if (!observer) meetCurrent(dt,harbourCircuit);
   const n = Math.ceil(dt / 0.02); let slam = 0, landing = null; const px = Boat.x, pz = Boat.z;
   for (let i = 0; i < n; i++) {
     Waves.update(S.simT - dt + (i + 1) * dt / n);

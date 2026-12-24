@@ -3,6 +3,7 @@ import { M4, TAU, clamp, lerp, mulberry32, smooth } from '../core/math.js';
 import { NW, SURGE_WAVE } from '../shaders/sky.js';
 import { CLAW_OPENING } from '../shaders/vessels.js';
 import { Waves } from '../world/waves.js';
+import { Tide } from '../world/tide.js';
 import { hullData } from './hull-data.js';
 import { floatHull, gravity, keelDraft, sampleHullFlow, seaDensity, waterplanes } from './hull-dynamics.js';
 import { hasTemper } from './fleet-catalog.js';
@@ -163,8 +164,9 @@ function sailForces(boat,sails,windX,windZ,dt,mastPlan) {
   return {side,drive,vertical,heel,yaw};
 }
 function keelContact(x, z, sinH, cosH, ship, sections, extraDraft=0) {
-  const draft = keelDraft(ship)+extraDraft, wx = x + Waves.originX, wz = z + Waves.originZ;
-  let floor = -draft, contact = null;
+  // The keel hangs from the sea at this tide, over a bed that stays where it is.
+  const keel = Tide.level-keelDraft(ship)-extraDraft, wx = x + Waves.originX, wz = z + Waves.originZ;
+  let floor = keel, contact = null;
   for (const I of Islands.active) {
     const dx = wx - I.x, dz = wz - I.z, reach = I.R * 1.6 + ship.length;
     if (dx * dx + dz * dz > reach * reach) continue;
@@ -174,7 +176,7 @@ function keelContact(x, z, sinH, cosH, ship, sections, extraDraft=0) {
         const rx = sinH * section.z + cosH * side * section.edge;
         const rz = cosH * section.z - sinH * side * section.edge;
         const h = islHeightJ(I, dx + rx, dz + rz);
-        if (h <= -draft) continue;
+        if (h <= keel) continue;
         if (!contact || h > floor + .0001) {
           floor = h; contact = {I, rx, rz, count: 1};
         } else if (I === contact.I && Math.abs(h - floor) <= .0001) {
@@ -190,7 +192,7 @@ function keelContact(x, z, sinH, cosH, ship, sections, extraDraft=0) {
   const gx = islHeightJ(I, lx + .5, lz) - islHeightJ(I, lx - .5, lz);
   const gz = islHeightJ(I, lx, lz + .5) - islHeightJ(I, lx, lz - .5);
   const slope = Math.max(Math.hypot(gx, gz), .001);
-  return {nx: gx / slope, nz: gz / slope, lever: (rz * gx - rx * gz) / slope, depth: (floor + draft) / slope, burial: floor + draft};
+  return {nx: gx / slope, nz: gz / slope, lever: (rz * gx - rx * gz) / slope, depth: (floor - keel) / slope, burial: floor - keel};
 }
 // The strike timer is for damage and sound. Even a slow drift can leave the
 // keel resting on sand without a strike. Follow the downslope normal until
@@ -330,6 +332,9 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
   lineRoll-=.22*list;
   const waveResistance=sampleHullFlow(boat,sections,f[0],f[1],Waves,Waves.surge?NW:SURGE_WAVE);
   const flow=boat.waterFlow, accel=boat.waterAcceleration;
+  // All of the water moves with the current, and the waves' own motion rides on it. The hull only ever feels their sum.
+  const streamAcross=boat.streamAcross(), streamAhead=boat.streamAhead();
+  for(let i=0;i<3;i++){ flow[2*i]+=streamAcross; flow[2*i+1]+=streamAhead; }
   // The stern moves sideways as the hull yaws. Water pressure normal to the
   // blade both turns the boat and takes speed off when the helm is put over.
   // Put the tiller hard over only at anchor departure, before gathering way.
@@ -387,8 +392,10 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
     // In a big sea nobody drives her: a boat pushed off the crests at full pace goes over.
     // Stiffer ribs let the crew keep more of the pace. Sweeps cannot make up for too much sail.
     // Hands on the high rail can relieve part of the drag from a buried lee rail.
-    const pace=hullSpeed*Math.sqrt(boat.area)*(way+pointing)*whole*
-      (1-(.25-.07*fit.hull)*smooth(2,4.5,Waves.Hs))/Math.sqrt(lerp(1,buried,.8));
+    // Against a foul stream they pull harder, so the boat still gains on the land.
+    const pace=Math.max(hullSpeed*Math.sqrt(boat.area)*(way+pointing)*whole*
+      (1-(.25-.07*fit.hull)*smooth(2,4.5,Waves.Hs))/Math.sqrt(lerp(1,buried,.8)),
+      (Math.max(0,-streamAhead)+.5)*Math.sqrt(boat.area));
     crewForce=Math.max(0,drag-Fz+clamp(.7*(pace-(u-meanAhead)),-1.5,1.5)*ship.inertia)*
       smooth(0,.08,boat.area)*Math.min(wetHull,1)*(1-boat.spill);
   }
@@ -399,9 +406,9 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
   const keelAhead=u-flow[3], keelSide=(boat.v-flow[2])*(sameHull?boat.sectionWet[1]:1);
   boat.v += massRatio*((Fx*.55+lineSide+rudderSide-keelSide*(.32+2.4*Math.min(Math.abs(keelAhead),3)))/ship.inertia+sway)*dt;
   const rigMoment=rigForce.yaw;
-  const weatherMoment = -.13 * wetHull * heel * Math.abs(heel) * Math.max(u, 0) ** 2;
+  const weatherMoment = -.13 * wetHull * heel * Math.abs(heel) * Math.max(u - streamAhead, 0) ** 2;
   const yawDamping = wetHull*(.21+.20*Math.abs(keelAhead)+.08*lever*Math.abs(boat.yawRate))*boat.yawRate;
-  boat.yawRate += massRatio*(((rigMoment+weatherMoment+lineYaw-lever*rudderSide)/yawInertia-.0035*list*Math.max(u,0)-yawDamping)/ship.inertia+
+  boat.yawRate += massRatio*(((rigMoment+weatherMoment+lineYaw-lever*rudderSide)/yawInertia-.0035*list*Math.max(u-streamAhead,0)-yawDamping)/ship.inertia+
                    waterMoment/yawInertia)*dt;
   // Sweeps and backed sails bring the bow round at a steady rate even without way.
   // The blade alone turns her only when she is already moving fast.

@@ -1,5 +1,5 @@
 // How far the seabed lowers the waves over it, shared by the sea mesh (ocean.vert.wgsl) and whatever stands on that sea:
-// rain rings, breaking lips and their drops. Each includes this text and declares the uShoal uniforms and maps.
+// rain rings, breaking lips and their drops. Each includes this text and declares the uShoal uniforms and maps, and uTide.
 // Islands.bindShoals sets them with the waves (Waves.bind).
 
 // The seabed the waves feel near the nearest coasts, as Islands.shoalDepth
@@ -35,7 +35,7 @@ fn coastDepth(xz: vec2<f32>) -> f32 {
         }
         depth = min(depth, below);
     }
-    return depth;
+    return depth + unnamed.uTide;
 }
 
 // A wave stands no higher than about 0.4 of the depth beneath it; nearer the

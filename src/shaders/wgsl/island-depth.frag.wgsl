@@ -3,6 +3,7 @@
 diagnostic(off, derivative_uniformity);
 struct gl_DefaultUniformBlock {
     uReflectionPass: f32,
+    uTide: vec2<f32>,
 }
 
 @group(1) @binding(0) 
@@ -11,7 +12,7 @@ var<uniform> unnamed: gl_DefaultUniformBlock;
 @fragment
 fn main(@location(3) vH: f32) -> @location(0) vec4<f32> {
     // The main view needs the shallow sea floor; the reflection clips the terrain at water level.
-    let minimumHeight = select(-2.5f, 0f, unnamed.uReflectionPass > 0.5f);
+    let minimumHeight = unnamed.uTide.x + select(-2.5f, 0f, unnamed.uReflectionPass > 0.5f);
     if (vH < minimumHeight) {
         discard;
     }
