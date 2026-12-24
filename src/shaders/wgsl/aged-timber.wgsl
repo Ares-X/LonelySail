@@ -31,19 +31,19 @@ fn stockOf(kind: f32, painted: bool) -> Stock {
     if (painted && kind < .5f) { stock.coat = vec3f(.112f, .118f, .083f); }
     if (kind > .5f) {
         // Southern hardwood, oiled every season: red-brown where the oil has held, a warm drab where it has not.
-        stock.aged = vec3f(.168f, .138f, .106f);
+        stock.aged = vec3f(.245f, .192f, .138f);
         stock.heart = vec3f(1.32f, 1.02f, .86f);
         stock.fresh = vec3f(.190f, .098f, .048f);
         stock.trodden = vec3f(.255f, .204f, .146f);
         stock.handled = vec3f(.105f, .046f, .022f);
-        stock.coat = vec3f(.0370f, .0190f, .0105f);
+        stock.coat = vec3f(.0600f, .0305f, .0165f);
         stock.grey = .60f;
         stock.room = .74f;
         stock.first = -3.9f;
         stock.sheer = .92f;
         stock.lime = 1f;
         if painted {
-            stock.coat = vec3f(.150f, .036f, .020f);
+            stock.coat = vec3f(.180f, .042f, .023f);
             if (kind > 1.5f) { stock.coat = vec3f(.42f, .395f, .33f); }
             if (kind > 2.5f) { stock.coat = vec3f(.014f, .013f, .012f); }
         }
@@ -232,7 +232,8 @@ fn agedTimber(kind: f32, N: vec3f) -> AgedTimber {
     let open = landing * (1f - smoothstep(.12f, .5f, grime));
     film *= open * select(1f, .30f, cane);
     albedo *= 1f - .9f * grime;
-    albedo *= mix(vec3f(1f), vec3f(.40f, .385f, .385f), damp);
+    // Bare wood drinks the wet and goes dark. Oil and paint shed it.
+    albedo *= mix(vec3f(1f), mix(vec3f(.40f, .385f, .385f), vec3f(.78f, .76f, .75f), coat), damp);
     if (deck && film > 0f && vWash_1.y > 0f) {
         albedo = mix(albedo, vec3f(.72f, .8f, .78f), .68f * deckSuds(here.zx, smoothstep(.015f, .44f, vWash_1.y)));
     }

@@ -63,12 +63,12 @@ fn agedMatSail(uv: vec2f) -> AgedCanvas {
     // The dye stood up to the weather only in the lee of the battens and in the newer mats. Elsewhere the bare cane is coming through.
     let shelter = exp(-toSpar / .07f);
     let bleach = clamp(.47f + .62f * (broad - .5f) + .42f * (patchy - .5f) + .50f * (kin - .5f) + .22f * uv.y - .30f * shelter + .25f * (streak - .5f), .04f, .92f);
-    let cane = vec3f(.310f, .252f, .165f);
+    let cane = vec3f(.385f, .272f, .158f);
     // Cane never takes a dye as clean as cotton does: its own drab shows through even a new bath.
     let depth = dot(unnamed.uCanvasColor, vec3f(.3f, .59f, .11f));
     let dye = mix(depth * vec3f(1.20f, 1f, .62f), unnamed.uCanvasColor, .66f);
     var albedo = mix(.86f * dye, mix(cane, dye * .22f / max(depth, .08f), .30f), .88f * bleach);
-    albedo *= .74f + .34f * kin + .20f * (streak - .5f);
+    albedo *= .86f + .32f * kin + .20f * (streak - .5f);
     albedo *= 1f + weave.z * (.40f * (weave.x - .72f) + .34f * (weave.y - .5f));
     let fibre = agedNoise(turned * vec2f(290f, 21f)) + agedNoise(turned * vec2f(21f, 290f)) - 1f;
     albedo *= 1f + .20f * fibre * fine;
