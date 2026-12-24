@@ -13,6 +13,7 @@ import { MeshBuilder } from '../../vessels/geometry.js';
 import { CabinFittings } from '../../vessels/cabin-fitout.js';
 import { shipFit, sailDyes, prepareRunningRig, gaffHeadShift, sailArea } from '../../vessels/shipyard.js';
 import { Spray } from '../../vessels/sailing.js';
+import { DeckCatch } from '../../vessels/deck-catch.js';
 import { DeckWash } from '../../vessels/deck-wash.js';
 import { RigStrain } from '../../vessels/rig-strain.js';
 import { waterplanes } from '../../vessels/hull-dynamics.js';
@@ -78,6 +79,7 @@ function bindRigFlex(P,state,parts) {
   setU(P,'uRigFlexTransform',count?[1,0,0,count]:rigidSpars);
   return count;
 }
+const noCatch=[0,0,0,0];
 // render: the render state of the pass, as for gpu.js draw.
 function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = State.opaque) {
   setU(P,'uHullWash',state.hullWash || dryWash);
@@ -86,6 +88,8 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
   setU(P, 'uModel', model); setU(P, 'uApparent', apparent); setU(P, 'uRigKind', -1);
   const deckWet=P.u.uDeckWash && state===Boat && DeckWash.ship===state.ship && DeckWash.visible;
   if(deckWet) setU(P,'uDeckWash',DeckWash.packed);
+  const marked=P.u.uStain && state===Boat;
+  if(marked) { setU(P,'uCatch',DeckCatch.place); setU(P,'uCatchBody',DeckCatch.body); setU(P,'uStain',DeckCatch.stains); }
   const rig=prepareRunningRig(parts,state);
   const hullCount=filtered ? parts.hull.solidCount : parts.hull.count;
   const emptySeat=state===Boat && Activity.survival!=='aboard';
@@ -110,6 +114,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
     if (first<hullCount) draw(P,parts.hull,render,first,hullCount-first);
   }
   if(deckWet) setU(P,'uDeckWash',DeckWash.dry);
+  if(marked) setU(P,'uCatchBody',noCatch);
   if(pushing) drawPole(P,state,crew,phase,render);
   if (mastCount) setU(P,'uRigFlexTransform',rigidSpars);
   if(state.ship.id==='junk') CabinFittings.draw(P,state,render);
@@ -206,6 +211,7 @@ function drawVesselShadow(timer) {
     const caster=PR.shadow;
     setU(caster,'uVP',lightVP); setU(caster,'uCamXZ',[Boat.x,Boat.z]); setU(caster,'uT',vesselAnimationTime(S.t));
     drawVessel(caster,vessel,Boat,false,State.caster);
+    if(DeckCatch.model) { setU(caster,'uModel',M4.mul(Boat.model,DeckCatch.model)); draw(caster,DeckCatch.caster,State.caster); }
     endPass();
     timer?.end();
   }

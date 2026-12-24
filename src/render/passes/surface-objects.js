@@ -324,7 +324,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
   setU(P,'uWet',1);
   if (Activity.fishing !== 'off' || Schools.surfacing.length || Schools.leap || Boat.lashed) {
     setU(PR.tackle,'uTide',Tide.level);
-    FishingVisual.draw(mirrored,vp,eye);
+    FishingVisual.draw(mirrored,vp,eye,lightVP);
   }
   if(Fish.count && omit!==Fish)Fish.draw(vp,eye,mirrored);
   if(ReefSwimmers.bodies.length)ReefSwimmers.draw(vp,eye,mirrored);

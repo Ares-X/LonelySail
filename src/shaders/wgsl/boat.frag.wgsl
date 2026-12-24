@@ -52,6 +52,9 @@ struct gl_DefaultUniformBlock {
     uT: f32,
     uLeanShare: f32,
     uVeil: f32,
+    uCatch: vec4<f32>,
+    uCatchBody: vec4<f32>,
+    uStain: array<vec4<f32>, 6>,
 }
 
 @group(1) @binding(2) 
@@ -90,6 +93,28 @@ var<private> vM_1: f32;
 var<private> vC_1: vec3<f32>;
 var<private> vUV_1: vec2<f32>;
 var<private> o: vec4<f32>;
+
+// A fish on the planks, in the hull's own frame: how much it shuts out the sky, and how wet it has left the wood.
+fn deckCatch(world: vec3<f32>, normal: vec3<f32>) -> vec2<f32> {
+    let hull = mat3x3<f32>(unnamed.uModel[0].xyz, unnamed.uModel[1].xyz, unnamed.uModel[2].xyz);
+    let p = (world - unnamed.uModel[3].xyz) * hull;
+    let level = smoothstep(0.45f, 0.80f, dot(normal, hull[1])) * (1f - smoothstep(0.10f, 0.22f, abs(p.y - unnamed.uCatchBody.y)));
+    if (level <= 0f) { return vec2(0f); }
+    let d = p.xz - unnamed.uCatch.xy;
+    let heading = vec2<f32>(sin(unnamed.uCatch.z), cos(unnamed.uCatch.z));
+    let lift = unnamed.uCatchBody.z;
+    let q = vec2<f32>(dot(d, heading) / (0.52f * unnamed.uCatch.w + 0.6f * lift), (d.x * heading.y - d.y * heading.x) / (1.45f * unnamed.uCatchBody.x + 0.026f + 0.6f * lift));
+    let shade = unnamed.uCatchBody.w * 0.94f * exp(-1.05f * dot(q, q)) * exp(-5f * lift);
+    let ragged = 0.5f + 0.25f * sin(31f * p.x + 2.7f * sin(23f * p.z)) + 0.25f * sin(27f * p.z + 2.1f * sin(41f * p.x));
+    var wet = 0f;
+    for (var i = 0i; i < 6i; i++) {
+        let stain = unnamed.uStain[i];
+        if (stain.w > 0f) {
+            wet = max(wet, stain.w * (1f - smoothstep(0.55f, 1f, length(p.xz - stain.xy) / stain.z + 0.30f * (ragged - 0.4f))));
+        }
+    }
+    return vec2<f32>(shade, wet) * level;
+}
 
 fn lightningIrradiance(delta: ptr<function, vec3<f32>>) -> f32 {
     return (unnamed.uStrike.w/(1f+(dot((*delta), (*delta))*0.00000625f)));
@@ -2977,6 +3002,11 @@ fn shadeVessel() {
     }
     L = unnamed.uSunDir;
     ndl_2 = max(dot(N_2, L), 0f);
+    if (unnamed.uCatchBody.y != 0f) {
+        let left = deckCatch(vW_1, normalize(vN_1));
+        alb_1 = alb_1 * (1f - left.x) * (1f - 0.68f * left.y);
+        timberFilm = max(timberFilm * (1f - left.x), 0.45f * left.y * (1f - left.x));
+    }
     waterFilm = max(hullFilm, timberFilm);
     if (waterFilm > 0.005f) {
         let hullFilmValue = hullFilm;

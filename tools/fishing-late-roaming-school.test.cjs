@@ -33,7 +33,7 @@ export {PASSAGE_FRONTS,PASSAGE_WAVE_SPEED,STORM_WAVE_SPACING,STORM_WAVE_SPEED,ST
   'wildlife/flying-fish.js': 'export const Fish={surfaceRing(){}};',
   'wildlife/seabirds.js': `export const Birds={spawnHunters(s){${context}.hunters?.push(s);}};`,
   'journal/voyage-log.js': 'VoyageLog', 'harbour/fish-market.js': 'FishMarket',
-  'render/programs.js':'PR','render/static-targets.js':'reflectionTex','render/scene-resources.js':`import { fishingHand } from '../vessels/hull-geometry.js';
+  'render/programs.js':'PR','render/static-targets.js':'reflectionTex shadowTex','render/scene-resources.js':`import { fishingHand } from '../vessels/hull-geometry.js';
     import { sloopSpecification } from '../vessels/sloop-geometry.js';
     export const vessel={attach:{'fishing.hand':fishingHand(sloopSpecification,-.32,1.06,1.42)}};`,'render/mirror-target.js':'MirrorView',
   'storage/ledger.js': 'Ledger',

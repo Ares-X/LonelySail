@@ -121,7 +121,7 @@ const FishingStation = {
     const target = Fishing.target;
     let focus = add3(grip, scale3(fore, 12));
     focus[1] = Waves.height(focus[0], focus[2]) + .55;
-    let desiredEye = eye;
+    let desiredEye = eye, startled = 0;
     // The deep line enters the sea beside the hull. Look out past the tip, not down at the rail,
     // and keep the tip itself in view: it is all there is to read.
     const plumb=Fishing.deepDrop && (Fishing.deepWaiting || (Activity.fishing==='fight' && !Fishing.rail)) ?
@@ -152,12 +152,16 @@ const FishingStation = {
     } else if (Activity.fishing === 'landed' && Fishing.catchFish) {
       // Eyes follow the fish up out of the bag and rest on it in the hand.
       const fish=Fishing.catchFish, frame=holdFrame(grip,bearing,fish.length), held=FishingVisual.heldFish();
-      desiredEye=frame.eye;
-      const rest=add3(add3(frame.eye,scale3(fore,4)),scale3(right,narrow ? 0 : .02));
+      desiredEye=held.eye; startled=held.startled;
+      // The slip takes this much of a wide screen from the left. The fish goes in the middle of what is left.
+      const slip=innerWidth>680 ? clamp(414/innerWidth,0,.45)*(1-narrow) : 0, across=(1.22*fish.length+.20)/frame.reach/(1-.75*slip);
+      fov=clamp(2*Math.atan(Math.max(.18,.5*across/Math.min(aspect,1.9))),lerp(.40,.62,smooth(.10,.26,fish.length)),1.02+.42*narrow+.32*slip);
+      const rest=add3(add3(frame.eye,scale3(fore,4)),scale3(right,4*(.085*(1-narrow)-slip*Math.tan(fov/2)*aspect)));
       rest[1]-=.34+.20*narrow;
-      focus=mix3(held.p,rest,held.held);
-      const across=(1.22*fish.length+.20)/frame.reach;
-      fov=clamp(2*Math.atan(Math.max(.18,.5*across/Math.min(aspect,1.9))),lerp(.40,.62,smooth(.10,.26,fish.length)),1.02+.42*narrow);
+      // The slip covers the lower left. Look past the fish on that side, so it plays in the open part of the picture.
+      const ahead=norm3(add3(held.look,scale3(held.eye,-1))), beside=norm3(cross3(ahead,[0,1,0])), span=Math.hypot(...add3(held.look,scale3(held.eye,-1)));
+      const low=add3(add3(held.look,scale3(beside,-.20*span*(1-narrow))),[0,-.12*span*narrow,0]);
+      focus=mix3(low,rest,held.held);
       fov=lerp(.90,fov,held.held);
       if(this.catchView){ focus=mix3(focus,held.p,.82); fov*=.66; }
     } else if (target && ['cast','wait','retrieve','bite','fight'].includes(Activity.fishing)) {
@@ -286,10 +290,10 @@ const FishingStation = {
     }
     if(Activity.fishing==='fight' && Fishing.rodLanding){
       // Step back a little and watch the fish come, from the water to the hand.
-      const lift=Fishing.rodLanding, p=swingPose(lift,lift.age,bearing).mouth, frame=holdFrame(grip,bearing,Fishing.catchFish.length);
+      const lift=Fishing.rodLanding, p=swingPose(lift,lift.age).mouth, frame=holdFrame(grip,bearing,Fishing.catchFish.length);
       const near=smooth(0,.30,lift.age), home=smooth(.55,1,lift.age/lift.seconds);
       desiredEye=mix3(desiredEye,frame.eye,near);
-      const watch=mix3(lift.fall?.mouth ?? p,frame.at,.20+.30*home);
+      const watch=lift.fall?.mouth ?? p;
       focus=mix3(focus,watch,near);
       fov=lerp(fov,lerp(1.02,.90,home),near);
       up=[0,1,0];
@@ -315,7 +319,7 @@ const FishingStation = {
         focus = mix3(focus, release.target, follow);
       }
     }
-    const track = cam.first ? 1 : -Math.expm1(-dt * 6.4);
+    const track = cam.first ? 1 : -Math.expm1(-dt * (6.4+11*startled));
     cam.pos = mix3(cam.pos, desiredEye, track);
     cam.tgt = mix3(cam.tgt, focus, track);
     this.pierInSight=watchingFloat && this.pierBetween(cam.pos);
@@ -544,6 +548,13 @@ const FishingSound = {
       for(let i=0;i<5;i++)Snd.burst(Snd.brown,t+.055+i*.062,.050,root*2,.9,.42*force/(1+.5*i),'lowpass',gear,.003,root);
       const last=Snd.burst(Snd.pink,t+.40,.12,1500,1.2,.10*force,'bandpass',gear,.02,620);
       last.s.onended=()=>gear.disconnect();
+    } else if (event==='deck-slap') {
+      // A flat wet smack, and the hollow of the hull answering under the planks.
+      const mass=Math.sqrt(Fishing.catchFish.weight), force=level*touchGain*(.30+.34*Math.min(2.2,mass)), root=lerp(190,92,clamp(mass/2.4,0,1));
+      Snd.burst(Snd.white,t,.030,2700,.9,.30*force,'bandpass',gear,.0012,1000);
+      Snd.burst(Snd.pink,t+.004,.060,900,.8,.34*force,'bandpass',gear,.002,420);
+      const boards=Snd.burst(Snd.brown,t+.003,.17,root*2,1.4,.80*force,'lowpass',gear,.003,root);
+      boards.s.onended=()=>gear.disconnect();
     } else if (event==='kit') {
       // The latch releases before the tackle in its tray settles against the lid.
       const open=Snd.handTempo();
