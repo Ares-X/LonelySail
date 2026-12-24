@@ -358,7 +358,7 @@ const Schools = {
       track={time:S.t,points:[]};this.surfaceTracks.set(s,track);
     }
     track.time=S.t;
-    const shape=s.species.shape,form=FishingVisual.forms[shape]||FishingVisual.forms.silver;
+    const shape=s.species.shape,form=FishingVisual.form(s.species);
     const radius=angling?s.radius:clamp(s.R*.40,2.6,4.5);
     // Sample the crown of the shoulder at the fish mesh's +.055 body station.
     // The body is scaled to include the long snout on needlefish.
@@ -413,7 +413,7 @@ const Schools = {
       const originX=angling?Waves.originX:0, originZ=angling?Waves.originZ:0;
       const radius=angling?s.radius:clamp(s.R*.40,2.6,4.5);
       const flank=FishingVisual.color(s.species.color);
-      const form=FishingVisual.forms[s.species.shape] || FishingVisual.forms.silver;
+      const form=FishingVisual.form(s.species);
       this.poses.set([...flank,form[0]],(120+group)*4);
       this.poses.set([...FishingVisual.color(s.species.belly),form[1]],(126+group)*4);
       const visibility=angling ? s.source?.k ?? 1 : s.k;
@@ -440,7 +440,7 @@ const Schools = {
     this.survey.forEach((s,i)=>{if (!s.source || this.list.includes(s.source)) write(s,3+i,true);});
     string.forEach(({fish:{species,length},p:[x,y,z],yaw,pitch,roll,swim},i)=>{
       const group=3+i, slot=group*10, depth=Waves.height(x,z)-y, pale=.7*Fishing.floated;
-      const form=FishingVisual.forms[species.shape] || FishingVisual.forms.silver, belly=scale3(FishingVisual.color(species.belly),1+2*pale);
+      const form=FishingVisual.form(species), belly=scale3(FishingVisual.color(species.belly),1+2*pale);
       this.poses.set([...mix3(FishingVisual.color(species.color),belly,pale),form[0]],(120+group)*4);
       this.poses.set([...belly,form[1]],(126+group)*4);
       this.poses.set([x,z,yaw,length*Math.cos(pitch)],slot*4);

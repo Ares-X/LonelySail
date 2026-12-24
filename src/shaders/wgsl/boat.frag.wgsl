@@ -67,6 +67,9 @@ struct gl_DefaultUniformBlock {
     uLeanShare: f32,
     uVeil: f32,
     uTideMark: f32,
+    uCatch: vec4<f32>,
+    uCatchBody: vec4<f32>,
+    uStain: array<vec4<f32>, 6>,
 }
 
 @group(1) @binding(2) 
@@ -107,6 +110,24 @@ var<private> vM_1: f32;
 var<private> vC_1: vec3<f32>;
 var<private> vUV_1: vec2<f32>;
 var<private> o: vec4<f32>;
+
+// A fish on the planks, in the hull's own frame: how much it shuts out the sky, and how wet it has left the wood.
+fn deckCatch(world: vec3<f32>, normal: vec3<f32>) -> vec2<f32> {
+    let hull = mat3x3<f32>(unnamed.uModel[0].xyz, unnamed.uModel[1].xyz, unnamed.uModel[2].xyz);
+    let p = (world - unnamed.uModel[3].xyz) * hull;
+    let body = unnamed.uCatchBody;
+    if (dot(normal, hull[1]) < 0.6f || abs(p.y - body.y) > 0.16f) { return vec2(0f); }
+    let d = p.xz - unnamed.uCatch.xy;
+    let heading = vec2<f32>(sin(unnamed.uCatch.z), cos(unnamed.uCatch.z));
+    let q = vec2<f32>(dot(d, heading), d.x * heading.y - d.y * heading.x) / (vec2<f32>(0.52f * unnamed.uCatch.w, 1.45f * body.x + 0.026f) + 0.6f * body.z);
+    let ragged = 0.07f * sin(19f * p.x + 1.3f * sin(15f * p.z)) + 0.05f * sin(23f * p.z);
+    var wet = 0f;
+    for (var i = 0i; i < 6i; i++) {
+        let stain = unnamed.uStain[i];
+        wet = max(wet, stain.w * (1f - smoothstep(0.55f, 1f, length(p.xz - stain.xy) / max(stain.z, 0.01f) + ragged)));
+    }
+    return vec2<f32>(0.94f * body.w * exp(-1.05f * dot(q, q) - 5f * body.z), wet);
+}
 
 fn lightningIrradiance(delta: ptr<function, vec3<f32>>) -> f32 {
     return (unnamed.uStrike.w/(1f+(dot((*delta), (*delta))*0.00000625f)));
@@ -3037,6 +3058,11 @@ fn shadeVessel() {
     }
     L = unnamed.uSunDir;
     ndl_2 = max(dot(N_2, L), 0f);
+    if (unnamed.uCatchBody.y != 0f) {
+        let left = deckCatch(vW_1, normalize(vN_1));
+        alb_1 = alb_1 * (1f - left.x) * (1f - 0.68f * left.y);
+        timberFilm = max(timberFilm * (1f - left.x), 0.45f * left.y * (1f - left.x));
+    }
     waterFilm = max(hullFilm, timberFilm);
     if (waterFilm > 0.005f) {
         let hullFilmValue = hullFilm;

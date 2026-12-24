@@ -17,7 +17,7 @@ const stubs={
     }
     export const fullscreen=()=>{}, makeTexture=()=>{}, linear=()=>{}, makeIndex=()=>{}, writeTexture=()=>{};`,
   'render/scene-resources.js': "export const vessel={attach:{'fishing.hand':{at:[0,1,0],yaw:.74}}};",
-  'render/programs.js': 'PR', 'render/static-targets.js':'reflectionTex', 'render/targets.js':'RT renderProfiles',
+  'render/programs.js': 'PR', 'render/static-targets.js':'reflectionTex shadowTex', 'render/targets.js':'RT renderProfiles',
   'render/mirror-target.js':'MirrorView', 'vessels/tiller-sleeve.js':'poseSeatedCrew uploadTillerSleeve',
   'vessels/shipyard.js':'Shipyard shipFit sailArea', 'vessels/deck-wash.js':'DeckWash', 'vessels/rig-strain.js':'RigStrain',
   'world/landmarks.js':'harbourContact addCliffFall addQuayArmour addShoreBoulder buildDagonTablet placeShoreRocks',

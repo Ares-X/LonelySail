@@ -131,6 +131,12 @@ function drawFishPlate(canvas, fish, unlocked, visualSeed, pixels) {
           const dx=z*40+row*.44-col-.5,dy=fy*47-row-.5;
           wash-=.50*flank*(1-smooth(.04+.10*j,.12+.12*j,Math.hypot(dx+(j-.5)*.38,dy)));
         } else if(pattern===5) wash-=.32*flank*(1-smooth(-.06,0,fy))*smooth(.30,.90,Math.cos(126*fy+5*z));
+        else if(pattern===14) wash-=.42*flank*smooth(-.034,.004,fy)*smooth(.10,.86,Math.cos(158*fy-4*z+.4));
+        else if(pattern===15) {
+          const along=z*21, row=Math.hypot((along-Math.floor(along)-.5)/21,(fy-.022)*.9);
+          wash-=.5*flank*(1-smooth(.006,.011,row))*smooth(-.10,.02,z);
+        } else if(pattern===16) wash-=.66*smooth(-.05,.35,Math.cos(46*z+.8))*(1-smooth(.26,.36,Math.abs(z+.02)));
+        else if(pattern===18) wash*=.45+.55*smooth(.05,.30,Math.min(Math.abs(Math.sin(46*(z+fy))),Math.abs(Math.sin(46*(z-fy)))));
         else if(pattern===11 || pattern===12) {
           const line=1-smooth(.001,.005,Math.abs(fy-.012-.018*smooth(-.2,.16,z)));
           const spot=pattern===11?1-smooth(.65,1,Math.hypot((z-.17)/.041,(fy-.042)/.027)):0;

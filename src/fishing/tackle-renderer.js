@@ -5,7 +5,7 @@ import { Globe } from '../world/geography.js';
 import { M4, TAU, add3, angWrap, clamp, cross3, lerp, mix3, norm3, scale3, smooth } from '../core/math.js';
 import { State, bindTexture, draw as drawMesh, setU, updateBuffer } from '../render/gpu.js';
 import { PR } from '../render/programs.js';
-import { reflectionTex } from '../render/static-targets.js';
+import { reflectionTex, shadowTex } from '../render/static-targets.js';
 import { Waves } from '../world/waves.js';
 import { Islands } from '../world/coastlines.js';
 import { Sky } from '../world/sky.js';
@@ -21,13 +21,15 @@ import { Schools } from '../wildlife/schools.js';
 import { vessel } from '../render/scene-resources.js';
 import { RT, renderProfiles } from '../render/targets.js';
 import { buildFightingWhiting } from './sand-whiting-visual.js';
-import { flopStroke, heldPose, holdFrame, swingPose } from './bring-aboard.js';
+import { flopStroke, heldPose, holdFrame, palmed, shoulderBehind, swingPose } from './bring-aboard.js';
+import { deckSpot, deckStains, planAboard } from './deck-flop.js';
 import { NetBag, netHoop, netRim } from './net-bag.js';
 import { bentRodTip } from './rod-blank.js';
 import { SLEEVE_END, armNodes, buildSleeve, handFrame, handMesh } from './angler-hand.js';
 import { leaderTurns, readFishSurfacePoint, retainFishMouth } from './fish-mesh-surface.js';
 import { landedFishFor, landedFishMesh } from './landed-fish-models.js';
 import { buildStockFish } from './stock-fish.js';
+import { fishBuild } from './fish-builds.js';
 import { MirrorView } from '../render/mirror-target.js';
 import { FLOAT_HOOK_DROP, FLOAT_TRIM, WIDE_HOOK_OPENING } from './grounds-and-gear.js';
 import { Fishing } from './angling.js';
@@ -42,6 +44,7 @@ import { applyFishMotion, strikeGesture } from './swim-motion.js';
    Mesh coordinates are metres for gear and fractions of fork length for animals. */
 const LANDING_TRANSFER_SECONDS=1.15;
 const NO_WHEEL=[1e9,1e9,1e9,1e9];
+const DRY_PLANKS=new Float32Array(24);
 const MINNOW_EYE=[0,.008,.083];
 const FLOAT_IDLE_PITCH=-.065;
 function floatIdleRoll(motion){return .09*Math.sin(S.t*2.3)+motion.floatLean;}
@@ -404,11 +407,6 @@ const FishingRodMotion = {
 };
 
 const FishingVisual = {
-  forms:{silver:[.067,.113,.117,.074],bass:[.081,.136,.145,.040],bream:[.077,.174,.146,.074],
-      mackerel:[.063,.092,.128,.080],tuna:[.084,.122,.158,.108],mahi:[.071,.136,.159,.094],
-      flying:[.052,.084,.119,.073],grouper:[.104,.150,.155,.008],
-      marlin:[.068,.119,.152,.110],swordfish:[.078,.144,.159,.112],pike:[.059,.081,.122,.079],
-      eel:[.041,.039,0,0],cod:[.077,.119,.106,.027],ribbon:[.020,.087,.031,.014],needle:[.027,.044,.066,.036],gurnard:[.079,.110,.119,.051]},
   models:new Map(),
   whitingFights:new Map(),
   buildTackle(){
@@ -538,9 +536,7 @@ const FishingVisual = {
     return entry;
   },
   skinPattern(species){
-    const marks={'star-trevally':6,skipjack:5,wahoo:8,haddock:11,saithe:12,'striped-knifejaw':13,bluefin:0,yellowtail:0,albacore:0};
-    return marks[species.id]??({mackerel:1,bream:2,bass:4,mahi:3,grouper:4,marlin:7,
-      flatfish:9,ribbon:10,pike:8,gurnard:4})[species.shape]??0;
+    return fishBuild(species).mark;
   },
   neutralMarking:[0,0,0,0],
   skinMarking(seed){
@@ -552,8 +548,9 @@ const FishingVisual = {
   buildFish(species){
     const shape=species.shape, b=new MeshBuilder(), back=scale3(this.color(species.color),.57), belly=scale3(this.color(species.belly),.83);
     if(shape==='eel') return this.eel(b,back,belly,species.id);
-    if(shape==='flatfish') return this.flatfish(b,back,belly);
-    return buildStockFish(b,species,this.forms[shape]||this.forms.silver,back,belly,landedFishFor(species.id)?.profile.pectoralArc);
+    if(shape==='flatfish') return this.flatfish(b,back,belly,fishBuild(species).form);
+    const {fin}=fishBuild(species);
+    return buildStockFish(b,species,{back,belly,fin:fin && scale3(this.color(fin),.75)},landedFishFor(species.id)?.profile.pectoralArc || species.id==='bartail-flathead');
   },
   eel(b,back,belly,id){
     const catfish=id==='striped-eel-catfish',dagger=id==='daggertooth-pike-conger';
@@ -606,10 +603,10 @@ const FishingVisual = {
     }
     return b;
   },
-  flatfish(b,back,belly){
+  flatfish(b,back,belly,[broad,thick]){
     // A flounder rests on its blind side. Both eyes sit on the sand-coloured upper surface.
     const profiles=[[-.37,.026,.015],[-.28,.077,.030],[-.16,.154,.050],[0,.186,.064],
-      [.18,.167,.066],[.32,.123,.057],[.42,.066,.037],[.49,.012,.017]],rows=[],colors=[];
+      [.18,.167,.066],[.32,.123,.057],[.42,.066,.037],[.49,.012,.017]].map(([z,w,h])=>[z,Math.max(.012,w*broad/.186),Math.max(.012,h*thick/.064)]),rows=[],colors=[];
     const skinTone=up=>mix3(belly,back,smooth(-.17,.34,up));
     for(const [z,w,h] of profiles){
       const row=[],tints=[];
@@ -645,7 +642,8 @@ const FishingVisual = {
         }
       }
     }
-    b.quad([-.024,.0,-.345],[-.079,-.003,-.482],[.062,-.003,-.502],[.025,.0,-.346],mix3(back,belly,.24),2);
+    const slim=broad/.186;
+    b.quad([-.024*slim,.0,-.345],[-.079*slim,-.003,-.482],[.062*slim,-.003,-.502],[.025*slim,.0,-.346],mix3(back,belly,.24),2);
     for(const [x,y,z] of [[-.041,.055,.302],[.013,.051,.360]]){
       b.cyl([x,y-.012,z],[x,y+.006,z],.023,.017,12,back,1,true);
       b.cyl([x,y+.005,z],[x,y+.009,z],.015,.013,12,[.17,.14,.067],3,true);
@@ -965,7 +963,7 @@ const FishingVisual = {
     const yaw=-angle,pitch=.07*Math.sin(t*1.3),roll=.28*surfacing;
     const surface=Waves.height(x,z), dx=.47*length*Math.sin(yaw),dz=.47*length*Math.cos(yaw);
     // Leave room for the stock torso and tail across the hunting path, not just the centre.
-    const [width,depth,tail]=this.forms[species.shape] || this.forms.silver;
+    const [width,depth,tail]=fishBuild(species).form;
     const sideClearance=length*(Math.max(depth,tail)+.05+width*Math.abs(Math.sin(roll)));
     const bed=Math.max(Islands.heightAt(x,z),Islands.heightAt(x-dx,z-dz),Islands.heightAt(x+dx,z+dz));
     const clearance=length*(Math.max(depth,tail)+.05+width*Math.abs(Math.sin(roll))+.47*Math.abs(Math.sin(pitch)));
@@ -1062,18 +1060,20 @@ const FishingVisual = {
     if(Activity.fishing==='landed' && Fishing.alongside(Fishing.catchFish))return this.specimenPose();
     return this.freeSwimmer();
   },
+  form(species){return fishBuild(species).form;},
   // Rough half-axes of the body in metres, without the fins.
   bodyHalf(fish){
     if(fish.species.shape==='flatfish')return [.23,.035,.44].map(v=>v*fish.length);
-    const [width,height]=this.forms[fish.species.shape] || this.forms.silver;
+    const [width,height]=this.form(fish.species);
     return [width,height,.45].map(v=>v*fish.length);
   },
   secureAtRail(scoopTailRate){
     const fish=Fishing.catchFish, recipe=landedFishFor(fish.species.id);
     if(Fishing.rodLanding) {
-      const {mouth,yaw,pitch,roll}=swingPose(Fishing.rodLanding,Fishing.rodLanding.age,FishingStation.bearing);
+      const {mouth,yaw,pitch,roll}=swingPose(Fishing.rodLanding,Fishing.rodLanding.age);
       const p=M4.xform(M4.trs(mouth,yaw,pitch,roll),[0,0,-this.jawLength(fish)]);
       this.secured={fish,local:M4.xform(Boat.inv,p),yaw:yaw-Boat.heading,pitch,roll,stroke:null,landingPhase:0};
+      this.planDeck(fish,true);
       return;
     }
     const activeAxial=useActiveAxial(recipe,Fishing.method,Fishing.phase==='fight'), hookedSparid=isHookedSparid(Fishing,fish,recipe);
@@ -1090,6 +1090,10 @@ const FishingVisual = {
     const landingPhase=fish.species.id==='bigeye-scad' ? angWrap(pose.swim) : 0;
     this.secured={fish,local:M4.xform(Boat.inv,position),yaw:pose.yaw-Boat.heading,
       pitch:pose.pitch,roll:pose.roll,stroke,landingPhase};
+    if(!Fishing.alongside(fish))this.planDeck(fish,false);
+  },
+  planDeck(fish,swung){
+    this.secured.plan=planAboard(fish,this.secured,{swung,fresh:!Fishing.records[fish.species.id],half:this.bodyHalf(fish)});
   },
   transferPose(pose){
     const start=this.secured;
@@ -1102,9 +1106,42 @@ const FishingVisual = {
   },
   // A fish small enough to lift is held up in front of the angler.
   heldFish(){
-    const f=Fishing;
-    return heldPose(f.catchFish,this.secured,f.age+(FishingStation.landingMotion.matches?4:0),
-      {grip:FishingStation.grip,bearing:FishingStation.bearing,swung:!!f.rodLanding});
+    return heldPose(Fishing.catchFish,this.secured,this.aboardTime,{grip:FishingStation.grip,bearing:FishingStation.bearing});
+  },
+  /** What the catch leaves on the planks, in the hull's own frame. place: x, z, heading, length. body: half width,
+   *  plank height, clearance, presence. stains: x, z, size, wet. No fish once it is in the hands. */
+  deckMarks(){
+    const stains=deckStains(), aboard=Activity.fishing==='landed' && Fishing.catchFish && !Fishing.alongside(Fishing.catchFish);
+    if(!stains && !aboard)return null;
+    const marks={stains:stains ?? DRY_PLANKS,place:[0,0,0,0],body:[1,deckSpot()[1],9,0]};
+    if(aboard){
+      const fish=Fishing.catchFish, {p,yaw,pitch,roll,held}=this.heldFish(), [x,y,z]=M4.xform(Boat.inv,p), {spot}=this.secured.plan;
+      const [w,h,l]=this.bodyHalf(fish), on=Math.abs(Math.sin(roll)), across=lerp(w,h,on), lift=Math.max(0,y-spot[1]-lerp(h,w,on));
+      if(held<1){
+        const model=M4.trs(p,yaw,pitch,roll);
+        // Inside the skin, so the body does not fall in its own shadow.
+        [w,h,l].forEach((size,axis)=>{for(let i=0;i<3;i++)model[axis*4+i]*=.84*size;});
+        Object.assign(marks,{model,caster:this.deckCaster,place:[x,z,yaw-Boat.heading,fish.length],body:[across,spot[1],lift,1-held]});
+      }
+    }
+    return marks;
+  },
+  // A plain body and tail for the shadow map, a unit ellipsoid that the model matrix stretches to the fish.
+  get deckCaster(){
+    if(!this.casterMesh){
+      const b=new MeshBuilder(), rows=Array.from({length:11},(_,i)=>Array.from({length:15},(_,j)=>{
+        const a=TAU*j/14,v=Math.PI*i/10,r=Math.sin(v);
+        return [r*Math.sin(a),r*Math.cos(a),-Math.cos(v)];
+      }));
+      b.grid(rows,rows.map(row=>row.map(()=>[1,1,1])),0);
+      b.tri([0,0,-.80],[0,.8,-1.28],[0,-.8,-1.28],[1,1,1],0);
+      this.casterMesh=b.build();
+    }
+    return this.casterMesh;
+  },
+  // With reduced motion the fish is in the hand from the start, and stays there.
+  get aboardTime(){
+    return Fishing.age+(FishingStation.landingMotion.matches ? this.secured.plan.bouts.at(-1).held : 0);
   },
   // A float close by is drawn at its true size. One far out is drawn larger, so its dip can be read.
   floatScale(pos){
@@ -1173,7 +1210,7 @@ const FishingVisual = {
   railTailPoint(body){
     const f=Fishing,fish=f.catchFish;
     if(!fish || !f.rail || f.phase!=='fight')return null;
-    const pose=body??this.fightPose(),shape=fish.species.shape,form=this.forms[shape]||this.forms.silver;
+    const pose=body??this.fightPose(),shape=fish.species.shape,{form}=fishBuild(fish.species);
     let z=-.5, y=.012+form[2], x=0;
     if(shape==='eel'){
       y=0;
@@ -1276,13 +1313,13 @@ const FishingVisual = {
     if(f.phase!=='fight' || !f.rail || !(f.rail.netAge<.85))return null;
     return this.gearPose(body??this.fightPose());
   },
-  draw(mirrored,vp,eye){
+  draw(mirrored,vp,eye,lightVP){
     const f=Fishing,m=f.phase;
     const lashed=Boat.lashed;
     if((m!=='off' || lashed) && !this.rigs)this.buildTackle();
     const P=PR.tackle;
-    bindTexture(P,'uSkyReflection',reflectionTex);
-    setU(P,'uVP',vp);setU(P,'uEye',eye);setU(P,'uMirror',+mirrored);
+    bindTexture(P,'uSkyReflection',reflectionTex);bindTexture(P,'uBoatShadow',shadowTex);
+    setU(P,'uLightVP',lightVP);setU(P,'uVP',vp);setU(P,'uEye',eye);setU(P,'uMirror',+mirrored);
     setU(P,'uSun',Sky.sunDir);setU(P,'uDirect',Sky.sunCol);setU(P,'uMoon',Sky.moonDir);
     setU(P,'uMoonlight',Sky.moonCol);setU(P,'uAmbient',Sky.ambTop);setU(P,'uLower',Sky.ambBot);
     setU(P,'uDensity',Weather.cur.fog);setU(P,'uFog',Sky.fogCol);
@@ -1475,7 +1512,7 @@ const FishingVisual = {
       }
     }
     const place=(matrix,p)=>M4.xform(matrix,p);
-    const holdRod=(rodPose,sink=0)=>{
+    const holdRod=(rodPose,view,sink=0)=>{
       const motion=FishingRodMotion,rodMesh=this.rod(f.rod);
       const matrix=M4.trs(rodPose.grip,rodPose.yaw,rodPose.pitch,rodPose.roll);
       matrix[13]-=sink;
@@ -1484,11 +1521,8 @@ const FishingVisual = {
       drawModel(rodMesh,matrix,2,[+rodMesh.wheel,0,f.rod.length,+(f.method==='bottom')]);
       if(FishingStation.chaseActive())return;
       // With the rod up past the shoulder the arms still come from beside the eye, not from under the butt.
-      const upright=smooth(0,.40,f.swingRaise), body=holdFrame(FishingStation.grip,FishingStation.bearing,.4);
-      const shoulder=(p,side)=>{
-        const own=add3(body.eye,scale3(body.right,side*.30)); own[1]-=.50;
-        return mix3(place(matrix,p),own,upright);
-      };
+      const upright=view ? smooth(0,.40,f.rodLanding ? f.swingRaise : 1) : 0;
+      const shoulder=(p,side)=>view ? mix3(place(matrix,p),shoulderBehind(view,side),upright) : place(matrix,p);
       const elbow=(p,hand,from)=>{
         const own=mix3(from,hand,.55); own[1]-=.24;
         return mix3(place(matrix,p),own,upright);
@@ -1504,19 +1538,26 @@ const FishingVisual = {
           elbow([pin[0]+.25,pin[1]-.17,pin[2]-.27],place(matrix,pin),far),far);
       }
     };
-    // Both hands under a catch, the left behind the gills and the right at the wrist of the tail.
     const cradle=(fish,pose)=>{
-      const {eye,fore,right}=pose.frame, body=M4.trs(pose.p,pose.yaw,pose.pitch,pose.roll), L=fish.length;
+      const {fore,right}=pose.frame, body=M4.trs(pose.p,pose.yaw,pose.pitch,pose.roll), L=fish.length;
       const axis=M4.xdir(body,[0,0,1]), [width,height]=this.bodyHalf(fish), flat=fish.species.shape==='flatfish';
       const thick=flat?.6*width:height, away=1-pose.hands;
-      const hands=L<.17 ? [[-.27,.5,true]] : L<.31 ? [[.06,.92,true]] : [[.17,.90,true],[flat?-.22:-.24,flat?.7:.44,false]];
+      if(palmed(fish)){
+        // Laid along the fingers of the right hand, open towards the face.
+        const cup=.060, palm=norm3([.50*fore[0],-.87,.50*fore[2]]), from=add3(pose.p,scale3(palm,width-cup-.12*away)); from[1]-=.30*away;
+        const shoulder=shoulderBehind(pose,1), elbow=mix3(shoulder,from,.55); elbow[1]-=.16;
+        arm(handMesh(cup,{under:true}),handFrame(from,scale3(axis,-1),palm),elbow,shoulder);
+        return;
+      }
+      // Otherwise hands go under it, the left behind the gills and the right at the wrist of the tail.
+      const hands=L<.31 ? [[.06,.92,true]] : [[.17,.90,true],[flat?-.22:-.24,flat?.7:.44,false]];
       for(const [z,girth,left] of hands){
         const grip=clamp(Math.round(thick*girth/.004)*.004,.012,.056);
         const along=M4.xform(body,[0,0,z*L]), at=[along[0],along[1]-thick*girth+grip,along[2]];
         const side=left?-1:1, palm=norm3([-.42*fore[0],-1,-.42*fore[2]]);
         const from=add3(add3(at,scale3(right,side*.24*away)),scale3(fore,-.10*away)); from[1]-=.42*away;
         const matrix=handFrame(from,left?axis:scale3(axis,-1),palm,left);
-        const shoulder=add3(add3(eye,scale3(right,side*.30)),scale3(fore,-.10)); shoulder[1]-=.52;
+        const shoulder=shoulderBehind(pose,side);
         const elbow=mix3(shoulder,from,.58); elbow[1]-=.23;
         for(let i=0;i<3;i++)elbow[i]+=side*.17*right[i];
         arm(handMesh(grip,{under:true}),matrix,elbow,shoulder);
@@ -1524,26 +1565,26 @@ const FishingVisual = {
     };
     if(m==='landed' && f.catchFish && !f.alongside(f.catchFish)){
       const fish=f.catchFish, held=this.heldFish(), t=f.age;
-      if(t<.55 && !FishingStation.landingMotion.matches)holdRod(FishingRodMotion.pose(),3.6*smooth(0,.55,t)**2+1e-6);
+      if(t<.55 && !FishingStation.landingMotion.matches)holdRod(FishingRodMotion.pose(),held,3.6*smooth(0,.55,t)**2+1e-6);
       if(held.net>.004){
         const scale=Math.max(.55,fish.length*1.16), half=this.bodyHalf(fish);
-        const centre=add3(held.carried,[0,.04*scale+1.25*half[1]-1.5*(1-held.net),0]);
+        const centre=add3(held.carried,[0,.04*scale+1.25*half[1],0]);
         const {fore,right}=held.frame, along=[Math.sin(Boat.heading),0,Math.cos(Boat.heading)];
         const k=smooth(0,.6,t), yaw=Boat.heading+this.secured.yaw+.3*k;
-        net({centre,yaw,pitch:.08+.10*Math.sin(4.2*t)*(1-k),roll:-.07,scale},held.hands<.75?held:null);
+        net({centre,yaw,pitch:.08+.10*Math.sin(4.2*t)*(1-k),roll:-.07-2.5*held.tip,scale},held.bagged?held:null);
         // The far hand has the shaft until the fish is taken out of the bag.
-        const low=add3(add3(held.frame.eye,scale3(right,.46)),scale3(fore,.22));
-        low[1]-=.62+1.2*(1-held.net);
+        const low=add3(add3(held.eye,scale3(right,.46)),scale3(fore,.22));
+        low[1]-=.50;
         const hand=mix3(add3(add3(FishingStation.grip,scale3(along,.32)),[0,-.26,0]),low,k);
         const toward=norm3(hand.map((v,i)=>v-centre[i]));
         const angle=Math.atan2(toward[0]*Math.sin(yaw)+toward[2]*Math.cos(yaw),toward[0]*Math.cos(yaw)-toward[2]*Math.sin(yaw));
-        const joint=M4.xform(tackleModel(centre,yaw,.08,-.07,scale),netHoop(angle));
+        const joint=M4.xform(tackleModel(centre,yaw,.08,-.07-2.5*held.tip,scale),netHoop(angle));
         segment(this.netPole,joint,add3(hand,scale3(norm3(hand.map((v,i)=>v-joint[i])),.24)));
-        const shoulder=add3(add3(held.frame.eye,scale3(right,.27)),scale3(fore,-.05)); shoulder[1]-=.36;
+        const shoulder=shoulderBehind(held,1);
         const elbow=mix3(shoulder,hand,.5); elbow[1]-=.20;
         arm(handMesh(.0145),handFrame(hand,joint.map((v,i)=>v-hand[i]),elbow.map((v,i)=>v-hand[i])),elbow,shoulder);
       }
-      drawFish(fish,held.p,held.yaw,held.pitch,held.roll,fish.length,0,0,undefined,flopStroke(t,fish.weight,held.curl));
+      drawFish(fish,held.p,held.yaw,held.pitch,held.roll,fish.length,0,0,undefined,held.stroke);
       if(held.hands>.01)cradle(fish,held);
       return;
     }
@@ -1574,7 +1615,8 @@ const FishingVisual = {
     const motion=FishingRodMotion,rodPose=motion.pose(),tip=rodPose.tip;
     const cast=m==='cast',inWater=['wait','retrieve','bite','fight'].includes(m),chase=FishingStation.chaseActive();
     if(chase)draw(this.rodSocket,rodPose.grip,Boat.heading+Math.PI/2,0,0,1,0,[0,0,1,0]);
-    holdRod(rodPose);
+    const lift=f.rodLanding;
+    holdRod(rodPose,lift && {eye:holdFrame(FishingStation.grip,FishingStation.bearing,.4).eye,look:swingPose(lift,lift.age).mouth});
     let end,pose,floatBiteDepth,hooked;
     const line=(a,b,sag,side=0,width=1)=>{
       const turns=hooked && b===pose.mouth
@@ -1604,7 +1646,7 @@ const FishingVisual = {
       end=motion.airborne(rodPose);
     }else if(inWater && f.target){
       if(m==='fight' && f.catchFish){
-        const swing=f.rodLanding && swingPose(f.rodLanding,f.rodLanding.age,FishingStation.bearing);
+        const swing=f.rodLanding && swingPose(f.rodLanding,f.rodLanding.age);
         pose=swing ? f.rodLanding.fall ?? swing : this.fightPose(true);
         if(swing)pose.p=M4.xform(M4.trs(pose.mouth,pose.yaw,pose.pitch,pose.roll),[0,0,-this.jawLength(f.catchFish)]);
         if(!swing && f.rail && (f.rail.netAge<.85 || f.rail.stage==='settle' || f.rail.stage==='scoop'))gear(pose,rodPose);
