@@ -1,5 +1,6 @@
 import { harbourAt, requireHarbour } from './port.js';
 import { Boat } from '../vessels/boat-state.js';
+import { ShipHistory } from '../vessels/ship-history.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { byId, closeDeckTools, officeIcon, setReadout, setReadoutAttribute, toast } from '../ui/dom.js';
 import { t } from '../i18n/language.js';
@@ -122,6 +123,7 @@ const Provisions = {
       const fit = Shipyard.fit(job.ship, draft.shipyard);
       if (!fit.torn) throw Error(t('provisions','mendStopped'));
       draft.shipyard[job.ship] = {...fit, torn:{...fit.torn,mended:true}};
+      ShipHistory.note(draft,job.ship,'mended');
     }).then(() => toast(t('provisions','mended'))).catch(error => toast(error.message)).finally(() => {
       if (this.repair === job) this.repair = null;
       this.syncHud();
@@ -139,6 +141,7 @@ const Provisions = {
         : Math.min(PROVISIONS_REPAIR_CAP, fit.condition + PROVISIONS_REPAIR_GAIN);
       draft.provisions.repairKit--;
       draft.shipyard[job.ship] = {...fit, condition: nextCondition, leakSealed:true};
+      ShipHistory.note(draft,job.ship,'patched');
       if (draft.navigation.position?.ship===job.ship) draft.navigation.position.flood=0;
       return nextCondition;
     }).then(nextCondition => {

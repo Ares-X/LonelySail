@@ -23,6 +23,10 @@ export const FLEET_SPECS = [
     inertia: 2.65, drive: 3.2, hullSpeed: 4.95, helm: 1.02, heel: .54, squareRig: true }
 ];
 
+// What the yard has done to a hull. A new one is as built and has no history.
+export const standardFit={helm:0, rig:0, hull:0, lamp:0, condition:100, dye:'original', wardrobe:[], policy:null, torn:null, history:null};
+export const hasTemper=(fit,id)=>!!fit.history?.tempers.includes(id);
+
 export const insuranceTerm=4, nameLimit=24;
 export function cleanName(value) {
     if (typeof value!=='string') return '';

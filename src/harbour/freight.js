@@ -14,6 +14,8 @@ import { byId, confirmAction, toast } from '../ui/dom.js';
 import { specialtyCargo, specialtyMass, specialtyPay, wearSpecialty } from './specialty-cargo.js';
 import { clamp, lerp, smooth } from '../core/math.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
+import { ShipHistory } from '../vessels/ship-history.js';
+import { hasTemper } from '../vessels/fleet-catalog.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { SeaRisk, Weather } from '../world/weather.js';
 import { Snd } from '../audio/soundscape.js';
@@ -317,7 +319,7 @@ const Freight = {
       const strain=dt*(heel*.025+(Boat.ground>0 ? .018 : 0));
       // Re-entry is a single impulse, calibrated to one 60 Hz impact. Bow wash is integrated over time.
       const strike=Math.max(0,slam-.6)*(landing ? .0003 : dt*.018);
-      c.condition=Math.max(0,c.condition-(strain+strike)*Shipyard.impactFactor());
+      c.condition=Math.max(0,c.condition-(strain+strike)*Shipyard.impactFactor()*this.berthing);
       if (c.condition<previous) {
         c.damageCause=Boat.ground>0 ? original('reason.ground') : strike>strain ?
           (landing ? original('reason.slam') : original('reason.crest')) : original('reason.roll');
@@ -349,10 +351,12 @@ const Freight = {
     const c=this.voyage?.shift && this.current();
     return c ? c.shift*Math.sqrt(clamp(this.manifestKg(c)/Boat.ship.capacityKg,0,1)) : 0;
   },
+  // A hold that has carried many cargoes keeps the next one a little quieter.
+  get berthing() { return hasTemper(Shipyard.fit(Boat.ship.id),'cargo') ? .8 : 1; },
   // A sea on the beam throws the load at the low side.
   shove(side,force) {
     const c=this.current();
-    if (c && this.manifestKg(c)>=40) c.slideTo=clamp((c.shift || 0)+side*force,-1,1);
+    if (c && this.manifestKg(c)>=40) c.slideTo=clamp((c.shift || 0)+side*force*this.berthing,-1,1);
   },
   slide(c,dt) {
     const at=c.shift || 0, gap=(c.slideTo ?? at)-at;
@@ -378,6 +382,7 @@ const Freight = {
     saved.lost=lost;
     const silver=due-(lost<pieces ? this.payment(saved,draft) : 0);
     Treasury.writeOff(draft,w(entryKey,{cargo:this.cargoName(saved),kg,silver},'zh'));
+    ShipHistory.note(draft,draft.fleet.active,entryKey==='entry.sweptCargo' ? 'swept' : 'cargo',{cargo:this.cargoName(saved)});
     if (lost>=pieces) draft.freight.cargo=null;
   },
   // Take a piece off the live manifest at once; the ledger follows. Returns the way back if it cannot.
@@ -406,6 +411,7 @@ const Freight = {
         const basket=FishMarket.basket(draft.fishMarket);
         if (!basket) throw Error(w('jobChanged'));
         FishMarket.take(draft.fishMarket,basket.id,basket.quantity,basket.value);
+        ShipHistory.note(draft,ship,'catch');
         Treasury.writeOff(draft,w('entry.jettisonCatch',{kg:Math.round(basket.kg),silver:basket.value},'zh'));
       }
       VoyageLog.merge(draft.logbook,log);
@@ -451,7 +457,8 @@ const Freight = {
       const lit=saved.kind==='glass' && saved.destination==='cape' && live.condition>=.60;
       const firstLight=lit && !d.freight.lensInstalled;
       const receipt=Treasury.settle(d,trade?trade.gross:this.payment(live,d),
-        goods?w('specCost',{cargo:goods.name},'zh'):trade?original('entry.sellGlass'):firstLight?original('entry.lampBonus'):original('entry.freight'));
+        goods?w('specCost',{cargo:goods.name},'zh'):trade?original('entry.sellGlass'):firstLight?original('entry.lampBonus'):original('entry.freight'),
+        {delivered:live.condition>=.6 && !live.lost});
       d.freight.completed++;
       d.freight.lensInstalled ||= lit;
       if (route) d.freight.voyages[saved.kind]={...saved.station,pay:receipt.gross,port:saved.destination};
