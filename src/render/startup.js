@@ -76,7 +76,7 @@ function startupPipelines(multisampled) {
     ...(PR.shoreBreakerDepth ? [[PR.shoreBreakerDepth,sceneSamples,vertexLayout(...breakerStrip),State.depthOnly]] : []),
     // The dock preview cards: the boat and its rig on an 8-bit sRGB card (its shadow pass is the vessel shadow's).
     ...[...vessels,rig].map(mesh=>[PR.boat,targetFormat([DOCK_COLOR_FORMAT],DOCK_DEPTH_FORMAT),mesh,State.opaque]),
-    // The reef apparition, the drifting floes, the fishing gear, the flying fish with their rings, the whale's blow, and the temple's water column and snow.
+    // The reef apparition, the drifting floes, the fishing gear, the flying fish with their rings, the whale's blow and splash, and the temple's water column and snow.
     [PR.deepOne,sceneSamples,fullscreen,State.blendedCullFrontWritten], [PR.deepOne,scene,fullscreen,State.blendedCullFrontWritten], [PR.deepOne,scene,fullscreen,State.blendedCullBackWritten],
     [PR.driftIce,sceneSamples,floe,State.opaque], [PR.driftIce,sceneSamples,floe,State.submerged], [PR.driftIce,scene,floe,State.opaque], [PR.driftIce,scene,floe,State.submerged],
     // Spray and wildlife can draw either side of the sea-mist resolve.
@@ -86,6 +86,7 @@ function startupPipelines(multisampled) {
       [PR.flyingRings,target,rings,State.blended],
       [PR.spindrift,target,fullscreen,State.blended],
       [PR.whaleBreath,target,fullscreen,State.blended],
+      [PR.whaleSplash,target,fullscreen,State.blended],
       [PR.ridge,target,stripQuad,State.blended],
       [PR.waterspout,target,stripQuad,State.blended],
       [PR.undersea,target,fullscreen,State.opaque],

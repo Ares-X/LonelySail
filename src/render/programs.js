@@ -19,6 +19,8 @@ const PR = {
   rigging: make('filtered-rigging', 'filtered rigging'),
   ridge: make('ridge', 'ridge'),
   waterspout: make('waterspout', 'waterspout'),
+  whale: make('humpback', 'humpback'),
+  whaleSplash: make('whale-splash', 'whale splash'),
   whaleBreath: make('whale-exhalation', 'whale exhalation'),
   sleeper: make('sleeper-in-fog', 'sleeper in fog'),
   retina: make('retinal-adaptation', 'retinal adaptation'),

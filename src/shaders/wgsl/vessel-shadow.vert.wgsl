@@ -10,8 +10,6 @@ struct gl_DefaultUniformBlock {
     uLuff: f32,
     uT: f32,
     uRigKind: f32,
-    uBend: f32,
-    uFluke: f32,
     uReef: vec2<f32>,
     uApparent: vec2<f32>,
     uCamXZ: vec2<f32>,
@@ -352,7 +350,6 @@ fn positionVessel() {
     var phase_3: f32;
     var slack_2: f32;
     var wave: f32;
-    var zt: f32;
     var w: vec4<f32>;
     var flexRigPointP: vec3<f32>;
     var rel: vec2<f32>;
@@ -690,10 +687,6 @@ fn positionVessel() {
         p_1.z = p_1.z - 0.09f * len * t * slack_2;
         p_1.y = p_1.y - len * t * slack_2 * (0.65f + 0.32f * t);
         n = vec3<f32>(1f, 0f, 0f);
-    }
-    if (aMat_1 > 5.5f) && (aMat_1 < 6.5f) {
-        zt = max(-p_1.z - 1f, 0f);
-        p_1.y = p_1.y + (unnamed.uBend * zt * zt * 0.035f + unnamed.uFluke * smoothstep(4f, 7.6f, -p_1.z) * (-p_1.z - 4f) * 0.35f);
     }
     let uModelValue = unnamed.uModel;
     flexRigPointP = p_1;

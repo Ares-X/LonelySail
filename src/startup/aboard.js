@@ -3,6 +3,7 @@ import { comeAboard } from '../voyage/aboard.js';
 import { ShipHistory } from '../vessels/ship-history.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { drawAdrift, drawDeckCargo } from '../render/passes/deck-cargo.js';
+import { drawWhales } from '../render/passes/humpback.js';
 import { drawFrontSpray } from '../render/passes/front-spray.js';
 import { installFrontEvents } from '../world/front-events.js';
 import { installStormLookout } from '../world/waves.js';
@@ -59,6 +60,8 @@ import { TempleView } from '../voyage/temple-view.js';
 import { StoryPlaces } from '../story/places.js';
 import { StoryEvents } from '../story/events.js';
 import { StoryCutscene } from '../story/cutscene.js';
+import { WhalePassages } from '../wildlife/whale-passages.js';
+import { Whales } from '../wildlife/whales.js';
 
 export function boardVoyage() {
   installStormLookout();
@@ -69,8 +72,8 @@ export function boardVoyage() {
     Anchorage, Archaeology, Cabin, CampCooking, CampLife, CampShore, ChartSurvey, DeckWalk, DeepShadow, EncounterVessel, FishMarket,
     Fishing, FishingEcology, FishingHUD, FishingRodMotion, FishingStation, FishingVisual, FogShip, FogVoyage, FogWater, FreeSeaEncounters, SeaWatch,
     Freight, HarbourContracts, HelmAssist, HomeBay, Keys, Ledger, MailRelay, Naturalist, OffshoreMail, OldWrecks, PassagePilot,
-    PortOffice, Provisions, SailTrial, ShipHistory, ShoreSalvage, Snd, StoryCutscene, StoryEvents, StoryPlaces, TempleView, Treasury, UI, VoyageLog, VoyageSurvival,
-    advanceWorldCircuit, drawFrontSpray, drawDeckCargo, drawAdrift, campScene, portLightPool, clearGraphicsVoyage, crossPolarFrame, departureSailArea, feedingCell, feedingTurn, fishingGroundAt,
+    PortOffice, Provisions, SailTrial, ShipHistory, ShoreSalvage, Snd, StoryCutscene, StoryEvents, StoryPlaces, TempleView, Treasury, UI, VoyageLog, VoyageSurvival, WhalePassages, Whales,
+    advanceWorldCircuit, drawFrontSpray, drawDeckCargo, drawAdrift, drawWhales, campScene, portLightPool, clearGraphicsVoyage, crossPolarFrame, departureSailArea, feedingCell, feedingTurn, fishingGroundAt,
     frame, input, isDeparturePreview, keyHalyard, keyHelm, modalPaused, readGraphicsVoyage,
     permitsShoalFeedingSign, workedWaterNear, refreshDepartureWeather, resetVoyageClock, schoolProfile, setSail, stopAnimationLoop,
     strikeGrounding:(id,closing)=>Shipyard.strike(id,closing), voyageRate

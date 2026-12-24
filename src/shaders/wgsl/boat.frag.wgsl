@@ -42,7 +42,6 @@ struct gl_DefaultUniformBlock {
     uRigKind: f32,
     uPineDawn: f32,
     uPineClose: f32,
-    uWhaleGlow: f32,
     uCanvasColor: vec3<f32>,
     uCanvasMetres: vec2<f32>,
     uReef: vec2<f32>,
@@ -1225,17 +1224,7 @@ fn shadeVessel() {
     var local_12: vec3<f32>;
     var offset_1: f32;
     var wick_2: f32;
-    var skyRay: vec3<f32>;
-    var skyUv: vec2<f32>;
-    var slick: f32;
-    var stoneNoiseP72: vec2<f32>;
-    var skinReflection: f32;
-    var skyRadianceAtUv6: vec2<f32>;
-    var skyRadianceAtLod6: f32;
     var sheet: f32;
-    var stoneNoiseP73: vec2<f32>;
-    var grazing_4: f32;
-    var wet_3: f32;
     var p_8: vec2<f32>;
     var seed_2: f32;
     var uv_15: vec2<f32>;
@@ -2549,33 +2538,6 @@ fn shadeVessel() {
         } else if (vM_1 > 3.5f) && (vM_1 < 4.5f) {
             gloss_1 = 90f;
             specK_1 = 1.2f;
-        } else if (vM_1 > 5.5f) && (vM_1 < 6.5f) {
-            // The same prefiltered sky the water mirrors. A painted, oiled or wet surface
-            // returns it in proportion to its gloss and to the grazing angle, so a hull
-            // carries the sky on its flank instead of ending in a matte edge. The ray
-            // just below the horizon meets the neighbouring sea, as on a wet flank.
-            skyRay = reflect(-V_2, N_2);
-            skyUv = vec2<f32>(atan2(skyRay.x, skyRay.z) / 6.2831855f + 0.5f, asin(clamp(skyRay.y, 0f, 1f)) / 1.5707963f);
-            stoneNoiseP72 = vUV_1 * vec2<f32>(1.6f, 0.64f);
-            let stoneNoiseSample72 = stoneNoise(&stoneNoiseP72);
-            slick = stoneNoiseSample72;
-            skinReflection = (0.065f + 0.42f * pow(1f - clamp(dot(N_2, V_2), 0f, 1f), 3f)) * (0.78f + 0.47f * slick);
-            skyRadianceAtUv6 = skyUv;
-            skyRadianceAtLod6 = 2.4f;
-            let skyRadianceAtSample6 = skyRadianceAt(&skyRadianceAtUv6, &skyRadianceAtLod6);
-            emit = skyRadianceAtSample6 * skinReflection;
-            if (unnamed.uWhaleGlow > 0.001f) {
-                stoneNoiseP73 = vUV_1 * vec2<f32>(4.3f, 0.95f) + vec2(1.4f * slick);
-                let stoneNoiseSample73 = stoneNoise(&stoneNoiseP73);
-                // Skylight enters through the far face even with the disk behind a
-                // cloud. A repair or doubled seam scatters much less than a single ply.
-                sheet = stoneNoiseSample73;
-                grazing_4 = 1f - clamp(dot(V_2, N_2), 0f, 1f);
-                wet_3 = (0.78f + 0.22f * sheet) * (0.17f + 0.64f * grazing_4 * grazing_4 + 0.26f * clamp(vC_1.x, 0f, 1f));
-                emit = emit + vec3<f32>(0.0018f, 0.026f, 0.044f) * wet_3 * unnamed.uWhaleGlow;
-            }
-            gloss_1 = 62f;
-            specK_1 = 0.3f;
         } else if (vM_1 == 7.25f) {
             emit = alb_1 * (unnamed.uAmbTop * 0.28f + unnamed.uFogCol * 0.12f);
             trans = 0.25f;

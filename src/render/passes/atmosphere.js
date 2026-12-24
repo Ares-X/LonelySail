@@ -13,7 +13,6 @@ import { Weather } from '../../world/weather.js';
 import { SPRAY_N, Spray } from '../../vessels/sailing.js';
 import { railOverflowMesh, sprayPointMesh } from '../../vessels/vessel-mesh.js';
 import { Fish } from '../../wildlife/flying-fish.js';
-import { Whales } from '../../wildlife/whales.js';
 import { PR } from '../programs.js';
 import {
   cloudNoise, pineShadowFBO, pineShadowTex, reflectionFBO, reflectionTex,
@@ -24,7 +23,7 @@ import { Storm } from '../../world/storm.js';
 import { Cam } from '../../voyage/camera.js';
 import { BIO, common } from '../voyage-uniforms.js';
 import { S } from '../../voyage/state.js';
-import { CampLife, Cabin, drawFrontSpray } from '../../voyage/aboard.js';
+import { CampLife, Cabin, drawFrontSpray, Whales } from '../../voyage/aboard.js';
 import { beamHeading, nearestBeacon } from '../lighthouse-beacons.js';
 
 let pineShadowSun=[0,0,0];
@@ -298,7 +297,7 @@ function drawRainAndSpray(W, omit, lanternPos, shore) {
   }
   Fish.drawRings(sprayLight);
   drawFrontSpray(W,sprayAmbient);
-  Whales.drawBreaths(omit);
+  Whales.drawBreaths(omit); Whales.drawBursts(airborne);
   if (Spray.pointSpan) {
     const P = PR.pts; setU(P, 'uVP', Cam.vp); setU(P, 'uCamPos', Cam.pos); setU(P, 'uPixH', RT.h / (2 * Math.tan(Cam.fov / 2)));
     setU(P,'uWhaleImpact',Whales.impact);

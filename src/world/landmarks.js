@@ -11,18 +11,11 @@ import { addShoreOilBurner } from './lighthouse-mesh.js';
 import { Waves } from './waves.js';
 import { addCapeStageDeck, addCapeGangwayDeck } from '../vessels/parts/cape-deck.js';
 import { addCapeCrossBrace, addCapePileCollar, addCapePileKnee } from '../vessels/parts/cape-pile-braces.js';
-import { addWhale } from '../wildlife/whale-geometry.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { fbmJ, vnJ } from '../core/noise.js';
 import { needleSpires } from './needle-rock.js';
 import { Islands, WoodlandMesh, addIslandScrub, finishScenery, islHeightJ, islShapeJ } from './coastlines.js';
 
-/* ---------------- Whale geometry ---------------- */
-function buildWhale() {
-  const mesh = new MeshBuilder();
-  addWhale(mesh);
-  return mesh.build();
-}
 // Fixed landing stages use metres relative to their charted mooring. The
 // centre of each mooring stays clear for a frigate to swing alongside.
 const harbourWorks = {
@@ -1136,6 +1129,6 @@ function buildCoastalPines(I,site) {
 export {
   addCliffFall, addQuayArmour, addShoreBoulder, addShorePennant, addShoreRocks, buildCapeScenery,
   buildCoastalPines, buildDagonTablet, buildHarbourWorks, buildReefRemains,
-  buildStoneArch, buildWhale, collisionPiers, contactPiers, harbourContact, harbourModel, harbourWorks,
+  buildStoneArch, collisionPiers, contactPiers, harbourContact, harbourModel, harbourWorks,
   homeBayPier, placeShoreRocks
 };

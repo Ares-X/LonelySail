@@ -13,7 +13,7 @@ import {
 } from '../world/coastlines.js';
 import {
   addShoreRocks, buildCapeScenery, buildCoastalPines, buildDagonTablet, buildHarbourWorks,
-  buildReefRemains, buildStoneArch, buildWhale, harbourWorks
+  buildReefRemains, buildStoneArch, harbourWorks
 } from '../world/landmarks.js';
 import { buildLighthouse } from '../world/lighthouse-mesh.js';
 import { ReefSwimmers } from '../wildlife/ice-and-reef.js';
@@ -21,7 +21,7 @@ import { HarbourScene } from './harbour-scene.js';
 import { RT } from './targets.js';
 import { recoveredVoyage } from '../voyage/state.js';
 
-let vessel, islHi, islLo, islHorizon, mainlandCoast, whaleMesh, lightMesh;
+let vessel, islHi, islLo, islHorizon, mainlandCoast, lightMesh;
 let sceneResourcesReady=false;
 const oceanMeshes = new Map();
 function currentOceanMesh() {
@@ -144,7 +144,7 @@ function buildScenery() {
     // Keep the actual ice front visible while its view-dependent rings stream.
     if(I.iceCap) I.iceHorizon=finishScenery(islandMeshRows(24,[4,2,1],I,null,true));
   }
-  const whaleMesh = buildWhale(), lightMesh = buildLighthouse({burner:true,gone:.125});
+  const lightMesh = buildLighthouse({burner:true,gone:.125});
   for (const I of Islands.landmarks) {
     if (I.kind === 'arch') I.scenery = buildStoneArch(I);
     if (I.kind === 'dagon-tablet') {
@@ -162,7 +162,7 @@ function buildScenery() {
     if (I.kind === 'needles') I.needleHorizon=finishScenery(needleIslandRows(I,2));
     if (I.kind === 'needles' || I.kind === 'lighthouse') I.scenery=buildCapeScenery(I);
   }
-  return {islHi,islLo,islHorizon,mainlandCoast,whaleMesh,lightMesh};
+  return {islHi,islLo,islHorizon,mainlandCoast,lightMesh};
 }
 
 function initializeSceneResources(installVoyageScenery) {
@@ -175,7 +175,7 @@ function initializeSceneResources(installVoyageScenery) {
   for (const id of Object.keys(harbourWorks)) Object.assign(harbourWorks[id],buildHarbourWorks(id));
   // The towers stand first: a wood leaves room for the one inside it.
   installVoyageScenery?.();
-  ({islHi,islLo,islHorizon,mainlandCoast,whaleMesh,lightMesh}=buildScenery());
+  ({islHi,islLo,islHorizon,mainlandCoast,lightMesh}=buildScenery());
   Waves.init(20261204);
   HarbourScene.initializePorts();
   sceneResourcesReady=true;
@@ -183,5 +183,5 @@ function initializeSceneResources(installVoyageScenery) {
 
 export {
   drawReliefPatches, initializeSceneResources, islHi, islHorizon, islLo, lightMesh,
-  mainlandCoast, oceanMesh, selectVesselMesh, vessel, vesselMeshes, whaleMesh
+  mainlandCoast, oceanMesh, selectVesselMesh, vessel, vesselMeshes
 };

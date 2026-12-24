@@ -14,6 +14,7 @@ import { Weather } from '../world/weather.js';
 import { Birds } from '../wildlife/seabirds.js';
 import { Fish } from '../wildlife/flying-fish.js';
 import { seaEncounterText } from '../world/sea-encounter-text.js';
+import { FLUKES, bodyPoint } from '../wildlife/whale-body.js';
 import { Whales } from '../wildlife/whales.js';
 import { SeaTurtle } from '../wildlife/sea-turtle.js';
 import { DriftLantern } from '../world/drift-lantern.js';
@@ -152,7 +153,7 @@ const Naturalist = {
       if (b && b.age>.18 && b.age<2.85) consider(b,savedSightingTitle('sightingWhaleSpout'),[b.p[0],b.p[1]+1.6,b.p[2]],4,encounter);
       if (w.state==='surface' || w.state==='fluke' || w.state==='breach') {
         const fluke=w.state==='fluke';
-        const p=M4.xform(w.model,fluke?[0,.15,-8.4]:[0,1.35,-.8]);
+        const p=bodyPoint(w,fluke?FLUKES:[0,1.4,-.8]);
         if (p[1]>Waves.height(p[0],p[2])-.12) {
           const title=fluke?savedSightingTitle('sightingWhaleFluke'):w.state==='breach'?savedSightingTitle('sightingWhaleBreach'):savedSightingTitle('sightingWhaleBack');
           if (!b || b.age>=2.85 || best?.omit!==b) consider(w,title,p,fluke?6:12,encounter);
