@@ -14,6 +14,7 @@ const standins={
  'src/render/harbour-scene.js':"export const HarbourScene={};",
  'src/render/targets.js':"export const RT={},renderProfiles={};",
  'src/vessels/rig-strain.js':"export const RigStrain={};",
+ 'src/vessels/wrecked-ship.js':nothing+"export const buildWreckedShip=()=>({keel:0}),wreckPlan=()=>({pitch:0,roll:0,sink:1,loot:{board:[0,0,-4],crate:[0,0,0],purse:[0,0,-1.5]}});export {noop as nameBoard};",
  'src/vessels/tiller-sleeve.js':nothing+"export {noop as poseSeatedCrew,noop as uploadTillerSleeve};",
  'src/ui/dom.js':nothing+"export const byId=()=>({});export function setReadoutAttribute(el,name,value){if(el.getAttribute(name)!==value)el.setAttribute(name,value);}export {noop as officeIcon,noop as setReadout,noop as toast,noop as closeDeckTools,noop as confirmAction};",
  'src/audio/soundscape.js':nothing+"export const Snd={glassTap:noop};",
@@ -39,7 +40,7 @@ const entry=[
  ['harbour/freight','Freight SpecialtyFreight'],['fishing/angling','Fishing'],['harbour/fish-market','FishMarket'],['harbour/provisions','Provisions'],
  ['i18n/language','setLanguage t'],['i18n/boatyard-card','boatyardInsurance'],['i18n/angling','anglingText'],
  ['harbour/contracts','HarbourContracts'],['harbour/port','harbourAt'],['harbour/specialty-cargo','specialtyCargo'],['vessels/hull-dynamics','initializeWaterplanes waterplanes seaDensity'],
- ['harbour/shore-salvage','ShoreSalvage'],['harbour/treasury','Treasury'],['vessels/shipyard','Shipyard'],
+ ['harbour/shore-salvage','ShoreSalvage'],['harbour/old-wrecks','OldWrecks'],['vessels/ship-history','ShipHistory'],['world/currents','currentAt'],['harbour/treasury','Treasury'],['vessels/shipyard','Shipyard'],
  ['storage/ledger','Ledger'],['storage/account-schema','AccountSchema'],
  ['storage/provisions-record','PROVISIONS_ITEMS PROVISIONS_REPAIR_DURATION'],
  ['voyage/state','S setUnderway'],['voyage/survival','VoyageSurvival'],['vessels/boat-state','Boat'],
@@ -127,9 +128,10 @@ async function workshop(e,action,inspect=false){
 }
 
 const minute=60, horizon=60*minute, times=[10,30,60].map(n=>n*minute);
-// Measured 2026-12-24 in the QA build: 15 autopilot passages home to cape and back under natural weather, all four
-// ships. Speed made good over the chart chord was 1.1 to 1.5 times hullSpeed; the 8x glass skipped seven eighths of
-// all but the first and last minute.
+// Measured 2026-12-24 in the QA build with the ocean currents running: 30 autopilot round trips between the ports, all
+// four ships, in clear, rainy and stormy weather. Speed made good over the chart chord was 1.4 to 1.6 times hullSpeed
+// out and 1.1 to 1.4 back, by the wind; stilling the stream changed either by under 3%. The 8x glass skipped seven
+// eighths of all but the first and last minute.
 const autopilotFactor=[1.2,1.5], harbourWork=65, fastest=3;
 // Hand steering, detours and a badly set sail. An assumption, nobody was timed.
 const learnerFactor=[.85,1.3];
@@ -412,7 +414,7 @@ async function checkFirstSoup(e){
    await catchFish('kept-sardine',sardine,.125);
    await catchFish('kept-scad',scad,.375);
    const quote=offer(port.id), account=Ledger.state;
-   assert.deepEqual(quote,{id:sardine.id,quote:18});
+   assert.deepEqual(quote,{id:sardine.id,quote:22});
    assert.equal(offer(undefined),null);
    assert.equal(offer('unknown-berth'),null);
    const old={...account,fishMarket:{...account.fishMarket,ordersCompleted:0,lastDish:{[port.id]:'首份汤'}}};
@@ -437,9 +439,9 @@ async function checkFirstSoup(e){
      assert.equal(Ledger.state.finance.turn,0);
      assert.equal(Ledger.state.fishMarket.mealTrips[port.id],0);
    }else{
-     assert.equal(bid,7);
+     assert.equal(bid,12);
      await FishMarket.sell(quote.id,lot,bid,port.id);
-     assert.equal(Ledger.state.coins,before+7);
+     assert.equal(Ledger.state.coins,before+12);
      assert.equal(Ledger.state.finance.turn,0);
      assert.notEqual(offer(port.id)?.id,quote.id);
      const settled=Ledger.state, snapshot=structuredClone(settled), berth=[Boat.x,Boat.z];
@@ -455,7 +457,7 @@ async function checkFirstSoup(e){
          assert.deepEqual([Boat.x,Boat.z],berth);
        }
      } finally {setLanguage('en');}
-     assert.equal(Ledger.state.coins,before+7);
+     assert.equal(Ledger.state.coins,before+12);
    }
  }
 }
