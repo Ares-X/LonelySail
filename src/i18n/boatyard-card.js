@@ -103,7 +103,7 @@ const salvageCopy={
 // The old ledger stores original descriptions, not structured boat names.
 // Only purchases wrote canonical names; a policy or salvage may carry an alias.
 const purchaseEntries=['shipLedgerVoucher','shipLedgerDirect'];
-const ledgerPrefixes=[...purchaseEntries,'shipLedgerInsure','shipLedgerRenew','shipLedgerSalvage','shipLedgerScrap']
+const ledgerPrefixes=[...purchaseEntries,'shipLedgerInsure','shipLedgerRenew','shipLedgerSalvage','shipLedgerRelic','shipLedgerScrap']
   .map(key=>[key,zh[key].split('{name}')[0]]);
 const originalHullNames=new Map(Object.entries(namesZh).filter(([key])=>key.startsWith('repairShip-'))
   .map(([key,name])=>[name,namesEn[key]]));

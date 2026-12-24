@@ -1,0 +1,20 @@
+export default {
+  ahead:"The wreck of {name} lies ahead",
+  "near-board":"{name}’s name board is still nailed to the stern. Bring the boat alongside it.",
+  "near-crate":"A crate is still lashed on deck. Bring the boat alongside it.",
+  "near-purse":"A money chest is wedged by the hatch. Bring the boat alongside it.",
+  "take-board":"Take down the name board",
+  "take-crate":"Hook the crate",
+  "take-purse":"Hook the money chest",
+  slow:"Slow to 3.6 knots or less",
+  gone:"That is no longer aboard the wreck.",
+  outOfReach:"The boathook can’t reach. Come closer.",
+  full:"The supply locker is full. There’s no room for what is in the crate.",
+  "got-board":"The board came away with the name {name} still readable. The shipwright will hang it on the wall when you are back in port.",
+  "got-crate":"The crate held one usable repair kit. It’s in your supply locker.",
+  "got-purse":"There were {coins} silver left in the chest.",
+  lostTitle:"Boats that didn’t come back",
+  sunk:"Sank on day {day}, {water}.",
+  sailed:"It sailed {distance} in all.",
+  board:"The name board was recovered and hangs on the shipwright’s wall."
+};

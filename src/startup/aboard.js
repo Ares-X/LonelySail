@@ -26,6 +26,7 @@ import { FogWater } from '../harbour/fog-water.js';
 import { Freight } from '../harbour/freight.js';
 import { MailRelay } from '../harbour/mail-relay.js';
 import { OffshoreMail } from '../harbour/offshore-mail.js';
+import { OldWrecks } from '../harbour/old-wrecks.js';
 import { PortOffice } from '../harbour/port-office.js';
 import { Provisions } from '../harbour/provisions.js';
 import { ShoreSalvage } from '../harbour/shore-salvage.js';
@@ -67,7 +68,7 @@ export function boardVoyage() {
   comeAboard({
     Anchorage, Archaeology, Cabin, CampCooking, CampLife, CampShore, ChartSurvey, DeckWalk, DeepShadow, EncounterVessel, FishMarket,
     Fishing, FishingEcology, FishingHUD, FishingRodMotion, FishingStation, FishingVisual, FogShip, FogVoyage, FogWater, FreeSeaEncounters, SeaWatch,
-    Freight, HarbourContracts, HelmAssist, HomeBay, Keys, Ledger, MailRelay, Naturalist, OffshoreMail, PassagePilot,
+    Freight, HarbourContracts, HelmAssist, HomeBay, Keys, Ledger, MailRelay, Naturalist, OffshoreMail, OldWrecks, PassagePilot,
     PortOffice, Provisions, SailTrial, ShipHistory, ShoreSalvage, Snd, StoryCutscene, StoryEvents, StoryPlaces, TempleView, Treasury, UI, VoyageLog, VoyageSurvival,
     advanceWorldCircuit, drawFrontSpray, drawDeckCargo, drawAdrift, campScene, portLightPool, clearGraphicsVoyage, crossPolarFrame, departureSailArea, feedingCell, feedingTurn, fishingGroundAt,
     frame, input, isDeparturePreview, keyHalyard, keyHelm, modalPaused, readGraphicsVoyage,

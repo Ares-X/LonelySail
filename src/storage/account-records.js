@@ -66,9 +66,12 @@ export const voyageLogRecord={
   }
 };
 
+// What can be got off a wreck, once each.
+export const wreckFinds=['board','crate','purse'];
+
 export const shipHistoryRecord={
   noteLimit:24, tempers:['shoal','seas','cargo','passage'],
-  kinds:['torn','mended','canvas','patched','hull','cargo','catch','swept','raised'],
+  kinds:['torn','mended','canvas','patched','hull','cargo','catch','swept','raised','relic'],
   fresh:()=>({metres:0,shoal:0,crests:0,deliveries:0,wave:null,seas:[],notes:[],tempers:[]}),
   valid(history) {
     const water=value=>value===null || (typeof value==='string' && value.length<=48);

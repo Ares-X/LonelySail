@@ -33,6 +33,7 @@ export default {
   "shipLedgerDirect": "Bought at full price · {name}",
   "shipLedgerInsure": "Hull insurance · {name}",
   "shipLedgerRenew": "Hull insurance renewed · {name}",
+  "shipLedgerRelic": "Money chest from an old wreck · {name}",
   "shipLedgerSalvage": "Recovered from a wreck · {name}",
   "shipLedgerScrap": "Wreck value paid out · {name}",
   "salvagePending": "{name} · Awaiting salvage",
