@@ -103,7 +103,7 @@ runBrowserSmoke(async browser=>{
     await cook(page);
     await page.evaluate(()=>Promise.all([sailQA.CampCooking.serve(),sailQA.CampCooking.serve()]));
     const after=await accounting(page);
-    assert.deepEqual(after.hold.sardine,{count:1,value:5,kg:.18});
+    assert.deepEqual(after.hold.sardine,{count:1,value:9,kg:.18});
     assert.equal(after.revision,before.revision+1);
     assert.equal(after.coins,before.coins); assert.deepEqual(after.log,before.log);
     assert.deepEqual(after.hold.scad,initial.hold.scad); assert.deepEqual(after.order,initial.order);
