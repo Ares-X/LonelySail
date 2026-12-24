@@ -2,7 +2,7 @@ import { HARBOURS } from '../world/geography.js';
 import { keepersTowers } from '../world/keepers-tower.js';
 
 // The tower whose posts hold the boat now, if it can take a captain in.
-export const refugeAt=moorings=>moorings && keepersTowers.find(({posts,refuge})=>posts===moorings && refuge)?.tower.sea;
+export const refugeAt=moorings=>keepersTowers.find(({posts,refuge})=>posts===moorings && refuge)?.tower.sea;
 
 // Where the boat lies there, and how she heads. Off the posts she lies clear of them with her bow to the open water.
 export function berthAt(id) {

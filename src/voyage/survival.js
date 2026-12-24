@@ -887,7 +887,10 @@ const VoyageSurvival = {
     finally {button.disabled=false;}
   },
   // Tied up at a tower that can take her crew in.
-  refuge() { return this.danger<=0 ? refugeAt(Anchorage.point?.moorings) : undefined; },
+  refuge() {
+    const posts=Anchorage.point?.moorings;
+    return posts && this.danger<=0 ? refugeAt(posts) : undefined;
+  },
   settledHarbour() {
     if (this.phase==='aboard' && underway && this.danger<=0 && Math.hypot(Boat.u,Boat.v)<1.1)
       return harbourAt()?.id;

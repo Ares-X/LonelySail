@@ -212,7 +212,7 @@ export function campScene(scene) {
       if(!frame) {release(); return false;}
       if(visit!==frame.sample.visit) {
         release();
-        camp=frame.sample.beach ? buildScene(frame) : buildHearth(frame);
+        camp=frame.sample.hearth ? buildHearth(frame) : buildScene(frame);
         scene.add(camp.group);visit=frame.sample.visit;
       }
       camp.update(frame);return true;

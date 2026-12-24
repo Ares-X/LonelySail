@@ -230,7 +230,7 @@ const CampAudio = {
     this.bed('embers',fireReach*fire.embers*(.19+.08*fire.flame),pan,.84+.18*fire.heat,elapsed);
     const patter=this.rainOn ? weather.rain*listener.roof : 0;
     this.bed('roof',.61*patter,0,.80+.36*weather.rain,elapsed);
-    if (frame.beach) this.mixSite(frame);
+    if (!frame.hearth) this.mixSite(frame);
     const cooking=CampCooking.round;
     if(cooking?.visit===visit && !cooking.serving && fireReach && fire.heat){
       Snd.updateGrill(cooking,fire.heat,fireReach,pan,contact);

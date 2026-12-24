@@ -38,7 +38,7 @@ export function towerHearth(keeper,site) {
       const floor=keeper.floor(), [u,,v]=room.fire;
       this.illumination=createFireIllumination(shore.id);
       this.origin=site.world(u,v); this.height=floor-room.floor+room.fire[1];
-      this.current={visit:++CampLife.visit,elapsed:S.simT,fire:null,light:this.illumination.state,lantern:[0,0,0,0],firePoint:[0,0,0],steps:new Float32Array(8*4),
+      this.current={hearth:true,visit:++CampLife.visit,elapsed:S.simT,fire:null,light:this.illumination.state,lantern:[0,0,0,0],firePoint:[0,0,0],steps:new Float32Array(8*4),
         weather:{wetOpen:0,wetCovered:0,rain:0,windX:0,windZ:0,roofX:0,roofZ:0},listener:{roof:1,rain:0,wetness:0,sand:0},axes:keeper.axes};
       this.wood.stack();
       this.refresh(0);
