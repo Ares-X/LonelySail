@@ -812,21 +812,7 @@ fn trenchRadiance(ro: vec3<f32>, rd: vec3<f32>, time: f32, daylight: f32, weathe
     return max(col, vec3<f32>(0f, 0f, 0f));
 }
 
-fn algalFronds(water: vec2<f32>, pixel: f32) -> f32 {
-    let q: vec2<f32> = water * vec2<f32>(2.1f, 3f);
-    let qValue = floor(q);
-    let h: vec2<f32> = qValue - floor(qValue / vec2(2048f)) * vec2(2048f);
-    let seed: f32 = hash12(h + vec2(3.8f));
-    var leaf: vec2<f32> = fract(q) - vec2(0.5f);
-    leaf.y = leaf.y + (0.18f * (seed - 0.5f) + 0.12f * sin(leaf.x * 4f + seed * 5f));
-    let reach: f32 = 0.24f + 0.18f * hash12(h + vec2(15f));
-    let envelope: f32 = smoothstep(0f, 0.14f, reach - abs(leaf.x));
-    let branch: f32 = fract(leaf.x * 4.6f + seed);
-    let pairs: f32 = abs(branch - 0.5f) * 2f;
-    let width: f32 = (0.018f + 0.11f * pairs * pairs) * envelope;
-    let coverage: f32 = 1f - smoothstep(-0.008f, 0.01f + min(0.06f, pixel * 0.38f), abs(leaf.y) - width);
-    return mix(envelope * coverage, 0.13f, smoothstep(0.034f, 0.17f, pixel));
-}
+//!include floating-weed.wgsl
 
 fn gyreMotes(q: vec2<f32>, pixel_1: f32, t: f32, seed: f32) -> f32 {
     let cell: vec2<f32> = floor(q);
@@ -1397,29 +1383,6 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     var pnoiseP32: vec2<f32>;
     var lagoon: vec3<f32>;
     var lightNet: f32;
-    var current: vec2<f32>;
-    var water_6: vec2<f32>;
-    var drift_5: vec2<f32>;
-    var flow_1: vec2<f32>;
-    var meander: f32;
-    var pnoiseP33: vec2<f32>;
-    var pnoiseP34: vec2<f32>;
-    var raft: f32;
-    var pnoiseP35: vec2<f32>;
-    var pnoiseP36: vec2<f32>;
-    var wisp: vec2<f32>;
-    var filament: f32;
-    var pnoiseP37: vec2<f32>;
-    var pnoiseP38: vec2<f32>;
-    var outliers: f32;
-    var pnoiseP39: vec2<f32>;
-    var pnoiseP40: vec2<f32>;
-    var mass: f32;
-    var fronds: f32;
-    var algalFrondsWater: vec2<f32>;
-    var algalFrondsPixel: f32;
-    var heart: f32;
-    var fringe_2: f32;
     var local_outerWaterFourthOffset: vec2<f32>;
     var current_1: vec2<f32>;
     var adrift: vec2<f32>;
@@ -1575,8 +1538,6 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     var skyFace: f32;
     var night: f32;
     var silver: f32;
-    var fronds_1: vec3<f32>;
-    var wet_3: vec3<f32>;
     var d_16: vec2<f32>;
     var age_1: f32;
     var radius_8: f32;
@@ -2446,41 +2407,18 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
             lagoon = lagoon + vec3<f32>(0.042f, 0.101f, 0.045f) * 0.5f * lightNet * (0.3f + 0.7f * hummock) * max(L.y, 0f) * direct.x;
             body = mix(body, lagoon * downLight, vec3(farSea.z * 0.94f));
             sss = mix(sss, sss * vec3<f32>(0.48f, 1.08f, 0.71f), vec3(farSea.z));
-            // Separate mats gather in converging surface lanes. Small blades trail
-            // the raft behind its dense centre. A passing hull tears an open channel.
-            current = vec2<f32>(0.91f, 0.415f);
-            water_6 = localOuterRegionThreeOffset - current * (unnamed.uWorldT * 0.081f) - sin(unnamed.uWindTravel * 0.09817477f) * 0.56f;
-            drift_5 = vec2<f32>(dot(water_6, current), dot(water_6, vec2<f32>(-current.y, current.x)));
-            flow_1 = drift_5 * vec2<f32>(0.052f, 0.14f);
-            pnoiseP33 = drift_5 * 0.038f;
-            pnoiseP34 = vec2<f32>(256f, 256f);
-            let pnoiseSample17 = pnoise(pnoiseP33, pnoiseP34);
-            meander = pnoiseSample17;
-            pnoiseP35 = flow_1 + vec2<f32>(-0.2f, meander * 2.65f);
-            pnoiseP36 = vec2<f32>(256f, 256f);
-            let pnoiseSample18 = pnoise(pnoiseP35, pnoiseP36);
-            raft = pnoiseSample18;
-            wisp = drift_5 * vec2<f32>(0.52f, 1.87f) + vec2<f32>(2f * raft, 2.35f * meander);
-            pnoiseP37 = wisp;
-            pnoiseP38 = vec2<f32>(256f, 256f);
-            let pnoiseSample19 = pnoise(pnoiseP37, pnoiseP38);
-            filament = pnoiseSample19;
-            blades = smoothstep(0.31f, 0.75f, filament);
-            pnoiseP39 = drift_5 * vec2<f32>(0.19f, 0.3f) + vec2(2.1f * meander);
-            pnoiseP40 = vec2<f32>(256f, 256f);
-            let pnoiseSample20 = pnoise(pnoiseP39, pnoiseP40);
-            outliers = pnoiseSample20;
-            mass = 0.58f * raft + 0.27f * outliers + 0.15f * filament;
-            algalFrondsWater = drift_5 + vec2<f32>(filament, meander) * 0.16f;
-            algalFrondsPixel = fp;
-            let algalFrondsSample = algalFronds(algalFrondsWater, algalFrondsPixel);
-            fronds = algalFrondsSample;
-            heart = smoothstep(0.57f, 0.71f, mass);
-            fringe_2 = smoothstep(0.45f, 0.6f, mass) * fronds;
-            algae = heart * (0.25f + 0.57f * blades) + fringe_2 * 0.81f;
-            blades = clamp(blades * 0.68f + fronds * 0.45f, 0f, 1f);
-            algae = algae * (farSea.z * (1f - smoothstep(0.05f, 0.72f, max(wake, wakeC))) * (1f - 0.66f * unnamed.uRain) * (1f
-                - smoothstep(0.4f, 1.6f, fp)));
+            // Gulfweed on the current, with the wind's push and pull on it. A passing hull tears an open channel.
+            let current = vec2<f32>(0.91f, 0.415f);
+            let adriftWeed = localOuterRegionThreeOffset - current * (unnamed.uWorldT * 0.081f) - sin(unnamed.uWindTravel * 0.09817477f) * 0.56f;
+            let weedAt = vec2<f32>(dot(adriftWeed, current), dot(adriftWeed, vec2<f32>(-current.y, current.x)));
+            let thick = weedLanes(weedAt) * farSea.z * (1f - smoothstep(0.05f, 0.72f, max(wake, wakeC))) * (1f - 0.66f * unnamed.uRain);
+            if (thick > 0.01f) {
+                // At a low angle a pixel is long but still narrow; judging it by its area keeps the sprigs a little farther out.
+                let across = dpdx(vWorld_1.xz); let down = dpdy(vWorld_1.xz);
+                let weed = gulfweed(weedAt, thick, sqrt(fp * sqrt(abs(across.x * down.y - across.y * down.x))));
+                algae = weed.x * (1f - smoothstep(0.8f, 4f, fp));
+                blades = weed.y;
+            }
         }
     }
     if richSea {
@@ -2787,6 +2725,12 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         }
     }
     refl += waterShare*body;
+    // The weed lies in the skin of the sea: it hides the water below it and the sky still shines on the film above,
+    // so at dusk and by moonlight it takes the colour of the water around it.
+    if (algae > 0.001f) {
+        body = mix(body, mix(vec3<f32>(0.085f, 0.082f, 0.020f), vec3<f32>(0.400f, 0.255f, 0.052f), vec3(blades)) * downLight, vec3(algae));
+        sss = sss * (1f - 0.8f * algae);
+    }
     col = mix(body + sss, refl, vec3(F));
     col += nightReturn(N, crestDepth, length(bd));
     col = col * (1f - shoalInk * 0.15f * (1f - F));
@@ -2888,11 +2832,6 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     }
     col = col * (1f - min(0.3f, rainShadow) * (1f - foam));
     col = col + (unnamed.uFogCol * 0.64f + amb * 0.52f + sunlight * 0.18f + moonlight * 0.24f) * rainSheen * (1f - 0.72f * foam);
-    if (algae > 0.001f) {
-        fronds_1 = mix(vec3<f32>(0.03f, 0.073f, 0.018f), vec3<f32>(0.153f, 0.18f, 0.038f), vec3(blades));
-        wet_3 = fronds_1 * downLight + refl * (0.09f + 0.29f * F);
-        col = mix(col, wet_3, vec3(algae * 0.9f));
-    }
     col = col + vec3<f32>(0.055f, 0.29f, 0.49f) * motes;
     // At night diffuse sky fill is nearly neutral. Keep the colour of local lights.
     let dusk = duskShare();
