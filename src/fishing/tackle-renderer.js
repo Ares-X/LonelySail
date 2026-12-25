@@ -1361,9 +1361,10 @@ const FishingVisual = {
     };
     const sleeveNodes=this.sleeveNodes??=new Float32Array(51);
     const arm=(hand,matrix,elbow,shoulder)=>{
-      // Once the hand is well out of sight, all the eye would have of its arm is a wall of cloth: the arm swings out after the hand.
-      const to=[0,1,2].map(i=>matrix[12+i]-Cam.pos[i]), deep=dot3(to,Cam.dir), aside=to.map((v,i)=>v-deep*Cam.dir[i]), wide=Math.hypot(...aside);
-      const out=scale3(aside,.9*smooth(2,2.7,wide/Math.max(.05,deep)/Math.tan(Cam.fov/2))/Math.max(wide,.01));
+      // Once the hand has left the picture, all the eye would have of its arm is a wall of cloth: the arm swings aside, to the side the hand is on.
+      const to=[0,1,2].map(i=>matrix[12+i]-Cam.pos[i]), across=norm3(cross3(Cam.dir,[0,1,0])), right=dot3(to,across);
+      const beyond=Math.max(Math.abs(right)*RT.h/RT.w,Math.abs(dot3(to,cross3(across,Cam.dir))))/Math.max(.05,dot3(to,Cam.dir))/Math.tan(Cam.fov/2);
+      const out=scale3(across,clamp(right/.06,-1,1)*smooth(1.1,1.5,beyond)*(1-smooth(1.2,1.8,Math.hypot(...to))));
       shoulder=add3(shoulder,out);elbow=add3(elbow,scale3(out,.55));
       drawModel(hand,matrix,0,[0,0,1,0]);
       setU(P,'uBlank',armNodes(shoulder,elbow,{wrist:M4.xform(matrix,hand.wrist),forearm:M4.xdir(matrix,hand.forearm)},sleeveNodes));setU(P,'uWheelParts',NO_WHEEL);
