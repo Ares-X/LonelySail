@@ -135,7 +135,7 @@ function bindCampGround(P) {
   setU(P,'uHandLamp',sample?.lantern || ashore && ashore.lantern || [0,0,0,0]);
   setU(P,'uNightSight',ashore ? ashore.nightSight : 0);
   // The stones and the soot of an old fire show without the camp that made them.
-  setU(P,'uCampSite',sample ? [Globe.dx(site.fire.x-Waves.originX),0,site.fire.z-Waves.originZ,CampLife.up?1:CampLife.hearth?.5:.1] : [0,0,0,0]);
+  setU(P,'uCampSite',sample ? [Globe.dx(site.fire.x-Waves.originX),0,site.fire.z-Waves.originZ,CampLife.hearth?.5+.5*CampLife.up*sample.lift:.1] : [0,0,0,0]);
   setU(P,'uFootsteps',sample ? sample.steps : noSteps);
   if(!sample)return;
   setU(P,'uCampAxes',site.axes);

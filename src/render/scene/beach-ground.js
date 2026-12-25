@@ -214,8 +214,8 @@ const strew={
     if(altitude<1.15 && i<26 && r()<.4){const a=r()*TAU,p=foot(x,z,.012);g.start(p,12,pick(r,0x5b5a2a,0x4c3d20));g.branch(p,foot(x+.2*Math.cos(a),z+.2*Math.sin(a),.01),.010,.003,5);}
   },
   ice(g,{foot,r,x,z,contact,i}) {
-    if(i<15 && r()<.34){const size=.04+.3*r()**4;rounded(g,foot(x,z,size*.18),r,size,pick(r,0xb9d2de,0xa3c3d4,0xd3e0e6));contact(x,z,1.5*size);return;}
-    if(i<60 && r()<.45)rounded(g,foot(x,z,0),r,.010+.055*r()**3,pick(r,0x3b3b3c,0x4d4844,0x2c2d30));
+    if(i<15 && r()<.34){const size=.04+.3*r()**4;rounded(g,foot(x,z,size*.18),r,size,pick(r,0xc9d4d9,0xb6c4cb,0xdfe5e7));contact(x,z,1.5*size);return;}
+    if(i<60 && r()<.45)rounded(g,foot(x,z,0),r,.010+.055*r()**3,pick(r,0x6c6a67,0x7c746b,0x56585c));
   }
 };
 

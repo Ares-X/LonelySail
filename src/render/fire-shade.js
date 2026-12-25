@@ -30,10 +30,10 @@ function measureRim(object) {
 }
 
 // The poles of the canvas and the two rounds under the bench.
-function placeScreens() {
+function placeScreens(lift) {
   if(!CampLife.up) { screens.fill(0);return; }
   const {u,v}=campBenchSeat, {roof}=CampLife;
-  [...campCanopyPosts(roof).map(post=>[post.u,post.v,post.radius,roof.backHeight]),[u-.58,v,.19,.37],[u+.61,v,.19,.37]]
+  [...campCanopyPosts(roof).map(post=>[post.u,post.v,post.radius,lift*roof.backHeight]),[u-.58,v,.19,.37*lift],[u+.61,v,.19,.37*lift]]
     .forEach((screen,i)=>screens.set(screen,i*4));
 }
 
@@ -43,7 +43,7 @@ function bindFireShade(P) {
     const {firePoint:[x,y,z],light}=fire;
     // Coals alone light no more than the inside of the ring.
     hearth.splice(0,4,x,y-LIFT,z,Math.max(.16,1.15*light.height));
-    placeScreens();
+    placeScreens(fire.lift);
   } else hearth[3]=0;
   setU(P,'uHearth',hearth);setU(P,'uHearthAxes',camp ? fire.axes : everywhere);
   setU(P,'uRim',camp ? rim : bare);setU(P,'uScreens',camp ? screens : open);

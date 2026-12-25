@@ -3091,12 +3091,17 @@ fn shadeLand() {
             // The fine sand lies smoother than a coast seen from the water.
             var smoothed = 0f;
             if (kind < 1.5f) {
-                // Coral sand, with crumbs of shell and small wind ripples above the wash.
-                let crumbs = packedStones(vLP_1 * 13f);
-                let shell = step(0.86f, crumbs.w) * (1f - smoothstep(0.12f, 0.24f, length(crumbs.xy))) * near2;
+                // Coral sand, with chips of shell and small wind ripples above the wash. A chip is a sliver a centimetre long at
+                // most, lies any way round and has a broken edge. From further off it is lost in the sand.
+                let crumbs = packedStones(vLP_1 * 21f);
+                let turn = vec2<f32>(cos(crumbs.w * 61f), sin(crumbs.w * 61f));
+                let across = vec2<f32>(dot(crumbs.xy, turn), dot(crumbs.xy, vec2(-turn.y, turn.x)));
+                let sliver = length(vec2<f32>(across.x, 2.4f * across.y + 5f * across.x * across.x)) + 0.05f * (grain - 0.5f);
+                let size = 0.05f + 0.12f * fract(crumbs.w * 37f);
+                let shell = step(0.93f, crumbs.w) * (1f - smoothstep(size, size + 0.03f, sliver)) * (1f - smoothstep(0.003f, 0.011f, pixel));
                 let bare = strand2 * (1f - smoothstep(2.1f, 3f, vH_1 + 0.9f * (n2_ - 0.5f)));
                 var sandTone = vec3(0.47f, 0.405f, 0.305f) * (0.80f + 0.22f * drift + 0.24f * grain);
-                sandTone = mix(sandTone, vec3(0.74f, 0.69f, 0.60f), 0.8f * shell);
+                sandTone = mix(sandTone, mix(vec3(0.66f, 0.60f, 0.50f), vec3(0.40f, 0.29f, 0.22f), smoothstep(0.55f, 0.8f, fract(crumbs.w * 113f))), 0.75f * shell);
                 alb_2 = mix(alb_2, sandTone * (1f - 0.42f * damp), 0.9f * bare);
                 let run = dot(strandUV, vec2(2.1f, 15f)) + 5f * drift;
                 tilt = bare * (1f - wetted) * near2 * (vec2(0.01f, 0.06f) * cos(run) + 0.4f * crumbs.xy * shell);
@@ -3137,17 +3142,24 @@ fn shadeLand() {
                 // Old snow blown into low ridges over grit, with crumbs of ice off the cliff.
                 // The mesh lies too far off the bed here for the shifted point: at a low angle it would draw the stones out.
                 let lumps = packedStones(laid * 5.1f);
-                let grit = packedStones(laid * 21f);
+                let grit = packedStones(laid * 17f);
                 var ridgeP = vec2<f32>(strandUV.x * 0.55f + 0.8f * drift, strandUV.y * 2.3f);
                 let ridge = stoneNoise(&ridgeP);
                 let thin = smoothstep(0.46f, 0.92f, stoneNoise(&driftP) + 0.45f * wetted + 0.2f * (0.5f - ridge));
-                let stones = smoothstep(0.35f, 0.6f, grit.w) * thin * near2 * smoothstep(0.5f, 1f, grit.z);
+                // Where the snow has thinned the grit shows through in ragged patches, with a pebble here and there: round, no two of a
+                // size, and never laid side by side.
+                var frayP = laid * 9f;
+                let fray = stoneNoise(&frayP);
+                let gravel = smoothstep(0.42f, 0.72f, thin * (0.55f + 0.45f * fray) + 0.22f * near2 * (grain - 0.5f));
+                let girth = 0.10f + 0.22f * fract(grit.w * 29f);
+                let stones = step(0.90f - 0.16f * thin, grit.w) * smoothstep(0.1f, 0.35f, thin) * near2
+                    * (1f - smoothstep(girth, girth + 0.05f, length(grit.xy * vec2(1f, 1.35f)) + 0.05f * (grain - 0.5f)));
                 let ice = step(0.965f, lumps.w) * (1f - smoothstep(0.10f, 0.30f, length(lumps.xy))) * near1;
-                var tone = mix(vec3(0.60f, 0.66f, 0.73f) * (0.86f + 0.2f * ridge + 0.1f * grain), vec3(0.155f, 0.15f, 0.148f) * (0.5f + grit.w), 0.85f * max(stones, 0.62f * thin));
+                var tone = mix(vec3(0.60f, 0.66f, 0.73f) * (0.86f + 0.2f * ridge + 0.1f * grain), vec3(0.19f, 0.184f, 0.18f) * (0.62f + 0.5f * grain + 0.35f * fract(grit.w * 7f) * stones), 0.85f * max(stones, 0.72f * gravel));
                 tone = mix(tone, vec3(0.42f, 0.60f, 0.69f), 0.75f * ice);
                 let flat1 = strand2 * smoothstep(0.75f, 0.93f, normalize(vN_1).y);
                 alb_2 = mix(alb_2, tone, 0.9f * flat1);
-                tilt = flat1 * (lumps.xy * 0.5f * ice + grit.xy * 0.45f * stones + near2 * vec2(0.10f) * (grain - 0.5f) + near1 * vec2(0.05f, 0.22f) * (ridge - 0.5f));
+                tilt = flat1 * (lumps.xy * 0.5f * ice + grit.xy * 1.1f * stones + near2 * vec2(0.10f) * (grain - 0.5f) + near1 * vec2(0.05f, 0.22f) * (ridge - 0.5f));
             }
             N_2 = normalize(mix(N_2, normalize(vN_1), vec3(smoothed)) + vec3<f32>(tilt.x, 0f, tilt.y));
             // Where the night sea shines (strand.wgsl), a foot wakes its light again in the wet sand.
@@ -3179,7 +3191,9 @@ fn shadeLand() {
                 traffic = 1f - smoothstep(0.36f, 0.82f + 0.18f * n2_, min(path_1, abs(length(campUV) - 1f)));
                 inside = min(min(campUV.x - unnamed.uCampRoof.x, unnamed.uCampRoof.y - campUV.x), min(campUV.y
                     - unnamed.uCampRoof.z, unnamed.uCampRoof.w - campUV.y));
-                campRoof = smoothstep(-0.18f, 0.17f, inside);
+                // How far the canvas is up.
+                let raised = 2f * unnamed.uCampSite.w - 1f;
+                campRoof = smoothstep(-0.18f, 0.17f, inside) * raised;
                 if (unnamed.uSunDir.y > 0f) {
                     local_campLightDirection = unnamed.uSunDir;
                 } else {
@@ -3194,7 +3208,7 @@ fn shadeLand() {
                 hit_1 = campUV + sunUV * t_3;
                 roofEdge = min(min(hit_1.x - unnamed.uCampRoof.x, unnamed.uCampRoof.y - hit_1.x), min(hit_1.y
                     - unnamed.uCampRoof.z, unnamed.uCampRoof.w - hit_1.y));
-                campShadow = smoothstep(-0.16f, 0.14f, roofEdge) * step(0f, t_3) * campArea;
+                campShadow = smoothstep(-0.16f, 0.14f, roofEdge) * step(0f, t_3) * campArea * smoothstep(0f, 0.2f, raised);
                 wet_2 = mix(unnamed.uCampRain.x, unnamed.uCampRain.y, campRoof);
                 vnoiseP10 = vLP_1 * 14.2f + vec2(0.35f * n2_);
                 let vnoiseSample10 = vnoise(&vnoiseP10);

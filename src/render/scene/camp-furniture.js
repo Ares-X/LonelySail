@@ -4,7 +4,7 @@ import sceneLabels from '../../core/scene-identifiers.js';
 import {BufferGeometry,Color,CylinderGeometry,Float32BufferAttribute,IcosahedronGeometry,
   Matrix4,Mesh,MeshStandardMaterial,Quaternion,Vector3,DoubleSide} from 'three';
 import {mulberry32,smooth,TAU} from '../../core/math.js';
-import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {mergeGeometries,mergeVertices,toCreasedNormals} from 'three/addons/utils/BufferGeometryUtils.js';
 import {keepsakeShape} from '../../vessels/keepsakes.js';
 import {campBed,campBenchSeat,campBillets,campCanopyPosts,campCanvasHeight,campCreel,campRoof,campStack} from '../../world/camp-canopy-layout.js';
 
@@ -194,29 +194,33 @@ export function makeHearth(ground) {
     g.translate(x,ground(x,z)-r*.12,z);g.computeVertexNormals();
     g.setAttribute('color',new Float32BufferAttribute(colours,3));parts.push(g);
   }
-  // Fractured charcoal in the same opaque batch as the billets. UVs below
+  // Broken charcoal in the same opaque batch as the billets: lumps split along a few flat faces with worn edges. UVs below
   // COAL_UV (three-4.frag.wgsl) encode heat on the broken faces and ash on the exposed top.
   for (let i=0;i<76;i++) {
     const a=i*2.4+random()*.34, r=.43*Math.sqrt(random());
     const x=r*Math.cos(a), z=r*Math.sin(a), size=.018+.053*random()**2;
-    const g=new IcosahedronGeometry(size,0);
-    const {position,uv}=g.attributes, colors=[];
-    const hot=.3+random()*.7;
-    const skew=.5*(random()-.5);
+    const whole=new IcosahedronGeometry(1,size>.045 ? 5 : size>.028 ? 3 : 1);
+    whole.deleteAttribute('uv');whole.deleteAttribute('normal');
+    const g=mergeVertices(whole,1e-4);whole.dispose();
+    const {position}=g.attributes, colors=[], uv=[], at=new Vector3();
+    const hot=.3+random()*.7, skew=.5*(random()-.5);
+    const faces=Array.from({length:11},()=>({n:new Vector3(random()-.5,.8*(random()-.5),random()-.5).normalize(),d:.46+.34*random()}));
     for (let j=0;j<position.count;j++) {
-      const h=position.getY(j)/size, u=position.getX(j)/size;
-      const ash=Math.max(0,h*.72+skew+.27*u);
-      position.setX(j,size*(u*(1.25+skew)+h*skew));
-      uv.setXY(j,-40-hot,ash);
-      const c=.014+.16*ash*ash;
-      colors.push(c,c*.94,c*.85);
+      at.fromBufferAttribute(position,j);
+      const h=at.y, u=at.x;
+      let reach=1;
+      for(const {n,d} of faces){const slope=at.dot(n);if(slope>.05)reach=Math.min(reach,d/slope);}
+      reach*=1+.035*Math.sin(at.x*11+i)*Math.sin(at.z*13+at.y*9+i*2)+.02*Math.sin(at.y*27+at.x*19);
+      at.multiplyScalar(size*reach);
+      position.setXYZ(j,at.x*(1.5+skew)+at.y*skew,at.y,at.z);
+      const ash=Math.max(0,h*.72+skew+.27*u), c=.012+.085*ash*ash;
+      uv.push(-40-hot,ash);colors.push(c,c*.94,c*.85);
     }
+    g.setAttribute('uv',new Float32BufferAttribute(uv,2));g.setAttribute('color',new Float32BufferAttribute(colors,3));
     g.scale(1,.58+random()*.34,.62+random()*.42);
     g.rotateY(random()*6.28);
-    g.translate(x,ground(x,z)+.014+size*.31,z);
-    g.computeVertexNormals();
-    g.setAttribute('color',new Float32BufferAttribute(colors,3));
-    parts.push(g);
+    g.translate(x,ground(x,z)+.006+size*.16,z);
+    parts.push(toCreasedNormals(g,.3));g.dispose();
   }
   // Charred ends of earlier fires, which nobody clears out.
   for(let k=0;k<3;k++){

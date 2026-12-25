@@ -250,6 +250,11 @@ function quayLight(P, object, camera, shore, gathered) {
   const storm=shore.night*shore.wet;
   setU(P,'hemisphereLights[0].skyColor',mix3(gathered.hemisphere[0].skyColor,overcast.upper,storm));
 }
+// What stands on a beach is lit from below by the sand about it, in the light of the sky and the sun, and not by the sea.
+function sandLight(P,{sunDir,moonDir},{directional:[sun,moon],hemisphere:[{skyColor}]},[r,g,b,open]) {
+  const high=open*Math.max(0,sunDir[1]), moonHigh=open*Math.max(0,moonDir[1]);
+  setU(P,'hemisphereLights[0].groundColor',[r,g,b].map((share,i)=>share*1.3*(skyColor[i]+high*sun.color[i]+moonHigh*moon.color[i])));
+}
 function drawProp(object, camera, sky, gathered) {
   const {material, geometry} = object, kind = propKind(object), P = PR[KINDS[kind].program], own = material.userData.scene;
   modelView.multiplyMatrices(camera.matrixWorldInverse, object.matrixWorld);
@@ -302,6 +307,7 @@ function drawProp(object, camera, sky, gathered) {
     }
   } else if (kind !== 'contact') {
     setLights(P, gathered);
+    if(own.sand)sandLight(P,sky,gathered,own.sand);
     if(object.userData.quay)quayLight(P,object,camera,own.shore,gathered);
     setU(P, 'diffuse', material.color.toArray()); setU(P, 'emissive', [material.emissive.r, material.emissive.g, material.emissive.b].map(c => c * material.emissiveIntensity));
     setU(P, 'roughness', material.roughness); setU(P, 'metalness', material.metalness); setU(P, 'opacity', material.opacity); setU(P, 'alphaTest', material.alphaTest);

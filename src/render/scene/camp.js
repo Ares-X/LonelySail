@@ -17,7 +17,9 @@ import {Globe} from '../../world/geography.js';
 import {Waves} from '../../world/waves.js';
 
 // What the props' shaders read of the weather here (src/render/props.js), in the open and under the canvas.
-function weatherLook() { return {storage:1,wet:0,fog:0,fogColor:[0,0,0]}; }
+// sand is the colour of the ground, which throws the light of sun and sky back at whatever stands on it, and how much of it lies open.
+function weatherLook(sand) { return {storage:1,wet:0,fog:0,fogColor:[0,0,0],sand}; }
+const sands={pine:[.17,.12,.075],palm:[.47,.405,.305],basalt:[.05,.052,.055],mangrove:[.235,.196,.138],ice:[.56,.6,.65]};
 function dress(object,look) {
   object.traverse(node=>{
     if(node.isGroup) node.renderOrder=TEXTURED_PROP_RENDER_ORDER;
@@ -94,72 +96,110 @@ function buildShore(beach,look) {
   };
 }
 
-// One fire and, while it is up, the canvas over it.
-function buildCamp(site,look,covered) {
-  const base=site.ground(0,0), ground=(x,z)=>site.ground(x,z)-base;
-  const props=siteGroup(site.axes), controller=new AbortController();
-  const {ashes,billets}=makeHearth(ground);
-  let pit=null, assetState='loading', shelter=null;
-  props.add(dress(ashes,look));
-  const grill=makeCampGrill(ground,object=>dress(object,look));props.add(grill.group);
-  function rig() {
-    const camp=makeCampFurniture(ground), dry=new Group(), group=new Group();
-    dry.add(camp.sheltered,camp.stack,camp.creel);group.add(dress(camp.shelter,look),dress(dry,covered));props.add(group);
-    return {...camp,dry,group};
+// The scanned ring of stones. One visit reads it once and moves it with the camp.
+function stoneRing(look) {
+  const controller=new AbortController();
+  let scan=null, stones=null, state='loading', camp=null;
+  function place() {
+    if(!camp || state==='loading')return;
+    const {ground,props}=camp;
+    stones=scan ?? dress(makeHearthFallback(ground),look);
+    if(scan) {
+      // The scan is a bowl: its stones begin a hand above its floor. Sink it until the sand closes round them all,
+      // on the slope of the beach, and draw them up by what the sand takes.
+      const normal=new Vector3(ground(-.7,0)-ground(.7,0),1.4,ground(0,-.7)-ground(0,.7)).normalize();
+      scan.quaternion.setFromUnitVectors(new Vector3(0,1,0),normal);
+      scan.scale.y=1.45;scan.position.y=-.30;
+    }
+    props.add(stones);measureRim(stones);
+  }
+  function lift() {
+    measureRim(null);
+    if(!stones)return;
+    stones.removeFromParent();if(stones!==scan)disposeCampProps(stones);
+    stones=null;
   }
   loadCampProps(controller.signal).then(asset=>{
     if(controller.signal.aborted) {disposeCampProps(asset);return;}
-    // The excavated pit follows the sandy slope. Bed the scanned stone
-    // bases into the survey so the downhill rim meets soil at grazing angles.
-    const normal=new Vector3(ground(-.52,0)-ground(.52,0),1.04,ground(0,-.52)-ground(0,.52)).normalize();
-    asset.quaternion.setFromUnitVectors(new Vector3(0,1,0),normal);
-    asset.position.y=-.106;
     asset.name=sceneLabels["stone-ring-hearth"];
     try {
-      dress(asset,look);prepareProps(asset);
+      dress(asset,look);
+      // The scan is of wet, dark rock down in its pit. Out on the sand the stones are dry and stand clear of one another.
+      asset.traverse(node=>{ if(node.isMesh) { node.material.color.setScalar(1.6);node.material.aoMapIntensity=.45; } });
+      prepareProps(asset);
     } catch(error) {
       // The decoded asset is not yet owned by the scene; its prepared buffers belong to it.
       try { disposeCampProps(asset); }
       catch (cleanupError) { throw new AggregateError([error,cleanupError],"Could not clean up the failed campfire-ring installation"); }
       throw error;
     }
-    pit=asset;props.add(pit);measureRim(pit);assetState='ready';
+    scan=asset;state='ready';place();
   }).catch(error=>{
     if(controller.signal.aborted) return;
-    pit=makeHearthFallback(ground);props.add(dress(pit,look));measureRim(pit);assetState='fallback';
+    state='fallback';place();
     console.warn("Using shore stones for the campfire ring",error);
   });
   return {
-    props, get assetState(){return assetState;},
+    get state(){return state;},
+    lay(next) { lift();camp=next;place(); },
+    dispose() { controller.abort();lift();if(scan)disposeCampProps(scan); }
+  };
+}
+
+// One fire and, while it is up, the canvas over it.
+function buildCamp(site,look,covered) {
+  const base=site.ground(0,0), ground=(x,z)=>site.ground(x,z)-base;
+  const props=siteGroup(site.axes);
+  const {ashes,billets}=makeHearth(ground);
+  let shelter=null;
+  props.add(dress(ashes,look));
+  const grill=makeCampGrill(ground,object=>dress(object,look));props.add(grill.group);
+  function rig() {
+    const camp=makeCampFurniture(ground), dry=new Group(), group=new Group();
+    dry.add(camp.sheltered,camp.stack,camp.creel);group.add(dress(camp.shelter,look),dress(dry,covered));props.add(group);
+    camp.shelter.matrixAutoUpdate=dry.matrixAutoUpdate=false;
+    return {...camp,dry,group};
+  }
+  // The lie of the ground under the canvas. What is only partly up is flattened towards it.
+  const {uMin,uMax,vMin,vMax}=campRoof, u=(uMin+uMax)*.5, v=(vMin+vMax)*.5;
+  const alongU=(ground(uMax,v)-ground(uMin,v))/(uMax-uMin), alongV=(ground(u,vMax)-ground(u,vMin))/(vMax-vMin), level=ground(u,v)-alongU*u-alongV*v;
+  function raise(object,share) {
+    const low=1-share;
+    object.matrix.set(1,0,0,0, low*alongU,Math.max(.03,share),low*alongV,low*(level+.05), 0,0,1,0, 0,0,0,1);
+    object.matrixWorldNeedsUpdate=true;
+  }
+  return {
+    props,ground,
     update({sample}) {
       const {up}=CampLife;
       if(up)shelter??=rig();
       if(shelter) {
-        // The poles are lifted with the canvas on them; bench and blankets follow once there is a roof.
+        // The poles are lifted with the canvas on them. Bench and blankets lie under it from the first and are uncovered as it
+        // goes up: they stand to their full height just below it, half way.
         const {rise}=sample, lift=rise*rise*(3-2*rise);
-        shelter.shelter.visible=up;shelter.shelter.scale.y=Math.max(.03,lift);
-        shelter.sheltered.visible=up && rise>.6;
-        shelter.creel.visible=up && rise>.6 && CampCooking.creel.length>0;
+        shelter.shelter.visible=shelter.sheltered.visible=up;
+        raise(shelter.shelter,lift);raise(shelter.dry,Math.min(1,1.9*lift));
+        shelter.creel.visible=up && CampCooking.creel.length>0;
         shelter.stack.show(CampLife.wood.stacked);
       }
       billets.show(sample.fire.billets);
       grill.update(CampCooking.round,sample.elapsed);
     },
-    dispose() { controller.abort();measureRim(null);if(pit)disposeCampProps(pit);disposeCampProps(ashes);if(shelter)disposeCampProps(shelter.group);grill.dispose(); }
+    dispose() { disposeCampProps(ashes);if(shelter)disposeCampProps(shelter.group);grill.dispose(); }
   };
 }
 
 function buildScene({site,sample}) {
-  const group=new Group(), fire=new PointLight(0,0,9,2), look=weatherLook(), covered=weatherLook();
+  const group=new Group(), fire=new PointLight(0,0,9,2), look=weatherLook([...sands[site.beach.name],1]), covered=weatherLook();
   group.name=sceneLabels["camping-beach"];group.renderOrder=TEXTURED_PROP_RENDER_ORDER;
-  const {beach}=site, shore=buildShore(beach,look), beachY=beach.ground(0,0), [ux,uz,vx,vz]=sample.axes;
+  const {beach}=site, shore=buildShore(beach,look), ring=stoneRing(look), beachY=beach.ground(0,0), [ux,uz,vx,vz]=sample.axes;
   group.add(fire,shore.props,shore.hands);
   let camp=null, laid=null;
   const petrels=beach.name==='basalt' ? stormPetrels() : null;
   if(petrels)dress(petrels.group,look);
   const place=(props,{x,z},y)=>{ props.matrix.setPosition(Globe.dx(x-Waves.originX),y,z-Waves.originZ);props.matrixWorldNeedsUpdate=true; };
   return {
-    group, get assetState(){return camp?.assetState ?? 'idle';},
+    group, get assetState(){return camp ? ring.state : 'idle';},
     update(frame) {
       const {sample,site,sky,storageScale}=frame, {hearth}=CampLife, {firePoint,light,weather}=sample;
       const at=hearth && hearth.u+','+hearth.v;
@@ -167,6 +207,7 @@ function buildScene({site,sample}) {
         if(camp) { group.remove(camp.props);camp.dispose(); }
         laid=at;camp=hearth ? buildCamp(site,look,covered) : null;
         if(camp)group.add(camp.props);
+        ring.lay(camp);
       }
       place(shore.props,beach.fire,beachY);
       if(camp)place(camp.props,site.fire,site.ground(0,0));
@@ -179,17 +220,17 @@ function buildScene({site,sample}) {
       look.air=[weather.roofX*ux+weather.roofZ*uz,weather.roofX*vx+weather.roofZ*vz,sample.elapsed];
       look.storage=storageScale;look.wet=weather.wetOpen;
       look.fog=weather.fog;look.fogColor=sky.fogCol;
-      Object.assign(covered,look);covered.wet=weather.wetCovered;
+      Object.assign(covered,look);covered.wet=weather.wetCovered;covered.sand=[...look.sand.slice(0,3),.45];
       shore.update(CampLife.up ? null : CampShore.place.plot);
       camp?.update(frame);
     },
-    dispose() { group.removeFromParent();shore.dispose();petrels?.dispose();camp?.dispose();group.clear(); }
+    dispose() { group.removeFromParent();shore.dispose();petrels?.dispose();camp?.dispose();ring.dispose();group.clear(); }
   };
 }
 
 // In a keeper's room the hearth is part of the building. Only the grate and the fish on it are the camp's.
 function buildHearth({sample}) {
-  const group=new Group(), fire=new PointLight(0,0,9,2), look=weatherLook(), props=siteGroup(sample.axes);
+  const group=new Group(), fire=new PointLight(0,0,9,2), look=weatherLook(null), props=siteGroup(sample.axes);
   group.name=sceneLabels["camping-beach"];group.renderOrder=TEXTURED_PROP_RENDER_ORDER;
   const grill=makeCampGrill(()=>0,object=>dress(object,look));
   props.add(grill.group);group.add(fire,props);
