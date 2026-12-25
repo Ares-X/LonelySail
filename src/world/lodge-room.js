@@ -5,7 +5,7 @@ import { block, board, hewnStone, ironColour, limewash, masonry } from './lighth
 import { chimney, eaves, half, leaf, ridge, shuttered, windowStones, x0, x1 } from './lighthouse-lodge.js';
 
 // The keeper's house once somebody means to live in it: the wide window that looks out to sea, and the room behind it for a visitor.
-const {agedPaint,agedTimber,cabinBrass,cabinPane,cabinWick,rustedIron}=vesselMaterial;
+const {agedPaint,agedTimber,cabinBrass,cabinPane,hearthCoal,rustedIron}=vesselMaterial;
 const wide={x:3.44,y:1.44,w:1.02,h:1.02};
 
 // The bars of the wide window, on the plane z.
@@ -130,6 +130,19 @@ function roofInside(B,sound) {
   for(const x of [2.75,4.55]) board(B,[x-.02,eaves-.13,-half+.1],[0,0,2*half-.2],[.10,0,0],[0,.13,0],{seed:1440+x*3,rub:.2,stock:.1});
 }
 
+// The twenty faces of a lump of broken charcoal, before it is knocked out of true.
+const lump=(()=>{
+  const t=(1+Math.sqrt(5))/2, n=1/Math.hypot(1,t);
+  const at=[[-1,t,0],[1,t,0],[-1,-t,0],[1,-t,0],[0,-1,t],[0,1,t],[0,-1,-t],[0,1,-t],[t,0,-1],[t,0,1],[-t,0,-1],[-t,0,1]].map(p=>scale3(p,n));
+  return [[0,11,5],[0,5,1],[0,1,7],[0,7,10],[0,10,11],[1,5,9],[5,11,4],[11,10,2],[10,7,6],[7,1,8],[3,9,4],[3,4,2],[3,2,6],[3,6,8],[3,8,9],[4,9,5],[2,4,11],[6,2,10],[8,6,7],[9,8,1]].map(f=>f.map(i=>[...at[i],i]));
+})();
+// One coal. Its colour channels say where on the lump a point is and which lump: hearthCoal in boat.frag.wgsl reads the ash and the heat from them.
+function coal(B,at,size,seed) {
+  const skew=.5*(chance(seed)-.5), high=.60+.32*chance(seed+1), deep=.64+.40*chance(seed+2), turn=TAU*chance(seed+3), c=Math.cos(turn), s=Math.sin(turn), which=1+8*chance(seed+4);
+  const point=([a,b,d,i])=>{ const r=.72+.5*chance(seed+5+i), u=a*r, h=b*r, v=d*r, x=size*(u*(1.25+skew)+h*skew), z=size*deep*v; return [at[0]+x*c-z*s,at[1]+size*high*h,at[2]+x*s+z*c]; };
+  for(const face of lump) B.tri(...face.map(point),face.map(([u,h])=>[u,h,which]),hearthCoal);
+}
+
 // An open hearth raised to the knee, under a hood that leads into the chimney.
 function hearthCorner(B,stone,sound) {
   const {x0:a,x1:b,z,top}=hearth, bare=masonry(stone,.875,true), soot=[.052,.045,.039], w=b-a;
@@ -161,7 +174,7 @@ function hearthCorner(B,stone,sound) {
   B.cyl(add3(pot,[.08,.07,0]),add3(pot,[.16,.135,0]),.020,.012,6,ironColour,rustedIron,true); B.cyl(add3(pot,[0,.16,0]),add3(pot,[0,.30,0]),.008,.008,5,ironColour,rustedIron);
   // Charred billets, and what glows under them while the fire is in (its light is the second lamp).
   for(const [i,{u,v,endU,endV}] of billets.entries()) addSpar(B,{from:[2.82+u,top+.05+.045*i,.82+v],to:[2.82+endU,top+.055+.045*i,.82+endV],radius:()=>.034,seed:1660+i,finish:()=>[0,-.6,.02],sides:7,steps:3},agedTimber);
-  for(let i=0;i<16;i++) { const s=1680+i*3, r=.16*Math.sqrt(chance(s)), q=TAU*chance(s+1), l=.02+.028*chance(s+2); block(B,[2.82+r*Math.cos(q)-l/2,top,.82+r*Math.sin(q)-l/2],[l,0,0],[0,.6*l,0],[0,0,l],[1,1,1],cabinWick); }
+  for(let i=0;i<54;i++) { const s=1680+i*20, r=.20*Math.sqrt(chance(s)), q=TAU*chance(s+1), size=.012+.022*chance(s+2)**2; coal(B,[2.82+r*Math.cos(q),top+.4*size,.82+r*Math.sin(q)],size,s+3); }
   // The old roof, split for kindling.
   for(let i=0;i<13;i++) { const row=i<6 ? 0 : i<11 ? 1 : 2, col=i-[0,6,11][row], s=1720+i; addSpar(B,{from:[3.32+col*.098+row*.049,floor+.05+.085*row,inner-.36-.05*chance(s)],to:[3.32+col*.098+row*.049,floor+.05+.085*row,inner-.02],radius:()=>.040+.010*chance(s+2),seed:s,finish:()=>[0,-.1,.3],sides:6,steps:2},agedTimber); }
 }
