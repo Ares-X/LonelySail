@@ -330,10 +330,10 @@ function drawLightning(vp, eye, width, height, mirrored) {
   common(P,eye);
   setU(P,'uVP',vp); setU(P,'uViewport',[width,height]);
   if(drawnStrike!==Storm.strike){
-    setU(P,'uSegments',Storm.segments);
+    setU(P,'uChannel',Storm.channel);
     drawnStrike=Storm.strike;
   }
-  draw(P,stripQuad,mirrored?State.blended:State.lightning,0,4,Storm.segmentCount);
+  draw(P,stripQuad,mirrored?State.blended:State.lightning,0,4,Storm.pointCount-1);
 }
 
 export {
