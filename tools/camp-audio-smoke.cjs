@@ -102,8 +102,10 @@ async function checkWeather(browser,file){
         step(.05);
         await new Promise(resolve=>setTimeout(resolve,50));
       }
-      return {sand:s.sandRain.gain.value,leaves:s.leafRain.gain.value,wind:s.treeWind.gain.value,
-        sea:s.seaRainLight.gain.value,deck:s.deckPatter.gain.value,pan:s.treePan.pan.value,
+      // A layer that has been stopped is silent, and the browser no longer moves its gain.
+      const heard=layer=>layer.source ? layer.gain.value : 0;
+      return {sand:heard(s.sandRain),leaves:heard(s.leafRain),wind:heard(s.treeWind),
+        sea:heard(s.seaRainLight),deck:heard(s.deckPatter),pan:s.treePan.pan.value,
         sources:[s.sandRain,s.leafRain,s.treeWind].filter(layer=>layer.source).length};
     });
     const beach=await read();
@@ -149,7 +151,7 @@ runBrowserSmoke(async browser=>{
       const fixture=window.audioCamp={fire,frame,ashore:true};
       // A different fire, as after some hours or on another visit. Its wood count goes on, as one hearth's does.
       fixture.burn=fuel=>{ fixture.fire=sailQA.CampfireSimulation.restore({...sailQA.CampfireSimulation.burning(fuel).checkpoint(),feedId:fixture.fire.checkpoint().feedId},frame.elapsed); };
-      sailQA.CampLife.sample=()=>fixture.ashore?frame:null;
+      Object.defineProperty(sailQA.CampShore,'fire',{get:()=>fixture.ashore?frame:null});
       sailQA.Cam.pos=[0,1.3,0]; sailQA.Cam.view=sailQA.M4.lookAt(sailQA.Cam.pos,[0,1.3,-1],[0,1,0]);
       fixture.step=(dt=.05)=>{
         frame.elapsed+=dt;

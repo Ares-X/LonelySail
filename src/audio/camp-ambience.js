@@ -1,6 +1,6 @@
 import { clamp, mulberry32, smooth } from '../core/math.js';
 import { Snd } from './soundscape.js';
-import { CampCooking, CampLife } from '../voyage/aboard.js';
+import { CampCooking, CampShore } from '../voyage/aboard.js';
 
 // Local voices of a camping beach. Wind, breaking water, sea rain and thunder keep their voyage buses.
 function makeCampSounds(ctx) {
@@ -244,7 +244,7 @@ const CampAudio = {
 
   setEnabled(layer,on) {
     this[layer]=on;
-    const frame=CampLife.sample();
+    const frame=CampShore.fire;
     if(layer==='fireOn'){
       this.lastFeed=frame?.fire.feedId ?? 0;
       if(!on)for(const voice of this.transients)if(['wood','woodB','ignite'].includes(voice.name))this.quiet(voice,false);

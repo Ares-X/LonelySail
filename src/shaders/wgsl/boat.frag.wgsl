@@ -998,7 +998,7 @@ fn finishSkyResponse(material: f32, cloth: bool) -> f32 {
     if (cloth || material == 14f) { return 0.10f; }
     if (material == 26f) { return 0.35f; }
     if (material == 17f || material == 18f) { return 0.22f; }
-    if (material == 28f || material == 29f || material == 23f || material == 38f ||
+    if (material == 28f || material == 29f || material == 23f || material == 38f || material == 63f ||
         material == 27f || (material > 5.5f && material < 6.5f) || material == 7.25f ||
         material == 7.375f || material == 7.40625f || material == 7.484375f || material == 7.46875f || material == 7.4375f || material == 7.453125f || material == 7.34375f || material == 7.328125f) { return 0f; }
     if (material == 35f || material == 19.25f || material == 21f) { return 0.25f; }
@@ -2177,6 +2177,17 @@ fn shadeVessel() {
         } else if (vM_1 == 38f) {
             alb_1 = vec3<f32>(0.029f, 0.019f, 0.009f);
             emit = vec3<f32>(2.35f, 1.06f, 0.3f) * unnamed.uSecondLamp.w;
+        } else if (vM_1 == 63f) {
+            // Charcoal in a hearth: grey ash on top, and the fire in the broken faces under it. Its heat climbs with the
+            // fire's light and stops at red, however tall the flames.
+            var broken = vC_1.xy * 2.6f + vec2<f32>(17f, 29f) * vC_1.z;
+            let ash = max(0f, 0.72f * vC_1.y + 0.27f * vC_1.x + 0.5f * (fract(vC_1.z) - 0.5f));
+            alb_1 = (0.014f + 0.16f * ash * ash) * vec3<f32>(1f, 0.94f, 0.85f);
+            let burning = unnamed.uSecondLamp.w / (unnamed.uSecondLamp.w + 0.06f);
+            let glow = burning * (0.45f + 0.65f * fract(vC_1.z * 3.7f)) * (1f - smoothstep(0.14f, 0.65f, ash + 0.46f * stoneNoise(&broken)));
+            emit = vec3<f32>(1.5f, 0.18f, 0.012f) * glow * glow;
+            gloss_1 = 6f;
+            specK_1 = 0.02f;
         } else if (vM_1 == 23f) {
             let uModelValue2 = unnamed.uModel;
             view_2 = transpose(mat3x3<f32>(uModelValue2[0].xyz, uModelValue2[1].xyz, uModelValue2[2].xyz)) * V_2;
