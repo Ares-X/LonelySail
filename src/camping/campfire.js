@@ -154,14 +154,16 @@ export function createFireIllumination(seed) {
     const fuel = campfireDrift(elapsed * .47 + 13.1, identity);
     const draft = campfireDrift(elapsed * 1.83 + 29.4, identity ^ 0x792d);
     const eddy = campfireDrift(elapsed * 6.7 + 7.2, identity ^ 0x39a1);
+    // A fire this size breathes a little over twice a second as its flames close, lift off and start again.
+    const puff = campfireDrift(elapsed * 2.3 + 61.7, identity ^ 0x1c83);
     const burst = Math.max(0, campfireDrift(elapsed * .89 + 83.6, identity ^ 0x6f25) - .27);
     const bank = campfireDrift(elapsed * .16 + 31.7, identity ^ 0x5b97);
-    const heat = .96 + fuel * .12 + draft * .08 + eddy * .025 + burst ** 2 * .15;
+    const heat = .96 + fuel * .11 + draft * .07 + puff * .07 + eddy * .045 + burst ** 2 * .15;
     const flame = clamp((fire?.flame ?? .62) / .62, 0, 1.65);
     const ember = clamp((fire?.embers ?? .78) / .78, 0, 1.3);
     const smoke = clamp((fire?.smoke ?? .229) / .229, 0, 2.5);
     state.heat = heat * flame;
-    state.height = (.84 + fuel * .075 + draft * .055 + burst ** 2 * .13) * flame ** .68;
+    state.height = (.84 + fuel * .07 + draft * .05 + puff * .07 + burst ** 2 * .13) * flame ** .68;
     state.coalHeat = (.97 + bank * .10 + fuel * .045) * ember;
     state.smoke = (.96 - fuel * .16 - burst * .10 + bank * .08) * smoke;
     state.localX = campfireDrift(elapsed * .73 + 47.1, identity ^ 0x134f) * .024 + clamp(windX, -1.5, 1.5) * .018;
@@ -169,8 +171,8 @@ export function createFireIllumination(seed) {
     state.localY = .55 + (state.height - .84) * .32 + draft * .010 * Math.min(flame, 1);
     state.intensity = 6.8 * heat * flame ** 1.22;
     state.red = 1;
-    state.green = .42 + (heat - .96) * .15;
-    state.blue = .145 + (heat - .96) * .07;
+    state.green = .385 + (heat - .96) * .15;
+    state.blue = .115 + (heat - .96) * .07;
   }
 
   update(0, .45, .12);

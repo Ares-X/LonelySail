@@ -4,6 +4,7 @@ import sceneLabels from '../../core/scene-identifiers.js';
 import {Group,PointLight,Vector3} from 'three';
 import {beachGround} from './beach-ground.js';
 import {stormPetrels} from './storm-petrels.js';
+import {measureRim} from '../fire-shade.js';
 import {prepareProps} from '../props.js';
 import {disposeCampProps,loadCampProps} from './camp-assets.js';
 import {makeCampGrill} from './camp-grill.js';
@@ -122,10 +123,10 @@ function buildCamp(site,look,covered) {
       catch (cleanupError) { throw new AggregateError([error,cleanupError],"Could not clean up the failed campfire-ring installation"); }
       throw error;
     }
-    pit=asset;props.add(pit);assetState='ready';
+    pit=asset;props.add(pit);measureRim(pit);assetState='ready';
   }).catch(error=>{
     if(controller.signal.aborted) return;
-    pit=makeHearthFallback(ground);props.add(dress(pit,look));assetState='fallback';
+    pit=makeHearthFallback(ground);props.add(dress(pit,look));measureRim(pit);assetState='fallback';
     console.warn("Using shore stones for the campfire ring",error);
   });
   return {
@@ -144,14 +145,14 @@ function buildCamp(site,look,covered) {
       billets.show(sample.fire.billets);
       grill.update(CampCooking.round,sample.elapsed);
     },
-    dispose() { controller.abort();if(pit)disposeCampProps(pit);disposeCampProps(ashes);if(shelter)disposeCampProps(shelter.group);grill.dispose(); }
+    dispose() { controller.abort();measureRim(null);if(pit)disposeCampProps(pit);disposeCampProps(ashes);if(shelter)disposeCampProps(shelter.group);grill.dispose(); }
   };
 }
 
 function buildScene({site,sample}) {
   const group=new Group(), fire=new PointLight(0,0,9,2), look=weatherLook(), covered=weatherLook();
   group.name=sceneLabels["camping-beach"];group.renderOrder=TEXTURED_PROP_RENDER_ORDER;
-  const {beach}=site, shore=buildShore(beach,look), beachY=beach.ground(0,0), [ux,uz,vx,vz]=sample.roofAxes;
+  const {beach}=site, shore=buildShore(beach,look), beachY=beach.ground(0,0), [ux,uz,vx,vz]=sample.axes;
   group.add(fire,shore.props,shore.hands);
   let camp=null, laid=null;
   const petrels=beach.name==='basalt' ? stormPetrels() : null;
@@ -188,7 +189,7 @@ function buildScene({site,sample}) {
 
 // In a keeper's room the hearth is part of the building. Only the grate and the fish on it are the camp's.
 function buildHearth({sample}) {
-  const group=new Group(), fire=new PointLight(0,0,9,2), look=weatherLook(), [c,s]=sample.axes, props=siteGroup([c,s,-s,c]);
+  const group=new Group(), fire=new PointLight(0,0,9,2), look=weatherLook(), props=siteGroup(sample.axes);
   group.name=sceneLabels["camping-beach"];group.renderOrder=TEXTURED_PROP_RENDER_ORDER;
   const grill=makeCampGrill(()=>0,object=>dress(object,look));
   props.add(grill.group);group.add(fire,props);

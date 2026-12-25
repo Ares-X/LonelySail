@@ -6,6 +6,7 @@ import { bindShoreWind } from './voyage-uniforms.js';
 import { mix3 } from '../core/math.js';
 import { weather } from './scene/port/grade.js';
 import { COLOR_FORMAT, DEPTH_FORMAT } from './context.js';
+import { bindFireShade } from './fire-shade.js';
 import { DFG_LUT } from './dfg-lut.js';
 import { PR } from './programs.js';
 import { coastMaterials, reflectionTex, shadowTex } from './static-targets.js';
@@ -259,6 +260,7 @@ function drawProp(object, camera, sky, gathered) {
   setU(P, 'sceneStorage', own.storage); setU(P, 'sceneWet', own.wet); setU(P, 'sceneFog', own.fog); setU(P, 'sceneFogColor', own.fogColor);
   if(P.u.uHandLamp)setU(P,'uHandLamp',own.lantern);
   if(P.u.uCoals)setU(P,'uCoals',own.coals);
+  if(P.u.uHearth)bindFireShade(P);
   if(kind==='pineEdge'||kind==='colourUv')bindTexture(P,'uWood',coastMaterials.wood);
   if(kind==='pineEdge'){
     bindShoreWind(P);

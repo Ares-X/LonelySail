@@ -32,6 +32,7 @@ import { Cam } from '../../voyage/camera.js';
 import { bindShoreWind, common } from '../voyage-uniforms.js';
 import { S } from '../../voyage/state.js';
 import { boatCommon, drawOverboardSailor, drawVessel, vesselAnimationTime, worksDepth, worksLightVP, worksReady, worksTexel } from './vessels.js';
+import { bindFireShade } from '../fire-shade.js';
 import { drawHarbourObjects } from '../harbour-pass.js';
 import { beamHeading, lighthouseBeacons } from '../lighthouse-beacons.js';
 import { MailboatRenderer } from './mailboat.js';
@@ -142,6 +143,7 @@ function bindCampGround(P) {
   setU(P,'uCampRain',[weather.wetOpen,weather.wetCovered,weather.rain,sample.elapsed]);
   setU(P,'uCampFire',[p[0]+light.localX,p[1]+light.localY,p[2]+light.localZ,light.intensity]);
   setU(P,'uCampGlow',[light.red,light.green,light.blue,light.coalHeat]);
+  bindFireShade(P);
 }
 // terrain selects what the land contributes to this draw:
 //   undefined  shaded land, then every object standing on the sea or shore

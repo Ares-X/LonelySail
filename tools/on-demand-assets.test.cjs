@@ -97,6 +97,7 @@ test('camp falls back and releases decoded ownership after prepareProps rejects'
       './camp-assets.js':{loadCampProps,disposeCampProps:disposeVoyageObject},
       './camp-furniture.js':{makeCampFurniture:()=>({shelter:furniture,sheltered,stack:tally(),creel:new Group()}),
         makeHearth:()=>({ashes:mesh(),billets:tally()}),makeHearthFallback:()=>fallback,makeFallenWood:mesh,makeArmful:tally,makePlot:mesh},
+      '../fire-shade.js':{measureRim(){}},
       './camp-grill.js':{makeCampGrill:()=>({group:new Group(),update(){},dispose(){}})},
       '../../voyage/aboard.js':{CampCooking:{round:null,creel:[]},CampShore:{seated:false,place:{}},CampLife:{up:true,hearth:{u:0,v:0},wood:{pieces:[],lying:[],carried:0,stacked:0}}},
       '../../voyage/camera.js':{Cam:{pos:[0,0,0],dir:[0,0,1]}},
@@ -111,7 +112,7 @@ test('camp falls back and releases decoded ownership after prepareProps rejects'
     const beach={name:'pine',axes:[1,0,0,1],fire:{x:0,z:0},ground:()=>0}, site={...beach,beach};
     assert.equal(camp.prepare(null),false);
     assert.equal(camp.prepare({site,storageScale:1,sky:{fogCol:[0,0,0]},
-      sample:{visit:1,rise:1,roofAxes:[1,0,0,1],firePoint:[0,0,0],weather:{wetOpen:.5,wetCovered:.03,fog:0},
+      sample:{visit:1,rise:1,axes:[1,0,0,1],firePoint:[0,0,0],weather:{wetOpen:.5,wetCovered:.03,fog:0},
         light:{red:1,green:1,blue:1,localX:0,localY:0,localZ:0,intensity:0,coalHeat:0},fire:{billets:0}}}),true);
     assert.equal(sheltered.material.userData.scene.wet,.03);
     assert.equal(furniture.material.userData.scene.wet,.5);

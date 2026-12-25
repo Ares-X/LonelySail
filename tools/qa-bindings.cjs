@@ -129,6 +129,7 @@ module.exports = {
   "wildlife/sea-turtle.js": "SeaTurtle",
   "wildlife/seabirds.js": "Birds",
   "wildlife/whales.js": "Whales",
+  "world/camp-canopy-layout.js": "campBillets",
   "world/hull-water.js": "HullWater",
   "render/passes/hull-water.js": "bindHullWater",
   "world/seabed.js": "seabedAt seamounts",

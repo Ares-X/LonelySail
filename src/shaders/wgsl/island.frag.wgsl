@@ -72,6 +72,10 @@ struct gl_DefaultUniformBlock {
     uCampRain: vec4<f32>,
     uCampFire: vec4<f32>,
     uCampGlow: vec4<f32>,
+    uHearth: vec4<f32>,
+    uHearthAxes: vec4<f32>,
+    uRim: array<vec4<f32>, 16>,
+    uScreens: array<vec4<f32>, 6>,
     uHandLamp: vec4<f32>,
     uNightSight: f32,
     uCampRoofY: vec2<f32>,
@@ -3329,11 +3333,10 @@ fn shadeLand() {
         toFire = unnamed.uCampFire.xyz - vW_1;
         d2_ = dot(toFire, toFire);
         fireLight = unnamed.uCampGlow.xyz * (unnamed.uCampFire.w + 0.14f * unnamed.uCampGlow.w) * campArea / vec3(1f + d2_);
-        // The stone rim breaks up grazing light. Contact occlusion follows the resolved scene.
-        let bearing = normalize(campUV + vec2f(0.0001));
-        let breaks = 0.5 + 0.5 * sin(dot(bearing, vec2f(9.0, 6.0)) + 3.0 * n2_);
-        let bounce = mix(0.38, 0.69, select(0.5, breaks, pines));
-        col_4 = col_4 + alb_2 * fireLight * bounce * (0.11f + 0.64f * max(dot(N_2, toFire * inverseSqrt(max(0.01f, d2_))), 0f));
+        // The stones, the poles and the bench stand in its light. Contact occlusion follows the resolved scene.
+        let seen = fireSeen(vW_1);
+        fireLight *= 0.06f + 0.94f * seen;
+        col_4 = col_4 + alb_2 * fireLight * 0.52f * (0.11f + 0.64f * max(dot(N_2, toFire * inverseSqrt(max(0.01f, d2_))), 0f));
         if (campPuddle > 0.005f) {
             R = reflect(-V, N_2);
             fresnel = 0.035f + 0.42f * pow(1f - max(dot(N_2, V), 0f), 4f);
@@ -3485,6 +3488,8 @@ fn main(@location(3) vH: f32, @location(2) vLP: vec2<f32>, @location(0) vW: vec3
 //!include lean-dissolve.wgsl
 
 //!include hand-lamp.wgsl
+
+//!include fire-shade.wgsl
 
 //!include strand-bed.wgsl
 //!include strand.wgsl

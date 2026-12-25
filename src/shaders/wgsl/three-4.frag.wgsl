@@ -95,6 +95,10 @@ struct gl_DefaultUniformBlock {
     ambientLightColor: vec3<f32>,
     directionalLights: array<DirectionalLight, 2>,
     pointLights: array<PointLight, 1>,
+    uHearth: vec4<f32>,
+    uHearthAxes: vec4<f32>,
+    uRim: array<vec4<f32>, 16>,
+    uScreens: array<vec4<f32>, 6>,
     hemisphereLights: array<HemisphereLight, 1>,
 }
 
@@ -533,6 +537,7 @@ fn cloudLightAt_u0028_vf3_u003b_vf3_u003b_vf3_u003b_vf2_u003b(rel_1: ptr<functio
     return _e34;
 }
 
+//!include fire-shade.wgsl
 //!include hearth-bounce.wgsl
 //!include camp-wear.wgsl
 fn main_1() {
@@ -795,7 +800,7 @@ fn main_1() {
     material_4.multiScatteringCompensation = (vec3(1f) + (_e414 * ((1f / _e415) - 1f)));
     let _e424 = unnamed.pointLights[0i];
     pointLight_1.position = _e424.position;
-    pointLight_1.color = _e424.color;
+    pointLight_1.color = _e424.color * fireSeen(vSceneWorld_1);
     pointLight_1.distance = _e424.distance;
     pointLight_1.decay = _e424.decay;
     let _e433 = pointLight_1;
@@ -953,7 +958,7 @@ fn main_1() {
     // with the grain; the same UVs also cover the unlit pile under the tarp.
     if (unnamed.uCoals.w > 0f && campMetres_1.x > 1.5f && vColor_1.a < 2.5f) {
         let p = vSceneWorld_1-unnamed.uCoals.xyz;
-        let hot = unnamed.uCoals.w*(1f-smoothstep(.19f,.4f,length(p)));
+        let hot = unnamed.uCoals.w*(1f-smoothstep(.24f,.44f,length(p)));
         let chip = barkGrain(campMetres_1*vec2(33f,11f)+p.xy*6f);
         let grain = barkGrain(campMetres_1*vec2(17f,3f)+vec2(chip*.58f,p.z*5f));
         let crack = smoothstep(.46f,.81f,chip)*(1f-smoothstep(.02f,.1f,abs(grain-.47f)));
@@ -961,7 +966,7 @@ fn main_1() {
         let char = min(1f,1.45f*hot)*(.89f+.09f*grain);
         outgoingLight = outgoingLight*(1f-char)+vec3(1f,.087f,.004f)*ember;
     }
-    outgoingLight += hearthBounce(geometryPosition_4,normal_2,diffuseColor_1.rgb);
+    outgoingLight += hearthBounce(geometryPosition_4,normal_2,diffuseColor_1.rgb,fireSeen(vSceneWorld_1));
     diffuseColor_1.w = 1f;
     let _e571 = outgoingLight;
     let _e573 = diffuseColor_1.w;

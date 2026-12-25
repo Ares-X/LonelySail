@@ -36,11 +36,14 @@ function seaWindow(B,stone) {
 const floor=.50, thick=.26, inner=half-thick, gable=x1-thick;
 const hearth={x0:2.38,x1:3.26,z:.50,top:floor+.40}, bunk={x0:2.62,x1:4.50,z:-.54}, stairX=2.30;
 
+// The wood in the hearth, both ends in plan from the middle of the fire.
+const billets=[[-.17,-.05,.2],[-.15,.09,-.25],[-.16,.02,.75]].map(([u,v,turn])=>({u,v,endU:u+.34*Math.cos(turn),endV:v+.34*Math.sin(turn)}));
+
 /** The one room, for someone standing in it. solid(u,v,r) says where they cannot, the rest where things are. */
 export const lodgeRoom={
   floor,
   door:[gable-.05,-.42], enter:[4.72,-.18], stair:[stairX,-.10], foot:[2.86,-.02],
-  fire:[2.82,hearth.top+.055,.82], creel:[3.50,.80], bunk:[3.55,-.84], leak:[3.9,.1], window:[wide.x+wide.w/2,inner], watch:[wide.x+wide.w/2,.62],
+  fire:[2.82,hearth.top+.055,.82], billets, creel:[3.50,.80], bunk:[3.55,-.84], leak:[3.9,.1], window:[wide.x+wide.w/2,inner], watch:[wide.x+wide.w/2,.62],
   // Lying down with the head by the door, the window and the fire both in sight.
   bed:{u:4.18,v:-.80,rise:.78}, bedLook:[2.9,.62], facing:[3.0,.35],
   lamp:[wide.x+wide.w-.10,wide.y+.29,inner+.06], glass:[wide.x+wide.w/2,wide.y+.5,half+.05], flue:add3(chimney,[.26,1.96,.23]),
@@ -157,7 +160,7 @@ function hearthCorner(B,stone,sound) {
   const pot=[b-.24,top+.36,z+.44]; B.cyl(pot,add3(pot,[0,.13,0]),.095,.080,12,[.045,.043,.041],rustedIron,true); B.cyl(add3(pot,[0,.13,0]),add3(pot,[0,.165,0]),.080,.022,12,[.045,.043,.041],rustedIron,true);
   B.cyl(add3(pot,[.08,.07,0]),add3(pot,[.16,.135,0]),.020,.012,6,ironColour,rustedIron,true); B.cyl(add3(pot,[0,.16,0]),add3(pot,[0,.30,0]),.008,.008,5,ironColour,rustedIron);
   // Charred billets, and what glows under them while the fire is in (its light is the second lamp).
-  for(const [i,[dx,dz,turn]] of [[-.17,-.05,.2],[-.15,.09,-.25],[-.16,.02,.75]].entries()) addSpar(B,{from:[2.82+dx,top+.05+.045*i,.82+dz],to:[2.82+dx+.34*Math.cos(turn),top+.055+.045*i,.82+dz+.34*Math.sin(turn)],radius:()=>.034,seed:1660+i,finish:()=>[0,-.6,.02],sides:7,steps:3},agedTimber);
+  for(const [i,{u,v,endU,endV}] of billets.entries()) addSpar(B,{from:[2.82+u,top+.05+.045*i,.82+v],to:[2.82+endU,top+.055+.045*i,.82+endV],radius:()=>.034,seed:1660+i,finish:()=>[0,-.6,.02],sides:7,steps:3},agedTimber);
   for(let i=0;i<16;i++) { const s=1680+i*3, r=.16*Math.sqrt(chance(s)), q=TAU*chance(s+1), l=.02+.028*chance(s+2); block(B,[2.82+r*Math.cos(q)-l/2,top,.82+r*Math.sin(q)-l/2],[l,0,0],[0,.6*l,0],[0,0,l],[1,1,1],cabinWick); }
   // The old roof, split for kindling.
   for(let i=0;i<13;i++) { const row=i<6 ? 0 : i<11 ? 1 : 2, col=i-[0,6,11][row], s=1720+i; addSpar(B,{from:[3.32+col*.098+row*.049,floor+.05+.085*row,inner-.36-.05*chance(s)],to:[3.32+col*.098+row*.049,floor+.05+.085*row,inner-.02],radius:()=>.040+.010*chance(s+2),seed:s,finish:()=>[0,-.1,.3],sides:6,steps:2},agedTimber); }

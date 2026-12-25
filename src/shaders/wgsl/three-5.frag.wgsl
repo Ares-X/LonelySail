@@ -69,6 +69,10 @@ struct gl_DefaultUniformBlock {
     ambientLightColor: vec3<f32>,
     directionalLights: array<DirectionalLight, 2>,
     pointLights: array<PointLight, 1>,
+    uHearth: vec4<f32>,
+    uHearthAxes: vec4<f32>,
+    uRim: array<vec4<f32>, 16>,
+    uScreens: array<vec4<f32>, 6>,
     hemisphereLights: array<HemisphereLight, 1>,
     normalScale: vec2<f32>,
 }
@@ -529,6 +533,7 @@ fn cloudLightAt_u0028_vf3_u003b_vf3_u003b_vf3_u003b_vf2_u003b(rel_1: ptr<functio
     return _e34;
 }
 
+//!include fire-shade.wgsl
 //!include hearth-bounce.wgsl
 fn main_1() {
     var diffuseColor_1: vec4<f32>;
@@ -736,7 +741,7 @@ fn main_1() {
     material_4.multiScatteringCompensation = (vec3(1f) + (_e308 * ((1f / _e309) - 1f)));
     let _e318 = unnamed.pointLights[0i];
     pointLight_1.position = _e318.position;
-    pointLight_1.color = _e318.color;
+    pointLight_1.color = _e318.color * fireSeen(vSceneWorld_1);
     pointLight_1.distance = _e318.distance;
     pointLight_1.decay = _e318.decay;
     let _e327 = pointLight_1;
@@ -879,7 +884,7 @@ fn main_1() {
     let _e473 = totalSpecular;
     let _e475 = totalEmissiveRadiance;
     outgoingLight = ((_e472 + _e473) + _e475);
-    outgoingLight += hearthBounce(geometryPosition_4,normal_2,diffuseColor_1.rgb);
+    outgoingLight += hearthBounce(geometryPosition_4,normal_2,diffuseColor_1.rgb,fireSeen(vSceneWorld_1));
     diffuseColor_1.w = 1f;
     let _e478 = outgoingLight;
     let _e480 = diffuseColor_1.w;

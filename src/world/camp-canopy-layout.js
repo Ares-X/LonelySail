@@ -32,6 +32,11 @@ export const campBenchSeat=Object.freeze({
 // The bedroll lies clear of the bench, its foot towards the fire. The wood is stacked at the dry end of the seat.
 export const campBed=Object.freeze({u:-2.85,v:3.45,length:1.85,width:.74});
 export const campStack=Object.freeze({u:-.35,v:2.95});
+// The wood on the fire, each piece laid across the last: its two ends in plan, how high it lies, how thick it is. The flames rise from these.
+export const campBillets=Object.freeze(Array.from({length:5},(_,i)=>{
+  const angle=.43+i*1.94, reach=.30+.03*(i%3), u=reach*Math.cos(angle), v=reach*Math.sin(angle);
+  return Object.freeze({u:-u,v:-v,endU:u+.04,endV:v,y:.075+i*.034,radius:.044+.007*Math.sin(i*2.3)});
+}));
 export const campCreel=Object.freeze({u:.12,v:2.42});
 
 // Same bias-cut canvas for the eye and the visible mesh. Sample the four
