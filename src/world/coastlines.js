@@ -1605,7 +1605,11 @@ function* buildMainlandBank(I,sector,count){
         const x=ux*radial-uz*shift,z=uz*radial+ux*shift,y=islHeightJ(I,x,z);
         if(y<.22 || y>12)continue;
         const w=size*(k===0?1:(.15+.53*r())*(1-.41*toe)),d=w*(.29+.48*r());
-        if(shelf && k===0)addLedge(B,I,r,x,z,w,d,w*(.24+.18*r()),stone,strike);
+        if(shelf && k===0){
+          addLedge(B,I,mulberry32(Math.round(1e4*field)+sector),x,z,w,d,w*(.24+.18*r()),stone,strike);
+          // It takes a fixed share of the sector's draws, so the stones and plants after it keep their places whatever its shape.
+          for(let draw=0;draw<22;draw++)r();
+        }
         else addShoreBoulder(B,I,r,x,y,z,w,d,w*(.27+.46*r()),stone,strike+.73*(r()-.5));
       }
     }
