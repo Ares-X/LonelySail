@@ -11,19 +11,38 @@ const salt=[.300,.285,.250];
 // dealt lists the corner of each of his vertices in turn, so the hull's index list keeps its vertex ranges.
 export function weldCrew({hull,crewSpan:[start,end],headSpan}) {
   padCuts(hull);
-  const dealt=new Uint32Array(end-start), head=[0,0], slots=new Map(), streams=[[hull.p,3],[hull.n,3],[hull.c,3],[hull.m,1],[hull.cut,2]];
-  for(let i=start;i<end;i++) {
-    const inHead=i>=headSpan[0] && i<headSpan[1], turn=headSpan.indexOf(i);
-    if(turn>=0) head[turn]=start+slots.size;
-    const key=[inHead,...streams.flatMap(([a,n])=>a.slice(n*i,n*i+n))].join();
-    let slot=slots.get(key);
-    if(slot===undefined) {
-      slots.set(key,slot=start+slots.size);
-      for(const [a,n] of streams) for(let k=0;k<n;k++) a[n*slot+k]=a[n*i+k];
-    }
-    dealt[i-start]=slot;
+  const streams=[[hull.p,3],[hull.n,3],[hull.c,3],[hull.m,1],[hull.cut,2]], words=13, total=end-start;
+  // Two corners are one when the graphics card would read the same numbers, and both turn with the head or neither does.
+  const read=new Float32Array(total*words), bits=new Uint32Array(read.buffer);
+  for(let i=0;i<total;i++) {
+    let at=i*words;
+    for(const [a,n] of streams) for(let k=0;k<n;k++) read[at++]=a[n*(start+i)+k]+0;
+    read[at]=+(start+i>=headSpan[0] && start+i<headSpan[1]);
   }
-  return {start,dealt,end:start+slots.size,head};
+  let room=1;
+  while(room<2*total) room*=2;
+  const dealt=new Uint32Array(total), head=[0,0], table=new Int32Array(room).fill(-1), first=new Uint32Array(total);
+  let count=0;
+  for(let i=0;i<total;i++) {
+    const turn=headSpan.indexOf(start+i), at=i*words;
+    if(turn>=0) head[turn]=start+count;
+    let hash=0;
+    for(let k=0;k<words;k++) hash=Math.imul(hash^bits[at+k],0x9e3779b1)^hash>>>15;
+    for(let place=(hash^hash>>>13)&room-1;;place=place+1&room-1) {
+      const slot=table[place];
+      if(slot<0) {
+        table[place]=count; first[count]=i; dealt[i]=start+count;
+        for(const [a,n] of streams) for(let k=0;k<n;k++) a[n*(start+count)+k]=a[n*(start+i)+k];
+        count++;
+        break;
+      }
+      const other=first[slot]*words;
+      let k=0;
+      while(k<words && bits[at+k]===bits[other+k]) k++;
+      if(k===words) { dealt[i]=start+slot; break; }
+    }
+  }
+  return {start,dealt,end:start+count,head};
 }
 
 // Keep the seated figure in the hull batch. Only its position and normal
@@ -78,7 +97,7 @@ export function poseSeatedCrew({hull,crewPose,attach},{start,end,head},mesh) {
 
 // The hand and wrist are fixed to the tiller. Express the shoulder and the
 // elbow's preferred bend in that same frame, then stream just the sleeve.
-export function uploadTillerSleeve({shoulder, wrist, oilskin, rub, wool, upper, lower, pole=[.36,-.27,-1]}, baseGeometry) {
+export function uploadTillerSleeve({shoulder, wrist, oilskin, rub, wool, upper, lower, pole=[.36,-.27,-1], soaked}, baseGeometry) {
   // Along the arm, 1 at the elbow and 2 at the wrist: cloth radius. A knitted cuff shows below 1.80.
   const cut=[[0,.066],[.08,.090],[.28,.095],[.61,.080],[.92,.073],[1.14,.070],[1.32,.065],[1.58,.057],[1.74,.051],[1.79,.052],[1.80,.044],[1.83,.046],[1.94,.040],[1.98,.039],[2,.030]];
   const rings=[];
@@ -103,7 +122,7 @@ export function uploadTillerSleeve({shoulder, wrist, oilskin, rub, wool, upper, 
     const v=first+i*sides+j, next=first+i*sides+(j+1)%sides;
     if(i+1<rings.length) indices.push(v,next,next+sides,v,next+sides,v+sides);
     const knit=t>1.795, spot=mottle(t*7,3*ca[j]+4,3*sa[j]+4);
-    const bald=Math.exp(-(((t-1)/.13)**2))*smooth(.2,.9,-sa[j])*smooth(.3,.7,spot), brine=.40*Math.exp(-(((t-1.70-.05*spot)/.022)**2));
+    const bald=Math.exp(-(((t-1)/.13)**2))*smooth(.2,.9,-sa[j])*smooth(.3,.7,spot), brine=soaked ? 0 : .40*Math.exp(-(((t-1.70-.05*spot)/.022)**2));
     const cloth=mix3(mix3(oilskin,rub,Math.min(.65,.55*bald+22*Math.max(0,lift))),salt,brine);
     colors.set(scale3(knit?wool:cloth,knit?.88+.24*(j%2):(.76+.42*spot)*(1-.42*smooth(.002,-.006,lift))), (v-first)*3);
     uv[v*2]=.112*(sa[j]+.38*ca[j]); uv[v*2+1]=.02+.468*t;

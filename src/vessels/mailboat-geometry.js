@@ -88,12 +88,16 @@ export function addSeat(mesh) {
   for(const e of [-.24,.24])mesh.box(e-.018,-.002,-.336,e+.018,.300,.338,iron,rustedIron);
 }
 
-/** Hull, awning, mail, stump of a mast and the lamp: what both her rigs share. */
-export function buildMailboat(ship) {
+/** Hull, awning, mail, stump of a mast and the lamp: what both her rigs share. In short steps. */
+export function* buildMailboat(ship) {
   const mesh=new MeshBuilder(), hull=hullData(ship), deck=hull.deckSurface(-1);
   buildWorkboat(mesh,hull,{length:ship.length,wood,newer:wood(.97),seed:40400,tar:.78,paint:[.92,grown(ochre,.15)]});
+  yield;
   hangRudder(mesh,hull,{length:ship.length,wood,seed:41500});
-  awning(mesh); mail(mesh,deck); lantern(mesh);
+  awning(mesh);
+  yield;
+  mail(mesh,deck); lantern(mesh);
+  yield;
   addSpar(mesh,{from:[0,deck-.02,1.1],to:[.09,3.26,1.23],radius:t=>lerp(.100,.066,t),seed:41600,sides:14,steps:12,crook:.008,finish:t=>[.35,.30+.3*wander(t*8,3),wood(.2)]});
   addBoard(mesh,[-.22,deck-.01,.90],[.22,deck+.055,1.32],{seed:41610,grain:'x',coat:.4,rub:.4,stock:wood(.25),bevel:.014});
   lashing(mesh,{at:[.012,deck+.36,1.115],along:[0,1,.05],radius:.098,turns:6,rope:.012,tint:manila,round:12});
