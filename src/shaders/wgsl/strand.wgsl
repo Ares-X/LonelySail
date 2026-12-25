@@ -65,6 +65,44 @@ struct Strand {
 
 const noStrand = Strand(0f, 0f, 0f, 0f, 0f, 0f, vec2<f32>(0f), vec3<f32>(0f), 0f, 0f, 0f, 0f, vec3<f32>(0f, 1f, 0f));
 
+// Slope of the small ripples.
+fn strandRipple(at: vec2<f32>) -> vec2<f32> {
+    return vec2<f32>(strandNoise(at + vec2<f32>(0.15f, 0f)) - strandNoise(at - vec2<f32>(0.15f, 0f)),
+        strandNoise(at + vec2<f32>(0f, 0.15f)) - strandNoise(at - vec2<f32>(0f, 0.15f)));
+}
+fn strandTurn(p: vec2<f32>, angle: f32) -> vec2<f32> {
+    let c = cos(angle);
+    let s = sin(angle);
+    return vec2<f32>(c * p.x - s * p.y, s * p.x + c * p.y);
+}
+fn strandRaft(at: vec2<f32>, angle: f32, scale: f32, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
+    return textureSampleGrad(uBubbleRaft_image, uBubbleRaft_sampler, strandTurn(at, angle) * scale,
+        strandTurn(dx, angle) * scale, strandTurn(dy, angle) * scale);
+}
+// The white of a bore's foam at a place on its sheet. cover: how much of the sheet is left; lip and mark: the heap at its
+// front and the line it leaves on the sand. Eddies bend the walls, and the holes run from a hand's breadth to a metre, so
+// that neither the repeat of the texture nor the size of its cells can be read from above.
+fn swashFoam(laid: vec2<f32>, cover: f32, lip: f32, mark: f32, dx: vec2<f32>, dy: vec2<f32>, across: f32) -> f32 {
+    let slow = vec2<f32>(strandNoise(laid / 1.9f), strandNoise(laid.yx / 1.9f + vec2<f32>(7.7f, 3.1f))) - 0.5f;
+    let quick = vec2<f32>(strandNoise(laid / 0.55f + vec2<f32>(1.7f, 0f)), strandNoise(laid.yx / 0.55f + vec2<f32>(9.2f, 4.4f))) - 0.5f;
+    let bent = laid + 0.75f * slow + 0.2f * quick;
+    let turned = strandTurn(bent, 0.6f);
+    let sheet = 0.46f * strandNoise(turned / 3.7f) + 0.32f * strandNoise(turned.yx / 1.5f + vec2<f32>(2.2f, 8.1f)) + 0.22f * (0.5f + quick.x);
+    let level = smoothstep(0f, 0.42f, sheet - 0.69f + 0.48f * cover) * smoothstep(0f, 0.12f, cover);
+    let wide = strandRaft(bent, 1.03f, 0.17f, dx, dy);
+    let middle = strandRaft(bent, 2.2f, 0.43f, dx, dy);
+    let fine = strandRaft(laid + 0.12f * quick, 0.37f, 0.93f, dx, dy);
+    let size = 0.25f + 0.6f * smoothstep(0.3f, 0.7f, strandNoise(turned.yx / 2.6f + vec2<f32>(4f, 1f)));
+    let net = 0.84f * mix(middle.x, wide.x, size) + 0.16f * middle.w;
+    let edge = mix(0.84f, 0.45f, pow(level, 0.8f));
+    let ribbon = smoothstep(edge, edge + 0.26f + min(0.4f, 1.2f * across), net + 0.34f * (fine.y - 0.36f)) * smoothstep(0.02f, 0.12f, level);
+    // Where it has worn through, a skin of single bubbles still floats.
+    let skin = smoothstep(edge - 0.34f, edge + 0.16f, net) * smoothstep(0.02f, 0.35f, level) * (0.06f + 0.3f * fine.z * fine.z + 0.16f * fine.y);
+    let heap = smoothstep(0f, 0.45f, 1.2f * lip - 0.7f + 0.5f * fine.w + 0.3f * middle.x) * (0.66f + 0.34f * fine.y);
+    let left = 0.6f * mark * smoothstep(0.42f, 0.7f, 0.55f * sheet + 0.3f * middle.x + 0.4f * fine.y);
+    return clamp(max(max(ribbon * (0.06f + 0.16f * level + 0.75f * fine.y + 0.3f * fine.w), skin), max(heap, left)), 0f, 1f);
+}
+
 // tide: the level, and how far up the ebb has left the shore wet. dx, dy: the metres one pixel spans.
 fn strandEdge(xz: vec2<f32>, tide: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> Strand {
     let bed = strandAt(xz);
@@ -130,24 +168,23 @@ fn strandEdge(xz: vec2<f32>, tide: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> S
             let level = clamp(up / reach, 0f, 1f);
             if (t >= 0.35f + 0.3f * asin(level) / 1.5708f) { dried = min(dried, max(0f, t - 0.65f - 0.75f * acos(level) / 1.5708f)); }
         }
-        // Foam rides the lip in patches. Behind it the sheet of bubbles opens into lace, which the backwash draws out.
+        // Foam rides the lip. Behind it the sheet of bubbles tears into patches with open water between them.
         let running = 1f - smoothstep(0.55f, 0.75f, t);
         let patchy = smoothstep(0.25f, 0.7f, 0.6f * tongue + 0.5f * strandNoise(place / 9f + vec2<f32>(1.9f, 0.8f) * id));
         let breadth = mix(0.09f, 0.8f, energy) * (0.5f + tongue);
         let since = max(0f, behind);
-        let lip = smoothstep(0f, 0.05f + 0.6f * across, behind) * exp(-since / breadth) * running * smoothstep(0.02f, 0.3f, t);
-        let trail = smoothstep(0f, 0.25f, behind) * exp(-since / (1.2f + 4.5f * energy)) * mix(0.55f, 1f, climb) * (1f - 0.75f * drain);
+        let lip = smoothstep(0f, 0.05f + 0.6f * across, behind) * exp(-since / breadth) * running * smoothstep(0.02f, 0.3f, t)
+            * (0.45f + 0.55f * patchy);
+        let trail = smoothstep(0f, 0.25f, behind) * exp(-since / (1.6f + 5.5f * energy)) * mix(0.6f, 1f, climb) * (1f - 0.55f * drain);
         // The bubbles left where the water turned go out one by one.
         let mark = exp(-pow((up - reach + 0.05f) / (0.07f + 0.7f * across), 2f)) * smoothstep(0.6f, 0.72f, t) * (1f - smoothstep(0.75f, 1.5f, t));
-        let froth = gone * mix(0.5f, 1f, energy) * max(max(lip * (0.45f + 0.55f * patchy), 0.5f * patchy * trail), 0.4f * mark);
-        if (froth > 0.004f) {
-            // Some of the sheet moves with the front, and with the undertow once it falls back.
-            let laid = place + out * (0.22f * front) + vec2<f32>(0.71f, 0.33f) * id + 0.35f * vec2<f32>(tongue, patchy);
-            let raft = textureSampleGrad(uBubbleRaft_image, uBubbleRaft_sampler, laid * 0.62f, dx * 0.62f, dy * 0.62f);
-            let tufts = textureSampleGrad(uBubbleRaft_image, uBubbleRaft_sampler, laid.yx * 0.23f + vec2<f32>(0.37f, 0.11f), dx.yx * 0.23f, dy.yx * 0.23f);
-            let web = 0.42f * raft.x + 0.32f * raft.y + 0.26f * tufts.x;
-            let lace = thinLace(raft, tufts, web, froth, across);
-            let white = max(mix(0.8f * lace.x, lace.y, lip), lip * lip * energy * (0.5f + 0.5f * web));
+        let strength = gone * mix(0.5f, 1f, energy);
+        let cover = min(1f, 1.05f * strength * trail * (0.5f + 0.5f * patchy));
+        if (max(cover, strength * max(lip, mark)) > 0.004f) {
+            // Some of the sheet moves with the front, and with the undertow once it falls back, which draws it out down the slope.
+            let drawn = 0.06f + 0.3f * drain;
+            let laid = place + out * (drawn * up + 0.22f * front * (1f - drawn)) + vec2<f32>(4.97f, 2.31f) * id;
+            let white = swashFoam(laid, cover, strength * lip, strength * mark, dx, dy, across);
             s.foam = max(s.foam, white);
             s.fresh = max(s.fresh, white * (0.09f + 0.91f * exp(-since / (0.35f + 0.5f * tongue)) * (1f - 0.8f * drain)));
         }
@@ -159,10 +196,12 @@ fn strandEdge(xz: vec2<f32>, tide: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> S
     s.sheen = max(covered, 0.75f * exp(-2.1f * dried));
     let top = 1.05f * runup + 0.3f * slope * (cusp - 2f);
     s.damp = max(covered, 1f - smoothstep(top, top + 0.06f + 0.8f * ebb + 1.4f * slope, s.above));
-    // Ripples on the moving film, still ones in the damp sand under it.
-    let swim = place * 2.3f + out * (1.1f * unnamed.uSwash.w);
-    let ripple = vec2<f32>(strandNoise(swim + vec2<f32>(0.15f, 0f)) - strandNoise(swim - vec2<f32>(0.15f, 0f)),
-        strandNoise(swim + vec2<f32>(0f, 0.15f)) - strandNoise(swim - vec2<f32>(0f, 0.15f)));
+    // Ripples on the moving film, still ones in the damp sand under it. Each of two sets runs out a short way and fades while
+    // the other takes over: carried on for minutes along ways out that differ from place to place, they would wind into whorls.
+    let run = fract(unnamed.uSwash.w / 3f + vec2<f32>(0f, 0.5f));
+    let share = 1f - abs(2f * run - 1f);
+    let ripple = (share.x * strandRipple(place * 2.3f + out * (3.3f * run.x)) + share.y * strandRipple(place * 2.3f + vec2<f32>(5.3f, 2.9f) + out * (3.3f * run.y)))
+        / length(share);
     let lean = ripple * (1f - smoothstep(0.03f, 0.16f, across)) * covered * (0.05f + 0.11f * smoothstep(0f, 0.15f, s.water));
     s.normal = normalize(vec3<f32>(-rise.x * (1f - covered) - lean.x, 1f, -rise.y * (1f - covered) - lean.y));
     s.ashore = s.sandy * (1f - smoothstep(0.02f, 0.4f, s.above - top - 0.06f - 0.8f * ebb - 1.4f * slope));
