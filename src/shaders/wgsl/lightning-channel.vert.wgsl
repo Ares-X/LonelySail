@@ -53,7 +53,9 @@ fn main(@builtin(instance_index) gl_InstanceIndex: u32, @builtin(vertex_index) g
             if (before.w > 0.0 && past.w >= 0.2) { beyond = way(past, head); }
         }
         let bend = normalize(axis + beyond + axis * 0.001);
-        let side = vec2f(-bend.y, bend.x) / max(dot(bend, axis), 0.6);
+        // A joint widens to keep a gentle bend even, and narrows in a sharp one, whose outer corner would stick out as a thorn.
+        let turn = max(dot(bend, axis), 0.05);
+        let side = vec2f(-bend.y, bend.x) * min(1.0 / turn, 1.5 * turn);
         let reach = 3.9 * max(1.0, unnamed.uViewport.y / 1080.0) * (0.3 + 0.7 * sqrt(abs(point.w)));
         clip = select(head, tail, atTail);
         clip = vec4f(clip.xy + side * across * reach * clip.w / unnamed.uViewport, clip.zw);
