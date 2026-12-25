@@ -390,7 +390,8 @@ fn emitCrestSpray() {
     let flow = ((unnamed.uWind * (forward + ((2f * drag) * t))) + (crosswind * lateralDrift));
     if !(drops) {
         streakReach = (normalize(vec3<f32>(flow.x, ((lift * kick) - (gravity * t)), flow.y)) * ((0.5f + (1.5f * diameterNoise) + (1.3f * t)) * scale));
-        streakWidth = ((0.05f + (0.12f * releaseNoise * releaseNoise) + (0.2f * t)) * scale);
+        // Wide enough to lie over one another: apart, each would show as a bar of its own near the eye.
+        streakWidth = ((0.12f + (0.2f * releaseNoise) + (0.5f * t)) * scale);
         vJet = vec4<f32>(0f, 0f, ((sprayHash((salt + vec2(2f)))) * 31f), 0f);
         vSpray = vec4<f32>(opacity, t, family, 0f);
         return;

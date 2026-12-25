@@ -33,13 +33,15 @@ fn main(@location(1) @interpolate(flat) vSpray: vec4<f32>, @location(0) vPointCo
     let at = vPointCoord * vJet.xy;
     let age = vSpray.y;
     let drift = vec3<f32>(vJet.z * 1.7f, vJet.z, vJet.z * .71f + age * .5f);
-    let roll = textureSample(uCloudNoise_image, uCloudNoise_sampler, (vec3<f32>(at.x * .7f, at.y * 4f, 0f) + drift) / 32f).x;
-    let fine = textureSample(uCloudNoise_image, uCloudNoise_sampler, (vec3<f32>(at.x * 2.3f, at.y * 17f, 0f) + drift * 2.3f) / 32f).x;
+    let roll = textureSample(uCloudNoise_image, uCloudNoise_sampler, (vec3<f32>(at.x * 1.1f, at.y * 3f, 0f) + drift) / 32f).x;
+    // The strands wander, so none of them runs the whole way as a ruled line.
+    let bent = at.y + .5f * (roll - .5f);
+    let fine = textureSample(uCloudNoise_image, uCloudNoise_sampler, (vec3<f32>(at.x * 3.4f, bent * 19f, 0f) + drift * 2.3f) / 32f).x;
     // It has no rim: it thins out to both sides and ahead, where it comes apart first.
-    let side = vPointCoord.y + 1.1f * (roll - .5f);
+    let side = vPointCoord.y + 1.6f * (roll - .5f);
     let across = max(0f, 1f - side * side) * (1f - vPointCoord.y * vPointCoord.y);
     let along = smoothstep(-1f, -.5f, vPointCoord.x) * (1f - smoothstep(-.2f, 1f, vPointCoord.x));
     let strands = smoothstep(.38f, .78f, .6f * fine + .4f * roll);
-    alpha *= across * along * (.015f + .2f * strands) / (1f + .59f * age * age);
+    alpha *= across * along * (.012f + .11f * strands) / (1f + 1.3f * age);
     return vec4<f32>(light * alpha, alpha);
 }
