@@ -120,7 +120,7 @@ function frame(now) {
         }
         if (probe) simulationMs=performance.now()-simStart;
         if (measure) RenderResolution.observe(elapsed,(performance.now()-simStart)*.001,seaFrameTimer.read(now));
-      }
+      } else if (Cam.first) Cam.update(0);  // A restored voyage's first picture is taken from its berth.
       // A saved voyage can present its first frame while its assets are arriving.
       // Only the harbour preview moves before the player can take the helm.
       const eco=ShoreVisit.panel.open || preview || graphicsRecoveryMode || RenderResolution.eco;

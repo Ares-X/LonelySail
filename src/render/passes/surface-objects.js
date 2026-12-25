@@ -15,7 +15,7 @@ import { CabinFittings } from '../../vessels/cabin-fitout.js';
 import { Weather } from '../../world/weather.js';
 import {
   Islands, bindCoastalSurvey, buildScrubMesh, coastalSurvey, collectMainlandBanks, collectShoreTurf, groveStilts, nearbyScenery, noRelief,
-  nearTreeMeshes, needleSurveyMesh, polarSceneryView, prepareGroveWood, requestScenery
+  nearTreeMeshes, needleSurveyMesh, polarSceneryView, prepareGroveWood, requestScenery, woodAtDeparture
 } from '../../world/coastlines.js';
 import { Fish } from '../../wildlife/flying-fish.js';
 import { ReefSwimmers } from '../../wildlife/ice-and-reef.js';
@@ -296,7 +296,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     if(!I.scenery && I.bedrock && I.R<=1250 && (I.sandCay?d<I.R+970:I.H>10 && d<I.R+3400)){
       if(!nearbyScenery.has(I.s))nearTreeMeshes(I);
       const scrub=nearbyScenery.get(I.s) ||
-        requestScenery(I.s,I.x,I.z,I.R+(I.sandCay?1800:4500),buildScrubMesh(I));
+        requestScenery(I.s,I.x,I.z,I.R+(I.sandCay?1800:4500),buildScrubMesh(I),woodAtDeparture(I));
       if(scrub.mesh?.count)props.push(scrub.mesh);
     }
     if(props.length){

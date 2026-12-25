@@ -15,7 +15,8 @@ import { ripplePipelines } from './passes/ripples.js';
 import { breakerStrip } from './passes/shore-breakers.js';
 import { bindWindPatches } from './voyage-uniforms.js';
 import { railOverflowMesh, rigSpanMesh, sprayPointMesh, vesselLayout } from '../vessels/vessel-mesh.js';
-import { islandAttributes, reliefInstances } from '../world/coastlines.js';
+import { departsBesideWood, islandAttributes, reliefInstances } from '../world/coastlines.js';
+import { prepareNearTrees } from './passes/near-trees.js';
 
 let pipelinesReady=false, templeReady=false;
 // Every pipeline of one tier's frame: with the scene drawn into a multisampled target (the high and medium tiers), or
@@ -171,6 +172,7 @@ function startRenderer(onReady, templeView) {
     bootWork('renderer',0,uses.length);
     return Promise.all([preparePipelines(uses,(done,total,fraction)=>bootWork('renderer',done,total,fraction)),utilitiesReady]);
   });
+  if (departsBesideWood()) prepareNearTrees();
   tierPipelines.begin(multisampled,compiled);
   compiled.then(()=>{
     if (runtimeHalted) return;

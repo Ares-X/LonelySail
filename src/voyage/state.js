@@ -20,6 +20,10 @@ export const S = {
 export let scenePresented = false;
 export function presentFirstFrame() {scenePresented=true;}
 
+// Whether the save has been read, or could not be, and the boat lies where this voyage begins.
+export let voyagePlaced = false;
+export function placeVoyage() {voyagePlaced=true;}
+
 export let underway = false;
 export function setUnderway(value) {underway=value;}
 

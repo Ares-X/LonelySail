@@ -8,6 +8,7 @@ import { QS } from '../voyage/catalog.js';
 import { Cam } from '../voyage/camera.js';
 import { RT, renderProfiles, resize } from './targets.js';
 import { showDockModels } from './passes/dock-preview.js';
+import { nearTreesCompiling } from './passes/near-trees.js';
 import { startRenderer } from './startup.js';
 import { createHarbourProps } from './scene/index.js';
 import { drawVoyageFrame } from './frame.js';
@@ -16,7 +17,7 @@ import { swimmerWork } from '../vessels/swimmer.js';
 import { rehearse } from '../vessels/parts/casts.js';
 import { standingWork } from '../vessels/standing-crew.js';
 import { MailboatRenderer } from './passes/mailboat.js';
-import { presentFirstFrame, scenePresented, recoveredVoyage } from '../voyage/state.js';
+import { presentFirstFrame, scenePresented, recoveredVoyage, voyagePlaced } from '../voyage/state.js';
 import { UI, clearGraphicsVoyage, frame, resetVoyageClock, stopAnimationLoop, refreshDepartureWeather, setSail, Snd } from '../voyage/aboard.js';
 
 // The camp props keep their Three.js scene graph; render/props.js draws them.
@@ -52,6 +53,8 @@ function markScenePresented() {
 }
 
 function render(omit, timer) {
+  // The first picture shows the boat where its save left it, and a wood beside it with the trees standing.
+  if (!scenePresented && (!voyagePlaced || nearTreesCompiling())) return false;
   resize();
   Cam.fitProjection(RT.w/RT.h);
   const presented=drawVoyageFrame(omit,timer);

@@ -55,7 +55,7 @@ import { savedJournalLabel, savedWaterName, temperLabels, voyageWaterText } from
 import { Fishing } from '../fishing/angling.js';
 import { toggleFishing } from '../fishing/station-and-sound.js';
 import { FishingHUD } from '../fishing/catch-journal.js';
-import { S, resumeVoyage, setUnderway, underway } from './state.js';
+import { S, placeVoyage, resumeVoyage, setUnderway, underway } from './state.js';
 import { Ledger } from '../storage/ledger.js';
 import { workPace } from '../camping/rested.js';
 import { provisionsRecord } from '../storage/provisions-record.js';
@@ -128,14 +128,14 @@ const VoyageSurvival = {
       button.onpointerup=button.onpointercancel=button.onlostpointercapture=event=>this.swimKeys.delete(event.pointerId);
       button.onclick=event=>{if (!event.detail) this.swim(button.dataset.swim,.3);};
     }
-    if (isVoyagePreview()) { this.loaded=true; return; }
+    if (isVoyagePreview()) { this.loaded=true; placeVoyage(); return; }
     Ledger.ready.then(async()=>{
       if (this.wreckReceipt()) await this.settle();
       this.restore();
       addEventListener('ledgerchange',()=>{
         if (Ledger.state.navigation.epoch!==this.epoch) this.restore();
       });
-    }).catch(error=>toast(error.message));
+    }).catch(error=>toast(error.message)).finally(placeVoyage);
     addEventListener('storage',event=>{
       if (event.key===this.wreckKey && event.newValue) this.settle().catch(error=>toast(error.message));
       // Another tab lost this life; this one must not sail on.

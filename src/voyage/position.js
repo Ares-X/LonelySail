@@ -12,7 +12,8 @@ import { Waves } from '../world/waves.js';
 import { FLEET } from '../vessels/fleet.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { OVR, Weather } from '../world/weather.js';
-import { Islands } from '../world/coastlines.js';
+import { Islands, departsBesideWood } from '../world/coastlines.js';
+import { prepareNearTrees } from '../render/passes/near-trees.js';
 import { VoyageEncounters } from '../world/voyage-encounters.js';
 import { Spray } from '../vessels/sailing.js';
 import { Fish } from '../wildlife/flying-fish.js';
@@ -112,6 +113,7 @@ function returnToVoyage(b,moored=false) {
   PassagePilot.departureHeading=null; Cam.first=true;
   // The coasts about the new place are made ready now, behind the cover when a saved voyage opens.
   Islands.timer=0; Islands.update(0);
+  if (departsBesideWood()) prepareNearTrees();
 }
 
 export {
