@@ -1,10 +1,11 @@
-// A humpback bent along her spine (src/wildlife/whale-body.js): 16 stations a metre apart, each a point of the
+// A whale or a dolphin bent along the spine (src/wildlife/whale-body.js): 16 stations a metre apart, each a point of the
 // midline and the pitch, bearing and roll of the body there.
 struct gl_DefaultUniformBlock {
     uVP: mat4x4<f32>,
     uModel: mat4x4<f32>,
     uSpine: array<vec4<f32>, 32>,
     uFins: vec4<f32>, // port and starboard fin raised, both swept back, their length against the sculpt's
+    uShoulder: vec3<f32>, // where the starboard fin leaves the flank
 }
 @group(0) @binding(0) var<uniform> unnamed: gl_DefaultUniformBlock;
 
@@ -32,7 +33,7 @@ fn main(@location(0) p: vec3<f32>, @location(1) n: vec3<f32>, @location(2) uv: v
         let side = sign(p.x);
         let raised = side*select(unnamed.uFins.x, unnamed.uFins.y, p.x > 0f)*fin;
         let swept = side*unnamed.uFins.z*fin;
-        let shoulder = vec3(side*1.72f, -.62f, 1.85f);
+        let shoulder = unnamed.uShoulder*vec3(side, 1f, 1f);
         var q = (p-shoulder)*mix(1f, unnamed.uFins.w, fin);
         let turn = mat3x3<f32>(vec3(cos(swept), 0f, -sin(swept)), vec3(0f, 1f, 0f), vec3(sin(swept), 0f, cos(swept)))
                  * mat3x3<f32>(vec3(cos(raised), sin(raised), 0f), vec3(-sin(raised), cos(raised), 0f), vec3(0f, 0f, 1f));

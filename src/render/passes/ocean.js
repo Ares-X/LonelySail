@@ -18,10 +18,12 @@ import { S } from '../../voyage/state.js';
 import { templeDaylight } from './apparitions.js';
 import { bindHullWater } from './hull-water.js';
 import { worksDepth, worksLightVP, worksReady, worksTexel } from './vessels.js';
-import { DeepShadow, FishingVisual, Whales } from '../../voyage/aboard.js';
+import { DeepShadow, FishingVisual, Whales, FreeSeaEncounters } from '../../voyage/aboard.js';
 import { galeSea, galeStrength, gustWater, lightSea, readWind } from '../sea-light.js';
 import { beamHeading, nearestBeacon } from '../lighthouse-beacons.js';
 import { templeReady } from '../startup.js';
+
+const NO_POD=new Float32Array(20);
 
 const oceanGridCenter=[0,0];
 // Everything that moves a vertex of the sea, shared by its multisampled copy.
@@ -91,6 +93,8 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, ima
   if (below) setU(P,'uDeepSwim',[below.depth,below.swim]);
   const whale=Whales.shadow();
   setU(P,'uWhale',whale.place); setU(P,'uWhalePose',whale.pose); setU(P,'uWhaleWash',Whales.wash);
+  const pod=FreeSeaEncounters.active?.pod;
+  setU(P,'uPod',pod?.below ?? NO_POD); if (pod) setU(P,'uPodPose',pod.poses);
   setU(P,'uWhaleGlow',Whales.nearGlow);setU(P,'uWhaleImpact',Whales.impact);
   oceanMesh.draw(templeVis>0 && templeReady ? PR.oceanTemple : P,State.opaque,oceanGridCenter[0],oceanGridCenter[1],Cam);
   timer?.end();
