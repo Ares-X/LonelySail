@@ -142,8 +142,10 @@ function drawSpindrift(W, timer, shore) {
   setU(P,'uWind',[Math.sin(Waves.windAng),Math.cos(Waves.windAng)]);
   setU(P,'uT',S.simT); setU(P,'uSeaHeight',Waves.Hs); setU(P,'uWindSpeed',W.wind);
   setU(P,'uStrength',strength); setU(P,'uFocal',.5*RT.h/Math.tan(.5*Cam.fov)); setU(P,'uAspect',RT.w/RT.h);
-  const tint=add3(scale3(Sky.ambTop,2.25),scale3(add3(Sky.sunCol,Sky.moonCol),.60));
-  setU(P,'uTint',add3(tint,scale3([.66,.74,.86],Storm.flash)));
+  // As bright as the foam it comes from.
+  const direct=scale3(add3(Sky.sunCol,Sky.moonCol),.40);
+  setU(P,'uTint',add3(add3(scale3(Sky.ambTop,1.1),scale3(Sky.fogCol,.14+.4*W.storm)),direct));
+  setU(P,'uStrike',Storm.light);
   bindTexture(P,'uCloudNoise',cloudNoise);
   const small=RT.w<700, aerosolLimit=small?30:48;
   const aerosolCount=Math.min(aerosolLimit,RT.profile.aerosol);
