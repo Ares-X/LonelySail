@@ -91,16 +91,22 @@ fn swashFoam(laid: vec2<f32>, cover: f32, lip: f32, mark: f32, dx: vec2<f32>, dy
     let level = smoothstep(0f, 0.42f, sheet - 0.69f + 0.48f * cover) * smoothstep(0f, 0.12f, cover);
     let wide = strandRaft(bent, 1.03f, 0.17f, dx, dy);
     let middle = strandRaft(bent, 2.2f, 0.43f, dx, dy);
-    let fine = strandRaft(laid + 0.12f * quick, 0.37f, 0.93f, dx, dy);
+    // Bubbles of two sizes, a few centimetres and too small to tell apart, change places over a metre or less.
+    let fine = strandRaft(laid + 0.12f * quick, 0.37f, 1.6f, dx, dy);
+    let froth = strandRaft(laid + 0.05f * quick.yx, 1.9f, 3.7f, dx, dy);
+    let small = 0.25f + 0.75f * smoothstep(0.28f, 0.6f, 0.6f * strandNoise(turned.yx / 0.8f + vec2<f32>(3.3f, 0f)) + 0.4f * strandNoise(turned / 0.23f + vec2<f32>(0f, 6.1f)));
+    let bubbles = mix(fine.y, 0.55f * froth.y + 0.45f * froth.w, small);
     let size = 0.25f + 0.6f * smoothstep(0.3f, 0.7f, strandNoise(turned.yx / 2.6f + vec2<f32>(4f, 1f)));
     let net = 0.84f * mix(middle.x, wide.x, size) + 0.16f * middle.w;
     let edge = mix(0.84f, 0.45f, pow(level, 0.8f));
-    let ribbon = smoothstep(edge, edge + 0.26f + min(0.4f, 1.2f * across), net + 0.34f * (fine.y - 0.36f)) * smoothstep(0.02f, 0.12f, level);
+    let ribbon = smoothstep(edge, edge + 0.26f + min(0.4f, 1.2f * across), net + 0.34f * (bubbles - 0.36f)) * smoothstep(0.02f, 0.12f, level);
     // Where it has worn through, a skin of single bubbles still floats.
-    let skin = smoothstep(edge - 0.34f, edge + 0.16f, net) * smoothstep(0.02f, 0.35f, level) * (0.06f + 0.3f * fine.z * fine.z + 0.16f * fine.y);
-    let heap = smoothstep(0f, 0.45f, 1.2f * lip - 0.7f + 0.5f * fine.w + 0.3f * middle.x) * (0.66f + 0.34f * fine.y);
-    let left = 0.6f * mark * smoothstep(0.42f, 0.7f, 0.55f * sheet + 0.3f * middle.x + 0.4f * fine.y);
-    return clamp(max(max(ribbon * (0.06f + 0.16f * level + 0.75f * fine.y + 0.3f * fine.w), skin), max(heap, left)), 0f, 1f);
+    let skin = smoothstep(edge - 0.34f, edge + 0.16f, net) * smoothstep(0.02f, 0.35f, level) * (0.05f + 0.28f * froth.z * froth.z + 0.16f * bubbles);
+    // Where it lies thick the cells close into one white; where it thins they open.
+    let body = mix(0.24f + 0.85f * bubbles, 0.7f + 0.14f * froth.z + 0.22f * fine.w, smoothstep(0f, 0.3f, net - edge));
+    let heap = smoothstep(0f, 0.45f, 1.2f * lip - 0.7f + 0.5f * fine.w + 0.3f * middle.x) * (0.7f + 0.3f * bubbles);
+    let left = 0.6f * mark * smoothstep(0.42f, 0.7f, 0.55f * sheet + 0.3f * middle.x + 0.4f * bubbles);
+    return clamp(max(max(ribbon * body, skin), max(heap, left)), 0f, 1f);
 }
 
 // tide: the level, and how far up the ebb has left the shore wet. dx, dy: the metres one pixel spans.
