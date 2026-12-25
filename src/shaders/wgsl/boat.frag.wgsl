@@ -806,7 +806,7 @@ fn needleSpray(uv: vec2<f32>, seed: f32, light: f32, spruce: bool, tone: f32, vi
     let down = dpdy(at);
     let pixel = 1.3f * sqrt(abs(across.x * down.y - across.y * down.x));
     let edge = abs(dot(normalize(cross(dpdx(vW_1), dpdy(vW_1))), view));
-    let far = select(smoothstep(0.022f, 0.05f, pixel), smoothstep(0.035f, 0.075f, pixel), spruce);
+    let far = select(smoothstep(0.022f, 0.042f, pixel), smoothstep(0.035f, 0.075f, pixel), spruce);
     let fine = select(0.0125f, 0.0095f, spruce);
     let room = fine * exp2(max(0f, ceil(log2(2.4f * pixel / fine))));
     var ragged = vec2<f32>(uv.x + 5f * seed, uv.y + 11f * seed) * vec2<f32>(9f, 11f);
@@ -837,7 +837,7 @@ fn needleSpray(uv: vec2<f32>, seed: f32, light: f32, spruce: bool, tone: f32, vi
         wood = max(select(-1f, 0.0030f - abs(off), run < long), (0.0055f * (1f - at.y)) - x);
         tip = clamp(run / max(long, 0.05f), 0f, 1f);
         chance = fract(h.x + row.y);
-    } else {
+    } else if (far < 1f) {
         for (var i = 0f; i < 5f; i += 1f) {
             let h = fract(sin(vec3<f32>(12.99f, 78.23f, 39.35f) * (i + 1f) + seed * vec3<f32>(61.7f, 43.3f, 91.7f)) * 4375.85f);
             let hand = select(-1f, 1f, fract(i * 0.5f) > 0.2f);
