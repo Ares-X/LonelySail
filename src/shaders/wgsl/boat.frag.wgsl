@@ -2052,6 +2052,11 @@ fn shadeVessel() {
             alb_1 = alb_1 * (0.88f + 0.18f * shade);
             gloss_1 = 13f;
             specK_1 = 0.019f;
+        } else if (vM_1 == 21.25f) {
+            // A wet eye gives back the sun as one small point, so that a low sun in his face leaves the iris dark.
+            gloss_1 = 240f;
+            specK_1 = 0.16f;
+            envK = 0.5f;
         } else if (vM_1 == 19f) {
             stoneNoiseP44 = vUV_1 * vec2<f32>(18f, 11f);
             let stoneNoiseSample44 = stoneNoise(&stoneNoiseP44);

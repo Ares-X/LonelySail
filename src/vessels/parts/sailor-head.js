@@ -185,7 +185,7 @@ function setEye(mesh,at,look,side) {
     }
     P.push(column); C.push(tint);
   }
-  mesh.grid(P,C,0,side>0);
+  mesh.grid(P,C,vesselMaterial.eye,side>0);
 }
 
 function ear(mesh,at,look,side) {
