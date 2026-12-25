@@ -16,7 +16,7 @@ import { addBrow, addSupplyLighter } from '../vessels/parts/supply-lighter.js';
 import { fbmJ, vnJ } from '../core/noise.js';
 import { sorts } from './near-trees.js';
 import { needleSpires } from './needle-rock.js';
-import { Islands, WoodlandMesh, addIslandScrub, finishScenery, islHeightJ, islShapeJ, needleTone } from './coastlines.js';
+import { addLedge, Islands, WoodlandMesh, addIslandScrub, finishScenery, islHeightJ, islShapeJ, needleTone } from './coastlines.js';
 
 // Fixed landing stages use metres relative to their charted mooring. The
 // centre of each mooring stays clear for a frigate to swing alongside.
@@ -987,29 +987,13 @@ function buildCoastalPines(I,site) {
       if(y>1.6)shrub(Globe.dx(p.x-I.x),p.z-I.z,y,.8+fringe()*1.5,fringe);
     }
   }
-  // Jointed rock shelves emerge from the same surveyed slope under every
-  // edge. Their low landward ends disappear into the shingle and heather.
+  // Beds of the same rock crop out in broken lines across the slope and run back under the shingle and heather.
   for(const [x,z,length] of [[-34,43,21],[2,57,27],[34,36,23],[40,18,13],[-10,21,22],[-51,8,18],[7,-13,16]]){
-    for(let block=0;block<15;block++){
-      const run=(r()-.5)*length, cx=x+run,cz=z+.41*run+5.2*(r()-.5);
-      const foot=islHeightJ(I,cx,cz);
-      if(foot<.75) continue;
-      const width=.65+2.75*r(), height=.21+.16*width, rim=[], brow=[];
-      const light=.77+.36*r(), top=scale3([.31,.306,.26],light), side=scale3(top,.71);
-      for(let k=0;k<12;k++){
-        const a=k/12*TAU, u=width*(.72+.27*r())*Math.cos(a),v=width*(.39+.07*r())*Math.sin(a);
-        const dx=u-.38*v,dz=.38*u+v, px=cx+dx,pz=cz+dz;
-        rim.push([px,islHeightJ(I,px,pz)-.38,pz]);
-        const bx=cx+.80*dx,bz=cz+.80*dz;
-        // A broken slab has a dipping upper face; its uphill edge is buried.
-        brow.push([bx,foot+height*(.68+.17*r())+.11*u-.16*v,bz]);
-      }
-      const cap=[cx,foot+.77*height,cz];
-      for(let k=0;k<12;k++){
-        const j=(k+1)%12;
-        B.quad(rim[k],brow[k],brow[j],rim[j],side,8);
-        B.tri(brow[j],brow[k],cap,top,8);
-      }
+    const strike=Math.atan2(.41,1);
+    for(let i=0,ledges=Math.round(length/4);i<ledges;i++){
+      const run=((i+.2+.6*r())/ledges-.5)*length, w=.9+1.9*r()*r();
+      addLedge(B,I,r,x+run+1.6*(r()-.5),z+.41*run+4.4*(r()-.5),w,w*(.42+.25*r()),.30+w*(.17+.15*r()),
+        [.176,.143,.104],strike+.35*(r()-.5),.75);
     }
   }
   I.mistHeights=makeTexture({label:sceneLabels['pine-mist-height'],size:[size,size],format:'rg8unorm'});

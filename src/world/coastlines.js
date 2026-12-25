@@ -1331,28 +1331,60 @@ function* addIslandScrub(B,I){
   }
 }
 
-function addBankLedge(B,I,r,x,y,z,w,d,h,color){
-  // The top is one inclined bedding plane. Its weathered lip overhangs the
-  // darker face; the uphill edge disappears into the same surveyed ground.
-  const a=.42+.85*(r()-.5),co=Math.cos(a),si=Math.sin(a),foot=[],joint=[],lip=[],top=[];
-  for(const [u,v] of [[-1,-.37],[-.72,-.96],[.12,-1],[.94,-.68],[1,.44],[.54,.94],[-.70,.77]]){
-    const along=w*u*(.88+.14*r()), across=d*v*(.82+.21*r());
-    const dx=along*co-across*si, dz=along*si+across*co, ground=islHeightJ(I,x+dx,z+dz);
-    if(ground<-.25)return;
-    const crest=y+h*(.54+.43*u-.20*v+.17*r());
-    foot.push([x+.95*dx,Math.min(crest-.24,ground-.35),z+.95*dz]);
-    joint.push([x+.96*dx,crest-h*.38,z+.96*dz]);
-    lip.push([x+dx,crest-h*.095,z+dz]);
-    top.push([x+.91*dx,crest,z+.91*dz]);
+// A block parted from its bed along the joints: broken corners, hard layers standing out over soft ones down its sides, and
+// a worn top that dips back the way `turn` faces away from. `long` and `deep` are half its breadths.
+function addJointBlock(B,I,r,x,z,turn,long,deep,h,dip,color){
+  const cx=Math.cos(turn),cz=Math.sin(turn),base=islHeightJ(I,x,z);
+  const plan=[[1,-.9],[1.02,.45],[.62,1],[-.15,.92+.2*r()],[-.70,1.02],[-1,.52],[-.98,-.92]].map(([u,v])=>[u*(.78+.32*r()),v*(.74+.36*r()),.30*(r()-.62)]);
+  const top=(u,v)=>base+h*.62+dip*v*deep+.10*h*Math.sin(3*u+turn);
+  const at=(k,wide,drop)=>{
+    // No two corners have worn alike.
+    const chip=wide*(.95+.10*r()),u=plan[k][0]*chip,v=plan[k][1]*chip,worn=h*plan[k][2]*Math.exp(-2.5*(drop??h)/h),px=x+u*long*cx-v*deep*cz,pz=z+u*long*cz+v*deep*cx;
+    return [px,drop===null?Math.min(islHeightJ(I,px,pz)-.30,top(u,v)-1.2*h):top(u,v)+worn-drop,pz];
+  };
+  const face=(p,q,o,tone)=>{
+    const n=norm3(cross3(add3(q,scale3(p,-1)),add3(o,scale3(p,-1)))),lichen=smooth(.62,.95,n[1])*(.10+.22*r());
+    const c=mix3(scale3(color,tone*(.88+.24*r())),[.200,.196,.118],lichen);
+    B.tri(p,q,o,[c,c,c],coastMaterial.talus,[n,n,n]);
+  };
+  const ring=(wide,drop)=>plan.map((_,k)=>at(k,wide,drop));
+  // Two rings to a layer, its upper edge and its lower one. Loose pieces have come away along fewer of them.
+  const layers=long>.55?4:long>.25?2:1;
+  const rows=[ring(.80+.12*r(),.01*h),ring(1,.07*h+.10*h*r())],tones=[.82];
+  for(let drop=.14*h,layer=0;layer<layers;layer++){
+    const wide=.05*layer+(layer%2?.90+.05*r():1+.07*r()),lower=drop+h*(.12+.20*r());
+    if(layer){rows.push(ring(wide,drop+.02*h));tones.push(layer%2?.46:.80-.06*layer);}
+    rows.push(ring(wide*(1+.03*r()),lower));tones.push(layer%2?.54:.84-.08*layer); drop=lower;
   }
-  const shadow=scale3(color,.52),edge=scale3(color,.79),cap=scale3(color,1.12);
-  const centre=[x,y+h*.66,z];
-  for(let i=0;i<foot.length;i++){
-    const j=(i+1)%foot.length;
-    B.quad(foot[i],joint[i],joint[j],foot[j],shadow,8);
-    B.quad(joint[i],lip[i],lip[j],joint[j],edge,8);
-    B.quad(lip[i],top[i],top[j],lip[j],color,8);
-    B.tri(top[j],top[i],centre,cap,8);
+  rows.push(ring(1.24,null));tones.push(.50);
+  const crown=[x+.3*long*(r()-.5),top(0,0)+.10*h*(r()-.6),z+.3*deep*(r()-.5)];
+  for(let k=0;k<plan.length;k++){
+    const j=(k+1)%plan.length;
+    face(rows[0][j],rows[0][k],crown,.86);
+    for(let row=0;row+1<rows.length;row++){
+      const over=rows[row],under=rows[row+1];
+      face(under[k],over[k],over[j],tones[row]);face(under[k],over[j],under[j],tones[row]);
+    }
+  }
+}
+// A hard bed crops out of the slope. Joints part it into blocks that have each settled a little, their backs under the
+// soil, and what the frost has worked loose lies below them. `w` is half its length, `d` half its breadth.
+function addLedge(B,I,r,x,z,w,d,h,color,strike,least=.22){
+  const ground=(u,v,a)=>islHeightJ(I,x+u*Math.cos(a)-v*Math.sin(a),z+u*Math.sin(a)+v*Math.cos(a));
+  // Its broken face looks downhill.
+  const turn=ground(0,d,strike)<ground(0,-d,strike)?strike:strike+Math.PI,cx=Math.cos(turn),cz=Math.sin(turn);
+  const fall=(ground(0,-d,turn)-ground(0,d,turn))/(2*d),dip=clamp(.30*h/d-.40*fall,-.30,.20);
+  const block=(u,v,a,long,deep,high,lean)=>{
+    if(ground(u,v,turn)>least)addJointBlock(B,I,r,x+u*cx-v*cz,z+u*cz+v*cx,turn+a,long,deep,high,lean,scale3(color,.86+.28*r()));
+  };
+  for(let u=-w;u<w;){
+    const long=clamp(w*(.11+.27*r()),.22,2.2),end=1-.45*((u+long)/w)**2;
+    block(u+long,d*.6*(r()-.5),.32*(r()-.5),long,d*end*(.80+.35*r()),h*end*(.70+.6*r()),dip+.10*(r()-.5));
+    u+=2*long+.05+.30*r()*r();
+  }
+  for(let i=0,loose=2+Math.floor((2+w)*r());i<loose;i++){
+    const size=h*(.18+.44*r()*r());
+    block(w*2.1*(r()-.5),d*(1.15+1.5*r()),TAU*r(),size*1.2,size*(.6+.4*r()),size*(.7+.6*r()),.6*(r()-.5));
   }
 }
 // A sector follows the surveyed coastline. Blocks collect beneath exposed
@@ -1574,7 +1606,11 @@ function* buildMainlandBank(I,sector,count){
         const x=ux*radial-uz*shift,z=uz*radial+ux*shift,y=islHeightJ(I,x,z);
         if(y<.22 || y>12)continue;
         const w=size*(k===0?1:(.15+.53*r())*(1-.41*toe)),d=w*(.29+.48*r());
-        if(shelf && k===0)addBankLedge(B,I,r,x,y,z,w,d,w*(.19+.17*r()),stone);
+        if(shelf && k===0){
+          addLedge(B,I,mulberry32(Math.round(1e4*field)+sector),x,z,w,d,w*(.24+.18*r()),stone,strike);
+          // It takes a fixed share of the sector's draws, so the stones and plants after it keep their places whatever its shape.
+          for(let draw=0;draw<22;draw++)r();
+        }
         else addShoreBoulder(B,I,r,x,y,z,w,d,w*(.27+.46*r()),stone,strike+.73*(r()-.5));
       }
     }
@@ -1936,4 +1972,4 @@ function* buildGroveStilts(roots){
 // Queued and resident coastal work, for the diagnostic panel (#435).
 const coastWork = () => ({tiles:pendingCoastalTiles.size, scenery:pendingScenery.size, groves:pendingGroves.size,
   shoreJobs:ShorePropagation.jobs.length, resident:nearbyScenery.size});
-export { needleTone, noRelief, WoodlandMesh, ISL_CELL, Islands, coastWork, SleeperPassage, addIslandScrub, bindCoastalSurvey, islandAttributes, reliefInstances, buildAtollGrove, buildIslandMesh, buildPalmGrove, buildScrubMesh, coastalRadius, coastalSurvey, collectMainlandBanks, collectShoreTurf, finishScenery, groveStilts, islHeightJ, islShapeJ, strandBed, islandMeshRows, nearbyScenery, nearTreeMeshes, needleIslandRows, needleSurveyMesh, outerSkerries, polarSceneryView, prepareGroveWood, requestScenery, scheduleCoastWork, islandSightRange };
+export { addLedge, needleTone, noRelief, WoodlandMesh, ISL_CELL, Islands, coastWork, SleeperPassage, addIslandScrub, bindCoastalSurvey, islandAttributes, reliefInstances, buildAtollGrove, buildIslandMesh, buildPalmGrove, buildScrubMesh, coastalRadius, coastalSurvey, collectMainlandBanks, collectShoreTurf, finishScenery, groveStilts, islHeightJ, islShapeJ, strandBed, islandMeshRows, nearbyScenery, nearTreeMeshes, needleIslandRows, needleSurveyMesh, outerSkerries, polarSceneryView, prepareGroveWood, requestScenery, scheduleCoastWork, islandSightRange };
