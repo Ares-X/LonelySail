@@ -148,12 +148,11 @@ function clothe(mesh,levels,name,near) {
   for(const [i,shoot] of levels[3].entries()){
     const {p:from}=shoot[0], {p:to}=shoot[1], span=add3(to,scale3(from,-1)), length=Math.hypot(...span), heading=scale3(span,1/length), {light,out}=shoot;
     if(pine){
-      if(!near && i%2)continue;
       // Tufts spring from the end of the shoot and lean every way out of it, the middle one upright.
-      const count=near?3:1, turn=r()*TAU;
+      const count=near?3:2, turn=r()*TAU;
       for(let j=0;j<count;j++){
-        const a=turn+j*TAU/count, axis=norm3(add3(scale3(heading,near?.75:1),[(near?.62:.25)*Math.cos(a),near?.40:.16,(near?.62:.25)*Math.sin(a)]));
-        const lit=near?norm3([Math.cos(a+1.1),.9,Math.sin(a+1.1)]):norm3([.8*Math.cos(a),1,.8*Math.sin(a)]), size=near?.40+.14*r():.92+.26*r();
+        const a=turn+j*TAU/count, axis=norm3(add3(scale3(heading,.75),[.62*Math.cos(a),.40,.62*Math.sin(a)]));
+        const lit=near?norm3([Math.cos(a+1.1),.9,Math.sin(a+1.1)]):norm3([.8*Math.cos(a),1,.8*Math.sin(a)]), size=near?.40+.14*r():.50+.16*r();
         mesh.sprig(add3(from,scale3(span,near?.35+.3*j:.2)),axis,lit,size,size*(near?.50:.62),out,light,r());
       }
     }else{

@@ -801,9 +801,12 @@ fn needleRow(k: f32, pitch: f32, width: f32, seed: f32) -> vec2<f32> {
 // never finer than the pixels can show, so that a crown keeps its bristle; at the last a spray is a ragged tuft.
 fn needleSpray(uv: vec2<f32>, seed: f32, light: f32, spruce: bool, tone: f32, view: vec3<f32>, albedo: ptr<function, vec3<f32>>, normal: ptr<function, vec3<f32>>, through: ptr<function, f32>) {
     let at = vec2<f32>(uv.x - 0.5f, uv.y);
-    let pixel = max(fwidth(at.x), fwidth(at.y));
+    // By area: a spray seen aslant is narrow one way only, and keeps its needles.
+    let across = dpdx(at);
+    let down = dpdy(at);
+    let pixel = 1.3f * sqrt(abs(across.x * down.y - across.y * down.x));
     let edge = abs(dot(normalize(cross(dpdx(vW_1), dpdy(vW_1))), view));
-    let far = smoothstep(0.035f, 0.075f, pixel);
+    let far = select(smoothstep(0.022f, 0.05f, pixel), smoothstep(0.035f, 0.075f, pixel), spruce);
     let fine = select(0.0125f, 0.0095f, spruce);
     let room = fine * exp2(max(0f, ceil(log2(2.4f * pixel / fine))));
     var ragged = vec2<f32>(uv.x + 5f * seed, uv.y + 11f * seed) * vec2<f32>(9f, 11f);
@@ -869,7 +872,14 @@ fn needleSpray(uv: vec2<f32>, seed: f32, light: f32, spruce: bool, tone: f32, vi
             }
         }
     }
-    let closed = mass + 0.55f * (clump - 0.62f) - 0.10f;
+    var closed = mass + 0.55f * (clump - 0.62f) - 0.10f;
+    if (!spruce) {
+        // Five shoots run together read as the lobes of a broad leaf. Far off a pine's spray is one close brush, with
+        // points all round it as fine as the pixels allow.
+        let from = at - vec2<f32>(0f, 0.16f);
+        var points = vec2<f32>(atan2(from.x, from.y + 0.0001f) * 0.75f, 0.45f * length(from)) / room + 23f * seed;
+        closed = 1.5f * (1f - length((at - vec2<f32>(0f, 0.52f)) / vec2<f32>(0.47f, 0.47f))) + 1.9f * (stoneNoise(&points) - 0.5f) + 0.5f * (clump - 0.5f);
+    }
     let woody = wood > -0.4f * pixel && wood > cover * 0.5f;
     if ((mix(140f * max(cover, wood), closed, far) < 0.40f * far * (1f - smoothstep(0.08f, 0.34f, edge))) || edge < 0.05f) {
         discard;
