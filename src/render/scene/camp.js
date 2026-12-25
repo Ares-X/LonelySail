@@ -183,7 +183,7 @@ function buildCamp(site,look,covered) {
         shelter.stack.show(CampLife.wood.stacked);
       }
       billets.show(sample.fire.billets);
-      grill.update(CampCooking.round,sample.elapsed);
+      grill.update(CampCooking.round);
     },
     dispose() { disposeCampProps(ashes);if(shelter)disposeCampProps(shelter.group);grill.dispose(); }
   };
@@ -242,7 +242,7 @@ function buildHearth({sample}) {
       fire.color.setRGB(light.red,light.green,light.blue);
       fire.position.set(x+light.localX,y+light.localY,z+light.localZ);fire.intensity=(light.intensity+.14*light.coalHeat)*.19;
       Object.assign(look,{coals:[x,y,z,light.coalHeat],lantern:sample.lantern,steps:sample.steps,air:[0,0,sample.elapsed],storage:storageScale,wet:0,fog:sample.weather.fog,fogColor:sky.fogCol});
-      grill.update(CampCooking.round,sample.elapsed);
+      grill.update(CampCooking.round);
     },
     dispose() { group.removeFromParent();grill.dispose();group.clear(); }
   };

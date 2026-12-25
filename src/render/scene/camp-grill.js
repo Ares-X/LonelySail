@@ -2,14 +2,14 @@
 // Campsite metres, as in camp-furniture.js.
 import {BufferGeometry,Color,CylinderGeometry,DoubleSide,Float32BufferAttribute,Group,Mesh,MeshStandardMaterial,Quaternion,Vector3} from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {clamp,smooth} from '../../core/math.js';
+import {TURN_SECONDS} from '../../camping/cooking.js';
+import {smooth} from '../../core/math.js';
 import {fishingSpecies} from '../../fishing/species.js';
 import {FishingVisual} from '../../voyage/aboard.js';
 import {disposeCampProps} from './camp-assets.js';
 
 // The grate clears the last of the four logs. Its legs stand in the ash, inside the stones.
 const HEIGHT=.43, LONG=.31, WIDE=.18, GAP=.062/2, WIRE=.0045;
-const TURN_SECONDS=.6;
 
 function makeGrate(ground) {
   const parts=[], up=new Vector3(0,1,0), turn=new Quaternion();
@@ -68,23 +68,22 @@ export function makeCampGrill(ground,prepare) {
   laid.rotation.y=Math.PI/2+.16;
   group.add(makeGrate(ground),laid);group.visible=false;
   prepare(group);
-  let round=null,fish=null,side=0,turned=-Infinity;
+  let round=null,fish=null;
   function clear() {
     if(fish)disposeCampProps(fish.mesh);
     laid.clear();fish=null;
   }
   return {
     group,
-    update(next,elapsed) {
+    update(next) {
       group.visible=!!next;
       if(next!==round) {
-        clear();round=next;side=0;turned=-Infinity;
+        clear();round=next;
         if(round){fish=makeFish(round);laid.add(fish.mesh);prepare(laid);}
       }
       if(!round)return;
-      if(round.side!==side){side=round.side;turned=elapsed;}
-      const t=clamp((elapsed-turned)/TURN_SECONDS,0,1), over=smooth(0,1,t);
-      fish.mesh.rotation.z=fish.down+Math.PI*(side ? over : 1+over);
+      const t=1-round.aloft/TURN_SECONDS, over=smooth(0,1,t);
+      fish.mesh.rotation.z=fish.down+Math.PI*(round.side ? over : 1+over);
       fish.mesh.position.y=fish.rest+.11*Math.sin(Math.PI*t);
       [fish.mesh.userData.roast[0],fish.mesh.userData.roast[1]]=round.faces;
     },
