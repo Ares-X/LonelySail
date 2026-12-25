@@ -80,17 +80,7 @@ const LanternJellies = {
 const swimmerMesh=makeMesh([],null,[{loc:0,size:4},{loc:1,size:4}]);
 const StarTide = {
   span:92, spacing:23, size:768, visible:0, stamp:-1, count:0, cx:0, cz:0,
-  positions:new Float32Array(49*6*11*8), boatHistory:[],
-  sampleBoat(){
-    const recent=this.boatHistory;
-    if(!SeaRegions.weights[2]){recent.length=0;return;}
-    const x=Weather.absX(),z=Weather.absZ(),t=S.simT;
-    if(recent.length && Math.hypot(x-recent[0].x,z-recent[0].z)>40) recent.length=0;
-    if(!recent.length || t-recent[0].t>=.24){
-      recent.unshift({x,z,t});
-      if(recent.length>20) recent.pop();
-    }
-  },
+  positions:new Float32Array(49*6*11*8),
   init(){
     this.tex=makeTexture({label:sceneLabels['star-trail'],size:[this.size,this.size],format:'rgba8unorm',mips:true,target:true,filter:trilinear});
     this.target=makeTarget({color:[textureView(this.tex)]});
@@ -111,26 +101,12 @@ const StarTide = {
       const lag=n*(rays?.51:.39)+(rand()-.5)*.17, r=radius*(.68+.59*rand()), lane=(rand()-.5)*(rays?3.6:2.7);
       const fin=rand()*TAU, len=rays?1.43+1.04*rand():.92+.70*rand();
       const life=2.30+1.82*rand(), brightness=.57+.40*rand();
-      let headX=0,headZ=0,nextX=0,nextZ=0, boatIndex=0;
+      let headX=0,headZ=0,nextX=0,nextZ=0;
       for(let j=0;j<=10;j++){
         const age=j/10, time=t-age*life, turn=phase+time*rate-lag+.35*Math.sin(time*.16+phase);
         const forward=r*Math.cos(turn)+2.15*Math.sin(time*.117+fin*.15);
         const side=r*aspect*Math.sin(turn)+lane+.54*Math.sin(time*.83+fin)+1.4*Math.sin(time*.19+phase);
-        let x=anchorX+ux*forward-uz*side, z=anchorZ+uz*forward+ux*side;
-        // The school parts around the passing hull. Apply its historical
-        // position to old samples so turning now cannot bend a shed trail.
-        const past=this.boatHistory;
-        if(past.length){
-          while(boatIndex+1<past.length && past[boatIndex+1].t>=time) boatIndex++;
-          const a=past[boatIndex],b=past[boatIndex+1]||a;
-          const k=clamp((a.t-time)/Math.max(.001,a.t-b.t),0,1);
-          const dx=x-(lerp(a.x,b.x,k)-this.cx),dz=z-(lerp(a.z,b.z,k)-this.cz);
-          const radius=3.2+Boat.ship.beam*.60, gap=Math.hypot(dx,dz);
-          if(gap<radius){
-            const flight=(radius-gap)*smooth(radius,.28*radius,gap)/Math.max(.08,gap);
-            x+=dx*flight; z+=dz*flight;
-          }
-        }
+        const x=anchorX+ux*forward-uz*side, z=anchorZ+uz*forward+ux*side;
         if(j===0){headX=x;headZ=z;}
         else{
           const width=(rays?.31:.23)*(.72+1.55*age);
