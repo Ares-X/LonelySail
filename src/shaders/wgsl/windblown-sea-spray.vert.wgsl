@@ -1,4 +1,5 @@
-// Emit instanced spray from moving wave crests, then expand each point into a screen-space quad.
+// The water the wind tears off moving crests: thin streaks of mist drawn out along the wind, low over the sea, and the
+// drops among them.
 // Safari needs 16-byte uniform array stride, so read the displacement from value.xy.
 struct Padded_vec2_f32 {
     value: vec4<f32>,
@@ -30,6 +31,7 @@ struct gl_DefaultUniformBlock {
     uFocal: f32,
     uAspect: f32,
     uPortSurvey: vec4<f32>,
+    uStrike: vec4<f32>,
 }
 
 struct gl_PerVertex {
@@ -42,6 +44,8 @@ struct VertexOutput {
     @location(2) @interpolate(flat) member_1: vec4<f32>,
     @builtin(position) gl_Position: vec4<f32>,
     @location(0) member_2: vec2<f32>,
+    // The share of a flash of lightning that reaches it.
+    @location(3) @interpolate(flat) strike: f32,
 }
 
 @group(0) @binding(0)
@@ -59,6 +63,10 @@ var<private> vJet: vec4<f32>;
 var<private> pointSize: f32;
 var<private> sprayVertex: gl_PerVertex = gl_PerVertex(vec4<f32>(0f, 0f, 0f, 1f), 1f);
 var<private> vPointCoord: vec2<f32>;
+var<private> vStrike: f32;
+// A streak of mist: half of its length in metres, on its way with the wind, and half of its width.
+var<private> streakReach: vec3<f32>;
+var<private> streakWidth: f32;
 
 fn passageProfile(a: f32) -> vec2<f32> {
     let b = ((a + 1.35f) * 0.64f);
@@ -228,7 +236,6 @@ fn sprayHash(hashInput: vec2<f32>) -> f32 {
 
 fn emitCrestSpray() {
     var liftFamily: f32;
-    var sprayDiameter: f32;
     let ring = (instanceIndex / 441i);
     let id = (instanceIndex - (i32(floor((f32(instanceIndex) / f32(441i)))) * 441i));
     var vid: i32 = (vertexIndex / 6i);
@@ -287,7 +294,7 @@ fn emitCrestSpray() {
     release = (release + (0.13f * crestFraction));
     let t = max(0f, (burstAge - release));
     let crosswind = vec2<f32>(unnamed.uWind.y, -(unnamed.uWind.x));
-    let crestSpan = mix(3.2f, 6.8f, random.y);
+    let crestSpan = mix(5f, 11f, random.y);
     let source = ((site + ((crosswind * (((crestFraction - 0.5f) * crestSpan) + ((family - 0.5f) * 0.85f))) * scale)) + ((unnamed.uWind * ((0.38f * sin(((crestFraction * 5f) + (6.28f * random.y)))) + (family * 0.46f))) * scale));
     // Reject inland origins, not spray drifting in from open water.
     let survey=unnamed.uPortSurvey;
@@ -350,22 +357,23 @@ fn emitCrestSpray() {
     elevation = (elevation + ((boundSet(packet)) + (passageSwell((source + offset), t)).x));
     let crest = ((1f - J) + (0.075f * clamp((elevation / max(0.4f, (0.5f * unnamed.uSeaHeight))), -0.65f, 1f)));
     let stripping = smoothstep(0.075f, 0.79f, unnamed.uStrength);
-    var breaking: f32 = smoothstep(mix(0.255f, 0.06f, stripping), mix(0.405f, 0.203f, stripping), crest);
+    var breaking: f32 = smoothstep(mix(0.255f, 0.11f, stripping), mix(0.405f, 0.3f, stripping), crest);
     breaking = (breaking * (smoothstep(-0.14f, 0.34f, (elevation / max(0.5f, (0.43f * unnamed.uSeaHeight)))) * mix(smoothstep(0.48f, 0.9f, random.y), 1f, stripping)));
     let gust = (0.76f + (0.24f * sin(((3.8f * crestFraction) + (6.28f * random.y)))));
     var lift: f32 = (((((1.25f + (1.06f * breaking)) + (0.065f * unnamed.uWindSpeed)) + ((0.55f * random.y) * random.y)) * gust) * sqrt(scale));
     let liftStripping = stripping;
+    // The mist is blown off level with the crest; only the drops are thrown up.
     if drops {
         liftFamily = 1f;
     } else {
-        liftFamily = mix(0.6f, 0.91f, family);
+        liftFamily = mix(0.12f, 0.42f, family);
     }
     lift = (lift * (mix(0.36f, 1f, liftStripping) * liftFamily));
     let kick = mix(0.72f, 1.4f, diameterNoise);
-    let gravity = select(3.6f, 7f, drops);
+    let gravity = select(1.6f, 7f, drops);
     let y = (((elevation + 0.06f) + ((lift * kick) * t)) - (((0.5f * gravity) * t) * t));
-    let forward = ((select(0.23f, 0.14f, drops) * unnamed.uWindSpeed) + (max(0f, orbital) * 0.33f));
-    let drag = ((select(0.21f, 0.13f, drops) + (0.07f * family)) * unnamed.uWindSpeed);
+    let forward = ((select(0.5f, 0.14f, drops) * unnamed.uWindSpeed) + (max(0f, orbital) * 0.33f));
+    let drag = ((select(0.1f, 0.13f, drops) + (0.07f * family)) * unnamed.uWindSpeed);
     let lateralDrift = ((((crestFraction - 0.5f) * 0.74f) + ((releaseNoise - 0.5f) * 0.83f)) * scale);
     let drift = ((unnamed.uWind * ((forward * t) + ((drag * t) * t))) + ((crosswind * lateralDrift) * t));
     let world = ((source + offset) + drift);
@@ -377,25 +385,45 @@ fn emitCrestSpray() {
         sprayVertex.gl_Position = vec4<f32>(2f, 2f, 2f, 1f);
         return;
     }
-    if drops {
-        sprayDiameter = (0.01f + ((0.037f * diameterNoise) * diameterNoise));
-    } else {
-        sprayDiameter = (((0.18f + (0.3f * releaseNoise)) + (0.73f * t)) * (0.81f + (0.4f * diameterNoise)));
-    }
-    let diameter = sprayDiameter;
-    let pixel = (((unnamed.uFocal * diameter) * scale) / max(0.15f, sprayVertex.gl_Position.w));
-    pointSize = clamp(pixel, select(2f, 1.2f, drops), select(76f, 10f, drops));
-    if drops {
-        opacity = (opacity * min(1f, ((pixel * pixel) / 1.44f)));
-    }
+    let toStrike = (unnamed.uStrike.xyz - vec3<f32>(world.x, y, world.y));
+    vStrike = (unnamed.uStrike.w / (1f + (dot(toStrike, toStrike) * 0.00000625f)));
     let flow = ((unnamed.uWind * (forward + ((2f * drag) * t))) + (crosswind * lateralDrift));
+    if !(drops) {
+        streakReach = (normalize(vec3<f32>(flow.x, ((lift * kick) - (gravity * t)), flow.y)) * ((0.5f + (1.5f * diameterNoise) + (1.3f * t)) * scale));
+        streakWidth = ((0.05f + (0.12f * releaseNoise * releaseNoise) + (0.2f * t)) * scale);
+        vJet = vec4<f32>(0f, 0f, ((sprayHash((salt + vec2(2f)))) * 31f), 0f);
+        vSpray = vec4<f32>(opacity, t, family, 0f);
+        return;
+    }
+    let diameter = (0.01f + ((0.037f * diameterNoise) * diameterNoise));
+    let pixel = (((unnamed.uFocal * diameter) * scale) / max(0.15f, sprayVertex.gl_Position.w));
+    pointSize = max(pixel, 1.2f);
+    opacity = (opacity * min(1f, ((pixel * pixel) / 1.44f)));
     let motion = (unnamed.uVP * vec4<f32>(flow.x, ((lift * kick) - (gravity * t)), flow.y, 0f));
     let projected = ((motion.xy - ((sprayVertex.gl_Position.xy * motion.w) / vec2(sprayVertex.gl_Position.w))) * vec2<f32>(unnamed.uAspect, 1f));
-    // Torn-off mist trails along the wind. Its brief lift off the crest must not stand each plume upright.
-    let streamed = projected * select(vec2f(1f, .34f), vec2f(1f), drops);
-    let projectedAxis = normalize((streamed + vec2<f32>(0.0001f, 0.0001f)));
-    vJet = vec4<f32>(projectedAxis.x, projectedAxis.y, ((sprayHash((salt + vec2(2f)))) * 31f), diameterNoise);
-    vSpray = vec4<f32>(opacity, t, family, select(0f, 1f, drops));
+    let projectedAxis = normalize((projected + vec2<f32>(0.0001f, 0.0001f)));
+    vJet = vec4<f32>(projectedAxis.x, projectedAxis.y, 0f, 0f);
+    vSpray = vec4<f32>(opacity, t, family, 1f);
+}
+
+// The quad of a streak runs along its flight as the eye sees it and is as wide as the streak; seen end on it is round.
+fn expandStreak(corner: vec2<f32>) {
+    let middle = sprayVertex.gl_Position;
+    let reach = (unnamed.uVP * vec4<f32>(streakReach, 0f));
+    let ahead = (((reach.xy - ((middle.xy * reach.w) / vec2(middle.w))) / vec2(middle.w)) / unnamed.uPointPixel) * 0.5f;
+    let long = length(ahead);
+    let along = select(vec2<f32>(1f, 0f), (ahead / vec2(long)), (long > 0.01f));
+    let width = ((unnamed.uFocal * streakWidth) / middle.w);
+    // One thinner than a pixel is drawn a pixel wide and lets as much more through.
+    let drawn = max(width, 0.7f);
+    vSpray.x = (vSpray.x * (width / drawn));
+    let pixels = ((along * (corner.x * (long + drawn))) + (vec2<f32>(-(along.y), along.x) * (corner.y * drawn)));
+    let spread = (middle.xy + (((pixels * 2f) * unnamed.uPointPixel) * middle.w));
+    sprayVertex.gl_Position.x = spread.x;
+    sprayVertex.gl_Position.y = spread.y;
+    vJet.x = (((long + drawn) / width) * streakWidth);
+    vJet.y = ((drawn / width) * streakWidth);
+    vPointCoord = corner;
 }
 
 fn expandSprayQuad() {
@@ -410,6 +438,10 @@ fn expandSprayQuad() {
     }
     corner = cornerIndex;
     let quadCorner = ((vec2<f32>(f32((corner & 1i)), f32((corner >> bitcast<u32>(1i)))) * 2f) - vec2(1f));
+    if ((vSpray.x > 0f) && (vSpray.w < 0.5f)) {
+        expandStreak(quadCorner);
+        return;
+    }
     let quadXY = (sprayVertex.gl_Position.xy + (((quadCorner * clamp(pointSize, 1f, 511f)) * unnamed.uPointPixel) * sprayVertex.gl_Position.w));
     sprayVertex.gl_Position.x = quadXY.x;
     sprayVertex.gl_Position.y = quadXY.y;
@@ -424,5 +456,5 @@ fn main(@builtin(instance_index) gl_InstanceIndex: u32, @builtin(vertex_index) g
     // Match the original offscreen clip convention after sprite expansion.
     sprayVertex.gl_Position.y = -(sprayVertex.gl_Position.y);
     sprayVertex.gl_Position.z = (sprayVertex.gl_Position.z + sprayVertex.gl_Position.w) * 0.5;
-    return VertexOutput(vSpray, vJet, sprayVertex.gl_Position, vPointCoord);
+    return VertexOutput(vSpray, vJet, sprayVertex.gl_Position, vPointCoord, vStrike);
 }
