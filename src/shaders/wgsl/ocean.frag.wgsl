@@ -1536,8 +1536,6 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     var skyFace: f32;
     var night: f32;
     var silver: f32;
-    var fronds_1: vec3<f32>;
-    var wet_3: vec3<f32>;
     var d_16: vec2<f32>;
     var age_1: f32;
     var radius_8: f32;
@@ -2695,6 +2693,12 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         }
     }
     refl += waterShare*body;
+    // The weed lies in the skin of the sea: it hides the water below it and the sky still shines on the film above,
+    // so at dusk and by moonlight it takes the colour of the water around it.
+    if (algae > 0.001f) {
+        body = mix(body, mix(vec3<f32>(0.085f, 0.082f, 0.020f), vec3<f32>(0.400f, 0.255f, 0.052f), vec3(blades)) * downLight, vec3(algae));
+        sss = sss * (1f - 0.8f * algae);
+    }
     col = mix(body + sss, refl, vec3(F));
     col += nightReturn(N, crestDepth, length(bd));
     col = col * (1f - shoalInk * 0.15f * (1f - F));
@@ -2796,11 +2800,6 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     }
     col = col * (1f - min(0.3f, rainShadow) * (1f - foam));
     col = col + (unnamed.uFogCol * 0.64f + amb * 0.52f + sunlight * 0.18f + moonlight * 0.24f) * rainSheen * (1f - 0.72f * foam);
-    if (algae > 0.001f) {
-        fronds_1 = mix(vec3<f32>(0.026f, 0.040f, 0.010f), vec3<f32>(0.265f, 0.158f, 0.030f), vec3(blades));
-        wet_3 = fronds_1 * downLight + refl * (0.09f + 0.29f * F) * (1f - 0.6f * blades);
-        col = mix(col, wet_3, vec3(algae * 0.94f));
-    }
     col = col + vec3<f32>(0.055f, 0.29f, 0.49f) * motes;
     // At night diffuse sky fill is nearly neutral. Keep the colour of local lights.
     let dusk = duskShare();
