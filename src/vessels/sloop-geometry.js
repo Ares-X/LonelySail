@@ -92,6 +92,13 @@ function appendPieces(target, pieces) {
   for (const key of ['p','n','c','m','cut']) target[key]=target[key].concat(...pieces.map(piece=>piece[key]));
 }
 
+/** The hand turns with its helm. Kept last, so an empty seat can leave it out. */
+export function joinHand(helm) {
+  const {mesh,hand}=helm, first=mesh.count;
+  appendPieces(mesh,[hand]);
+  helm.hand={first,count:hand.count};
+}
+
 export function batchSloopGeometry(vessel, replacements = new Set()) {
   const {partContract, attach, hull, staticParts, helmParts:[helm], sails:[sail]}=vessel;
   for (const [id,spec] of Object.entries(partContract)) {
@@ -116,7 +123,6 @@ export function batchSloopGeometry(vessel, replacements = new Set()) {
   // spars belong to that mount and are drawn only while it is equipped.
   sail.mast.range.spars={first:sail.mesh.count,count:spars?.count || 0};
   if (spars) appendPieces(sail.mesh,[spars]);
-  appendPieces(helm.mesh,[helm.hand]);
-  helm.hand={first:helm.range.count,count:helm.hand.count};
+  joinHand(helm);
   return vessel;
 }

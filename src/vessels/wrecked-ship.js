@@ -34,8 +34,8 @@ const wreckPose=({pitch,roll})=>M4.trs([0,0,0],0,pitch,roll);
 const glass=new Set([3,vesselMaterial.cabinPane,vesselMaterial.cabinLens,vesselMaterial.cabinWick,vesselMaterial.parcelGlass,...Object.values(pearlGlass)]);
 const readsHistory=m=>m>=vesselMaterial.agedPlanking && m<=vesselMaterial.rustedIron || m===vesselMaterial.agedBronze || m===vesselMaterial.agedCarving;
 
-/** Copies a part of the sound ship into the wreck, less whatever stood above the break or has rotted out. */
-function salvagePart(mesh,part,{plan,pose,at=[0,0,0],lost}) {
+/** Copies a part of the sound ship into the wreck, less whatever stood above the break or has rotted out, and the vertices `without`. */
+function salvagePart(mesh,part,{plan,pose,at=[0,0,0],lost,without:[from,to]=[0,0]}) {
   const [base,rise]=plan.cut, above=v=>v.p[1]-base-rise*v.p[2], cuts=part.cut, broken=[];
   const vertex=i=>{
     const p=[part.p[3*i]+at[0],part.p[3*i+1]+at[1],part.p[3*i+2]+at[2]];
@@ -53,6 +53,7 @@ function salvagePart(mesh,part,{plan,pose,at=[0,0,0],lost}) {
     mesh.c.push(...mix3(dry,weed,.86*grown)); mesh.m.push(m);
   };
   for(let i=0;i<part.m.length;i+=3){
+    if(i>=from && i<to)continue;
     const corners=[vertex(i),vertex(i+1),vertex(i+2)], heights=corners.map(above);
     if(heights.every(h=>h>=0) || lost(corners))continue;
     const kept=[];
@@ -144,13 +145,10 @@ export function buildWreckedShip(ship) {
   // A plank goes between its seams; along its length it tears unevenly.
   const inHole=p=>p[0]<centre+.05 && plan.holes.some(([z,y,l,h],i)=>
     Math.abs(p[2]-z)/l+.28*wander(p[1]*9/ship.depth,40+i)<1 && Math.abs(p[1]-y-.25*h*wander(p[2]*2,50+i))<h && p[1]<hullData(ship).deck(p[2])-.03);
-  const crew=parts.crew;
-  const lost=corners=>{
-    const p=scale3(add3(corners[0].p,add3(corners[1].p,corners[2].p)),1/3);
-    return inHole(p) || !!crew && p.every((v,k)=>v>crew[0][k] && v<crew[1][k]);
-  };
-  const broken=salvagePart(mesh,parts.hull,{plan,pose,lost});
-  for(const part of parts.helmParts)if(!part.hand && part.axis!=='link' && ship.id!=='catamaran')
+  const lost=corners=>inHole(scale3(add3(corners[0].p,add3(corners[1].p,corners[2].p)),1/3));
+  // No one is left aboard, and a sweep goes adrift with its hand.
+  const broken=salvagePart(mesh,parts.hull,{plan,pose,lost,without:parts.crewSpan});
+  for(const part of parts.helmParts)if(!part.hand && part.axis!=='link')
     salvagePart(mesh,part.mesh,{plan,pose,at:part.pivot,lost:()=>false});
   plan.holes.forEach((hole,i)=>bareRibs(mesh,ship,centre,hole,3900+30*i));
   for(const [i,z] of plan.stumps.entries()){
