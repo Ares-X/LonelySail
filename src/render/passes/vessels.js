@@ -11,6 +11,7 @@ import { vesselMaterial } from '../../vessels/materials.js';
 import { bindShoreWind } from '../voyage-uniforms.js';
 import { Islands, groveStilts, nearTreeMeshes, nearbyScenery } from '../../world/coastlines.js';
 import { cardStand, drawNearTrees, nearTreesReady } from './near-trees.js';
+import { Globe } from '../../world/geography.js';
 import { Waves } from '../../world/waves.js';
 import { Sky } from '../../world/sky.js';
 import { MeshBuilder } from '../../vessels/geometry.js';
@@ -272,7 +273,8 @@ let worksLightVP=M4.ident(), worksReady=0, worksTexel=0, worksDepth=0, worksAnch
 // The works stand still, so the layer keeps its depth and fit until the light
 // turns by a fraction of a texel, the world origin shifts, the berth cargo in the cast changes, or the fit has to grow or move to keep
 // a vessel alongside.
-const worksFit={target:null,cargo:0,light:[0,0,0],centre:[0,0,0],radius:0,originX:0,originZ:0};
+// size: half the layer's extent across the light and up the light's slope, in metres. pin: the work its texels keep to, last at `at`.
+const worksFit={target:null,cargo:0,light:[0,0,0],centre:[0,0,0],size:[0,0],pin:null,at:[0,0,0],originX:0,originZ:0};
 export { worksDepth, worksFit, worksLightVP, worksReady, worksTexel };
 function drawWorksShadow(timer, works) {
   const lightDir = Sky.sunDir[1] >= Sky.moonDir[1] ? Sky.sunDir : Sky.moonDir;
@@ -292,12 +294,12 @@ function drawWorksShadow(timer, works) {
   // trees instead of the empty water around the eye, using the same layer.
   const offshore=pines?smooth(0,48,nearest):0;
   const centreOfStand=offshore ? mix3(eye,[x,12,z],offshore) : eye;
-  const canopy={key:'canopy',mesh:{bounds:{c:centreOfStand,r:29+55*offshore,h:11}},model:M4.ident()};
+  const canopy={key:'canopy',mesh:{bounds:{c:centreOfStand,r:29+55*offshore,h:11,rise:16+34*offshore}},model:M4.ident()};
   const focus=wood ? [canopy,...(works??[])] : works;
   const solids=focus.map(object=>{
-    const {c,r,h=0}=object.mesh.bounds || {c:[0,0,0],r:0};
+    const {c,r,h=0,rise=r}=object.mesh.bounds || {c:[0,0,0],r:0};
     const p=M4.xform(object.model,c);
-    return {object,r,h,p,d:Math.hypot(p[0]-eye[0],p[2]-eye[2])};
+    return {object,r,h,rise,p,d:Math.hypot(p[0]-eye[0],p[2]-eye[2])};
   }).sort((a,b)=>a.d-b.d);
   // Keep the current group until another is clearly the nearer.
   let anchor=solids.find(s=>s.object.key===worksAnchorKey);
@@ -307,36 +309,50 @@ function drawWorksShadow(timer, works) {
   const target=[Boat.x,Boat.y+Boat.ship.length*.48,Boat.z], span=Math.max(10,Boat.ship.length*1.2);
   const mooring=Math.hypot(target[0]-anchor.p[0],target[2]-anchor.p[2]);
   worksAboard=mooring<(worksAboard?24:18)+span*.5;
-  const held=group.map(({p,r})=>({p,r}));
-  if (worksAboard) held.push({p:target,r:span});
+  const held=group.map(({p,r,rise})=>({p,r,rise}));
+  if (worksAboard) held.push({p:target,r:span,rise:span});
   const lo=[Infinity,Infinity,Infinity], hi=[-Infinity,-Infinity,-Infinity];
   for (const {p,r} of held) for (let a=0;a<3;a++){ lo[a]=Math.min(lo[a],p[a]-r); hi[a]=Math.max(hi[a],p[a]+r); }
   const centre=[(lo[0]+hi[0])*.5,(lo[1]+hi[1])*.5,(lo[2]+hi[2])*.5];
   const right=norm3(cross3([0,1,0],lightDir)), up=cross3(lightDir,right);
-  let radius=12, along=0;
-  for (const {p,r} of held) {
+  const flat=Math.max(.02,Math.hypot(lightDir[0],lightDir[2]));
+  // A low sun sees ground and stands edge on: across the light they are as wide as they are, up its slope only as high as they rise.
+  let wide=12, high=12, along=0;
+  for (const {p,r,rise} of held) {
     const d=add3(p,scale3(centre,-1));
-    radius=Math.max(radius,Math.abs(dot3(d,right))+r,Math.abs(dot3(d,up))+r);
+    wide=Math.max(wide,Math.abs(dot3(d,right))+r);
+    high=Math.max(high,Math.abs(dot3(d,up))+Math.min(r,r*lightDir[1]+rise*flat));
     along=Math.max(along,Math.abs(dot3(d,lightDir))+r);
   }
   // A tall tower lays its shadow away from the light; the fit follows it there.
   const tall=Math.max(0,...group.map(s=>s.h));
-  const flat=Math.max(.02,Math.hypot(lightDir[0],lightDir[2]));
   const reach=Math.min(56,tall*.5/Math.max(.1,lightDir[1]/flat));
   centre[0]-=lightDir[0]/flat*reach*.42; centre[2]-=lightDir[2]/flat*reach*.42;
-  radius+=reach*.5;
+  high+=reach*.5*lightDir[1];
   const dist=Math.max(35,along+4+reach*.6), range=Math.max(180,dist+along+reach);
   const cargo=harbourCargoCasters();
+  // How far the fit has gone since it last stood, whatever the world origin did in between, less what the nearest work itself moved:
+  // the home lighter rides the swell, and the texels ride with her.
+  const pin=solids.find(s=>s.object!==canopy), at=pin ? pin.p : centre, since=[Globe.dx(worksFit.originX-Waves.originX),0,worksFit.originZ-Waves.originZ];
+  const rode=pin && pin.object.key===worksFit.pin ? at.map((v,a)=>v-worksFit.at[a]-since[a]) : [0,0,0];
+  const moved=centre.map((v,a)=>v-worksFit.centre[a]-since[a]-rode[a]);
+  const need=[wide,high], holds=need.map((half,i)=>half+Math.abs(dot3(moved,i ? up : right))<=worksFit.size[i]);
   if (!wood && !worksFit.wood && worksReady && worksFit.target===worksFBO && worksFit.cargo===cargo && worksFit.originX===Waves.originX && worksFit.originZ===Waves.originZ &&
-    dot3(lightDir,worksFit.light)>1-2e-7 && radius<=worksFit.radius &&
-    Math.hypot(centre[0]-worksFit.centre[0],centre[2]-worksFit.centre[2])<worksFit.radius-radius+.05*radius) return;
-  // The fit keeps a margin so a vessel working at its moorings stays inside it.
-  radius*=1.05;
-  Object.assign(worksFit,{target:worksFBO,cargo,wood:!!wood,light:[...lightDir],centre,radius,originX:Waves.originX,originZ:Waves.originZ});
+    dot3(lightDir,worksFit.light)>1-2e-7 && holds[0] && holds[1]) return;
+  // The layer fades out over its rim, so the fit keeps a margin that also holds a vessel working at its moorings. It keeps its size
+  // while the group still fills it, and moves by whole texels: each plank stays in the texel it fell in. A fit that slid with
+  // the eye would light and darken small cargo from one frame to the next.
+  const size=need.map((half,i)=>half<=worksFit.size[i] && worksFit.size[i]<=1.4*half ? worksFit.size[i] : 1.16*half);
+  const texels=size.map(half=>2*half/shadowSize);
+  for (const [i,axis] of [right,up].entries()) {
+    const step=dot3(moved,axis), whole=Math.round(step/texels[i])*texels[i];
+    for (let a=0;a<3;a++) centre[a]+=axis[a]*(whole-step);
+  }
+  Object.assign(worksFit,{target:worksFBO,cargo,wood:!!wood,light:[...lightDir],centre,size,pin:pin?.object.key,at:[...at],originX:Waves.originX,originZ:Waves.originZ});
   const lightProj=M4.ident();
-  lightProj[0]=lightProj[5]=1/radius; lightProj[10]=-2/range; lightProj[14]=-1;
+  lightProj[0]=1/size[0]; lightProj[5]=1/size[1]; lightProj[10]=-2/range; lightProj[14]=-1;
   worksLightVP=M4.mul(lightProj,M4.lookAt(add3(centre,scale3(lightDir,dist)),centre,[0,1,0]));
-  worksTexel=2*radius/shadowSize; worksDepth=1/range;
+  worksTexel=Math.max(...texels); worksDepth=1/range;
   timer?.begin('worksShadow');
   beginPass(worksFBO,{depth:1,label:'works shadow'});
   if(wood){
@@ -351,7 +367,7 @@ function drawWorksShadow(timer, works) {
       const q=PR.nearTreeShadow;
       setU(q,'uModel',model);setU(q,'uVP',worksLightVP);setU(q,'uCamXZ',[eye[0],eye[2]]);
       bindShoreWind(q,Cam.shoreTime??0);
-      drawNearTrees(q,State.caster,grown,[wood],model,eye,(x,z)=>Math.hypot(x-centre[0],z-centre[2])<radius+12,true);
+      drawNearTrees(q,State.caster,grown,[wood],model,eye,(x,z)=>Math.hypot(x-centre[0],z-centre[2])<wide+reach*.5+12,true);
     }
     if(grove){
       draw(p,grove,State.caster);
