@@ -18,7 +18,7 @@ async function seaTrial(id,{H,lambda,rel,u=1.5,seconds=30}) {
     prepareHeightBands(){return null;},
     height(x,z){return H/2*Math.sin(k*(dir[0]*x+dir[1]*z)+this.ph[0]);}};
   const boat={ship,x:0,z:0,y:1,vy:0,pitch:0,pv:0,roll:0,rv:0,heading:0,u,v:0,airTime:0,reentryAge:-1,
-    sectionWet:[1,1,1],hullSea:new Float32Array(6),bowWater:[0,0],entryPoint:{},waterShip:null};
+    sectionWet:[1,1,1],hullSea:new Float32Array(6),entryPoint:{},waterShip:null};
   const dt=1/60, steps=seconds/dt, peak={roll:0,pitch:0};
   for(let i=0;i<steps;i++){
     sea.ph[0]=-omega*i*dt; boat.z+=u*dt;
@@ -78,7 +78,7 @@ test('a released hull bobs back through its rest line as a real boat does',async
   const damping=(ship,mode,amount)=>{
     const sections=hull.waterplanes.get(ship), dt=1/120;
     const boat={ship,x:0,z:0,y:0,vy:0,pitch:0,pv:0,roll:0,rv:0,heading:0,u:0,v:0,airTime:0,reentryAge:-1,
-      sectionWet:[1,1,1],hullSea:new Float32Array(6),bowWater:[0,0],entryPoint:{},waterShip:null};
+      sectionWet:[1,1,1],hullSea:new Float32Array(6),entryPoint:{},waterShip:null};
     const step=()=>hull.floatHull(boat,sections,flat,sections.hydro.dryMassKg,dt,0,1,boat.waterShip===ship,0,0,0,0);
     for(let i=0;i<40/dt;i++) step();
     const rest=boat[mode];
@@ -104,7 +104,7 @@ test('a hull used to big seas rolls back upright sooner',async()=>{
   const swing=(ship,steady)=>{
     const sections=hull.waterplanes.get(ship), dt=1/120;
     const boat={ship,x:0,z:0,y:0,vy:0,pitch:0,pv:0,roll:.6,rv:0,heading:0,u:0,v:0,airTime:0,reentryAge:-1,
-      sectionWet:[1,1,1],hullSea:new Float32Array(6),bowWater:[0,0],entryPoint:{},waterShip:null};
+      sectionWet:[1,1,1],hullSea:new Float32Array(6),entryPoint:{},waterShip:null};
     let back=0;
     for(let i=0;i<6/dt;i++){ hull.floatHull(boat,sections,flat,sections.hydro.dryMassKg,dt,0,1,boat.waterShip===ship,0,0,0,0,steady); back=Math.max(back,-boat.roll); }
     return back;

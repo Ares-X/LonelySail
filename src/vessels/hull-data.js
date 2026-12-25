@@ -1,4 +1,4 @@
-import { lerp, smooth } from '../core/math.js';
+import { clamp, lerp, smooth } from '../core/math.js';
 
 // One hull-data object per ship: its sections, half-breadth, sheer, keel and the deck you stand on.
 // Physics, deck walking, fishing, anchoring, sound and the hull meshes all read this table; none of
@@ -37,6 +37,11 @@ function parametricHull(ship) {
       const x = halfBeam(z) * Math.pow(Math.sin(s * Math.PI / 2), .6);
       const y = lerp(keel(z), deck(z), Math.pow(1 - Math.cos(s * Math.PI / 2), .85));
       return [centerX + side * (x + relief), y, z];
+    },
+    // Half-breadth of the shell at height y, the same section solved for x.
+    breadthAt(z, y) {
+      const bottom = keel(z), rise = Math.pow(clamp((y - bottom) / (deck(z) - bottom), 0, 1), 1 / .85);
+      return halfBeam(z) * Math.pow(rise * (2 - rise), .3);
     },
     // Walkable surfaces: flush planking just under the sheer and, on the fishing sloop, an open
     // cockpit between its end beams whose sole runs lower aft.

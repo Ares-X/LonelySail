@@ -82,7 +82,7 @@ function rebaseVoyage(landing) {
   if (!outside) return;
   const dx = Math.round(Boat.x / 256) * 256, dz = Math.round(Boat.z / 256) * 256;
   Boat.x -= dx; Boat.z -= dz;
-  Boat.bowHit.x -= dx; Boat.bowHit.z -= dz;
+  Boat.seaHit.x -= dx; Boat.seaHit.z -= dz;
   Boat.entryPoint.x -= dx; Boat.entryPoint.z -= dz;
   if (landing) { landing.x -= dx; landing.z -= dz; }
   if (S.pendingHullSound) { S.pendingHullSound.x -= dx; S.pendingHullSound.z -= dz; }
@@ -95,7 +95,7 @@ function rebaseVoyage(landing) {
 function updateVoyageWaterEffects(dt,wind,slam,landing) {
   Islands.update(dt);
   DriftIce.update();
-  if (slam > 0) Spray.strike(Boat.bowHit);
+  if (slam > 0) Spray.strike(Boat.seaHit);
   if (landing) {
     S.lastLandingAt = S.simT;
   }
@@ -175,7 +175,7 @@ function simulateVoyage(dt, helmDt, viewDt, travelDt=dt, watchDt=travelDt) {
   if (Snd.ready) {
     if (landing && (!S.pendingHullSound?.landing || landing.strength > S.pendingHullSound.strength)) S.pendingHullSound = landing;
     else if (slam > 0 && !settling && !S.pendingHullSound?.landing &&
-        slam > (S.pendingHullSound?.strength || 0)) S.pendingHullSound = { ...Boat.bowHit, strength: slam };
+        slam > (S.pendingHullSound?.strength || 0)) S.pendingHullSound = { ...Boat.seaHit, strength: slam };
   }
   Fishing.update(dt);
   FishingRodMotion.step(dt);

@@ -5,7 +5,7 @@ import { CLAW_OPENING } from '../shaders/vessels.js';
 import { Waves } from '../world/waves.js';
 import { Tide } from '../world/tide.js';
 import { hullData } from './hull-data.js';
-import { floatHull, gravity, keelDraft, sampleHullFlow, seaDensity, waterplanes } from './hull-dynamics.js';
+import { floatHull, gravity, keelDraft, sampleHullFlow, seaDensity, seaStrike, waterplanes } from './hull-dynamics.js';
 import { hasTemper } from './fleet-catalog.js';
 import { shipFit, sailArea } from './shipyard.js';
 import { Islands, islHeightJ } from '../world/coastlines.js';
@@ -516,50 +516,7 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
 
   const sailMoment=sections.hydro.dryMassKg*gravity*maxHeelLever*Math.tanh(heelLever/maxHeelLever);
   floatHull(boat,sections,Waves,massKg,dt,sinH,cosH,sameHull,sailMoment,linePitch,lineRoll,rigForce.vertical/ship.inertia-lineDown,hasTemper(fit,'seas') ? 1.7 : 1);
-  const invStep=sameHull&&dt>0 ? 1/dt : 0;
-  let alongSlope=0,crossSlope=0;
-  for(const row of sections.hydro.rows){
-    if(row.section<0) continue;
-    const s=sections[row.section];
-    alongSlope+=.5*(row.port+row.star)*s.pitchWeight;
-    crossSlope+=(row.port-row.star)*s.rollWeight;
-  }
-  // Waterline height uses the same pitch/roll order as the rendered hull.
-  // The two floats can enter different crests even when their mean is flat.
-  const bow = sections[0], bowY = boat.y - Math.sin(boat.pitch) * bow.z;
-  const bowHeel = Math.cos(boat.pitch) * Math.sin(boat.roll) * bow.support;
-  const previousDepth = (boat.bowImmersion[0] + boat.bowImmersion[1]) * .5;
-  for (let i = 0; i < 2; i++) {
-    const immersion = boat.bowWater[i] - (bowY + (i === 0 ? bowHeel : -bowHeel));
-    const wet = boat.waterborne ? smooth(-bow.draft, -.88 * bow.draft, immersion) : 0;
-    boat.bowEntry[i] = Math.max(0,(immersion-boat.bowImmersion[i])*invStep)*wet;
-    boat.bowImmersion[i] = immersion;
-  }
-  const [port, starboard] = boat.bowImmersion, depth = (port + starboard) * .5;
-  // A rail can dip from heel alone. A deck-breaking impact needs the bow
-  // to enter a rising crest, and a new trough before it can strike again.
-  const flooded = depth + Math.min(Math.abs(port - starboard) * .23, .22 * ship.depth) - .15 * ship.depth;
-  if (!sameHull) { boat.slamCD = 0; boat.bowArmed = false; }
-  if (flooded < -.07 * ship.depth) boat.bowArmed = true;
-  boat.slamCD = Math.max(0, boat.slamCD - dt);
-  let slamI = 0;
-  if (sameHull && boat.waterborne && boat.bowArmed && boat.slamCD === 0 && flooded > .015 * ship.depth) {
-    const [portRate, starRate] = boat.bowEntry;
-    const entry = (depth-previousDepth)*invStep + .20*Math.abs(portRate-starRate);
-    const headSea = smooth(.012, .18, alongSlope) * clamp(alongSlope / Math.max(.04, Math.hypot(alongSlope, crossSlope)), 0, 1);
-    if (entry > lerp(.96, .68, headSea)) {
-      slamI = clamp(((entry - .32) * (.70 + .58 * headSea) + .62 * flooded) *
-        (1 + .055 * Math.max(boat.u, 0) * headSea), .12, 3);
-      const bias = clamp((port - starboard) / (.46 * ship.depth) + .14 * (portRate - starRate), -1, 1);
-      const half = bias < 0 ? -1 : 1;
-      const side = ship.hullOffset ? half * Math.max(.04, Math.abs(bias)) : bias;
-      const offset = (ship.hullOffset ? half : side) * bow.support;
-      Object.assign(boat.bowHit, {strength: slamI, side, entry,
-        x: boat.x + sinH * bow.z + cosH * offset, z: boat.z + cosH * bow.z - sinH * offset,
-        y: lerp(boat.bowWater[1], boat.bowWater[0], .5 + .5 * offset / bow.support)});
-      boat.bowArmed = false; boat.slamCD = .40;
-    }
-  }
+  const struck = seaStrike(boat,sections,Waves,dt,sinH,cosH,sameHull);
   boat.wet = clamp(boat.wet + W.rain * .8 * dt - dt * .03, 0, 1);
   boat.model = M4.trs([boat.x, boat.y, boat.z], boat.heading, boat.pitch, boat.roll);
   boat.inv = M4.inv(boat.model);
@@ -588,7 +545,7 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
       if(sameHull) dripFromBottom(boat,row.z,sign,wash[index+1],dt);
     }
   }
-  return slamI;
+  return struck;
 }
 
 // A wave that falls away leaves the bottom planking wet. Water running round
@@ -621,7 +578,7 @@ const Spray = {
   // inside it while an older drop is still airborne.
   pointSpan: 0,
   get firstPoint() { return (this.next - this.pointSpan + SPRAY_N) % SPRAY_N; },
-  // The last seas to strike the bow, for the spray that reaches the sails.
+  // The last seas to strike the hull, for the spray that reaches the sails.
   strikes: [],
   strike(hit) {
     if (this.strikes.length === 4) this.strikes.shift();

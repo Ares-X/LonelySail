@@ -69,7 +69,7 @@ async function place(point,active){
   const bow=height(span,0),stern=height(-span,0),port=height(0,beam),starboard=height(0,-beam);
   Boat.y=(bow+stern+port+starboard)/4-ship.loadDraft-.02;
   Boat.pitch=Math.atan2(stern-bow,2*span);Boat.roll=Math.atan2(port-starboard,2*beam);
-  Object.assign(Boat,{vy:0,pv:0,rv:0,waterShip:null,entryImpact:0,reentryAge:-1,bowArmed:false});
+  Object.assign(Boat,{vy:0,pv:0,rv:0,waterShip:null,entryImpact:0,reentryAge:-1});
   Boat.model=M4.trs([Boat.x,Boat.y,Boat.z],Boat.heading,Boat.pitch,Boat.roll);Boat.inv=M4.inv(Boat.model);
   Spray.clear();S.pendingHullSound=null;
   Fish.count=0;Fish.list.length=Fish.rings.length=0;Schools.list.length=Birds.list.length=Whales.list.length=0;
