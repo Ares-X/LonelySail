@@ -14,7 +14,7 @@ import { lampPower } from '../vessels/shipyard.js';
 import { Spray, updateBoat } from '../vessels/sailing.js';
 import { Fish } from '../wildlife/flying-fish.js';
 import { DriftIce, ReefSwimmers } from '../wildlife/ice-and-reef.js';
-import { Schools, StarTide } from '../wildlife/schools.js';
+import { Schools } from '../wildlife/schools.js';
 import { Birds } from '../wildlife/seabirds.js';
 import { updateResidentTurtle } from '../wildlife/sea-turtle.js';
 import { VoyageEncounters } from '../world/voyage-encounters.js';
@@ -95,7 +95,6 @@ function rebaseVoyage(landing) {
 function updateVoyageWaterEffects(dt,wind,slam,landing) {
   Islands.update(dt);
   DriftIce.update();
-  StarTide.sampleBoat();
   if (slam > 0) Spray.strike(Boat.bowHit);
   if (landing) {
     S.lastLandingAt = S.simT;

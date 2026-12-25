@@ -850,7 +850,7 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withClouds: ptr<function, bool>) -> ve
     }
     if (y_5 < 0f) {
         col_3 = mix(col_3, unnamed.uFogCol, vec3(1f - smoothstep(-0.05f, 0f, y_5)));
-        skyT = skyT * (1f - 1f - smoothstep(-0.05f, 0f, y_5));
+        skyT = skyT * smoothstep(-0.05f, 0f, y_5);
     }
     let uCoastalBank2uValue = unnamed.uCoastalBank.z;
     let y5Value11 = y_5;
