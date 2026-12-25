@@ -4,8 +4,8 @@
 // as far as the clouds let it through. Where a gap opens near the sun, every pixel whose path crosses it is lit, and the
 // beams fan out from the gap; behind a cloud its shadow fans out the same way. The composite (comp.frag) compares the
 // result with the mean around the sun and adds the beams to the air in front of the clouds.
-// r: how open the path toward the sun is, weighted by the sky's brightness about the sun. g: the sky's transmission here.
-// b: the share of that weight outside the frame, where the sky is not drawn; the composite fills it in.
+// r: how open the path toward the sun is as far as the frame shows it, weighted by the sky's brightness about the sun.
+// g: the sky's transmission here. b: the share of that weight inside the frame; beyond it the sky is not drawn.
 struct gl_DefaultUniformBlock {
     uSunUV: vec2<f32>,
     uAspect: f32,
@@ -26,7 +26,7 @@ fn main(@location(0) vUv: vec2<f32>) -> @location(0) vec4<f32> {
     let stretch = max(abs(toSun) / 64f, vec2<f32>(0.00001f));
     var lit = 0f;
     var weight = 0f;
-    var unseen = 0f;
+    var seen = 0f;
     for (var i = 0; i < 64; i++) {
         let uv = vUv + toSun * ((f32(i) + 0.5f) / 64f);
         let share = clamp(min(uv, 1f - uv) / stretch + 0.5f, vec2<f32>(0f), vec2<f32>(1f));
@@ -35,9 +35,8 @@ fn main(@location(0) vUv: vec2<f32>) -> @location(0) vec4<f32> {
         let glow = exp(-6f * dot(off, off));
         lit += glow * inside * clamp(textureSampleLevel(uSky_image, uSky_sampler, uv, 0f).a, 0f, 1f);
         weight += glow;
-        unseen += glow * (1f - inside);
+        seen += glow * inside;
     }
     let here = clamp(textureSampleLevel(uSky_image, uSky_sampler, vUv, 0f).a, 0f, 1f);
-    let total = max(weight, 0.0001f);
-    return vec4<f32>(lit / total, here, unseen / total, 1f);
+    return vec4<f32>(lit / max(seen, 1e-12f), here, seen / max(weight, 1e-12f), 1f);
 }
