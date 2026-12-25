@@ -500,10 +500,13 @@ async function ashore(page,session,anchor,mode) {
   await walkTo(page,session,axes,1.3,-3.5);
   await page.evaluate(()=>sailQA.Weather.jumpHour(22));
   await tick(page,12);
+  // A fire outside the view is not drawn, so the captain turns to it.
+  await page.evaluate(()=>{const {CampShore}=sailQA;CampShore.face(CampShore.site.world(0,0),-.38);sailQA.step(.05);});
   await capture(page,mode+'-night');
   const flame=await page.evaluate(()=>({fire:sailQA.CampLife.sample().fire.state,draws:sailQA.CampFirePass.stats.draws,
     objects:sailQA.harbourRenderer.camp.drawCount,clock:sailQA.Weather.hour}));
   assert.ok(flame.draws>0 && flame.objects>0 && flame.clock>21,JSON.stringify(flame));
+  await page.evaluate(heading=>Object.assign(sailQA.CampShore,heading),heading);
   await pressControl(page,'#shore-help',session);
   const paused=await fireState(page);
   await tick(page,.5);

@@ -6,7 +6,7 @@ import { Firewood, dawns } from './firewood.js';
 import { fireTending } from './fire-tending.js';
 import { stranded } from './strandings.js';
 import { campText } from './text.js';
-import { campCreel, campRoof, openSky } from '../world/camp-canopy-layout.js';
+import { campBillets, campCreel, campRoof, openSky } from '../world/camp-canopy-layout.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
 import { Weather } from '../world/weather.js';
@@ -81,7 +81,7 @@ const CampLife = {
     this.wood.refresh(); this.comb();
     this.illumination=createFireIllumination(beach.id);
     this.current={beach:beach.name,visit:++this.visit,elapsed:S.simT,fire:null,light:this.illumination.state,rise:+this.up,
-      steps:new Float32Array(8*4),lantern:[0,0,0,0],firePoint:[0,0,0],weather:{wetOpen:0,wetCovered:0},listener:{},roofAxes:beach.axes,
+      steps:new Float32Array(8*4),lantern:[0,0,0,0],firePoint:[0,0,0],weather:{wetOpen:0,wetCovered:0},listener:{},axes:beach.axes,wood:campBillets,
       canvasPoint:[0,0,0],brushPoint:[0,beach.ground(1.5,8.5)+2.6,0],roofHeights:[0,0]};
     this.brushOrigin=beach.world(1.5,8.5);
     const ground=this.lastGround, same=ground?.beach===beach;

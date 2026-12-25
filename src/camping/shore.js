@@ -224,7 +224,7 @@ const CampShore = {
     const camp=CampLife.sample();
     if (!camp) return this.active && this.place.shelter;
     const {uMin,uMax,vMin,vMax}=CampLife.roof;
-    return {origin:[camp.firePoint[0],camp.firePoint[2]],axes:camp.roofAxes,heights:camp.roofHeights,bounds:[uMin,uMax,vMin,vMax]};
+    return {origin:[camp.firePoint[0],camp.firePoint[2]],axes:camp.axes,heights:camp.roofHeights,bounds:[uMin,uMax,vMin,vMax]};
   },
   hearthOf(tower) { return TowerLives.find(({keeper})=>keeper.tower.sea===tower)?.fireside; },
   // This step's sample of the fire the captain is beside, if there is one.

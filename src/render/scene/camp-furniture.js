@@ -6,7 +6,7 @@ import {BufferGeometry,Color,CylinderGeometry,Float32BufferAttribute,Icosahedron
 import {mulberry32,smooth,TAU} from '../../core/math.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {keepsakeShape} from '../../vessels/keepsakes.js';
-import {campBed,campBenchSeat,campCanopyPosts,campCanvasHeight,campCreel,campRoof,campStack} from '../../world/camp-canopy-layout.js';
+import {campBed,campBenchSeat,campBillets,campCanopyPosts,campCanvasHeight,campCreel,campRoof,campStack} from '../../world/camp-canopy-layout.js';
 
 // The surfaces of camp-wear.wgsl: where each begins in the vertex UV.
 const FLY=-30, WICKER=-38, WOOL=-34, TIMBER=100, ROUND=500;
@@ -177,17 +177,21 @@ export function makeHearth(ground) {
     g.setAttribute('color',new Float32BufferAttribute(colors,3));
     g.computeVertexNormals();parts.push(g);
   }
-  // Loose stones at the rim belong to the pit, outside the forest litter.
+  // Beach pebbles kicked out of the pit, lying outside the ring more than half in the sand.
   const random=mulberry32(25467);
-  for(let i=0;i<46;i++){
-    const angle=i*2.4,dist=.53+.32*random(),x=dist*Math.cos(angle),z=dist*Math.sin(angle);
-    const r=.046+.10*random()**2;
-    const g=new IcosahedronGeometry(r,1);
-    g.scale(1.20+random()*.32,.51+random()*.26,.74+random()*.26);g.rotateY(random()*6.28);
-    g.translate(x,ground(x,z)-r*.23-.008,z);
-    const c=new Color(0x53463e).multiplyScalar(.68+.52*random());
-    const colours=new Float32Array(g.attributes.position.count*3);
-    for(let k=0;k<colours.length;k+=3) c.toArray(colours,k);
+  for(let i=0;i<34;i++){
+    const angle=TAU*random(), dist=.80+.55*random()**1.6, x=dist*Math.cos(angle), z=dist*Math.sin(angle), r=.012+.027*random()**2;
+    const g=new IcosahedronGeometry(r,1), {position,uv}=g.attributes, colours=[], stone=new Color(random()<.3 ? 0x8a8175 : 0x5d5a55).multiplyScalar(.75+.45*random());
+    for(let k=0;k<position.count;k++) {
+      // The same corner of neighbouring faces moves alike, so the stone stays whole.
+      const [px,py,pz]=[position.getX(k)/r,position.getY(k)/r,position.getZ(k)/r];
+      const knock=1+.13*Math.sin(px*4.1+i)+.11*Math.sin(py*5.3+pz*3.7+i*2.1);
+      position.setXYZ(k,px*r*knock,py*r*knock,pz*r*knock);uv.setXY(k,0,0);
+      const shade=.86+.14*Math.sin(px*9+pz*7+i)+.10*py;
+      colours.push(stone.r*shade,stone.g*shade,stone.b*shade);
+    }
+    g.scale(1.1+random()*.5,.55+random()*.2,.85+random()*.25);g.rotateY(random()*TAU);
+    g.translate(x,ground(x,z)-r*.12,z);g.computeVertexNormals();
     g.setAttribute('color',new Float32BufferAttribute(colours,3));parts.push(g);
   }
   // Fractured charcoal in the same opaque batch as the billets. UVs below
@@ -221,11 +225,8 @@ export function makeHearth(ground) {
   }
   const ashes=new Mesh(merged(parts.splice(0)),worn());
   // The wood on the fire, each piece laid across the last.
-  for(let i=0;i<5;i++) {
-    const angle=.43+i*1.94, reach=.30+.03*(i%3), dx=reach*Math.cos(angle), dz=reach*Math.sin(angle);
-    const lift=.075+i*.034, r=.044+.007*Math.sin(i*2.3);
-    parts.push(stick(foot(-dx,-dz,lift),foot(dx+.04,dz,lift+.05),r,r*.8,23+i,i%2 ? {surface:'bark',tint:0x5b4635} : {}));
-  }
+  campBillets.forEach(({u,v,endU,endV,y,radius},i)=>
+    parts.push(stick(foot(u,v,y),foot(endU,endV,y+.05),radius,radius*.8,23+i,i%2 ? {surface:'bark',tint:0x5b4635} : {})));
   const billets=tally(parts.splice(0),worn());
   ashes.add(billets);
   return {ashes,billets};
