@@ -1,5 +1,5 @@
 diagnostic(off, derivative_uniformity);
-// Camp furniture, ground cover and needles share this two-sided lighting.
+// Camp furniture, ground cover and pine roots share this two-sided lighting.
 //!include pine-bark.wgsl
 // The vertex UV says what a surface is: end grain above 5, log bark above 1.5, charcoal below this, and between them the old
 // timber and cloth of camp-wear.wgsl. The living trees carry their plan metres in it instead.
@@ -932,13 +932,6 @@ fn main_1() {
     let _e568 = totalEmissiveRadiance;
     outgoingLight = ((_e565 + _e566) + _e568);
     outgoingLight *= mix(.61f,1f,smoothstep(.5f,1f,vColor_1.a));
-    // Light transmitted through the underside of a needle fascicle.
-    if (abs(vColor_1.a-2f)<.25f) {
-        let sky=unnamed.hemisphereLights[0].skyColor;
-        let key=unnamed.directionalLights[0];
-        let back=clamp(-dot(key.direction,normal_2),0f,1f);
-        outgoingLight += diffuseColor_1.rgb*(sky*.17f+key.color*(.016f+.034f*back));
-    }
     // Sun, sky and firelight coming through old canvas from its other side.
     if (worn.trans > 0f) {
         let lamp=unnamed.pointLights[0];

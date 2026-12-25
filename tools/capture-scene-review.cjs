@@ -27,8 +27,10 @@ async function serveGame(bytes) {
 }
 
 async function ready(page) {
-  await page.waitForFunction(() => (window.sailQA?.rendererReady && window.sailQA.sleeperReady!==false) || document.getElementById('err').textContent);
+  await page.waitForFunction(() => window.sailQA?.rendererReady || document.getElementById('err').textContent);
   assert.equal((await page.locator('#err').textContent()).trim(), '');
+  await page.evaluate(() => sailQA.render());
+  await page.waitForFunction(() => sailQA.Sleeper.state!=='loading');
 }
 async function progress(page, seconds) {
   return page.evaluate(s => { sailQA.warm(s); sailQA.render(); return sailQA.S.simT; }, seconds);

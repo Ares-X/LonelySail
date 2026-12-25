@@ -14,8 +14,8 @@ runBrowserSmoke(async browser=>{
     const url = pathToFileURL(qaGamePath());
     await page.goto(url.href + '?test&encounter=rlyeh');
     await page.waitForFunction(()=>!!window.sailQA?.rendererReady);
-    // The sleeper's pipelines compile after the first frame; nothing of it is drawn before.
-    await page.waitForFunction(()=>window.sailQA.sleeperReady,null,{timeout:240000});
+    // The first frames ask for the sleeper's model; nothing of it is drawn before it is in.
+    await page.waitForFunction(()=>{sailQA.render();return sailQA.Sleeper.state==='ready';},null,{timeout:240000});
     await waitForVoyageFrame(page);
     // This encounter starts under full sail in a storm. A skipper reefs before
     // watching the apparition; otherwise a wreck resets the occlusion camera.

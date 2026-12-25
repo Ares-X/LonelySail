@@ -10,13 +10,13 @@ const read = file => fs.readFileSync(path.join(source, file), 'utf8');
 const mediaReference = /(?<=["'(])assets\/(?:[\w-]+\/)+[\w-]+\.[a-z0-9]+(?=["')])/g;
 
 // Files that no first frame draws or sounds: the chart lettering, journal and office art,
-// and the models for the camp, the turtle, the cabin and the wreck. The shell
+// and the models for the camp, the turtle, the whale, the sleeper, the cabin and the wreck. The shell
 // keeps them out of its startup gate and streams them once the voyage's own
 // files are in the document; each consumer awaits its copy, or keeps its
 // fallback, when one is still late. Anything unlisted stays a startup resource.
 const onDemandPrefixes = [
   'assets/ui/favicon', 'assets/ui/chart-', 'assets/ui/logbook-paper', 'assets/ui/nature-site', 'assets/ui/port-office',
-  'assets/ui/cargo-plates', 'assets/ui/mail-boat', 'assets/camp/', 'assets/wildlife/', 'assets/vessels/cabin-',
+  'assets/ui/cargo-plates', 'assets/ui/mail-boat', 'assets/camp/', 'assets/wildlife/', 'assets/apparitions/', 'assets/vessels/cabin-',
   'assets/archaeology/'
 ];
 function isOnDemand(url) {

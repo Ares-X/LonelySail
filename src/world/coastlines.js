@@ -10,7 +10,7 @@ import {
 } from './geography.js';
 import { inView, TAU, add3, angWrap, clamp, cross3, lerp, mix3, mulberry32, norm3, scale3, smooth } from '../core/math.js';
 import { bindTexture, linear, makeIndex, makeMesh, makeTexture, setU, writeTexture } from '../render/gpu.js';
-import { sleeperEye, sleeperNeck, sleeperSight } from '../shaders/undersea.js';
+import { browInSculpt, sleeperNeck, sleeperSight, sleeperSize, sleeperStand } from '../shaders/undersea.js';
 import { coastMaterial } from '../shaders/vessels.js';
 import { Waves } from './waves.js';
 import { Tide } from './tide.js';
@@ -790,7 +790,7 @@ const Islands = {
 const SleeperPassage={
   x:sleeperBank.x, z:sleeperBank.z, vx:0, vz:0, yaw:sleeperBank.yaw,
   cos:sleeperBank.cos, sin:sleeperBank.sin, strength:0,
-  lookYaw:0, lookPitch:0, attention:0, eyeContact:0, eye:[0,0,0],
+  lookYaw:0, lookPitch:0, lift:0, attention:0, eyeContact:0, eye:[0,0,0],
   track(t,out){
     const rate=.024, width=220, depth=80, a=(t-4)*rate, s=Math.sin(a), c=Math.cos(a), bank=sleeperBank;
     const across=-width*s, offshore=depth*(c-1), lateral=-width*rate*c, along=-depth*rate*s;
@@ -799,30 +799,33 @@ const SleeperPassage={
     out.vx=bank.cos*lateral+bank.sin*along; out.vz=bank.cos*along-bank.sin*lateral;
     return out;
   },
-  locateEye(breathLift){
-    const n=sleeperNeck, e=sleeperEye, f=sleeperSight, k=sleeperBank.scale;
-    const x=e[0]-n[0], y=e[1]-n[1]+breathLift, z=e[2]-n[2], forward=f[0]*x+f[1]*z;
-    const sp=Math.sin(this.lookPitch), cp=Math.cos(this.lookPitch);
-    const shift=(cp-1)*forward-sp*y;
-    const hx=x+f[0]*shift, hz=z+f[1]*shift;
-    const sy=Math.sin(this.lookYaw), cy=Math.cos(this.lookYaw);
-    const lx=n[0]+cy*hx+sy*hz, lz=n[2]-sy*hx+cy*hz;
-    this.eye[0]=this.x+k*(this.cos*lx+this.sin*lz);
-    this.eye[1]=k*(n[1]+sp*forward+cp*y);
-    this.eye[2]=this.z+k*(this.cos*lz-this.sin*lx);
+  // Where a point of the skull, given in the sculpt, is now in the sleeper's frame. The head nods and turns about the neck.
+  onSkull([px,py,pz],lift){
+    const [nx,ny,nz]=sleeperNeck, [fx,fz]=sleeperSight, k=sleeperSize;
+    const sp=Math.sin(this.lookPitch), cp=Math.cos(this.lookPitch), sy=Math.sin(this.lookYaw), cy=Math.cos(this.lookYaw);
+    const x=px-nx, y=py-ny+lift/k, z=pz-nz, forward=cp*z-sp*y;
+    const across=nx+cy*x+sy*forward, along=nz+cy*forward-sy*x;
+    return [sleeperStand[0]+k*(across*fz+along*fx),k*(ny+cp*y+sp*z),sleeperStand[1]+k*(along*fz-across*fx)];
+  },
+  locateEye(lift){
+    const [x,y,z]=this.onSkull(browInSculpt,lift), k=sleeperBank.scale;
+    this.eye[0]=this.x+k*(this.cos*x+this.sin*z);
+    this.eye[1]=k*y;
+    this.eye[2]=this.z+k*(this.cos*z-this.sin*x);
   },
   update(dt,w){
     this.track(S.simT,this);
-    this.yaw=Math.atan2(this.vx,this.vz)+Math.PI/2;
+    const bx=Weather.absX(), bz=Weather.absZ(), offX=Globe.dx(bx-this.x), offZ=bz-this.z;
+    const range=Math.hypot(offX,offZ), sight=Math.atan2(sleeperSight[0],sleeperSight[1]);
+    // The whole mass comes about toward a ship, no faster than a headland seems to as one sails past it.
+    const facing=range<3800 ? Math.atan2(offX,offZ)-sight-.38 : sleeperBank.yaw;
+    this.yaw+=clamp(angWrap(facing-this.yaw)*.05,-.011,.011)*dt;
     this.cos=Math.cos(this.yaw); this.sin=Math.sin(this.yaw);
-    const bx=Weather.absX(), bz=Weather.absZ();
-    const range=Math.hypot(Globe.dx(bx-this.x),bz-this.z);
     this.strength=elderWeather(w)*(1-smooth(2800,3800,range));
     const age=S.simT+sleeperBank.phase, breath=age*.36-.8, turn=age*.25-2.9;
-    const lift=.025*(.8*Math.sin(breath)-.2*Math.sin(2*breath+.4));
+    const lift=this.lift=.025*(.8*Math.sin(breath)-.2*Math.sin(2*breath+.4));
     this.locateEye(lift);
     const dx=Globe.dx(bx-this.eye[0]), dz=bz-this.eye[2], horizontal=Math.hypot(dx,dz);
-    const sight=Math.atan2(sleeperSight[0],sleeperSight[1]);
     const bearing=angWrap(Math.atan2(dx,dz)-this.yaw-sight);
     const elevation=Math.atan2(Boat.y+2-this.eye[1],horizontal);
     // A ship passing astern leaves its field of vision. Give a lost target

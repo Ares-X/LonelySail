@@ -21,10 +21,9 @@ import { Fish } from '../../wildlife/flying-fish.js';
 import { ReefSwimmers } from '../../wildlife/ice-and-reef.js';
 import { Schools } from '../../wildlife/schools.js';
 import { Birds } from '../../wildlife/seabirds.js';
-import { Whales } from '../../wildlife/whales.js';
 import { PR } from '../programs.js';
 import {
-  drawReliefPatches, islHi, islHorizon, islLo, mainlandCoast, vessel, whaleMesh
+  drawReliefPatches, islHi, islHorizon, islLo, mainlandCoast, vessel
 } from '../scene-resources.js';
 import { bubbleRaft, coastMaterials, reflectionTex, shadowTex } from '../static-targets.js';
 import { RT } from '../targets.js';
@@ -37,7 +36,7 @@ import { drawHarbourObjects } from '../harbour-pass.js';
 import { beamHeading, lighthouseBeacons } from '../lighthouse-beacons.js';
 import { MailboatRenderer } from './mailboat.js';
 import { cardStand, drawNearTrees, nearTreesReady } from './near-trees.js';
-import { FreeSeaEncounters, FogShip, FogWater, CampLife, CampShore, FogVoyage, Cabin, FishingVisual, SailTrial, EncounterVessel, OldWrecks, ShoreSalvage, MailRelay, Anchorage, OffshoreMail, drawAdrift, windowLamps } from '../../voyage/aboard.js';
+import { FreeSeaEncounters, FogShip, FogWater, CampLife, CampShore, FogVoyage, Cabin, FishingVisual, SailTrial, EncounterVessel, OldWrecks, ShoreSalvage, MailRelay, Anchorage, OffshoreMail, drawAdrift, windowLamps, drawWhales } from '../../voyage/aboard.js';
 
 function buildTrialBuoy(port) {
   const b = new MeshBuilder(), iron = [.105,.091,.072], oak = [.32,.193,.09];
@@ -344,13 +343,8 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
   }
   if(Fish.count && omit!==Fish)Fish.draw(vp,eye,mirrored);
   if(ReefSwimmers.bodies.length)ReefSwimmers.draw(vp,eye,mirrored);
-  for (const whale of Whales.list) {
-    if (whale===omit) continue;
-    setU(P,'uWhaleGlow',whale.glow || 0);
-    setU(P,'uModel',whale.model); setU(P,'uBend',whale.bend); setU(P,'uFluke',whale.fluke);
-    draw(P,whaleMesh,State.opaque);
-  }
-  setU(P,'uBend',0); setU(P,'uFluke',0); setU(P,'uWet',W.rain*.65);
+  drawWhales(vp,eye,mirrored,omit);
+  setU(P,'uWet',W.rain*.65);
   function bindTrees(program){
     bindScenery(program,vp,eye,lightVP,lanternPos,mirrored);
     bindShoreWind(program,Cam.shoreTime??0);

@@ -128,7 +128,7 @@ async function main() {
         page.on('pageerror',err=>errors.push(err.message));
         await page.addInitScript(seedGame,captureSeed);
         await page.goto(file+'?test&practice&scene='+site+'&seed='+captureSeed);
-        await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.sleeperReady!==false,null,{timeout:120000});
+        await page.waitForFunction(()=>window.sailQA?.rendererReady,null,{timeout:120000});
         await page.evaluate(installMigration);
         await page.evaluate(q=>{
           sailQA.RenderResolution.automatic=false;
@@ -137,10 +137,14 @@ async function main() {
         },quality);
         await page.waitForFunction(()=>{sailQA.resize();return !sailQA.RT.confirming && sailQA.RT.profile===sailQA.RenderResolution.profile();},null,{timeout:60000});
         await page.evaluate(finishCoastWork);
+        await page.evaluate(()=>sailQA.render());
+        await page.waitForFunction(()=>sailQA.Sleeper?.state!=='loading',null,{timeout:120000});
         if(!result.distribution)result.distribution=await page.evaluate(distribution,{sites,phases,day});
         // Populate the real near-field state and frame the voyage once.
         await page.evaluate(()=>{sailQA.step(1/30);sailQA.render();});
         await page.evaluate(finishCoastWork);
+        await page.evaluate(()=>sailQA.render());
+        await page.waitForFunction(()=>sailQA.Sleeper?.state!=='loading',null,{timeout:120000});
         if(site==='polar-drift')polar=await page.evaluate(()=>({x:sailQA.Weather.absX(),z:sailQA.Weather.absZ()}));
         const times=await page.evaluate(sampleTimes,{site,phases});
         const pair=[];

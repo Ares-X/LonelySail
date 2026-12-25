@@ -81,6 +81,8 @@ struct gl_DefaultUniformBlock {
     uSurveyLayer: array<Padded_i32, 6>,
     uSchool: array<vec4<f32>, 6>,
     uWhale: vec4<f32>,
+    uWhalePose: vec4<f32>, // cosine and sine of her pitch, her scale, how flat she lies on her side
+    uWhaleWash: vec4<f32>,
     uHookFish: vec4<f32>,
     uHookHeading: vec4<f32>,
     uWhaleImpact: vec4<f32>,
@@ -1513,7 +1515,6 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     var lf: f32;
     var lt: f32;
     var w_6: f32;
-    var silhouette: vec2<f32>;
     var e: f32;
     var pectoral: f32;
     var fluke: f32;
@@ -1522,7 +1523,6 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     var soft: f32;
     var sh_1: f32;
     var wet_2: f32;
-    var longitudinal: f32;
     var girth_1: f32;
     var waterline_1: f32;
     var shear_3: f32;
@@ -2692,24 +2692,31 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     let uWhaleValue = (unnamed.uWhale.w > -64f);
     conditionHasNearbyWhale = uWhaleValue;
     if uWhaleValue {
-        conditionHasNearbyWhale = (dot(fromWhale, fromWhale) < 196f);
+        conditionHasNearbyWhale = (dot(fromWhale, fromWhale) < 260f);
     }
     if richSea {
         if conditionHasNearbyWhale {
-            immersion_1 = unnamed.uWhale.w + vH_1;
-            dv_1 = fromWhale + N.xz * min(max(immersion_1, 0f) * 0.6f, 1.2f);
+            // Up and down her length in body metres: a steep whale is short from above, her tail deeper than her head.
             hc = cos(unnamed.uWhale.z);
             hs = sin(unnamed.uWhale.z);
-            lf = dv_1.x * hs + dv_1.y * hc;
+            let size = unnamed.uWhalePose.z;
+            let steep = max(unnamed.uWhalePose.x, .25f);
+            let ahead = dot(fromWhale, vec2<f32>(hs, hc)) / size;
+            immersion_1 = unnamed.uWhale.w + vH_1 - unnamed.uWhalePose.y * clamp(ahead / steep, -8f, 7f) * size;
+            dv_1 = (fromWhale + N.xz * min(max(immersion_1, 0f) * 0.6f, 1.2f)) / size;
+            lf = (dv_1.x * hs + dv_1.y * hc) / steep;
             lt = dv_1.x * hc - dv_1.y * hs;
-            w_6 = 1.7f * clamp(1f - pow(max(-lf - 1f, 0f) / 7f, 1.4f), 0.12f, 1f) * clamp(1f - max(lf - 3f, 0f) / 4.8f * (max(lf - 3f, 0f)
-                / 4.8f), 0f, 1f);
-            silhouette = vec2<f32>(lt / max(w_6, 0.2f), lf / 7.6f);
-            e = dot(silhouette, silhouette);
-            pectoral = (lf - 2.4f + abs(lt) * 0.35f) / 0.5f;
-            fluke = (lf + 7.6f) / 0.6f;
-            fins = exp(-pectoral * pectoral) * step(abs(lt), 4.6f);
-            fl = exp(-fluke * fluke) * step(abs(lt), 2.4f);
+            // The humpback from above: a long stock, the bulk over the fins, a blunt head.
+            let aft = smoothstep(-6.8f, 0.3f, lf);
+            let fore = max(lf - 2f, 0f) / 5.1f;
+            w_6 = (0.28f + 1.52f * aft) * max(1f - fore * fore, 0f) * step(-7.6f, lf);
+            e = select(9f, pow(lt / max(w_6, 0.05f), 2f), w_6 > 0.02f);
+            // Fins a third of her length swept back from the shoulder, and the crescent of the flukes.
+            let outward = max(abs(lt) - 1.5f, 0f) * mix(2.2f, 1f, unnamed.uWhalePose.w);
+            pectoral = (lf - 1.9f + 0.62f * outward) / max(0.62f - 0.11f * outward, 0.12f);
+            fins = exp(-pectoral * pectoral) * (1f - smoothstep(2.5f, 2.9f, outward)) * step(1.2f, abs(lt));
+            fluke = (lf + 6.6f + 0.33f * abs(lt)) / max(0.62f - 0.14f * abs(lt), 0.12f);
+            fl = exp(-fluke * fluke) * (1f - smoothstep(2.7f, 3.2f, abs(lt)));
             soft = 0.25f + max(immersion_1, 0f) * 0.04f;
             sh_1 = max(1f - smoothstep(1f - soft, 1f + soft, e), max(fins, fl) * 0.8f);
             whale = sh_1 * exp(-max(immersion_1, 0f) / 16f) * smoothstep(-0.85f, 0.2f, immersion_1);
@@ -2717,17 +2724,34 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
             sss = sss * (1f - whale);
             wet_2 = smoothstep(-0.7f, 0.15f, immersion_1) * (1f - smoothstep(1f, 1.7f, immersion_1));
             if (wet_2 > 0.001f) {
-                longitudinal = clamp((lf + 7.6f) / 15f, 0f, 1f);
-                girth_1 = 0.12f + 1.68f * pow(max(0f, sin(3.14159f * pow(longitudinal, 0.72f))), 0.85f);
+                girth_1 = w_6;
                 waterline_1 = sqrt(max(0f, girth_1 * girth_1 - immersion_1 * immersion_1));
                 shear_3 = abs(lt) - waterline_1;
                 broken_2 = textureSample(uSeaFilm_image, uSeaFilm_sampler, fract(vec2<f32>(lf - unnamed.uWorldT * 0.77f, lt) * 0.068f)).x;
                 offset_3 = (shear_3 - 0.39f - 0.15f * sin(lf * 2.4f - unnamed.uWorldT * 1.7f)) / 0.42f;
                 shoulder_3 = exp(-offset_3 * offset_3);
-                trace = shoulder_3 * smoothstep(-7f, -3.3f, lf) * (1f - smoothstep(4.5f, 7.2f, lf));
+                trace = shoulder_3 * smoothstep(-7.4f, -4.6f, lf) * (1f - smoothstep(5.2f, 7.4f, lf));
                 foam = max(foam, wet_2 * trace * (0.17f + 0.6f * smoothstep(0.28f, 0.64f, broken_2)));
                 whaleShear = unnamed.uWhaleGlow * wet_2 * (trace + 0.12f * sh_1) * (0.31f + 0.69f * broken_2);
             }
+        }
+    }
+    // Where she fell the sea stays white: a ring runs out from it, then the froth thins to lace and drifts apart.
+    if (unnamed.uWhaleWash.w > 0.001f) {
+        let since = unnamed.uWhaleWash.z;
+        let size = unnamed.uWhaleWash.w;
+        let off = (xz + N.xz * 0.6f - unnamed.uWhaleWash.xy) / size;
+        let spread = 4.6f + 3.4f * (1f - exp(-since * 0.55f));
+        let far = length(off);
+        if (far < spread + 9f) {
+            let lace = textureSample(uSeaFilm_image, uSeaFilm_sampler, fract((xz + N.xz * 0.5f) * 0.085f)).x;
+            let fine = textureSample(uSeaFilm_image, uSeaFilm_sampler, fract((xz - N.xz * 0.4f) * 0.31f)).x;
+            let torn = 0.62f * lace + 0.38f * fine;
+            let patch_1 = 1f - smoothstep(spread * 0.45f, spread, far + (lace - 0.5f) * 4.2f);
+            let thin = smoothstep(0.4f, 15f, since);
+            let ringWay = (far - 2.8f - 3.1f * since) / (0.7f + 0.22f * since);
+            let front = exp(-ringWay * ringWay) * exp(-since * 0.75f) * smoothstep(0.3f, 0.6f, torn);
+            foam = max(foam, smoothstep(0f, 0.18f, since) * max(patch_1 * smoothstep(0.12f + 0.55f * thin, 0.38f + 0.5f * thin, torn) * (1f - thin * thin), 0.8f * front));
         }
     }
     refl += waterShare*body;

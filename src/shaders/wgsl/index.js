@@ -84,6 +84,8 @@ import shoreBreakerVert from './shore-breaker.vert.wgsl';
 import shoreBreakerFrag from './shore-breaker.frag.wgsl';
 import windblownSeaSprayVert from './windblown-sea-spray.vert.wgsl';
 import windblownSeaSprayFrag from './windblown-sea-spray.frag.wgsl';
+import sleeperBodyVert from './sleeper-body.vert.wgsl';
+import sleeperBodyFrag from './sleeper-body.frag.wgsl';
 import sleeperInFogVert from './sleeper-in-fog.vert.wgsl';
 import sleeperInFogFrag from './sleeper-in-fog.frag.wgsl';
 import driftingSeaIceVert from './drifting-sea-ice.vert.wgsl';
@@ -96,6 +98,10 @@ import flyingFishSurfaceRingsVert from './flying-fish-surface-rings.vert.wgsl';
 import flyingFishSurfaceRingsFrag from './flying-fish-surface-rings.frag.wgsl';
 import marineSnowVert from './marine-snow.vert.wgsl';
 import marineSnowFrag from './marine-snow.frag.wgsl';
+import humpbackVert from './humpback.vert.wgsl';
+import humpbackFrag from './humpback.frag.wgsl';
+import whaleSplashVert from './whale-splash.vert.wgsl';
+import whaleSplashFrag from './whale-splash.frag.wgsl';
 import whaleExhalationVert from './whale-exhalation.vert.wgsl';
 import whaleExhalationFrag from './whale-exhalation.frag.wgsl';
 import waterColumnFrag from './water-column.frag.wgsl';
@@ -192,12 +198,15 @@ export const WGSL = {
   "camp-flame-and-smoke": {vert:seaSurfaceFilmVert, frag:campFlameAndSmokeFrag},
   "shore-breaker": {vert:shoreBreakerVert, frag:shoreBreakerFrag},
   "windblown-sea-spray": {vert:windblownSeaSprayVert, frag:windblownSeaSprayFrag},
+  "sleeper-body": {vert:sleeperBodyVert, frag:sleeperBodyFrag},
   "sleeper-in-fog": {vert:sleeperInFogVert, frag:sleeperInFogFrag},
   "drifting-sea-ice": {vert:driftingSeaIceVert, frag:driftingSeaIceFrag},
   "fishing-tackle": {vert:fishingTackleVert, frag:fishingTackleFrag},
   "flying-fish": {vert:flyingFishVert, frag:flyingFishFrag},
   "flying-fish-surface-rings": {vert:flyingFishSurfaceRingsVert, frag:flyingFishSurfaceRingsFrag},
   "marine-snow": {vert:marineSnowVert, frag:marineSnowFrag},
+  "humpback": {vert:humpbackVert, frag:humpbackFrag},
+  "whale-splash": {vert:whaleSplashVert, frag:whaleSplashFrag},
   "whale-exhalation": {vert:whaleExhalationVert, frag:whaleExhalationFrag},
   "water-column": {vert:seaSurfaceFilmVert, frag:waterColumnFrag},
   "reef-apparition": {vert:sleeperInFogVert, frag:reefApparitionFrag},

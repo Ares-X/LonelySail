@@ -341,6 +341,6 @@ WebGPU 的两条硬约束决定了结构：一个通道不能采样自己的附�
 
 ### 手写沉睡者
 
-`sleeper-in-fog.frag.wgsl` 从冻结的 GLSL（5d56a38）直接改写成 WGSL，不再沿用逐条翻译的文本，体积从 367 KB 降到约 110 KB。GPU 编译器会把每个调用点各内联一份距离场 `contactDistance`，翻译版有 26 处，Metal 冷编译单条管线约 13 秒，D3D11（ANGLE）超过一分钟，iPhone 和 Windows 的暴雨场景因此卡住。现在距离场查询都放在循环里：主视图的步进、梯度四点与命中点、雾中背光两点各一处，皮肤着色里五条阴影光线共用一次 `hideLight`，两个凹陷探针共用一处。各阴影光线的开关条件只用未受遮挡的量，算在阴影循环之前。新增查询要并进已有循环，不要再写单独的调用。
+雾中巨物分两步画。`sleeper-body.vert.wgsl` 和 `sleeper-body.frag.wgsl` 先把作者的克苏鲁模型（`assets/apparitions/cthulhu.glb`）画进一张自己的图：颜色是皮肤的受光，透明度存到眼睛的距离。转头、触须、翼和呼吸在顶点着色器里算，权重来自模型的 `_HEAD`、`_SWAY`、`_CURL`、`_SPREAD` 四个顶点属性。`sleeper-in-fog.frag.wgsl` 再沿视线积分雾，到那张图给出的距离为止，把身体合进雾里。旧版在这个着色器里步进距离场，体积约 110 KB，冷编译要十几秒，现已删除。
 
-验收用 17 号场景（`myth`）在同一设备上比较改写前后 `.webgpu.` 原始目标，并用 `cold-pipeline.cjs` 看 `sleeper in fog` 的编译时间。
+模型和管线在船第一次靠近时才载入，见 `src/render/passes/sleeper.js`。验收看实际画面：`?test&encounter=rlyeh` 里等 `sailQA.Sleeper.state==='ready'`，再过九秒它才完全显形。
