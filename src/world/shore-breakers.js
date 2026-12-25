@@ -138,15 +138,19 @@ const ShoreBreakers = {
     for (let ray = 0; ray < size; ray++) {
       const o = ray * SECTION, late = at[o + 8] - at[o + 9], height = at[o + 4] * at[o + 13], plunge = at[o + 6], falling = late < .4;
       if (late < -.06 || late > 3.5 || height * plunge < .3 || t >= thrown[ray] && t - thrown[ray] < (falling ? .1 : .3 + .3 * random())) continue;
-      const ahead = at[o + 10] * plunge * at[o + 9] * (falling ? 1 : .5) + (falling ? 0 : height), x = at[o] + at[o + 2] * ahead, z = at[o + 1] + at[o + 3] * ahead;
-      if (Math.hypot(x - cx, z - cz) > SPRAY_REACH) continue;
+      const ahead = at[o + 10] * plunge * at[o + 9] * (falling ? 1 : .5) + (falling ? .25 : 1) * height, x = at[o] + at[o + 2] * ahead, z = at[o + 1] + at[o + 3] * ahead;
+      const off = Math.hypot(x - cx, z - cz);
+      if (off > SPRAY_REACH) continue;
       thrown[ray] = t;
-      const up = Math.sqrt(2 * G * (falling ? .6 : .3) * height), life = 2 * up / G + .4, y = Waves.height(x, z);
-      const count = shoreDrops(Math.round((falling ? 3 : 1.2) * height ** 1.2 * plunge + random()), life, t);
+      // Few drops, each standing for several, will do far off. The nearest lip would otherwise find the shared buffer full.
+      const share = 1 / (1 + (off / 28) ** 2);
+      const up = Math.sqrt(2 * G * (falling ? .95 : .3) * height), life = 2 * up / G + .4, y = Waves.height(x, z);
+      const count = shoreDrops(Math.round((falling ? 10 : 2) * height ** 1.2 * plunge * share + random()), life, t);
+      // It flies ahead of the wave, which would swallow anything slower.
       for (let i = 0; i < count; i++) {
-        const mist = random() < .4, along = (random() - .5) * 2 * RAY_GAP, rise = up * (.35 + .75 * random()), on = at[o + 11] * (.35 + .5 * random());
+        const mist = random() < .3, along = (random() - .5) * 2 * RAY_GAP, rise = up * (.35 + .75 * random()), on = at[o + 11] * (.85 + .5 * random());
         Spray.emit([x + at[o + 3] * along, y + .15 * height, z - at[o + 2] * along], [at[o + 2] * on, rise, at[o + 3] * on], .5 + .5 * height,
-          mist ? 1.2 * life : life, mist ? .45 : 1, mist ? (.5 + .7 * random()) * Math.min(1.4, height) : .02 + .05 * random(), random);
+          mist ? 1.2 * life : life, mist ? .45 : 1, mist ? (.5 + .7 * random()) * Math.min(1.4, height) : (.05 + .13 * random()) / Math.sqrt(share), random);
       }
     }
   },

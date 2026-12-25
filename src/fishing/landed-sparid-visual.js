@@ -76,7 +76,7 @@ const smooth=(l,h,x)=>{const q=clamp((x-l)/(h-l));return q*q*(3-2*q);};
 const tau=Math.PI*2;
 const fork=[0,0,-.5],jawHinge=[0,-.022,.384];
 const lods=[
- {sides:22,jawSides:14},
+ {sides:44,jawSides:24},
  {sides:12,jawSides:8,keep:(i,n)=>i<5||i===7||i===9||i===n-1||i%2===0},
 ];
 const [dark,flank,belly,gill,rayDark,dullFin,warmFin]=PROFILE.paint.palette.map(C);
@@ -325,19 +325,19 @@ return function build(near){
   }
   eyeG.setAttribute('color',new Float32BufferAttribute(Cs,3));
   const eye=add(root,eyeG,eyeMaterial,skin(rows,.373,side*.985,.0035));eye.scale.set(.0088,.022,.024);
-  const ps=[],cl=[],is=[],N=near?14:8,nBody=lod.sides;
+  const ps=[],cl=[],is=[],nBody=lod.sides,N=near?72:12;
   for(let j=0;j<=N;j++){
    const f=j/N,t=side*(.47+1.99*f),z=.315-.047*Math.sin(Math.PI*.97*f);
-   const wave=Math.sin(Math.PI*f), relief=.00025+.00130*wave**1.35;
-   // The trailing lip is tapered into the cheek at both ends instead of
-   // tracing an opaque constant-width stripe on top of the fish.
-   for(const [d,h,shade] of [[.002+.008*wave,.0001,.98],[.0005,relief,1.014],[0,.00022,.93]]){
+   const wave=Math.sin(Math.PI*f), relief=.0006+.0016*wave**1.35;
+   // The plate lies in the skin along its front, stands off it behind and drops into a dark slit.
+   // It tapers into the cheek at both ends.
+   for(const [d,h,shade] of [[.002+.022*wave,-.0004,1],[.002+.010*wave,relief*.8,1],[.001,relief,1.03],[-.0012*wave,.0004,.34]]){
     ps.push(...flankOnBody(rows,nBody,z+d,t,h));
-    cl.push(...bodyCoat(z+d,Math.cos(t)).multiplyScalar(shade).toArray());
+    cl.push(...bodyCoat(z+d,Math.cos(t)).multiplyScalar(lerp(1,shade,Math.min(1,2.5*wave))).toArray());
    }
-   if(j)for(let k=0;k<2;k++){const i=(j-1)*3+k;is.push(i,i+1,i+3,i+1,i+4,i+3);}
+   if(j)for(let k=0;k<3;k++){const i=(j-1)*4+k;if(side>0)is.push(i,i+1,i+4,i+1,i+5,i+4);else is.push(i,i+4,i+1,i+1,i+4,i+5);}
   }
-  add(root,geom(ps,is,cl,null,'subtle relief follows the actual body facets'),finMaterial);
+  add(root,geom(ps,is,cl,null,'gill cover'),skinMaterial);
   const [px,pt,inset]=fins.pectoral.seat,[vx,vt]=fins.pelvic.seat;
   const pc=flankOnBody(rows,nBody,px,side*pt,inset),pel=bindPelvicSocket(rows,nBody,core.geometry,vx,side*vt);
   const wing=add(root,thinFin({name:'paired rooted blade and curved membrane',near,normal:side,

@@ -108,7 +108,9 @@ fn laidWater(vWorld: vec3<f32>, vSkin: vec4<f32>, vWater: vec4<f32>, vBreak: vec
     // How much of the strip is there: it runs out into the sea at the back and at the foot, where it takes the sea's place.
     let footprint = max(length(dpdx(vWorld)), length(dpdy(vWorld)));
     // Metres along the crest and over the skin; broken water tumbles down the front.
-    let tumbled = vec2<f32>(vSkin.x, vSkin.y - 1.5f * max(vBreak.z, 0f));
+    let rolled = vec2<f32>(vSkin.x, vSkin.y - 1.5f * max(vBreak.z, 0f));
+    // Slow bends far wider than its texture draw the froth aside, so no patch of it comes round again beside itself.
+    let tumbled = rolled + 1.3f * sin(rolled.yx * vec2<f32>(.29f, .23f) + 1.7f * sin(rolled * vec2<f32>(.11f, .17f)));
     let tumbleX = dpdx(tumbled);
     let tumbleY = dpdy(tumbled);
     let froth = textureSample(uBubbleRaft_image, uBubbleRaft_sampler, tumbled * .31f);
@@ -122,7 +124,7 @@ fn laidWater(vWorld: vec3<f32>, vSkin: vec4<f32>, vWater: vec4<f32>, vBreak: vec
     let finest = textureSample(uSeaFilm_image, uSeaFilm_sampler, hang * vec2<f32>(3.7f, 1.4f) + vec2<f32>(.71f, .43f));
     let threads = .42f * strand.w + .34f * fine.z + .24f * finest.w;
     let edge = clamp(1f - abs(v - 2f), 0f, 1f) * smoothstep(0f, .3f, lipOut) * (1f - bore);
-    let heap = mix(.25f * clumps.w + .42f * froth.w + .33f * bubbles.w, .2f + .6f * threads, smoothstep(0f, .4f, edge));
+    let heap = mix(.25f * clumps.w + .42f * froth.w + .33f * bubbles.w, .2f + .6f * threads, max(smoothstep(0f, .4f, edge), smoothstep(3.95f, 4.1f, v)));
 
     // White: the head of a bore, thinning to lace down its back; the torn edge of the lip; the crumbling crown.
     let web = .4f * froth.x + .34f * froth.y + .26f * bubbles.x;
@@ -142,7 +144,8 @@ fn laidWater(vWorld: vec3<f32>, vSkin: vec4<f32>, vWater: vec4<f32>, vBreak: vec
     white = min(1f, max(white, crown * smoothstep(.45f, .85f, threads)));
 
     let foot = smoothstep(3.7f, 4.02f, v);
-    let thrown = white * smoothstep(.05f, .5f, broken) * smoothstep(.2f, .5f, heap + .42f - 2.4f * low) * smoothstep(.02f, .12f, vSkin.w);
+    // What the lip threw up is thick at its root and comes apart into strands higher up.
+    let thrown = white * smoothstep(.05f, .5f, broken) * smoothstep(0f, .16f, threads - .12f - .95f * low) * smoothstep(.02f, .12f, vSkin.w);
     var cover = smoothstep(mix(.04f, .25f, open), mix(.5f, .95f, open), v) * mix(1f, thrown, foot);
     // A bore has no edge along its foot: it runs out over the water in tongues.
     let tongues = smoothstep(0f, .22f, 3f / run * low + .75f * (heap - .5f) + .3f * (vHeading.z - .5f) - .12f);

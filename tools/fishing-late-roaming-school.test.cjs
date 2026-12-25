@@ -30,7 +30,7 @@ export {PASSAGE_FRONTS,PASSAGE_WAVE_SPEED,STORM_WAVE_SPACING,STORM_WAVE_SPEED,ST
   'vessels/geometry.js': 'MeshBuilder',
   'vessels/helmsman-geometry.js': 'addSeatedHelmsman', 'vessels/sail-plan.js': 'measureCanvas',
   'vessels/sailing.js': 'export const Spray={emit(){}}, splash=()=>{};',
-  'wildlife/flying-fish.js': 'export const Fish={surfaceRing(){}};',
+  'vessels/deck-wash.js': 'railTop', 'wildlife/whales.js': 'export const Whales={burst(){}};', 'wildlife/flying-fish.js': 'export const Fish={surfaceRing(){}};',
   'wildlife/seabirds.js': `export const Birds={spawnHunters(s){${context}.hunters?.push(s);}};`,
   'journal/voyage-log.js': 'VoyageLog', 'harbour/fish-market.js': 'FishMarket',
   'render/programs.js':'PR','render/static-targets.js':'reflectionTex shadowTex','render/scene-resources.js':`import { fishingHand } from '../vessels/hull-geometry.js';

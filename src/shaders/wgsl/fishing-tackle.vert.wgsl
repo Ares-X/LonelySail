@@ -13,6 +13,10 @@ struct gl_DefaultUniformBlock {
     uTurns: vec4<f32>,
     uWheelParts: vec4<f32>,
     uShoal: array<vec4<f32>, 50>,
+    uNearTile: vec4<f32>,
+    uNearCentre: vec3<f32>,
+    uAfloat: vec4<f32>,
+    uRiding: vec2<f32>,
 }
 
 struct gl_PerVertex {
@@ -39,6 +43,8 @@ var<private> vM: f32;
 var<private> meshMaterial: f32;
 @group(0) @binding(0)
 var<uniform> unnamed: gl_DefaultUniformBlock;
+@group(0) @binding(1)
+var uHullWave_image: texture_2d<f32>;
 var<private> meshVertex: i32;
 var<private> clipVertex: gl_PerVertex = gl_PerVertex(vec4<f32>(0f, 0f, 0f, 1f), 1f);
 var<private> vP: vec3<f32>;
@@ -48,6 +54,33 @@ fn membraneWave(z: f32, front: f32, waveNumber: f32, beat: f32, amplitude: f32) 
     let tail = max(0f, (front - z));
     let phase = (waveNumber * tail) - beat;
     return vec2<f32>(((amplitude * tail) * sin(phase)), ((-(amplitude) * (sin(phase) + ((waveNumber * tail) * cos(phase)))) * step(z, front)));
+}
+
+// How far the water solved beside the hull (render/passes/hull-water.js) stands off the open sea here.
+fn besideHull(xz: vec2<f32>) -> f32 {
+    let rim = max(abs(xz.x - unnamed.uNearCentre.x), abs(xz.y - unnamed.uNearCentre.y))/unnamed.uNearCentre.z;
+    if (rim >= .98f || unnamed.uNearTile.w == 0f) { return 0f; }
+    let i = vec2<i32>(floor(xz*unnamed.uNearTile.z + unnamed.uNearTile.xy));
+    return textureLoad(uHullWave_image, i & vec2(511i), 0i).x*(unnamed.uNearTile.w*(1f - smoothstep(.86f, .98f, rim)));
+}
+
+// A fish lashed alongside from uAfloat.xy (head) to .zw (tail) rides on that water: heave and pitch from the straight
+// line through it. uRiding: how much of it a vertex takes, at the start of its mesh and further along it.
+fn rideBesideHull(at: vec3<f32>, along: f32) -> f32 {
+    let weight = unnamed.uRiding.x + unnamed.uRiding.y*along;
+    if (weight == 0f) { return 0f; }
+    let head = unnamed.uAfloat.xy;
+    let tail = unnamed.uAfloat.zw;
+    var mean = 0f;
+    var tilt = 0f;
+    for (var i = 0i; i < 9i; i++) {
+        let t = f32(i)/4f - 1f;
+        let water = besideHull(mix(tail, head, .5f + .5f*t));
+        mean += water/9f;
+        tilt += water*t/3.75f;
+    }
+    let t = 2f*dot(at.xz - tail, head - tail)/dot(head - tail, head - tail) - 1f;
+    return weight*(mean + tilt*clamp(t, -1.5f, 1.5f));
 }
 
 fn positionFishingTackle(modelMatrix: mat4x4<f32>, motion: vec2<f32>, instance: u32) {
@@ -183,7 +216,8 @@ fn positionFishingTackle(modelMatrix: mat4x4<f32>, motion: vec2<f32>, instance: 
     let modelPosition = position;
     vP = (modelMatrix * vec4<f32>(modelPosition.x, modelPosition.y, modelPosition.z, 1f)).xyz;
     vN = normalize((mat3x3<f32>(modelMatrix[0].xyz, modelMatrix[1].xyz, modelMatrix[2].xyz) * normal));
-    let worldPosition = vP;
+    // Shaded where it lay on the open sea, so its own waterline goes up and down with it.
+    let worldPosition = vP + vec3<f32>(0f, rideBesideHull(vP, meshPosition.z), 0f);
     clipVertex.gl_Position = (unnamed.uVP * vec4<f32>(worldPosition.x, worldPosition.y, worldPosition.z, 1f));
     return;
 }

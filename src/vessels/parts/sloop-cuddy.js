@@ -200,6 +200,6 @@ export function buildTackle(mesh,{hemp}) {
   });
   // The end was dropped where it fell.
   points.push(...[[.115,.522,-1.10],[.085,.519,-.99],[.16,.519,-.90],[.25,.520,-.93],[.32,.521,-.88]].map(at=>new Vector3(...at)));
-  agedCord(mesh,{points,radius:.012,segments:90,sides:6,tint:scale3(hemp,1.45)});
+  agedCord(mesh,{points,radius:.012,segments:300,sides:8,tint:scale3(hemp,1.45),cutEnds:true});
   return net(0,0);
 }

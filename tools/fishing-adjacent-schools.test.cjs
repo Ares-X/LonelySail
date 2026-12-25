@@ -27,7 +27,7 @@ const surfaces = {
   'world/landmarks.js': 'addCliffFall addQuayArmour addShoreBoulder buildDagonTablet harbourContact placeShoreRocks', 'vessels/geometry.js': 'MeshBuilder',
   'vessels/helmsman-geometry.js': 'addSeatedHelmsman', 'vessels/sail-plan.js': 'measureCanvas',
   'vessels/sailing.js': 'export const Spray={emit(){}};',
-  'wildlife/flying-fish.js': 'export const Fish={surfaceRing(){}};',
+  'wildlife/whales.js': 'export const Whales={burst(){}};', 'wildlife/flying-fish.js': 'export const Fish={surfaceRing(){}};',
   'wildlife/schools.js': 'export const Schools={list:[]};',
   'journal/voyage-log.js': 'VoyageLog', 'harbour/fish-market.js': 'FishMarket',
   'fishing/tackle-renderer.js': `export const FishingRodMotion={rigSide:0,waterPoint:()=>${context}.waterPoint}, FishingVisual={};`,

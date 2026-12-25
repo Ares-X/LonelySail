@@ -8,6 +8,7 @@ import { harbourContact } from '../world/landmarks.js';
 import { vessel } from '../render/scene-resources.js';
 import { Spray } from '../vessels/sailing.js';
 import { Fish } from '../wildlife/flying-fish.js';
+import { Whales } from '../wildlife/whales.js';
 import { Snd } from '../audio/soundscape.js';
 import { RT } from '../render/targets.js';
 import { Cam } from '../voyage/camera.js';
@@ -337,13 +338,16 @@ function fishingSplash(worldX, worldZ, strength, contact, heading=Fishing.angle,
   const soft=contact==='rail-brush' || contact==='net' || contact==='cradle';
   // A visual tail receipt only locates this existing ring. Foam, sound and load keep their original point.
   const ring=Fish.surfaceRing(ringAt?.[0]??x,ringAt?.[1]??z,dx,dz,soft?0:1,S.simT,(soft?.33:.74)+size*.43);
-  const count = Math.ceil((soft?1:4)+(soft?5:13)*size);
+  const count = Math.ceil((soft?1:4)+(soft?5:26)*size);
+  // A big body goes through the surface behind torn sheets of water, as the whales and dolphins do.
+  if ((contact==='breach' || contact==='entry' || contact==='release') && size>.7)
+    Whales.burst(x,z,heading,.05+.075*size,.5+.6*size,contact==='entry' ? .62 : .85);
   const sweep=contact==='rail-slap' ? .82*size : 0;
   const source=[x,y+.035,z];
   for (let i = 0; i < count; i++) {
     const ray = fishingSprayRandom() * TAU, speed = (.3 + fishingSprayRandom()) * size;
     Spray.emit(source,[Math.cos(ray)*speed+dx*sweep,(soft?.16:.42)+(.55+fishingSprayRandom())*size,Math.sin(ray)*speed+dz*sweep],
-      .16, .29 + size * .21, 1, (.024 + .046 * fishingSprayRandom()) * size, fishingSpraySpreadRandom);
+      .16, .29 + size * .21, 1, (.03 + .05 * fishingSprayRandom()) * Math.sqrt(size), fishingSpraySpreadRandom);
   }
   if (contact) FishingSound.contact(contact,x,y,z,size,Fishing.catchFish);
   else if (Snd.ready) Snd.ripple(x,y,z,size);
@@ -352,7 +356,7 @@ function fishingSplash(worldX, worldZ, strength, contact, heading=Fishing.angle,
 
 // A heavier fish throws more water, spread along its track, not larger drops.
 function lineSpray(x,z,heading,strength,size=1) {
-  const y=Waves.height(x,z)+.03, sin=Math.sin(heading), cos=Math.cos(heading), count=Math.round(4*size*size);
+  const y=Waves.height(x,z)+.03, sin=Math.sin(heading), cos=Math.cos(heading), count=Math.round(6*size*size);
   for (let i=0;i<count;i++) {
     const drift=.5+1.6*fishingSprayRandom(), side=(fishingSprayRandom()-.5)*.7*size, back=(size-1)*.9*fishingSprayRandom();
     Spray.emit([x-sin*back,y,z-cos*back],[sin*drift+cos*side,(.6+1.4*fishingSprayRandom())*strength,cos*drift-sin*side],

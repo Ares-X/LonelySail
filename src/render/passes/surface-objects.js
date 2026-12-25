@@ -22,6 +22,7 @@ import { ReefSwimmers } from '../../wildlife/ice-and-reef.js';
 import { Schools } from '../../wildlife/schools.js';
 import { Birds } from '../../wildlife/seabirds.js';
 import { PR } from '../programs.js';
+import { bindNearWater } from './hull-water.js';
 import {
   drawReliefPatches, islHi, islHorizon, islLo, mainlandCoast, vessel
 } from '../scene-resources.js';
@@ -340,7 +341,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
   if (Birds.soup.count && omit!==Birds) draw(P,Birds.soup.mesh,State.opaque,0,Birds.soup.count);
   setU(P,'uWet',1);
   if (Activity.fishing !== 'off' || Schools.surfacing.length || Schools.leap || Boat.lashed) {
-    setU(PR.tackle,'uTide',Tide.level);
+    setU(PR.tackle,'uTide',Tide.level); bindNearWater(PR.tackle);
     FishingVisual.draw(mirrored,vp,eye,lightVP);
   }
   if(Fish.count && omit!==Fish)Fish.draw(vp,eye,mirrored);

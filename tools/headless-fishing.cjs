@@ -30,7 +30,7 @@ const surfaces = {
   'vessels/helmsman-geometry.js': 'addSeatedHelmsman', 'vessels/sail-plan.js': 'measureCanvas',
   'vessels/sailing.js': `import { voyageRandom } from '../core/voyage-seed.js';
     ${sprayBuffer}${sprayEmit}};export {Spray};`,
-  'wildlife/flying-fish.js': 'Fish', 'wildlife/schools.js': 'export const Schools={list:[]};',
+  'wildlife/flying-fish.js': 'Fish', 'wildlife/whales.js': 'export const Whales={burst(){}};', 'wildlife/schools.js': 'export const Schools={list:[]};',
   'journal/voyage-log.js': 'VoyageLog', 'fishing/school-ecology.js': 'FishingEcology',
   'harbour/fish-market.js': 'FishMarket', 'fishing/tackle-renderer.js': 'FishingRodMotion FishingVisual',
   'fishing/catch-journal.js': 'FishGuide FishingHUD FishingLead', 'storage/ledger.js': 'Ledger',

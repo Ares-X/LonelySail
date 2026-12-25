@@ -3,7 +3,7 @@
 //   colour the timber's history, not a colour: [what is left of the pitch or paint 0–1,
 //          rubbed bare 0–1 (negative: grime in a corner), how new the stock is 0–1].
 // Each ship was built of what grew near her yard: grown() names the timber and, on agedPaint, what it was painted with.
-import { BufferAttribute, BufferGeometry, CatmullRomCurve3, CylinderGeometry, Quaternion, TubeGeometry, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, CatmullRomCurve3, CircleGeometry, CylinderGeometry, Quaternion, TubeGeometry, Vector3 } from 'three';
 import { TAU, clamp, lerp, smooth } from '../../core/math.js';
 import { vesselMaterial } from '../materials.js';
 import { bevelledBeam } from './timber.js';
@@ -157,13 +157,19 @@ export function addBoard(mesh,lo,hi,{bevel=.006,skew=0,about='z',...finish},mate
 }
 
 /** Old rope through the given centres, in metres. tint is the hemp's linear albedo. */
-export function agedCord(mesh,{points,radius,segments,sides=6,tint,closed=false},material=vesselMaterial.agedCord) {
+// cutEnds: both ends lie in sight, so the sawn faces close them.
+export function agedCord(mesh,{points,radius,segments,sides=6,tint,closed=false,cutEnds=false},material=vesselMaterial.agedCord) {
   const path=new CatmullRomCurve3(points.map(v=>v.isVector3?v:new Vector3(...v)),closed);
   const line=new TubeGeometry(path,segments,radius,sides,closed), cut=new Float32Array((segments+1)*(sides+1)*2);
   const turns=path.getLength()/(4.5*radius);
   for(let i=0,k=0;i<=segments;i++)for(let j=0;j<=sides;j++){ cut[k++]=j/sides; cut[k++]=turns*i/segments; }
   line.setAttribute('cut',new BufferAttribute(cut,2));
   addGeometry(mesh,line,tint,material);
+  if(cutEnds)for(const end of [0,1]){
+    const face=new CircleGeometry(radius,sides), way=path.getTangentAt(end).multiplyScalar(end*2-1), {x,y,z}=path.getPointAt(end);
+    face.setAttribute('cut',new BufferAttribute(new Float32Array(face.attributes.position.count*2).fill(.5),2));
+    addGeometry(mesh,face.applyQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0,0,1),way)).translate(x,y,z),tint,material);
+  }
 }
 
 /** Turns of a lashing round a spar: axis along `along`, one turn per rope thickness, each drawn with `round` chords. */

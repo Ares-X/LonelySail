@@ -113,7 +113,7 @@ function hitch(mesh,x,y,z) {
   }
   points.push(new Vector3(x-.047,y+.104,z+.046),new Vector3(x-.055,y+.047,z+.048),
     new Vector3(x-.058,y+.015,z-.09),new Vector3(x-.048,y+.012,z-.245));
-  agedCord(mesh,{points,radius:.009,segments:59,tint:sloopStock.hemp});
+  agedCord(mesh,{points,radius:.009,segments:120,sides:8,tint:sloopStock.hemp,cutEnds:true});
 }
 
 function mooringCleat(mesh,hull,side,z) {

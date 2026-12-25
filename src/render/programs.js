@@ -31,7 +31,7 @@ const PR = {
   undersea: make('water-column', 'water column'),
   plankton: make('marine-snow', 'marine snow'),
   driftIce: make('drifting-sea-ice', 'drifting sea ice'),
-  tackle: make('fishing-tackle', 'fishing tackle'),
+  tackle: make('fishing-tackle', 'fishing tackle', {unfilterable:['uHullWave']}),
   flyingFish: make('flying-fish', 'flying fish'),
   flyingRings: make('flying-fish-surface-rings', 'flying fish surface rings'),
   jellies: make('lantern-jellyfish', 'lantern jellyfish'),

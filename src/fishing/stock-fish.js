@@ -5,7 +5,7 @@ import { fishBuild } from './fish-builds.js';
    recorded length, nose at +z. The head forward of z=.26 stays rigid in the swimming stroke. */
 const profiles={
   silver:[[-.345,.12,.15],[-.29,.18,.20],[-.21,.44,.47],[-.09,.78,.82],[.055,1,.99],[.18,1,1],[.285,.88,.84],[.375,.67,.60],[.435,.46,.385],[.475,.28,.205],[.495,.06,.045]],
-  mahi:[[-.345,.12,.15],[-.29,.18,.20],[-.21,.44,.47],[-.09,.78,.82],[.055,1,.99],[.18,1,1],[.285,.90,.97],[.375,.80,.87],[.435,.68,.72],[.475,.44,.47],[.495,.07,.07]],
+  mahi:[[-.345,.12,.15],[-.29,.18,.20],[-.21,.44,.47],[-.09,.78,.82],[.055,1,.99],[.18,1,1],[.285,.90,.97],[.375,.80,.87],[.435,.68,.72],[.465,.52,.55],[.484,.33,.35],[.492,.19,.20],[.495,.03,.03]],
   ribbon:[[-.47,.03,.045],[-.38,.15,.23],[-.26,.34,.43],[-.12,.69,.71],[.055,1,.99],[.18,1,1],[.285,.86,.84],[.375,.63,.61],[.438,.41,.42],[.478,.25,.22],[.495,.045,.055]],
   gurnard:[[-.345,.12,.15],[-.29,.18,.20],[-.21,.44,.47],[-.09,.78,.82],[.055,1,.99],[.18,1,1],[.285,.94,.86],[.375,.84,.69],[.438,.68,.47],[.478,.47,.27],[.495,.09,.06]],
   deep:[[-.345,.13,.16],[-.29,.20,.22],[-.21,.46,.49],[-.09,.80,.83],[.055,1,.99],[.18,1,1],[.285,.91,.87],[.375,.76,.69],[.438,.55,.46],[.478,.33,.245],[.495,.07,.05]],
@@ -58,7 +58,7 @@ export function buildStockFish(b,species,{back,belly,fin},hinged) {
   const snout=billed||slim ? 0 : .13*height*build.snout;
   const center=z=>(shape==='mahi'?.034:.014)*Math.sin((z+.345)/.84*Math.PI)+.008*(1-z)-snout*smooth(.27,.495,z);
   const section=(z,side,h)=>[side*width*girth(z)*Math.sqrt(Math.max(0,1-h*h)),center(z)+height*depth(z)*h,z];
-  const rows=[], colors=[], flank=mix3(back,belly,.22), around=28;
+  const rows=[], colors=[], flank=mix3(back,belly,.22), around=44;
   const ring=point=>{
     const row=[],tints=[];
     for(let j=0;j<=around;j++){
@@ -71,10 +71,10 @@ export function buildStockFish(b,species,{back,belly,fin},hinged) {
     }
     rows.push(row);colors.push(tints);
   };
-  const end=hairtailLip ? .438 : .495, count=30;
+  const end=hairtailLip ? .438 : .495, count=46;
   for(let i=0;i<=count;i++){
-    // Closer rings where the head and the tail wrist turn quickest.
-    const t=i/count, z=lerp(first,end,t+.035*Math.sin(TAU*t)*(hairtailLip?0:1));
+    // Closer rings where the tail wrist and, above all, the blunt end of the snout turn quickest.
+    const t=i/count, z=lerp(first,end,hairtailLip ? t : t+.035*Math.sin(TAU*t)+.16*t**3*(1-t));
     ring((a,up)=>[width*girth(z)*Math.sin(a),height*depth(z)*up+center(z),z]);
   }
   if(hairtailLip){
@@ -205,14 +205,14 @@ export function buildStockFish(b,species,{back,belly,fin},hinged) {
     }
     if(!hairtailLip){
       // The bill is part of the recorded length. Its mouth is at the root, beyond the flexing body.
-      const lip=stroke(.403,-.16),lipTip=stroke(billed?.502:.489,-.15);
+      const lip=stroke(billed?.403:.476,-.16),lipTip=stroke(billed?.502:.489,-.15);
       (b.mouthVertices??=[]).push(b.p.length/3+1);
-      b.tri(lip,lipTip,stroke(.446,-.26),scale3(back,.37),2);
+      b.tri(lip,lipTip,stroke(billed?.446:.481,billed?-.26:-.19),scale3(back,.37),2);
       if(!billed && !slim){
         // The jaw line runs back and down from the lip to a pale maxilla.
         let last=null;
-        for(let i=0;i<=9;i++){
-          const t=i/9, z=lerp(.489,.418,t), h=-.16-.36*t**1.4, a=stroke(z,h), c=stroke(z,h-.05-.10*t);
+        for(let i=0;i<=32;i++){
+          const t=i/32, z=lerp(.489,.418,t), h=-.16-.36*t**1.4, a=stroke(z,h), c=stroke(z,h-(.05+.10*t)*(1-smooth(.80,1,t)));
           if(last)b.quad(last[0],a,c,last[1],mix3(scale3(back,.30),mix3(flank,belly,.5),smooth(.62,1,t)),1);
           last=[a,c];
         }
