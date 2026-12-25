@@ -120,6 +120,10 @@ fn outline(v: f32, s: Section) -> Outline {
     let toe = mix(4.4f, mix(1.1f, .95f, out), wall) * h + .3f;
     var p = vec2<f32>(0f);
     var thick = 3f;
+    // The lip digs in and throws the water ahead of it up again, a little farther back as the wave runs over the place.
+    let since = s.time.x - s.time.y;
+    let splash = s.form.z * smoothstep(-.12f, .08f, since) * (1f - smoothstep(.35f, .9f, since));
+    let landing = s.time.z * s.form.z * s.time.y + .15f * h - .9f * max(since, 0f);
     if (segment < 1f) {
         p = vec2<f32>(back * (t - 1f), h * smoothstep(0f, 1f, t));
         thick = mix(4f, .6f * h, t * t);
@@ -139,7 +143,11 @@ fn outline(v: f32, s: Section) -> Outline {
             p = cubic(vec2<f32>(0f, h - root), b, c, vec2<f32>(toe, 0f), t);
             thick = mix(.45f * h, 2.5f, t);
         } else {
-            p = vec2<f32>(toe + (1.8f * h + .5f) * t, 0f);
+            // The points crowd to where the lip digs in: what it throws up is narrow.
+            let ahead = 1.8f * h + .5f;
+            let struck = clamp((landing - toe) / ahead, .12f, .8f);
+            let crowd = .75f * splash;
+            p = vec2<f32>(toe + ahead * mix(t, struck + (t - struck) * (t - struck) * sign(t - struck) / select(struck, 1f - struck, t > struck), crowd), 0f);
         }
     }
     // A bore: a steep, rounded head of broken water that runs on from where the lip came down, and a long back. The fallen
@@ -164,12 +172,13 @@ fn outline(v: f32, s: Section) -> Outline {
     if (segment == 1f) { lay = brow + (foot - brow) * .3f * t; }
     if (segment == 2f) { lay = brow + (foot - brow) * (.3f + .3f * t); }
     if (segment == 3f) { lay = brow + (foot - brow) * (.6f + .4f * t); }
-    // The lip digs in and throws the water ahead of it up again.
-    let since = s.time.x - s.time.y;
-    let splash = s.form.z * smoothstep(-.12f, .08f, since) * (1f - smoothstep(.35f, .9f, since));
-    let ragged = .45f + .75f * smoothstep(.2f, .95f, .55f * wavering(vec2<f32>(s.shore.x * .7f, 3.7f)) + .6f * wavering(vec2<f32>(s.shore.x * 2.3f, 9.1f)));
-    let past = (p.x - 2f * head - .15f * h + .9f * max(since, 0f)) / (.4f * h + .1f);
-    p.y += splash * .55f * h * ragged * exp(-past * past) * smoothstep(4f, 4.2f, v);
+    // It goes up in jets, close together and of every height, and leans the way it was thrown: steep behind, hollow ahead.
+    let jets = .55f * wavering(vec2<f32>(s.shore.x * .7f, 3.7f)) + .6f * wavering(vec2<f32>(s.shore.x * 2.3f, 9.1f));
+    let spiked = wavering(vec2<f32>(s.shore.x * 5.1f, 23f + 2f * max(since, 0f)));
+    let ragged = (.35f + .8f * smoothstep(.2f, .95f, jets)) * (.45f + 1.1f * spiked * spiked);
+    let past = (p.x - landing) / (.4f * h + .1f);
+    let jet = splash * ragged * select(exp(-1.5f * past), exp(-5f * past * past), past < 0f) * smoothstep(4f, 4.2f, v);
+    p += vec2<f32>(.45f * jet * jet, .8f * jet) * h;
     // The bore runs ahead in some places and hangs back in others, and stands higher where it does.
     let surge = wavering(vec2<f32>(s.shore.x * .13f, 7f)) + .4f * wavering(vec2<f32>(s.shore.x * .37f, 3f - .15f * s.time.x)) - .7f;
     p.x += bore * smoothstep(.3f, 1f, v) * surge * (.5f + .8f * h);

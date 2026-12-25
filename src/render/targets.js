@@ -257,7 +257,7 @@ function allocateSceneTargets(w,h,profile) {
   if (h<canvas.height) canvas.height=h;
   if (w!==canvas.width) canvas.width=w;
   if (h!==canvas.height) canvas.height=h;
-  const mirrorScale = Math.min(profile.mirrorScale, 768 / Math.max(w, h));
+  const mirrorScale = Math.min(profile.mirrorScale, 1440 / Math.max(w, h));
   RT.mirrorW = Math.max(2, Math.round(w * mirrorScale)); RT.mirrorH = Math.max(2, Math.round(h * mirrorScale));
   // Sixteen bits cannot separate land beyond a few hundred metres: every distant
   // ridge then passes the depth test and runs the whole land shader.

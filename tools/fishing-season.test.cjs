@@ -253,7 +253,7 @@ test('fishing splash particles do not shift the next cast or its seeded voyage s
     }
 
     const [none,small,large]=[0,.652,.695].map(nextCast);
-    assert.deepEqual([none.particles,small.particles,large.particles],[0,13,14]);
+    assert.deepEqual([none.particles,small.particles,large.particles],[0,21,23]);
     assert.deepEqual([none.visualDraws,small.visualDraws,large.visualDraws],[0,0,0]);
     for (const cast of [small,large]) {
       assert.equal(cast.threshold,none.threshold);

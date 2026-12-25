@@ -92,8 +92,9 @@ function hawser(mesh,lines) {
     const x=.27+r*Math.cos(a), z=2.62+.93*r*Math.sin(a);
     return new Vector3(x+.010*wander(turn*1.3,8),lines.deckSurface(z)+.018+.026*Math.floor(turn/2.999)+.004*wander(i*.6,1),z);
   });
-  points.push(...[[.16,.02,2.48],[.05,.018,2.44],[-.04,.018,2.55]].map(([x,h,z])=>new Vector3(x,lines.deckSurface(z)+h,z)));
-  agedCord(mesh,{points,radius:.0135,segments:190,sides:6,tint:[.150,.118,.080]});
+  // Its end leaves the top turn along the lay and drops to the boards outside the coil.
+  points.push(...[[.20,.128,2.765],[.105,.10,2.725],[.045,.035,2.64],[.035,.014,2.54],[.06,.014,2.44],[.03,.014,2.36],[-.05,.014,2.34],[-.12,.014,2.40]].map(([x,h,z])=>new Vector3(x,lines.deckSurface(z)+h,z)));
+  agedCord(mesh,{points,radius:.0135,segments:640,sides:8,tint:[.150,.118,.080],cutEnds:true});
 }
 
 export function stowDeckGear(mesh,lines) {

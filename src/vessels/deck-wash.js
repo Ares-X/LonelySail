@@ -6,7 +6,8 @@ import { junkBulwarkHeight } from './junk-geometry.js';
 
 import { createDeckWater } from './deck-water.js';
 
-function edge(ship,z) {
+/** Top of the rail abreast of z, on the positive side: [x,y,z] in the hull's own frame. */
+export function railTop(ship,z) {
   const lines=hullData(ship);
   if(ship.hullOffset)return [ship.hullOffset+lines.halfBeam(z),lines.canoeRim(z),z];
   if(ship.id==='sloop')return [lines.halfBeam(z)+.021,lines.deck(z)+ship.coaming,z];
@@ -23,7 +24,7 @@ const DeckWash = {
     this.ship=ship;
     this.rails=[];
     for(const z of [-junkDeckWashSpan,0,junkDeckWashSpan]){
-      const [x,y]=edge(ship,z);
+      const [x,y]=railTop(ship,z);
       this.rails.push([x,y,z],[-x,y,z]);
     }
   },
@@ -41,7 +42,7 @@ const DeckWash = {
         if(Math.max(a,b)<.015 && Math.max(wet,this.water[i+2])<.02)continue;
         let start=M4.xform(m,this.rails[i]);
         for(let j=0;j<4;j++){
-          const point=edge(boat.ship,this.rails[i][2]+(j+1)*junkDeckWashSpan/4);
+          const point=railTop(boat.ship,this.rails[i][2]+(j+1)*junkDeckWashSpan/4);
           point[0]*=sign;
           const end=M4.xform(m,point);
           const step=.25*(b-a);

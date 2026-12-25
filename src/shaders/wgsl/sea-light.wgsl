@@ -856,7 +856,10 @@ fn rockFilm(survey: vec4<f32>, place: vec2<f32>, crossing: vec2<f32>, height: f3
     let turns = 0.27f - phase * 0.15915494f - ragged;
     let since = fract(turns) * 6.2831853f / omega;
     let behind = since * min(omega / unnamed.uW[0i].z, sqrt(9.81f * max(0.55f, unnamed.uTide - bed)));
-    let uv = (place + seaward * (0.35f * since) + warp * 0.75f) * 0.25f;
+    // Slow bends draw the film aside, and its finer cells lie askew to the coarser ones: seen from above neither makes rows.
+    let bent = place + 1.3f * sin(place.yx * vec2<f32>(0.29f, 0.23f) + 1.7f * sin(place * vec2<f32>(0.11f, 0.17f)));
+    let uv = (bent + seaward * (0.35f * since) + warp * 0.75f) * 0.25f;
+    let askew = mat2x2<f32>(0.8f, 0.6f, -0.6f, 0.8f);
     let broad = textureSampleGrad(uSeaFilm_image, uSeaFilm_sampler, uv, dx * 0.25f, dy * 0.25f);
     let pockets = smoothstep(0.25f, 0.74f, 0.45f * cove + 0.33f * fissures + 0.22f * broad.w);
     let web = clamp(0.94f * broad.z + 0.43f * broad.w, 0f, 1f);
@@ -876,8 +879,8 @@ fn rockFilm(survey: vec4<f32>, place: vec2<f32>, crossing: vec2<f32>, height: f3
     // Streaks lie along the way the wave went. Turning one pattern with the coast would swirl it, so blend the two
     // nearest of four fixed ones.
     let quarter = fract(atan2(seaward.y, seaward.x) / 3.1415927f + 1f) * 4f;
-    let comb = mix(combed(floor(quarter), place + 0.8f * warp, dx, dy), combed((floor(quarter) + 1f) % 4f, place + 0.8f * warp, dx, dy), fract(quarter));
-    let bubbles = textureSampleGrad(uSeaFilm_image, uSeaFilm_sampler, uv * 3.3f + vec2<f32>(0.31f, 0.17f), dx * 0.825f, dy * 0.825f);
+    let comb = mix(combed(floor(quarter), bent + 0.8f * warp, dx, dy), combed((floor(quarter) + 1f) % 4f, bent + 0.8f * warp, dx, dy), fract(quarter));
+    let bubbles = textureSampleGrad(uSeaFilm_image, uSeaFilm_sampler, askew * uv * 3.3f + vec2<f32>(0.31f, 0.17f), askew * dx * 0.825f, askew * dy * 0.825f);
     // A heavy sea goes over along nearly its whole length and leaves far more white behind it.
     let gale = smoothstep(0.5f, 1.8f, run);
     let heavy = smoothstep(0.16f - 0.14f * gale, 0.62f - 0.2f * gale, 0.5f * tumble.w + 0.32f * fissures + 0.18f * cove);

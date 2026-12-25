@@ -15,20 +15,20 @@ import { sideRandom, voyageRandom } from '../core/voyage-seed.js';
 import { Snd } from '../voyage/aboard.js';
 
 /* ---------------- seabirds ---------------- */
-const BIRD_MAX = 80;
+const BIRD_MAX = 80, CLOSE_BIRDS = 26, CLOSE_TRIS = 238;
 // A suppressed call must not change the random stream used by flight and fishing.
 const soaringRandom=mulberry32(0x534f4152);
 const birdSoundRandom = sideRandom(0x25a9f348);
 // Opportunistic tern dives and their spray are visual, not voyage draws.
 const ternDiveRandom = mulberry32(0x5445524e);
 const ternSprayRandom = mulberry32(0x54535052);
-// A nearby albatross needs a neck, curved airfoils and dark primaries that survive a bank.
+// Every bird near the eye has a neck, curved airfoils and dark primaries that survive a bank.
 // Positions are fractions of half-span in the bird's moving frame.
-function buildGlidingBird(mesh, point, halfSpan, flap, wrist, t) {
+const ALBATROSS={white:[.86,.85,.79],grey:[.72,.71,.68],primary:[.21,.20,.19],gold:[.66,.51,.33]};
+function buildGlidingBird(mesh, point, halfSpan, flap, wrist, t, {white,grey,primary,gold}=ALBATROSS) {
   const at=(fore,side,up)=>point(fore*halfSpan,side*halfSpan,up*halfSpan);
   const origin=point(0,0,0);
   const normal=(fore,side,up)=>norm3(point(fore,side,up).map((v,i)=>v-origin[i]));
-  const white=[.86,.85,.79], grey=[.72,.71,.68], primary=[.21,.20,.19], gold=[.66,.51,.33];
   const profile=[[-.37,.022,.020,.012],[-.26,.070,.058,.013],[-.10,.104,.095,0],
     [.05,.114,.102,.006],[.16,.086,.084,.036],[.23,.066,.068,.079],[.286,.072,.073,.096],[.342,.046,.045,.091]];
   let prev=null, prevN=null;
@@ -80,7 +80,7 @@ function buildGlidingBird(mesh, point, halfSpan, flap, wrist, t) {
 }
 const Birds = {
   list: [], soup: null, albaT: 60, vT: 50, flocked: new Set(), callT: 3,
-  init() { this.soup = new Soup(BIRD_MAX*20+4*238,coastMaterial.flightFeathers); },
+  init() { this.soup = new Soup(BIRD_MAX*20+CLOSE_BIRDS*CLOSE_TRIS,coastMaterial.flightFeathers); },
   add(o,random=voyageRandom) { if (this.list.length >= BIRD_MAX) return null; const b = Object.assign({ ph: random() * TAU, bank: 0, t: 0, flapK: 0, glide: 0 }, o); this.list.push(b); return b; },
   soarAcrossSwell(){
     const [fx,fz]=Boat.fwd();
@@ -289,8 +289,7 @@ const Birds = {
     let closeBirds=0;
     for (const b of this.list) {
       const [x,y,z]=b.p, span=b.span;
-      const detailed=(b.kind==='alba' || b.lowPass) && closeBirds<4 &&
-        Math.hypot(x-Cam.pos[0],y-Cam.pos[1],z-Cam.pos[2])<115;
+      const detailed=closeBirds<CLOSE_BIRDS && Math.hypot(x-Cam.pos[0],y-Cam.pos[1],z-Cam.pos[2])<(b.kind==='alba' ? 115 : 80);
       // Preserve the original detail budget and order across camera turns.
       if (detailed) closeBirds++;
       // Include flexed wing tips and birds visible only in the reflection.
@@ -304,9 +303,10 @@ const Birds = {
       const fl=Math.sin(b.ph)*.75*b.flapK+(1-b.flapK)*.25, fl2=Math.sin(b.ph-.6)*.95*b.flapK+(1-b.flapK)*-.77;
       const L = span * 0.5;
       if (detailed) {
-        // The two low-flying gulls have broader wing chords at their own span.
-        const point=b.lowPass?(fore,side,up)=>P(fore*1.19,side,up*1.12):P;
-        buildGlidingBird(soup,point,L,fl+.048*Math.sin(b.t*1.45+.2),fl2,b.t); continue;
+        // Coast birds are stouter than an albatross and carry a broader wing for their span.
+        const coast=b.kind!=='alba', point=coast?(fore,side,up)=>P(fore*1.19,side,up*1.12):P;
+        const coat=coast ? {white:b.cBody,grey:b.cWing,primary:scale3(b.cWing,.25),gold:[.59,.44,.23]} : ALBATROSS;
+        buildGlidingBird(soup,point,L,fl+.048*Math.sin(b.t*1.45+.2),fl2,b.t,coat); continue;
       }
       const nose=P(L*.35,0,L*.07), tail=P(-L*.41,0,0), top=P(.04*L,0,.115*L), belly=P(.03*L,0,-.085*L);
       const left=P(.03*L,-.079*L,0), right=P(.03*L,.079*L,0);

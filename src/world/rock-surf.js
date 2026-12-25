@@ -12,7 +12,7 @@ import { Tide } from './tide.js';
 const RAYS = 64, RAYS_PER_SURVEY = 8, SURVEY_EVERY = 1 / 30, REACH = 260, STEP = 2;
 const SPLASHES = 8, SPLASH_LIFE = 7;
 // The spray of the shore, off the rock and under a falling lip, shares the drop buffer with whales, birds and the fishing line.
-const DROP_SHARE = 900;
+const DROP_SHARE = 1500;
 const aloft = [];
 // How many of the wanted drops there is room for; they count until they have fallen.
 export function shoreDrops(wanted, life, t) {

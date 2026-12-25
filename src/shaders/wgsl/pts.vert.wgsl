@@ -89,8 +89,8 @@ fn preparePoint() {
     let _e118 = aP_1.w;
     spriteDiameter = (_e115 * (0.6f + (0.9f * (1f - _e118))));
     vEllipse = vec3<f32>(1f, 0f, 1f);
-    // Only live phosphorescent droplets in front of the near clip stretch.
-    passesAffectsShape = vPhosphor > 0.002f;
+    // Live drops in front of the near clip stretch along their flight; the soft clusters do not.
+    passesAffectsShape = vPhosphor > 0.002f || vBig < 0.5f;
     let _e129 = passesAffectsShape;
     passesLifeCheck = _e129;
     if _e129 {

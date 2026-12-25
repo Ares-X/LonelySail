@@ -1,5 +1,6 @@
 import { TAU, add3, clamp, lerp, mix3, norm3, scale3, smooth } from '../core/math.js';
 import { MeshBuilder } from '../vessels/geometry.js';
+import { gather, mottle } from '../vessels/parts/sculpt.js';
 import { vesselMesh } from '../vessels/vessel-mesh.js';
 
 /* The angler's hands: a fingerless deck glove with bare fingertips. Each pose is a set of
@@ -44,7 +45,7 @@ function handBones(grip,{wrap=1,under=false}) {
   const lie=grip+.0112, tip=Math.min(1.75,.062/lie);
   const thumbLine=[[base+.002,.013,-.020],at(Math.PI-.42*tip,lie+.004,.010),at(Math.PI-.78*tip,lie,.028),at(Math.PI-1.18*tip,lie-.001,.043)];
   const thumbBones=thumbLine.slice(1).map((p,i)=>[thumbLine[i],p,[.0148,.0125,.0108][i],[.0125,.0108,.0086][i]]);
-  return {fingers,palm,thumb:thumbBones,wrist};
+  return {fingers,palm,thumb:thumbBones,wrist,forearm:norm3(add3(wrist,scale3(palm.at(-1)[0],-1)))};
 }
 
 function buildField({fingers,palm,thumb}) {
@@ -132,58 +133,74 @@ function handSurface(grip,shape) {
       c.push(...mix3(mix3(leather,worn,.75*knuckle),hem,edge)); m.push(LEATHER);
     }
   }
-  return {p,n,c,m,index,wrist:bones.wrist};
+  return {p,n,c,m,index,wrist:bones.wrist,forearm:bones.forearm};
 }
 
 const poses=new Map();
-/** A right hand closed round a cylinder of the given radius on local z. `wrist` is where the sleeve begins. */
+/** A right hand closed round a cylinder of the given radius on local z. `wrist` is where the sleeve begins, `forearm` the way it runs from there. */
 export function handMesh(grip,shape={}) {
   const key=[grip,shape.wrap??1,shape.under??false].join('/');
   let mesh=poses.get(key);
   if(!mesh){
-    const {p,n,c,m,index,wrist}=handSurface(grip,shape);
+    const {p,n,c,m,index,wrist,forearm}=handSurface(grip,shape);
     mesh=vesselMesh([p,n,c,m].map((data,loc)=>({loc,size:loc===3?1:3,data:Float32Array.from(data)})),new Uint16Array(index));
-    mesh.wrist=wrist;
+    Object.assign(mesh,{wrist,forearm});
     poses.set(key,mesh);
   }
   return mesh;
 }
 
-// A sleeve runs along the seventeen nodes of the rod's bending shader, one unit from shoulder to cuff.
-const SLEEVE_START=.271;
+// A sleeve runs along the seventeen nodes of the rod's bending shader, one unit from shoulder to wrist.
+const SLEEVE_START=.271, ARM=.62;
 export const SLEEVE_END=1.27;
+const wool=[.054,.054,.056], rubbed=[.135,.128,.118], knit=[.034,.052,.064];
+/** The skipper's coat sleeve and the knitted cuff under it: the same cloth he wears at the helm. */
 export function buildSleeve() {
-  const b=new MeshBuilder(), rows=[], colors=[], coat=[.052,.083,.079], pale=[.098,.140,.130];
-  for(let i=0;i<=76;i++){
-    const u=i/76, row=[], tint=[];
-    const cuff=smooth(.905,.925,u), size=lerp(.066,.037,smooth(0,.90,u))+.0055*cuff;
-    for(let j=0;j<=28;j++){
-      const a=TAU*j/28;
-      // Cloth gathers inside the elbow and rides up in rings above the cuff.
-      const gather=Math.exp(-(((u-.53)/.11)**2)), above=smooth(.58,.88,u)*(1-cuff);
-      const fold=.0062*gather*Math.sin(74*u+1.7*Math.sin(a+.6))*(.45+.55*Math.cos(a-1.2))
-        +.0040*above*Math.sin(96*u+2.1*Math.sin(a)+Math.sin(2*a))+.0016*Math.sin(23*u+3*a);
-      const r=size+fold;
-      row.push([r*Math.cos(a),r*Math.sin(a),lerp(SLEEVE_START,SLEEVE_END,u)]);
-      tint.push(cuff>.5 ? scale3(pale,.82) : mix3(coat,pale,clamp(.32+85*fold,0,1)));
+  const b=new MeshBuilder(), sides=60;
+  // [place along the arm, radius, what it is: coat, turned hem, dark lining, knit]
+  const rows=[];
+  for(let i=0;i<=96;i++){ const u=.875*i/96; rows.push([u,lerp(.068,.046,smooth(0,.95,u)),0]); }
+  rows.push([.879,.0472,1],[.886,.0475,1],[.889,.0455,1],[.886,.0425,2],[.850,.0370,2]);
+  for(let i=0;i<=22;i++)rows.push([lerp(.850,.996,i/22),lerp(.0365,.0375,i/22)+.0016*Math.sin(Math.PI*i/22),3]);
+  rows.push([1,.0350,3],[.995,.0270,2]);
+  const points=[],colors=[];
+  for(const [u,size,part] of rows){
+    const row=[],tint=[],s=u*ARM;
+    for(let j=0;j<=sides;j++){
+      const a=TAU*(j%sides)/sides, x=Math.cos(a), y=Math.sin(a);
+      if(part===3){
+        const rib=[1,0,-1,0][j%4], stitch=.5+.5*Math.sin(s*1150);
+        row.push([(size+.0011*rib)*x,(size+.0011*rib)*y,lerp(SLEEVE_START,SLEEVE_END,u)]);
+        tint.push(scale3(knit,.78+.30*rib+.22*stitch)); continue;
+      }
+      // The elbow hangs, so the crook of the arm faces up. Cloth crowds together there and pulls smooth below it.
+      const bend=Math.exp(-(((u-.52)/.13)**2)), inside=smooth(-.05,.85,y), wander=1.7*Math.sin(a+1)+.8*Math.sin(2*a+2.1);
+      const slide=mottle(s*9+1,1.3*x+4,1.3*y+4), free=1-smooth(.79,.87,u);
+      const fold=part===0 ? .0110*bend*inside*gather(s*150+wander)-.0060*bend*smooth(.1,.9,y)
+        +free*((.0120*slide*gather(s*62+1.6*wander+6*slide)+.0075*gather(s*34-2*a+1+4*slide))*(1-.45*bend))
+        +.0030*smooth(.74,.85,u)*gather(3*a+s*30) : .0030*gather(3*a+s*30);
+      const r=size+fold, soil=.80+.36*mottle(3*x+3,3*y,s*11);
+      row.push([1.05*r*x,.95*r*y,lerp(SLEEVE_START,SLEEVE_END,u)]);
+      // The nap wears off the crests and off the point of the elbow; salt dries above the hem.
+      const worn=clamp(.55*Math.exp(-(((u-.56)/.09)**2))*smooth(.2,.9,-y)*(.5+mottle(9*x,9*y,s*60))+24*Math.max(0,fold),0,.7);
+      const salt=part===0 ? .30*Math.exp(-(((.862-u+.03*(mottle(4*x,4*y,2)-.5))/.012)**2)) : 0;
+      const cloth=mix3(mix3(scale3(wool,soil),rubbed,part===1?.35:worn),[.300,.285,.250],salt);
+      tint.push(scale3(cloth,part===2?.22:1-.45*smooth(.002,-.007,fold)));
     }
-    rows.push(row); colors.push(tint);
+    points.push(row); colors.push(tint);
   }
-  // The cuff turns in to the wrist, so the glove goes into a sleeve and not a pipe.
-  for(const [r,z] of [[.036,1],[.028,.985]]){
-    rows.push(Array.from({length:29},(_,j)=>{const a=TAU*j/28;return [r*Math.cos(a),r*Math.sin(a),lerp(SLEEVE_START,SLEEVE_END,z)];}));
-    colors.push(Array(29).fill(scale3(coat,r>.030?.8:.25)));
-  }
-  b.grid(rows,colors,CLOTH);
+  b.grid(points,colors,CLOTH);
   return b.build();
 }
 
-/** Nodes of a relaxed arm. The elbow is a bend in one piece of cloth, not a joint between two pipes. */
-export function armNodes(shoulder,elbow,wrist,nodes=new Float32Array(51)) {
-  const a=mix3(shoulder,elbow,.78), b=mix3(wrist,elbow,.62);
+/** Nodes of a relaxed arm. The elbow is a bend in one piece of cloth, not a joint between two pipes, and the forearm runs on in the line of the wrist. */
+export function armNodes(shoulder,elbow,{wrist,forearm},nodes=new Float32Array(51)) {
+  const a=mix3(shoulder,elbow,.78), toElbow=add3(elbow,scale3(wrist,-1)), reach=Math.hypot(...toElbow);
+  const along=norm3(add3(scale3(toElbow,.4/reach),scale3(forearm,.9)));
+  const b=add3(wrist,scale3(along,.62*reach)), end=add3(wrist,scale3(forearm,-.024));
   for(let i=0;i<=16;i++){
     const t=i/16,s=1-t;
-    for(let d=0;d<3;d++)nodes[i*3+d]=s*s*s*shoulder[d]+3*s*s*t*a[d]+3*s*t*t*b[d]+t*t*t*wrist[d];
+    for(let d=0;d<3;d++)nodes[i*3+d]=s*s*s*shoulder[d]+3*s*s*t*a[d]+3*s*t*t*b[d]+t*t*t*end[d];
   }
   return nodes;
 }

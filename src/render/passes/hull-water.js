@@ -176,14 +176,19 @@ function nearTile() {
   const perMetre = N/HullWater.span;
   return [inTile(HullWater.originX)*perMetre, inTile(HullWater.originZ)*perMetre, perMetre, state.strength];
 }
+/** The height of that water, for what floats in it. */
+export function bindNearWater(P) {
+  const newest = state.last;
+  bindTexture(P, 'uHullWave', raised.texture);
+  setU(P, 'uNearTile', nearTile());
+  setU(P, 'uNearCentre', [newest ? newest.centreX - HullWater.originX : 0, newest ? newest.centreZ - HullWater.originZ : 0, .5*HullWater.span]);
+}
 export function bindHullWater(P) {
-  bindTexture(P, 'uHullWave', raised.texture); bindTexture(P, 'uHullSlope', slopes.texture);
+  bindNearWater(P);
+  bindTexture(P, 'uHullSlope', slopes.texture);
   bindTexture(P, 'uFroth', froths[state.froth].froth); bindTexture(P, 'uFrothDrift', froths[state.froth].drift);
   bindTexture(P, 'uBubbleRaft', bubbleRaft);
-  const perMetre = N/HullWater.span, newest = state.last;
-  const x = newest ? newest.centreX - HullWater.originX : 0, z = newest ? newest.centreZ - HullWater.originZ : 0;
-  setU(P, 'uNearTile', nearTile());
+  const perMetre = N/HullWater.span;
   // The foam's pattern repeats a whole number of times over its tile.
   setU(P, 'uFrothTile', [inTile(HullWater.originX, 2*HullWater.span)*perMetre/F, inTile(HullWater.originZ, 2*HullWater.span)*perMetre/F, perMetre/F, Math.round(2*HullWater.span/2.048)]);
-  setU(P, 'uNearCentre', [x, z, .5*HullWater.span]);
 }

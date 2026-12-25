@@ -1,5 +1,5 @@
 // A seaman's shore-going wool, worn to sea for thirty years: pale with salt along every hem, rubbed at elbow and knee, and folded where he bends.
-import { TAU, add3, clamp, lerp, mix3, norm3, scale3, smooth } from '../../core/math.js';
+import { TAU, add3, clamp, cross3, lerp, mix3, norm3, scale3, smooth } from '../../core/math.js';
 import { vesselMaterial } from '../materials.js';
 import { gather, limb, mottle } from './sculpt.js';
 
@@ -37,16 +37,33 @@ export function boot(mesh,at,{top,ankle,toe,heel,sole=[0,-1,0],leather}) {
   };
   // The leg of the boot creases at the ankle; its top stands off the trouser.
   limb(mesh,at,[[...top,.070],[...add3(top,scale3(add3(ankle,scale3(top,-1)),.05)),.074],[...mix3(top,ankle,.5),.064],[...mix3(top,ankle,.82),.056],[...ankle,.052]],
-    {rings:14,sides:18,mat:cloth,dress:f=>[.005*smooth(.45,.9,f.t)*gather(f.s*95+1.5*Math.sin(f.a+1))+.002*Math.sin(3*f.a+f.s*20),f.t<.04?scale3(leather,.35):scuffed(f,1)]});
+    {rings:26,sides:28,mat:cloth,dress:f=>[.005*smooth(.45,.9,f.t)*gather(f.s*95+1.5*Math.sin(f.a+1))+.002*Math.sin(3*f.a+f.s*20),f.t<.04?scale3(leather,.35):scuffed(f,1)]});
   const along=norm3(add3(toe,scale3(heel,-1))), flat=out=>out[0]*sole[0]+out[1]*sole[1]+out[2]*sole[2];
   const line=t=>add3(heel,scale3(add3(toe,scale3(heel,-1)),t));
   // Foot: heel, instep, ball and a blunt toe, flat below.
   limb(mesh,at,[[...line(-.045),.0005],[...line(-.03),.020],[...line(.02),.040],[...line(.18),.050],[...line(.42),.053],[...line(.68),.050],[...line(.88),.042],[...line(.99),.024],[...line(1.012),.0005]],
-    {rings:16,sides:20,mat:cloth,seed:norm3([along[2],0,-along[0]]),dress:f=>{
-      const down=flat(f.out), r=f.p[3], high=smooth(.50,.12,f.t)*Math.min(.030,.75*r)*Math.max(0,-down);
+    {rings:34,sides:36,mat:cloth,seed:norm3([along[2],0,-along[0]]),dress:f=>{
+      const down=flat(f.out), r=f.p[3], high=smooth(.62,.20,f.t)*smooth(-.02,.10,f.t)*Math.min(.052,1.1*r)*Math.max(0,-down)**1.5;
       const under=down>.55?-(r*down-.034)/Math.max(.6,down)*smooth(.02,.1,f.t)*smooth(1,.9,f.t):0;
-      return [Math.min(0,under)+high+.0022*smooth(.45,.6,f.t)*smooth(.85,.7,f.t)*gather(f.t*60)*Math.max(0,-down),down>.62?scale3(leather,.45):scuffed(f,4)];
+      return [Math.min(0,under)-.005*smooth(.2,.45,down)*smooth(.02,.1,f.t)*smooth(1,.9,f.t)+high+.0022*smooth(.45,.6,f.t)*smooth(.85,.7,f.t)*gather(f.t*60)*Math.max(0,-down),down>.62?scale3(leather,.45):scuffed(f,4)];
     }});
+  // A sewn sole stands out all round as a welt. Under the arch it lifts between the heel and the ball.
+  const across=norm3(cross3(sole,along)), rand=scale3(leather,.42), dust=[.150,.122,.090];
+  const last=[[-.048,.004],[-.040,.018],[-.02,.032],[.03,.041],[.16,.047],[.38,.049],[.52,.050],[.70,.048],[.84,.043],[.94,.032],[1.0,.017],[1.022,.004]];
+  const wide=t=>{ let i=0; while(i<last.length-2 && last[i+1][0]<t)i++; return lerp(last[i][1],last[i+1][1],clamp((t-last[i][0])/(last[i+1][0]-last[i][0]),0,1)); };
+  const edge=(a,out,down)=>{
+    const full=.487-.535*Math.cos(a), t=lerp(.487,full,Math.min(1.01,1+out)), w=wide(full)*(1+out)*Math.sign(Math.sin(a))*(1-Math.exp(-14*Math.abs(Math.sin(a))));
+    const p=add3(line(t),add3(scale3(across,w),scale3(sole,down(t))));
+    return at(...p);
+  };
+  const arch=t=>.007*smooth(.24,.29,t)*(1-smooth(.46,.60,t)), sprung=t=>.006*smooth(.80,1.02,t), bed=t=>.0345-arch(t)-sprung(t);
+  const strip=(rows,tint)=>{
+    const round=Array.from({length:49},(_,i)=>TAU*(i%48)/48);
+    mesh.grid(round.map(a=>rows.map(([out,down])=>edge(a,out,down))),round.map(a=>rows.map((_,j)=>mix3(tint[j],dust,.35*mottle(a*5,j*3,2)))),cloth);
+  };
+  strip([[-.12,t=>.0205-sprung(t)],[.10,t=>.0215-sprung(t)]],[scale3(rand,.6),scale3(leather,.9)]);
+  strip([[.10,t=>.0215-sprung(t)],[.12,t=>.0245-sprung(t)],[.05,bed]],[scale3(leather,.9),rand,rand]);
+  strip([[.05,bed],[-.97,bed]],[rand,scale3(rand,.7)]);
 }
 
 // Rows of the coat from the lap up: [height, half width, half depth, how far forward]. The oilcloth spreads where he sits.

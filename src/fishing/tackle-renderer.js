@@ -1,8 +1,9 @@
 import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
+import { railTop } from '../vessels/deck-wash.js';
 import { hullData } from '../vessels/hull-data.js';
 import { Globe } from '../world/geography.js';
-import { M4, TAU, add3, angWrap, clamp, cross3, lerp, mix3, norm3, scale3, smooth } from '../core/math.js';
+import { M4, TAU, add3, angWrap, clamp, cross3, dot3, lerp, mix3, norm3, scale3, smooth } from '../core/math.js';
 import { State, bindTexture, draw as drawMesh, setU, updateBuffer } from '../render/gpu.js';
 import { PR } from '../render/programs.js';
 import { reflectionTex, shadowTex } from '../render/static-targets.js';
@@ -26,6 +27,7 @@ import { deckSpot, deckStains, planAboard } from './deck-flop.js';
 import { NetBag, netHoop, netRim } from './net-bag.js';
 import { bentRodTip } from './rod-blank.js';
 import { SLEEVE_END, armNodes, buildSleeve, handFrame, handMesh } from './angler-hand.js';
+import { Cam } from '../voyage/camera.js';
 import { leaderTurns, readFishSurfacePoint, retainFishMouth } from './fish-mesh-surface.js';
 import { landedFishFor, landedFishMesh } from './landed-fish-models.js';
 import { buildStockFish } from './stock-fish.js';
@@ -424,6 +426,10 @@ const FishingVisual = {
     turned(pole,[[.0120,0],[.0135,.04],[.0142,.5],[.0150,.96],[.0165,.985],[.0150,1],[0,1.002]],[.33,.185,.080],LACQUER,{sides:18});
     turned(pole,[[.0128,.0],[.0162,.004],[.0165,.060],[.0150,.068]],[.52,.34,.12],METAL,{sides:18});
     this.netPole=pole.build();
+    // One metre of laid hemp, thick as a thumb.
+    const rope=new MeshBuilder();
+    rope.cyl([0,0,0],[0,0,1],.011,.011,8,[.30,.235,.140],4,true);
+    this.rope=rope.build();
     // In the quarter view the rod foot sits in a bronze swivel socket at the rail.
     const holder=new MeshBuilder();
     bar(holder,[[[0,-.85,-.67],.024,.024],[[0,-.11,-.16],.021,.021]],[.115,.082,.050],METAL,16);
@@ -875,21 +881,24 @@ const FishingVisual = {
     return this.transferPose({p:pos,yaw,pitch:clamp(-Math.atan2(nose-tail,L*.64),-.48,.48),
       roll:-.38+.10*Math.sin(Fishing.age*1.29),species:fish.species,length:L,visualSeed:fish.visualSeed});
   },
-  // Head forward against the starboard side, half awash, held by two ropes.
+  // Head forward against the starboard side, half awash, a turn of rope round it fore and aft and both ends over the rail.
+  // Heights are those of the open sea: the shader adds the water the hull itself pushes about.
   lashedPose(fish){
-    const ship=Boat.ship,L=fish.length,lines=hullData(ship);
+    const ship=Boat.ship,L=fish.length,lines=hullData(ship),[width,height]=this.bodyHalf(fish);
     const a=Boat.heading,side=[-Math.cos(a),0,Math.sin(a)],fore=[Math.sin(a),0,Math.cos(a)];
     const z=-.06*ship.length, out=ship.hullOffset+lines.halfBeam(z)+.09*L;
     const at=(along,across)=>add3(add3([Boat.x,0,Boat.z],scale3(side,across)),scale3(fore,z+along));
     const p=at(0,out),head=at(.33*L,out),tail=at(-.33*L,out);
     const h=Waves.height(head[0],head[2]),t=Waves.height(tail[0],tail[2]);
-    p[1]=(h+t)*.5+.012*L;
-    const ropes=[.24,-.36].map(k=>{
-      const cleat=M4.xform(Boat.model,[-(ship.hullOffset+lines.halfBeam(z+k*L)-.03),lines.deck(z+k*L)+.12,z+k*L]);
-      const girth=at(k*L,out); girth[1]=lerp(t,h,(k+.33)/.66)+(k>0?.06:.01)*L;
-      return [cleat,girth];
+    p[1]=(h+t)*.5-.024*L;
+    const pitch=-Math.atan2(h-t,.66*L),roll=1.15, body=M4.trs(p,a,pitch,roll);
+    const ropes=[[.20,.90],[-.35,.34]].map(([k,girth])=>{
+      const turn=[1.08*girth*width,1.08*girth*height], ring=[0,1,2,3,4,5,6,7,8,9,10,11,12].map(i=>M4.xform(body,[turn[0]*Math.cos(TAU*i/12),turn[1]*Math.sin(TAU*i/12),k*L]));
+      const [x,y]=railTop(ship,z+k*L), deck=lines.deck(z+k*L), rail=q=>M4.xform(Boat.model,q);
+      const knot=ring.reduce((a,b)=>b[1]>a[1]?b:a);
+      return {ring,knot,rail:rail([-x-.012,y+.014,z+k*L]),inside:rail([-x+.10,y+.012,z+k*L]),cleat:rail([-x+.13,Math.max(deck+.05,y-.24),z+k*L-.05])};
     });
-    return {p,yaw:a,pitch:-Math.atan2(h-t,.66*L),roll:1.15,ropes};
+    return {p,yaw:a,pitch,roll,ropes,afloat:[head[0],head[2],tail[0],tail[2]]};
   },
   trophyCamera(pose=this.specimenPose()){
     // Stand off the port quarter so the real hull and waterline give the animal scale.
@@ -1296,9 +1305,9 @@ const FishingVisual = {
       const t=Math.atan2(-.57*model[9],-.34*model[1]);
       low=M4.xform(model,scale3([.34*Math.cos(t),.10,.57*Math.sin(t)],scale));
     }
-    // Brace inside the coaming. The shoulder heels with the deck while
-    // the palm slides on the shaft and the hoop follows the water.
-    const shoulder=add3(g,M4.xdir(Boat.model,[-.56,.13,.27]));
+    // The angler leans out over the rail to see into the net, so the arm on the shaft comes from beside those eyes.
+    // With the catch alongside we look back at the boat, and the arm reaches over the coaming.
+    const shoulder=landed?add3(g,M4.xdir(Boat.model,[-.56,.13,.27])):shoulderBehind({eye:Cam.pos,look:Cam.tgt},-1);
     // Slide the support hand from the crank onto the butt. Once the fish settles the
     // net can rest at the gunwale while the angler still gathers line with the free hand.
     const moving=landed?1:active?smooth(0,.16,age):0;
@@ -1318,7 +1327,7 @@ const FishingVisual = {
     const lashed=Boat.lashed;
     if((m!=='off' || lashed) && !this.rigs)this.buildTackle();
     const P=PR.tackle;
-    bindTexture(P,'uSkyReflection',reflectionTex);bindTexture(P,'uBoatShadow',shadowTex);
+    bindTexture(P,'uSkyReflection',reflectionTex);bindTexture(P,'uBoatShadow',shadowTex);setU(P,'uRiding',[0,0]);
     setU(P,'uLightVP',lightVP);setU(P,'uVP',vp);setU(P,'uEye',eye);setU(P,'uMirror',+mirrored);
     setU(P,'uSun',Sky.sunDir);setU(P,'uDirect',Sky.sunCol);setU(P,'uMoon',Sky.moonDir);
     setU(P,'uMoonlight',Sky.moonCol);setU(P,'uAmbient',Sky.ambTop);setU(P,'uLower',Sky.ambBot);
@@ -1352,8 +1361,12 @@ const FishingVisual = {
     };
     const sleeveNodes=this.sleeveNodes??=new Float32Array(51);
     const arm=(hand,matrix,elbow,shoulder)=>{
+      // Once the hand is well out of sight, all the eye would have of its arm is a wall of cloth: the arm swings out after the hand.
+      const to=[0,1,2].map(i=>matrix[12+i]-Cam.pos[i]), deep=dot3(to,Cam.dir), aside=to.map((v,i)=>v-deep*Cam.dir[i]), wide=Math.hypot(...aside);
+      const out=scale3(aside,.9*smooth(2,2.7,wide/Math.max(.05,deep)/Math.tan(Cam.fov/2))/Math.max(wide,.01));
+      shoulder=add3(shoulder,out);elbow=add3(elbow,scale3(out,.55));
       drawModel(hand,matrix,0,[0,0,1,0]);
-      setU(P,'uBlank',armNodes(shoulder,elbow,M4.xform(matrix,hand.wrist),sleeveNodes));setU(P,'uWheelParts',NO_WHEEL);
+      setU(P,'uBlank',armNodes(shoulder,elbow,{wrist:M4.xform(matrix,hand.wrist),forearm:M4.xdir(matrix,hand.forearm)},sleeveNodes));setU(P,'uWheelParts',NO_WHEEL);
       drawModel(this.sleeve,M4.ident(),2,[0,0,SLEEVE_END,0]);
     };
     const net=({centre,yaw,pitch,roll,scale},held)=>{
@@ -1369,7 +1382,17 @@ const FishingVisual = {
       const rig=this.gearPose(pose,rodPose,false);
       if(rig.sling)draw(this.sling,rig.centre,rig.yaw,rig.pitch,rig.roll,rig.scale,0,[0,0,1,0]);
       else net(rig,f.rail?.stage==='scoop' && f.rail.netAge>.34 ? pose : null);
-      segment(this.netPole,rig.joint,rig.butt);
+      // With the fish in the sling the shaft comes away, and two lines from the rail hold it alongside.
+      const made=m==='landed' ? smooth(.10,.55,f.age) : 0;
+      if(made>0)for(const z of [-.27,.22]){
+        const eye=M4.xform(rig.model,scale3([-.20,.09,z],rig.scale)), abreast=M4.xform(Boat.inv,eye)[2], [x,y]=railTop(Boat.ship,abreast);
+        const rail=q=>M4.xform(Boat.model,q), over=rail([x+.012,y+.014,abreast]);
+        segment(this.rope,over,mix3(over,eye,made));
+        segment(this.rope,over,rail([x-.13,y-.10,abreast]));
+      }
+      if(made===1)return;
+      const drawn=scale3(rig.butt.map((v,i)=>v-rig.joint[i]),.7*made);
+      segment(this.netPole,add3(rig.joint,drawn),add3(rig.butt,drawn));
       if(rig.moving>0){
         const along=rig.joint.map((v,i)=>v-rig.grip[i]), palm=rig.elbow.map((v,i)=>v-rig.grip[i]);
         arm(handMesh(.0145),handFrame(rig.grip,along,palm,true),rig.elbow,rig.shoulder);
@@ -1473,9 +1496,14 @@ const FishingVisual = {
     if(lashed){
       const fish={species:Fishing.species.find(f=>f.id===lashed.species),length:lashed.length,visualSeed:lashed.visualSeed};
       if(fish.species){
-        const {p,yaw,pitch,roll,ropes}=this.lashedPose(fish);
+        const {p,yaw,pitch,roll,ropes,afloat}=this.lashedPose(fish);
+        setU(P,'uAfloat',afloat);setU(P,'uRiding',[1,0]);
         drawFish(fish,p,yaw,pitch,roll,fish.length,0,.03);
-        for(const [cleat,girth] of ropes)segment(this.netPole,cleat,girth,.34);
+        for(const {ring} of ropes)for(let i=1;i<ring.length;i++)segment(this.rope,ring[i-1],ring[i]);
+        setU(P,'uRiding',[0,1]);
+        for(const {rail,knot} of ropes)segment(this.rope,rail,knot);
+        setU(P,'uRiding',[0,0]);
+        for(const {rail,inside,cleat} of ropes){ segment(this.rope,rail,inside); segment(this.rope,inside,cleat); }
       }
     }
     if(m!=='landed'){
@@ -1511,8 +1539,9 @@ const FishingVisual = {
           fish.swim ?? S.t*4.6,fish.amplitude ?? FREE_SWIM_EFFORT,fish.mouth);
       }
     }
-    const place=(matrix,p)=>M4.xform(matrix,p);
-    const holdRod=(rodPose,view,sink=0)=>{
+    // Both arms come from beside the eyes that watch the rod, wherever the angler leans.
+    const hung=(shoulder,hand)=>{ const elbow=mix3(shoulder,hand,.55); elbow[1]-=.24; return elbow; };
+    const holdRod=(rodPose,view={eye:Cam.pos,look:Cam.tgt},sink=0)=>{
       const motion=FishingRodMotion,rodMesh=this.rod(f.rod);
       const matrix=M4.trs(rodPose.grip,rodPose.yaw,rodPose.pitch,rodPose.roll);
       matrix[13]-=sink;
@@ -1520,22 +1549,14 @@ const FishingVisual = {
       setU(P,'uTurns',[rodMesh.wheel?motion.rotor-motion.spool:motion.spool,motion.rotor,motion.crank,motion.spoolFill]);
       drawModel(rodMesh,matrix,2,[+rodMesh.wheel,0,f.rod.length,+(f.method==='bottom')]);
       if(FishingStation.chaseActive())return;
-      // With the rod up past the shoulder the arms still come from beside the eye, not from under the butt.
-      const upright=view ? smooth(0,.40,f.rodLanding ? f.swingRaise : 1) : 0;
-      const shoulder=(p,side)=>view ? mix3(place(matrix,p),shoulderBehind(view,side),upright) : place(matrix,p);
-      const elbow=(p,hand,from)=>{
-        const own=mix3(from,hand,.55); own[1]-=.24;
-        return mix3(place(matrix,p),own,upright);
-      };
-      const near=shoulder([-.66,-.66,-.78],1);
-      arm(handMesh(.0160),M4.mul(matrix,M4.trs([0,0,-.035],0,0,0)),elbow([-.33,-.27,-.42],rodPose.grip,near),near);
+      const near=shoulderBehind(view,1);
+      arm(handMesh(.0160),M4.mul(matrix,M4.trs([0,0,-.035],0,0,0)),hung(near,rodPose.grip),near);
       if(motion.reelHand>.005 && !(f.rail?.netAge<.85) && !sink){
         const [py,pz]=crankPivot[rodMesh.wheel?'wheel':'spinning'],[dy,dz]=crankPin;
         const c=Math.cos(motion.crank),s=Math.sin(motion.crank), away=1-motion.reelHand;
         const pin=[reelKnob(rodMesh.wheel)+.58*away,py+dy*c-dz*s-.52*away,pz+dy*s+dz*c-.32*away];
-        const far=shoulder([.62,-.66,-.80],-1);
-        arm(handMesh(.0095,{wrap:.86}),M4.mul(matrix,handFrame(pin,[-1,0,0],[.1,.30,-.95],true)),
-          elbow([pin[0]+.25,pin[1]-.17,pin[2]-.27],place(matrix,pin),far),far);
+        const far=shoulderBehind(view,-1);
+        arm(handMesh(.0095,{wrap:.86}),M4.mul(matrix,handFrame(pin,[-1,0,0],[.1,.30,-.95],true)),hung(far,M4.xform(matrix,pin)),far);
       }
     };
     const cradle=(fish,pose)=>{
@@ -1616,7 +1637,7 @@ const FishingVisual = {
     const cast=m==='cast',inWater=['wait','retrieve','bite','fight'].includes(m),chase=FishingStation.chaseActive();
     if(chase)draw(this.rodSocket,rodPose.grip,Boat.heading+Math.PI/2,0,0,1,0,[0,0,1,0]);
     const lift=f.rodLanding;
-    holdRod(rodPose,lift && {eye:holdFrame(FishingStation.grip,FishingStation.bearing,.4).eye,look:swingPose(lift,lift.age).mouth});
+    holdRod(rodPose,lift ? {eye:holdFrame(FishingStation.grip,FishingStation.bearing,.4).eye,look:swingPose(lift,lift.age).mouth} : undefined);
     let end,pose,floatBiteDepth,hooked;
     const line=(a,b,sag,side=0,width=1)=>{
       const turns=hooked && b===pose.mouth
