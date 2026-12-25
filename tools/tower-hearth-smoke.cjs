@@ -166,10 +166,22 @@ runBrowserSmoke(async browser => {
   const said = await page.evaluate(() => { const {Tide, Weather} = sailQA; return {level:Math.abs(Tide.turns(1)[0].level).toFixed(1), pressure:Math.round(Weather.cur.pressure)}; });
   for (const words of ['高潮', '低潮', said.level + ' 米', said.pressure + ' 百帕', '3 小时后', '6 小时后', '12 小时后']) assert.ok(note.includes(words), words + ' in ' + note);
 
-  // Out again. From the steps the hull can be patched, with the kit from the boat.
+  // Out again. The same rain is dull on the roof from inside and open on the turf outside, and a dry day has neither.
+  const rain = name => page.evaluate(async name => {
+    const {Snd, Weather, OVR, step} = sailQA;
+    Weather.setOverride(name ? OVR.findIndex(o => o.name === name) : 0);
+    for (let i = 0; i < 240; i++) Weather.update(.5);
+    for (let i = 0; i < 40; i++) { step(.05); await new Promise(resolve => setTimeout(resolve, 50)); }
+    const heard = layer => layer.source ? layer.gain.value : 0;
+    return {roof:heard(Snd.cabinRain), ground:heard(Snd.sandRain), muffled:Snd.exterior.frequency.value < 1500};
+  }, name);
+  const room = await rain('中雨');
   await stand(page, 'enter');
   await order(page, 'door', '出门');
   await until(page, () => !life.indoors && !life.climb);
+  const yard = await rain('中雨'), dry = await rain(null);
+  assert.ok(room.roof > .1 && room.muffled && yard.roof < .01 && !yard.muffled && yard.ground > 2*room.ground && dry.roof + dry.ground < .01, JSON.stringify({room, yard, dry}));
+  // From the steps the hull can be patched, with the kit from the boat.
   await page.evaluate(() => sailQA.Ledger.change(draft => { draft.shipyard[draft.fleet.active].condition = 40; }));
   await page.evaluate(() => { const {CampShore} = sailQA; CampShore.player = CampShore.site.world(...keeper.form.stairs.map(v => v*.985)); });
   await order(page, 'hull', '补船壳');

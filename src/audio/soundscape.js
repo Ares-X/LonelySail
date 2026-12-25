@@ -425,7 +425,9 @@ const Snd = {
     }
     return node;
   },
+  // How far walls and a roof close the listener in: a room ashore, or the junk's cabin.
   cabinCover(ear) {
+    if (CampShore.active) return CampShore.place.cover || 0;
     if (Boat.ship.id !== 'junk' || Activity.temple || !(Cabin.active || Cabin.shift)) return 0;
     return smooth(junkShelter.stern-.25, junkShelter.stern+.45, ear[2])
       * (1-smooth(junkShelter.bow-.27, junkShelter.bow+.18, ear[2]))
@@ -502,7 +504,9 @@ const Snd = {
     this.P(this.seaRainHeavy.gain, (.78+.32*film)*downpour*open*(.42+.58*sheet), .22);
     this.P(this.seaRainHeavy.source.playbackRate, .90+.12*gust+.045*pocket, .33);
     this.P(this.seaRainHeavy.filter.frequency, 3300+1850*rain+550*gale, .22);
-    this.P(this.cabinRain.gain, .95*cabin*smooth(.025,.72,rain)*(.66+.34*sheet), .18);
+    // The sea drowns the first drops on the junk's cabin. In a quiet room ashore they are heard one by one.
+    const onRoof = CampShore.active ? .62*Math.sqrt(smooth(0,.72,rain)) : smooth(.025,.72,rain);
+    this.P(this.cabinRain.gain, .95*cabin*onRoof*(.66+.34*sheet), .18);
     this.P(this.cabinRain.source.playbackRate, .89+.19*rain, .32);
     this.P(this.cabinRain.filter.frequency, 1300+1460*rain, .24);
     const wetWood = smooth(.04, .62, rain);
@@ -740,7 +744,9 @@ const Snd = {
       const sand = camp ? lerp(strand, camp.listener.sand, inland) : strand;
       const damp = camp ? camp.listener.wetness : 1;
       const patter = smooth(.01, .47, s.rain)*(.58+.42*eddy) + .58*smooth(.5,1,s.rain);
-      this.groundTexture(this.sandRain, 1.74*sand*patter*shelter*(.74+.33*damp),
+      // Open turf takes the drops more softly than sand. Among trees the leaves catch them first.
+      const ground = sand + .8*inland*(1-sand)*(1-trees.reach);
+      this.groundTexture(this.sandRain, 1.74*ground*patter*shelter*(.74+.33*damp),
         2350+2600*damp, .56+.69*s.rain+.12*gust);
       this.groundTexture(this.leafRain, 1.06*foliage*patter*(.63+.62*gustFront),
         2400+3100*trees.reach, .52+.71*s.rain+.22*eddy);
