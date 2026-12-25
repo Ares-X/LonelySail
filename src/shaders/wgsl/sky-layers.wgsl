@@ -1307,6 +1307,9 @@ fn mirrorCumulus(ray_2: ptr<function, vec3<f32>>) -> vec4<f32> {
                     j_2 = j_2 + 1i;
                 }
             }
+            // The outermost lobes and their curls reach past the drawn strip; thin them so the cloud ends in its own ragged
+            // edge before the strip does. A straight cut would also be multiplied into upright bars by the sun beams.
+            mass_5 = mass_5 - 0.95f * smoothstep(1.08f, 1.5f, abs(p_14.x));
             outer = mass_5 + 0.37f * (fray_4 - 0.5f) + 0.13f * (grain - 0.5f);
             alpha_2 = smoothstep(-0.2f, 0.14f, outer) * smoothstep(-0.04f, 0.13f, height);
             if (alpha_2 < 0.001f) {
