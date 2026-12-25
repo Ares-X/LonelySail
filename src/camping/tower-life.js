@@ -116,6 +116,8 @@ const towerLife=keeper=>{ const {tower,form}=keeper, {bench,door}=form, site=tow
   canRest() { return this.indoors ? CampShore.stance?.id==='bunk' : keeper.lit && !this.up && CampShore.seated; },
   // Cooking is done standing at the hearth.
   attend() {},
+  // Stone walls and shingles keep the weather's noise out as well. A roof with holes lets a good part of it in.
+  get cover() { return this.indoors ? keeper.has('hearth') ? 1 : .55 : 0; },
   // Keeps the rain out of the eyes: the drops stop at this roof (rain.vert.wgsl).
   get shelter() {
     if (!this.indoors) return null;
