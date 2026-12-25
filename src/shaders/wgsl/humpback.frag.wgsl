@@ -75,15 +75,21 @@ fn main(@location(0) world: vec3<f32>, @location(1) facing: vec3<f32>, @location
     albedo *= mix(1f, 1.22f, belly);
 
     // Water sheets down the skin, breaks into threads and drains from the highest parts first.
-    let down = vec2(dot(world.xz, vec2(.61f, .79f))*.83f, world.y*.085f+unnamed.uTime*.16f);
+    // It gathers in the hollows of the hide, so the threads run in uneven bunches with bare skin between them.
+    let along = dot(world.xz, vec2(.61f, .79f));
+    let gather = textureSample(uSeaFilm_image, uSeaFilm_sampler, vec2(rest.z*.043f, rest.y*.061f)).xy;
+    let down = vec2(along*.37f+1.3f*gather.x, world.y*.085f+unnamed.uTime*.16f);
     let threads = textureSample(uSeaFilm_image, uSeaFilm_sampler, down).x;
     let beads = textureSample(uSeaFilm_image, uSeaFilm_sampler, down*vec2(2.9f, 4.1f)+vec2(.37f, .11f)).y;
     let height = world.y-unnamed.uSea;
     let steep = 1f-.92f*max(across.y, 0f);
     let patches = textureSample(uSeaFilm_image, uSeaFilm_sampler, vec2(rest.z*.11f+rest.x*.09f, rest.y*.13f-unnamed.uTime*.02f)).y;
-    let torn = smoothstep(.12f, .50f, threads*beads-.36f+.16f*unnamed.uRun)*smoothstep(.30f, .72f, patches);
-    let lip = exp(-max(height, 0f)*max(height, 0f)*30f)*smoothstep(.34f, .68f, threads);
-    let white = clamp(torn*steep*unnamed.uRun*.34f+.34f*lip*beads, 0f, .8f);
+    let torn = smoothstep(.12f, .50f, threads*beads-.36f+.16f*unnamed.uRun)*smoothstep(.30f, .72f, patches)*smoothstep(.34f, .70f, gather.y);
+    // The sea laps along the skin in a thin wash that stands higher here and lower there.
+    let froth = textureSample(uSeaFilm_image, uSeaFilm_sampler, vec2(along*.09f, unnamed.uTime*.02f)).x*.7f+.3f*threads;
+    let wash = .015f+.15f*froth*froth;
+    let lip = smoothstep(wash, wash*.2f, max(height, 0f));
+    let white = clamp(torn*steep*unnamed.uRun*.34f+.26f*lip*(.4f+.6f*beads), 0f, .8f);
     let film = mix(.62f, 1f, max(unnamed.uRun, exp(-max(height, 0f)*.8f)))*(.72f+.28f*beads);
     n = normalize(n+(threads-.5f)*.06f*unnamed.uRun*normalize(cross(n, vec3(.31f, .92f, .22f))));
 
