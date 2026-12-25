@@ -58,6 +58,8 @@ const Cam = {
     this.ty += (Boat.y - this.ty) * (1 - Math.exp(-dt * 2.5));
     const aspect = RT.w / RT.h;
     this.atCrewEye=false;
+    // Seen from on board, by the skipper himself.
+    this.aboard=false;
     this.near=.3;
     if (CampShore.active && !VoyageSurvival.swimmer) {
       CampShore.camera(this);
@@ -107,6 +109,7 @@ const Cam = {
       TempleView.camera(this);
     } else if (Cabin.active) {
       Cabin.camera(this);
+      this.aboard=true;
     } else if (this.encounter) {
       // Track alongside the stern. Framing is expressed in viewport fractions
       // so the sloop stays below the skyline while the helm remains live.
@@ -234,7 +237,8 @@ const Cam = {
       const station=deck ? DeckWalk.station : 'helm';
       // A crest can briefly hide the view. It must not move the eyes through
       // the rig, or leave the helmsman's body behind.
-      this.atCrewEye=!this.deckEye && station==='helm' && !!vessel.attach['crew.neck'];
+      this.aboard=!this.deckEye;
+      this.atCrewEye=this.aboard && station==='helm' && !!vessel.attach['crew.neck'];
       const eye=this.deckEye || DeckWalk.eye(station,helmDt,this.yawOff,p);
       this.pos=M4.xform(m,eye);
       if (!this.deckEye) this.near=.075;

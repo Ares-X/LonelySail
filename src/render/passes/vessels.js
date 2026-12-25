@@ -1,6 +1,8 @@
 import { Activity } from '../../voyage/activity.js';
 import { Boat, stayAngle, yardAngle } from '../../vessels/boat-state.js';
 import { CrewMotion } from '../../vessels/crew-motion.js';
+import { helmsmanAt } from '../../vessels/standing-crew.js';
+import { restingHands } from '../../vessels/wheel-hands.js';
 import { swimmerParts } from '../../vessels/swimmer.js';
 import { M4, TAU, add3, cross3, dot3, mix3, norm3, scale3, smooth } from '../../core/math.js';
 import { State, beginPass, bindTexture, draw, endPass, setU } from '../gpu.js';
@@ -24,6 +26,7 @@ import { lanternShadowFBO, reflectionTex, shadowFBO, shadowSize, shadowTex, work
 import { RT } from '../targets.js';
 import { Storm } from '../../world/storm.js';
 import { Cam } from '../../voyage/camera.js';
+import { HelmWatch } from '../helm-watch.js';
 import { S } from '../../voyage/state.js';
 import { drawHarbourShadow, harbourCargoCasters } from '../harbour-pass.js';
 import { FishingVisual, VoyageSurvival, drawDeckCargo, drawKeepsakes } from '../../voyage/aboard.js';
@@ -80,6 +83,19 @@ function bindRigFlex(P,state,parts) {
   setU(P,'uRigFlexTransform',count?[1,0,0,count]:rigidSpars);
   return count;
 }
+// The skipper on his feet, on the ships where he is not part of the hull. How much of him is seen goes from 0 to 1.
+const standing=new WeakMap();
+function drawHelmsman(P,parts,state,model,render) {
+  const own=state===Boat, seen=own ? HelmWatch.away ? 0 : HelmWatch.shown : +(state.manned!==false);
+  if(!seen || (!P.u.uVeil && seen<.5)) return;
+  if(!standing.has(parts)) standing.set(parts,helmsmanAt(parts.helmsman));
+  if(seen<1) setU(P,'uVeil',1-seen);
+  const pose=standing.get(parts), wheel=parts.helmParts.find(part=>part.axis==='wheel');
+  for(const [mesh,place] of own ? pose(state.rudder,CrewMotion,CrewMotion.hands) : pose(state.rudder,undefined,wheel && restingHands(state.rudder*wheel.gain))) {
+    setU(P,'uModel',M4.mul(model,place)); draw(P,mesh,render);
+  }
+  if(seen<1) setU(P,'uVeil',0);
+}
 const noCatch=[0,0,0,0];
 let catchOnDeck;
 // render: the render state of the pass, as for gpu.js draw.
@@ -94,14 +110,14 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
   if(marked) { const {place,body,stains}=catchOnDeck; setU(P,'uCatch',place); setU(P,'uCatchBody',body); setU(P,'uStain',stains); }
   const rig=prepareRunningRig(parts,state);
   const hullCount=filtered ? parts.hull.solidCount : parts.hull.count;
-  const emptySeat=state===Boat && Activity.survival!=='aboard';
+  const emptySeat=state===Boat && (Activity.survival!=='aboard' || Cam.aboard && !Cam.atCrewEye);
   const pushing=state===Boat && (state.shoal?.working || state.poleOut) && !emptySeat;
   const phase=pushing ? TAU*(state.shoal?.time ?? state.poleOut)/1.6 : 0;
   // In his own eyes the body stays under the view; everyone else sees him work.
   const motion=state===Boat && !pushing && !Cam.atCrewEye ? CrewMotion : undefined;
   const crew=!emptySeat && parts.hull.pose?.(pushing ? .28+.27*Math.sin(phase) : state.rudder,motion);
   const span=emptySeat?parts.crewSpan:filtered && state===Boat && Cam.atCrewEye?parts.headSpan:null;
-  // Keep the helmsman out of the cockpit after a fall and its face out of the deck camera.
+  // Keep the helmsman out of the cockpit after a fall or away along the deck, and his face out of the deck camera.
   const fit=shipFit(state.ship.id);
   const coverOff=(state===Boat ? fit.sternLanternCover : state.sternLanternCover)===false;
   const cover=coverOff ? parts.lanternCover : null;
@@ -122,7 +138,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
   if(state.ship.id==='junk') CabinFittings.draw(P,state,render);
   if (state===Boat) { drawDeckCargo(P,parts,render); drawKeepsakes(P,state,render); }
   for (const part of parts.helmParts) {
-    const angle = state.rudder * part.gain;
+    const angle = state===Boat && part.axis==='wheel' ? CrewMotion.hands.turn : state.rudder * part.gain;
     const [x,y,z] = part.pivot;
     const pivot = part.axis === 'link'
       ? [x + Math.sin(angle)*part.arm, y, z + (Math.cos(angle)-1)*part.arm] : part.pivot;
@@ -131,6 +147,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
     if(part.sleeve && !emptySeat) part.mesh.pose(angle,helm,crew,motion?.version);
     draw(P,part.mesh,render,0,emptySeat && part.hand ? part.hand.first : part.mesh.count);
   }
+  if(parts.helmsman) drawHelmsman(P,parts,state,model,render);
   if (P.u.uSailSpray) {
     // Delay contact until the bow jet reaches the canvas. Keep the previous
     // strike draining while the next one is still in the air.

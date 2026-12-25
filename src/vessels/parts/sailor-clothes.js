@@ -33,7 +33,7 @@ export function clotheLimb(mesh,at,stations,{colour,rub,worn=[],hem,seed=1,loose
 export function boot(mesh,at,{top,ankle,toe,heel,sole=[0,-1,0],leather}) {
   const scuffed=(f,k)=>{
     const p=f.p, wear=smooth(.55,.85,mottle(p[0]*40+f.a,p[1]*40,p[2]*40));
-    return salted(mix3(scale3(leather,.75+.4*mottle(f.a*2+k,f.s*30)),[.17,.13,.095],.45*wear),.02+f.s*.4,[p[0],p[1],p[2]+f.a*.02],.7);
+    return salted(mix3(scale3(leather,.75+.4*mottle(f.a*2+k,f.s*30)),[.17,.13,.095],.45*wear),(k===1?.02:.12)+f.s*.4,[p[0],p[1],p[2]+f.a*.02],.7);
   };
   // The leg of the boot creases at the ankle; its top stands off the trouser.
   limb(mesh,at,[[...top,.070],[...add3(top,scale3(add3(ankle,scale3(top,-1)),.05)),.074],[...mix3(top,ankle,.5),.064],[...mix3(top,ankle,.82),.056],[...ankle,.052]],
@@ -41,9 +41,9 @@ export function boot(mesh,at,{top,ankle,toe,heel,sole=[0,-1,0],leather}) {
   const along=norm3(add3(toe,scale3(heel,-1))), flat=out=>out[0]*sole[0]+out[1]*sole[1]+out[2]*sole[2];
   const line=t=>add3(heel,scale3(add3(toe,scale3(heel,-1)),t));
   // Foot: heel, instep, ball and a blunt toe, flat below.
-  limb(mesh,at,[[...line(-.03),.010],[...line(.02),.040],[...line(.18),.050],[...line(.42),.053],[...line(.68),.050],[...line(.88),.042],[...line(.99),.024],[...line(1.012),.0005]],
+  limb(mesh,at,[[...line(-.045),.0005],[...line(-.03),.020],[...line(.02),.040],[...line(.18),.050],[...line(.42),.053],[...line(.68),.050],[...line(.88),.042],[...line(.99),.024],[...line(1.012),.0005]],
     {rings:16,sides:20,mat:cloth,seed:norm3([along[2],0,-along[0]]),dress:f=>{
-      const down=flat(f.out), r=f.p[3], high=smooth(.50,.12,f.t)*.030*Math.max(0,-down);
+      const down=flat(f.out), r=f.p[3], high=smooth(.50,.12,f.t)*Math.min(.030,.75*r)*Math.max(0,-down);
       const under=down>.55?-(r*down-.034)/Math.max(.6,down)*smooth(.02,.1,f.t)*smooth(1,.9,f.t):0;
       return [Math.min(0,under)+high+.0022*smooth(.45,.6,f.t)*smooth(.85,.7,f.t)*gather(f.t*60)*Math.max(0,-down),down>.62?scale3(leather,.45):scuffed(f,4)];
     }});
@@ -134,6 +134,26 @@ export function* dressTorso(mesh,at,{coat,rub,cape:shoulder,wool,edging,thread,b
   }
   yield* mesh.gridRows(R,E,cloth);
   return headStart;
+}
+
+// The skirts of the coat on a standing man, over the seat of it: [height, half width, half depth, how far forward]. Last the turned hem and the dark inside.
+const skirtRows=[[.150,.200,.158,-.010],[.110,.212,.168,-.010],[.060,.222,.180,-.010],[0,.230,.190,-.006],[-.070,.238,.197,-.002],[-.140,.246,.203,.002],[-.205,.253,.208,.005],[-.262,.258,.212,.007],[-.270,.254,.208,.007],[-.262,.246,.200,.007],[-.120,.225,.180,.002]];
+/** The coat below the belt, hanging open a little behind and buttoned over in front. */
+export function* coatSkirt(mesh,at,{coat,rub}) {
+  const sides=72, rows=Array.from({length:34},(_,i)=>between(skirtRows,i/33*(skirtRows.length-1))), P=[], C=[];
+  for(let j=0;j<=sides;j++){
+    const a=TAU*(j%sides)/sides, back=.5-.5*Math.cos(a), column=[], tones=[];
+    for(const [i,[y,rx,rz,dz]] of rows.entries()){
+      const low=smooth(.12,-.24,y), inside=i>27;
+      const pleat=low*(.017*Math.cos(5*a+.7+1.2*y)+.010*Math.sin(9*a-4*y)+.014*gather(3.5*a+3*y+1.3*Math.sin(2*a)))+.010*gather(2.2*a*(a>Math.PI?-1:1)+6*y)*smooth(-.02,.09,y);
+      const open=low*(.020*Math.exp(-(((a-Math.PI)/.13)**2))-.012*Math.exp(-(((a-Math.PI-.22)/.09)**2)))+.007*smooth(.10,.02,Math.abs(a-.13));
+      const p=[(rx+pleat+open)*Math.sin(a)+.035*Math.max(0,y),y+low*(.012*Math.cos(2*a+.4)-.010*back),dz+(rz+pleat+open)*Math.cos(a)];
+      const tone=salted(mix3(soiled(coat,p),rub,clamp(13*pleat,0,.4)*mottle(p[0]*30,p[1]*30,p[2]*30)),y+.262,p);
+      column.push(at(...p)); tones.push(scale3(tone,inside?.35:1-.42*smooth(.004,-.014,pleat)));
+    }
+    P.push(column); C.push(tones);
+  }
+  yield* mesh.gridRows(P,C,cloth);
 }
 
 /** A knitted cuff between sleeve and hand. */

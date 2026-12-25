@@ -29,7 +29,8 @@ export function buildJunkGeometry(ship = junkSpecification) {
   const stockZ = stern - .27, gantryY = transomTop + .96, stockY = transomTop + .28;
   buildJunkHull(hull, lines, {length: ship.length, height: junkBulwarkHeight});
   buildRudderGantry(hull, {stern, transomTop, stockZ, gantryY, stockY});
-  const roof = buildJunkHouse(hull, lines, junkShelter);
+  // The last bow stands clear of the man at the tiller.
+  const eaves = {...junkShelter, stern: junkShelter.stern + .12}, roof = buildJunkHouse(hull, lines, eaves);
   stowJunkGear(hull, lines, face);
   const lantern = [.96, 1.28, junkShelter.bow+.03];
   const lampPoint = dy => [lantern[0], lantern[1] + dy, lantern[2]];
@@ -58,7 +59,9 @@ export function buildJunkGeometry(ship = junkSpecification) {
       // Swing a catch onto the open deck ahead of the woven roof.
       'fishing.hand':fishingHand(ship,-.09,1.06,1.42),
       'fishing.troll':fishingHand(ship,-.44,1.06,2.02)
-    }, helmParts: [
+    },
+    helmsman: {stance: 'tiller', feet: [.58, lines.deck(-4.45), -4.43], pivot: [0, stockY, stockZ], bow: roof(.93, eaves.stern)},
+    helmParts: [
     {mesh: sweep, pivot: [0, stockY, stockZ], axis: 'rudder', gain: -1}
   ] };
 }

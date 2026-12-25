@@ -22,6 +22,8 @@ import { HullWater } from '../world/hull-water.js';
 import { RockSurf } from '../world/rock-surf.js';
 import { Storm } from '../world/storm.js';
 import { Cam } from './camera.js';
+import { HelmWatch } from '../render/helm-watch.js';
+import { vessel } from '../render/scene-resources.js';
 import { S, underway } from './state.js';
 import { advanceSeaState } from './sea-state.js';
 import { ElderGaze } from '../render/passes/apparitions.js';
@@ -192,7 +194,8 @@ function simulateVoyage(dt, helmDt, viewDt, travelDt=dt, watchDt=travelDt) {
 }
 function presentVoyage(presentDt, wallDt=presentDt) {
   const W=Weather.cur;
-  CrewMotion.update(presentDt);
+  CrewMotion.update(presentDt,vessel.helmParts.find(part=>part.axis==='wheel'));
+  HelmWatch.helm=vessel.helmsman?.feet; HelmWatch.update(wallDt);
   VoyageEncounters.cue();
   VoyageLog.update();
   WhalePassages.observe();

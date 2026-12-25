@@ -30,5 +30,6 @@ export function buildNightCrow(ship) {
       'fishing.hand':fishingHand(ship,-.07,1.06,1.42),
       'fishing.troll':fishingHand(ship,-.32,1.06,1.42)
     },
+    helmsman:{stance:'wheel',feet:[0,top+.10,hub[2]-.38],hub},
     helmParts:[{mesh:wheel,pivot:hub,axis:'wheel',gain:-3.2},{mesh:rudder,pivot,axis:'rudder',gain:-1}]};
 }

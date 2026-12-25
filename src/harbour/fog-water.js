@@ -132,7 +132,7 @@ const FogWater = (() => {
     const star=Waves.height(x+1.4*cs,z-1.4*sn),port=Waves.height(x-1.4*cs,z+1.4*sn);
     const pitch=clamp(Math.atan2(stern-bow,8),-.31,.31),roll=clamp(Math.atan2(star-port,2.8),-.36,.36);
     const side=Math.sin(Waves.windAng-ship.heading);
-    const state={ship:junk,model:M4.trs([x,(bow+stern+star+port)*.25-.16,z],ship.heading,pitch,roll),
+    const state={ship:junk,manned:false,model:M4.trs([x,(bow+stern+star+port)*.25-.16,z],ship.heading,pitch,roll),
       canvasDye:canvas,boom:-side*.62,jib:-side*.31,yard:0,area:.53+.37*smooth(0,1.8,speed),spill:0,
       billow:-side*.52,jibBillow:-side*.46,luff:0,jibLuff:0,rudder:0,aws:Weather.cur.wind,
       apparent:[side*Weather.cur.wind,Math.cos(Waves.windAng-ship.heading)*Weather.cur.wind-speed]};

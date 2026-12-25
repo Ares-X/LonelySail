@@ -14,6 +14,7 @@ import { drawVoyageFrame } from './frame.js';
 import { coastMaterials } from './static-targets.js';
 import { swimmerWork } from '../vessels/swimmer.js';
 import { rehearse } from '../vessels/parts/casts.js';
+import { standingWork } from '../vessels/standing-crew.js';
 import { MailboatRenderer } from './passes/mailboat.js';
 import { presentFirstFrame, scenePresented, recoveredVoyage } from '../voyage/state.js';
 import { UI, clearGraphicsVoyage, frame, resetVoyageClock, stopAnimationLoop, refreshDepartureWeather, setSail, Snd } from '../voyage/aboard.js';
@@ -43,7 +44,7 @@ function finishVoyageStartup() {
 function markScenePresented() {
   if (scenePresented || runtimeHalted) return;
   presentFirstFrame();
-  rehearse([swimmerWork,MailboatRenderer.work]);
+  rehearse([swimmerWork,MailboatRenderer.work,standingWork.tiller,standingWork.wheel]);
   bootRoot.setAttribute('data-scene-presented','');
   refreshDepartureWeather();
   bootWork('frame',1,1);

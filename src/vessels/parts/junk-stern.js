@@ -27,8 +27,9 @@ export function buildRudderGantry(mesh,{stern,transomTop,stockZ,gantryY,stockY})
   for(const side of [-1,1])addBoard(mesh,[side*.082-.023,pulleyY-.089,stockZ-.087],[side*.082+.023,gantryY-.07,stockZ+.087],{seed:5040+side,grain:'y',coat:.4,rub:.1,stock:oiled(.2)});
   addSpar(mesh,{from:[-.054,pulleyY,stockZ],to:[.054,pulleyY,stockZ],radius:()=>.101,seed:5050,sides:14,steps:1,crook:0,finish:()=>[.1,.6,oiled(.4)]});
   addSpar(mesh,{from:[-.127,pulleyY,stockZ],to:[.127,pulleyY,stockZ],radius:()=>.030,seed:5054,sides:8,steps:1,crook:0,finish:()=>[.2,.3,oiled(.3)]});
-  agedCord(mesh,{points:[[0,stockY+.035,stockZ],[0,pulleyY,stockZ-.112],[0,pulleyY+.112,stockZ],[0,pulleyY,stockZ+.112],[.60,transomTop+.125,stern+.12]].map(v=>v),radius:.021,segments:26,tint:manila});
-  const belay=[.60,transomTop+.125,stern+.12];
+  // The fall is made fast on the side away from the helmsman.
+  const belay=[-.60,transomTop+.125,stern+.12];
+  agedCord(mesh,{points:[[0,stockY+.035,stockZ],[0,pulleyY,stockZ-.112],[0,pulleyY+.112,stockZ],[0,pulleyY,stockZ+.112],belay],radius:.021,segments:26,tint:manila});
   addSpar(mesh,{from:[belay[0]-.09,belay[1]-.19,belay[2]],to:[belay[0]+.06,belay[1]+.10,belay[2]],radius:t=>lerp(.031,.039,t),seed:5060,sides:8,steps:2,finish:()=>[.2,.5,oiled(.3)]});
   lashing(mesh,{at:[belay[0]-.005,belay[1]-.03,belay[2]],along:[.15,.29,0],radius:.036,turns:4,rope:.019,tint:manila});
   mesh.cyl([0,transomTop-.53,stern+.04],[0,transomTop-.53,stockZ],.11,.098,10,rust,rustedIron,true);

@@ -142,12 +142,13 @@ export function uploadTillerSleeve({shoulder, wrist, oilskin, rub, wool, upper, 
     posed=angle; still=version;
     const [wx,wy,wz]=wrist;
     const arm=crew ? M4.xform(crew,shoulder) : shoulder;
-    const x=arm[0]-helm[12], z=arm[2]-helm[14];
-    const sx=helm[0]*x+helm[2]*z, sy=arm[1]-helm[13], sz=helm[8]*x+helm[10]*z;
+    // The shoulder and the way the elbow points, as the hand sees them.
+    const x=arm[0]-helm[12], y=arm[1]-helm[13], z=arm[2]-helm[14];
+    const sx=helm[0]*x+helm[1]*y+helm[2]*z, sy=helm[4]*x+helm[5]*y+helm[6]*z, sz=helm[8]*x+helm[9]*y+helm[10]*z;
     const dx=wx-sx, dy=wy-sy, dz=wz-sz, reach=Math.hypot(dx,dy,dz);
     const ax=dx/reach, ay=dy/reach, az=dz/reach;
     // The bent elbow points outboard and aft, clearing the fisher's back.
-    const side=pole[0]*helm[0]+pole[2]*helm[2], down=pole[1], aft=pole[0]*helm[8]+pole[2]*helm[10], dot=ax*side+ay*down+az*aft;
+    const [outer,under,behind]=pole, side=outer*helm[0]+under*helm[1]+behind*helm[2], down=outer*helm[4]+under*helm[5]+behind*helm[6], aft=outer*helm[8]+under*helm[9]+behind*helm[10], dot=ax*side+ay*down+az*aft;
     let px=side-dot*ax, py=down-dot*ay, pz=aft-dot*az;
     const invPole=1/Math.hypot(px,py,pz);px*=invPole;py*=invPole;pz*=invPole;
     const along=(reach*reach+upper*upper-lower*lower)/(2*reach);
