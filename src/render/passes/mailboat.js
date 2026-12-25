@@ -6,7 +6,8 @@ import { Waves } from '../../world/waves.js';
 import { MeshBuilder } from '../../vessels/geometry.js';
 import { addSeat, brokenPostalRig, buildMailboat, mailLamp, repairedPostalRig } from '../../vessels/mailboat-geometry.js';
 import { hullData } from '../../vessels/hull-data.js';
-import { addSeatedHelmsman } from '../../vessels/helmsman-geometry.js';
+import { addSeatedHelmsman, carveSeated } from '../../vessels/helmsman-geometry.js';
+import { finish } from '../../vessels/parts/casts.js';
 import { padCuts } from '../../vessels/parts/to-mesh.js';
 import { uploadTillerSleeve } from '../../vessels/tiller-sleeve.js';
 import { S } from '../../voyage/state.js';
@@ -16,8 +17,12 @@ import { MailboatWater } from '../../vessels/mailboat.js';
 const MailboatRenderer = (() => {
   const amber=[1,.48,.12];
   let hullMesh,brokenRig,postalRig,crew,lineMesh;
-  function build() {
-    hullMesh=buildMailboat(MailboatWater.ship).build(); brokenRig=brokenPostalRig().build(); postalRig=repairedPostalRig().build();
+  function* build() {
+    yield* carveSeated('boatman');
+    hullMesh=(yield* buildMailboat(MailboatWater.ship)).build();
+    yield; brokenRig=brokenPostalRig().build();
+    yield; postalRig=repairedPostalRig().build();
+    yield;
     const satchel=new MeshBuilder();
     addSeat(satchel);
     const grip=[.23,.72,.30], {sleeve:attachment}=addSeatedHelmsman(satchel,0,.36,0,satchel,grip,[.22,.72,.42],'boatman');
@@ -28,6 +33,8 @@ const MailboatRenderer = (() => {
     rope.cyl([0,0,0],[0,0,1],.045,.045,7,[.118,.090,.056],0);
     lineMesh=rope.build();
   }
+  // Worked through in the quiet moments of the voyage, before a mail boat is sighted.
+  const work=build();
   function drawMesh(P,mesh,model) {
     setU(P,'uModel',model); drawGeometry(P,mesh,State.opaque);
   }
@@ -52,7 +59,7 @@ const MailboatRenderer = (() => {
     const packet=t.stage==='packet';
     const seen=Math.hypot(x-eye[0],z-eye[2])<750 && inView(vp,x,z,8,11);
     if (!seen && (t.stage==='search' || packet)) return;
-    if (!hullMesh) build();
+    if (!lineMesh) finish(work);
     if (!packet && t.stage!=='search' && Math.hypot(Boat.x-eye[0],Boat.z-eye[2])<130) {
       const seatZ=Boat.ship.length*.20;
       const aboard=M4.trs([Boat.ship.hullOffset || -Boat.ship.beam*.21,hullData(Boat.ship).deck(seatZ),seatZ],.7,0,0);
@@ -82,7 +89,7 @@ const MailboatRenderer = (() => {
   function drawPacket(P,vp,eye,hull) {
     return draw(P,vp,eye,{hull,stage:'packet'});
   }
-  return {draw,drawPacket};
+  return {draw,drawPacket,work};
 })();
 
 export { MailboatRenderer };

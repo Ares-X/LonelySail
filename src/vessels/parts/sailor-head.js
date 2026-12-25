@@ -2,30 +2,35 @@
 // ray from behind the eyes finds its skin. Wrinkles are cut into that skin; brows, beard and hair are laid on it lock by lock.
 import { TAU, add3, clamp, dot3, lerp, mix3, norm3, scale3, smooth } from '../../core/math.js';
 import { vesselMaterial } from '../materials.js';
-import { blend, bone, carve, egg, mottle } from './sculpt.js';
+import { blend, bone, carve, egg, mottle, strut } from './sculpt.js';
 
 // Head space: x to his left, y up from the point of the chin, z out through the nose. Metres.
 const seat=[0,.165,-.005], eye=[.0315,.1185,.0690], ball=[.0150,.0122,.0124];
 export const eyeLevel=[0,.122,.0712];
 
+// The rounded masses of a skull, in the order they are laid on. The field is asked for hundreds of thousands of times, so they stand ready here.
+const skull=[[0,.150,-.012],[.077,.088,.099]], jowl=[[0,.085,.022],[.060,.076,.066]], muzzle=[[0,.055,.074],[.031,.022,.023]], socket=[[0,.1175,0],[.0225,.0118,.0255]];
+const nostril=[[.0138,.0785,.0985],[.0082,.0078,.0100]], besideNose=[[.0125,.0900,.0900],[.0100,.0150,.0130]];
+const jaw=strut([.053,.046,-.004],[.015,.013,.064],.0150,.0165), chin=strut([0,.015,.070],[.007,.015,.069],.0165), cheek=strut([.043,.091,.061],[.060,.098,.036],.0165,.0135), brow=strut([.009,.1345,.0850],[.047,.1330,.0655],.0112,.0085);
+const bridge=strut([0,.131,.0825],[0,.103,.1030],.0070,.0088), tip=strut([0,.103,.1025],[0,.0820,.1140],.0094,.0140), lip=strut([0,.0440,.0945],[.017,.0465,.0880],.0062,.0045), mouth=strut([0,.0515,.1015],[.024,.0495,.0880],.0020);
 function flesh(px,y,z) {
   const x=Math.abs(px);
-  let d=egg(x,y,z,[0,.150,-.012],[.077,.088,.099]);
-  d=blend(d,egg(x,y,z,[0,.085,.022],[.060,.076,.066]),.030);
-  d=blend(d,bone(x,y,z,[[.053,.046,-.004],[.015,.013,.064],.0150,.0165]),.024);
-  d=blend(d,bone(x,y,z,[[0,.015,.070],[.007,.015,.069],.0165]),.014);
-  d=blend(d,egg(x,y,z,[0,.055,.074],[.031,.022,.023]),.016);
-  d=blend(d,bone(x,y,z,[[.043,.091,.061],[.060,.098,.036],.0165,.0135]),.020);
-  d=blend(d,bone(x,y,z,[[.009,.1345,.0850],[.047,.1330,.0655],.0112,.0085]),.013);
+  let d=egg(x,y,z,skull[0],skull[1]);
+  d=blend(d,egg(x,y,z,jowl[0],jowl[1]),.030);
+  d=blend(d,bone(x,y,z,jaw),.024);
+  d=blend(d,bone(x,y,z,chin),.014);
+  d=blend(d,egg(x,y,z,muzzle[0],muzzle[1]),.016);
+  d=blend(d,bone(x,y,z,cheek),.020);
+  d=blend(d,bone(x,y,z,brow),.013);
   // The orbit is deeper towards the nose and opens outwards.
   const u=x-eye[0], w=z-.1005, turned=.94*w+.34*u, across=.94*u-.34*w;
-  d=carve(d,egg(across,y,turned,[0,.1175,0],[.0225,.0118,.0255]),.013);
-  d=blend(d,bone(x,y,z,[[0,.131,.0825],[0,.103,.1030],.0070,.0088]),.011);
-  d=blend(d,bone(x,y,z,[[0,.103,.1025],[0,.0820,.1140],.0094,.0140]),.006);
-  d=blend(d,egg(x,y,z,[.0138,.0785,.0985],[.0082,.0078,.0100]),.005);
-  d=blend(d,egg(x,y,z,[.0125,.0900,.0900],[.0100,.0150,.0130]),.008);
-  d=blend(d,bone(x,y,z,[[0,.0440,.0945],[.017,.0465,.0880],.0062,.0045]),.005);
-  return carve(d,bone(x,y,z,[[0,.0515,.1015],[.024,.0495,.0880],.0020]),.004);
+  d=carve(d,egg(across,y,turned,socket[0],socket[1]),.013);
+  d=blend(d,bone(x,y,z,bridge),.011);
+  d=blend(d,bone(x,y,z,tip),.006);
+  d=blend(d,egg(x,y,z,nostril[0],nostril[1]),.005);
+  d=blend(d,egg(x,y,z,besideNose[0],besideNose[1]),.008);
+  d=blend(d,bone(x,y,z,lip),.005);
+  return carve(d,bone(x,y,z,mouth),.004);
 }
 function slope(x,y,z) {
   const h=.0009, a=flesh(x+h,y-h,z-h),b=flesh(x-h,y-h,z+h),c=flesh(x-h,y+h,z-h),d=flesh(x+h,y+h,z+h);
@@ -85,8 +90,8 @@ const strand=(s,y,side)=>{ const drift=s*330+side*7+2.6*mottle(s*60+side*3,y*45)
 
 const lash=[.070,.045,.034], white=[.37,.31,.245], pupil=[.006,.006,.007];
 
-/** at maps head space to the vessel. look: skin, stubble, beard, grey, hair, iris colours, cap when a cap covers his crown, lined (depth of the wrinkles), growth (length of the beard), near when he is seen at arm's length. */
-export function carveHead(mesh,at,look) {
+/** at maps head space to the vessel. look: skin, stubble, beard, grey, hair, iris colours, cap when a cap covers his crown, lined (depth of the wrinkles), growth (length of the beard), soaked when wet hair lies flat, near when he is seen at arm's length. */
+export function* carveHead(mesh,at,look) {
   const {skin:tone,stubble,lined,growth}=look, red=[.52,.165,.090], shade=[.15,.072,.052];
   // Close rows and columns where the features are; the back of the head lies under cap and collar.
   const columns=[], rows=[], step=look.near?1:1.7;
@@ -96,6 +101,7 @@ export function carveHead(mesh,at,look) {
   const P=[],C=[];
   for(const [i,deg] of columns.entries()){
     if(i===columns.length-1){ P.push(P[0]); C.push(C[0]); break; }
+    yield;
     const turn=deg*Math.PI/180, s=.09*Math.abs(turn), side=Math.sign(turn)||1, points=[], tones=[];
     let guess=.12;
     for(const tiltDeg of rows){
@@ -141,9 +147,9 @@ export function carveHead(mesh,at,look) {
     }
     P.push(points); C.push(tones);
   }
-  mesh.grid(P,C,vesselMaterial.skin);
-  for(const side of [-1,1]){ setEye(mesh,at,look,side); ear(mesh,at,look,side); }
-  hairs(mesh,at,look);
+  yield* mesh.gridRows(P,C,vesselMaterial.skin);
+  for(const side of [-1,1]){ yield; setEye(mesh,at,look,side); ear(mesh,at,look,side); }
+  yield* hairs(mesh,at,look);
 }
 
 // An eyeball under real lids. The opening is an almond; its rim is drawn out over the socket until it meets the skin again.
@@ -215,22 +221,23 @@ function lock(mesh,at,root,normal,flow,length,width,colour,{lift=.35,sides=5,ste
 }
 const draw=n=>mottle(n*7.31+.5,n*3.17);
 
-function hairs(mesh,at,look) {
-  const {beard,grey,hair,growth}=look;
+function* hairs(mesh,at,look) {
+  const {beard,grey,hair,growth}=look, cling=look.soaked?.3:1;
   const pick=(k,tone=beard)=>mix3(scale3(tone,.72+.5*draw(k)),grey,.75*smooth(.45,.85,draw(k+31)));
   let k=1;
   const plant=(turn,y,flow,length,width,options,tone)=>{
     const bare=around(turn,y), n=slope(...bare), p=add3(bare,scale3(n,growth*mass(Math.abs(turn)*.09,y)+.0004)), run=norm3(add3(flow,scale3(n,-dot3(n,flow)*.8)));
-    lock(mesh,at,p,n,run,length*(.82+.4*draw(k+5)),width*(.8+.4*draw(k+9)),pick(k,tone),{curl:.10*(draw(k+13)-.5),...options}); k++;
+    lock(mesh,at,p,n,run,length*(.82+.4*draw(k+5)),width*(.8+.4*draw(k+9)),pick(k,tone),{curl:.10*(draw(k+13)-.5),...options,lift:options.lift*cling}); k++;
   };
   for(const side of [-1,1]){
+    yield;
     // Bristling brows, longest at the outer end.
     for(let i=0;i<15;i++){
       const f=i/14, s=.0075+.044*f, y=.1372+.0040*Math.sin(2.6*f)-.0030*f+.0030*(draw(k+3)-.5);
       plant(side*s/.09,y,[side*(.55+.5*f),.42-.95*f,.10],.0095+.0075*f*(growth?1:.4),.0021,{lift:.42,sides:4,steps:3},hair);
     }
     // Hair below the cap: temples, over the ears and down the nape.
-    for(let row=look.cap?0:-4;row<3;row++)for(let i=0;i<11;i++){
+    for(let row=look.cap?0:-4;row<3;row++,yield)for(let i=0;i<11;i++){
       const turn=1.36+1.72*(i+.5*(row%2))/10.5, y=lerp(.122,.090,smooth(1.4,2.4,turn))-.019*row;
       if(row===2 && turn<1.9 || turn>3.14)continue;
       plant(side*turn,y,[.15*side*Math.sin(turn),-1,.25*Math.cos(turn)],.027,.0062,{lift:.16,steps:3},hair);
@@ -240,6 +247,7 @@ function hairs(mesh,at,look) {
   // Loose locks over the mass of the beard, laid from the throat upwards so each covers the roots of the one below.
   for(let row=0;row<9;row++){
     const step=.068+.003*row;
+    yield;
     for(let turn=-1.20;turn<=1.20;turn+=step){
       const u=turn+(row%2?.5:0)*step+.05*(draw(k)-.5), s=Math.abs(u)*.09, y=-.002+.0092*row+.022*smooth(.030,.085,s)+.005*(draw(k+1)-.5);
       if(bearded(s,y)<.7 || y>.050 && s<.034)continue;
@@ -248,14 +256,14 @@ function hairs(mesh,at,look) {
     }
   }
   // A heavy moustache, parted under the nose and hanging past the corners of the mouth.
-  for(let row=0;row<3;row++)for(const side of [-1,1])for(let i=0;i<12;i++){
+  for(let row=0;row<3;row++,yield)for(const side of [-1,1])for(let i=0;i<12;i++){
     const f=i/11, s=.0018+.028*f;
     plant(side*s/.09,.0585+.0040*row-.0060*f*f,[side*(.55+.45*f),-.80-.15*f,.08],lerp(.0145,.026,f),.0032,{lift:.26,steps:4,curl:.2*(draw(k+17)-.5)});
   }
 }
 
 /** A thick ribbed watch cap, knitted in the round. Its turned-up edge sits on the brow and over the tops of the ears. */
-export function knitCap(mesh,at,wool,wear) {
+export function* knitCap(mesh,at,wool,wear) {
   const ribs=44, round=ribs*4, centre=[0,.142,-.010];
   const reach=(turn,tilt)=>{
     // Skull without ears or brow: the wool bridges the hollows.
@@ -270,6 +278,7 @@ export function knitCap(mesh,at,wool,wear) {
   for(let i=1;i<=17;i++)rows.push([.0460,.0052,i/17]);
   const P=[],C=[];
   for(let j=0;j<=round;j++){
+    if(j%6===0)yield;
     const turn=TAU*(j%round)/round, ahead=.5+.5*Math.cos(turn), column=[],tones=[];
     const hem=lerp(-.33,.055,smooth(0,1,ahead))-.10*Math.sin(turn)**2+.012*Math.sin(2*turn+.6), phase=(j%round)%4, crest=[1,.35,-1,.35][phase];
     for(const [i,[up,off,crown]] of rows.entries()){
@@ -288,5 +297,5 @@ export function knitCap(mesh,at,wool,wear) {
     }
     P.push(column); C.push(tones);
   }
-  mesh.grid(P,C,vesselMaterial.oilskin);
+  yield* mesh.gridRows(P,C,vesselMaterial.oilskin);
 }

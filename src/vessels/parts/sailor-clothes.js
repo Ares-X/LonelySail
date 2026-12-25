@@ -54,8 +54,9 @@ const coatRows=[[.006,.191,.179,-.014],[.024,.246,.215,-.023],[.048,.248,.211,-.
   [.196,.194,.151,-.007],[.261,.192,.150,-.003],[.310,.196,.154,.006],[.415,.208,.154,.022],[.485,.225,.167,.034],[.566,.243,.149,.049],[.637,.206,.136,.067],[.683,.114,.096,.075]];
 const between=(rows,f)=>{ const i=clamp(Math.floor(f),0,rows.length-2); return rows[i].map((v,k)=>lerp(v,rows[i+1][k],f-i)); };
 
-/** Coat, storm cape and neck cloth. Returns the first vertex of what turns with the head. */
-export function dressTorso(mesh,at,{coat,rub,cape:shoulder,wool,edging,thread,button}) {
+/** Coat, storm cape and neck cloth, in short steps. Returns the first vertex of what turns with the head. No salt shows on cloth that is soaked. */
+export function* dressTorso(mesh,at,{coat,rub,cape:shoulder,wool,edging,thread,button,soaked}) {
+  const dried=soaked ? colour=>colour : salted;
   const lap=Array.from({length:43},(_,i)=>between(coatRows,i/42*(coatRows.length-1)));
   const coatPoint=([y,rx,rz,dz],a)=>{
     const back=.5-.5*Math.cos(a), side=Math.abs(Math.sin(a)), slack=Math.sin(Math.PI*clamp(y/.685,0,1));
@@ -73,11 +74,11 @@ export function dressTorso(mesh,at,{coat,rub,cape:shoulder,wool,edging,thread,bu
     const a=TAU*(j%sides)/sides, column=[],tones=[];
     for(const row of lap){
       const {p,fold}=coatPoint(row,a), tone=mix3(soiled(coat,p),rub,clamp(17*(fold-.004),0,.5)*mottle(p[0]*30,p[1]*30,p[2]*30));
-      column.push(at(...p)); tones.push(scale3(salted(tone,row[0]-.02,p),1-.42*smooth(.004,-.012,fold)));
+      column.push(at(...p)); tones.push(scale3(dried(tone,row[0]-.02,p),1-.42*smooth(.004,-.012,fold)));
     }
     P.push(column); C.push(tones);
   }
-  mesh.grid(P,C,cloth);
+  yield* mesh.gridRows(P,C,cloth);
   // The doubled storm cape: dark underside, raised back yoke, frayed and scalloped hem.
   const capeRows=[[.432,.245,.184,.023],[.433,.25,.19,.022],[.444,.255,.194,.021],[.465,.255,.191,.022],[.514,.284,.184,.034],[.564,.286,.176,.048],[.601,.256,.160,.057],[.640,.196,.14,.067],[.670,.123,.102,.07]];
   const capeCut=[0,1,2,2.5,3,3.33,3.67,4,4.33,4.67,5,5.33,5.67,6,6.5,7,7.5,8].map(f=>[f,between(capeRows,f)]);
@@ -93,12 +94,12 @@ export function dressTorso(mesh,at,{coat,rub,cape:shoulder,wool,edging,thread,bu
     for(const [f,row] of capeCut){
       const {p,fold}=capePoint(row,a), dirt=smooth(.42,.75,mottle(p[0]*13+5,p[1]*19,p[2]*13));
       let tone=f<2?wool:mix3(scale3(soiled(shoulder,p),1-.30*smooth(.004,-.008,fold)),scale3(shoulder,.40),.62*dirt*smooth(6,2,f));
-      if(f>=2)tone=salted(tone,(row[0]-.44)*1.2,p,.8);
+      if(f>=2)tone=dried(tone,(row[0]-.44)*1.2,p,.8);
       column.push(at(...p)); tones.push(tone);
     }
     Q.push(column); D.push(tones);
   }
-  mesh.grid(Q,D,cloth);
+  yield* mesh.gridRows(Q,D,cloth);
   const piping=(rows,colour,radius)=>{ for(let j=1;j<rows.length;j++)mesh.cyl(rows[j-1],rows[j],radius,radius,5,colour,cloth); };
   const edge=(row,a,out=0)=>{ const {p}=capePoint(row,a); return at(p[0]+out*Math.sin(a),p[1],p[2]+out*Math.cos(a)); };
   piping(Array.from({length:57},(_,i)=>edge(capeRows[2],TAU*i/56)),edging,.0045);
@@ -117,6 +118,7 @@ export function dressTorso(mesh,at,{coat,rub,cape:shoulder,wool,edging,thread,bu
   const top=capeRows.at(-1);
   for(let i=0;i<32;i++)mesh.tri(at(.035*top[0],top[0]+.012,top[3]),at(...capePoint(top,TAU*i/32).p),at(...capePoint(top,TAU*(i+1)/32).p),shoulder,cloth,[0,1,0]);
   const headStart=mesh.m.length;
+  yield;
   // A knitted neck cloth, wound twice and slack in front, where the beard falls into it.
   const cowl=[[.63,.105,.095,.062],[.660,.126,.111,.069],[.674,.137,.121,.070],[.685,.141,.127,.070],[.694,.134,.120,.070],[.699,.133,.118,.069],[.708,.138,.124,.068],[.722,.136,.123,.066],[.738,.130,.116,.064],[.752,.124,.111,.063],[.760,.119,.106,.063],[.760,.106,.094,.064],[.745,.088,.080,.066],[.720,.066,.066,.069]];
   const R=[],E=[], turns=76;
@@ -126,11 +128,11 @@ export function dressTorso(mesh,at,{coat,rub,cape:shoulder,wool,edging,thread,bu
       const wind=smooth(1,4,i)*(.008*Math.sin(3*a+i*.55)+.0060*gather(2*a+i*1.1+1)), rise=smooth(.68,.76,y);
       const r=wind+.0012*rib+.012*rise*ahead;
       const p=[(rx+r)*Math.sin(a),y+(.013*Math.cos(2*a+.55)+.003)*back+.022*ahead*(1-rise)-.050*rise*ahead**2+.012*rise*back+.010*Math.sin(a)*rise,dz+(rz+r)*Math.cos(a)];
-      column.push(at(...p)); tones.push(salted(scale3(wool,(i>10?.5:1)*(.84+.16*rib+.35*(mottle(p[0]*40,p[1]*60,p[2]*40)-.4))),.20-p[1]*.2,p,.25));
+      column.push(at(...p)); tones.push(dried(scale3(wool,(i>10?.5:1)*(.84+.16*rib+.35*(mottle(p[0]*40,p[1]*60,p[2]*40)-.4))),.20-p[1]*.2,p,.25));
     }
     R.push(column); E.push(tones);
   }
-  mesh.grid(R,E,cloth);
+  yield* mesh.gridRows(R,E,cloth);
   return headStart;
 }
 

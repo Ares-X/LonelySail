@@ -4,13 +4,16 @@ import { TAU, add3, clamp, cross3, dot3, lerp, norm3, scale3, smooth } from '../
 /** A distance union that fillets over k metres. carve() cuts one field out of another with the same fillet. */
 export const blend=(a,b,k)=>{ const h=Math.max(k-Math.abs(a-b),0)/k; return Math.min(a,b)-h*h*k*.25; };
 export const carve=(a,b,k)=>-blend(-a,b,k);
+/** A rounded bone from a to b, thinning from r0 to r1, laid out for bone() below: start, run, one over its length squared, radius and taper. */
+export function strut(a,b,r0,r1=r0) {
+  const x=b[0]-a[0],y=b[1]-a[1],z=b[2]-a[2];
+  return Float64Array.of(a[0],a[1],a[2],x,y,z,1/(x*x+y*y+z*z||1),r0,r1-r0);
+}
 // These two run hundreds of thousands of times for one figure: plain roots, no unpacking.
-export function bone(x,y,z,shape) {
-  const a=shape[0],b=shape[1],r0=shape[2],r1=shape[3] ?? r0;
-  const dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2],px=x-a[0],py=y-a[1],pz=z-a[2];
-  const t=clamp((px*dx+py*dy+pz*dz)/(dx*dx+dy*dy+dz*dz||1),0,1);
-  const u=px-t*dx,v=py-t*dy,w=pz-t*dz;
-  return Math.sqrt(u*u+v*v+w*w)-lerp(r0,r1,t);
+export function bone(x,y,z,s) {
+  const px=x-s[0],py=y-s[1],pz=z-s[2], t=clamp((px*s[3]+py*s[4]+pz*s[5])*s[6],0,1);
+  const u=px-t*s[3],v=py-t*s[4],w=pz-t*s[5];
+  return Math.sqrt(u*u+v*v+w*w)-s[7]-s[8]*t;
 }
 export function egg(x,y,z,c,r) {
   const u=(x-c[0])/r[0],v=(y-c[1])/r[1],w=(z-c[2])/r[2], k=Math.sqrt(u*u+v*v+w*w), a=u/r[0],b=v/r[1],d=w/r[2];
@@ -18,26 +21,33 @@ export function egg(x,y,z,c,r) {
 }
 
 const lattice=(x,y,z)=>{ const v=Math.sin(x*127.1+y*311.7+z*74.7)*43758.5453; return v-Math.floor(v); };
+const between=(i,b,c,u)=>lerp(lattice(i,b,c),lattice(i+1,b,c),u);
 /** Fixed value noise, 0–1, one draw per unit. */
 export function mottle(x,y,z=0) {
   const i=Math.floor(x),j=Math.floor(y),k=Math.floor(z), u=smooth(0,1,x-i),v=smooth(0,1,y-j),w=smooth(0,1,z-k);
-  const row=(b,c)=>lerp(lattice(i,b,c),lattice(i+1,b,c),u), sheet=c=>lerp(row(j,c),row(j+1,c),v);
-  return lerp(sheet(k),sheet(k+1),w);
+  return lerp(lerp(between(i,j,k,u),between(i,j+1,k,u),v),lerp(between(i,j,k+1,u),between(i,j+1,k+1,u),v),w);
 }
 
-/** Naive surface nets over the box lo–hi. Normals come from the field itself. */
-export function meshField(field,lo,hi,cell) {
+/** Naive surface nets over the box lo–hi, in short steps. Normals come from the field itself. */
+export function* meshField(field,lo,hi,cell) {
   const [nx,ny,nz]=lo.map((v,i)=>Math.ceil((hi[i]-v)/cell)+1);
   const grid=new Float32Array(nx*ny*nz), at=(i,j,k)=>i+nx*(j+ny*k);
-  // A block whose middle is further from the skin than its corners holds none of it.
-  const span=4;
-  for(let k0=0;k0<nz;k0+=span)for(let j0=0;j0<ny;j0+=span)for(let i0=0;i0<nx;i0+=span){
-    const far=field(...[i0,j0,k0].map((q,d)=>lo[d]+(q+(span-1)/2)*cell)), empty=Math.abs(far)>span*cell;
-    for(let k=k0;k<Math.min(nz,k0+span);k++)for(let j=j0;j<Math.min(ny,j0+span);j++)for(let i=i0;i<Math.min(nx,i0+span);i++)
-      grid[at(i,j,k)]=empty?far:field(lo[0]+i*cell,lo[1]+j*cell,lo[2]+k*cell);
-  }
+  // A block whose middle is further from the skin than its corners, and one step more, holds none of it. The rest is halved and asked again.
+  const survey=(i0,j0,k0,span)=>{
+    if(i0>=nx || j0>=ny || k0>=nz)return;
+    const half=(span-1)/2, far=field(lo[0]+(i0+half)*cell,lo[1]+(j0+half)*cell,lo[2]+(k0+half)*cell);
+    if(span===1){ grid[at(i0,j0,k0)]=far; return; }
+    if(Math.abs(far)>(half*Math.sqrt(3)+1.1)*cell){
+      for(let k=k0;k<Math.min(nz,k0+span);k++)for(let j=j0;j<Math.min(ny,j0+span);j++)grid.fill(far,at(i0,j,k),at(Math.min(nx,i0+span),j,k));
+      return;
+    }
+    const step=span/2;
+    for(let q=0;q<8;q++)survey(i0+(q&1)*step,j0+(q>>1&1)*step,k0+(q>>2)*step,step);
+  };
+  const span=8;
+  for(let k0=0;k0<nz;k0+=span)for(let j0=0;j0<ny;j0+=span){ yield; for(let i0=0;i0<nx;i0+=span)survey(i0,j0,k0,span); }
   const slot=new Int32Array(nx*ny*nz).fill(-1), points=[], normals=[], faces=[];
-  for(let k=0;k<nz-1;k++)for(let j=0;j<ny-1;j++)for(let i=0;i<nx-1;i++){
+  for(let k=0;k<nz-1;k++){ yield; for(let j=0;j<ny-1;j++)for(let i=0;i<nx-1;i++){
     const here=at(i,j,k), row=here+nx, sheet=here+nx*ny, inner=grid[here]>0;
     if(grid[here+1]>0===inner && grid[row]>0===inner && grid[row+1]>0===inner && grid[sheet]>0===inner && grid[sheet+1]>0===inner &&
       grid[sheet+nx]>0===inner && grid[sheet+nx+1]>0===inner)continue;
@@ -58,7 +68,7 @@ export function meshField(field,lo,hi,cell) {
       for(let a=0;a<3;a++)slope[a]+=way[a]*d;
     }
     normals.push(norm3(slope));
-  }
+  } }
   for(let k=1;k<nz-1;k++)for(let j=1;j<ny-1;j++)for(let i=1;i<nx-1;i++){
     const inside=grid[at(i,j,k)]<=0;
     for(let axis=0;axis<3;axis++){
@@ -72,11 +82,12 @@ export function meshField(field,lo,hi,cell) {
   return {points,normals,faces};
 }
 
-/** Lays a meshed field into a vessel mesh. frame maps a point, turn a direction; a mirrored frame turns the faces over. */
-export function castField(mesh,{points,normals,faces},{frame,turn,shade,mat,mirrored=false}) {
-  const p=points.map(frame), n=normals.map(turn), c=points.map((q,i)=>shade(q,normals[i]));
-  for(const face of faces){
-    const [a,b,d,e]=mirrored?[...face].reverse():face;
+/** Lays a meshed field into a mesh, coloured by shade(point, normal). */
+export function* layField(mesh,{points:p,normals:n,faces},shade,mat) {
+  const c=[];
+  for(const [i,q] of p.entries()){ if(i%150===0)yield; c.push(shade(q,n[i])); }
+  yield;
+  for(const [a,b,d,e] of faces){
     mesh.tri(p[a],p[b],p[d],[c[a],c[b],c[d]],mat,[n[a],n[b],n[d]]);
     mesh.tri(p[a],p[d],p[e],[c[a],c[d],c[e]],mat,[n[a],n[d],n[e]]);
   }

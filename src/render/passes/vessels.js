@@ -1,6 +1,7 @@
 import { Activity } from '../../voyage/activity.js';
 import { Boat, stayAngle, yardAngle } from '../../vessels/boat-state.js';
 import { CrewMotion } from '../../vessels/crew-motion.js';
+import { swimmerParts } from '../../vessels/swimmer.js';
 import { M4, TAU, add3, cross3, dot3, mix3, norm3, scale3, smooth } from '../../core/math.js';
 import { State, beginPass, bindTexture, draw, endPass, setU } from '../gpu.js';
 import { rigSpanMesh } from '../../vessels/vessel-mesh.js';
@@ -232,26 +233,16 @@ function drawLanternShadow(lantern) {
   return lanternVP;
 }
 
-let overboardBody;
 function drawOverboardSailor(P) {
   const crew=VoyageSurvival.swimmer;
   if (!crew) return;
-  if (!overboardBody) {
-    const mesh=new MeshBuilder(), coat=[.27,.135,.07], skin=[.36,.18,.11], hair=[.08,.054,.031];
-    mesh.cyl([0,-.33,-.27],[0,.02,-.07],.16,.215,16,coat,7,true);
-    for (const side of [-1,1]) {
-      mesh.cyl([side*.12,.01,-.1],[side*.28,-.04,.03],.075,.06,12,coat,7,true);
-      mesh.cyl([side*.28,-.04,.03],[side*.35,-.10,.22],.059,.036,10,skin,vesselMaterial.skin,true);
-    }
-    mesh.cyl([0,.04,.08],[0,.117,.12],.064,.105,14,skin,vesselMaterial.skin,true);
-    mesh.cyl([0,.117,.12],[0,.237,.105],.105,.10,14,skin,vesselMaterial.skin,true);
-    mesh.cyl([0,.20,.10],[0,.258,.088],.106,.072,14,hair,7,true);
-    mesh.cyl([0,.258,.088],[0,.28,.084],.072,.014,14,hair,7,true);
-    overboardBody=mesh.build();
+  const y=Waves.height(crew.x,crew.z)+.022*Math.sin(S.simT*5.2), afloat=M4.trs([crew.x,y,crew.z],crew.heading,0,.05*Math.sin(S.simT*2.6));
+  setU(P,'uWet',1);
+  for (const [mesh,place] of swimmerParts(S.simT,VoyageSurvival.swimKeys.size>0)) {
+    setU(P,'uModel',M4.mul(afloat,place));
+    draw(P,mesh,State.opaque);
   }
-  const y=Waves.height(crew.x,crew.z)+.022*Math.sin(S.simT*5.2);
-  setU(P,'uModel',M4.trs([crew.x,y,crew.z],crew.heading,-.14,.14*Math.sin(S.simT*5.2)));
-  draw(P,overboardBody,State.opaque);
+  setU(P,'uWet',Boat.wet);
 }
 
 export { boatCommon, drawLanternShadow, drawWorksShadow, drawFilteredRigging, drawOverboardSailor, drawVessel, drawVesselShadow, vesselAnimationTime };
