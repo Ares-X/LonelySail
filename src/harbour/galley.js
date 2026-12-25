@@ -10,6 +10,7 @@ import { FishMarket } from './fish-market.js';
 import { drawFishPlate } from '../fishing/catch-journal.js';
 import { Ledger } from '../storage/ledger.js';
 import { PortOffice, actionError } from './port-office.js';
+import { eaten } from '../camping/rested.js';
 import { activateVoyageAudio } from '../audio/voyage-audio.js';
 
 const Galley = {
@@ -236,6 +237,7 @@ const Galley = {
           const market=draft.fishMarket;
           if (r.sister && !this.sisterAt(portId,draft)) throw Error(w('gal.servedAlready'));
           this.takePortion(market,id,r.kg);
+          if (!r.sister && result.dish!==original('gal.burnt') && result.dish!==original('gal.underdone')) eaten(draft);
           const hearth=market.hearth ||= {}, board=hearth[portId] ||= {};
           board.fish=r.species.name; board.dish=result.dish;
           if (r.sister && result.dish===original('gal.tea')) board.teaForSister=r.species.name;

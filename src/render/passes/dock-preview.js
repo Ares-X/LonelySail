@@ -6,7 +6,7 @@ import { M4, add3, norm3, scale3 } from '../../core/math.js';
 import {
   State, beginCommands, beginPass, bindTexture, endPass, linear, makeTarget, makeTexture, readPixels, setU, submitCommands, textureView
 } from '../gpu.js';
-import { FLEET } from '../../vessels/junk-and-catamaran.js';
+import { FLEET } from '../../vessels/fleet.js';
 import { Shipyard } from '../../vessels/shipyard.js';
 import { PR } from '../programs.js';
 import { vesselMeshes } from '../scene-resources.js';

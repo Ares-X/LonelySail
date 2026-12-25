@@ -10,7 +10,7 @@ import { updateBuffer as updateMeshBuffer } from '../render/gpu.js';
 import { vesselMesh } from './vessel-mesh.js';
 import { CLAW_OPENING, pearlHemp, pearlSheetTone } from '../shaders/vessels.js';
 import { pearlCordMaterial } from './materials.js';
-import { FLEET } from './junk-and-catamaran.js';
+import { FLEET } from './fleet.js';
 import { Weather } from '../world/weather.js';
 import { RigStrain } from './rig-strain.js';
 import { vessel } from '../render/scene-resources.js';

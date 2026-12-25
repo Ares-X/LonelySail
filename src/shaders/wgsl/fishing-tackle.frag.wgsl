@@ -20,18 +20,37 @@ struct gl_DefaultUniformBlock {
     uDensity: f32,
     uPattern: f32,
     uKind: f32,
+    uLightVP: mat4x4<f32>,
 }
 
 @group(1) @binding(2)
 var uSkyReflection_sampler: sampler;
 @group(1) @binding(1)
 var uSkyReflection_image: texture_2d<f32>;
+@group(1) @binding(4)
+var uBoatShadow_sampler: sampler_comparison;
+@group(1) @binding(3)
+var uBoatShadow_image: texture_depth_2d_array;
 @group(1) @binding(0)
 var<uniform> unnamed: gl_DefaultUniformBlock;
 
 fn skyRadianceAt(uv: vec2<f32>, lod: f32) -> vec3<f32> {
     let reflectedRadiance = textureSampleLevel(uSkyReflection_image, uSkyReflection_sampler, uv, lod);
     return reflectedRadiance.xyz;
+}
+
+// What the ship's own sails, spars and deckhouse leave of the light.
+fn underSail(world: vec3<f32>) -> f32 {
+    let p = (unnamed.uLightVP * vec4<f32>(world, 1f)).xyz * 0.5f + vec3(0.5f);
+    if (any(p <= vec3(0f)) || any(p >= vec3(1f))) { return 1f; }
+    let texel = 1.3f / vec2<f32>(textureDimensions(uBoatShadow_image, 0i));
+    var visibility = 0f;
+    for (var x = -1f; x <= 1f; x += 2f) {
+        for (var y = -1f; y <= 1f; y += 2f) {
+            visibility += textureSampleCompareLevel(uBoatShadow_image, uBoatShadow_sampler, p.xy + vec2<f32>(x, y) * texel, 0i, p.z - 0.00035f);
+        }
+    }
+    return mix(1f, 0.25f * visibility, smoothstep(0f, 0.046f, max(unnamed.uSun.y, unnamed.uMoon.y)));
 }
 
 fn grain(at: vec3<f32>) -> f32 {
@@ -234,6 +253,27 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
             let band = smoothstep(-0.36f, 0.18f, cos((((49f * tailCoordinate) + (2.4f * sin((12f * verticalFin)))) + 1f)));
             albedo = (albedo * (1f - ((0.86f * band) * (1f - smoothstep(0.28f, 0.47f, abs((tailCoordinate - 0.04f)))))));
         }
+        if (unnamed.uPattern == 14f) {
+            // Stripes along the back, following its curve a little towards the tail.
+            let stripe = smoothstep(0.10f, 0.86f, cos(((158f * verticalFin) - (4f * tailCoordinate)) + 0.4f));
+            albedo = (albedo * (1f - (((0.44f * flank) * smoothstep(-0.034f, 0.004f, verticalFin)) * stripe)));
+        }
+        if (unnamed.uPattern == 15f) {
+            // One row of dark spots behind the gill, fading out before the tail.
+            let along = tailCoordinate * 21f;
+            let row = length(vec2<f32>(((fract(along) - 0.5f) / 21f), ((verticalFin - 0.022f) * 0.9f)));
+            albedo = (albedo * (1f - (((0.62f * flank) * (1f - smoothstep(0.006f, 0.011f, row))) * smoothstep(-0.10f, 0.02f, tailCoordinate))));
+        }
+        if (unnamed.uPattern == 16f) {
+            let band = smoothstep(-0.05f, 0.35f, cos((46f * tailCoordinate) + 0.8f));
+            albedo = mix(albedo, vec3<f32>(0.035f, 0.055f, 0.085f), vec3((0.80f * band) * (1f - smoothstep(0.26f, 0.36f, abs(tailCoordinate + 0.02f)))));
+        }
+        if (unnamed.uPattern == 18f) {
+            // Armour plates with dark seams.
+            let a = abs(sin((46f * tailCoordinate) + (46f * verticalFin)));
+            let b = abs(sin((46f * tailCoordinate) - (46f * verticalFin)));
+            albedo = (albedo * (0.34f + (0.66f * smoothstep(0.05f, 0.30f, min(a, b)))));
+        }
         let rareCoat = (unnamed.uPattern == 11f);
         let bandedSpecies = rareCoat || (unnamed.uPattern == 12f);
         if bandedSpecies {
@@ -386,13 +426,16 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
         albedo = (albedo * (1f - (0.43f * flecks)));
     }
     var lambert = mix(unnamed.uLower, unnamed.uAmbient, vec3((0.3f + (0.7f * max(surfaceNormal[1u], 0f))))) * 0.86f;
-    lambert = (lambert + ((unnamed.uDirect * (0.055f + (0.55f * max(dot(surfaceNormal, unnamed.uSun), 0f)))) + (unnamed.uMoonlight * (0.13f + (0.53f * max(dot(surfaceNormal, unnamed.uMoon), 0f))))));
+    let beam = underSail(vP);
+    let sunlight = unnamed.uDirect * select(1f, beam, unnamed.uSun.y >= unnamed.uMoon.y);
+    let moonlight = unnamed.uMoonlight * select(beam, 1f, unnamed.uSun.y >= unnamed.uMoon.y);
+    lambert = (lambert + ((sunlight * (0.055f + (0.55f * max(dot(surfaceNormal, unnamed.uSun), 0f)))) + (moonlight * (0.13f + (0.53f * max(dot(surfaceNormal, unnamed.uMoon), 0f))))));
     // Metal gives most of its light back as a reflection, not as paint.
     lambert *= 1f - 0.42f * tintedMirror;
     let lamp = unnamed.uLamp.xyz - vP;
     let lampLight = unnamed.uLamp.w / (1f + (dot(lamp, lamp) * 0.44f));
     var shadedColor = albedo * (lambert + ((vec3<f32>(0.62f, 0.41f, 0.22f) * lampLight) * (0.4f + (0.6f * max(dot(surfaceNormal, normalize(lamp)), 0f)))));
-    shadedColor = (shadedColor + (((unnamed.uDirect * pow(max(dot(surfaceNormal, normalize((V + unnamed.uSun))), 0f), shine)) + (unnamed.uMoonlight * pow(max(dot(surfaceNormal, normalize((V + unnamed.uMoon))), 0f), (shine * 0.7f)))) * metal));
+    shadedColor = (shadedColor + (((sunlight * pow(max(dot(surfaceNormal, normalize((V + unnamed.uSun))), 0f), shine)) + (moonlight * pow(max(dot(surfaceNormal, normalize((V + unnamed.uMoon))), 0f), (shine * 0.7f)))) * metal));
     shadedColor = (shadedColor + ((unnamed.uAmbient * (metal * edge)) * 0.64f));
     if (unnamed.uKind == 3f) {
         // Thin filaments catch the sky and the deck light even at grazing
@@ -417,7 +460,7 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
     if isFin {
         // Thin webs glow when the light is behind them.
         let through = max(dot(-surfaceNormal, unnamed.uSun), 0f);
-        shadedColor += vC * unnamed.uDirect * 0.42f * through;
+        shadedColor += vC * sunlight * 0.42f * through;
     }
     if gloss > 0f {
         let fresnel = gloss + (1f - gloss) * pow(1f - facing, 5f) * select(0.62f, 1f, tintedMirror > 0f);

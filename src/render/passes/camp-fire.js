@@ -8,7 +8,7 @@ import { cloudNoise } from '../static-targets.js';
 import { RT, renderProfiles } from '../targets.js';
 import { Storm } from '../../world/storm.js';
 import { Cam } from '../../voyage/camera.js';
-import { CampLife } from '../../voyage/aboard.js';
+import { CampShore } from '../../voyage/aboard.js';
 
 const CampFirePass={
   target:null,
@@ -45,7 +45,7 @@ const CampFirePass={
   // This frame's fire, or null when none shows. frame.js ends the scene pass before drawing it: the fire reads the
   // resolved scene depth.
   plan(){
-    const s=CampLife.sample();
+    const s=CampShore.fire;
     if(!s || Math.max(s.light.intensity,s.light.coalHeat,s.light.smoke)<.002)return null;
     const rect=this.pixels(s.firePoint);
     return rect && {s,rect};

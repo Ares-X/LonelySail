@@ -39,9 +39,11 @@ async function exercise({quality,samples}) {
   Cam.proj=sailQA.M4.persp(.86,width/height,.15,60000);Cam.vp=sailQA.M4.mul(Cam.proj,Cam.view);
   const rotation=Cam.view.slice();rotation[12]=rotation[13]=rotation[14]=0;
   Cam.invVProt=sailQA.M4.inv(sailQA.M4.mul(Cam.proj,rotation));
+  const show=fire=>Object.defineProperty(sailQA.CampShore,'fire',{value:fire,configurable:true});
   const input=sailQA.CampfireSimulation.burning(.66), lamp=sailQA.createFireIllumination('test');
   const fire=input.snapshot(17);lamp.update(17,.1,.18,fire);
-  sailQA.CampLife.sample=()=>({firePoint:[0,0,0],fire,elapsed:17,weather:{windX:.1,windZ:.18},light:lamp.state});
+  const burning={firePoint:[0,0,0],fire,elapsed:17,weather:{windX:.1,windZ:.18},light:lamp.state};
+  show(burning);
   // The fire reads the resolved scene depth: here an image that is empty (the far plane) or holds an opaque
   // wall (depth 0, nearest) over the left half.
   const depthImage=covered=>{
@@ -80,7 +82,6 @@ async function exercise({quality,samples}) {
     }
   } finally {RT.sceneDepth=sceneDepth;for(const record of Object.values(depths))record.texture.destroy();}
   const stats={...CampFirePass.stats},side=CampFirePass.target.size;
-  const live=sailQA.CampLife.sample;
   const tex=CampFirePass.target.tex, volume=CampFirePass.target;
   // A destroyed texture fails the submission that uses it.
   const usable=async record=>{
@@ -94,19 +95,19 @@ async function exercise({quality,samples}) {
     return !error;
   };
   const prevDraws=CampFirePass.stats.draws;
-  sailQA.CampLife.sample=()=>({light:{intensity:0,coalHeat:0,smoke:0}});
+  show({light:{intensity:0,coalHeat:0,smoke:0}});
   const coldKept=CampFirePass.plan()===null && CampFirePass.stats.draws===prevDraws && CampFirePass.target===volume && await usable(tex);
-  CampFirePass.release();sailQA.CampLife.sample=()=>null;
+  CampFirePass.release();show(null);
   const before=CampFirePass.stats.draws;
   const away=CampFirePass.plan();
   const result={quality,msaa:!!RT.ms,open,screen,stats,side,timings,wetCPU,
     after:CampFirePass.stats.targets,coldKept,away,
     freed:CampFirePass.target===null && !await usable(tex),
     awayDraws:CampFirePass.stats.draws-before,fault:null};
-  sailQA.CampLife.sample=live;
+  show(burning);
   await device.queue.onSubmittedWorkDone();
   result.fault=(await device.popErrorScope())?.message??null;
-  sailQA.CampLife.sample=()=>null;
+  show(null);
   return result;
 }
 

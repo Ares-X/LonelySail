@@ -38,7 +38,7 @@ for (const [format,slot,keys] of entryTypes) for (const key of keys) {
 // Older accounts store the issued description as written. Decode only formats
 // owned by the bank, and copy the name on a salvage loan back verbatim.
 const bankEntries=['entry.shareMature','entry.shareExit','entry.loanBorrow','entry.loanSalvage',
-  'entry.jettisonCargo','entry.jettisonCatch','entry.sweptCargo'].map(key=>{
+  'entry.jettisonCargo','entry.jettisonCatch','entry.sweptCargo','entry.towerStores','entry.lostStores'].map(key=>{
   const slots=[];
   const fragments=zh[key].split(/(\{\w+\})/g).map((fragment,i)=>{
     if (i%2===0) return fragment.replace(/[.*+?^$${}()|[\]\\]/g,'\\$&');

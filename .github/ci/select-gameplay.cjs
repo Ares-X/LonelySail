@@ -68,6 +68,7 @@ const scenarios = {
   ],
   'camp-voyage': ['src/camping/', 'src/render/scene/camp.js'],
   'camp-beaches': ['src/camping/beaches.js', 'src/camping/camp-place.js', 'src/render/scene/beach-ground.js', 'src/world/palm-grove.js', 'src/world/tide.js'],
+  'camp-morning': ['src/camping/night-sea.js', 'src/camping/rested.js', 'src/camping/strandings.js', 'src/camping/life.js', 'src/vessels/keepsakes.js', 'src/storage/camp-record.js', 'src/render/passes/far-lamp.js'],
   'harbour-scene': ['src/render/', 'src/shaders/'],
   observer: ['src/render/', 'src/shaders/', 'src/startup/spectator.js', 'src/voyage/observer-scene.js', 'tools/game-runtime.cjs', 'tools/wgsl-sources.cjs', 'tools/minify-wgsl.cjs', 'tools/website-passages.cjs'],
   'sail-audio': ['src/audio/'],

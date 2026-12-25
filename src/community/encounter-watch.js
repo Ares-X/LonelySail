@@ -4,7 +4,7 @@ import { bootRoot } from '../startup/cover-state.js';
 import { byId, toast } from '../ui/dom.js';
 import { runtimeHalted } from '../startup/runtime-status.js';
 import { QS, fromRlyeh, voyage } from '../voyage/catalog.js';
-import { FLEET } from '../vessels/junk-and-catamaran.js';
+import { FLEET } from '../vessels/fleet.js';
 import { Weather } from '../world/weather.js';
 import { communityV1 } from './world-v1.js';
 import { manualPace } from '../voyage/routes.js';

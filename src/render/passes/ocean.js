@@ -6,7 +6,6 @@ import { State, bindTexture, setU } from '../gpu.js';
 import { HullWater } from '../../world/hull-water.js';
 import { Strand } from '../../world/strand.js';
 import { Waves } from '../../world/waves.js';
-import { Sky } from '../../world/sky.js';
 import { Weather } from '../../world/weather.js';
 import { Schools, StarTide } from '../../wildlife/schools.js';
 import { PR } from '../programs.js';
@@ -74,12 +73,12 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, ima
   setU(P,'uWesterly',Math.max(W.westerly*smooth(3.5,8.2,breakingWind),smooth(.4,.95,galeWind)));
   Strand.bind(P);
   placeSea(P); setU(P,'uSeaImage',+image);
-  setU(P, 'uFoamAmt', Waves.whitecapAmount); setU(P, 'uBio', W.bio * smooth(-0.02, -0.12, Sky.sunDir[1]));
+  setU(P, 'uFoamAmt', Waves.whitecapAmount); 
   if(Boat.ship.hullOffset) setU(P,'uBridgeDeck',vessel.sprayPlatform);
   setU(P, 'uSchool', Schools.u);
   const swimmer=FishingVisual.waterAnimal();
   if(swimmer){
-    const shape=swimmer.species.shape,width=FishingVisual.forms[shape]?.[0]??.186;
+    const shape=swimmer.species.shape,width=FishingVisual.form(swimmer.species)[0];
     setU(P,'uSwimmerLight',[swimmer.visibility ?? 1,swimmer.swim===undefined?0:
       clamp(1.35*swimmer.roll+.22*Math.sin(swimmer.swim),-1,1)]);
     setU(P,'uHookFish',[...swimmer.p,swimmer.length]);

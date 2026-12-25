@@ -12,6 +12,7 @@ import { common } from './voyage-uniforms.js';
 import { S } from '../voyage/state.js';
 import { bindRipples } from './passes/ripples.js';
 import { MirrorView } from './mirror-target.js';
+import { nightSea } from '../voyage/aboard.js';
 
 const galeSea=[0,0], gustWater=[0,0,0,0];
 
@@ -66,6 +67,9 @@ function lightSea(P, W, mirrorVP) {
   setU(P, 'uWaveH', Math.max(Waves.Hs * 0.5, 0.05)); setU(P, 'uRough', seaRoughness(W)); setU(P, 'uMirrorBlur', [mirrorBlurLevels(W), MirrorView.level]);
   setU(P, 'uMirror', smooth(0.5, 0.12, Waves.Hs) * 0.85); setU(P, 'uFineTurn', fineTurn(W)); setU(P, 'uWorldT', S.simT);
   setU(P,'uSeaArea',nearSeaBounds); setU(P,'uSeaShape',SeaRegions.shapes.subarray(0,P.u.uFarSeaArea?32:16));
+  // Up to 1 what is stirred sparks. Above that, on some nights off a camping beach, the whole of a breaking sea is alight.
+  const shore=nightSea();
+  setU(P,'uBio',Math.max(W.bio*smooth(-.02,-.12,Sky.sunDir[1]),shore?.kind==='glow' ? 2*shore.strength : 0));
   // The sea's colour takes its shallows from the nearest coasts.
   const IU = Islands.uniforms(Cam.vp);
   bindTexture(P,'uShoreSurvey',shoreSurvey);

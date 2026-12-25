@@ -255,8 +255,6 @@ fn positionVessel() {
     var toLamp: vec3<f32>;
     var r2_: f32;
     var local_2: vec2<f32>;
-    var tarredSide: bool;
-    var tarredEnd: bool;
     var along: f32;
     var local_3: vec2<f32>;
     var local_4: f32;
@@ -266,7 +264,6 @@ fn positionVessel() {
     var local_5: vec2<f32>;
     var local_6: f32;
     var canvas: bool;
-    var a: f32;
     var local_7: vec2<f32>;
     var local_8: vec2<f32>;
     var uv_2: vec2<f32>;
@@ -290,7 +287,6 @@ fn positionVessel() {
     var gaffSurfaceUv3: vec2<f32>;
     var gaffSurfaceUv4: vec2<f32>;
     var across_1: f32;
-    var local_13: f32;
     var turn: f32;
     var fold: mat2x2<f32>;
     var throat_1: vec2<f32>;
@@ -353,7 +349,6 @@ fn positionVessel() {
     var w: vec4<f32>;
     var flexRigPointP: vec3<f32>;
     var rel: vec2<f32>;
-    var conditionValue29: bool;
     p_1 = aPos_1;
     n = aNor_1;
     if (((aMat_1 == 7.375f) || (aMat_1 == 7.4375f)) || (aMat_1 == 7.46875f)) || (aMat_1 == 7.484375f) {
@@ -379,7 +374,7 @@ fn positionVessel() {
     if (aMat_1 == 26f) {
         vUV = vec2<f32>(aPos_1.z + aPos_1.x * 0.68f, aPos_1.y - aPos_1.x * 0.54f);
     }
-    if ((aMat_1 == 30f) || (aMat_1 == 32f)) || (aMat_1 == 33f) {
+    if (aMat_1 == 32f) || (aMat_1 == 60f) {
         vUV = vec2<f32>(aPos_1.x + 0.43f * aPos_1.z, aPos_1.y + 0.31f * aPos_1.z - 0.19f * aPos_1.x);
         // The main point light is the centre lantern. Bake the adjacent side
         // lantern's falloff into its fixed carvings; the flame intensity stays live.
@@ -397,16 +392,12 @@ fn positionVessel() {
         }
         vUV = local_2;
     }
-    tarredSide = (aMat_1 == 24f);
-    tarredEnd = (aMat_1 == 25f);
-    let sampleValue = (tarredSide || tarredEnd);
-    let conditionValue8 = sampleValue || (aMat_1 == 5f);
-    if (((conditionValue8 || (aMat_1 == 15f)) || (aMat_1 == 17f)) || (aMat_1 == 18f)) || (aMat_1 == 45f) || (aMat_1 == 47f) {
-        if tarredSide || (aMat_1 == 17f) {
+    if (aMat_1 == 5f) || (aMat_1 == 15f) || (aMat_1 == 17f) || (aMat_1 == 18f) || (aMat_1 == 45f) || (aMat_1 == 47f) {
+        if (aMat_1 == 17f) {
             along = aPos_1.z * unnamed.uWashStation;
             vUV = vec2<f32>(aPos_1.z, aPos_1.y - 0.18f * max(0f, along) * max(0f, along) - 0.045f * min(0f, along) * min(0f, along));
         } else {
-            if (tarredEnd || (aMat_1 == 18f)) || (abs(aNor_1.z) > 0.88f) {
+            if (aMat_1 == 18f) || (abs(aNor_1.z) > 0.88f) {
                 local_3 = aPos_1.xy;
             } else {
                 let aPos12uValue = aPos_1.z;
@@ -419,9 +410,7 @@ fn positionVessel() {
             }
             vUV = local_3;
         }
-        let sampleValue2 = (tarredSide || tarredEnd);
-        let conditionValue16 = (sampleValue2 || (aMat_1 == 17f)) || (aMat_1 == 47f);
-        if conditionValue16 || (aMat_1 == 18f) {
+        if (aMat_1 == 17f) || (aMat_1 == 47f) || (aMat_1 == 18f) {
             station_1 = clamp(2f + 2f * aPos_1.z * unnamed.uWashStation, 0f, 4f);
             i_1 = min(i32(station_1), 3i);
             levels = mix(unnamed.uHullWash[i_1], unnamed.uHullWash[i_1 + 1i], vec4(station_1 - f32(i_1)));
@@ -448,13 +437,6 @@ fn positionVessel() {
     canvas = (aMat_1 > 0.5f) && (aMat_1 < 1.5f);
     if (aMat_1 == 22f) {
         vUV = aCol_1.xy;
-    }
-    if (aMat_1 == 36f) {
-        vUV = vec2<f32>(aPos_1.x + 0.63f * aPos_1.y, length(aPos_1.xy) + 0.58f * aPos_1.z);
-    }
-    if (aMat_1 == 37f) {
-        a = floor(atan2(aPos_1.x, aPos_1.y) / 0.7853982f + 0.5f) * 0.7853982f;
-        vUV = vec2<f32>(dot(aPos_1.xy, vec2<f32>(sin(a), cos(a))), dot(aPos_1.xy, vec2<f32>(cos(a), -sin(a))) + 0.65f * aPos_1.z);
     }
     if (aMat_1 == 23f) {
         vUV = aPos_1.xy;
@@ -527,12 +509,8 @@ fn positionVessel() {
             p_1.z = pComponents2.y;
         }
     } else if (unnamed.uRigKind == 4f) {
-        if canvas {
-            local_13 = aCol_1.x;
-        } else {
-            local_13 = select(0f, 1f, (aMat_1 == 16f));
-        }
-        across_1 = local_13;
+        // Whatever is tied to the lower spar swings with it.
+        across_1 = select(aBatten_1.x, aCol_1.x, canvas);
         turn = -1.53f * (1f - unnamed.uReef.y) * across_1;
         fold = mat2x2<f32>(vec2<f32>(cos(turn), sin(turn)), vec2<f32>(-sin(turn), cos(turn)));
         throat_1 = vec2<f32>(unnamed.uReef.x, unnamed.uJib.x);
@@ -696,14 +674,7 @@ fn positionVessel() {
     let uModelValue2 = unnamed.uModel;
     vN = mat3x3<f32>(uModelValue2[0].xyz, uModelValue2[1].xyz, uModelValue2[2].xyz) * n;
     vC = aCol_1;
-    let washDeckValue = washDeck;
-    conditionValue29 = washDeckValue;
-    if !(washDeckValue) {
-        let uRigKindValue2 = (unnamed.uRigKind == 4f);
-        let conditionValue28 = uRigKindValue2 && (aMat_1 == 16f);
-        conditionValue29 = conditionValue28;
-    }
-    vM = select(aMat_1, 15f, conditionValue29);
+    vM = select(aMat_1, 15f, washDeck);
     // Aged timber and rope carry their own cut (src/vessels/parts/aged-timber.js).
     if ((aMat_1 > 46.5f) && (aMat_1 < 53.5f)) || ((aMat_1 == 20f) && (unnamed.uRigKind == 5f)) {
         vUV = aSleeveUV_1;

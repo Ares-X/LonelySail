@@ -16,6 +16,7 @@ import {
 } from '../storage/provisions-record.js';
 import { Waves } from '../world/waves.js';
 import { towersWanting } from '../world/northern-lighthouse-sites.js';
+import { eaten, workPace } from '../camping/rested.js';
 import { Anchorage, CampShore, Fishing, Freight, Ledger, PortOffice, Treasury, VoyageSurvival } from '../voyage/aboard.js';
 
 const supplyName = id => t('provisions','supply-'+id);
@@ -67,9 +68,12 @@ const Provisions = {
     });
   },
   newJob(duration, sail = false) {
-    return {elapsed: 0, duration, sail, ship: Boat.ship.id, epoch: VoyageSurvival.epoch,
+    return {elapsed: 0, duration: Math.ceil(duration/workPace()), sail, ship: Boat.ship.id, epoch: VoyageSurvival.epoch,
       archiveId: Ledger.state.archiveId, committing: false};
   },
+  // Ashore nobody can reach the hull, unless the place brings the boat alongside.
+  get away() { return CampShore.active && !CampShore.place.atBoat?.(); },
+  get kits() { return Ledger.state?.provisions?.repairKit || 0; },
   // Sewing wants the sail down on a quiet deck: at anchor, out of the wind.
   sewingWeather: () => !!Anchorage.point && Boat.aws < 11 && Waves.Hs < 2,
   startMend() {
@@ -84,9 +88,8 @@ const Provisions = {
   },
   startRepair() {
     if (this.repair) return false;
-    if (isVoyagePreview() || !Ledger.loaded || !VoyageSurvival.canAct || CampShore.active) return false;
-    const count = Ledger.state?.provisions?.repairKit || 0;
-    if (count <= 0) {
+    if (isVoyagePreview() || !Ledger.loaded || !VoyageSurvival.canAct || this.away) return false;
+    if (this.kits <= 0) {
       toast(t('provisions','noKit'));
       return false;
     }
@@ -100,7 +103,7 @@ const Provisions = {
       return false;
     }
     this.repair = this.newJob(PROVISIONS_REPAIR_DURATION);
-    toast(t('provisions','started',{seconds:PROVISIONS_REPAIR_DURATION}));
+    toast(t('provisions','started',{seconds:this.repair.duration}));
     this.syncHud();
     return true;
   },
@@ -111,7 +114,7 @@ const Provisions = {
     this.syncHud();
   },
   checkJob(job, draft) {
-    if (this.repair !== job || !VoyageSurvival.canAct || CampShore.active || draft.navigation.epoch !== job.epoch || draft.navigation.casualty ||
+    if (this.repair !== job || !VoyageSurvival.canAct || (job.sail ? CampShore.active : this.away) || draft.navigation.epoch !== job.epoch || draft.navigation.casualty ||
         draft.fleet.active !== job.ship || draft.archiveId !== job.archiveId) {
       throw Error(t('provisions',job.sail ? 'mendStopped' : 'staleJob'));
     }
@@ -166,6 +169,7 @@ const Provisions = {
     return Ledger.change(draft => {
       Shipyard.requireVoyage(draft);
       if (!draft.provisions.meals.length) throw Error(t('provisions','lastMeal'));
+      eaten(draft,true);
       return draft.provisions.meals.shift();
     }).then(meal => {
       const fish = Fishing.species.find(s => s.id === meal.fish);
@@ -182,7 +186,7 @@ const Provisions = {
   update(dt) {
     const job = this.repair;
     if (job && !job.committing) {
-      if (CampShore.active || Boat.ship.id !== job.ship || VoyageSurvival.epoch !== job.epoch) {
+      if ((job.sail ? CampShore.active : this.away) || Boat.ship.id !== job.ship || VoyageSurvival.epoch !== job.epoch) {
         this.cancelRepair(t('provisions',job.sail ? 'mendStopped' : 'interrupted'));
       } else if (job.sail && !this.sewingWeather()) {
         this.cancelRepair(t('provisions','mendStopped'));
@@ -197,7 +201,7 @@ const Provisions = {
   },
   syncHud() {
     const p = Ledger.state?.provisions;
-    const kits = p?.repairKit || 0;
+    const {kits} = this;
     const meals = p?.meals?.length || 0;
     const show = !isVoyagePreview() && Ledger.loaded && underway && Activity.survival === 'aboard' && !CampShore.active;
     const hideKit = !show || !kits, hideMeal = !show || !meals;

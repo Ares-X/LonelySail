@@ -170,12 +170,12 @@ runBrowserSmoke(async browser => {
   await page.evaluate(() => {
     document.querySelector('#shore-act').click();
     life.lighting = false; // A second page would not know about the first one's order.
-    return Promise.all([life.light(), life.mend(), life.light()]);
+    return Promise.all([life.kindle(), life.mend(), life.kindle()]);
   });
   await page.waitForFunction(() => keeper.lit && !life.lighting);
   const lit = await account(page);
   assert.deepEqual([lit.oil, lit.glass, lit.fact, lit.coins], [0, 0, true, ready.coins]);
-  assert.match(await status(page), /^火苗稳住了/);
+  await page.locator('#shore-note').filter({hasText:/^火苗稳住了/}).waitFor();
   assert.equal(await page.evaluate(() => life.mending()), null);
   assert.match(await page.evaluate(() => life.mark.description), /^你点亮了它/);
 

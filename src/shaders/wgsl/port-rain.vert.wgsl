@@ -10,6 +10,8 @@ struct gl_DefaultUniformBlock {
     uGutters: array<vec3<f32>, 32>,
     uFlues: array<vec3<f32>, 32>,
     uSmokeCount: u32,
+    uSmoke: vec4<f32>,
+    uSmokeColor: vec3<f32>,
 }
 @group(0) @binding(0) var<uniform> unnamed: gl_DefaultUniformBlock;
 struct Drop {
@@ -35,13 +37,12 @@ fn main(@builtin(vertex_index) corner:u32,@builtin(instance_index) instance:u32)
         let flue=unnamed.uFlues[instance/14u];
         let i=f32(instance);
         let t=fract(air.x*.19+i/14.0+flue.x);
-        let wind=vec3f(-1.64*t*t+.24*t*sin(i+air.x),2.5*t,.059*sin(i+t*3.0));
+        let wind=vec3f(unnamed.uSmoke.x*t*t+.24*t*sin(i+air.x),unnamed.uSmoke.y*t,unnamed.uSmoke.z*t*t+.059*sin(i+t*3.0));
         let c=project(flue+wind);
-        let radius=.14+.96*t;
+        let radius=.14+.384*unnamed.uSmoke.y*t;
         let offset=cornerXY*radius*unnamed.uViewport.y/unnamed.uViewport;
-        let opacity=.19*(1.0-t)*smoothstep(0.0,.09,t)*smoothstep(1.5,4.0,c.w);
-        let smoke=mix(vec3f(.47,.45,.41),vec3f(.123,.165,.22),air.z);
-        return Drop(smoke*air.w,vec3f(cornerXY,opacity),vec4f(c.x+offset.x,-c.y-offset.y,(c.z+c.w)*.5,c.w));
+        let opacity=unnamed.uSmoke.w*(1.0-t)*smoothstep(0.0,.09,t)*smoothstep(1.5,4.0,c.w);
+        return Drop(unnamed.uSmokeColor,vec3f(cornerXY,opacity),vec4f(c.x+offset.x,-c.y-offset.y,(c.z+c.w)*.5,c.w));
     }
     let id=instance-unnamed.uSmokeCount;
     let r=vec3f(seed(id*3u),seed(id*3u+1u),seed(id*3u+2u));

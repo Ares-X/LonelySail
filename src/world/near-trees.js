@@ -7,13 +7,16 @@ import { coastMaterial } from '../shaders/vessels.js';
 import { joints, treeData, treeNames } from './tree-skeletons.js';
 
 // One plant in a wood's record: root, height and width in metres, the bearing it leans to, how exposed it stands, its tone, its sort, and
-// its turn (0 to TURNS - 1) to change between levels.
+// its turn (0 to TURNS - 1, and TURNS more for a low plant) to change between levels.
 const PLANT=10, TURNS=8, sorts={tree:0,shrub:1,mangrove:2};
 // How far the top of a plant of each sort leans at full exposure, against its height.
 const leaning=[.22,.10,.34];
 // Metres from the eye: twigs and single leaves give way to whole sprays, and those to the distant cards. Each plant
 // changes at its own distance in the range, over the last few metres before it: a few at a time and never the whole wood.
 const fine={from:26,to:44,over:5}, stand={from:190,to:260,over:12};
+// Tufts and bushes under so many metres are many and soon lost to the eye. They change within this share of those distances,
+// which woodland.vert knows by a turn of TURNS or more.
+const low={under:1.1,reach:.3};
 const share=(range,turn,d)=>smooth(-range.over,0,d-lerp(range.from,range.to,(turn+.5)/TURNS));
 const instances=[{loc:5,size:4},{loc:6,size:4},{loc:7,size:4}], INSTANCE=12;
 const shape=name=>treeNames.indexOf(name);
@@ -148,7 +151,7 @@ function standNear(plants,x,z,eye,grown,seen,coarse=false) {
     const d=Math.hypot(px+x-eye[0],pz+z-eye[2]);
     if(d>=stand.to || !seen(px+x,pz+z,h,py))continue;
     const bare=plants[i+6], sort=plants[i+8], turn=plants[i+9], {kind,face}=formOf(px,pz,sort,bare,plants[i+5]);
-    const close=coarse?0:1-share(fine,turn,d), away=share(stand,turn,d+(1-grown)*stand.to);
+    const reach=d/(turn<TURNS?1:low.reach), close=coarse?0:1-share(fine,turn%TURNS,reach), away=share(stand,turn%TURNS,reach+(1-grown)*stand.to);
     for(const [level,drawn] of [[0,close],[1,-Math.min(1-close,1-away)]]){
       if(!drawn)continue;
       const list=lists[2*kind+level] ||= {kind,level,data:new Float32Array(INSTANCE*64),length:0};
@@ -168,4 +171,4 @@ function* standing(meshes) {
 
 // What a pipeline needs to know of the meshes before any is grown.
 const nearTreeLayout=[[{loc:0,size:3},{loc:1,size:3},{loc:2,size:3},{loc:3,size:1},{loc:4,size:3}],instances];
-export { TURNS, boleAt, growTrees, nearTreeLayout, stand, sorts, standNear, standing };
+export { TURNS, boleAt, growTrees, low, nearTreeLayout, stand, sorts, standNear, standing };
