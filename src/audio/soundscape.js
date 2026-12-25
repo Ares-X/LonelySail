@@ -140,7 +140,11 @@ const Snd = {
         }
         const out = buf.getChannelData(ch);
         out.set(data.subarray(0, n));
-        for (let i = 0; i < overlap; i++) out[i] = lerp(data[n+i], data[i], i / overlap);
+        // The two ends are unrelated noise: their powers add, so it is the powers that cross over evenly.
+        for (let i = 0; i < overlap; i++) {
+          const turn = i / overlap * Math.PI / 2;
+          out[i] = data[n+i] * Math.cos(turn) + data[i] * Math.sin(turn);
+        }
       }
       return buf;
     };

@@ -18,7 +18,7 @@ function hullHydrostatics(ship, sections) {
     const dz=ship.length*((stations[i+1]??fraction)-(stations[i-1]??fraction))*.5;
     const section=sections.findIndex(s=>Math.abs(s.z-z)<.0001);
     const index=fraction>.16?0:fraction<-.16?2:1;
-    const row={z,section,index,support:ship.hullOffset||half*.60,columns:[],port:0,star:0,portV:0,starV:0};
+    const row={z,section,index,support:ship.hullOffset||half*.60,columns:[],port:0,star:0,portV:0,starV:0,portFrom:[0,0],starFrom:[0,0]};
     const columns=ship.hullOffset?5:9;
     for(const centre of (ship.hullOffset?[-ship.hullOffset,ship.hullOffset]:[0])){
       for(let j=0;j<columns;j++){
@@ -135,14 +135,14 @@ function floatHull(boat,sections,sea,mass,dt,sinH,cosH,sameHull,sailMoment,lineP
     const half=row.support, rz=cp*row.z, dx=cr*half, dz=sp*sr*half;
     const midX=boat.x+sinH*rz, midZ=boat.z+cosH*rz;
     const offX=cosH*dx+sinH*dz, offZ=-sinH*dx+cosH*dz;
-    const port=sea.height(midX+offX,midZ+offZ,null,bands),star=sea.height(midX-offX,midZ-offZ,null,bands);
+    const port=sea.height(midX+offX,midZ+offZ,row.portFrom,bands),star=sea.height(midX-offX,midZ-offZ,row.starFrom,bands);
     const portV=clamp((port-row.port)*invStep,-20,20),starV=clamp((star-row.star)*invStep,-20,20);
     row.portA=(portV-row.portV)*invStep; row.starA=(starV-row.starV)*invStep;
     row.port=port; row.star=star; row.portV=portV; row.starV=starV;
     if(row.section>=0){
       const i=row.section, mean=(port+star)*.5;
       if(i<3){boat.hullSea[i*2]=port; boat.hullSea[i*2+1]=star;}
-      if(i===0){boat.bowWater[0]=port;boat.bowWater[1]=star;boat.hb=mean;}
+      if(i===0){boat.hb=mean;}
       if(i===2) boat.hs=mean;
     }
     for(const col of row.columns){
@@ -292,6 +292,89 @@ function sampleHullFlow(state, sections, sinH, cosH, sea, count) {
   }
   return waveResistance;
 }
+// The surface's own velocity over the sea at a parcel's resting place, to port and ahead of the hull.
+function surfaceFlow([x,z],bands,om,sinH,cosH,out){
+  let east=0,north=0;
+  for(let i=0;i<bands.length;i++){
+    const band=bands[i]; if(!band.amplitude) continue;
+    const speed=om[i]*Math.sin(band.k*(band.dx*x+band.dz*z)+band.phase);
+    east+=band.offsetX*speed; north+=band.offsetZ*speed;
+  }
+  out[0]=east*cosH-north*sinH; out[1]=east*sinH+north*cosH;
+}
+// How hard the sea is thrown off the shell, summed along both sides of it. spray-evolve.frag.wgsl draws the white water
+// from the same blow: the speed at which each plate meets water it has not yet moved.
+const blow={power:0,x:0,y:0,z:0,side:0,entry:0}, portFlow=[0,0], starFlow=[0,0];
+function seaOnShell(boat,{hydro:{rows}},sea,sinH,cosH){
+  const {ship}=boat, hull=hullData(ship), streamSide=boat.streamAcross(), streamAhead=boat.streamAhead();
+  const sp=Math.sin(boat.pitch),cp=Math.cos(boat.pitch),sr=Math.sin(boat.roll),cr=Math.cos(boat.roll);
+  const lanes=ship.hullOffset ? [-ship.hullOffset,ship.hullOffset] : [0], e=.03;
+  Object.assign(blow,{power:0,x:0,y:0,z:0,side:0,entry:0});
+  function plate(row,z,length,mean,across,along,lane,side){
+    // Where the open sea stands on this plate.
+    const bottom=hull.keel(z), top=hull.deck(z);
+    let y=0,x=0;
+    for(let turn=0;turn<3;turn++){
+      x=lane+side*hull.breadthAt(z,y);
+      if(turn<2) y=clamp((mean-boat.y+sp*z+(across*cr-cp*sr)*x)/Math.max(.2,cp*cr+across*sr),bottom,top);
+    }
+    if(y<=bottom+.01) return;
+    const flare=(hull.breadthAt(z,y+e)-hull.breadthAt(z,y-e))/(2*e), taper=(hull.breadthAt(z+e,y)-hull.breadthAt(z-e,y))/(2*e);
+    const size=Math.hypot(1,flare,taper), lx=side/size, ly=-flare/size, lz=-taper/size;
+    const up=sr*lx+cr*ly, nx=cr*lx-sr*ly, ny=cp*up-sp*lz, nz=sp*up+cp*lz;
+    const wide=cr*x-sr*y, high=sr*x+cr*y, ahead=cp*z+sp*high, toPort=.5+.5*x/row.support;
+    // The plate's velocity over the water, to port, up and ahead. The surface was sampled at a point moving with the
+    // hull, so its rise also holds what the hull gained by running up the slope.
+    const runSide=boat.v+boat.yawRate*z-boat.rv*high-streamSide-lerp(starFlow[0],portFlow[0],toPort);
+    const runAhead=boat.u-boat.yawRate*x+boat.pv*(cp*high-sp*z)-streamAhead-lerp(starFlow[1],portFlow[1],toPort);
+    const rise=boat.vy-boat.pv*ahead+boat.rv*cp*wide-lerp(row.starV,row.portV,toPort)+runSide*across+runAhead*along;
+    const closing=runSide*nx+rise*ny+runAhead*nz;
+    if(closing<=0) return;
+    const pound=smooth(.35,1.9,-rise), plunge=Math.max(0,-rise)*smooth(0,.3,-ny);
+    const run=Math.min(closing*Math.max(0,-ny)/Math.max(.3,Math.sqrt(1-ny*ny)),Math.hypot(runSide,rise,runAhead));
+    const force=Math.min(12,(closing**2+.6*run**2)*lerp(.12,1,pound)+.5*plunge**2-1.6);
+    if(force<=0) return;
+    const power=length*force*lerp(.05,1,pound);
+    blow.power+=power; blow.entry+=power*closing; blow.side+=power*side;
+    blow.x+=power*wide; blow.y+=power*(boat.y+cp*high-sp*z); blow.z+=power*ahead;
+  }
+  for(let i=0;i<rows.length;i++){
+    const row=rows[i], before=rows[Math.max(0,i-1)], after=rows[Math.min(rows.length-1,i+1)];
+    const length=.5*(after.z-before.z), mean=.5*(row.port+row.star), across=(row.port-row.star)/(2*row.support*cr);
+    const along=.5*(after.port+after.star-before.port-before.star)/((after.z-before.z)*cp);
+    surfaceFlow(row.portFrom,sea.heightBands,sea.om,sinH,cosH,portFlow); surfaceFlow(row.starFrom,sea.heightBands,sea.om,sinH,cosH,starFlow);
+    for(const lane of lanes) for(const side of [-1,1]){
+      plate(row,row.z,length,mean,across,along,lane,side);
+      // The entrance beside the stem, ahead of the last station.
+      if(after===row) plate(row,row.z+.035*ship.length,.03*ship.length,mean+.035*ship.length*cp*along,across,along,lane,side);
+    }
+  }
+  if(blow.power>0){
+    for(const key of ['entry','side','x','y','z']) blow[key]/=blow.power;
+    const {x,z}=blow;
+    blow.x=boat.x+cosH*x+sinH*z; blow.z=boat.z-sinH*x+cosH*z;
+  }
+  return blow;
+}
+// A sea that stays on the shell is one strike, at the height of its blow. The next has to come up out of a lull and beat
+// what is left of the last. Returns its strength, or 0.
+function seaStrike(boat,sections,sea,dt,sinH,cosH,sameHull){
+  const state=boat.seaBlow;
+  if(!sameHull){ state.force=state.low=state.high=state.last=0; return 0; }
+  const now=seaOnShell(boat,sections,sea,sinH,cosH);
+  state.force+=(now.power/boat.ship.length-state.force)*-Math.expm1(-dt/.15);
+  const {force}=state;
+  state.last+=(.4*force-state.last)*-Math.expm1(-dt/2); state.age+=dt;
+  if(force<state.low) state.low=state.high=force;
+  if(force>state.high){
+    state.high=force; state.age=0;
+    if(now.power>0) Object.assign(boat.seaHit,{side:now.side,entry:now.entry,x:now.x,y:now.y,z:now.z});
+  }
+  const {high}=state, climbing=state.age<.1 && force>.85*high;
+  if(climbing || high<1.4*state.last+.3 || high-state.low<Math.max(.15,.12*high)) return 0;
+  state.last=high; state.low=state.high=force;
+  return boat.seaHit.strength=Math.min(3,.9*Math.sqrt(high));
+}
 function keelDraft(ship) { return 1.3*ship.depth+ship.loadDraft; }
 
-export { floatHull, gravity, initializeWaterplanes, keelDraft, sampleHullFlow, seaDensity, waterplanes };
+export { floatHull, gravity, initializeWaterplanes, keelDraft, sampleHullFlow, seaDensity, seaStrike, waterplanes };
