@@ -120,6 +120,13 @@ fn beamPath(uv: vec2<f32>) -> vec3<f32> {
     return textureSampleLevel(uSunBeams_image, uSunBeams_sampler, uv, 0f).rgb;
 }
 
+// How much more open a path toward the sun is than the one beside it. With the sun outside the frame the two are compared
+// only as far as both are seen, so beams fade as the sun leaves, without a mark at the frame's edge.
+fn beamAgainst(path: vec3<f32>, beside: vec2<f32>) -> f32 {
+    let other = beamPath(beside);
+    return min(path.b, other.b) * (path.r - other.r);
+}
+
 // Beams through gaps in the clouds (sun-beams.frag), only where the cloud about the sun is broken: none under a clear
 // sky or a closed overcast. The march's openness toward the sun is compared with the same at either side, across the
 // direction to the sun: above them the pixel looks along a sunlit beam, below them along a cloud's shadow. An even sky
@@ -132,13 +139,11 @@ fn cloudGapBeam(uv: vec2<f32>, ray: vec3<f32>) -> f32 {
     if (broken < 0.01f) {
         return 0f;
     }
-    // Beyond the frame the path counts as open as the sky about the sun is on average, so beams fade out at the frame's
-    // edge when the sun is outside it.
     let path = beamPath(uv);
     let toSun = unnamed.uSunUV - uv;
     let across = normalize(vec2<f32>(-toSun.y, toSun.x) + vec2<f32>(0.00001f, 0f)) * clamp(0.12f * length(toSun), 0.006f, 0.05f);
-    let sides = beamPath(uv + across) + beamPath(uv - across) + beamPath(uv + 2f * across) + beamPath(uv - 2f * across);
-    let contrast = path.r - 0.25f * sides.r + (path.b - 0.25f * sides.b) * around;
+    let contrast = 0.25f * (beamAgainst(path, uv + across) + beamAgainst(path, uv - across)
+        + beamAgainst(path, uv + 2f * across) + beamAgainst(path, uv - 2f * across));
     // A sunlit beam is seen through the gaps rather than drawn across the cloud, so it comes and goes along its length.
     // A cloud's shadow dims the haze below the deck as well and keeps its full length.
     let lit = 0.67f * max(contrast, 0f) * mix(0.2f, 1f, smoothstep(0.1f, 0.8f, path.g));
