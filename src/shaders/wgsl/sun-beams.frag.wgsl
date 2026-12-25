@@ -21,12 +21,16 @@ var<uniform> unnamed: gl_DefaultUniformBlock;
 @fragment
 fn main(@location(0) vUv: vec2<f32>) -> @location(0) vec4<f32> {
     let toSun = unnamed.uSunUV - vUv;
+    // A sample stands for its whole stretch of the path. The one that crosses the frame's edge counts by its share inside:
+    // counted whole or not at all, the edge came back as a row of upright stripes once the sun had left the frame.
+    let stretch = max(abs(toSun) / 64f, vec2<f32>(0.00001f));
     var lit = 0f;
     var weight = 0f;
     var unseen = 0f;
     for (var i = 0; i < 64; i++) {
         let uv = vUv + toSun * ((f32(i) + 0.5f) / 64f);
-        let inside = step(0f, uv.x) * step(uv.x, 1f) * step(0f, uv.y) * step(uv.y, 1f);
+        let share = clamp(min(uv, 1f - uv) / stretch + 0.5f, vec2<f32>(0f), vec2<f32>(1f));
+        let inside = share.x * share.y;
         let off = (uv - unnamed.uSunUV) * vec2<f32>(unnamed.uAspect, 1f);
         let glow = exp(-6f * dot(off, off));
         lit += glow * inside * clamp(textureSampleLevel(uSky_image, uSky_sampler, uv, 0f).a, 0f, 1f);

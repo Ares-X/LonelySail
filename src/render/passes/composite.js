@@ -14,15 +14,14 @@ function sceneAir(W) {
   const sun=Sky.sunDir;
   const cloudBreaks=smooth(.15,.54,W.cloud)*(1-smooth(.68,.97,W.cloud));
   const humidAir=.18+.60*cloudBreaks+.72*W.skyFog;
-  return !Activity.temple && sun[1]>.018
-      ? .00029*humidAir*smooth(.018,.085,sun[1])*(1-smooth(.30,.85,W.rain)) : 0;
+  return Activity.temple ? 0 : .00029*humidAir*smooth(0,.085,sun[1])*(1-smooth(.30,.85,W.rain));
 }
 // Beams through gaps in the clouds, gathered from the half-resolution sky toward the sun's place on screen. Returns
-// their strength for the composite: strongest with a low sun, faint at noon, fading as the sun leaves the frame. The
-// low tier draws the sky whole and has none.
+// their strength for the composite: strongest with a low sun, faint at noon, fading as the sun leaves the frame, touches
+// the horizon or is lost in rain or fog. The low tier draws the sky whole and has none.
 const sunUV=[0,0];
-function drawSunBeams(sun) {
-  if (!RT.sunBeams || sun[1] <= 0) return 0;
+function drawSunBeams(sun,W) {
+  if (!RT.sunBeams) return 0;
   const m=Cam.vp, w=m[3]*sun[0]+m[7]*sun[1]+m[11]*sun[2];
   if (w <= 0) return 0;
   const u=.5+.5*(m[0]*sun[0]+m[4]*sun[1]+m[8]*sun[2])/w, v=.5+.5*(m[1]*sun[0]+m[5]*sun[1]+m[9]*sun[2])/w;
@@ -32,7 +31,7 @@ function drawSunBeams(sun) {
   sunUV[0]=u; sunUV[1]=v;
   bindTexture(P,'uSky',RT.skyHalf); setU(P,'uSunUV',sunUV); setU(P,'uAspect',RT.w/RT.h);
   beginPass(RT.sunBeamsFBO,{label:'sun beams'}); drawFullscreen(P); endPass();
-  return 24*framed*(.25+.75*(1-smooth(.12,.6,sun[1])));
+  return 24*framed*(.25+.75*(1-smooth(.12,.6,sun[1])))*smooth(0,.03,sun[1])*(1-smooth(.30,.85,Math.max(W.rain,W.skyFog)));
 }
 // WebGL resolved with a blit. A WebGPU colour resolve belongs to the pass that draws it, so the multisampled scene colour is
 // resolved as that pass ends and is never stored; depth has no resolve, so it is stored only when a later pass reads it.
@@ -59,7 +58,7 @@ function finishScene(W,shore) {
     bindTexture(P,'uTex',B[i].t); setU(P, 'uW', 0.85);
     beginPass(B[i - 1].f,{label:'bloom up'}); drawFullscreen(P,State.additive); endPass();
   }
-  const beams=air>0 ? drawSunBeams(sun) : 0;
+  const beams=air>0 ? drawSunBeams(sun,W) : 0;
   P = PR.comp;
   bindTexture(P,'uScene',RT.sceneTex); bindTexture(P,'uBloom',B[0].t);
   ElderGaze.bind(P);
