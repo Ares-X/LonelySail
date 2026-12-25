@@ -14,7 +14,7 @@ import { ReefSwimmers } from '../../wildlife/ice-and-reef.js';
 import { PR } from '../programs.js';
 import { RT } from '../targets.js';
 import { bindRipples } from './ripples.js';
-import { sleeperReady } from '../startup.js';
+import { Sleeper, bindSleeperBody, drawSleeperBody, sleeperPresence } from './sleeper.js';
 import { Storm } from '../../world/storm.js';
 import { Cam } from '../../voyage/camera.js';
 import { S, underway } from '../../voyage/state.js';
@@ -31,8 +31,8 @@ function elderRangeFade(site,dist) {
   const near=site.sleeper?smooth(.48*scale,.98*scale,dist):smooth(.90*scale,2.08*scale,dist);
   return near*(1-smooth(2700,4500,dist));
 }
-// Skin landmarks in the same local frame as the raymarched brow, shoulder and back.
-const sleeperFixations=[[-.49,.68,.27],[-.10,.64,.24],[-.35,.42,.29]];
+// Landmarks in each body's own frame: the brow, the forehead and the hanging tentacles; the brow, shoulder and back.
+const sleeperFixations=[[-.42,.65,.42],[-.35,.74,.33],[-.58,.33,.63]];
 const dagonFixations=[[-.48,.61,.19],[.14,.48,.28],[.67,.49,.17]];
 const ElderGaze={
   reducedMotion:matchMedia('(prefers-reduced-motion: reduce)'), level:0, time:0,
@@ -110,7 +110,7 @@ const ElderGaze={
     if(blocked)this.site=null;
     if(this.site!==prior) this.visible=null;
     const seen=this.site && this.visible===this.site;
-    const sleeperSeen=seen && this.site===sleeperBank && sleeperReady;
+    const sleeperSeen=seen && this.site===sleeperBank && Sleeper.state==='ready';
     this.quiet=Snd.apparitionPrelude(sleeperSeen,this.pressure,blocked);
     const reveal=seen && (this.site!==sleeperBank || (Snd.quietLatched && !this.quiet));
     const meeting=reveal && this.site===sleeperBank ? SleeperPassage.eyeContact*this.pressure : 0;
@@ -161,41 +161,39 @@ const ElderGaze={
     bindTexture(p,'uRetina',retinaTexture);
   }
 };
-function drawVeils(vp, eye, mirrored, weather) {
+// How this eye sees an elder's bank, or null where there is nothing of it to see.
+function elderView(site, vp, eye, weather) {
+  const body=site.sleeper?SleeperPassage:site, scale=site.scale;
+  const x=Globe.dx(body.x-Waves.originX), z=body.z-Waves.originZ, dx=eye[0]-x, dz=eye[2]-z, dist=Math.hypot(dx,dz);
+  // On entering the bank the outline dissolves before a hull could reach it.
+  let fade=elderRangeFade(site,dist);
+  if (site.sleeper && fade*weather>=.005) fade*=sleeperPresence();
+  if (fade*weather<.005 || !inView(vp,x,z,scale*2.2,scale*1.55)) return null;
+  const co=body.cos, si=body.sin, y=-dist*dist*7.848e-8;
+  return {body, fade, anchor:[x,y,z], turn:[co,si], eye:[(co*dx-si*dz)/scale,(eye[1]-y)/scale,(si*dx+co*dz)/scale]};
+}
+// Whatever drawVeils reads from an image of its own, drawn before the pass it draws in.
+function prepareVeils(vp, eye, weather) {
+  const view=!PR.sleeper.absent && weather>=.005 && elderView(sleeperBank,vp,eye,weather);
+  if (view) drawSleeperBody(vp,view);
+}
+function drawVeils(vp, eye, mirrored, weather, width, height) {
   if (weather < .005) return;
   const w=Weather.cur;
   for (const site of elderBanks) {
-    // draw() would compile a missing pipeline on the spot, stalling the frame for seconds.
-    if (site.sleeper && !sleeperReady) continue;
-    const body=site.sleeper?SleeperPassage:site;
-    const x=Globe.dx(body.x-Waves.originX), z=body.z-Waves.originZ, scale=site.scale;
-    const dx=eye[0]-x,dz=eye[2]-z,dist=Math.hypot(dx,dz);
-    // On entering the bank the outline dissolves before a hull could reach it.
-    const fade=elderRangeFade(site,dist);
-    if (fade*weather<.005 || !inView(vp,x,z,scale*2.2,scale*1.55)) continue;
-    const co=body.cos, si=body.sin, y=-dist*dist*7.848e-8, p=site.sleeper?PR.sleeper:PR.deepOne;
-    setU(p,'uVP',vp); setU(p,'uAnchor',[x,y,z]); setU(p,'uTurn',[co,si]); setU(p,'uScale',scale);
-    setU(p,'uLocalEye',[(co*dx-si*dz)/scale,(eye[1]-y)/scale,(si*dx+co*dz)/scale]);
-    setU(p,'uOverhead',Sky.zen); setU(p,'uMist',Sky.fogCol); setU(p,'uFogDen',w.fog); setU(p,'uRain',w.rain);
-    setU(p,'uWeather',weather); setU(p,'uFlash',Storm.flash); setU(p,'uPassFade',fade); setU(p,'uFogReach',site.sleeper?Sky.fogReach:0);
-    const age=S.simT+site.phase;
-    setU(p,'uT',age);
+    const p=site.sleeper?PR.sleeper:PR.deepOne, view=!p.absent && elderView(site,vp,eye,weather), scale=site.scale;
+    if (!view) continue;
+    const {body}=view;
+    setU(p,'uVP',vp); setU(p,'uAnchor',view.anchor); setU(p,'uTurn',view.turn); setU(p,'uScale',scale); setU(p,'uLocalEye',view.eye);
+    setU(p,'uOverhead',Sky.zen); setU(p,'uMist',Sky.fogCol); setU(p,'uFogDen',w.fog);
+    setU(p,'uWeather',weather); setU(p,'uFlash',Storm.flash); setU(p,'uPassFade',view.fade);
+    setU(p,'uT',S.simT+site.phase);
     if(site.sleeper){
+      bindSleeperBody(p,width,height); setU(p,'uFogReach',Sky.fogReach);
       const bankX=Globe.dx(body.x-site.x)/scale, bankZ=(body.z-site.z)/scale;
       setU(p,'uReefAir',[site.cos*bankX-site.sin*bankZ,site.sin*bankX+site.cos*bankZ,
                          body.cos*site.cos+body.sin*site.sin,body.sin*site.cos-body.cos*site.sin]);
-      // All passes sample simulation time. Evaluate these rhythms once per draw,
-      // outside the ray marcher; neither camera motion nor the fog drives a limb.
-      const breath=age*.36-.8, turn=age*.25-2.9, stroke=age*.57-6.5;
-      setU(p,'uMantlePulse',[.8*Math.sin(breath)-.2*Math.sin(2*breath+.4),
-                             .8*Math.sin(breath-.73)-.2*Math.sin(2*breath-1.06)]);
-      setU(p,'uHeadJoint',[Math.sin(body.lookPitch),1-Math.cos(body.lookPitch),
-                           Math.sin(body.lookYaw),1-Math.cos(body.lookYaw)]);
-      setU(p,'uWingFold',[.79*Math.sin(breath-.76)+.21*Math.sin(turn-1.05),
-                          .76*Math.sin(breath-1.57)+.24*Math.sin(turn-1.6)]);
-      setU(p,'uArmStroke',[Math.sin(stroke),Math.sin(stroke-1.12),
-                           Math.sin(stroke*.78+2.18),Math.sin(stroke*.78+.93)]);
-    }
+    } else { setU(p,'uRain',w.rain); setU(p,'uFogReach',0); }
     setU(p,'uDrift',[Math.sin(Waves.windAng-body.yaw),Math.cos(Waves.windAng-body.yaw)]);
     // The sleeper's box leaves depth alone; the reef apparition writes it.
     const faces=site.sleeper?[State.blendedCullBack,State.blendedCullFront]:[State.blendedCullBackWritten,State.blendedCullFrontWritten];
@@ -219,4 +217,4 @@ function drawUndersea(x, z) {
   drawPoints(P,fullscreen,State.additiveTested,0,1650);
 }
 
-export { ElderGaze, drawUndersea, drawVeils, templeDaylight };
+export { ElderGaze, drawUndersea, drawVeils, prepareVeils, templeDaylight };

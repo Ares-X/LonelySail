@@ -7,10 +7,9 @@ import { Sky } from './sky.js';
 import { ihash } from '../core/noise.js';
 import { Weather } from './weather.js';
 import { Islands } from './coastlines.js';
-import { Whales } from '../wildlife/whales.js';
 import { DriftLantern } from './drift-lantern.js';
 import { S, underway } from '../voyage/state.js';
-import { FreeSeaEncounters, UI, Snd } from '../voyage/aboard.js';
+import { FreeSeaEncounters, UI, Snd, Whales } from '../voyage/aboard.js';
 
 /* Encounters use the voyage clock, independently of renderer cadence. */
 const VoyageEncounters = {

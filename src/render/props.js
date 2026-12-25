@@ -394,4 +394,4 @@ function drawPropShadows(root, lightVP) {
   visit(root);
 }
 
-export { setPropMinMip, drawProps, drawPropShadows, prepareProps, propPipelines };
+export { propTexture, setPropMinMip, drawProps, drawPropShadows, prepareProps, propPipelines };
