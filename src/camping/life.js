@@ -80,7 +80,7 @@ const CampLife = {
     }
     this.wood.refresh(); this.comb();
     this.illumination=createFireIllumination(beach.id);
-    this.current={beach:beach.name,visit:++this.visit,elapsed:S.simT,fire:null,light:this.illumination.state,rise:+this.up,
+    this.current={beach:beach.name,visit:++this.visit,elapsed:S.simT,fire:null,light:this.illumination.state,rise:+this.up,lift:+this.up,
       steps:new Float32Array(8*4),lantern:[0,0,0,0],firePoint:[0,0,0],weather:{wetOpen:0,wetCovered:0},listener:{},axes:beach.axes,wood:campBillets,
       canvasPoint:[0,0,0],brushPoint:[0,beach.ground(1.5,8.5)+2.6,0],roofHeights:[0,0]};
     this.brushOrigin=beach.world(1.5,8.5);
@@ -103,8 +103,7 @@ const CampLife = {
     this.canvasOrigin=site.world(u,v);
     if (!this.up) return;
     sample.canvasPoint[1]=site.ground(u,v)+(roof.frontHeight+roof.backHeight)*.5;
-    sample.roofHeights[0]=site.ground(u,roof.vMin)+roof.frontHeight;
-    sample.roofHeights[1]=site.ground(u,roof.vMax)+roof.backHeight;
+    this.roofFloor=[site.ground(u,roof.vMin),site.ground(u,roof.vMax)];
   },
   // The canvas goes up with its fire at u, v on the beach. The ring of stones is what stays when it comes down.
   pitch({u,v}) {
@@ -138,7 +137,12 @@ const CampLife = {
     const sample=this.current, listener=sample.listener, local=sample.weather;
     const w=Weather.cur, pos=CampShore.player, uv=this.site.local(pos.x,pos.z);
     sample.elapsed=S.simT;
-    if (this.up) sample.rise=Math.min(1,sample.rise+dt/1.6);
+    if (this.up) {
+      sample.rise=Math.min(1,sample.rise+dt/1.6); sample.lift=smooth(0,1,sample.rise);
+      // The canvas throws its shadow and keeps the rain off from where it has got to.
+      sample.roofHeights[0]=this.roofFloor[0]+sample.lift*this.roof.frontHeight;
+      sample.roofHeights[1]=this.roofFloor[1]+sample.lift*this.roof.backHeight;
+    }
     sample.fire=this.fire.snapshot(S.simT);
     sample.firePoint[0]=Globe.dx(this.origin.x-Waves.originX);
     sample.firePoint[1]=this.floorY+.11;

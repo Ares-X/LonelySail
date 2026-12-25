@@ -168,7 +168,8 @@ export function createFireIllumination(seed) {
     state.smoke = (.96 - fuel * .16 - burst * .10 + bank * .08) * smoke;
     state.localX = campfireDrift(elapsed * .73 + 47.1, identity ^ 0x134f) * .024 + clamp(windX, -1.5, 1.5) * .018;
     state.localZ = campfireDrift(elapsed * .61 + 59.3, identity ^ 0x2c71) * .022 + clamp(windZ, -1, 1) * .018;
-    state.localY = .55 + (state.height - .84) * .32 + draft * .010 * Math.min(flame, 1);
+    // The middle of the flames: a low fire shines from low down, under whatever lies over it.
+    state.localY = Math.min(.55 + (state.height - .84) * .32, .72 * state.height) + draft * .010 * Math.min(flame, 1);
     state.intensity = 6.8 * heat * flame ** 1.22;
     state.red = 1;
     state.green = .385 + (heat - .96) * .15;

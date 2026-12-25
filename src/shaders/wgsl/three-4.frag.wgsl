@@ -26,6 +26,10 @@ fn roasted(skin: vec3<f32>, at: vec2<f32>, roast: vec4<f32>) -> vec3<f32> {
     colour = mix(colour,colour*.34f,scored*(1f-smoothstep(open,open+.007f,cut)));
     return mix(colour,flesh,scored*(1f-smoothstep(open*.55f,open,cut)));
 }
+// Charcoal, by metres from the hearth: its fine crust, the unevenness of its skin, and how far a place is from a crack.
+fn charGrit(at: vec3<f32>) -> f32 { return barkGrain(at.xz*190f+at.y*vec2(83f,131f)); }
+fn charWarp(at: vec3<f32>) -> f32 { return barkGrain(at.xz*47f+at.y*vec2(29f,-41f)); }
+fn charSeam(at: vec3<f32>, warp: f32) -> f32 { return abs(barkGrain(at.xz*vec2(43f,31f)+at.y*vec2(37f,-23f)+.9f*warp+17f)-.5f); }
 struct DirectionalLight {
     direction: vec3<f32>,
     color: vec3<f32>,
@@ -100,6 +104,7 @@ struct gl_DefaultUniformBlock {
     uRim: array<vec4<f32>, 16>,
     uScreens: array<vec4<f32>, 6>,
     hemisphereLights: array<HemisphereLight, 1>,
+    uCanvasAir: vec3<f32>,
 }
 
 var<private> clearcoatSpecularDirect: vec3<f32>;
@@ -706,6 +711,11 @@ fn main_1() {
             diffuseColor_1.z = _e286.z;
         }
     }
+    if (campMetres_1.x < COAL_UV && !grown) {
+        let at = vSceneWorld_1-unnamed.uCoals.xyz;
+        let warp = charWarp(at);
+        diffuseColor_1 = vec4(diffuseColor_1.rgb*(.35f+.75f*warp+.6f*charGrit(at))*(.2f+.8f*smoothstep(.01f,.07f,charSeam(at,warp))),1f);
+    }
     let _e294 = select(unnamed.roughness,worn.rough,worn.albedo.x >= 0f);
     roughnessFactor = _e294;
     let _e295 = roughnessFactor;
@@ -800,7 +810,10 @@ fn main_1() {
     material_4.multiScatteringCompensation = (vec3(1f) + (_e414 * ((1f / _e415) - 1f)));
     let _e424 = unnamed.pointLights[0i];
     pointLight_1.position = _e424.position;
-    pointLight_1.color = _e424.color * fireSeen(vSceneWorld_1);
+    // The flames are a foot and more across. A point would burn out whatever lies right over them.
+    let flameWay = _e424.position-geometryPosition_4;
+    let flameWay2 = dot(flameWay,flameWay);
+    pointLight_1.color = _e424.color * fireSeen(vSceneWorld_1) * flameWay2/(flameWay2+.09f);
     pointLight_1.distance = _e424.distance;
     pointLight_1.decay = _e424.decay;
     let _e433 = pointLight_1;
@@ -937,6 +950,11 @@ fn main_1() {
     let _e568 = totalEmissiveRadiance;
     outgoingLight = ((_e565 + _e566) + _e568);
     outgoingLight *= mix(.61f,1f,smoothstep(.5f,1f,vColor_1.a));
+    // The fish on the grate has flames about it on every side and is lit evenly by them, most from below.
+    if (unnamed.uRoast.w > 0f) {
+        let down = -(vec4(normal_2,0f)*unnamed.viewMatrix).y;
+        outgoingLight += diffuseColor_1.rgb*unnamed.pointLights[0].color*(1.7f+.7f*down);
+    }
     // Sun, sky and firelight coming through old canvas from its other side.
     if (worn.trans > 0f) {
         let lamp=unnamed.pointLights[0];
@@ -950,9 +968,20 @@ fn main_1() {
     }
     if (campMetres_1.x < COAL_UV && vColor_1.a < 2.5f && unnamed.uCoals.w > 0f) {
         let coal=unnamed.uCoals.w*(COAL_UV-campMetres_1.x);
-        let fracture=barkGrain(vSceneWorld_1.xz*62f+vSceneWorld_1.y*23f);
-        let glow=coal*(1f-smoothstep(.14f,.65f,campMetres_1.y+.46f*fracture));
-        outgoingLight=outgoingLight*.48f+vec3(1.5f,.18f,.012f)*glow*glow;
+        let at=vSceneWorld_1-unnamed.uCoals.xyz;
+        // The skin of ash is thickest on top. Below and between the lumps they glow openly, under a crust that keeps breaking,
+        // and on top the heat shows only where the charcoal has cracked across.
+        let grit=charGrit(at);
+        let warp=charWarp(at);
+        let patch1=barkGrain(at.xz*93f+at.y*vec2(67f,-79f)+1.7f*warp);
+        let seam=charSeam(at,warp);
+        let crack=(1f-smoothstep(.006f,.055f,seam+.03f*grit))*smoothstep(.95f,.35f,campMetres_1.y);
+        let bare=1f-smoothstep(.06f,.60f,campMetres_1.y+.34f*warp+.12f*grit);
+        // The air that draws through the bed brightens it a patch at a time and lets it dim again.
+        let t=unnamed.uCanvasAir.z;
+        let draw=barkGrain(at.xz*5.5f+vec2(.31f*t,-.17f*t))+.45f*barkGrain(at.xz*17f+vec2(-.5f*t,.83f*t));
+        let heat=coal*(.68f+.62f*draw)*max(bare*(.52f+.55f*patch1),.72f*crack);
+        outgoingLight=outgoingLight*(1f-.5f*bare)+mix(vec3(.9f,.07f,.004f),vec3(1.9f,.42f,.05f),smoothstep(.35f,.95f,heat))*heat*heat;
     }
     // Only the billets inside the ring. Heat shows through splits running
     // with the grain; the same UVs also cover the unlit pile under the tarp.
