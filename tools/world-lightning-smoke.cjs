@@ -41,9 +41,9 @@ function exerciseLightning() {
   const timed=[343,1029].map(m=>sailQA.thunderDelay({x,y,z:z+m},{x,y,z}));
   const actual=sailQA.Storm.pending.delay;
   const center=[strike.x,strike.y,strike.z];
-  const firstLine=Array.from(sailQA.Storm.segments);
+  const firstLine=Array.from(sailQA.Storm.channel);
   sailQA.Storm.generateChannel(strike);
-  const deterministic=sailQA.Storm.segments.every((value,i)=>value===firstLine[i] && Number.isFinite(value));
+  const deterministic=sailQA.Storm.channel.every((value,i)=>value===firstLine[i] && Number.isFinite(value));
   sailQA.Storm.prepareLight();
   const before=Array.from(sailQA.Storm.light);
   sailQA.Waves.originX+=sailQA.Globe.width+290; sailQA.Waves.originZ+=144;
@@ -54,7 +54,7 @@ function exerciseLightning() {
 
   sailQA.render();
 
-  return {intervals, timed, delay, actual, deterministic, count:sailQA.Storm.segmentCount, before, rebased,
+  return {intervals, timed, delay, actual, deterministic, count:sailQA.Storm.pointCount, before, rebased,
     center, after:[strike.x,strike.y,strike.z], kind:strike.kind, expiredAfterStall, halted:sailQA.runtimeHalted};
 }
 

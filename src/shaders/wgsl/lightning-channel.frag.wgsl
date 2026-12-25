@@ -30,7 +30,7 @@ var uCloudNoise_image: texture_3d<f32>;
 //!include rain-deck.wgsl
 
 @fragment
-fn main(@location(0) vPosition: vec3<f32>, @location(1) vAcross: f32, @location(2) @interpolate(flat) vWeight: f32) -> @location(0) vec4<f32> {
+fn main(@location(0) vPosition: vec3<f32>, @location(1) vAcross: f32, @location(2) vWeight: f32) -> @location(0) vec4<f32> {
     let fromEye = vPosition - unnamed.uSkyEye;
     let travel = length(fromEye);
     let ray = fromEye / max(travel, 0.01);

@@ -1,6 +1,6 @@
 import { Globe } from './geography.js';
-import { TAU, clamp, mulberry32 } from '../core/math.js';
-import { LIGHTNING_BRANCH_SEGMENTS, LIGHTNING_SEGMENTS, LIGHTNING_TRUNK_SEGMENTS } from '../shaders/sky.js';
+import { TAU, clamp, lerp, mulberry32 } from '../core/math.js';
+import { LIGHTNING_POINTS } from '../shaders/sky.js';
 import { Waves } from './waves.js';
 import { Sky } from './sky.js';
 import { OVR, Weather } from './weather.js';
@@ -30,7 +30,7 @@ function thunderDelay(source, eye) {
 const Storm = {
   timer:6, departureTimer:2.3, motion:matchMedia('(prefers-reduced-motion: reduce)'),
   strike:null, flash:0, pending:null, kind:null, remainingKinds:[],
-  light:new Float32Array(4), segments:new Float32Array(8*LIGHTNING_SEGMENTS), segmentCount:0,
+  light:new Float32Array(4), channel:new Float32Array(4*LIGHTNING_POINTS), pointCount:0,
   nextKind() {
     if (!this.remainingKinds.length) this.remainingKinds = ['crack', 'double', 'roll', 'peel'];
     // Draw without replacement; also avoid repeating the last strike across two draws.
@@ -40,35 +40,36 @@ const Storm = {
     this.kind = kind;
     return kind;
   },
+  // Points of the trunk and its forks, metres from the source, each with its strength there; the last of each line is negative.
   generateChannel(strike) {
-    const random=mulberry32(strike.seed), cloud=strike.kind==='roll';
+    const random=mulberry32(strike.seed), cloud=strike.kind==='roll', out=this.channel;
     const yaw=random()*TAU, dx=Math.sin(yaw), dz=Math.cos(yaw);
     let count=0;
-    const append=(a,b,weight)=>{
-      const i=count++*8, out=this.segments;
-      out[i]=a[0]; out[i+1]=a[1]; out[i+2]=a[2]; out[i+3]=weight;
-      out[i+4]=b[0]; out[i+5]=b[1]; out[i+6]=b[2]; out[i+7]=0;
-    };
-    const path=[[0,0,0]], trunk=LIGHTNING_TRUNK_SEGMENTS;
-    for (let i=1;i<=trunk;i++) {
-      const t=i/trunk, bow=Math.sin(t*Math.PI), along=t*(cloud?420:104)+(random()-.5)*65*bow;
-      const cross=(random()-.5)*66*bow, fall=cloud?-.08*strike.y:-strike.y+2;
-      const point=[along*dx+cross*dz, fall*t+(random()-.5)*23*bow, along*dz-cross*dx];
-      append(path[i-1],point,cloud?.39:1);
-      path.push(point);
-    }
-    for (let branch=0;branch<2;branch++) {
-      const root=path[6+5*branch], sign=branch?1:-1;
-      let last=root;
-      for (let i=1;i<=LIGHTNING_BRANCH_SEGMENTS;i++) {
-        const t=i/LIGHTNING_BRANCH_SEGMENTS, drift=t*(108+80*random())*sign;
-        const fall=(cloud?.14:.25)*strike.y;
-        const next=[root[0]+drift*dz+t*42*dx,root[1]-fall*t+(random()-.5)*18*t,root[2]-drift*dx+t*42*dz];
-        append(last,next,(cloud?.14:.45)*(1-.75*t));
-        last=next;
+    // A stretch bends at its middle, each half bends again at its own, and so on down to a few metres. steps: a power of two.
+    const grow=(root,along,cross,rise,steps,from,to)=>{
+      const line=[root]; line[steps]=[root[0]+along*dx+cross*dz,root[1]+rise,root[2]+along*dz-cross*dx];
+      for (let step=steps;step>1;step/=2) for (let i=step/2;i<steps;i+=step) {
+        const a=line[i-step/2], b=line[i+step/2], bend=.42*Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2]);
+        line[i]=a.map((v,k)=>(v+b[k])*.5+(random()-.5)*bend);
       }
+      let swell=1;
+      line.forEach((point,i)=>{
+        swell=lerp(swell,.45+1.1*random(),.3);
+        const strength=Math.max(.01,lerp(from,to,i/steps)*swell);
+        out.set(point,count*4); out[count++*4+3]=i<steps?strength:-strength;
+      });
+      return line;
+    };
+    const full=cloud?.39:1, trunk=grow([0,0,0],cloud?420:104,0,cloud?-.08*strike.y:2-strike.y,256,full,full);
+    for (const [at,side] of [[64,-1],[118,1]]) {
+      const fork=grow(trunk[at],42,side*(108+80*random()),-(cloud?.14:.25)*strike.y,64,.45*full,0);
+      grow(fork[24],10,side*(20+30*random()),-(cloud?.05:.12)*strike.y,16,.2*full,0);
     }
-    this.segmentCount=count;
+    for (const at of [30,92,150,196]) {
+      const side=random()<.5?-1:1;
+      grow(trunk[at],(random()-.3)*40,side*(20+45*random()),-(cloud?.05:.09)*strike.y*(.6+.8*random()),16,.26*full,0);
+    }
+    this.pointCount=count;
   },
   listener() {
     return {x:Waves.originX+Cam.pos[0], y:Cam.pos[1], z:Waves.originZ+Cam.pos[2]};
