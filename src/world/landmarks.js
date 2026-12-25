@@ -933,7 +933,7 @@ function buildCoastalPines(I,site) {
       }
     }
     B.rooted(first,y);
-    B.alsoNear(first,x,y+.3,z,h,1.15,Math.atan2(.41*kink,lean),Math.hypot(lean,.41*kink)/(.6*h),needleTone(.05+.5*(phase*7%1)),sorts.pine);
+    B.alsoNear(first,x,y+.3,z,1.04*h,1.3,Math.atan2(.41*kink,lean),Math.hypot(lean,.41*kink)/(.6*h),needleTone(.05+.5*(phase*7%1)),sorts.pine);
   }
   // The oldest trees stand just below the crest. Front ranks are shorter,
   // overlapped stands descending diagonally toward the eastern beach.

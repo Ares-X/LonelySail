@@ -153,7 +153,7 @@ function clothe(mesh,levels,name,near) {
       const count=near?3:1, turn=r()*TAU;
       for(let j=0;j<count;j++){
         const a=turn+j*TAU/count, axis=norm3(add3(scale3(heading,near?.75:1),[(near?.62:.25)*Math.cos(a),near?.40:.16,(near?.62:.25)*Math.sin(a)]));
-        const lit=near?norm3([Math.cos(a+1.1),.9,Math.sin(a+1.1)]):norm3([.8*Math.cos(a),1,.8*Math.sin(a)]), size=near?.38+.13*r():.72+.20*r();
+        const lit=near?norm3([Math.cos(a+1.1),.9,Math.sin(a+1.1)]):norm3([.8*Math.cos(a),1,.8*Math.sin(a)]), size=near?.40+.14*r():.92+.26*r();
         mesh.sprig(add3(from,scale3(span,near?.35+.3*j:.2)),axis,lit,size,size*(near?.50:.62),out,light,r());
       }
     }else{
