@@ -133,7 +133,10 @@ fn strandEdge(xz: vec2<f32>, tide: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> S
     let ground = xz + unnamed.uStrand[2].xy;
     let place = ground - floor(ground / 4096f) * 4096f;
     let mids = 1f - smoothstep(0.5f, 2f, across);
-    let cusp = 6.5f * (strandNoise(place / 13f) - 0.5f) + 2f * mids * (strandNoise(place.yx / 4.1f + vec2<f32>(5.3f, 1.9f)) - 0.5f);
+    // What bends the edge is read where the slope meets the still water, so it varies along the shore only: varying up the
+    // slope as well, it would call a patch of dry sand wet above the edge.
+    let foot = place + out * clamp(s.above / slope, -30f, 30f);
+    let cusp = 6.5f * (strandNoise(foot / 13f) - 0.5f) + 2f * mids * (strandNoise(foot.yx / 4.1f + vec2<f32>(5.3f, 1.9f)) - 0.5f);
     s.above += cusp * min(slope, 0.09f);
 
     // Run-up above the still water from the offshore height and length of the swell (uSurf = sqrt(Hs L)) over the local
@@ -144,7 +147,7 @@ fn strandEdge(xz: vec2<f32>, tide: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> S
     let up = s.above / slope;
     // Each crest of the first swell band sends one bore up the sand, in step with the crest the sea draws. It comes in over
     // the shallows as a low white line, runs up, stands, and drains back more slowly than it came.
-    let cycles = unnamed.uSwash.w - unnamed.uSwash.z * dot(unnamed.uSwash.xy, xz) + 0.55f * (strandNoise(place / 31f) - 0.5f);
+    let cycles = unnamed.uSwash.w - unnamed.uSwash.z * dot(unnamed.uSwash.xy, xz) + 0.55f * (strandNoise(foot / 31f) - 0.5f);
     let bore = floor(cycles);
     let shoal = (0.10f + 0.55f * runup) / slope;
     let still = max(0f, -s.above);
@@ -156,7 +159,7 @@ fn strandEdge(xz: vec2<f32>, tide: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> S
         let id = bore - f32(j);
         let t = cycles - id;
         // It spreads in tongues, and no two of them reach as far.
-        let tongue = 0.62f * strandNoise(place / 5.7f + vec2<f32>(0.37f, 0.71f) * id) + 0.38f * strandNoise(place.yx / 2.1f + vec2<f32>(1.3f, 0.2f) * id);
+        let tongue = 0.62f * strandNoise(foot / 5.7f + vec2<f32>(0.37f, 0.71f) * id) + 0.38f * strandNoise(foot.yx / 2.1f + vec2<f32>(1.3f, 0.2f) * id);
         let reach = max(0.02f, runup * (0.38f + 0.62f * strandHash(vec2<f32>(id, 17.3f))) * (0.6f + 0.8f * tongue)) / slope;
         let climb = clamp((t - 0.35f) / 0.3f, 0f, 1f);
         let drain = clamp((t - 0.65f) / 0.75f, 0f, 1f);
