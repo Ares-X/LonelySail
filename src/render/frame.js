@@ -8,6 +8,7 @@ import { pipelinesReady } from './startup.js';
 import { Waves } from '../world/waves.js';
 import { Strand } from '../world/strand.js';
 import { Tide } from '../world/tide.js';
+import { releaseDistantScenery } from '../world/coastlines.js';
 import { WMap, Weather, elderWeather } from '../world/weather.js';
 import { Fish } from '../wildlife/flying-fish.js';
 import { DriftIce } from '../wildlife/ice-and-reef.js';
@@ -78,6 +79,7 @@ function drawVoyageFrame(omit, timer) {
   const beach=CampShore.place?.beach, abroad=nightSea();
   Strand.fire=Math.max(abroad?.kind==='glow' ? 1.6*abroad.strength : 0,beach?.name==='palm' ? smooth(120,60,Math.hypot(Globe.dx(Waves.originX+Cam.pos[0]-beach.fire.x),Waves.originZ+Cam.pos[2]-beach.fire.z)) : 0);
   Strand.survey(Cam.pos);
+  releaseDistantScenery(Waves.originX+Cam.pos[0],Waves.originZ+Cam.pos[2]);
   // Catch-up steps still advance every animal and water contact. Both views
   // share the final poses, including when a test or photo renders twice.
   if (wildlifeFrameTime !== S.simT || Schools.survey!==Fishing.shoals) {

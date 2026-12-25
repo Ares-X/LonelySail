@@ -109,7 +109,7 @@ fn pointMain_u0028_() {
         let _e137 = width;
         let _e139 = unnamed.uFocal;
         let _e143 = unnamed_1.gl_Position.w;
-        local = clamp(((_e137 * _e139) / max(_e143, 0.1f)), 1f, 160f);
+        local = max(((_e137 * _e139) / max(_e143, 0.1f)), 1f);
     } else {
         let _e148 = unnamed.uSize;
         local = _e148;

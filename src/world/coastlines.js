@@ -645,7 +645,6 @@ const Islands = {
   update(dt) {
     this.timer -= dt; if (this.timer > 0) return; this.timer = 1;
     const ax = Weather.absX(), az = Weather.absZ(), RAD = 26000;
-    releaseDistantScenery(ax,az);
     if(Math.hypot(Globe.dx(tabletSite.x-ax),tabletSite.z-az)<1700 && !nearbyScenery.has(tabletSite.id)){
       requestScenery(tabletSite.id,tabletSite.x,tabletSite.z,2600,buildDagonTablet(tabletSite,true));
     }
@@ -1688,6 +1687,7 @@ function stepSceneryWork(queue=pendingScenery){
     entry.mesh=part.value;entry.steps=null;queue.delete(entry);
   }
 }
+// From the eye, which asked for them: ashore it can be hundreds of metres from the ship.
 function releaseDistantScenery(x,z){
   for(const [key,entry] of nearbyScenery){
     if(Math.hypot(Globe.dx(entry.x-x),entry.z-z)<entry.keepRange)continue;
@@ -1972,4 +1972,4 @@ function* buildGroveStilts(roots){
 // Queued and resident coastal work, for the diagnostic panel (#435).
 const coastWork = () => ({tiles:pendingCoastalTiles.size, scenery:pendingScenery.size, groves:pendingGroves.size,
   shoreJobs:ShorePropagation.jobs.length, resident:nearbyScenery.size});
-export { addLedge, needleTone, noRelief, WoodlandMesh, ISL_CELL, Islands, coastWork, SleeperPassage, addIslandScrub, bindCoastalSurvey, islandAttributes, reliefInstances, buildAtollGrove, buildIslandMesh, buildPalmGrove, buildScrubMesh, coastalRadius, coastalSurvey, collectMainlandBanks, collectShoreTurf, finishScenery, groveStilts, islHeightJ, islShapeJ, strandBed, islandMeshRows, nearbyScenery, nearTreeMeshes, needleIslandRows, needleSurveyMesh, outerSkerries, polarSceneryView, prepareGroveWood, requestScenery, scheduleCoastWork, islandSightRange };
+export { addLedge, needleTone, noRelief, WoodlandMesh, ISL_CELL, Islands, coastWork, SleeperPassage, addIslandScrub, bindCoastalSurvey, islandAttributes, reliefInstances, buildAtollGrove, buildIslandMesh, buildPalmGrove, buildScrubMesh, coastalRadius, coastalSurvey, collectMainlandBanks, collectShoreTurf, finishScenery, groveStilts, islHeightJ, islShapeJ, strandBed, islandMeshRows, nearbyScenery, nearTreeMeshes, needleIslandRows, needleSurveyMesh, outerSkerries, polarSceneryView, prepareGroveWood, releaseDistantScenery, requestScenery, scheduleCoastWork, islandSightRange };

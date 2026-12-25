@@ -18,6 +18,7 @@ struct gl_DefaultUniformBlock {
     uVP: mat4x4<f32>,
     uEye: vec3<f32>,
     uPack: vec4<f32>,
+    uPass: f32,
 }
 
 struct gl_PerVertex {
@@ -566,5 +567,12 @@ fn main(@location(1) aSlab: vec4<f32>, @location(2) aBreak: vec4<f32>, @location
     placeIceSlab();
     unnamed_1.gl_Position.y = -unnamed_1.gl_Position.y;
     unnamed_1.gl_Position.z = (unnamed_1.gl_Position.z + unnamed_1.gl_Position.w) * 0.5;
+    if unnamed.uPass > 0.5f && unnamed.uPass < 1.5f {
+        // Under water the ice is as near as where the sight line enters the sea, a hand above its face for the ripples.
+        // Whatever stands in front of that point is land, not water, and hides it. The place on the screen stays.
+        let along = clamp(1f - (0.25f - vLevel) / max(0.01f, unnamed.uEye.y - vWorld.y), 0.15f, 1f);
+        let atEye = unnamed.uVP * vec4<f32>(unnamed.uEye, 1f);
+        unnamed_1.gl_Position.z += 0.5f * (atEye.z + atEye.w) * (1f / along - 1f);
+    }
     return VertexOutput(unnamed_1.gl_Position, vLevel, vWorld, vIce, vSeed);
 }

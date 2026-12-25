@@ -104,8 +104,8 @@ const State = {
   // The reef apparition's box, like the sleeper's but writing depth.
   blendedCullFrontWritten:renderState({depth:'less-equal', write:true, cull:'front', blend:{color:{srcFactor:'one', dstFactor:'one-minus-src-alpha'}, alpha:{srcFactor:'one', dstFactor:'one-minus-src-alpha'}}}),
   blendedCullBackWritten:renderState({depth:'less-equal', write:true, cull:'back', blend:{color:{srcFactor:'one', dstFactor:'one-minus-src-alpha'}, alpha:{srcFactor:'one', dstFactor:'one-minus-src-alpha'}}}),
-  // The part of a floe below the water: only what lies behind the water's depth, blended by its alpha, nothing written.
-  submerged:renderState({depth:'greater', blend:{color:{srcFactor:'src-alpha', dstFactor:'one-minus-src-alpha'}, alpha:{srcFactor:'src-alpha', dstFactor:'one-minus-src-alpha'}}}),
+  // The part of a floe below the water, blended by its alpha, nothing written. Its depth is that of the water over it (drifting-sea-ice.vert).
+  submerged:renderState({depth:'less-equal', blend:{color:{srcFactor:'src-alpha', dstFactor:'one-minus-src-alpha'}, alpha:{srcFactor:'src-alpha', dstFactor:'one-minus-src-alpha'}}}),
 };
 
 // One float buffer per attribute {loc, size, data}, and an optional 16- or 32-bit index list.
