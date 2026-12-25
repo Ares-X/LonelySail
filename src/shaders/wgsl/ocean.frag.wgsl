@@ -82,7 +82,9 @@ struct gl_DefaultUniformBlock {
     uSchool: array<vec4<f32>, 6>,
     uWhale: vec4<f32>,
     uWhalePose: vec4<f32>, // cosine and sine of her pitch, her scale, how flat she lies on her side
-    uWhaleWash: vec4<f32>,
+    uWhaleWash: array<vec4<f32>, 6>, // where a body broke the sea, for how long by its own measure, and its size
+    uPod: array<vec4<f32>, 5>, // dolphins: where, height, metres to a unit of the body (none at 0)
+    uPodPose: array<vec4<f32>, 5>, // course, steepness, how far it lies on its side
     uHookFish: vec4<f32>,
     uHookHeading: vec4<f32>,
     uWhaleImpact: vec4<f32>,
@@ -2685,6 +2687,34 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     sss = sss * (1f - 0.5f * deepWay.x);
     // In a low sun the sky lies over nearly all of the water, and only this much of it gives way to what is below.
     refl = refl * (1f - 0.36f * deepWay.x);
+    // Dolphins under the surface, seen where the water bends the eye down to them: a dark back between paler sides.
+    if richSea {
+        let bent = V.xz / 1.33f;
+        let slant = bent / sqrt(max(1f - dot(bent, bent), .3f)) + N.xz * .17f;
+        for (var i = 0i; i < 5i; i++) {
+            let animal = unnamed.uPod[i];
+            if (animal.w <= 0f || distance(xz, animal.xz) > 3.6f) { continue; }
+            let pose = unnamed.uPodPose[i];
+            let under = vWorld_1.y - animal.y;
+            let off = (xz - slant * clamp(under, 0f, 1.8f) - animal.xz) / animal.w;
+            let along = dot(off, pose.xy) / max(pose.z, .4f);
+            let abeam = abs(dot(off, vec2(pose.y, -pose.x)));
+            let trunk = 1.28f * smoothstep(-7.6f, 1.2f, along) * sqrt(max(1f - pow(max(along - 1.2f, 0f) / 4.9f, 2f), 0f)) + .06f;
+            let beak = .26f * step(5.4f, along) * step(along, 6.9f);
+            let girth = max(trunk * step(-7.8f, along) * step(along, 6.2f), beak);
+            let blade = max(abeam - .8f, 0f) * mix(1f, .55f, pose.w);
+            let flipper = 1f - smoothstep(.32f, .55f, abs(along - 2.75f + .95f * blade) / max(1f - .55f * blade, .1f));
+            let tail = (1f - smoothstep(.30f, .55f, abs(along + 7.15f + .55f * abeam) / max(1f - .42f * abeam, .1f))) * step(abeam, 1.9f);
+            let blur = .10f + .22f * max(under, 0f);
+            let seen = max((1f - smoothstep(-blur, blur, abeam - girth)) * smoothstep(-7.9f, -7.2f, along) * (1f - smoothstep(6.6f, 7f, along)), .85f * max(flipper * step(blade, 1.6f), tail))
+                * exp(-.55f * max(under, 0f)) * smoothstep(-.10f, .12f, under);
+            let flank = smoothstep(.52f, .92f, abeam / max(girth, .05f) + .5f * pose.w) * smoothstep(-6f, -1f, along) * step(abeam, 1.4f);
+            let hide = mix(vec3(.030f, .032f, .036f), vec3(.24f, .235f, .20f), flank);
+            let lit = (amb * .62f + sunlight * .24f) * exp(-max(under, 0f) * vec3(.85f, .20f, .22f));
+            body = mix(body, hide * lit, seen);
+            sss = sss * (1f - .9f * seen);
+        }
+    }
     // whale shadow beneath the surface
     whale = 0f;
     whaleShear = 0f;
@@ -2737,17 +2767,19 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         }
     }
     // Where she fell the sea stays white: a ring runs out from it, then the froth thins to lace and drifts apart.
-    if (unnamed.uWhaleWash.w > 0.001f) {
-        let since = unnamed.uWhaleWash.z;
-        let size = unnamed.uWhaleWash.w;
-        let off = (xz + N.xz * 0.6f - unnamed.uWhaleWash.xy) / size;
+    for (var i = 0i; i < 6i; i++) {
+        let place = unnamed.uWhaleWash[i];
+        if (place.w < 0.001f) { continue; }
+        let since = place.z;
+        let size = place.w;
+        let off = (xz + N.xz * 0.6f * size - place.xy) / size;
         let spread = 4.6f + 3.4f * (1f - exp(-since * 0.55f));
         let far = length(off);
         if (far < spread + 9f) {
-            let lace = textureSample(uSeaFilm_image, uSeaFilm_sampler, fract((xz + N.xz * 0.5f) * 0.085f)).x;
-            let fine = textureSample(uSeaFilm_image, uSeaFilm_sampler, fract((xz - N.xz * 0.4f) * 0.31f)).x;
+            let lace = textureSample(uSeaFilm_image, uSeaFilm_sampler, fract((xz + N.xz * 0.5f) * 0.085f / sqrt(size))).x;
+            let fine = textureSample(uSeaFilm_image, uSeaFilm_sampler, fract((xz - N.xz * 0.4f) * 0.31f / sqrt(size))).x;
             let torn = 0.62f * lace + 0.38f * fine;
-            let patch_1 = 1f - smoothstep(spread * 0.45f, spread, far + (lace - 0.5f) * 4.2f);
+            let patch_1 = 1f - smoothstep(spread * 0.45f, spread, far + (lace - 0.5f) * mix(9f, 4.2f, min(size, 1f)));
             let thin = smoothstep(0.4f, 15f, since);
             let ringWay = (far - 2.8f - 3.1f * since) / (0.7f + 0.22f * since);
             let front = exp(-ringWay * ringWay) * exp(-since * 0.75f) * smoothstep(0.3f, 0.6f, torn);

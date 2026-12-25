@@ -32,8 +32,8 @@ const soundingPitch=s=>-SOUNDING*smooth(0,10.5,s);
 
 const Whales = {
   list: [], songT: 30, gyreIn:1.3, passes:0, nearGlow:0, impact:new Float32Array(4), impactStrength:0,
-  // White water thrown up by a body, and the patch it leaves on the sea: x, z, age, size.
-  bursts:[], wash:new Float32Array(4),
+  // White water thrown up by a body, and the patches bodies leave on the sea: x, z, age by their own measure, size.
+  bursts:[], wash:new Float32Array(24),
   newWhale(x,z,wp,breach,surfMax) {
     const w={ x,z,y:-8, heading:Math.atan2(wp[0]-x,wp[1]-z), spd:2.2, pitch:0, roll:0,
       state:'approach', t:0, wp, surf:0, surfMax, breach, blown:false, breath:null, vy:0, life:0, out:0, body:newBody() };
@@ -71,7 +71,7 @@ const Whales = {
     const dark=(1-smooth(-.13,.06,Sky.sunDir[1]))*(1-.78*Math.max(W.storm,.65*W.rain,.70*W.fogA));
     const impact=this.impact; this.dark=dark;
     if(impact[3]>0){impact[2]+=dt;impact[3]=this.impactStrength*dark*(1-smooth(.55,7.4,impact[2]));}
-    if(this.wash[3]>0 && (this.wash[2]+=dt)>16) this.wash[3]=0;
+    for(let i=0;i<24;i+=4) if(this.wash[i+3]>0 && (this.wash[i+2]+=dt/Math.sqrt(this.wash[i+3]))>16) this.wash[i+3]=0;
     this.bursts=this.bursts.filter(b=>(b.age+=dt)<4.6);
     // The migrating whale crosses the ship's course. The surface encounter then
     // uses the same breathing, dive, ballistic breach and return as wild whales.
@@ -251,7 +251,7 @@ const Whales = {
       if (falling && y<Waves.height(x,z)+1.15*size) {
         w.landed=true; w.sunk=0;
         this.burst(x,z,w.heading,size,6.4*size,1);
-        this.wash.set([x,z,0,size]);
+        this.froth(x,z,size);
         this.phosphor(x,z,w.glow,1);
         for (let n=0;n<420;n++) {
           const a=sprayRandom()*TAU, r=4.5*Math.sqrt(sprayRandom()), across=Math.cos(a), along=Math.sin(a);
@@ -276,6 +276,14 @@ const Whales = {
   },
   burst(x,z,heading,size,length,lift) {
     this.bursts.push({p:[x,Waves.height(x,z),z],course:[Math.sin(heading),Math.cos(heading)],size,length,lift,age:0,seed:Math.floor(sprayRandom()*64)});
+  },
+  // The oldest patch gives way to a new one.
+  froth(x,z,size) {
+    const {wash}=this;
+    let slot=0;
+    for (let i=0;i<24 && wash[slot+3];i+=4) if (!wash[i+3] || wash[i+2]>wash[slot+2]) slot=i;
+    // What a small body stirs up is lace from the start and soon gone.
+    wash.set([x,z,9.5*(1-size),size],slot);
   },
   drip(w,at,spread) {
     const p=bodyPoint(w,at);
@@ -340,7 +348,7 @@ const Whales = {
       setU(P,'uVP',Cam.vp); setU(P,'uOrigin',b.p); setU(P,'uCourse',b.course); setU(P,'uAge',b.age);
       setU(P,'uShape',[b.size,b.length,b.lift,b.seed]); setU(P,'uFocal',RT.h/(2*Math.tan(.5*Cam.fov)));
       setU(P,'uWind',Boat.tw); setU(P,'uTint',light); setU(P,'uFogCol',Sky.fogCol); setU(P,'uFogDen',Weather.cur.fog);
-      drawPoints(P,fullscreen,State.blended,0,Math.round(180+1020*Math.min(1,b.size)));
+      drawPoints(P,fullscreen,State.blended,0,Math.round(600+600*Math.min(1,b.size)));
     }
   },
   // The nearest whale as the sea sees her from above: where, which way and how deep, then how steep, how long and how far
@@ -353,7 +361,8 @@ const Whales = {
     return {place:[best.x,best.z,best.heading,-best.y],
       pose:[Math.cos(best.pitch),Math.sin(best.pitch),best.scale??1,Math.abs(Math.cos(best.roll))]};
   },
-  shift(dx, dz) { this.impact[0]-=dx;this.impact[1]-=dz;this.wash[0]-=dx;this.wash[1]-=dz;
+  shift(dx, dz) { this.impact[0]-=dx;this.impact[1]-=dz;
+    for (let i=0;i<24;i+=4) { this.wash[i]-=dx; this.wash[i+1]-=dz; }
     for (const b of this.bursts) { b.p[0]-=dx; b.p[2]-=dz; }
     this.list.forEach(w => { w.x -= dx; w.z -= dz; w.wp[0] -= dx; w.wp[1] -= dz;
     if (w.breath) { w.breath.p[0]-=dx; w.breath.p[2]-=dz; }

@@ -332,7 +332,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
   }
   drawKelp(P,vp);
   ShoreSalvage.draw(P); OldWrecks.draw(P,vp);
-  FreeSeaEncounters.active?.pod?.draw(P,omit);
+  FreeSeaEncounters.active?.pod?.draw(vp,eye,mirrored,omit);
   EncounterVessel.draw(P,vp,eye,frameTime,mirrored);
   setU(P,'uModel',M4.ident()); setU(P,'uWet',W.rain*.55);
   if (Birds.soup.count && omit!==Birds) draw(P,Birds.soup.mesh,State.opaque,0,Birds.soup.count);

@@ -22,6 +22,7 @@ const PR = {
   ridge: make('ridge', 'ridge'),
   waterspout: make('waterspout', 'waterspout'),
   whale: make('humpback', 'humpback'),
+  dolphin: make('common-dolphin', 'common dolphin'),
   whaleSplash: make('whale-splash', 'whale splash'),
   whaleBreath: make('whale-exhalation', 'whale exhalation'),
   sleeperBody: make('sleeper-body', 'sleeper body'), sleeper: make('sleeper-in-fog', 'sleeper in fog', {unfilterable:['uBody']}),

@@ -59,7 +59,8 @@ fn main(@builtin(instance_index) instance: u32, @builtin(vertex_index) vertex: u
     let aspect = vec2(unnamed.uPointPixel.y/unnamed.uPointPixel.x, 1f);
     var way = (next.xy/max(next.w, .1f)-clip.xy/max(clip.w, .1f))*aspect;
     way = select(vec2(0f, 1f), normalize(way), dot(way, way) > 1e-9f);
-    let radius = size*mix(.09f+.24f*d*d+.20f*t, .75f+.7f*c+1.05f*t, mist);
+    // Small bodies throw the same water in finer pieces.
+    let radius = size*mix(.55f, 1f, smoothstep(.1f, .5f, size))*mix(.09f+.24f*d*d+.20f*t, .75f+.7f*c+1.05f*t, mist);
     let drawn = mix(1.35f+1.4f*c*exp(-1.6f*t), 1.05f, mist);
     let turn = i32(vertex%6u);
     let corner = select(6-turn, turn, turn < 3);
