@@ -1348,9 +1348,10 @@ function addJointBlock(B,I,r,x,z,turn,long,deep,h,dip,color){
     B.tri(p,q,o,[c,c,c],coastMaterial.talus,[n,n,n]);
   };
   const ring=(wide,drop)=>plan.map((_,k)=>at(k,wide,drop));
-  // Two rings to a layer, its upper edge and its lower one.
+  // Two rings to a layer, its upper edge and its lower one. Loose pieces have come away along fewer of them.
+  const layers=long>.55?4:long>.25?2:1;
   const rows=[ring(.80+.12*r(),.01*h),ring(1,.07*h+.10*h*r())],tones=[.82];
-  for(let drop=.14*h,layer=0;layer<4;layer++){
+  for(let drop=.14*h,layer=0;layer<layers;layer++){
     const wide=.05*layer+(layer%2?.90+.05*r():1+.07*r()),lower=drop+h*(.12+.20*r());
     if(layer){rows.push(ring(wide,drop+.02*h));tones.push(layer%2?.46:.80-.06*layer);}
     rows.push(ring(wide*(1+.03*r()),lower));tones.push(layer%2?.54:.84-.08*layer); drop=lower;
