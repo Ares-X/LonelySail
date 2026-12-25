@@ -21,7 +21,7 @@ import { Field, Weather, elderWeather } from './weather.js';
 import { needleHeight, needleRockTriangles } from './needle-rock.js';
 import { capeUpland } from './cape-relief.js';
 import { homeCliff } from './home-relief.js';
-import { farmed, fromLane, lookout } from './home-farms.js';
+import { farmed, lookout } from './home-farms.js';
 import { addPalms } from './palm-grove.js';
 import { TURF_CELL, TURF_REACH, addShoreTurf } from './shore-turf.js';
 import { TURNS, boleAt, growTrees, low, sorts } from './near-trees.js';
@@ -992,13 +992,14 @@ function buildIslandMesh(seg,rings,survey){
 
 // Retain the centres and spread of actual crowns in island-local metres.
 // They follow the same lifetime as each streamed mesh, including seam images.
-// Where the woods have trees with boughs and leaves for the eye to come close to (near-trees.js).
-const closeWoods=new Set(['charted-setsail','charted-pines','-87,18','-87,16','-86,17','-84,16','-80,13','-97,9','charted-red-coast-0','charted-red-coast-3',
-  'charted-wind-chain-0','charted-wind-chain-1','charted-wind-chain-2']);
+// Where trees with boughs and leaves stand for the eye to come close to (near-trees.js). Palms have a mesh of their own.
+const wooded=I=>!!I && !I.sandCay && !I.iceCap;
+// What boat.frag.wgsl reads a conifer's tone and kind from.
+const needleTone=(tone,sort=sorts.pine)=>(sort===sorts.spruce?6:4)+clamp(tone,0,.99);
 class WoodlandMesh extends MeshBuilder {
   crowns = [];
   plants = [];
-  constructor(I) { super(); this.close=!!I?.grove || closeWoods.has(I?.id); }
+  constructor(I) { super(); this.close=wooded(I); }
   // The cards from `first` on also stand as a near tree of this sort. Returns what marks them, for parts of the plant in other meshes.
   alsoNear(first,x,y,z,h,width,wind,exposed,tone,sort=sorts.tree) {
     if(!this.close)return 0;
@@ -1107,7 +1108,8 @@ function coastalTree(B,r,x,y,z,h,wind,exposed,conifer,tone){
     coastalTwig(B,snag,[snag[0]-.08*h*dx,snag[1]+.13*h,snag[2]-.08*h*dz],.009*h,saltwood);
   }
   B.rooted(first,y);
-  if(!conifer)B.alsoNear(first,x,y,z,.98*h,1,wind,exposed,tone);
+  if(conifer)B.alsoNear(first,x,y,z,.98*h,1,wind,clamp(lean/(.6*h),0,1),needleTone(tone),sorts.pine);
+  else B.alsoNear(first,x,y,z,.98*h,1,wind,exposed,tone);
 }
 
 function coastalThicket(B,r,x,y,z,w,wind,tone,exposed=.5){
@@ -1212,29 +1214,29 @@ function windThorn(B,r,x,y,z,h,wind){
   B.alsoNear(first,x,y,z,.94*h,1,wind,.7,tone-.3);
 }
 
-// A pine that has grown up in the wind: flat tiers carried to leeward on a bent stem. `near` ones are passed on foot.
-function windPine(B,r,x,y,z,h,wind,near){
+// A pine that has grown up in the wind: flat tiers carried to leeward on a bent stem.
+function windPine(B,r,x,y,z,h,wind){
   const first=B.count,dx=Math.cos(wind),dz=Math.sin(wind),lean=h*(.1+.3*r()),kink=(r()-.5)*h*.2;
-  const bark=scale3([.108,.085,.062],.75+.45*r()),mat=near?coastMaterial.pineBark:0,round=near?9:5;
+  const bark=scale3([.108,.085,.062],.75+.45*r());
   const fork=[x+.2*lean*dx-kink*dz,y+.42*h,z+.2*lean*dz+kink*dx],tip=[x+lean*dx-.4*kink*dz,y+.93*h,z+lean*dz+.4*kink*dx];
   B.crowns.push(tip[0],tip[1],tip[2],h*.36);
-  B.cyl([x,y-.35,z],mix3([x,y,z],fork,.18),.047*h,.032*h,round,bark,mat,near);
-  B.cyl(mix3([x,y,z],fork,.17),fork,.032*h,.026*h,round,bark,mat,near);
-  B.cyl(fork,tip,.026*h,.008*h,round,bark,mat,near);
+  B.cyl([x,y-.35,z],mix3([x,y,z],fork,.18),.047*h,.032*h,5,bark,0);
+  B.cyl(mix3([x,y,z],fork,.17),fork,.032*h,.026*h,5,bark,0);
+  B.cyl(fork,tip,.026*h,.008*h,5,bark,0);
   // Some have thinned and yellowed.
-  const tiers=near?6:4,sprays=near?4:2,turn=r()*TAU,leaf=r()<.4?coastMaterial.coastalScrub:coastMaterial.pineNeedles;
+  const tiers=4,sprays=2,turn=r()*TAU,yellowed=r()<.4,leaf=yellowed?coastMaterial.coastalScrub:coastMaterial.pineNeedles;
   for(let tier=0;tier<tiers;tier++){
     const t=tier/(tiers-1),a=turn+tier*2.41+.4*r(),root=mix3(fork,tip,.02+.95*t),reach=h*(.36-.24*t)*(.8+.4*r());
     const ax=Math.cos(a)+.62*dx,az=Math.sin(a)+.62*dz,elbow=[root[0]+.55*reach*ax,root[1]+.035*h,root[2]+.55*reach*az];
-    B.cyl(root,elbow,(.016-.007*t)*h,.007*h,near?6:3,bark,mat,near);
+    B.cyl(root,elbow,(.016-.007*t)*h,.007*h,3,bark,0);
     for(let j=0;j<sprays;j++){
-      const across=(j-(sprays-1)/2)*(near?.42:.7),end=[elbow[0]+reach*(.45*ax-across*az),elbow[1]+h*(.03+.04*r()+.025*(j%2)),elbow[2]+reach*(.45*az+across*ax)];
-      if(near)B.cyl(elbow,end,.006*h,.002*h,3,bark,mat,near);
-      const w=h*(near?.13+.05*r():.17+.06*r())*(1.12-.3*t);
+      const across=(j-(sprays-1)/2)*.7,end=[elbow[0]+reach*(.45*ax-across*az),elbow[1]+h*(.03+.04*r()+.025*(j%2)),elbow[2]+reach*(.45*az+across*ax)];
+      const w=h*(.17+.06*r())*(1.12-.3*t);
       coastalCrown(B,r,end[0],end[1]+.1*w,end[2],w,w*(.36+.16*r()),a+j*.7,leaf);
     }
   }
   B.rooted(first,y);
+  B.alsoNear(first,x,y,z,1.04*h,1,wind,lean/(.6*h),needleTone(yellowed?.45:.08),sorts.pine);
 }
 
 // Pines planted along the ridge behind Setsail keep the wind off the town. Thorns have come up round the houses.
@@ -1253,7 +1255,7 @@ function* addTownWood(B,I,wind){
       if(plot<2+.3*h || townGround(px,-pd,1.2+.12*h) || farmed(px,-pd,.8+.16*h))continue;
       const drop=Math.max(...[0,1,2,3,4,5].map(i=>Math.abs(islHeightJ(I,x+2*Math.cos(i*TAU/6),z+2*Math.sin(i*TAU/6))-y)));
       if(drop>1.7)continue;
-      if(pine)windPine(B,r,x,y,z,h,wind+.3*(r()-.5),fromLane(px,-pd)<36);
+      if(pine)windPine(B,r,x,y,z,h,wind+.3*(r()-.5));
       else windThorn(B,r,x,y,z,h,wind+.4*(r()-.5));
     }
   }
@@ -1432,6 +1434,7 @@ function* addHillsideWoods(B,I,sector,count){
       }
       B.rooted(first,base);
       if(broad)B.alsoNear(first,tx,base+.5,tz,h-.5,1.05,climate.windAngle,bare,4*(shade-.73)*.8);
+      else B.alsoNear(first,tx,base+.5,tz,h-.5,1.05,climate.windAngle,bare,needleTone(shade,sorts.spruce),sorts.spruce);
     }
   }
 }
@@ -1748,7 +1751,7 @@ function* buildShoreTurf(I,cx,cz,near){
 }
 // The near trees' meshes. First asked for just ahead of the island's own wood, so they are there before the eye is.
 function nearTreeMeshes(I){
-  if(!I.grove && !closeWoods.has(I.id))return null;
+  if(!wooded(I))return null;
   return (nearbyScenery.get('near trees') || requestScenery('near trees',I.x,I.z,I.R+4500,growTrees())).mesh;
 }
 // Cells of standing grass follow the eye along any surveyed shore.
@@ -1930,4 +1933,4 @@ function* buildGroveStilts(roots){
 // Queued and resident coastal work, for the diagnostic panel (#435).
 const coastWork = () => ({tiles:pendingCoastalTiles.size, scenery:pendingScenery.size, groves:pendingGroves.size,
   shoreJobs:ShorePropagation.jobs.length, resident:nearbyScenery.size});
-export { noRelief, WoodlandMesh, ISL_CELL, Islands, coastWork, SleeperPassage, addIslandScrub, bindCoastalSurvey, islandAttributes, reliefInstances, buildAtollGrove, buildIslandMesh, buildPalmGrove, buildScrubMesh, coastalRadius, coastalSurvey, collectMainlandBanks, collectShoreTurf, finishScenery, groveStilts, islHeightJ, islShapeJ, strandBed, islandMeshRows, nearbyScenery, nearTreeMeshes, needleIslandRows, needleSurveyMesh, outerSkerries, polarSceneryView, prepareGroveWood, requestScenery, scheduleCoastWork, islandSightRange };
+export { needleTone, noRelief, WoodlandMesh, ISL_CELL, Islands, coastWork, SleeperPassage, addIslandScrub, bindCoastalSurvey, islandAttributes, reliefInstances, buildAtollGrove, buildIslandMesh, buildPalmGrove, buildScrubMesh, coastalRadius, coastalSurvey, collectMainlandBanks, collectShoreTurf, finishScenery, groveStilts, islHeightJ, islShapeJ, strandBed, islandMeshRows, nearbyScenery, nearTreeMeshes, needleIslandRows, needleSurveyMesh, outerSkerries, polarSceneryView, prepareGroveWood, requestScenery, scheduleCoastWork, islandSightRange };

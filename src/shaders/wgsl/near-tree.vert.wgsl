@@ -32,9 +32,10 @@ fn main(@location(0) p: vec3<f32>, @location(1) n: vec3<f32>, @location(2) tint:
     var world = bendWood(foot+local,max(local.y,0f),1f);
     // Leaves shiver on their twigs, more of them as the wind gets up.
     let speed = length(shoreWind(world.xz));
+    // Needles are stiff.
     let beat = unnamed.uPulse.z*(5.2f+.12f*speed)+dot(p,vec3(41f,67f,53f));
     let shiver = min(.16f,.012f*speed)*vec3(sin(beat),.6f*sin(1.31f*beat+1f),cos(1.13f*beat));
-    world += leaf+shiver*length(leaf)*tint.y*step(7.4f,surface);
+    world += leaf+shiver*length(leaf)*tint.y*step(7.4f,surface)*select(1f,.35f,pose.w>3.5f);
     let rel = world.xz-unnamed.uCamXZ;
     let clip = unnamed.uVP*vec4(world-vec3(0f,dot(rel,rel)*.00000007848f,0f),1f);
     // Sprigs keep their own square; bark is laid out in metres round the limb and along it.

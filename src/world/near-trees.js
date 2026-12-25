@@ -1,16 +1,17 @@
-// Broadleaf trees and shrubs for the woods within a few hundred metres of the eye. Each stands where a card of the
+// Trees and shrubs for the woods within a few hundred metres of the eye. Each stands where a card of the
 // distant wood stands (coastlines.js) and takes its height, lean and tone, so one can dissolve into the other.
 import { TAU, add3, clamp, cross3, dot3, lerp, mulberry32, norm3, scale3, smooth } from '../core/math.js';
 import { ihash } from '../core/noise.js';
 import { makeIndex, makeMesh } from '../render/gpu.js';
 import { coastMaterial } from '../shaders/vessels.js';
+import { clothe, coniferNames, growConifer } from './conifers.js';
 import { joints, treeData, treeNames } from './tree-skeletons.js';
 
 // One plant in a wood's record: root, height and width in metres, the bearing it leans to, how exposed it stands, its tone, its sort, and
 // its turn (0 to TURNS - 1, and TURNS more for a low plant) to change between levels.
-const PLANT=10, TURNS=8, sorts={tree:0,shrub:1,mangrove:2};
+const PLANT=10, TURNS=8, sorts={tree:0,shrub:1,mangrove:2,pine:3,spruce:4};
 // How far the top of a plant of each sort leans at full exposure, against its height.
-const leaning=[.22,.10,.34];
+const leaning=[.22,.10,.34,.60,.20];
 // Metres from the eye: twigs and single leaves give way to whole sprays, and those to the distant cards. Each plant
 // changes at its own distance in the range, over the last few metres before it: a few at a time and never the whole wood.
 const fine={from:26,to:44,over:5}, stand={from:190,to:260,over:12};
@@ -19,22 +20,23 @@ const fine={from:26,to:44,over:5}, stand={from:190,to:260,over:12};
 const low={under:1.1,reach:.3};
 const share=(range,turn,d)=>smooth(-range.over,0,d-lerp(range.from,range.to,(turn+.5)/TURNS));
 const instances=[{loc:5,size:4},{loc:6,size:4},{loc:7,size:4}], INSTANCE=12;
-const shape=name=>treeNames.indexOf(name);
+const names=[...treeNames,...coniferNames], shape=name=>names.indexOf(name);
 const sheltered=['hollowOak','laurel','twinStem'].map(shape), exposed=['windOak','windLaurel'].map(shape);
 const shrubs=['thicket','windThicket'].map(shape), mangroves=['mangrove','mangroveFork','mangroveLean'].map(shape);
+const pines=[['tallPine','bentPine'],['windPine','brokenPine']].map(set=>set.map(shape)), spruces=[['spruce','oldSpruce'],['windSpruce']].map(set=>set.map(shape));
 
 let grownFrom;
 function skeletons() {
   if(grownFrom)return grownFrom;
   const raw=atob(treeData), bytes=Uint8Array.from(raw,c=>c.charCodeAt(0)), values=new Int16Array(bytes.buffer);
   let at=0;
-  return grownFrom=treeNames.map(()=>{
+  return grownFrom=[...treeNames.map(()=>{
     const counts=[...values.subarray(at,at+=4)];
     return counts.map((count,level)=>Array.from({length:count},()=>Array.from({length:joints[level]},()=>{
       const [x,y,z,r]=values.subarray(at,at+=4);
       return {p:[x/8192,y/8192,z/8192],r:(r&65535)/65536};
     })));
-  });
+  }),...coniferNames.map(growConifer)];
 }
 
 // Positions are in tree heights. `spread` is a leaf's reach from its twig in metres, so a tall tree has more leaf and not larger ones.
@@ -122,7 +124,7 @@ function* growTrees() {
   const meshes=[];
   for(const [i,levels] of skeletons().entries()){
     const pair=[];
-    for(const near of [true,false]){ yield; pair.push(growTree(levels,treeNames[i],near)); }
+    for(const near of [true,false]){ yield; pair.push(i<treeNames.length ? growTree(levels,names[i],near) : clothe(new Foliage(),levels,names[i],near)); }
     meshes.push(pair);
   }
   return meshes;
@@ -131,9 +133,9 @@ function* growTrees() {
 // Which skeleton stands for a plant, and how far round it is turned.
 function formOf(x,z,sort,bare,wind) {
   const pick=ihash(Math.round(x*8),Math.round(z*8),611);
-  const kinds=sort===sorts.mangrove ? mangroves : sort ? [shrubs[+(bare>.5)]] : bare>.42 ? exposed : sheltered;
+  const kinds=sort===sorts.pine ? pines[+(bare>.42)] : sort===sorts.spruce ? spruces[+(bare>.42)] : sort===sorts.mangrove ? mangroves : sort ? [shrubs[+(bare>.5)]] : bare>.42 ? exposed : sheltered;
   // A wind-shaped tree turns its long side to leeward; the others stand as they like.
-  return {kind:kinds[Math.floor(pick*kinds.length)],face:sort<sorts.mangrove && bare>.42 ? wind+.5*(pick*7%1-.5) : TAU*(pick*13%1)};
+  return {kind:kinds[Math.floor(pick*kinds.length)],face:sort!==sorts.mangrove && bare>.42 ? wind+.5*(pick*7%1-.5) : TAU*(pick*13%1)};
 }
 // The middle of a plant's bole so many metres above its foot, as near-tree.vert stands it, against its root.
 function boleAt({x,z,h,width,wind,exposed:bare,sort},up) {

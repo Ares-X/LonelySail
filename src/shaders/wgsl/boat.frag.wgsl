@@ -1,7 +1,6 @@
 // Hand-maintained vessel materials, wet timber, canvas and fittings.
 // Frozen GLSL: 5d56a38, boat.frag. Keep reflected names and layouts unchanged.
 diagnostic(off, derivative_uniformity);
-//!include pine-bark.wgsl
 //!include board-scan.wgsl
 //!include aged-timber.wgsl
 //!include aged-canvas.wgsl
@@ -57,7 +56,6 @@ struct gl_DefaultUniformBlock {
     uSailSpray: vec4<f32>,
     uRigKind: f32,
     uPineDawn: f32,
-    uPineClose: f32,
     uWhaleGlow: f32,
     uCanvasColor: vec3<f32>,
     uCanvasMetres: vec2<f32>,
@@ -790,6 +788,149 @@ fn leafSprig(uv: vec2<f32>, seed: f32, depth: f32, sort: f32, view: vec3<f32>, a
     let tilt = (1.5f * across + 0.42f * (chance.x - 0.5f)) * near;
     *normal = normalize(*normal + vec3<f32>(tilt, 0.12f + 0.3f * (chance.y - 0.5f) * near, -tilt));
     *through = mix(0.34f, 0.55f, grove) * depth;
+}
+
+// Needles in a row: how far inside one a point lies, and that needle's own chance. `k` counts them along the shoot or
+// round its end, `pitch` is the room each has.
+fn needleRow(k: f32, pitch: f32, width: f32, seed: f32) -> vec2<f32> {
+    let h = fract(sin((floor(k) + 1f) * 12.99f + 61.7f * seed) * 4375.85f);
+    return vec2<f32>(width - abs(fract(k) - 0.30f - 0.40f * h) * pitch, h);
+}
+
+// A spray of a pine or a spruce. Pine: long needles in brushes round the ends of five shoots. Spruce: short needles set
+// close along herringbone twigs that hang from one stem. With distance needles draw together by twos into thicker ones,
+// never finer than the pixels can show, so that a crown keeps its bristle; at the last a spray is a ragged tuft.
+fn needleSpray(uv: vec2<f32>, seed: f32, light: f32, spruce: bool, tone: f32, view: vec3<f32>, albedo: ptr<function, vec3<f32>>, normal: ptr<function, vec3<f32>>, through: ptr<function, f32>) {
+    let at = vec2<f32>(uv.x - 0.5f, uv.y);
+    let pixel = max(fwidth(at.x), fwidth(at.y));
+    let edge = abs(dot(normalize(cross(dpdx(vW_1), dpdy(vW_1))), view));
+    let far = smoothstep(0.035f, 0.075f, pixel);
+    let fine = select(0.0125f, 0.0095f, spruce);
+    let room = fine * exp2(max(0f, ceil(log2(2.4f * pixel / fine))));
+    var ragged = vec2<f32>(uv.x + 5f * seed, uv.y + 11f * seed) * vec2<f32>(9f, 11f);
+    let clump = stoneNoise(&ragged);
+    var cover = -1f;
+    var mass = -1f;
+    var wood = -1f;
+    var tip = 0.5f;
+    var chance = 0.5f;
+    if (spruce) {
+        let side = select(-1f, 1f, at.x > 0f);
+        let x = abs(at.x);
+        let k = (at.y - 0.62f * x + 0.10f * x * x) / 0.105f + select(0f, 0.5f, side > 0f);
+        let twig = floor(k);
+        let h = fract(sin(vec2<f32>(12.99f, 78.23f) * (twig + 2f) + 91.7f * seed + 3f * side) * 4375.85f);
+        let root = clamp((twig + 0.5f) * 0.105f, 0f, 1f);
+        let long = (0.47f - 0.40f * root) * (0.66f + 0.50f * h.x) * smoothstep(-0.02f, 0.10f, root);
+        // Across the twig, and along it from the stem.
+        let off = (fract(k) - 0.5f) * 0.089f + 0.012f * (h.y - 0.5f) + 0.018f * (clump - 0.5f);
+        let run = 1.17f * x;
+        let stem = select(1f, 0f, at.y > 0.97f);
+        let reach = 0.040f * smoothstep(-0.02f, 0.05f, long - run);
+        let stemReach = 0.034f * stem * smoothstep(1f, 0.90f, at.y);
+        let row = needleRow((run - (0.55f + 0.5f * clump) * abs(off)) / room + 20f * h.x + select(0f, 37f, off > 0f), room, 0.27f * room, h.y);
+        let stemRow = needleRow((at.y - 0.7f * x) / room + 50f, room, 0.27f * room, seed);
+        cover = max(min(row.x, 0.5f * (reach * (0.75f + 0.4f * row.y) - abs(off))), min(stemRow.x, 0.5f * (stemReach - x)));
+        mass = max(reach - abs(off), stemReach - x) / 0.038f;
+        wood = max(select(-1f, 0.0030f - abs(off), run < long), (0.0055f * (1f - at.y)) - x);
+        tip = clamp(run / max(long, 0.05f), 0f, 1f);
+        chance = fract(h.x + row.y);
+    } else {
+        for (var i = 0f; i < 5f; i += 1f) {
+            let h = fract(sin(vec3<f32>(12.99f, 78.23f, 39.35f) * (i + 1f) + seed * vec3<f32>(61.7f, 43.3f, 91.7f)) * 4375.85f);
+            let hand = select(-1f, 1f, fract(i * 0.5f) > 0.2f);
+            let turn = select(hand * (0.50f + 0.55f * h.x), 0.4f * (h.x - 0.5f), i > 3.5f);
+            let axis = vec2<f32>(sin(turn), cos(turn));
+            let start = at - vec2<f32>(0f, select(0.08f + 0.115f * i, 0f, i > 3.5f));
+            let long = select(0.24f + 0.13f * h.y, 0.70f + 0.08f * h.y, i > 3.5f);
+            let run = dot(start, axis);
+            let off = dot(start, vec2<f32>(axis.y, -axis.x)) + 0.09f * (h.z - 0.5f) * run;
+            let bud = vec2<f32>(run - long, off);
+            // Past the reach of its needles.
+            if (abs(off) > 0.17f || run < 0f || (dot(bud, bud) > 0.047f && bud.x > 0f)) { continue; }
+            wood = max(wood, select(-1f, 0.0052f * (1.3f - run / long) - abs(off), run < long));
+            // Two rows of needles to a shoot, one laid closer to it than the other.
+            for (var laid = 0f; laid < 2f; laid += 1f) {
+                // The foot of the needle through this point, or past the bud its bearing round the end of the shoot.
+                let splay = mix(0.80f, 1.75f, laid) + 0.9f * (clump - 0.5f);
+                let foot = run - splay * abs(off);
+                let past = foot > long;
+                let along = select(sqrt(1f + splay * splay) * abs(off), length(bud), past);
+                let fan = select(room * 0.78f, max(along, 0.02f) * min(0.5f, 7f * room), past);
+                let k = select(foot / room + select(0f, 77f, off > 0f), atan2(bud.y, bud.x + 0.0001f) / min(0.5f, 7f * room) + 90f, past);
+                let needle = needleRow(k + 31f * laid, fan, min(0.26f * room, 0.30f * fan) * (1.2f - 3.2f * along), h.y + laid);
+                let bare = smoothstep(0.02f, 0.34f, foot / long);
+                let inside = min(needle.x, 0.25f * (0.185f * (0.62f + 0.55f * needle.y) * bare - along));
+                if (inside > cover) {
+                    cover = inside;
+                    tip = 0.65f * clamp(along / 0.17f, 0f, 1f) + 0.35f * bare;
+                    chance = needle.y;
+                }
+                mass = max(mass, bare * (1f - along / 0.165f));
+            }
+        }
+    }
+    let closed = mass + 0.55f * (clump - 0.62f) - 0.10f;
+    let woody = wood > -0.4f * pixel && wood > cover * 0.5f;
+    if ((mix(140f * max(cover, wood), closed, far) < 0.40f * far * (1f - smoothstep(0.08f, 0.34f, edge))) || edge < 0.05f) {
+        discard;
+    }
+    let young = mix(tip, 0.35f + 0.4f * clump, far);
+    let dark = select(mix(vec3<f32>(0.007f, 0.016f, 0.012f), vec3<f32>(0.014f, 0.018f, 0.009f), vec3(tone)), vec3<f32>(0.005f, 0.013f, 0.009f), spruce);
+    let bright = select(mix(vec3<f32>(0.044f, 0.080f, 0.041f), vec3<f32>(0.088f, 0.094f, 0.034f), vec3(tone)), mix(vec3<f32>(0.040f, 0.074f, 0.042f), vec3<f32>(0.066f, 0.086f, 0.035f), vec3(tone)), spruce);
+    var colour = mix(dark, bright, vec3(clamp(light * (0.10f + 0.62f * young + 0.55f * (mix(chance, clump, far) - 0.35f)), 0f, 1f)));
+    // A few needles of the year before last hang on, rusted.
+    colour = mix(colour, vec3<f32>(0.112f, 0.066f, 0.030f), vec3(0.7f * step(0.955f, chance) * (1f - far) * (1f - tip)));
+    colour = mix(colour, vec3<f32>(0.074f, 0.050f, 0.031f) * (0.4f + 0.6f * light), vec3(select(0f, 0.9f * (1f - far), woody)));
+    *albedo = colour;
+    let roll = (chance - 0.5f) * (1f - far);
+    *normal = normalize(*normal + vec3<f32>(0.7f * roll, 0.15f + 0.3f * roll, -0.6f * roll));
+    *through = 0.30f * light * young;
+}
+
+// Pine bark breaks into long ragged plates that flake along wandering lines, grey without and rust-red where a scale has
+// lately fallen, redder and thinner aloft. A spruce's is close, thin and brown-grey. uv is metres round the limb and along it.
+fn coniferBark(uv: vec2<f32>, pale: f32, spruce: bool, height: f32, albedo: ptr<function, vec3<f32>>, relief: ptr<function, f32>) {
+    let blur = max(fwidth(uv.x), fwidth(uv.y));
+    let aloft = smoothstep(1.6f, 5f, height);
+    var slow = uv * vec2<f32>(6f, 2.3f);
+    let drift = stoneNoise(&slow);
+    var bent = uv * vec2<f32>(21f, 11f) + 9f;
+    let bend = stoneNoise(&bent);
+    var frayed = uv * vec2<f32>(83f, 57f);
+    let fray = stoneNoise(&frayed);
+    // The two nearest of a few jittered cells give a plate and the crack round it.
+    let warp = vec2<f32>(bend - 0.5f, 0.9f * (drift - bend)) * 0.055f + vec2<f32>(fray - 0.5f, 0.5f - fray) * 0.016f;
+    let grid = (uv + warp) * select(mix(vec2<f32>(15f, 5.6f), vec2<f32>(26f, 11f), aloft), vec2<f32>(38f, 23f), spruce);
+    let cell = floor(grid);
+    var near = vec2<f32>(9f);
+    var own = 0.5f;
+    for (var i = 0; i < 9; i++) {
+        let c = cell + vec2<f32>(f32(i % 3) - 1f, f32(i / 3) - 1f);
+        let h = fract(sin(vec2<f32>(dot(c, vec2<f32>(12.99f, 78.23f)), dot(c, vec2<f32>(39.35f, 11.13f)))) * 4375.85f);
+        let d = length(grid - c - h);
+        if (d < near.x) { near = vec2<f32>(d, near.x); own = h.x; } else { near.y = min(near.y, d); }
+    }
+    let fine = 1f - smoothstep(0.003f, 0.016f, blur);
+    // Some neighbours have not yet parted.
+    let parted = smoothstep(0.22f, 0.58f, 0.5f * drift + 0.5f * fray + 0.2f * (own - 0.5f)) * mix(1f, 0.55f, aloft);
+    let seam = mix(1f, smoothstep(0f, 0.17f + 0.20f * bend, near.y - near.x), parted);
+    // Scales lie one over another; the lip of each throws a thin line.
+    var layered = uv * vec2<f32>(34f, 17f) + vec2(5f * own);
+    let depth = 3.5f * stoneNoise(&layered) + 0.7f * fray;
+    let lip = mix(0.5f, smoothstep(0f, 0.30f, fract(depth)), 1f - smoothstep(0.0015f, 0.005f, blur));
+    let scale = fract(sin(floor(depth) * 12.99f + 40f * own) * 4375.85f);
+    let shed = smoothstep(0.60f, 0.86f, 0.55f * bend + 0.45f * scale + 0.30f * aloft) * mix(0.55f, 0.85f, aloft);
+    let grey = mix(vec3<f32>(0.082f, 0.068f, 0.055f), vec3<f32>(0.176f, 0.156f, 0.134f), vec3(clamp(0.45f * scale + 0.35f * own + 0.3f * fray, 0f, 1f)));
+    let rust = mix(vec3<f32>(0.104f, 0.058f, 0.036f), vec3<f32>(0.204f, 0.120f, 0.072f), vec3(0.5f * fray + 0.5f * scale));
+    var colour = select(mix(grey, rust, vec3(shed)), mix(vec3<f32>(0.064f, 0.051f, 0.041f), vec3<f32>(0.136f, 0.114f, 0.093f), vec3(0.5f * fray + 0.5f * scale)), spruce);
+    colour *= 0.66f + 0.42f * lip;
+    colour *= mix(0.74f, mix(0.24f, 1f, seam), fine);
+    let lichen = smoothstep(0.60f, 0.80f, drift) * (0.2f + 0.8f * fray) * (1f - 0.7f * aloft);
+    colour = mix(colour, vec3<f32>(0.150f, 0.163f, 0.122f), vec3(0.45f * lichen));
+    colour = mix(colour, vec3<f32>(0.034f, 0.043f, 0.020f), vec3(0.55f * (1f - smoothstep(0.05f, 0.8f, height + 0.5f * drift))));
+    *albedo = colour * pale;
+    *relief = (select(0.012f, 0.004f, spruce) * seam * (1f - 0.5f * aloft) + 0.0035f * lip + 0.002f * fray) * (1f - smoothstep(0.0015f, 0.007f, blur));
 }
 
 // The bark of an old tree in salt wind: long fissures that run with the limb, grey plates between them and pale lichen.
@@ -2151,19 +2292,14 @@ fn shadeVessel() {
             trans = 0.25f;
             gloss_1 = 6f;
             specK_1 = 0.018f;
-        } else if (vM_1 == 7.3125f) {
-            let scale = pineBark(vec3(vUV_1.x,vW_1.y,vUV_1.y));
-            let close = 1f-smoothstep(5f,14f,length(vW_1-unnamed.uCamPos));
-            alb_1 *= mix(1f,scale,close);
-            relief += close*.005f*(scale-1f);
-            gloss_1 = 4f;
-            specK_1 = .013f;
-        } else if (vM_1 == 7.328125f || (vM_1 == 7.34375f && vWash_1.y > 1.5f)) {
+        } else if (vM_1 == 7.328125f || (vM_1 == 7.34375f && vWash_1.y > 1.5f && vWash_1.y < 3.5f)) {
             let soaked = stiltRoot(vUV_1, vC_1.z, vW_1 - vec3<f32>(unnamed.uModel[3].x, 0f, unnamed.uModel[3].z), &alb_1, &relief);
             gloss_1 = mix(4f, 34f, soaked);
             specK_1 = mix(0.01f, 0.09f, soaked);
         } else if (vM_1 == 7.34375f) {
-            weatheredBark(vUV_1, vC_1.z, vWash_1.y, vC_1.y, &alb_1, &relief);
+            // A pine's tone has four added to it and a spruce's six.
+            if (vWash_1.y > 3.5f) { coniferBark(vUV_1, vC_1.z, vWash_1.y > 5.5f, vC_1.y, &alb_1, &relief); }
+            else { weatheredBark(vUV_1, vC_1.z, vWash_1.y, vC_1.y, &alb_1, &relief); }
             gloss_1 = 4f;
             specK_1 = 0.01f;
         } else if (vM_1 == 7.40625f) {
@@ -2172,9 +2308,7 @@ fn shadeVessel() {
         } else if (vM_1 == 7.375f) {
             p_8 = vUV_1 * 2f - vec2(1f);
             p_8.y = p_8.y + 0.14f * p_8.x;
-            // Seeds above two identify the boughs with detailed needles ashore.
-            let edgePine = step(1.5f,vC_1.z);
-            seed_2 = vC_1.z - 2f*edgePine;
+            seed_2 = vC_1.z;
             uv_15 = p_8 + vec2(seed_2 * 19.3f);
             stoneNoiseP74 = uv_15 * 3.7f;
             let stoneNoiseSample74 = stoneNoise(&stoneNoiseP74);
@@ -2195,7 +2329,6 @@ fn shadeVessel() {
             c_1 = vec2<f32>(x_1 - 0.5f, p_8.y + 0.13f - 0.12f * x_1) * vec2<f32>(2.12f, 2.5f);
             outline = 1f - min(dot(a_1, a_1), min(dot(b, b), dot(c_1, c_1)));
             density = outline + 0.69f * (clusters - 0.52f) + 0.58f * (twigs - 0.49f) + 0.31f * (needles - 0.47f);
-            density -= 2f*edgePine*unnamed.uPineClose*(1f-smoothstep(6f,16f,length(unnamed.uCamPos-vW_1)));
             let densityValue = (density < 0.07f);
             conditionValue22 = densityValue;
             if !(densityValue) {
@@ -2296,7 +2429,11 @@ fn shadeVessel() {
             gloss_1 = 4f;
             specK_1 = 0.009f;
         } else if (vM_1 == 7.453125f) {
-            leafSprig(vUV_1, fract(vC_1.z), floor(vC_1.z) / 7f, vWash_1.y, V_2, &alb_1, &N_2, &trans);
+            if (vWash_1.y > 3.5f) {
+                needleSpray(vUV_1, fract(vC_1.z), floor(vC_1.z) / 7f, vWash_1.y > 5.5f, fract(vWash_1.y), V_2, &alb_1, &N_2, &trans);
+            } else {
+                leafSprig(vUV_1, fract(vC_1.z), floor(vC_1.z) / 7f, vWash_1.y, V_2, &alb_1, &N_2, &trans);
+            }
             gloss_1 = 11f;
             specK_1 = 0.03f;
         } else if (vM_1 == 7.4375f) {

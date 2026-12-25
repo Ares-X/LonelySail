@@ -8,7 +8,6 @@ struct gl_DefaultUniformBlock {
     normalMatrix: mat3x3<f32>,
     uShoreAir: vec4<f32>,
     uPulse: vec3<f32>,
-    uRoot: f32,
     uFootsteps: array<vec4<f32>, 8>,
 }
 @group(0) @binding(0) var<uniform> unnamed: gl_DefaultUniformBlock;
@@ -50,15 +49,13 @@ fn main(@location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>,
             if (force>hit) { hit=force;offset=r/max(.04f,length(r)); }
         }
         local += vec4(offset.x,-.72f,offset.y,0f)*(h*.92f*hit);
-    } else if (colour.w<2.5f && unnamed.uRoot>=0f) {
-        delta = bendWood(anchor,anchor.y-unnamed.uRoot,1f)-anchor;
     }
     local += vec4(dot(delta,basis[0].xyz),delta.y,dot(delta,basis[2].xyz),0f);
     let eye = unnamed.modelViewMatrix * local;
     let clip = unnamed.projectionMatrix * eye;
     let world = (unnamed.modelMatrix * local).xyz;
     let up = normalize((unnamed.modelMatrix * vec4(normal,0f)).xyz);
-    // RGB tint, W selects ordinary foliage, translucent needles or bark.
+    // RGB tint, W selects ordinary foliage or bark.
     let kind = select(colour.w,.5f+.5f*smoothstep(0f,.16f,pos.y-socket.y),colour.w<.75f);
     let uv = select(vec2(0f),pos.xz,kind==3f);
     return Output(vec4(clip.x,-clip.y,(clip.z+clip.w)*.5f,clip.w),-eye.xyz,
