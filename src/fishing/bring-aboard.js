@@ -111,6 +111,10 @@ export function heldPose(fish,start,t,{grip,bearing}) {
   }
   const knee=world([lerp(spot[0],M4.xform(Boat.inv,frame.eye)[0],.62),spot[1]+1.02,spot[2]-.62]);
   pose.eye=mix3(frame.eye,knee,pose.kneel); pose.startled=+(dropped>0);
+  // Picking a long fish up turns its head past the face: the hands keep it an arm's length off.
+  const axis=M4.xdir(M4.trs([0,0,0],pose.yaw,pose.pitch,pose.roll),[0,0,1]), off=minus(pose.p,pose.eye), reach=fish.length/2;
+  const near=add3(off,scale3(axis,clamp(-off.reduce((sum,v,i)=>sum+v*axis[i],0),-reach,reach))), gap=Math.hypot(...near);
+  pose.p=add3(pose.p,scale3(near,Math.max(0,.30+.16*fish.length-gap)/Math.max(gap,.05)));
   // Eyes run ahead of the net to the planks, then stay there more than they chase each hop.
   const wood=world([spot[0],spot[1]+.06,spot[2]]);
   pose.look=mix3(pose.p,wood,dropped ? 0 : t<now.land ? .55*smooth(.2,.9,t) : .55*(1-take));
