@@ -34,7 +34,7 @@ function mast(mesh,hull,{width,beamY}) {
 }
 const worked=seed=>worn(seed,.30);
 
-/** The sail, its two spars and their lacing. clew is where the steersman holds her sheet. */
+/** The sail, its two spars and their lacing. clew is where the skipper holds her sheet. */
 function clawSail(width,beamY,clew) {
   const sail=new MeshBuilder(), upperLength=Math.hypot(headZ,headY), lowerLength=3.06, alpha=Math.atan2(-headZ,headY);
   // The spars meet above the forebeam. The unsupported leech is scalloped by the mats between their tips.
@@ -79,7 +79,7 @@ export function rigClaw(mesh,hull,{width,beamY,clew}) {
   return [clawSail(width,beamY,clew)];
 }
 
-/** The sweep, about its pivot. Returns its mesh and the frame at(u,v,w) that runs along the loom. */
+/** The sweep, about its pivot. Returns its mesh and the direction of the loom. */
 export function buildSweep() {
   const loom=norm3([.51,.62,.60]), across=norm3(cross3([0,1,0],loom)), over=cross3(loom,across);
   const at=(u,v,w)=>[0,1,2].map(i=>across[i]*u+over[i]*v+loom[i]*w), part=new MeshGeometry(), blade=new MeshBuilder();
@@ -92,5 +92,5 @@ export function buildSweep() {
   padCuts(part);
   for(const k of ['p','n'])for(let i=0;i<part[k].length;i+=3)blade[k].push(...at(part[k][i],part[k][i+1],part[k][i+2]));
   blade.c.push(...part.c); blade.m.push(...part.m); blade.cut=part.cut;
-  return {blade,at};
+  return {blade,loom};
 }

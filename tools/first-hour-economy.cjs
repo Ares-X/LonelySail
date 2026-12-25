@@ -15,7 +15,7 @@ const standins={
  'src/render/targets.js':"export const RT={},renderProfiles={};",
  'src/vessels/rig-strain.js':"export const RigStrain={};",
  'src/vessels/wrecked-ship.js':nothing+"export const buildWreckedShip=()=>({keel:0}),wreckPlan=()=>({pitch:0,roll:0,sink:1,loot:{board:[0,0,-4],crate:[0,0,0],purse:[0,0,-1.5]}});export {noop as nameBoard};",
- 'src/vessels/tiller-sleeve.js':nothing+"export {noop as poseSeatedCrew,noop as uploadTillerSleeve};",
+ 'src/vessels/tiller-sleeve.js':nothing+"export {noop as poseSeatedCrew,noop as uploadTillerSleeve,noop as weldCrew};",
  'src/ui/dom.js':nothing+"export const byId=()=>({});export function setReadoutAttribute(el,name,value){if(el.getAttribute(name)!==value)el.setAttribute(name,value);}export {noop as officeIcon,noop as setReadout,noop as toast,noop as closeDeckTools,noop as confirmAction};",
  'src/audio/soundscape.js':nothing+"export const Snd={glassTap:noop};",
  'src/navigation/chart.js':nothing+"import {chartLeg} from '../world/geography.js';import {Weather} from '../world/weather.js';export const Chart={updateRoute:noop},courseTo=mark=>{if(mark.kind!=='sounding')throw Error('model only uses sounding marks');return {...chartLeg(Weather.absX(),Weather.absZ(),mark.x,mark.z),inside:false};},distanceText=noop;",

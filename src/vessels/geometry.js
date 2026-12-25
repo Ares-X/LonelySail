@@ -4,8 +4,8 @@ import { pearlHemp } from '../shaders/vessels.js';
 import { pearlCordMaterial } from './materials.js';
 import { MeshGeometry } from './mesh-geometry.js';
 import { padCuts } from './parts/to-mesh.js';
-import { batchSloopGeometry, buildSloopGeometry } from './sloop-geometry.js';
-import { poseSeatedCrew, uploadTillerSleeve } from './tiller-sleeve.js';
+import { batchSloopGeometry, buildSloopGeometry, joinHand } from './sloop-geometry.js';
+import { poseSeatedCrew, uploadTillerSleeve, weldCrew } from './tiller-sleeve.js';
 
 // Four-sided ropes in boat space. The same moving geometry serves the sea,
 // shadow, reflection and boatyard passes.
@@ -34,7 +34,7 @@ function runningRigLayout(parts) {
 // One instanced screen footprint per physical span, twelve floats each. Keep the original tubes
 // for depth maps, planar reflections and the independent dock camera.
 const rigSpans = data => ({data, count:data.length/12});
-function uploadVesselGeometry(geometry, rigLayout) {
+function uploadVesselGeometry(geometry, rigLayout, crew) {
   const solidCount = geometry.p.length / 3;
   geometry.appendStayTriangles();
   const rigStart=geometry.count;
@@ -52,7 +52,9 @@ function uploadVesselGeometry(geometry, rigLayout) {
   }
   const flex=geometry.battens ?? geometry.limbs;
   if (flex) attributes.push({ loc: 5, size: 2, data: flex });
-  const m = {...vesselMesh(attributes), count:geometry.p.length / 3, solidCount};
+  let index;
+  if (crew) { index=Uint32Array.from({length:geometry.count},(_,i)=>i); index.set(crew.dealt,crew.start); }
+  const m = {...vesselMesh(attributes,index), count:geometry.p.length / 3, solidCount};
   if (rigLayout) m.rigStart=rigStart;
   // A sphere round the rest pose, in the mesh's own metres, lets the sun
   // shadow fit the harbour works and vessels that stand beside each other.
@@ -76,8 +78,8 @@ function uploadVesselGeometry(geometry, rigLayout) {
 }
 
 function uploadHull(vessel,rigLayout) {
-  const mesh=uploadVesselGeometry(vessel.hull,rigLayout);
-  if(vessel.crewPose) mesh.pose=poseSeatedCrew(vessel,mesh);
+  const crew=vessel.crewPose && weldCrew(vessel), mesh=uploadVesselGeometry(vessel.hull,rigLayout,crew);
+  if(crew) mesh.pose=poseSeatedCrew(vessel,crew,mesh);
   return mesh;
 }
 
@@ -92,6 +94,7 @@ function uploadVessel(vessel) {
     sail.mesh = uploadVesselGeometry(sail.mesh);
   }
   for (const part of vessel.helmParts) {
+    if (part.hand?.p) joinHand(part);
     part.mesh = part.sleeve ? uploadTillerSleeve(part.sleeve, part.mesh) : uploadVesselGeometry(part.mesh);
   }
   return vessel;

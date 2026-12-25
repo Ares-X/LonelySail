@@ -1,4 +1,4 @@
-// What joins the canoes and rides between them: three beams, a floor of bamboo, and the little the steersman travels with.
+// What joins the canoes and rides between them: three beams, a floor of bamboo, and the little the skipper travels with.
 import { CylinderGeometry, LatheGeometry, Vector2 } from 'three';
 import { TAU, add3, lerp, norm3, scale3 } from '../../core/math.js';
 import { vesselMaterial } from '../materials.js';
@@ -136,7 +136,7 @@ function stores(mesh,floor) {
   coil(mesh,[.86,floor,1.30],.15,7,.014);
 }
 
-/** The oil cup by the steersman's shoulder, in a guard of split cane. Returns the middle of its flame. */
+/** The oil cup by the skipper's shoulder, in a guard of split cane. Returns the middle of its flame. */
 function lamp(mesh,width,beamY) {
   const [x,y,z]=[width-.08,beamY+.62,-2.32];
   addSpar(mesh,{from:[x,beamY+.12,z],to:[x,y-.14,z],radius:t=>lerp(.042,.036,t),seed:31600,sides:9,steps:5,crook:.008,finish:()=>[0,.35,drift(.3)]});
