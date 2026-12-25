@@ -56,5 +56,6 @@ export function buildEvernight(ship) {
       // Forward of the raised quarterdeck, with the hand at the higher rail.
       'fishing.hand':fishingHand(ship,-.186,1.39,1.42)
     },
+    helmsman:{stance:'wheel',feet:[0,quarterdeck,hub[2]-.38],hub},
     helmParts:[{mesh:wheel,pivot:hub,axis:'wheel',gain:-4.2},{mesh:rudder,pivot,axis:'rudder',gain:-1}]};
 }

@@ -150,7 +150,7 @@ function replaceVesselPart(vessel, partId, mode = 'placeholder') {
 }
 
 class MeshBuilder extends MeshGeometry {
-  build() { return uploadVesselGeometry(this); }
+  build(crew) { return uploadVesselGeometry(this,undefined,crew); }
 }
 
 export { RIG_SIDES, RIG_SPANS, runningRigLayout, sheetColor, MeshBuilder, replaceVesselPart, rigSpans, uploadVessel, vesselPartSnapshot };

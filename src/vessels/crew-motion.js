@@ -2,8 +2,9 @@ import { M4, angWrap, clamp } from '../core/math.js';
 import { Boat } from './boat-state.js';
 import { Spray } from './sailing.js';
 import { S } from '../voyage/state.js';
+import { WheelHands } from './wheel-hands.js';
 
-// The seated skipper balances against the hull, ducks a bow sea and keeps a lookout.
+// The skipper balances against the hull, ducks a bow sea and keeps a lookout.
 // Each angle follows its aim through the same damped spring, so the body lags the boat.
 const joint=()=>({at:0,rate:0});
 const side=joint(), fore=joint(), look=joint(), nod=joint();
@@ -24,8 +25,10 @@ function glance(time) {
 }
 
 export const CrewMotion={
-  version:0, torso:M4.ident(), head:M4.ident(),
-  update(dt) {
+  version:0, side:0, fore:0, torso:M4.ident(), head:M4.ident(), hands:new WheelHands(),
+  /** wheel is the part he steers by, where the ship has one. */
+  update(dt,wheel) {
+    if (wheel) this.hands.update(Boat.rudder*wheel.gain,dt);
     const sea=Spray.strikes.at(-1), age=sea ? S.simT-sea.born : Infinity;
     const duck=age<1.5 ? clamp(sea.strength,0,1)*Math.sin(Math.PI*age/1.5) : 0;
     const [yaw,pitch]=glance(S.t);
@@ -40,7 +43,7 @@ export const CrewMotion={
     // Redraw the figure only once the change is big enough to see.
     const aims=[side.at,fore.at,look.at,nod.at];
     if (aims.every((angle,i)=>Math.abs(angle-shown[i])<.004)) return;
-    shown=aims;
+    shown=aims; this.side=side.at; this.fore=fore.at;
     this.torso=M4.trs([0,0,0],0,fore.at,side.at);
     this.head=M4.trs([0,0,0],look.at,nod.at,-.4*side.at);
     this.version++;

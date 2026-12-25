@@ -2,7 +2,7 @@ import { TAU, add3, dot3, lerp, mix3, norm3, scale3, smooth } from '../core/math
 import { vesselMaterial } from './materials.js';
 import { agedCord } from './parts/aged-timber.js';
 import { padCuts } from './parts/to-mesh.js';
-import { boot, clotheLimb, cuff, dressTorso } from './parts/sailor-clothes.js';
+import { boot, clotheLimb, coatSkirt, cuff, dressTorso } from './parts/sailor-clothes.js';
 import { carving, cast, stamp } from './parts/casts.js';
 import { closeHand, handFrame, restHand } from './parts/sailor-hands.js';
 import { carveHead, eyeLevel, knitCap } from './parts/sailor-head.js';
@@ -189,4 +189,71 @@ export function* addSwimmer(body,arms) {
 /** Carves in short steps what addSeatedHelmsman keeps of a man. */
 export function* carveSeated(who) {
   for(const piece of [figureOf(who),kneeHand(who),tillerFist(who)])yield* carving(...piece);
+}
+
+// Standing, his soles are the ground of his own space. feet: [across, ahead, how far the toe turns out], left then right. hip is where
+// his weight has moved from upright, lean how far he leans back from the waist, nod how far he bows his head to look level again.
+const stature=.83;
+const stances={
+  wheel:{feet:[[.190,.045,.045],[-.180,-.055,.050]],hip:[0,0,0],lean:-.05,turn:-.52,nod:-.02},
+  tiller:{feet:[[.245,.105,.055],[-.245,-.020,.055]],hip:[0,-.03,.03],lean:.20,turn:-.40,nod:.16}
+};
+/** From the space his figure is carved in to where he stands: the seat of the coat drawn in under its skirts, the head turned, the back bent. Returns a place and its two angles. */
+function standing({hip,lean,turn,nod}) {
+  return (x,y,z,inHead)=>{
+    const narrow=lerp(.80,1,smooth(.02,.135,y));
+    x*=narrow; z*=narrow;
+    let yaw=0, bow=0;
+    if(inHead){
+      yaw=turn*smooth(.635,.80,y); bow=nod*smooth(.655,.76,y);
+      const c=Math.cos(yaw), k=Math.sin(yaw), u=x-neck[0], q=z-neck[2], h=u*c+q*k, f=q*c-u*k, v=y-neck[1], cb=Math.cos(bow), sb=Math.sin(bow);
+      x=neck[0]+h; y=neck[1]+v*cb-f*sb; z=neck[2]+f*cb+v*sb;
+    }
+    const back=lean*smooth(.02,.34,y), c=Math.cos(back), k=Math.sin(back), v=y-.05;
+    return {p:[x+hip[0],stature+hip[1]+.05+v*c+z*k,hip[2]+z*c-v*k],yaw,tilt:bow-back};
+  };
+}
+/** The skipper on his feet, in short steps, without his arms. Returns what turns with the head, and in his own space his shoulders, neck and hips. */
+export function* addStandingHelmsman(B,name) {
+  const look=looks.skipper, stance=stances[name], place=standing(stance), at=(...p)=>place(...p).p, own=(...p)=>p;
+  for(const [i,side] of [1,-1].entries()){
+    const [x,z,out]=stance.feet[i], hx=stance.hip[0]+side*.102, hz=stance.hip[2]-.004, up=(t,ahead=0)=>[lerp(x,hx,t),lerp(z,hz,t)+ahead];
+    const row=(y,ahead,radius)=>{ const [a,b]=up(smooth(.12,.90,y),ahead); return [a,y+stance.hip[1]*smooth(.2,.9,y),b,radius]; };
+    clotheLimb(B,own,[row(.90,0,.092),row(.80,.004,.106),row(.66,.020,.100),row(.51,.034,.086),row(.40,.022,.083),row(.315,.006,.078),row(.268,.002,.062),row(.22,0,.050)],
+      {colour:look.trousers,rub:look.faded,worn:[[.40,.085,norm3([0,.2,1])]],seed:12+side,loose:1.1,rings:46,sides:24});
+    boot(B,own,{top:[x,.268,z],ankle:[x,.085,z-.010],heel:[x-side*out*.2,.034,z-.052],toe:[x+side*out,.034,z+.196],leather});
+    yield;
+  }
+  yield* coatSkirt(B,at,look);
+  weave(B,0);
+  const figure=yield* carving(...figureOf('skipper')), start=B.count;
+  stamp(B,figure,[0,0,0]);
+  for(let i=start;i<B.count;i++){
+    const k=3*i, {p,yaw,tilt}=place(B.p[k],B.p[k+1],B.p[k+2],i>=start+figure.mark), [a,b,d]=[B.n[k],B.n[k+1],B.n[k+2]];
+    const x=a*Math.cos(yaw)+d*Math.sin(yaw), f=d*Math.cos(yaw)-a*Math.sin(yaw), c=Math.cos(tilt), q=Math.sin(tilt);
+    B.p[k]=p[0]; B.p[k+1]=p[1]; B.p[k+2]=p[2]; B.n[k]=x; B.n[k+1]=b*c-f*q; B.n[k+2]=f*c+b*q;
+    if(i%6000===0)yield;
+  }
+  return {headSpan:[start+figure.mark,B.count],shoulders:[1,-1].map(side=>at(side*.205+.010,.545,.054)),neck:at(...neck),hip:at(0,.05,0)};
+}
+
+// How each hand holds on. On a wheel the bar is the spoke, pointing away from the hub, and the thumb lies along it. On the tiller the
+// palm comes down from above; the other hand lies over the bow of the roof. bar and back are in the frame the hand is placed in.
+const wheelHeel=[-.022,.051,-.090], tillerPalm=[-.080,.058,-.030], bowHeel=[0,.070,-.088];
+function* carveBowHand(mesh) {
+  const bow=strut([-.2,0,0],[.2,0,0],.046);
+  yield* restHand(mesh,{wrist:bowHeel,knuckle:[0,.066,.012],ground:(x,y,z)=>bone(x,y,z,bow),look:looks.skipper});
+  weave(mesh,0);
+}
+const holds={
+  spoke:side=>({piece:fist('skipper',.040,wheelHeel),heel:wheelHeel,frame:handFrame([0,0,0],[0,1,0],[side*.45,0,-1],side<0),pole:[side*.75,-.65,-.40]}),
+  tiller:()=>({piece:fist('skipper',.057,tillerPalm),heel:tillerPalm,frame:handFrame([0,0,0],[0,.555,.832],[.25,1,-.5],true),pole:[-.10,-1,.05]}),
+  bow:()=>({piece:['hand on the roof',carveBowHand],heel:bowHeel,frame:handFrame([0,0,0],[0,-.12,1],[.55,.80,0]),pole:[.8,-.5,-.5]})
+};
+/** One arm for a standing man, in short steps: a hand in its own mesh and the sleeve that joins it to the shoulder. */
+export function* addHoldingArm(mesh,hold,side,shoulder) {
+  const {coat:oilskin,rub,wool}=looks.skipper, {piece,heel,frame,pole}=holds[hold](side), carved=yield* carving(...piece);
+  padCuts(mesh);
+  stamp(mesh,carved,[0,0,0],frame.axes);
+  return {shoulder,wrist:frame.frame(heel),pole,oilskin,rub,wool,upper,lower};
 }
