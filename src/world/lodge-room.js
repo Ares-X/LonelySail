@@ -153,7 +153,7 @@ function hearthCorner(B,stone,sound) {
     y+=h;
   }
   // Fire has blackened the back and the cheeks.
-  block(B,[a,top,inner-.10],[w,0,0],[0,.72,0],[0,0,.10],soot,0);
+  block(B,[a+.13,top,inner-.10],[w-.26,0,0],[0,.72,0],[0,0,.10],soot,0);
   for(const x of [a,b-.13]) block(B,[x,top,z+.12],[.13,0,0],[0,.74,0],[0,0,inner-z-.12],limewash,bare);
   if(!sound) {
     // The hood came down on the hearth, and years of rain and straw on top of it.

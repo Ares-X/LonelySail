@@ -76,6 +76,26 @@ async function probe(kind){
     faults:await sailQA.device.queue.onSubmittedWorkDone().then(()=>window.gpuFaults)};
 }
 
+// Ashore the eye can be hundreds of metres from the ship. The grass around it must outlast the sweep of far scenery.
+async function grassFarFromShip(){
+  const {Boat,Cam,Islands,Waves,islHeightJ,islShapeJ,nearbyScenery,render}=sailQA, site=Islands.gen(-87,18);
+  const shore=site.R*islShapeJ(site,0);
+  Waves.originX=site.x+shore+230;Waves.originZ=site.z;Boat.x=Boat.z=0;Islands.timer=0;Islands.update(0);
+  const u=shore-70, y=islHeightJ(site,u,0)+1.7, eye=[u-shore-230,y,0];
+  Object.assign(Cam,{mode:3,dbgPos:eye,dbgTgt:[eye[0]-20,y-3,0],dbgFov:60});
+  const grass=()=>[...nearbyScenery].filter(([key])=>String(key).startsWith(site.id+'/turf/'));
+  const frame=()=>{Cam.update(0);render();};
+  for(const until=performance.now()+45000;;){
+    frame();
+    if(grass().length && grass().every(([,entry])=>entry.mesh))break;
+    if(performance.now()>until)throw Error('The grass did not complete');
+    await new Promise(done=>setTimeout(done,16));
+  }
+  const before=grass();
+  Islands.timer=0;Islands.update(0);frame();
+  return {cells:before.length,kept:before.filter(([key,entry])=>nearbyScenery.get(key)===entry).length,away:Math.hypot(eye[0],eye[2])};
+}
+
 // A direct view of the reef must draw its full survey in the very first frame.
 function firstNeedleFrame(){
   const reef=sailQA.Islands.landmarks.find(i=>i.kind==='needles');
@@ -121,6 +141,9 @@ async function collected(refs) {
       assert.ok(result.drawnVertices>0);
       assert.deepEqual(result.faults,[]);
     }
+    const grass=await page.evaluate(grassFarFromShip);
+    console.log(grass);
+    assert.ok(grass.cells>0 && grass.kept===grass.cells && grass.away>250);
     await page.setViewportSize({width:1200,height:800});
     await page.goto(pathToFileURL(path.resolve(file))+'?test&scene=07');
     await page.waitForFunction(()=>!!window.sailQA?.rendererReady);
