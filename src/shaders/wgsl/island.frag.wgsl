@@ -3107,23 +3107,37 @@ fn shadeLand() {
                 tilt = bare * (1f - wetted) * near2 * (vec2(0.01f, 0.06f) * cos(run) + 0.4f * crumbs.xy * shell);
                 smoothed = 0.7f * bare;
             } else if (kind < 2.5f) {
-                // Black shingle: cobbles in a bed of pea gravel, polished where the sea reaches.
-                let cobbles = packedStones(vLP_1 * 7.5f);
-                let gravel = packedStones(vLP_1 * 27f + vec2(3.1f));
+                // Black shingle: stones of three sizes lying over one another on coarse black sand. The seas sort them: the big ones
+                // lie in drifts along the storm berm, the small ones nearer the water, and between them the sand shows.
                 let bare = strand2 * (1f - smoothstep(2.2f, 3.1f, vH_1 + 1.1f * (n2_ - 0.5f)));
-                let lone = step(0.42f + 0.5f * drift, cobbles.w) * near1;
-                // The sea has worn the cobbles round: each lies on the gravel in its own shade.
-                let reach = length(cobbles.xy) + 0.07f * (gravel.w - 0.5f);
-                let big = lone * (1f - smoothstep(0.35f, 0.38f, reach));
-                let shade = 1f - 0.62f * lone * (1f - big) * (1f - smoothstep(0.38f, 0.50f, reach));
-                let id = mix(gravel.w, cobbles.w, big);
-                let gap = mix(mix(0.72f, gravel.z, near2) * shade, cobbles.z * (1f - 0.55f * smoothstep(0.22f, 0.38f, reach)), big);
-                var tone = vec3(0.041f, 0.043f, 0.046f) * (0.6f + 1.2f * id);
-                tone = mix(tone, vec3(0.115f, 0.062f, 0.040f), step(0.9f, id) * 0.8f);
-                tone = mix(tone, vec3(0.17f, 0.17f, 0.16f), step(0.965f, id) * 0.8f);
-                alb_2 = mix(alb_2, tone * (0.28f + 0.9f * gap) * (0.86f + 0.28f * grain) * (1f - 0.35f * damp), 0.95f * bare);
-                tilt = bare * mix(gravel.xy * 1.0f * near2, cobbles.xy * 2.1f, big);
-                wetMirror = max(wetMirror, 0.3f * bare * wetted * gap);
+                var bankP = strandUV * vec2(0.21f, 0.46f) + vec2(7.3f);
+                var patchP = vLP_1 * 0.83f;
+                let bank = 0.62f * stoneNoise(&bankP) + 0.38f * stoneNoise(&patchP);
+                let berm = smoothstep(0.7f, 2.1f, vH_1);
+                let pea = shingleLayer(vLP_1 * 67f, 0.92f, pixel * 67f);
+                let small = shingleLayer(vLP_1 * 29f + vec2(1.3f), 0.42f + 0.5f * smoothstep(0.2f, 0.5f, bank), pixel * 29f);
+                let middle = shingleLayer(vLP_1 * 12.7f + vec2(5.7f), 0.1f + 0.75f * smoothstep(0.36f, 0.64f, bank + 0.1f * berm), pixel * 12.7f);
+                let large = shingleLayer(vLP_1 * 5.3f + vec2(2.9f), 0.03f + 0.6f * smoothstep(0.48f, 0.76f, bank + 0.14f * berm), pixel * 5.3f);
+                // From further off the stones run together into a coarse, uneven grey.
+                var clodP = vLP_1 * 11.3f;
+                var crumbP = vLP_1 * 27.1f;
+                let far = 0.45f * (stoneNoise(&clodP) - 0.5f) * (1f - smoothstep(0.05f, 0.14f, pixel)) + 0.8f * (stoneNoise(&crumbP) - 0.5f) * (1f - smoothstep(0.025f, 0.07f, pixel));
+                var sandGrit = vLP_1 * 173f;
+                let grit = mix(0.5f, stoneNoise(&sandGrit), 1f - smoothstep(0.002f, 0.006f, pixel));
+                var tone = vec3(0.034f, 0.034f, 0.035f) * (0.55f + 0.5f * grain + 0.5f * grit);
+                var lift = vec2(grit - 0.5f, grain - 0.5f) * 0.5f * near2;
+                tone = mix(tone * pea.shade, shingleTone(pea.id, pea.known) * pea.shape, pea.cover);
+                lift = mix(lift, pea.tilt, pea.cover);
+                tone = mix(tone * small.shade, shingleTone(small.id, small.known) * small.shape, small.cover);
+                lift = mix(lift, small.tilt, small.cover);
+                tone = mix(tone * middle.shade, shingleTone(middle.id, middle.known) * middle.shape * (0.84f + 0.32f * grain), middle.cover);
+                lift = mix(lift, middle.tilt, middle.cover);
+                tone = mix(tone * large.shade, shingleTone(large.id, large.known) * large.shape * (0.76f + 0.30f * grain + 0.18f * grit), large.cover);
+                lift = mix(lift, large.tilt + near2 * 0.12f * vec2(grain - 0.5f, grit - 0.5f), large.cover);
+                tone = tone * (1f + far * (1f - 0.6f * small.known) + 0.35f * (0.5f - bank));
+                alb_2 = mix(alb_2, tone * (1f - 0.45f * damp), 0.96f * bare);
+                tilt = bare * lift;
+                wetMirror = max(wetMirror, 0.34f * bare * wetted * (0.35f + 0.65f * max(middle.cover, large.cover)));
             } else if (kind < 3.5f) {
                 // River sand under the mangroves, with their fallen leaves and the pellets of small crabs.
                 let leaves = packedStones(vLP_1 * vec2(7.2f, 9.1f));
@@ -3481,6 +3495,86 @@ fn packedStones(p: vec2<f32>) -> vec4<f32> {
         }
     }
     return vec4<f32>(tilt, smoothstep(0f, 0.22f, next - near), id);
+}
+
+struct Shingle {
+    tilt: vec2<f32>,
+    // How far a stone covers the ground here, its own shade towards the edge, and the shade it throws on what lies under it.
+    cover: f32,
+    shape: f32,
+    shade: f32,
+    id: f32,
+    // Nought once the stones are too small to tell apart: they are then their own average.
+    known: f32,
+}
+
+// Loose stones, one to a cell at most: each of its own size, breadth and lie, the higher over the lower. `share` is the part of the
+// cells that hold one, `pixel` the size of a pixel in cells.
+fn shingleLayer(p: vec2<f32>, share: f32, pixel: f32) -> Shingle {
+    let known = 1f - smoothstep(0.32f, 1.05f, pixel);
+    var out = Shingle(vec2(0f), 0.62f * share, 0.8f, 1f - 0.22f * share, 0.5f, known);
+    if (known <= 0f || share <= 0f) { return out; }
+    let home = floor(p);
+    var top = 0f;
+    var base = 0f;
+    var tilt = vec2(0f);
+    var inside = 0f;
+    var id = 0f;
+    // The nearest stone beside this point, and how high that one lies.
+    var beside = 1f;
+    var besideBase = 0f;
+    for (var j = -1; j <= 1; j++) {
+        for (var i = -1; i <= 1; i++) {
+            var cell = home + vec2<f32>(f32(i), f32(j));
+            let a = stoneHash(&cell);
+            if (a > share) { continue; }
+            var other = cell + vec2(37.1f, 11.7f);
+            let b = stoneHash(&other);
+            let c = fract(a * 91.7f + b * 13.3f);
+            let e = fract(a * 23.9f + b * 57.1f);
+            // Many small, few large.
+            let size = 0.24f + 0.40f * c * c;
+            let turn = vec2<f32>(cos(6.283f * e), sin(6.283f * e));
+            let r = p - cell - vec2(0.2f) - 0.6f * vec2(b, fract(b * 47.3f + a * 5.1f));
+            var q = vec2<f32>(dot(r, turn), dot(r, vec2(-turn.y, turn.x))) / size;
+            let broad = 0.62f + 0.36f * fract(c * 17.3f);
+            q.y = q.y / broad * (1f + 0.28f * (fract(e * 31f) - 0.5f) * q.x);
+            // Not quite an oval: a little squared at the shoulders.
+            let d = sqrt(dot(q, q) + 0.5f * q.x * q.x * q.y * q.y);
+            let lies = 0.5f * fract(e * 11.7f + c);
+            if (d < 1f) {
+                let z = lies + size * sqrt(1f - d * d);
+                if (z > top) {
+                    top = z; base = lies; inside = d; id = fract(b * 7.31f + c * 3.77f);
+                    tilt = (turn * q.x + vec2(-turn.y, turn.x) * q.y / broad) * d * d;
+                }
+            } else {
+                let gap = (d - 1f) * size;
+                if (gap < beside) { beside = gap; besideBase = lies; }
+            }
+        }
+    }
+    let on = step(0.0001f, top);
+    let edge = max(pixel, 0.02f);
+    let cover = on * (1f - smoothstep(1f - 2.5f * edge, 1f, inside));
+    let near = pow(1f - smoothstep(0f, 0.2f, beside), 2f);
+    // Under the shoulder of a neighbour that lies higher.
+    let under = near * smoothstep(0f, 0.12f, besideBase - base);
+    out.tilt = known * 0.85f * tilt;
+    out.cover = mix(out.cover, cover, known);
+    out.shape = mix(out.shape, (1f - 0.45f * inside * inside * inside * inside) * (1f - 0.5f * under), known);
+    out.shade = mix(out.shade, 1f - 0.6f * max(near, on), known);
+    out.id = id;
+    return out;
+}
+
+// Worn basalt, grey when dry, a rusted or pale stone among many.
+fn shingleTone(id: f32, known: f32) -> vec3<f32> {
+    var tone = mix(vec3(0.030f, 0.032f, 0.036f), vec3(0.092f, 0.094f, 0.098f), fract(id * 5.3f) * fract(id * 5.3f));
+    tone = tone * mix(vec3(1f), vec3(1.10f, 0.99f, 0.90f), fract(id * 13.7f));
+    tone = mix(tone, vec3(0.088f, 0.060f, 0.047f), step(0.96f, id));
+    tone = mix(tone, vec3(0.17f, 0.168f, 0.16f), step(0.985f, id));
+    return mix(vec3(0.052f, 0.053f, 0.056f), tone, known);
 }
 
 @fragment
