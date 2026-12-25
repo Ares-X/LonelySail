@@ -10,6 +10,8 @@ import { CampShore } from './shore.js';
 import { eaten } from './rested.js';
 import { Freight } from '../voyage/aboard.js';
 
+// Seconds the fish is off the grate when it is turned.
+const TURN_SECONDS=.6;
 const nameOf=id=>Fishing.species.find(f=>f.id===id).name;
 
 // The camp never reserves or removes stock while the fish is cooking. Only a
@@ -50,15 +52,14 @@ const CampCooking = {
     if (!lot) { toast(campText('fishMissing')); return; }
     const kg=lot.kg/lot.count;
     this.round={id,kg,name:nameOf(id),visit:sample.visit,archiveId:Ledger.state.archiveId,
-      hot:true,thickness:Galley.thickness(kg),side:0,faces:[0,0],core:0,serving:false};
+      hot:true,thickness:Galley.thickness(kg),side:0,aloft:0,faces:[0,0],core:0,serving:false};
     CampShore.place.attend(true);
     CampAudio.update(sample,'campGrillSet');
   },
   turn() {
     const r=this.round, sample=this.fire();
-    if (!r || r.serving || sample?.visit!==r.visit) return;
-    r.side=1-r.side;
-    CampAudio.update(sample,'campGrillTurn');
+    if (!r || r.serving || r.aloft || sample?.visit!==r.visit) return;
+    r.side=1-r.side; r.aloft=TURN_SECONDS;
   },
   update(dt) {
     const r=this.round;
@@ -69,6 +70,7 @@ const CampCooking = {
       this.finish(); toast(campText('grillInterrupted'));
       return;
     }
+    if (r.aloft && !(r.aloft=Math.max(0,r.aloft-dt))) CampAudio.update(CampShore.fire,'campGrillTurn');
     if (!r.serving && dt>0) Galley.advanceDoneness(r,dt,CampShore.fire.fire.heat);
   },
   async serve(pack=false) {
@@ -99,4 +101,4 @@ const CampCooking = {
   }
 };
 
-export { CampCooking };
+export { CampCooking, TURN_SECONDS };

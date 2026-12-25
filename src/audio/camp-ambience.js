@@ -232,7 +232,7 @@ const CampAudio = {
     this.bed('roof',.61*patter,0,.80+.36*weather.rain,elapsed);
     if (!frame.hearth) this.mixSite(frame);
     const cooking=CampCooking.round;
-    if(cooking?.visit===visit && !cooking.serving && fireReach && fire.heat){
+    if(cooking?.visit===visit && !cooking.serving && !cooking.aloft && fireReach && fire.heat){
       Snd.updateGrill(cooking,fire.heat,fireReach,pan,contact);
     }else Snd.stopGrill();
     if(newLog && fireReach>.006) {

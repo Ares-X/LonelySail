@@ -390,8 +390,12 @@ async function cook(page,session) {
   });
   await page.evaluate(()=>{window.firstSide=sailQA.Snd.grill;});
   await reach(page,session,'grill','翻面');
-  assert.ok(await page.evaluate(()=>sailQA.Snd.grill && sailQA.Snd.grill!==firstSide),
-    'Turning the fish brings the wet side into contact');
+  assert.deepEqual(await page.evaluate(()=>{
+    const {CampCooking,Snd,step}=sailQA;
+    step(.05); const hush=!Snd.grill && CampCooking.round.aloft>0;
+    for(let i=0;i<20 && CampCooking.round.aloft;i++) step(.05);
+    return [hush,!!Snd.grill && Snd.grill!==firstSide];
+  }),[true,true],'The fish hushes off the grate, and its wet side hisses when it lands');
   await page.waitForFunction(()=>firstSide.sources.size===0);
   await page.evaluate(()=>{
     for(let i=0;i<600 && sailQA.CampCooking.things()[0].act[0]!=='趁热吃';i++) sailQA.step(.1,0);
