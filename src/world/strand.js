@@ -11,8 +11,8 @@ import { Waves } from './waves.js';
 // height of the bed, how much of a sandy strand it is, and the red and blue of its dry sand, in that proportion.
 const SIZE = 256, BLOCK = 16, ACROSS = SIZE/BLOCK, REACH = 7;
 const maps = [1, 6].map(metres => ({metres, held:new Array(ACROSS**2).fill(''), ready:0}));
-// The shader (strandAt) lets a map go between these distances from the eye, in texels.
-const strandReach = [80, 104];
+// The shader (strandAt) lets a map go by this distance from the eye along either axis, in texels.
+const strandReach = 104;
 const uniforms = new Float32Array(12);
 const cell = new Float32Array(4*BLOCK**2), DEEP = -40;
 let texture = null;
@@ -58,12 +58,15 @@ function survey(map, column, row) {
   }
 }
 const slot = i => (i%ACROSS + ACROSS)%ACROSS;
+// Blocks from the eye, a share `at` into its own, to the nearest edge of the one `i` further on.
+const away = (i, at) => i > 0 ? i - at : i < 0 ? at - i - 1 : 0;
 
 export const Strand = {
   // How brightly the breaking water shines by itself tonight.
   fire: 0,
-  // Fill in what has come within reach of the eye, the nearest first, for a few milliseconds a frame. A map is not used
-  // until all of it is there; at first sight and after a leap it is filled at once, behind the loading card or the cut.
+  // Fill in what has come within reach of the eye, the nearest first, for a few milliseconds a frame. A row comes into the
+  // grid before the shader can see it, so a map stands while the row fills. At first sight and after a leap it is filled at
+  // once, behind the loading card or the cut.
   survey(eye) {
     const ax = eye[0] + Waves.originX, az = eye[2] + Waves.originZ, end = performance.now() + 2.5;
     // The noise that breaks up the edge repeats only here.
@@ -72,7 +75,7 @@ export const Strand = {
       const side = BLOCK*map.metres, column = Math.floor(ax/side), row = Math.floor(az/side), missing = [];
       for (let j = -REACH; j <= REACH; j++) for (let i = -REACH; i <= REACH; i++) {
         const key = (column + i) + ',' + (row + j), at = slot(row + j)*ACROSS + slot(column + i);
-        if (map.held[at] !== key) missing.push({key, at, i:column + i, j:row + j, near:Math.hypot(i, j)});
+        if (map.held[at] !== key) missing.push({key, at, i:column + i, j:row + j, near:Math.max(away(i, ax/side - column), away(j, az/side - row))});
       }
       const leap = missing.length > REACH*(2*REACH + 1);
       missing.sort((a, b) => a.near - b.near);
@@ -85,7 +88,7 @@ export const Strand = {
         writeTexture(texture, new Float16Array(cell), [BLOCK, BLOCK, 1], [slot(m.i)*BLOCK, slot(m.j)*BLOCK, layer]);
         map.held[m.at] = m.key;
       }
-      map.ready = within > strandReach[1]/BLOCK + 1.5 ? 1 : 0;
+      map.ready = within >= strandReach/BLOCK ? 1 : 0;
       const span = SIZE*map.metres;
       uniforms.set([Waves.originX%span, Waves.originZ%span, 1/span, map.ready], 4*layer);
     });
