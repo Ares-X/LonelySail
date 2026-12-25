@@ -1,4 +1,4 @@
-import { UI } from '../voyage/aboard.js';
+import { CampLife, UI } from '../voyage/aboard.js';
 import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId, closeDeckTools, setReadout } from '../ui/dom.js';
@@ -115,6 +115,7 @@ const CampShore = {
       !FogVoyage.live && !MailRelay.live && !OffshoreMail.live && !document.querySelector('dialog[open]');
   },
   nearLanding(point) {
+    if (point.moorings) return point.moorings===this.place.moorings;
     return this.nearWater(point,this.place.reach);
   },
   canLand() {
@@ -130,9 +131,10 @@ const CampShore = {
     const point=Anchorage.point;
     const can=!!(point && this.canLand());
     if (this.landButton.hidden===can) this.landButton.hidden=!can;
-    let advice='', offer=false, drop=false, watch=false;
+    let advice='', offer=false, drop=false, watch=false, tie=false;
     const water=this.site.landingWater;
-    const distance=Math.hypot(Globe.dx(Weather.absX()-water.x),Weather.absZ()-water.z);
+    const distance=Math.min(Math.hypot(Globe.dx(Weather.absX()-water.x),Weather.absZ()-water.z),
+      this.place.moorings?.range(Weather.absX(),Weather.absZ()) ?? Infinity);
     const guiding=PassagePilot.target===this.mark, {anchorage}=this;
     if (!can && !this.active && underway && distance<=(point ? 72 : this.place.hail ?? 450) && (guiding || this.idle())) {
       const range=campText('shoreRange',{anchorage,metres:Math.ceil(distance)});
@@ -148,8 +150,8 @@ const CampShore = {
         else if (result) {
           drop=this.nearLanding(result);
           const rough=drop && Anchorage.landingWarning(result);
-          watch=!!rough;
-          advice=!drop ? campText('shoreApproach',{anchorage}) : rough || campText('shoreDrop');
+          watch=!!rough; tie=!!result.moorings;
+          advice=!drop ? campText('shoreApproach',{anchorage}) : rough || campText(result.moorings ? 'shoreTieAdvice' : 'shoreDrop');
         }
       }
     }
@@ -158,7 +160,7 @@ const CampShore = {
       if (typeof reason==='string') advice=campText('shoreJoin',{advice,reason});
     }
     if (this.drop.hidden===drop) this.drop.hidden=!drop;
-    if (drop) setReadout(this.drop,campText(watch?'shoreWatch':'shoreAnchor'));
+    if (drop) setReadout(this.drop,campText(tie?'shoreTie':watch?'shoreWatch':'shoreAnchor'));
     if (this.go.hidden===offer) this.go.hidden=!offer;
     if (advice) setReadout(byId('shore-advice'),campText('shoreClose',{advice}));
     if (this.approach.hidden===!!advice) this.approach.hidden=!advice;
@@ -217,6 +219,16 @@ const CampShore = {
     this.pitch=clamp(this.pitch-dy*.0035,-1.2,1.15);
   },
   get seated() { return !!this.stance; },
+  // The roof that keeps the rain off the view (rain.vert.wgsl): the canvas of a camp in sight, or the room the captain is in.
+  get shelter() {
+    const camp=CampLife.sample();
+    if (!camp) return this.active && this.place.shelter;
+    const {uMin,uMax,vMin,vMax}=CampLife.roof;
+    return {origin:[camp.firePoint[0],camp.firePoint[2]],axes:camp.roofAxes,heights:camp.roofHeights,bounds:[uMin,uMax,vMin,vMax]};
+  },
+  hearthOf(tower) { return TowerLives.find(({keeper})=>keeper.tower.sea===tower)?.fireside; },
+  // This step's sample of the fire the captain is beside, if there is one.
+  get fire() { return this.active && this.place.fireside?.sample() || null; },
   // Sit or lie down: a stance is where the body is, how high the eyes are and what they turn to.
   settle(stance) {
     if (!this.active) return;

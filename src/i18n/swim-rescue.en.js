@@ -22,6 +22,8 @@ export default {
   aboard:'Back aboard · steady the boat',
   "wreckHardcore": "Hardcore voyage ended",
   "wreckBackToStart": "Return to the title screen",
+  "wreckTowerBoat": " An Egret from the shipyard has been brought to the tower.",
+  "wreckBackToTower": "Return to {tower}",
   "wreckBackToPort": "Return to port",
   "wreckTrial": "Sea trial ended",
   "wreckFreeShip": "Free replacement boat",

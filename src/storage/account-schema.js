@@ -4,8 +4,11 @@ import { HARBOURS } from '../world/geography.js';
 import { FLEET_SPECS, shipRecord } from '../vessels/fleet-catalog.js';
 import { fishingBaits } from '../fishing/species.js';
 import { contractBooks } from '../harbour/contract-books.js';
+import { isBerth } from '../world/northern-lighthouse-sites.js';
+import { towerStores, validStores } from '../harbour/tower-stores.js';
 import { storyRecord } from '../story/facts.js';
 import { archaeologyRoutes, fishRecord, homeBayOrnaments, shipHistoryRecord, surveyBytes, surveyRecord, voyageLogRecord, wreckFinds } from './account-records.js';
+import { campRecord } from './camp-record.js';
 import { SaveVersionError } from './save-messages.js';
 
 const chartLayout=3;
@@ -118,11 +121,8 @@ export const AccountSchema = {
     }
     const cargo=saved.freight.cargo;
     if (record(cargo) && ((cargo.lost!==undefined && (!Number.isSafeInteger(cargo.lost) || cargo.lost<0)) ||
-        (cargo.shift!==undefined && !(Math.abs(cargo.shift)<=1)))) throw Error(t('storage','ledgerFieldInvalid',{field:'freight.cargo'}));
-    const camp=saved.camp;
-    if (camp!==undefined && (!record(camp) || !record(camp.hearths) ||
-        Object.values(camp.hearths).some(at=>!record(at) || !Number.isFinite(at.u) || !Number.isFinite(at.v))))
-      throw Error(t('storage','ledgerFieldInvalid',{field:'camp'}));
+        (cargo.shift!==undefined && !(Math.abs(cargo.shift)<=1)) || (cargo.kind===towerStores && !validStores(cargo)))) throw Error(t('storage','ledgerFieldInvalid',{field:'freight.cargo'}));
+    campRecord.validate(saved.camp);
     const nav=saved.navigation, position=nav.position, trip=nav.tradeTrip;
     if (Object.hasOwn(nav,'tradeTrip') && (!record(trip) || !Number.isSafeInteger(trip.count) || trip.count<0 ||
         !HARBOURS.some(port=>port.id===trip.origin) || typeof trip.away!=='boolean'))
@@ -132,7 +132,7 @@ export const AccountSchema = {
         Object.entries(market.mealTrips).some(([id,visit])=>!HARBOURS.some(port=>port.id===id) ||
           !Number.isSafeInteger(visit) || visit<0 || visit>(trip?.count ?? 0))))
       throw Error(t('storage','tavernCommissionInvalid'));
-    if (!Number.isSafeInteger(nav.epoch) || nav.epoch<0 || !HARBOURS.some(port=>port.id===nav.berth) ||
+    if (!Number.isSafeInteger(nav.epoch) || nav.epoch<0 || !isBerth(nav.berth) ||
         !Number.isSafeInteger(nav.cargoLoss) || nav.cargoLoss<0 || !Number.isFinite(nav.weatherTime) || nav.weatherTime<0 || nav.crests.length>32 ||
         nav.crests.some(id=>typeof id!=='string' && !Number.isSafeInteger(id)) ||
         nav.wrecks.length>24 || nav.wrecks.some(w=>!record(w) || typeof w.id!=='string' || !w.id ||

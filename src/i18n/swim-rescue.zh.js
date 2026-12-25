@@ -22,6 +22,8 @@ export default {
   aboard:'已攀回船 · 先稳住船身',
   "wreckHardcore": "硬核航程结束",
   "wreckBackToStart": "回到启动页",
+  "wreckTowerBoat": "船坞的白鹭已经送到塔下。",
+  "wreckBackToTower": "回到{tower}",
   "wreckBackToPort": "返回港口",
   "wreckTrial": "试航结束",
   "wreckFreeShip": "免费备船",

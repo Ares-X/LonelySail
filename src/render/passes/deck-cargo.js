@@ -5,6 +5,7 @@ import { M4, TAU, clamp, lerp, norm3, smooth } from '../../core/math.js';
 import { MeshBuilder } from '../../vessels/geometry.js';
 import { hullData } from '../../vessels/hull-data.js';
 import { vesselMaterial } from '../../vessels/materials.js';
+import { addBoard } from '../../vessels/parts/aged-timber.js';
 import { pearlFinish } from '../../shaders/vessels.js';
 import { Freight, Ledger, VoyageSurvival } from '../../voyage/aboard.js';
 import { State, draw, setU } from '../gpu.js';
@@ -51,6 +52,18 @@ function deckParcel(kind) {
     for (const x of [-.17,.17]) {
       cord([x,.014,-.166],[x,.135,-.151]); cord([x,.135,-.151],[x,.130,.156]); cord([x,.130,.156],[x,.014,.163]);
     }
+  } else if (kind==='timber') {
+    // Squared oak on two bearers, lashed twice, with the ironwork and a coil of line on top.
+    const balk=(x,y,seed)=>addBoard(b,[x-.082,y,-.68+.05*(seed%3)],[x+.082,y+.135,.66+.04*(seed%2)],{seed,rub:.1,stock:.5,turn:.5});
+    for (const z of [-.42,.40]) b.box(-.31,0,z-.045,.31,.055,z+.045,end,15);
+    [-.20,.0,.20].forEach((x,i)=>balk(x,.058,31+i)); [-.10,.10].forEach((x,i)=>balk(x,.198,41+i));
+    for (const z of [-.42,.40]) {
+      const over=[[-.30,.02],[-.295,.20],[-.19,.345],[.19,.345],[.295,.20],[.30,.02]];
+      over.slice(1).forEach(([x,y],i)=>cord([over[i][0],over[i][1],z],[x,y,z],.014));
+    }
+    const loop=(r,y,x,z,thick,color,mat)=>{ for (let i=0;i<16;i++) { const p=a=>[x+r*Math.cos(a*TAU/16),y,z+r*Math.sin(a*TAU/16)]; b.cyl(p(i),p(i+1),thick,thick,6,color,mat); } };
+    for (let i=0;i<3;i++) loop(.165-.012*i,.348+.026*i,0,-.13,.013,[.05,.05,.05],vesselMaterial.rustedIron);
+    for (let i=0;i<4;i++) loop(.17-.018*(i%2),.352+.030*i,.01,.21,.018,rope,0);
   } else {
     // Open-sided wooden carrier: the glass is visible between the uprights.
     b.box(-.30,.005,-.28,.30,.075,.28,wood,15);
@@ -118,7 +131,7 @@ export function drawDeckCargo(P,parts,render) {
   const {heave}=VoyageSurvival, {model,ship}=Boat, hull=hullData(ship), bed=parts.attach['cargo.bed'].at;
   const cargo=Ledger.state?.freight.cargo;
   if (cargo && cargo.id!==Freight.lostCargoId && cargo.owner===Freight.owner && Activity.survival!=='wrecked') {
-    const parcel=deckParcel(cargo.kind==='mail' || cargo.kind==='survey'?'mail':cargo.origin==='home'?'lens':'float');
+    const parcel=deckParcel(Freight.parcel(cargo));
     const shift=Freight.voyage?.shift || 0;
     // Up against the low side the crate twists and rests a corner on the coaming.
     const rail=(hull.cockpit && bed[2]<hull.cockpit.to ? hull.cockpit.width : 1)*hull.halfBeam(bed[2])-.36;

@@ -8,7 +8,7 @@ import { Boat } from '../vessels/boat-state.js';
 import { byId, officeIcon, toast } from '../ui/dom.js';
 import { Globe, HARBOURS, chartLeg } from '../world/geography.js';
 import { angWrap, smooth, radiansPerDegree } from '../core/math.js';
-import { FLEET } from '../vessels/junk-and-catamaran.js';
+import { FLEET } from '../vessels/fleet.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { Weather } from '../world/weather.js';
 import { Cam } from '../voyage/camera.js';

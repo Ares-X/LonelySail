@@ -23,7 +23,7 @@ import { Storm } from '../../world/storm.js';
 import { Cam } from '../../voyage/camera.js';
 import { BIO, common } from '../voyage-uniforms.js';
 import { S } from '../../voyage/state.js';
-import { CampLife, Cabin, drawFrontSpray, Whales } from '../../voyage/aboard.js';
+import { CampLife, CampShore, Cabin, drawFrontSpray, Whales } from '../../voyage/aboard.js';
 import { beamHeading, nearestBeacon } from '../lighthouse-beacons.js';
 
 let pineShadowSun=[0,0,0];
@@ -247,12 +247,10 @@ function drawSeaMist(W, {fogBank,rainAir,reefSpray,spray,marine,camp,dawn,pools,
 function drawRainAndSpray(W, omit, lanternPos, shore) {
   if (W.rain > .001 || W.snow > .001) {
     const P=PR.rain;setU(P,'uVP',Cam.vp);setU(P,'uCamPos',Cam.pos);
-    const camp=CampLife.sample(),sheltered=Boat.ship.id==='junk' && (Cabin.active || Cabin.shift);
-    setU(P,'uSheltered',camp?2:+!!sheltered);
-    if(camp){
-      const r=CampLife.roof;
-      setU(P,'uCampOrigin',[camp.firePoint[0],camp.firePoint[2]]);setU(P,'uCampAxes',camp.roofAxes);
-      setU(P,'uCampHeights',camp.roofHeights);setU(P,'uCampBounds',[r.uMin,r.uMax,r.vMin,r.vMax]);
+    const roof=CampShore.shelter,sheltered=Boat.ship.id==='junk' && (Cabin.active || Cabin.shift);
+    setU(P,'uSheltered',roof?2:+!!sheltered);
+    if(roof){
+      setU(P,'uCampOrigin',roof.origin);setU(P,'uCampAxes',roof.axes);setU(P,'uCampHeights',roof.heights);setU(P,'uCampBounds',roof.bounds);
     } else if(sheltered) setU(P,'uShelterFromWorld',Boat.inv);
     setU(P,'uT',(Cam.shoreTime??S.simT)%256);
     setU(P,'uViewport',[RT.w,RT.h]);setU(P,'uFocal',.5*RT.h/Math.tan(.5*Cam.fov));

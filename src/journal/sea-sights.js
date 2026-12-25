@@ -1,6 +1,6 @@
 // What the skipper may write about the sky on one page, rarest first.
 // The words live in src/i18n/sea-sights.*.js.
-export const seaSights=['mirror','after-storm','dusk-broken','dusk-gold','moon-path','dawn-mist','dawn-clear','fog','grey'];
+export const seaSights=['night-glow','night-lamp','mirror','after-storm','dusk-broken','dusk-gold','moon-path','dawn-mist','dawn-clear','fog','grey'];
 
 export const linesPerSight=3;
 const minutesAfterStorm=120, greyMinutes=8*60, quietDays=4;

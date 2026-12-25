@@ -3147,7 +3147,7 @@ fn shadeLand() {
             }
             N_2 = normalize(mix(N_2, normalize(vN_1), vec3(smoothed)) + vec3<f32>(tilt.x, 0f, tilt.y));
             // Where the night sea shines (strand.wgsl), a foot wakes its light again in the wet sand.
-            if (kind < 1.5f && unnamed.uNight > 0f) {
+            if (unnamed.uSeaFire * unnamed.uNight > 0f) {
                 var spark = vLP_1 * 19f;
                 let sparks = mix(0.3f, smoothstep(0.55f, 0.9f, stoneNoise(&spark)), near2);
                 var pressed = 0f;
@@ -3158,7 +3158,7 @@ fn shadeLand() {
                     pressed += (1f - smoothstep(0.07f, 0.25f, length(strandUV - print1.xy))) * exp(-0.75f * ago);
                 }
                 let wetSand = smoothstep(0.25f, 0.8f, wetted);
-                strandGlow = vec3(0.02f, 0.21f, 0.27f) * unnamed.uNight * strand2 * wetSand * min(1.3f, pressed) * (0.25f + 0.9f * sparks);
+                strandGlow = vec3(0.02f, 0.21f, 0.27f) * min(1f, unnamed.uSeaFire) * unnamed.uNight * strand2 * wetSand * min(1.3f, pressed) * (0.25f + 0.9f * sparks);
             }
         }
     }

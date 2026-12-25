@@ -30,6 +30,7 @@ export const campPlace=beach=>({
   get bed() { return {id:'bed',u:campBed.u,v:campBed.v+.62,rise:.52,look:this.site.world(-1.05,0),pitch:.06}; },
   // The finest ground takes a few seconds to survey. Have it ready before the boat reaches the beach.
   approach(distance) { if (distance<700 && beach.island.bedrock) prepareLandingSurvey(beach.island); },
+  get fireside() { return CampLife; },
   enter() { CampLife.enter(beach); this.measure(); },
   leave() { CampLife.leave(); CampAudio.leave(); },
   update(dt) { CampLife.update(dt); },

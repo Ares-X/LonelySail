@@ -58,10 +58,12 @@ struct Strand {
     damp: f32,
     sheen: f32,
     foam: f32,
+    // How much of it has only just broken.
+    fresh: f32,
     normal: vec3<f32>,
 }
 
-const noStrand = Strand(0f, 0f, 0f, 0f, 0f, 0f, vec2<f32>(0f), vec3<f32>(0f), 0f, 0f, 0f, vec3<f32>(0f, 1f, 0f));
+const noStrand = Strand(0f, 0f, 0f, 0f, 0f, 0f, vec2<f32>(0f), vec3<f32>(0f), 0f, 0f, 0f, 0f, vec3<f32>(0f, 1f, 0f));
 
 // tide: the level, and how far up the ebb has left the shore wet. dx, dy: the metres one pixel spans.
 fn strandEdge(xz: vec2<f32>, tide: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> Strand {
@@ -145,7 +147,9 @@ fn strandEdge(xz: vec2<f32>, tide: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> S
             let tufts = textureSampleGrad(uBubbleRaft_image, uBubbleRaft_sampler, laid.yx * 0.23f + vec2<f32>(0.37f, 0.11f), dx.yx * 0.23f, dy.yx * 0.23f);
             let web = 0.42f * raft.x + 0.32f * raft.y + 0.26f * tufts.x;
             let lace = thinLace(raft, tufts, web, froth, across);
-            s.foam = max(s.foam, max(mix(0.8f * lace.x, lace.y, lip), lip * lip * energy * (0.5f + 0.5f * web)));
+            let white = max(mix(0.8f * lace.x, lace.y, lip), lip * lip * energy * (0.5f + 0.5f * web));
+            s.foam = max(s.foam, white);
+            s.fresh = max(s.fresh, white * (0.09f + 0.91f * exp(-since / (0.35f + 0.5f * tongue)) * (1f - 0.8f * drain)));
         }
     }
     s.water = still + film;
@@ -195,6 +199,6 @@ fn strandLight(s: Strand, base: vec3<f32>, V: vec3<f32>, sunlight: vec3<f32>, mo
     colour += sunlight * glint * s.sheen * (0.25f + 2.5f * mirror);
     // Foam stands a finger high and lights from every side.
     let froth = vec3<f32>(0.8f, 0.82f, 0.81f) * (sunlight * (0.12f + 0.62f * max(L.y, 0f)) + moonlight * 0.4f + unnamed.uAmbTop * 0.8f + thrown * 1.5f + fill * 0.8f);
-    // On the nights when the sea is alight, what breaks on the sand shines by itself.
-    return mix(colour, froth, vec3(0.92f * s.foam)) + vec3<f32>(0.009f, 0.092f, 0.145f) * (unnamed.uNight * unnamed.uSeaFire * s.foam);
+    // On the nights when the sea is alight, what breaks on the sand shines by itself, and goes out within a step or two.
+    return mix(colour, froth, vec3(0.92f * s.foam)) + vec3<f32>(0.010f, 0.105f, 0.175f) * (unnamed.uNight * unnamed.uSeaFire * s.fresh);
 }
