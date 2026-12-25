@@ -47,7 +47,9 @@ function observeIdleWork() {
 }
 
 async function settle() {
-  const pending=()=>sailQA.pendingCoastalTiles.size || sailQA.pendingScenery.size || sailQA.pendingGroves.size;
+  // A finer relief fades in by the clock for .38 s after its tile lands, and carries the ground and its trees with it.
+  const fading=()=>[...sailQA.coastalSurveys.values()].some(({changed,firstTileAt})=>performance.now()-Math.max(changed||0,firstTileAt||0)<400);
+  const pending=()=>sailQA.pendingCoastalTiles.size || sailQA.pendingScenery.size || sailQA.pendingGroves.size || fading();
   sailQA.render();
   let lastWork=-1, lastProgress=performance.now();
   do {
