@@ -263,7 +263,6 @@ function drawProp(object, camera, sky, gathered) {
   if(kind==='pineEdge'){
     bindShoreWind(P);
     setU(P,'uFootsteps',own.steps);
-    setU(P,'uRoot',object.userData.rootY??-1);
   }else if(kind==='colourUv'){
     setU(P,'uCanvasAir',own.air);
     setU(P,'uRoast',object.userData.roast??UNCOOKED);

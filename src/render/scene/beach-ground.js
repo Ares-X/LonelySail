@@ -52,8 +52,7 @@ function patch() {
 
 const bark=new Color(0x594435), wood=new Color(0x987659), nut=new Color(0x643c20);
 const direction=a=>new Vector3(Math.cos(a),0,Math.sin(a));
-function pineTree(g,tree,foot,level,r) {
-  const {u,v,h}=tree;
+function pineRoots(g,{u,v,h},foot,r) {
   const root=foot(u,v,0);
   g.start(root,19,bark,3);
   for(let i=0;i<7;i++){
@@ -64,45 +63,6 @@ function pineTree(g,tree,foot,level,r) {
       g.branch(p.clone().lerp(next,-.11),next,radius,radius*.77,8);
       if(j===2)g.branch(p,foot(p.x+.58*Math.cos(a+1),p.z+.58*Math.sin(a+1),-.03),radius*.66,.009);
       p=next;radius*=.77;
-    }
-  }
-  for(const b of tree.sprigs){
-    const joint=new Vector3(b.u,b.y-level,b.v);
-    // Flattened wind-pruned fans, with older needles darker inside.
-    const colour=new Color(r()<.5?0x536852:0x536b59);
-    const phase=r()*TAU;
-    for(let k=0;k<7;k++){
-      const angle=phase+k*2.4, axis=direction(angle);
-      const reach=b.width*(.49+.42*r());
-      const tip=joint.clone().addScaledVector(axis,reach);
-      tip.y+=b.height*(1.42*r()-.44);
-      const fork=joint.clone().lerp(tip,.48);fork.y-=.14*b.height;
-      g.start(joint,18,bark);
-      g.branch(joint,fork,.017,.01,4);g.branch(fork,tip,.011,.003,4);
-      for(let j=0;j<6;j++){
-        const t=(j+.75)/6, stem=fork.clone().lerp(tip,t);
-        const a=angle+(j%2?1:-1)*(.49+r()*.96);
-        const end=stem.clone().addScaledVector(direction(a),(.17+.27*r())*b.width);
-        end.y+=b.height*(.23+.4*r());
-        g.start(joint,18,bark);
-        g.branch(stem,end,.008,.001,3);
-        g.start(joint,18,colour,2);
-        // Upright fascicles share a bud near the last growth of each shoot.
-        const light=(.71+.34*t)*(.85+.42*r());
-        for(let cluster=0;cluster<4;cluster++){
-          const bud=stem.clone().lerp(end,1-.21*cluster);
-          for(let l=0;l<13;l++){
-            const az=l*2.4+a, side=direction(az+Math.PI/2);
-            const point=bud.clone().addScaledVector(direction(az),(.059+.155*r())*b.width)
-              .addScaledVector(direction(a),.026+.053*r());
-            point.y+=.084+.157*r();
-            const blade=.0041+.0034*r();
-            const m=g.vertex(bud.clone().addScaledVector(side,-blade),light*.65);
-            const n=g.vertex(bud.clone().addScaledVector(side,blade),light*.97);
-            g.indices.push(m,n,g.vertex(point,light*1.65));
-          }
-        }
-      }
     }
   }
 }
@@ -269,10 +229,8 @@ export function beachGround(beach) {
   const pines=beach.name==='pine', {uMin,uMax,vMin,vMax}=pines ? {uMin:-12,uMax:12,vMin:-8,vMax:12} : beach.walk;
   if(pines)for(const tree of beach.trees){
     const g=patch();
-    pineTree(g,tree,foot,level,treeSeed);
-    const crown=g.mesh(material);
-    crown.userData.rootY=tree.baseY;
-    group.add(crown);
+    pineRoots(g,tree,foot,treeSeed);
+    group.add(g.mesh(material));
   }
   // The trees shelter pockets of fern. Leave bare mineral sand at the
   // upper wash line and a worn path from the landing to the hearth.

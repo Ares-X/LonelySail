@@ -16,7 +16,7 @@ import { addBrow, addSupplyLighter } from '../vessels/parts/supply-lighter.js';
 import { fbmJ, vnJ } from '../core/noise.js';
 import { sorts } from './near-trees.js';
 import { needleSpires } from './needle-rock.js';
-import { Islands, WoodlandMesh, addIslandScrub, finishScenery, islHeightJ, islShapeJ } from './coastlines.js';
+import { Islands, WoodlandMesh, addIslandScrub, finishScenery, islHeightJ, islShapeJ, needleTone } from './coastlines.js';
 
 // Fixed landing stages use metres relative to their charted mooring. The
 // centre of each mooring stays clear for a frigate to swing alongside.
@@ -888,7 +888,7 @@ function buildCoastalPines(I,site) {
   }
   // Crossed sprays meet at a branchlet. Each has its own fringe, lit crown
   // and darker interior, with depth shared by the terrain and the trees.
-  function spray(x,y,z,width,height,bearing,near=false,rand=r,material=coastMaterial.pineNeedles) {
+  function spray(x,y,z,width,height,bearing,rand=r,material=coastMaterial.pineNeedles) {
     const peak=Math.round(clamp((y+height)*4,0,255)), rad=width+.8;
     for(let row=Math.max(0,Math.floor((z+size-rad)/2));row<size && 2*row+1-size<z+rad;row++){
       for(let col=Math.max(0,Math.floor((x+size-rad)/2));col<size && 2*col+1-size<x+rad;col++){
@@ -897,7 +897,7 @@ function buildCoastalPines(I,site) {
       }
     }
     for(let plane=0;plane<3;plane++){
-      const a=bearing+plane*Math.PI/3, c=Math.cos(a), sn=Math.sin(a), seed=rand()+(near?2:0);
+      const a=bearing+plane*Math.PI/3, c=Math.cos(a), sn=Math.sin(a), seed=rand();
       const dx=c*width, dz=sn*width, lift=(rand()-.5)*height*.44;
       const at=(side,t)=>[x+side*dx+.22*t*width,y+t*height+side*lift,z+side*dz];
       const p=[at(-1,-1),at(1,-1),at(1,1),at(-1,1)];
@@ -907,60 +907,33 @@ function buildCoastalPines(I,site) {
       B.tri(p[0],p[2],p[3],[uv[0],uv[2],uv[3]],material,[left,up,up]);
     }
   }
-  // Keep the actual roots and twig sockets of the first row. On landing
-  // the fine canopy grows from those same points, in clearing coordinates.
+  // The feet of the first row round the clearing, whose roots and dead wood the camp lays out.
   function pine(x,y,z,h,rand){
     const first=B.count;
     const lean=h*(.27+.25*rand()), kink=(rand()-.5)*h*.24;
     const at=site?.local(I.x+x,I.z+z);
-    const near=at && Math.hypot(at.u,at.v)<17 ? {...at,h,baseY:y,sprigs:[]} : null;
-    if(near)edge.push(near);
-    const material=near ? coastMaterial.pineBark : 7;
+    if(at && Math.hypot(at.u,at.v)<17)edge.push({...at,h});
     const fork=[x+.17*lean,y+.42*h,z+kink], tip=[x+lean,y+.94*h,z+.41*kink];
     B.crowns.push(tip[0],tip[1],tip[2],h*.43);
-    // Share trunk rings across the bend. Flare the foot and swell the
-    // collar where the first limb joins, without a gap between cylinders.
-    if(near){
-      const rings=[], colours=[];
-      for(const [t,radius] of [[0,.062],[.16,.041],[.34,.036],[.53,.033],[.76,.031],[.9,.029],[1,.033],[1.08,.029],[1.21,.024],[1.4,.019],[1.75,.013],[2,.007]]){
-        const base=t<=1?[x,y,z]:fork, end=t<=1?fork:tip;
-        const p=mix3(base,end,t<=1?t:t-1), row=[],tints=[];
-        for(let i=0;i<=13;i++){
-          const a=i*TAU/13,rad=h*radius*(1+.072*Math.sin(5*a+t)+.054*Math.cos(3*a));
-          row.push([p[0]+rad*Math.cos(a),p[1],p[2]+rad*Math.sin(a)]);
-          tints.push(scale3(bark,.66+.24*Math.cos(a*6)));
-        }
-        rings.push(row);colours.push(tints);
-      }
-      B.grid(rings,colours,material,false);
-    }else{
-      B.cyl([x,y,z],fork,.039*h,.027*h,6,bark,material);
-      B.cyl(fork,tip,.028*h,.008*h,5,bark,material);
-    }
+    B.cyl([x,y,z],fork,.039*h,.027*h,6,bark,7);
+    B.cyl(fork,tip,.028*h,.008*h,5,bark,7);
     const phase=rand()*TAU;
     for(let tier=0;tier<5;tier++){
       const t=.03+tier*.226, arm=phase+tier*2.41+.36*rand();
       const root=[lerp(fork[0],tip[0],t),lerp(fork[1],tip[1],t),lerp(fork[2],tip[2],t)];
       const range=h*(.40-.060*tier)*(.85+.36*rand()), ax=.68+Math.cos(arm), az=.86*Math.sin(arm);
       const elbow=[root[0]+.53*range*ax,root[1]+.03*h,root[2]+.53*range*az];
-      if(near){
-        const joint=mix3(root,elbow,.26);
-        B.cyl(root,joint,.027*h,.015*h,8,bark,material,true);
-        B.cyl(mix3(root,joint,.83),mix3(root,elbow,1.04),.016*h,.009*h,7,bark,material,true);
-      }else B.cyl(root,elbow,.018*h,.009*h,5,bark,material);
+      B.cyl(root,elbow,.018*h,.009*h,5,bark,7);
       for(let j=0;j<4;j++){
         const across=(j-1.5)*.42, x1=elbow[0]+range*(.45*ax-across*az), z1=elbow[2]+range*(.45*az+across*ax);
         const y1=elbow[1]+h*(.05+.04*rand()+.035*(j%2)), w=h*(.165+.065*rand());
-        B.cyl(elbow,[x1,y1,z1],.0085*h,.002*h,4,bark,material);
+        B.cyl(elbow,[x1,y1,z1],.0085*h,.002*h,4,bark,7);
         const width=w*(1.23-.055*tier), height=w*(.46+.2*rand());
-        if(near){
-          const p=site.local(I.x+x1,I.z+z1);
-          near.sprigs.push({u:p.u,v:p.v,y:y1,width,height});
-        }
-        spray(x1,y1+.13*w,z1,width,height,arm+j*.69,!!near,rand);
+        spray(x1,y1+.13*w,z1,width,height,arm+j*.69,rand);
       }
     }
     B.rooted(first,y);
+    B.alsoNear(first,x,y+.3,z,1.04*h,1.3,Math.atan2(.41*kink,lean),Math.hypot(lean,.41*kink)/(.6*h),needleTone(.05+.5*(phase*7%1)),sorts.pine);
   }
   // The oldest trees stand just below the crest. Front ranks are shorter,
   // overlapped stands descending diagonally toward the eastern beach.
@@ -985,11 +958,11 @@ function buildCoastalPines(I,site) {
   function shrub(xx,zz,y,size,rand){
     const tall=size*(.24+.14*rand()), ring=2+Math.floor(3*rand()), turn=rand()*TAU;
     const first=B.count;
-    spray(xx,y+.72*tall,zz,.95*tall,.85*tall,turn,false,rand,coastMaterial.coastalScrub);
+    spray(xx,y+.72*tall,zz,.95*tall,.85*tall,turn,rand,coastMaterial.coastalScrub);
     for(let k=0;k<ring;k++){
       const b=turn+k*TAU/ring+.4*(rand()-.5), reach=tall*(.55+.25*rand()), h=tall*(.55+.2*rand());
       const sx=xx+reach*Math.cos(b), sz=zz+reach*Math.sin(b);
-      spray(sx,islHeightJ(I,sx,sz)+.75*h,sz,1.05*h,.8*h,b+Math.PI/2,false,rand,coastMaterial.coastalScrub);
+      spray(sx,islHeightJ(I,sx,sz)+.75*h,sz,1.05*h,.8*h,b+Math.PI/2,rand,coastMaterial.coastalScrub);
     }
     B.rooted(first,y,0);
     B.alsoNear(first,xx,y,zz,1.4*tall,1.15,0,.4,.25,sorts.shrub);
