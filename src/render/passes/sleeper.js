@@ -10,6 +10,7 @@ import { COLOR_FORMAT, DEPTH_FORMAT } from '../context.js';
 import { PR } from '../programs.js';
 import { propTexture } from '../props.js';
 import { loadVoyageGLTF } from '../scene/asset-gltf.js';
+import { sleeperContours } from './sleeper-contours.js';
 import { RT } from '../targets.js';
 
 // The author's Cthulhu (assets/apparitions/cthulhu.glb). It is fetched when a ship first comes near its bank; until it is
@@ -27,11 +28,13 @@ async function load() {
     const floats=(source,items,scale=1)=>Float32Array.from({length:source.count*items},(_,i)=>scale*source.getComponent(Math.floor(i/items),i%items));
     const loaded={};
     withCommands(()=>{
-      loaded.mesh=makeMesh([
+      const fields=[
         {loc:0,size:3,data:floats(position,3,body.scale.x)},{loc:1,size:3,data:floats(normal,3)},{loc:2,size:2,data:floats(uv,2)},
         {loc:3,size:1,data:floats(_head,1)},{loc:4,size:3,data:floats(_sway,3,stir)},{loc:5,size:3,data:floats(_curl,3,stir)},
         {loc:6,size:3,data:floats(_spread,3,stir)}
-      ],body.geometry.index.array);
+      ], indices=body.geometry.index.array;
+      loaded.mesh=makeMesh(fields,indices);
+      loaded.near=makeMesh(...sleeperContours(fields,indices));
       loaded.skin=propTexture(body.material.map);
     });
     const scenes=[1,4].map(samples=>targetFormat([COLOR_FORMAT],DEPTH_FORMAT,samples));
@@ -71,7 +74,9 @@ function drawSleeperBody(vp,frame) {
   const blink=S.simT%19, open=(.30+.70*SleeperPassage.eyeContact)*(1-Math.exp(-(((blink-9)/.55)**2)));
   setU(P,'uGlow',open);
   bindTexture(P,'uSkin',model.skin);
-  draw(P,model.mesh,State.opaque);
+  // Beyond the near bank (sleeper-in-fog), draw the original silhouette.
+  const distance=Math.hypot(frame.eye[0],frame.eye[2])*sleeperBank.scale;
+  draw(P,distance<695 ? model.near : model.mesh,State.opaque);
   endPass();
   Sleeper.eyes=[-1,1].flatMap(side=>[...SleeperPassage.onSkull([side*.0445,browInSculpt[1],browInSculpt[2]],SleeperPassage.lift),open]);
 }
