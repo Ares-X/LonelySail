@@ -11,7 +11,7 @@ import { Waves } from '../world/waves.js';
 import { Tide } from '../world/tide.js';
 import { FLEET } from '../vessels/fleet.js';
 import { OVR, WMap, Weather, rlyehFront } from '../world/weather.js';
-import { Islands } from '../world/coastlines.js';
+import { Islands, besideWood } from '../world/coastlines.js';
 import { installNorthernLighthouses } from '../world/ancient-lighthouses.js';
 import { initializeWaterplanes } from '../vessels/hull-dynamics.js';
 import { Fish } from '../wildlife/flying-fish.js';
@@ -64,7 +64,7 @@ import { HarbourContracts } from '../harbour/contracts.js';
 import { angWrap, radiansPerDegree } from '../core/math.js';
 import { prepareVoyageModels } from '../render/scene/asset-gltf.js';
 import { beginDeparturePreview, departureSailArea, finishDeparturePreview, isDeparturePreview } from './departure-preview.js';
-import { leaveTitleSeas, tourTitleSeas } from './title-seas.js';
+import { arriveAtTitleSea, leaveTitleSeas, tourTitleSeas } from './title-seas.js';
 import { advanceSeaState } from '../voyage/sea-state.js';
 import { openStartScreen } from './start-screen.js';
 import { startupText } from './player-text.js';
@@ -162,7 +162,11 @@ function startVoyage() {
     finally { this.disabled=false; }
   };
   Fish.init(); Birds.init(); UI.init(); FishingHUD.init(); WMap.init();
-  const placed=VoyageSurvival.init();
+  const placed=VoyageSurvival.init().then(()=>{
+    // A berth preview need not wait for the wood on its bank. Open the existing offshore tour
+    // here too. Its normal cast-off restores the boat and the camera before the player takes over.
+    if (VoyageSurvival.moored && Islands.active.some(besideWood)) arriveAtTitleSea('seaSunset');
+  });
   byId('fish-open').onclick = toggleFishing;
   Cabin.init();
   HomeBay.init();
