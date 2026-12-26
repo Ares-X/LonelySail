@@ -23,6 +23,7 @@ import { activateVoyageAudio, resumeVoyageAudio, syncVoyageAudio } from '../audi
 import { manualPace, restoreVoyageEntry } from '../voyage/routes.js';
 import { initializeSceneResources } from '../render/scene-resources.js';
 import { initializeStaticTargets } from '../render/static-targets.js';
+import { primeVoyagePrograms } from '../render/startup.js';
 import { resize } from '../render/targets.js';
 import { Storm } from '../world/storm.js';
 import { Cam } from '../voyage/camera.js';
@@ -134,6 +135,7 @@ function startVoyage() {
   const modelsReady=prepareVoyageModels(getModelFiles().filter(url=>!isOnDemandModel(url)));
   restoreVoyageEntry();
   Boat.ship=FLEET[0];
+  primeVoyagePrograms();
   initializeWaterplanes(FLEET);
   initializeSceneResources(installNorthernLighthouses);
   initializeStaticTargets();
