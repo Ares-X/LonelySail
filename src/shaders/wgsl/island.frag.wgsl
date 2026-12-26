@@ -1046,9 +1046,9 @@ fn rockSwash(at: vec3<f32>, up: f32, hollow: f32, dx3: vec3<f32>, dy3: vec3<f32>
     let height = (unnamed.uBreakerReach - 0.36f) / 0.65f;
     // Only the surveyed ledges have a travel field. Elsewhere follow the open swell,
     // as ShorePropagation.running and delay do for the spray at the same point.
-    let basalt = unnamed.uIslType > 2.5f && unnamed.uNeedleCoast < 0.5f;
+    let needles = unnamed.uNeedleCoast > 0.5f;
     var run = vec2<f32>(0f, 1f);
-    if (!basalt) { run = shoreRun(at.xz); }
+    if (needles || unnamed.uLimestone > 0.5f) { run = shoreRun(at.xz); }
     let most = 1.05f * height * run.y;
     if (most < 0.03f || at.y > 1.5f * most || at.y < -1.5f) { return out; }
     let axis = unnamed.uSwash.xy;
@@ -1087,7 +1087,7 @@ fn rockSwash(at: vec3<f32>, up: f32, hollow: f32, dx3: vec3<f32>, dy3: vec3<f32>
         let p = ground + axis * (0.5f * t - 2.2f * (1f - exp(-1.3f * t))) + vec2<f32>(3.1f, 1.7f) * id;
         var white: f32;
         var shade: f32;
-        if (basalt) {
+        if (!needles) {
             // The same eddies and broken rafts as at the foot, carried up the face by the impact.
             let wall = 1f - smoothstep(0.45f, 0.95f, up);
             let draining = smoothstep(-0.18f, 0.08f, depth + most * (0.28f * hollow + 0.12f * torn));
@@ -1110,7 +1110,7 @@ fn rockSwash(at: vec3<f32>, up: f32, hollow: f32, dx3: vec3<f32>, dy3: vec3<f32>
         out.wet = max(out.wet, body * exp(-0.03f * t));
     }
     let lying = smoothstep(0.45f, 0.8f, up);
-    if (!basalt) { out.white *= lying; }
+    if (needles) { out.white *= lying; }
     out.sheet *= lying;
     return out;
 }
@@ -3040,11 +3040,13 @@ fn shadeLand() {
     let rockWash = rockRunoff(vec3<f32>(vW_1.x, vW_1.y - unnamed.uTide.x, vW_1.z), length(fwidth(vW_1)));
     tide = max(tide, rockWash.y);
     var ledgeSwash = RockSwash(0f, 1f, 0f, 0f);
-    if (unnamed.uNeedleCoast > 0.5f || unnamed.uIslType > 2.5f) {
+    let iceFace = unnamed.uWorldCoast > 1.5f;
+    if (unnamed.uIslType > 2.5f || iceFace || unnamed.uKeeperCape > 0.5f || unnamed.uLimestone > 0.5f) {
         ledgeSwash = rockSwash(vec3<f32>(vW_1.x, above, vW_1.z), normalize(vN_1).y, smoothstep(0.42f, 0.68f, n2_), dpdx(vW_1), dpdy(vW_1));
         // The ledge is wet as far as the last seas have run, and in its hollows. The rest has dried pale.
         let splashed = tide * (1f - smoothstep(0.2f, 0.75f, wetLedgeHeight + 0.5f * (n2_ - 0.5f)));
-        tide = max(max(rockWash.y, 0.8f * splashed), ledgeSwash.wet);
+        // Keep the light coming through wet ice, especially in the grooves below the lip.
+        tide = max(max(rockWash.y, 0.8f * splashed), ledgeSwash.wet * select(1f, 0.42f, iceFace));
     }
     // The clearing in the pines stays dry above the beach.
     let clearDelta = vW_1.xz - unnamed.uClearing;
@@ -3062,7 +3064,8 @@ fn shadeLand() {
     alb_2 = alb_2 * (1f - 0.42f * basaltFoot);
     wetMirror = 0.5f * basaltFoot * smoothstep(0.35f, 0.8f, N_2.y) * (0.45f + 0.55f * n2_);
     // Sea water lying on the ledge hides the stone and evens out its facets.
-    alb_2 = mix(alb_2, vec3<f32>(0.022f, 0.036f, 0.036f), vec3(0.62f * ledgeSwash.sheet));
+    let sheetTone = select(vec3<f32>(0.022f, 0.036f, 0.036f), vec3<f32>(0.10f, 0.24f, 0.31f), iceFace);
+    alb_2 = mix(alb_2, sheetTone, vec3(0.62f * ledgeSwash.sheet));
     N_2 = normalize(mix(N_2, vec3<f32>(0f, 1f, 0f) + 0.35f * vec3<f32>(n1_ - 0.5f, 0f, n2_ - 0.5f), vec3(0.8f * max(ledgeSwash.sheet, ledgeSwash.white))));
     wetMirror = max(wetMirror, ledgeSwash.sheet) * (1f - ledgeSwash.white);
     alb_2 = mix(alb_2, vec3<f32>(0.8f, 0.82f, 0.81f) * ledgeSwash.shade, vec3(ledgeSwash.white));

@@ -142,12 +142,15 @@ fn strandEdge(xz: vec2<f32>, tide: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> S
     // Run-up above the still water from the offshore height and length of the swell (uSurf = sqrt(Hs L)) over the local
     // slope, after Stockdon et al. (2006): the reach two bores in a hundred exceed. Flat water barely moves.
     let beta = clamp(slope, 0.02f, 0.1f);
-    let runup = 1.1f * unnamed.uSurf * (0.35f * beta + 0.5f * sqrt(0.563f * beta * beta + 0.004f));
+    // The silt bank floods in a slower pulse. Only a little froth survives on the thin film.
+    let mud = bed.at.z < 0f;
+    let runup = select(1f, 0.56f, mud) * 1.1f * unnamed.uSurf * (0.35f * beta + 0.5f * sqrt(0.563f * beta * beta + 0.004f));
     // Metres of sand across the slope from the still water's edge, and the same for the reach.
     let up = s.above / slope;
     // Each crest of the first swell band sends one bore up the sand, in step with the crest the sea draws. It comes in over
     // the shallows as a low white line, runs up, stands, and drains back more slowly than it came.
-    let cycles = unnamed.uSwash.w - unnamed.uSwash.z * dot(unnamed.uSwash.xy, xz) + 0.55f * (strandNoise(foot / 31f) - 0.5f);
+    let phase = unnamed.uSwash.w - unnamed.uSwash.z * dot(unnamed.uSwash.xy, xz);
+    let cycles = phase * select(1f, 0.5f, mud) + 0.55f * (strandNoise(foot / 31f) - 0.5f);
     let bore = floor(cycles);
     let shoal = (0.10f + 0.55f * runup) / slope;
     let still = max(0f, -s.above);
@@ -187,7 +190,7 @@ fn strandEdge(xz: vec2<f32>, tide: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> S
         let trail = smoothstep(0f, 0.25f, behind) * exp(-since / (1.6f + 5.5f * energy)) * mix(0.6f, 1f, climb) * (1f - 0.55f * drain);
         // The bubbles left where the water turned go out one by one.
         let mark = exp(-pow((up - reach + 0.05f) / (0.07f + 0.7f * across), 2f)) * smoothstep(0.6f, 0.72f, t) * (1f - smoothstep(0.75f, 1.5f, t));
-        let strength = gone * mix(0.5f, 1f, energy);
+        let strength = gone * mix(0.5f, 1f, energy) * select(1f, 0.32f, mud);
         var cover = min(1f, 1.05f * strength * trail * (0.5f + 0.5f * patchy));
         // A wave breaking over a rock shelf leaves churn in shallow pockets long after its lip has passed.
         // Read the same moving patches on both sides of the mesh crossing, even at a grazing angle.
