@@ -30,7 +30,10 @@ fn main(@location(1) @interpolate(flat) vSpray: vec4<f32>, @location(0) vPointCo
         return vec4<f32>(light * (1.15f * alpha), alpha);
     }
     // Metres along the wind and across it. The mist hangs in strands many times longer than they are wide.
-    let at = vPointCoord * vJet.xy;
+    // Seen along the flight, the threads overlap in depth. Their narrow
+    // ridges shorten with the flight and blend into the surrounding veil.
+    let sideOn = smoothstep(.12f, .62f, vJet.w);
+    let at = vPointCoord * vJet.xy * vec2(mix(4f, 1f, sideOn), 1f);
     let age = vSpray.y;
     let drift = vec3<f32>(vJet.z * 1.7f, vJet.z, vJet.z * .71f + age * .5f);
     let roll = textureSample(uCloudNoise_image, uCloudNoise_sampler, (vec3<f32>(at.x * 1.1f, at.y * 3f, 0f) + drift) / 32f).x;
@@ -42,6 +45,6 @@ fn main(@location(1) @interpolate(flat) vSpray: vec4<f32>, @location(0) vPointCo
     let across = max(0f, 1f - side * side) * (1f - vPointCoord.y * vPointCoord.y);
     let along = smoothstep(-1f, -.5f, vPointCoord.x) * (1f - smoothstep(-.2f, 1f, vPointCoord.x));
     let strands = smoothstep(.38f, .78f, .6f * fine + .4f * roll);
-    alpha *= across * along * (.012f + .11f * strands) / (1f + 1.3f * age);
+    alpha *= across * along * (.012f + .11f * mix(.23f, strands, sideOn)) / (1f + 1.3f * age);
     return vec4<f32>(light * alpha, alpha);
 }

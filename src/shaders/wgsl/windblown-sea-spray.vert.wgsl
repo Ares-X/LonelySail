@@ -424,6 +424,8 @@ fn expandStreak(corner: vec2<f32>) {
     sprayVertex.gl_Position.y = spread.y;
     vJet.x = (((long + drawn) / width) * streakWidth);
     vJet.y = ((drawn / width) * streakWidth);
+    // Foreshortening of the flight, without the extra radius at either end.
+    vJet.w = long * middle.w / (unnamed.uFocal * length(streakReach));
     vPointCoord = corner;
 }
 
