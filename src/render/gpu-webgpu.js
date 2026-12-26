@@ -48,7 +48,7 @@ function destroyAfterSubmit(resource) {
 function submitCommands() {
   if (arena.used) device.queue.writeBuffer(arena.buffer, 0, arena.bytes, 0, arena.used);
   if (instanceArena.used) device.queue.writeBuffer(instanceArena.buffer, 0, instanceArena.bytes, 0, instanceArena.used);
-  const timing = frameTiming, read = timing && !timing.overflow && resolveTimes(timing);
+  const timing = frameTiming, read = timing && resolveTimes(timing);
   device.queue.submit([encoder.finish()]);
   encoder = null;
   for (const resource of retired.splice(0)) resource.destroy();
@@ -56,8 +56,7 @@ function submitCommands() {
   if (occlusion.read) readOcclusion(occlusion.read, occlusion.waiting);
   occlusion.read = occlusion.waiting = null;
   frameTiming = null;
-  if (timing?.overflow) timing.reject(new FrameTimingUnavailable('A timed frame has more than ' + MAX_TIMED_PASSES + ' passes'));
-  else if (read) readTimes(read, timing.labels).then(timing.resolve, timing.reject);
+  if (read) readTimes(read, timing.labels).then(timing.resolve, timing.reject);
 }
 
 async function readOcclusion(read, resolve) {
@@ -68,17 +67,17 @@ async function readOcclusion(read, resolve) {
 }
 
 /* ---------------- GPU timing ---------------- */
-// A timestamp can only be written at the boundary of a pass, so a timed frame gives every pass two slots of
-// one query set: its start and its end, each slot written once. That includes the utility passes below
+// A timestamp can only be written at the boundary of a pass, so a timed frame gives every pass two slots:
+// its start and its end, each slot written once. That includes the utility passes below
 // (mip levels, depth resolve), which are passes of the frame like any other and carry their own labels; the
 // frame's GPU time is the end of its last pass minus the start of its first, so a gap between passes counts
 // and no pass can fall outside it. Timestamps are u64 nanoseconds. Chrome rounds them to 100 µs.
-const MAX_TIMED_PASSES = 128;
+// Several hull-water steps can share one frame. Grow the pool on demand and reuse it across submissions.
+const PASSES_PER_SET = 128;
 const canTimeFrames = device.features.has('timestamp-query');
-const timeQueries = canTimeFrames ? {
-  set:device.createQuerySet({type:'timestamp', count:2 * MAX_TIMED_PASSES}),
-  resolved:device.createBuffer({label:'frame timestamps', size:16 * MAX_TIMED_PASSES, usage:GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC})
-} : null;
+const timeSets = [];
+const resolvedTimes = canTimeFrames ? device.createBuffer({label:'frame timestamps', size:16 * PASSES_PER_SET,
+  usage:GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC}) : null;
 let timeRequest = null; // {promise, resolve, reject}: the next submission is timed
 let frameTiming = null; // the same plus the labels of the passes begun so far, while a timed submission is open
 // Resolves with {seconds, passes:[{label, seconds}]} once the timestamps of the next frame have been read back. Askers
@@ -99,13 +98,11 @@ function passGraph({colorAttachments, depthStencilAttachment}, samples) {
 function beginRenderPass(descriptor, label, samples = 1) {
   if (observer.sink) observer.sink.pass(label, passGraph(descriptor, samples));
   if (frameTiming) {
-    const slot = frameTiming.labels.length * 2;
     if (!label) throw Error('A pass of a timed frame needs a label');
-    if (slot >= 2 * MAX_TIMED_PASSES) frameTiming.overflow = true; // Never turn a partial measurement into a whole-frame time.
-    else {
-      frameTiming.labels.push(label);
-      descriptor.timestampWrites = {querySet:timeQueries.set, beginningOfPassWriteIndex:slot, endOfPassWriteIndex:slot + 1};
-    }
+    const index = frameTiming.labels.length, set = Math.floor(index / PASSES_PER_SET), slot = 2 * (index % PASSES_PER_SET);
+    timeSets[set] ??= device.createQuerySet({type:'timestamp', count:2 * PASSES_PER_SET});
+    descriptor.timestampWrites = {querySet:timeSets[set], beginningOfPassWriteIndex:slot, endOfPassWriteIndex:slot + 1};
+    frameTiming.labels.push(label);
   }
   return encoder.beginRenderPass({label, ...descriptor});
 }
@@ -113,8 +110,12 @@ function beginRenderPass(descriptor, label, samples = 1) {
 function resolveTimes({labels}) {
   if (!labels.length) throw Error('A frame asked to be timed drew no passes');
   const bytes = labels.length * 16, read = device.createBuffer({label:'frame timestamps read', size:bytes, usage:GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST});
-  encoder.resolveQuerySet(timeQueries.set, 0, labels.length * 2, timeQueries.resolved, 0);
-  encoder.copyBufferToBuffer(timeQueries.resolved, 0, read, 0, bytes);
+  // Copy each set into its place in the frame before resolving the next into the same scratch buffer.
+  for (let first = 0; first < labels.length; first += PASSES_PER_SET) {
+    const count = Math.min(PASSES_PER_SET, labels.length - first);
+    encoder.resolveQuerySet(timeSets[first / PASSES_PER_SET], 0, count * 2, resolvedTimes, 0);
+    encoder.copyBufferToBuffer(resolvedTimes, 0, read, first * 16, count * 16);
+  }
   return read;
 }
 async function readTimes(read, labels) {
