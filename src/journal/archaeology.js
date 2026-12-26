@@ -43,7 +43,7 @@ const Archaeology = {
   sites:[
     archaeologyMark('bottle',DEPARTURE,-74,17,17),
     {...archaeologyMark('light',southLightSkerry,62,74,29),stopAtMark:true},
-    archaeologyMark('wreck',needles,56,154,27),
+    {...archaeologyMark('wreck',needles,56,154,27),stopAtMark:true},
   ],
   approaches:{
     2:archaeologyMark('north-offing',DEPARTURE,-850,270,36),
