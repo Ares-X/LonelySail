@@ -369,8 +369,9 @@ const Freight = {
     else if (c.kind!=='survey' && !this.sturdy(c)) {
       const heel=Math.max(0,Math.abs(Boat.roll)-.24);
       const strain=dt*(heel*.025+(Boat.ground>0 ? .018 : 0));
-      // Re-entry is a single impulse, calibrated to one 60 Hz impact. Bow wash is integrated over time.
-      const strike=Math.max(0,slam-.6)*(landing ? .0003 : dt*.018);
+      // A local slap shakes less of a longer hull. Scale the whole-shell signal to a 10 m boat.
+      // Re-entry moves the entire hold and remains a single impulse.
+      const strike=Math.max(0,slam-.6)*(landing ? .0003 : dt*.018*Math.sqrt(10/Boat.ship.length));
       c.condition=Math.max(0,c.condition-(strain+strike)*Shipyard.impactFactor()*this.berthing);
       if (c.condition<previous) {
         c.damageCause=Boat.ground>0 ? original('reason.ground') : strike>strain ?
