@@ -186,44 +186,32 @@ fn dgOval(p: ptr<function, vec3<f32>>, r: ptr<function, vec3<f32>>) -> f32 {
     return (k - 1f) * max(k, 0.001f) / max(length(v_1 / (*r)), 0.003f);
 }
 
-// Subtract the vault beneath the back before unioning the detached fin.
+// The shoulder breaks the surface first. A low comb of overlapping plates follows its bend,
+// tallest over the shoulder, with shorter, wider gaps towards the submerged tail.
 fn contactDistance(p: ptr<function, vec3<f32>>, t: ptr<function, f32>) -> f32 {
-    var breath: f32;
-    var q_1: vec3<f32>;
-    var shoulder: f32;
-    var shell: f32;
-    var dgOvalP: vec3<f32>;
-    var param_13: vec3<f32>;
-    var crest: f32;
-    var crestLine: f32;
-    var a: vec2<f32>;
-    var vault: f32;
-    var dgFinP: vec3<f32>;
-    var param_15: f32;
+    let back = *p - vec3(0f, .011f*sin(.106f * *t), 0f);
+    let x = back.x;
+    let shoulder = exp(-2.9f*(x+.42f)*(x+.42f));
+    let z = back.z + .072f*x + .048f*x*x + .083f*shoulder - .043f*sin(2.2f*x);
+    let line = .252f + .15f*x + .15f*x*x - .088f*shoulder + .032f*sin(3.1f*x+.8f);
+    let upper = smoothstep(.18f, .65f, back.y);
+    let spine = z-.034f*sin(4f*x+.7f);
+    let keel = exp(-35f*spine*spine);
+    let along = x-.29f*back.y+.075f*sin(4.8f*x)+.18f*spine;
+    let scute = .5f+.5f*cos(24f*along+.7f*sin(8f*along));
+    let crest = upper*keel*(.28f+.72f*shoulder)*(.044f+.122f*scute*scute);
+    let ribs = sin(27f*(x+.22f*back.y*back.y-.11f*back.y)+.8f*sin(7f*x));
+    let flank = shoulder*smoothstep(.08f,.33f,abs(z))*smoothstep(.09f,.37f,back.y);
+    var q = vec3(x, back.y+line-crest, z*(1f-.065f*flank*ribs));
+    var radii = vec3(1.69f, 1.075f, .46f);
+    let shell = dgOval(&q, &radii);
 
-    breath = sin(0.106f * *t);
-    (*p).y = (*p).y - 0.011f * breath;
-    q_1 = *p;
-    q_1.z = q_1.z + (0.072f * (*p).x + 0.048f * (*p).x * (*p).x);
-    shoulder = exp(-2.9f * ((*p).x + 0.42f) * ((*p).x + 0.42f));
-    q_1.y = q_1.y + (0.252f + 0.15f * (*p).x + 0.15f * (*p).x * (*p).x - 0.088f * shoulder + 0.032f * sin(3.1f * (*p).x + 0.8f));
-    q_1.z = q_1.z + (0.083f * shoulder - 0.043f * sin(2.2f * (*p).x));
-    dgOvalP = q_1;
-    param_13 = vec3<f32>(1.69f, 1.075f, 0.46f);
-    let dgOvalValue = dgOval(&dgOvalP, &param_13);
-    shell = dgOvalValue;
-    crest = (*p).y + 0.093f * (*p).x * (*p).x + 0.06f * (*p).x + 0.145f * (*p).z;
-    crestLine = exp(-abs(crest - 0.922f) * 37f) + 0.57f * exp(-abs(crest - 0.862f - 0.024f * (*p).x) * 53f);
-    shell = shell - 0.014f * crestLine * (1f - smoothstep(0.95f, 1.58f, abs((*p).x)));
-    a = vec2<f32>((*p).x - 0.31f + 0.13f * q_1.z, (*p).y + 0.054f + 0.026f * (*p).x + 0.04f * q_1.z);
-    a.y = a.y + (0.102f * a.x + 0.069f * a.x * a.x + 0.019f * sin(4.2f * a.x - 2.7f * q_1.z));
-    vault = (length(a / vec2<f32>(0.637f, 0.304f)) - 1f) * 0.304f;
-    shell = max(shell, -vault);
-    let shellInput = shell;
-    dgFinP = *p;
-    param_15 = *t;
-    let dgFinValue = dgFin(&dgFinP, &param_15);
-    return min(shellInput, dgFinValue);
+    // Keep the opening in the arch clear of the ridges and the detached, flexing fin.
+    let a = x-.31f+.13f*z;
+    let b = back.y+.054f+.026f*x+.04f*z+.102f*a+.069f*a*a+.019f*sin(4.2f*a-2.7f*z);
+    let vault = (length(vec2(a/.637f, b/.304f))-1f)*.304f;
+    var fin = back;
+    return min(max(shell, -vault), dgFin(&fin, t));
 }
 
 // Limit the ray march to the local volume.
