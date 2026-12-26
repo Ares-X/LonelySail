@@ -110,6 +110,7 @@ export default {
   fishSpecimen:"Choose a specimen",
   fishCard:"Save catch card",
   fishRecordAgain:"Try for a new record",
+  fogSurveyGuide:"The chart can’t show your position in the northern fog belt. For the R’lyeh survey, mark the sounding in the Harbor Office and follow the gold marker on the heading strip. An orange wave warning takes its place when a breaker approaches. Close the chart and steer into the wave. Once it passes, reopen the chart to resume waypoint sailing. At the mark, shorten sail, steady the boat and record the depth in the Harbor Office.",
   windGuide:"On the lower-right gauge, blue is true wind and white is apparent wind. You can’t sail into the red sector. Green means the sail is drawing well; yellow means it’s luffing, so sheet in. Red means it’s sheeted too tight. Duxing is fastest on a beam reach. Yeya and Evernight do well downwind. Tack from side to side to make way upwind.",
   kilnGuide:"A green bottle at the east entrance to Setsail Harbor starts the search for an old kiln. Once you retrieve it, open Journal in the Harbor Office to reread the clues and mark the waters and ruins on your chart.",
   biteTutorial:"Start the bite tutorial",

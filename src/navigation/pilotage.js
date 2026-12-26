@@ -207,9 +207,12 @@ const PassagePilot = {
     if(this.target && Chart.target!==this.target) {this.stop(navigationText('pilotMarkChanged'));return;}
     this.picker.toggleAttribute('hidden',!Chart.target); this.button.toggleAttribute('hidden',!Chart.target);
     const available=p.mode==='direct' || p.mode==='tack';
-    this.button.toggleAttribute('disabled', !this.target && (!available || !!Anchorage.point || HomeBay.held));
-    const label=this.target?'pilotStop':Anchorage.point?'pilotWeighAnchor':
-      HomeBay.held?'pilotUnmoor':'pilotFollow';
+    // Manual sailing pauses while the chart is open. Show why the helm
+    // is needed here, where the skipper can see it before closing the chart.
+    const hold=Anchorage.point?'pilotWeighAnchor':HomeBay.held?'pilotUnmoor':
+      VoyageSurvival.danger>0?'pilotAfterCrest':VoyageSurvival.forcedPace?'pilotByHand':null;
+    const label=this.target?'pilotStop':hold || 'pilotFollow';
+    this.button.toggleAttribute('disabled', !this.target && (!available || !!hold));
     setReadoutAttribute(this.button,'data-navigation-text',label);
     setReadout(this.button,navigationText(label));
     this.helm.toggleAttribute('hidden',!this.target);
@@ -225,7 +228,10 @@ const PassagePilot = {
   start(p=Chart.pilotage()) {
     if (HomeBay.held) {toast(navigationText('pilotUnmoorFirst'));return;}
     if (Anchorage.point) { toast(navigationText('pilotWeighFirst')); return; }
-    if (VoyageSurvival.forcedPace) { toast(t('voyage-warning','takeHelm')); return; }
+    if (VoyageSurvival.forcedPace) {
+      toast(VoyageSurvival.danger>0 ? t('voyage-warning','takeHelm') : navigationText('pilotByHand'));
+      return;
+    }
     if (this.target) {
       if (this.target===Chart.target) return;
       // The escort advances its chart mark while this same watch is at the helm.

@@ -213,6 +213,8 @@ export default {
   chartForecastCloud:"多云",
   chartForecastNight:"晴夜",
   pilotFollow:"循标远航",
+  pilotAfterCrest:"巨浪中须掌舵",
+  pilotByHand:"须亲自掌舵",
   pilotStop:"结束循标远航",
   pilotWeighAnchor:"起锚后可循标",
   pilotUnmoor:"解缆后可循标",

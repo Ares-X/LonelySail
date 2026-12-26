@@ -118,13 +118,17 @@ async function reboard(browser) {
     for(let i=0;i<400;i++) v.observe({...crest,seconds:8-i*.02},.02);
     v.observe({...crest,seconds:0,impact:true},.02);
     const {phase,flood}=v;
+    Chart.select(HARBOURS[0]); p.sync();
+    const blocked=p.button.disabled && p.button.dataset.navigationText==='pilotAfterCrest';
     for(let i=0;i<250;i++) v.observe(null,.02);
-    Chart.select(HARBOURS[0]); p.rate=24; p.start();
+    const ready=!p.button.disabled && p.button.dataset.navigationText==='pilotFollow';
+    p.rate=24; p.start();
     const lull=sailQA.voyageRate();
     for(let i=0;i<800;i++) v.observe(null,.02);
-    return {phase,flood,lull,selected:p.rate,resumed:sailQA.voyageRate()};
+    return {blocked,ready,phase,flood,lull,selected:p.rate,resumed:sailQA.voyageRate()};
   });
   console.log('落水八秒后爬回原船 · 横浪与重新循标',trip);
+  assert.ok(trip.blocked && trip.ready,'The chart explains the handover, then offers the pilot again');
   assert.ok(trip.phase==='aboard' && trip.flood>0 && trip.lull===1 &&
     trip.selected===24 && trip.resumed===24,JSON.stringify(trip));
   await page.close();

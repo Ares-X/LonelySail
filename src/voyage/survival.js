@@ -340,6 +340,7 @@ const VoyageSurvival = {
       this.ship=Boat.ship.id;
       this.flood=this.tiltTime=this.practiceLoss=0; this.ripped=null;
     }
+    const takingHelm=this.danger>0;
     this.danger=Math.max(0,this.danger-dt);
     // The second train builds in the lull of the same front. Allow the
     // pilot back on watch, but spend the gap at sailing speed.
@@ -385,6 +386,8 @@ const VoyageSurvival = {
       this.lookout.seconds=Math.max(0,this.lookout.seconds-dt);
       if (!this.danger) this.lookout=null;
     }
+    // A first input between two HUD updates must see the current watch.
+    if (takingHelm!==(this.danger>0)) PassagePilot.sync();
     const condition=this.condition();
     const listing=Math.abs(Boat.roll);
     const floodLine=Shipyard.floodThreshold(Boat.ship.id);

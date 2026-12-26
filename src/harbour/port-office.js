@@ -369,7 +369,8 @@ const PortOffice = {
       }
       if (station) {
         const reading=live && Freight.waypointReading(cargo);
-        entry('compass',mark.name,reading?.hint || mark.description,
+        const outside=live && cargo.kind==='survey' && !reading;
+        entry('compass',mark.name,outside?freightWord('surveyOutside',{radius:mark.radius}):reading?.hint || mark.description,
           reading?.station?button('record-waypoint',officeWord(cargo.kind==='survey'?'stationSound':'stationSeal'),()=>this.run(()=>Freight.recordWaypoint(cargo))):
             button('mark-waypoint',port===from?lamps('follow'):freightWord('markPort',{port:mark.name}),()=>this.mark(mark,port===from)));
       } else if (live && port===from) {

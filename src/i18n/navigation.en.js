@@ -213,6 +213,8 @@ export default {
   chartForecastCloud:"Cloudy",
   chartForecastNight:"Clear night",
   pilotFollow:"Follow waypoint",
+  pilotAfterCrest:"Steer through wave",
+  pilotByHand:"Manual helm",
   pilotStop:"Stop following waypoint",
   pilotWeighAnchor:"Weigh anchor to follow",
   pilotUnmoor:"Unmoor to follow",

@@ -211,6 +211,7 @@ export default {
   "offshoreBuoy": "云镜海口转运标",
   "rlyehMark": "拉莱耶外礁测深点",
   "offshoreBuoyNote": "驶入航标范围，在港务核对补给箱封条。",
+  "surveyOutside": "还没到测深点。靠近航标至 {radius} 米内，收帆减到约 2 节再测。",
   "rlyehNote": "进外礁水道后收帆减速，在港务记下这处水深。",
   "offshoreJob": "云镜海外运单",
   "rlyehJob": "拉莱耶测绘",
