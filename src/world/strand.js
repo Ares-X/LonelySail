@@ -8,7 +8,7 @@ import { Waves } from './waves.js';
 
 // The bed and the sand around the eye, from which the land and the sea both shade the water's edge (strand.wgsl). Each of
 // two maps repeats every SIZE texels, so sailing on replaces only the blocks that come into reach. A texel holds the
-// height of the bed, how much of a sandy strand it is, and the red and blue of its dry sand, in that proportion.
+// height of the bed, how much of a sandy strand it is, and the red and blue of its dry surface, in that proportion. Negative blue marks a rock shelf.
 const SIZE = 256, BLOCK = 16, ACROSS = SIZE/BLOCK, REACH = 7;
 const maps = [1, 6].map(metres => ({metres, held:new Array(ACROSS**2).fill(''), ready:0}));
 // The shader (strandAt) lets a map go by this distance from the eye along either axis, in texels.
@@ -21,10 +21,14 @@ let texture = null;
 const bare = new Set(['arch', 'needles', 'lighthouse', 'setsail']);
 // Two camping beaches keep something else there: black gravel, and grey slush at the foot of the ice cliff.
 const strands = {basalt:[.050, .048, .052], ice:[.300, .315, .345]};
+// On a low basalt shelf the same surveyed waterline must cross from sea to land.
+// Only the flat foot uses it. The steeper face keeps its own run-up and drainage.
+const basaltShelf = [.105, .116, -.122];
 function strandSand(I) {
   const own = strands[I.campBeach?.name];
   if (own) return own;
-  if (I.type === 3 || I.iceCap || I.glacier || I.silt || I.outerSkerry || bare.has(I.kind)) return null;
+  if (I.iceCap || I.glacier || I.silt || I.outerSkerry || bare.has(I.kind)) return null;
+  if (I.type === 3) return basaltShelf;
   if (I.kind === 'pines') return [.214, .152, .095];
   if (I.grove) return [.54, .5, .345];
   if (I.sandCay) return [.56, .485, .315];
@@ -44,6 +48,7 @@ function survey(map, column, row) {
     near.forEach((I, n) => { const h = bedAt(I, Globe.dx(x - I.x), z - I.z); if (h > height) { height = h; on = n; } });
     const sand = sands[on];
     let sandy = sand ? 1 - smooth(3.5, 5, height) : 0;
+    if (sand === basaltShelf) sandy = smooth(-1.8, -.65, height) * (1 - smooth(.12, .85, height));
     if (sandy && height > -3) {
       // Sand does not lie on a steep face.
       const I = near[on], dx = Globe.dx(x - I.x), dz = z - I.z, e = Math.max(metres, 2);

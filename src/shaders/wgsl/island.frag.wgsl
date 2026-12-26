@@ -1085,19 +1085,26 @@ fn rockSwash(at: vec3<f32>, up: f32, hollow: f32, dx3: vec3<f32>, dy3: vec3<f32>
         let film = body * mix(0.3f, 1f, sea) * (head + left);
         // The froth is thrown on with the bore and slides back down with the water.
         let p = ground + axis * (0.5f * t - 2.2f * (1f - exp(-1.3f * t))) + vec2<f32>(3.1f, 1.7f) * id;
-        let raft = textureSampleGrad(uBubbleRaft_image, uBubbleRaft_sampler, p * 0.48828125f, dx * 0.48828125f, dy * 0.48828125f);
-        let tufts = textureSampleGrad(uBubbleRaft_image, uBubbleRaft_sampler, p.yx * 0.21f + vec2<f32>(0.37f, 0.11f), dx.yx * 0.21f, dy.yx * 0.21f);
-        let web = 0.40f * raft.x + 0.34f * raft.y + 0.26f * tufts.x;
-        let lace = thinLace(raft, tufts, web, film, px).y;
-        let heap = sea * smoothstep(0.34f, 0.8f, body * head * (0.3f + 1.1f * tufts.w + 0.45f * raft.w));
-        // On the steeper faces the crest drops away, leaving broken trails in the joints.
-        let wall = select(0f, 1f - smoothstep(0.45f, 0.95f, up), basalt);
-        let draining = smoothstep(-0.18f, 0.08f, depth + most * (0.28f * hollow + 0.12f * torn));
-        let white = max(lace, 0.97f * heap) * mix(1f, draining, wall);
+        var white: f32;
+        var shade: f32;
+        if (basalt) {
+            // The same eddies and broken rafts as at the foot, carried up the face by the impact.
+            let wall = 1f - smoothstep(0.45f, 0.95f, up);
+            let draining = smoothstep(-0.18f, 0.08f, depth + most * (0.28f * hollow + 0.12f * torn));
+            white = swashFoam(p, min(1f, film), sea * body * head, sea * body * left, dx, dy, px) * mix(1f, draining, wall);
+            shade = 0.8f + 0.32f * tongue;
+        } else {
+            let raft = textureSampleGrad(uBubbleRaft_image, uBubbleRaft_sampler, p * 0.48828125f, dx * 0.48828125f, dy * 0.48828125f);
+            let tufts = textureSampleGrad(uBubbleRaft_image, uBubbleRaft_sampler, p.yx * 0.21f + vec2<f32>(0.37f, 0.11f), dx.yx * 0.21f, dy.yx * 0.21f);
+            let web = 0.40f * raft.x + 0.34f * raft.y + 0.26f * tufts.x;
+            let lace = thinLace(raft, tufts, web, film, px).y;
+            let heap = sea * smoothstep(0.34f, 0.8f, body * head * (0.3f + 1.1f * tufts.w + 0.45f * raft.w));
+            white = max(lace, 0.97f * heap);
+            shade = 0.5f + 0.3f * raft.w + 0.36f * tufts.w;
+        }
         if (white > out.white) {
             out.white = white;
-            // Lumps and hollows of the froth.
-            out.shade = 0.5f + 0.3f * raft.w + 0.36f * tufts.w;
+            out.shade = shade;
         }
         out.sheet = max(out.sheet, smoothstep(0f, 0.09f, depth));
         out.wet = max(out.wet, body * exp(-0.03f * t));

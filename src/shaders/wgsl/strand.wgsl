@@ -38,7 +38,7 @@ fn strandSun(xz: vec2<f32>, height: f32, light: vec3<f32>) -> f32 {
 }
 
 fn strandTone(at: vec4<f32>) -> vec3<f32> {
-    let ends = at.zw / max(at.y, 0.001f);
+    let ends = abs(at.zw) / max(at.y, 0.001f);
     // The brown sands are redder than the pale ones.
     return vec3<f32>(ends.x, mix(ends.y, ends.x, mix(0.48f, 0.68f, smoothstep(0.2f, 0.32f, ends.x))), ends.y);
 }
@@ -188,7 +188,13 @@ fn strandEdge(xz: vec2<f32>, tide: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> S
         // The bubbles left where the water turned go out one by one.
         let mark = exp(-pow((up - reach + 0.05f) / (0.07f + 0.7f * across), 2f)) * smoothstep(0.6f, 0.72f, t) * (1f - smoothstep(0.75f, 1.5f, t));
         let strength = gone * mix(0.5f, 1f, energy);
-        let cover = min(1f, 1.05f * strength * trail * (0.5f + 0.5f * patchy));
+        var cover = min(1f, 1.05f * strength * trail * (0.5f + 0.5f * patchy));
+        // A wave breaking over a rock shelf leaves churn in shallow pockets long after its lip has passed.
+        // Read the same moving patches on both sides of the mesh crossing, even at a grazing angle.
+        if (bed.at.w < 0f) {
+            let churn = energy * smoothstep(-1.2f, -0.25f, s.above) * smoothstep(0f, 1.5f, behind);
+            cover = max(cover, churn * (0.5f + 0.5f * patchy) * (1f - smoothstep(0.52f, 1.48f, t)));
+        }
         if (max(cover, strength * max(lip, mark)) > 0.004f) {
             // Some of the sheet moves with the front, and with the undertow once it falls back, which draws it out down the slope.
             let drawn = 0.06f + 0.3f * drain;
