@@ -1,0 +1,222 @@
+{
+  "before": {
+    "log": {
+      "entry-scheduled": 50,
+      "launch": 353,
+      "program-started": 678,
+      "controls-ready": 3039,
+      "pipeline-ms": 17426,
+      "scene-presented": 17626,
+      "ready": 17626,
+      "shotcover": [
+        17893,
+        21766
+      ],
+      "click": 22431,
+      "direct-voyage": 23003,
+      "underway": 23003,
+      "helm": 23003
+    },
+    "ready": 17626,
+    "click": 22431,
+    "helm": 23003,
+    "afterClick": 572,
+    "firstHelmFrame": 84,
+    "trees": null,
+    "treesAfterClick": null,
+    "firstWoodAfterClick": 869,
+    "treePipelines": [
+      [
+        "near trees",
+        24344,
+        24344,
+        1,
+        6,
+        30137
+      ],
+      [
+        "near trees",
+        24344,
+        24344,
+        4,
+        6,
+        31055
+      ]
+    ],
+    "images": {
+      "cover": 22342,
+      "sail": 23322,
+      "half": 23524,
+      "one": 24205,
+      "two": 25004,
+      "four": 27013,
+      "six": 29071
+    },
+    "error": []
+  },
+  "holding": {
+    "log": {
+      "entry-scheduled": 47,
+      "launch": 387,
+      "program-started": 693,
+      "controls-ready": 4075,
+      "pipeline-ms": 8755,
+      "scene-presented": 8942,
+      "ready": 8942,
+      "shotcover": [
+        9031,
+        12144
+      ],
+      "click": 13665,
+      "direct-voyage": 14228,
+      "underway": 14228,
+      "helm": 14228
+    },
+    "ready": 8942,
+    "click": 13665,
+    "helm": 14228,
+    "afterClick": 563,
+    "firstHelmFrame": 100,
+    "trees": 21825,
+    "treesAfterClick": 8160,
+    "firstWoodAfterClick": 824,
+    "treePipelines": [
+      [
+        "near trees",
+        15316,
+        15316,
+        1,
+        6,
+        21248
+      ],
+      [
+        "near trees",
+        15316,
+        15316,
+        4,
+        6,
+        21329
+      ]
+    ],
+    "images": {
+      "cover": 13549,
+      "sail": 14543,
+      "half": 14891,
+      "one": 15412,
+      "two": 16316,
+      "four": 18262,
+      "six": 20244
+    },
+    "error": []
+  },
+  "berth": {
+    "log": {
+      "entry-scheduled": 118,
+      "launch": 374,
+      "program-started": 671,
+      "controls-ready": 3179,
+      "pipeline-ms": 19712,
+      "scene-presented": 19939,
+      "ready": 19939,
+      "shotcover": [
+        20116,
+        21874
+      ],
+      "click": 23738,
+      "direct-voyage": 24406,
+      "underway": 24407,
+      "helm": 24407
+    },
+    "ready": 19939,
+    "click": 23738,
+    "helm": 24407,
+    "afterClick": 669,
+    "firstHelmFrame": 95,
+    "trees": 24687,
+    "treesAfterClick": 949,
+    "firstWoodAfterClick": 942,
+    "treePipelines": [
+      [
+        "near trees",
+        10657,
+        10657,
+        1,
+        6,
+        19534
+      ],
+      [
+        "near trees",
+        10657,
+        10657,
+        4,
+        6,
+        19710
+      ]
+    ],
+    "images": {
+      "cover": 23612,
+      "sail": 24711,
+      "half": 25482,
+      "one": 25482,
+      "two": 26907,
+      "four": 28443,
+      "six": 30744
+    },
+    "error": []
+  },
+  "blend": {
+    "log": {
+      "entry-scheduled": 45,
+      "launch": 324,
+      "program-started": 623,
+      "controls-ready": 3836,
+      "pipeline-ms": 10792,
+      "scene-presented": 10976,
+      "ready": 10976,
+      "shotcover": [
+        11039,
+        13667
+      ],
+      "click": 15754,
+      "direct-voyage": 16414,
+      "underway": 16414,
+      "helm": 16414
+    },
+    "ready": 10976,
+    "click": 15754,
+    "helm": 16414,
+    "afterClick": 660,
+    "firstHelmFrame": 113,
+    "trees": 16706,
+    "treesAfterClick": 952,
+    "firstWoodAfterClick": 946,
+    "treePipelines": [
+      [
+        "near trees",
+        4491,
+        4491,
+        1,
+        6,
+        10703
+      ],
+      [
+        "near trees",
+        4491,
+        4491,
+        4,
+        6,
+        10784
+      ]
+    ],
+    "images": {
+      "cover": 15732,
+      "sail": 16726,
+      "half": 17400,
+      "one": 17428,
+      "two": 18457,
+      "four": 20556,
+      "six": 22475
+    },
+    "error": []
+  }
+}
