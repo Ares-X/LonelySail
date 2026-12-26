@@ -128,8 +128,8 @@ const VoyageSurvival = {
       button.onpointerup=button.onpointercancel=button.onlostpointercapture=event=>this.swimKeys.delete(event.pointerId);
       button.onclick=event=>{if (!event.detail) this.swim(button.dataset.swim,.3);};
     }
-    if (isVoyagePreview()) { this.loaded=true; return; }
-    Ledger.ready.then(async()=>{
+    if (isVoyagePreview()) { this.loaded=true; return Promise.resolve(); }
+    const placed=Ledger.ready.then(async()=>{
       if (this.wreckReceipt()) await this.settle();
       this.restore();
       addEventListener('ledgerchange',()=>{
@@ -153,6 +153,7 @@ const VoyageSurvival = {
       }
       this.checkpoint(true);
     });
+    return placed;
   },
   get bailing() {
     return this.flood>0 && this.phase==='aboard' && Activity.fishing==='off' && !!Keys.KeyO;

@@ -161,7 +161,8 @@ function startVoyage() {
     } catch (error) { toast(error.message); }
     finally { this.disabled=false; }
   };
-  Fish.init(); Birds.init(); UI.init(); FishingHUD.init(); WMap.init(); VoyageSurvival.init();
+  Fish.init(); Birds.init(); UI.init(); FishingHUD.init(); WMap.init();
+  const placed=VoyageSurvival.init();
   byId('fish-open').onclick = toggleFishing;
   Cabin.init();
   HomeBay.init();
@@ -318,7 +319,7 @@ function startVoyage() {
   }
   observeVoyagePauses();
   bootRoot.setAttribute('data-controls-ready','');
-  startVoyageRenderer(modelsReady, TempleView);
+  startVoyageRenderer(modelsReady, TempleView, placed);
 }
 
 export { setSail, startVoyage };

@@ -63,7 +63,7 @@ function render(omit, timer) {
   return presented;
 }
 
-function startVoyageRenderer(modelsReady, templeView) {
+function startVoyageRenderer(modelsReady, templeView, voyagePlaced) {
   // Recorded ambience can decode independently; the audio mixer keeps its synthetic beds.
   Snd.prepareFoley();
   let placed=0;
@@ -91,7 +91,7 @@ function startVoyageRenderer(modelsReady, templeView) {
       rendererReady=true;
       requestAnimationFrame(frame);
     }
-  }, templeView);
+  }, templeView, voyagePlaced);
 }
 
 export { harbourRenderer, render, rendererInfo, rendererReady, startVoyageRenderer };
