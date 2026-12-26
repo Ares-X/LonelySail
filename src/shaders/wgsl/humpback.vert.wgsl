@@ -5,6 +5,7 @@ struct gl_DefaultUniformBlock {
     uModel: mat4x4<f32>,
     uSpine: array<vec4<f32>, 32>,
     uFins: vec4<f32>, // port and starboard fin raised, both swept back, their length against the sculpt's
+    uWhaleShape: vec2<f32>, // blue, gray. Both zero on the original humpback and the dolphin.
     uShoulder: vec3<f32>, // where the starboard fin leaves the flank
 }
 @group(0) @binding(0) var<uniform> unnamed: gl_DefaultUniformBlock;
@@ -28,6 +29,29 @@ fn frame(pitch: f32, yaw: f32, roll: f32) -> mat3x3<f32> {
 fn main(@location(0) p: vec3<f32>, @location(1) n: vec3<f32>, @location(2) uv: vec2<f32>, @location(3) fin: f32) -> Output {
     var at = p;
     var normal = n;
+    let blue = unnamed.uWhaleShape.x;
+    let gray = unnamed.uWhaleShape.y;
+    if blue+gray > 0f {
+        // Leave the blowhole at z=4.15. Ahead of it the blue has a broad, low rostrum, the gray a narrow arch.
+        let face = smoothstep(3.1f, 6.5f, p.z);
+        let snout = smoothstep(4.4f, 6.6f, p.z);
+        let breadth = 1f+face*(.37f*blue-.38f*gray);
+        let depth = 1f-.49f*blue*smoothstep(4.4f, 6.05f, p.z);
+        at.x *= breadth;
+        at.y = .13f+(at.y-.13f)*depth+snout*(.13f*blue+.25f*gray);
+        at.z += .94f*snout*blue;
+        // Smooth the humpback's tubercles into the low dome of the blue's upper jaw.
+        let dome = normalize(vec3(p.x, (p.y-.13f)*1.55f, .22f+smoothstep(6.3f, 7f, p.z)));
+        normal = normalize(mix(n, dome, .88f*blue*snout)/vec3(breadth, depth, 1f));
+
+        // Set the sail into the line of the back. A blue keeps a little of it; a gray carries knuckles to the tail.
+        let ridge = smoothstep(.42f, .14f, abs(p.x))*smoothstep(.3f, .65f, p.y)*smoothstep(-1.4f, -2.6f, p.z);
+        let spine = 1.04f+.16f*(p.z+3f);
+        let excess = max(p.y-spine, 0f);
+        let knobs = .5f+.5f*cos((p.z+3.52f)*15f);
+        let row = smoothstep(-6.15f, -4.8f, p.z)*smoothstep(-3.17f, -3.52f, p.z);
+        at.y += ridge*(gray*(.02f+.115f*knobs)*row-(.65f*blue+.86f*gray)*excess);
+    }
     if fin > 0f {
         // Each fin turns at the shoulder, more the farther out it is, so its root stays in the flank.
         let side = sign(p.x);
