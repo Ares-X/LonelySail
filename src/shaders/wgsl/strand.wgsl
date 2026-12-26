@@ -138,16 +138,25 @@ fn strandEdge(xz: vec2<f32>, tide: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> S
     let foot = place + out * clamp(s.above / slope, -30f, 30f);
     let cusp = 6.5f * (strandNoise(foot / 13f) - 0.5f) + 2f * mids * (strandNoise(foot.yx / 4.1f + vec2<f32>(5.3f, 1.9f)) - 0.5f);
     s.above += cusp * min(slope, 0.09f);
+    // A few centimetres of relief break up the advancing edge on a mud flat.
+    let mud = bed.at.z < 0f;
+    var hummock = 0f;
+    if (mud) {
+        hummock = mids * (strandNoise(place / 0.85f) - 0.5f);
+        s.above += 0.055f * hummock;
+    }
 
     // Run-up above the still water from the offshore height and length of the swell (uSurf = sqrt(Hs L)) over the local
     // slope, after Stockdon et al. (2006): the reach two bores in a hundred exceed. Flat water barely moves.
     let beta = clamp(slope, 0.02f, 0.1f);
-    let runup = 1.1f * unnamed.uSurf * (0.35f * beta + 0.5f * sqrt(0.563f * beta * beta + 0.004f));
+    // The silt bank floods in a slower pulse. Only a little froth survives on the thin film.
+    let runup = select(1f, 0.56f, mud) * 1.1f * unnamed.uSurf * (0.35f * beta + 0.5f * sqrt(0.563f * beta * beta + 0.004f));
     // Metres of sand across the slope from the still water's edge, and the same for the reach.
     let up = s.above / slope;
     // Each crest of the first swell band sends one bore up the sand, in step with the crest the sea draws. It comes in over
     // the shallows as a low white line, runs up, stands, and drains back more slowly than it came.
-    let cycles = unnamed.uSwash.w - unnamed.uSwash.z * dot(unnamed.uSwash.xy, xz) + 0.55f * (strandNoise(foot / 31f) - 0.5f);
+    let phase = unnamed.uSwash.w - unnamed.uSwash.z * dot(unnamed.uSwash.xy, xz);
+    let cycles = phase * select(1f, 0.5f, mud) + 0.55f * (strandNoise(foot / 31f) - 0.5f);
     let bore = floor(cycles);
     let shoal = (0.10f + 0.55f * runup) / slope;
     let still = max(0f, -s.above);
@@ -186,8 +195,12 @@ fn strandEdge(xz: vec2<f32>, tide: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> S
             * (0.45f + 0.55f * patchy);
         let trail = smoothstep(0f, 0.25f, behind) * exp(-since / (1.6f + 5.5f * energy)) * mix(0.6f, 1f, climb) * (1f - 0.55f * drain);
         // The bubbles left where the water turned go out one by one.
-        let mark = exp(-pow((up - reach + 0.05f) / (0.07f + 0.7f * across), 2f)) * smoothstep(0.6f, 0.72f, t) * (1f - smoothstep(0.75f, 1.5f, t));
-        let strength = gone * mix(0.5f, 1f, energy);
+        // Mud drains through the silt without leaving a continuous high-water line of bubbles.
+        var mark = 0f;
+        if (!mud) {
+            mark = exp(-pow((up - reach + 0.05f) / (0.07f + 0.7f * across), 2f)) * smoothstep(0.6f, 0.72f, t) * (1f - smoothstep(0.75f, 1.5f, t));
+        }
+        let strength = gone * mix(0.5f, 1f, energy) * select(1f, 0.32f, mud);
         var cover = min(1f, 1.05f * strength * trail * (0.5f + 0.5f * patchy));
         // A wave breaking over a rock shelf leaves churn in shallow pockets long after its lip has passed.
         // Read the same moving patches on both sides of the mesh crossing, even at a grazing angle.
@@ -209,6 +222,8 @@ fn strandEdge(xz: vec2<f32>, tide: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> S
     // Just drained, the sand still mirrors the sky. It stays dark below the highest runs, and where the ebb has lately left
     // it wet, and pales from the top down.
     s.sheen = max(covered, 0.75f * exp(-2.1f * dried));
+    // A broken skin of water in the silt reflects less sky than a continuous sheet.
+    if (mud) { s.sheen *= mix(0.23f - 0.32f * hummock, 1f, smoothstep(0.01f, 0.16f, s.water)); }
     let top = 1.05f * runup + 0.3f * slope * (cusp - 2f);
     s.damp = max(covered, 1f - smoothstep(top, top + 0.06f + 0.8f * ebb + 1.4f * slope, s.above));
     // Ripples on the moving film, still ones in the damp sand under it. Each of two sets runs out a short way and fades while
