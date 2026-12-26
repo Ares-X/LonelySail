@@ -126,7 +126,7 @@ export default {
   "harborKilnTitle3": "Turning Tide Kiln below the sunken temple",
   "harborKilnClue0": "A green bottle with hemp rope tied round it is drifting off the east entrance to Setsail Harbor. Slow down to reach it.",
   "harborKilnClue1": "“The light at South Point went out years ago. Find the low reef farthest west. Look from the north and you can still see the sign on the stone tower.” Beacon Cape has a pilot’s log from that year.",
-  "harborKilnClue2": "The three lines on the sign are black stone pillars. The notch opens onto Cloudmirror Sea. Go round the west of the reef into deep water to the north, then look east for a wreck lying across the shallows.",
+  "harborKilnClue2": "The three lines on the sign are black stone pillars. The notch opens onto Cloudmirror Sea. From the deep water north of Threeneedle Reef, look west-southwest. A broken mast still stands among the ribs of a wreck in the shallows.",
   "harborKilnClue3": "There’s still a white porcelain seal on the hull beside the broken mast. Half the glazed circle faces Moon Gate Arch. The other half is cut into a beam to the north. Use the deep water north of Beacon Cape to clear the shallows. Compare the marks above the temple in calmer water, or use the periscope.",
   "harborKilnOffing": "Mark the deep water first · {place}",
   "harborKilnNorthOffing": "Deep water north of Threeneedle Reef",

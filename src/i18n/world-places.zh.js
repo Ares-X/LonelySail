@@ -144,7 +144,7 @@ export default {
   "archaeology-wreck": "云镜海南口 · 断桅",
   "note.archaeology-wreck": "断桅露出水面，船骨搁在礁边。留在三针礁北侧的深水辨认它。",
   "archaeology-north-offing": "三针礁北外水",
-  "note.archaeology-north-offing": "先从礁西驶过这片外水，再向东转回断桅。",
+  "note.archaeology-north-offing": "从这片外水往西南偏西看，浅岸上的船骨间还立着一截断桅。",
   "archaeology-cape-offing": "灯岬北外水",
   "note.archaeology-cape-offing": "从灯岬和月门岩之间的外水过，再往北，神殿标记在灯照的尽头。",
   "mail-search-mirror": "云镜海东口",

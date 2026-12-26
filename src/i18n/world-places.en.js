@@ -146,7 +146,7 @@ export default {
   "archaeology-wreck": "Broken mast off the south entrance to Cloudmirror Sea",
   "note.archaeology-wreck": "The ribs of the wreck rise above the reef. Stay in deep water north of Threeneedle Reef to make them out.",
   "archaeology-north-offing": "Waters north of Threeneedle Reef",
-  "note.archaeology-north-offing": "Pass west of the reef, then turn east toward the broken mast.",
+  "note.archaeology-north-offing": "Look west-southwest from here. A broken mast rises among the ribs of a wreck in the shallows.",
   "archaeology-cape-offing": "Waters north of Beacon Cape",
   "note.archaeology-cape-offing": "Pass between Beacon Cape and Moon Gate Arch, then turn north. The temple is at the far edge of the lighthouse beam.",
   "mail-search-mirror": "East entrance to Cloudmirror Sea",
