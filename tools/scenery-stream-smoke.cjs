@@ -1,5 +1,6 @@
 // Exercise streamed coastal scenery through the renderer and verify GPU eviction.
 'use strict';
+const {waitForVoyageFrame}=require('./game-ready.cjs');
 const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
@@ -132,7 +133,8 @@ async function collected(refs) {
     await page.addInitScript(`window.collected=${collected};`);
     await installBufferRecording(page);
     await page.goto(pathToFileURL(path.resolve(file))+'?test&scene=01');
-    await page.waitForFunction(()=>!!window.sailQA?.rendererReady);
+    // The first frame builds nearby woods immediately. Probe streaming after departure.
+    await waitForVoyageFrame(page);
     assert.deepEqual(await page.evaluate(sharedCoastIndices),{ordered:true,shared:true,survived:true,released:true,faults:[]});
     for(const kind of ['island','bank','ice','needles']){
       const result=await page.evaluate(probe,kind);

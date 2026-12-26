@@ -34,11 +34,12 @@ function sailLeg({start, width}) {
     const straitDistance = Math.abs(sailQA.Globe.dx(x + lookAhead - sailQA.SeaRegions.places[5].x));
     const west = x + lookAhead - start.x;
     const north = 5100 + 1900 * sailQA.smooth(1600, 5700, straitDistance);
-    const fairway = sailQA.DEPARTURE.z + north
+    const channel = sailQA.DEPARTURE.z + north
       - 4500 * sailQA.smooth(14200, 22000, west)
-      - 1750 * sailQA.smooth(35000, 38500, west)
-      + 2700 * sailQA.smooth(48100, 52000, west);
-    const lane = start.z + (fairway - start.z) * sailQA.smooth(300, 3500, remaining - lookAhead);
+      - 1750 * sailQA.smooth(35000, 38500, west);
+    // Once clear of the second continent, regain the departure latitude
+    // south of the two islets. Leave room to tack past the shoal at (3400, 4700).
+    const lane = channel + (start.z - channel) * sailQA.smooth(48100, 52000, west);
     const lookout = sailQA.VoyageSurvival.lookout;
     const now = sailQA.S.simT, warned = lookout && !lookout.impact && lookout.seconds > 0;
     if (warned && !hand.since.has(lookout.id)) {

@@ -183,7 +183,7 @@ async function main() {
     const page = await browser.newPage();
     async function listen(options) {
       await page.goto(pathToFileURL(file).href+'?test&seed='+options.seed);
-      await page.waitForFunction(()=>typeof sailQA.Snd==='object');
+      await page.waitForFunction(()=>typeof window.sailQA?.Snd==='object');
       return page.evaluate(render,options);
     }
     const byKind = {}, clips = {};

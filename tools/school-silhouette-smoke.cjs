@@ -98,7 +98,13 @@ function passAlongside(speed) {
   const near=observe(3);
   if(!speed)return {near};
   const range=()=>Math.hypot(sailQA.Boat.x-s.x,sailQA.Boat.z-s.z);
-  for(let i=0;i<600 && range()<12;i++)sailQA.step(1/30);
+  // Both close passes start under bare poles. Make sail to clear the shoal
+  // before sampling recovery, rather than relying on the hull coasting 12 m.
+  const sail=type=>dispatchEvent(new KeyboardEvent(type,{code:'KeyW',key:'w',bubbles:true}));
+  sail('keydown');
+  try {
+    for(let i=0;i<600 && range()<12;i++)sailQA.step(1/30);
+  } finally { sail('keyup'); }
   return {near,range:range(),clear:observe(2)};
 }
 

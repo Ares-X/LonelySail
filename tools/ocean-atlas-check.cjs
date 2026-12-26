@@ -127,7 +127,7 @@ async function midnightAndNoon(page,id,steer,clockSteps) {
     // to a scrap of canvas, keep the bow near the wind and turn it into each called crest.
     // The southern polar entry is photographed under full sail, but leaving the helm
     // in that condition wrecks after a beam strike; use the same watch as the squall passage.
-    const start=S.simT,sighted=new Map(),warnings=[],orders=[],strikes=[],held=new Set();
+    const start=S.simT,sighted=new Map(),warnings=new Map(),orders=[],strikes=[],held=new Set();
     // Leave a quarter second between actual orders. Polling on a fixed
     // quarter-second grid would hold the halyard past the requested reef.
     let nextOrder=2;
@@ -140,9 +140,7 @@ async function midnightAndNoon(page,id,steer,clockSteps) {
     }
     function keepWatch(look){
       const t=S.simT-start;
-      if(look && !look.impact && !sighted.has(look.id)){
-        sighted.set(look.id,t); warnings.push({id:look.id,at:t,seconds:look.seconds,height:look.height,required:look.required,bearing:look.bearing,area:Boat.area});
-      }
+      if(look && !look.impact && !sighted.has(look.id)) sighted.set(look.id,t);
       if(t<nextOrder) return;
       const windFrom=Math.atan2(-Boat.tw[0],-Boat.tw[1]);
       let aim=windFrom+(angWrap(Boat.heading-windFrom)<0?-.15:.15);
@@ -157,6 +155,17 @@ async function midnightAndNoon(page,id,steer,clockSteps) {
         region:SeaRegions.places[index].id,weight:SeaRegions.weights[index],sunY:Sky.sunDir[1],
         rain:Weather.cur.rain,bio:Weather.cur.bio,water:Array.from(Weather.cur.water)};
     }
+    // A first sighting can switch on storm watch for the next physics
+    // substep. Pair ETA with the turn budget at first sight, before that
+    // rescan. The helm still acts only on the next visible frame.
+    const observe=VoyageSurvival.observe;
+    VoyageSurvival.observe=function(crest,dt){
+      observe.call(this,crest,dt);
+      const look=this.lookout;
+      if(!look || look.impact || warnings.has(look.id)) return;
+      const {id,seconds,height,required,bearing}=look;
+      warnings.set(id,{id,at:S.simT-start,seconds,height,required,bearing,area:Boat.area});
+    };
     // Read the actual contact, not the last lookout (which may be a different crest).
     const strike=VoyageSurvival.strike;
     VoyageSurvival.strike=function(crest,notice){
@@ -168,7 +177,7 @@ async function midnightAndNoon(page,id,steer,clockSteps) {
     function failure() {
       const {phase,reason,lookout,swimmer,flood}=VoyageSurvival;
       const heading=Boat.heading;
-      return {phase,reason,at:S.simT-start,elapsedHours,midnight,noon,orders,warnings,strikes,
+      return {phase,reason,at:S.simT-start,elapsedHours,midnight,noon,orders,warnings:[...warnings.values()],strikes,
         x:Weather.absX(),z:Weather.absZ(),hour:Weather.hour,weatherTime:S.wt,
         heading,roll:Boat.roll,peakRoll,area:Boat.area,speed:Boat.u,rudder:Boat.rudder,flood,
         wind:Weather.cur.wind,windDirection:Waves.windAng,storm:Weather.cur.storm,waveHeight:Waves.Hs,
@@ -187,11 +196,11 @@ async function midnightAndNoon(page,id,steer,clockSteps) {
         elapsedHours+=(Weather.hour-previous+24)%24;
         if(!midnight && previous>23 && Weather.hour<1) {sailQA.render();midnight=observation();}
         if(midnight && !noon && previous<12 && Weather.hour>=12) {sailQA.render();noon=observation();}
-        if(noon && elapsedHours>=24) return {midnight,noon,elapsedHours,warnings,orders,strikes,peakRoll};
+        if(noon && elapsedHours>=24) return {midnight,noon,elapsedHours,warnings:[...warnings.values()],orders,strikes,peakRoll};
       }
       return {failure:{...failure(),reason:'同一航程未跨过午夜和次日正午'}};
     } finally {
-      VoyageSurvival.strike=strike;
+      VoyageSurvival.observe=observe; VoyageSurvival.strike=strike;
       for(const key of [...held]) hold(key,false);
     }
   },steer);
