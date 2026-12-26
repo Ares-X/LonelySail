@@ -166,12 +166,16 @@ function breakSurface(d,pod,was,dt) {
   const [hx,hy,hz]=bodyPoint(d,BLOWHOLE);
   if (!act.blown && hy>Waves.height(hx,hz)+.03) {
     act.blown=true;
+    if (Snd.ready) Snd.dolphinBlow(hx,hy,hz,d.size);
     for (let i=0;i<9;i++) Spray.emit([hx,hy,hz],[.6*act.speed*Math.sin(Boat.heading),1.5+1.3*random(),.6*act.speed*Math.cos(Boat.heading)],.5,.55,.35,.03+.05*random(),random);
   }
   if (!act.leap) return;
   const head=bodyPoint(d,SNOUT), tail=bodyPoint(d,TAIL);
   const headOut=head[1]>Waves.height(head[0],head[2]), tailOut=tail[1]>Waves.height(tail[0],tail[2]);
-  if (headOut && !act.headOut) burst(d,SNOUT,.25+.12*speed,.42);
+  if (headOut && !act.headOut) {
+    burst(d,SNOUT,.25+.12*speed,.42);
+    if (Snd.ready) Snd.dolphinRise(...head,speed);
+  }
   // The tail drags a sheet of water after it; the head goes in clean and the thick of the body throws the splash.
   if (tailOut && !act.tailOut) { burst(d,TAIL,.35+.13*speed,.6,.09); droplets(d,pod,14,TAIL,1.4); }
   if (act.headOut && was>0 && d.clearance<=0) {

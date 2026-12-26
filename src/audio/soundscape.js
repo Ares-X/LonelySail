@@ -1261,6 +1261,24 @@ const Snd = {
       at += dur + ((phrase === 2 ? .17 : .068) + (goose ? .05 : 0))/breath;
     }
   },
+  whaleRise(x, y, z, size) {
+    // splash already voices the spray. Under it, the water rolls off the rising body.
+    const [dist, pan] = this.location(x,y,z);
+    const level = .82*size/(1+(dist/65)**2);
+    this.playFoley('deepWash', this.ctx.currentTime+dist/343, .93/Math.sqrt(size), level, this.fxPan(pan,.18));
+  },
+  dolphinRise(x, y, z, speed) {
+    const [dist, pan] = this.location(x,y,z), jet = smooth(.4,5,speed);
+    const level = (.24+.24*jet)/(1+(dist/22)**2);
+    this.playFoley('bowSpray', this.ctx.currentTime+dist/343, 1.12+.33*jet, level, this.fxPan(pan,.10));
+  },
+  dolphinBlow(x, y, z, size) {
+    const [dist, pan] = this.location(x,y,z), t = this.ctx.currentTime+dist/343;
+    const air = this.fxPan(pan,.08), level = size/(1+(dist/18)**2);
+    // The same breath as the whale's, shorter and without its low rumble.
+    this.burst(this.pink,t,.27*size,1850/size,.82,.46*level,'bandpass',air,.024,850);
+    this.burst(this.white,t+.015,.19*size,3200/size,.70,.16*level,'bandpass',air,.032,1600);
+  },
   blow(dist, pan = 0, breathFraction = 0, audibility = 1) {
     const t = this.ctx.currentTime + dist/343, level = audibility/(1+dist/85);
     const spout = this.fxPan(pan, .22);
