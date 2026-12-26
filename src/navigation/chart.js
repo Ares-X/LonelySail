@@ -1058,7 +1058,7 @@ const Chart = {
     if (p.mode==='arrived' && this.stopAtMark) {
       this.coastingUntil=S.simT+15;
     }
-    const overshot=!PassagePilot.target && p.mode!=='arrived' && S.simT<this.coastingUntil;
+    const overshot=!PassagePilot.target && !Boat.shoal && p.mode!=='arrived' && S.simT<this.coastingUntil;
     const compassAim = overshot ? null : SailTrial.currentGate ? SailTrial.bearing : p.aim;
     CompassTape.mark('course-mark', compassAim === null ? null : compassAim - p.heading);
     const steer=p.aim===null?'':chartSteeringText(p.aim,p.heading,p.windFrom,Boat.awa<drawingAngle(Boat.ship) && Boat.u<1 && Boat.drive<=0);
@@ -1066,7 +1066,10 @@ const Chart = {
     const fixKnown=!fogChartless(Weather.absZ());
     if (p.nav && fixKnown) {
       const remaining=navigationText('remaining',{distance:distanceText(p.nav.range)});
-      let route = bearingText(p.nav.bearing) + ' · ' + remaining;
+      // An offshore leg can stay on the chart after the crew has stowed
+      // the pole. Show its heading until the boat has room to turn.
+      const poling=p.offing && Boat.poleOut;
+      let route = bearingText(p.offing ? p.aim : p.nav.bearing) + ' · ' + remaining;
       if (p.anchored) {
         route=navigationText('chartAnchorRoute');
         note=navigationText('chartAnchorAdvice',{anchorage:CampShore.anchorage});
@@ -1078,11 +1081,12 @@ const Chart = {
         else if (I.kind==='harbour') note=navigationText('chartHarborArrived');
         else if (I===templeSite) note=navigationText('chartTempleArrived');
         else note=navigationText('chartLandmarkSighted',{place:chartedPlaceName(I)});
-      } else if (p.offing) {
+      } else if (poling) {
         route=remaining+' · '+navigationText('poleOut');
         note=navigationText('poleResume');
       } else if (p.mode === 'blocked') {
-        route=navigationText(Boat.shoal?'aground':'chartBlockedRoute'); note=navigationText(Boat.shoal?'poleHold':'chartBlockedAdvice');
+        route=navigationText(Boat.shoal ? (Boat.shoal.clear>0?'poleClear':'aground') : 'chartBlockedRoute');
+        note=navigationText(Boat.shoal ? (Boat.shoal.working?'poleWorking':'poleHold') : 'chartBlockedAdvice');
       } else if (p.mode === 'tack') {
         const bearing=bearingText(p.aim);
         route=remaining+'　'+navigationText(p.tack==='port'?'chartPortTackRoute':'chartStarboardTackRoute',{bearing})+' · '+
@@ -1097,7 +1101,7 @@ const Chart = {
       if (p.points.length>1 && p.mode!=='blocked') {
         route+=' · '+navigationText('coastDetour'); note+=navigationText('chartDetourAdvice',{distance:distanceText(p.nav.range)});
       }
-      if (PassagePilot.target===I && (p.mode==='direct' || p.mode==='tack')) {
+      if (!poling && PassagePilot.target===I && (p.mode==='direct' || p.mode==='tack')) {
         // Use the route through the turns, not instant VMG (negative on some
         // reaches). The pilot drops back to real time for the final approach.
         const speed=PassagePilot.cruiseSpeed;

@@ -143,16 +143,29 @@ async function driftingAngler(page) {
     }else{
       assert.ok(lead>=20,'seconds of drift warning: '+lead);
       await page.keyboard.press('f');
+      await page.evaluate(()=>sailQA.Chart.select(sailQA.HARBOURS.find(port=>port.id==='home')));
       await page.keyboard.down('z');
-      const elapsed=await page.evaluate(()=>{
+      const {elapsed,clearing}=await page.evaluate(()=>{
+        let clearing;
         for(let i=1;i<=1200;i++){
           sailQA.step(.1,0);
-          if(!sailQA.Boat.shoal)return i/10;
+          if(!sailQA.Boat.shoal)return {elapsed:i/10,clearing};
+          if(!clearing && sailQA.Boat.shoal.clear>0){
+            sailQA.Chart.updateRoute();
+            clearing=sailQA.byId('route').textContent;
+          }
         }
-        return null;
+        return {elapsed:null,clearing};
       });
       await page.keyboard.up('z');
       assert.ok(elapsed && elapsed<=120,'push-off seconds: '+elapsed);
+      assert.match(clearing,/已离滩/);
+      await page.evaluate(()=>{sailQA.step(.05);sailQA.Chart.updateRoute();});
+      assert.equal(await page.evaluate(()=>sailQA.Chart.pilotage().offing),true);
+      assert.doesNotMatch(await page.locator('#route').innerText(),/正在撑篙/);
+      await page.keyboard.press('g');await page.locator('#passage-start').click();
+      await page.evaluate(()=>{sailQA.step(.05);sailQA.Chart.updateRoute();});
+      assert.match(await page.locator('#route').innerText(),/正在撑篙/);
       console.log('Shoal warning and push-off (s)',lead,elapsed);
     }
   }
