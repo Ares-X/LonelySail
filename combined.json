@@ -1,0 +1,1155 @@
+{
+  "tree": "b270b429f5c43a1f80f084832f06d53cf89cfb3b",
+  "revisions": [
+    "172a786e6",
+    "7a6083c20",
+    "3f3fec3f0",
+    "c8934edd7",
+    "3ae914380"
+  ],
+  "samples": {
+    "all-new0": {
+      "marks": {
+        "launch": 50,
+        "entry-scheduled": 300,
+        "program-started": 595,
+        "controls-ready": 3984,
+        "click": 4115,
+        "departing": 4184,
+        "pipeline-ms": 13655,
+        "scene-presented": 14684,
+        "underway": 14684,
+        "ready": 14684,
+        "helm": 14684
+      },
+      "paint": [
+        [
+          "first-paint",
+          576
+        ],
+        [
+          "first-contentful-paint",
+          576
+        ]
+      ],
+      "program": [
+        "game.4e1eaf02d2bd60e7.js",
+        32,
+        322,
+        1797940
+      ],
+      "pipelineMs": 12642,
+      "buttons": [
+        [
+          293,
+          126,
+          791.609375,
+          152,
+          50
+        ]
+      ],
+      "shots": {
+        "cover": 574,
+        "sail": 14831,
+        "half": 15797,
+        "one": 15797,
+        "two": 16708,
+        "four": 18821
+      },
+      "sw": false,
+      "errors": [],
+      "gpu": [
+        "nvidia",
+        "blackwell",
+        ""
+      ],
+      "firstUses": {
+        "mip level": 4261,
+        "sea surface film": 13654,
+        "ocean spectral detail": 13654,
+        "bubble raft": 13654,
+        "sky reflection": 13935,
+        "vessel shadow": 13943,
+        "works shadow": 14146,
+        "island depth": 14152,
+        "island": 14194,
+        "boat": 14220,
+        "fishing tackle": 14250,
+        "wind in trees": 14250,
+        "harbour": 14256,
+        "port town": 14286,
+        "sky": 14288,
+        "hull imprint": 14289,
+        "hull evolve": 14289,
+        "water transform": 14289,
+        "hull spectrum": 14289,
+        "hull climb": 14289,
+        "hull froth": 14289,
+        "spray evolve": 14290,
+        "spray landing": 14290,
+        "hull raise": 14290,
+        "hull surface": 14290,
+        "ripple bake": 14290,
+        "sun net": 14296,
+        "ocean": 14311,
+        "island resolve": 14312,
+        "ocean resolve": 14313,
+        "sky upsample": 14315,
+        "depth resolve": 14320,
+        "low sea mist": 14320,
+        "sea mist depth resolve": 14320,
+        "lantern fog": 14320,
+        "spray blobs": 14320,
+        "filtered rigging": 14321,
+        "glow": 14321,
+        "spray surface": 14322,
+        "bright": 14322,
+        "down": 14322,
+        "up": 14322,
+        "sun beams": 14322,
+        "comp": 14322,
+        "offshore air": 15415,
+        "flying fish surface rings": 15828,
+        "pts": 16034
+      },
+      "longestRafIntervalFirst3s": 261,
+      "sync": [],
+      "shaderPrograms": [
+        [
+          "harbour",
+          1012,
+          1012,
+          1,
+          6,
+          13404
+        ],
+        [
+          "wind in trees",
+          1012,
+          1012,
+          1,
+          6,
+          5984
+        ],
+        [
+          "boat",
+          1012,
+          1012,
+          1,
+          6,
+          13349
+        ],
+        [
+          "wind in trees",
+          5984,
+          5984,
+          4,
+          6,
+          6013
+        ],
+        [
+          "boat",
+          13349,
+          13349,
+          1,
+          6,
+          13617
+        ],
+        [
+          "boat",
+          13349,
+          13349,
+          1,
+          6,
+          13574
+        ],
+        [
+          "boat",
+          13349,
+          13349,
+          1,
+          6,
+          13627
+        ],
+        [
+          "boat",
+          13350,
+          13350,
+          4,
+          6,
+          13594
+        ],
+        [
+          "boat",
+          13350,
+          13350,
+          4,
+          6,
+          13607
+        ],
+        [
+          "boat",
+          13350,
+          13350,
+          4,
+          6,
+          13584
+        ],
+        [
+          "boat",
+          13350,
+          13350,
+          1,
+          6,
+          13579
+        ],
+        [
+          "boat",
+          13350,
+          13350,
+          1,
+          6,
+          13602
+        ],
+        [
+          "boat",
+          13350,
+          13350,
+          1,
+          6,
+          13586
+        ],
+        [
+          "boat",
+          13350,
+          13350,
+          1,
+          6,
+          13594
+        ],
+        [
+          "harbour",
+          13404,
+          13404,
+          4,
+          6,
+          13652
+        ],
+        [
+          "harbour",
+          13404,
+          13404,
+          1,
+          6,
+          13645
+        ],
+        [
+          "harbour",
+          13404,
+          13404,
+          4,
+          6,
+          13643
+        ]
+      ]
+    },
+    "all-new1": {
+      "marks": {
+        "entry-scheduled": 36,
+        "launch": 310,
+        "program-started": 447,
+        "controls-ready": 3265,
+        "click": 4228,
+        "departing": 4352,
+        "pipeline-ms": 7816,
+        "scene-presented": 8710,
+        "direct-voyage": 8710,
+        "underway": 8710,
+        "ready": 8710,
+        "helm": 8710
+      },
+      "paint": [
+        [
+          "first-paint",
+          332
+        ],
+        [
+          "first-contentful-paint",
+          332
+        ]
+      ],
+      "program": [
+        "game.4e1eaf02d2bd60e7.js",
+        17,
+        318,
+        0
+      ],
+      "pipelineMs": 7097,
+      "buttons": [
+        [
+          310,
+          126,
+          791.609375,
+          152,
+          50
+        ]
+      ],
+      "shots": {
+        "cover": 623,
+        "sail": 8847,
+        "half": 10181,
+        "one": 10181,
+        "two": 10779,
+        "four": 12934
+      },
+      "sw": true,
+      "errors": [],
+      "gpu": [
+        "nvidia",
+        "blackwell",
+        ""
+      ],
+      "firstUses": {
+        "mip level": 3460,
+        "sea surface film": 7815,
+        "ocean spectral detail": 7815,
+        "bubble raft": 7815,
+        "offshore air": 8060,
+        "sky reflection": 8061,
+        "vessel shadow": 8068,
+        "works shadow": 8253,
+        "island depth": 8255,
+        "island": 8286,
+        "boat": 8299,
+        "fishing tackle": 8310,
+        "wind in trees": 8310,
+        "harbour": 8314,
+        "port town": 8340,
+        "sky": 8342,
+        "hull imprint": 8342,
+        "hull evolve": 8342,
+        "water transform": 8342,
+        "hull spectrum": 8342,
+        "hull climb": 8342,
+        "hull froth": 8342,
+        "spray evolve": 8342,
+        "spray landing": 8342,
+        "hull raise": 8342,
+        "hull surface": 8342,
+        "ripple bake": 8342,
+        "sun net": 8348,
+        "ocean": 8361,
+        "island resolve": 8362,
+        "ocean resolve": 8362,
+        "sky upsample": 8364,
+        "depth resolve": 8367,
+        "spray blobs": 8368,
+        "filtered rigging": 8368,
+        "spray surface": 8368,
+        "bright": 8368,
+        "down": 8368,
+        "up": 8368,
+        "comp": 8368,
+        "sun beams": 9112,
+        "flying fish surface rings": 9591,
+        "pts": 10885
+      },
+      "longestRafIntervalFirst3s": 244,
+      "sync": [],
+      "shaderPrograms": [
+        [
+          "harbour",
+          716,
+          717,
+          1,
+          6,
+          7543
+        ],
+        [
+          "wind in trees",
+          717,
+          717,
+          1,
+          6,
+          4903
+        ],
+        [
+          "boat",
+          717,
+          717,
+          1,
+          6,
+          7558
+        ],
+        [
+          "near trees",
+          3444,
+          3444,
+          1,
+          6,
+          5211
+        ],
+        [
+          "near trees",
+          3444,
+          3444,
+          4,
+          6,
+          5193
+        ],
+        [
+          "wind in trees",
+          4903,
+          4904,
+          4,
+          6,
+          4942
+        ],
+        [
+          "harbour",
+          7543,
+          7543,
+          4,
+          6,
+          7773
+        ],
+        [
+          "harbour",
+          7543,
+          7543,
+          1,
+          6,
+          7749
+        ],
+        [
+          "harbour",
+          7543,
+          7543,
+          4,
+          6,
+          7761
+        ],
+        [
+          "boat",
+          7558,
+          7558,
+          1,
+          6,
+          7800
+        ],
+        [
+          "boat",
+          7558,
+          7558,
+          1,
+          6,
+          7813
+        ],
+        [
+          "boat",
+          7558,
+          7558,
+          1,
+          6,
+          7800
+        ],
+        [
+          "boat",
+          7558,
+          7558,
+          4,
+          6,
+          7781
+        ],
+        [
+          "boat",
+          7558,
+          7558,
+          4,
+          6,
+          7802
+        ],
+        [
+          "boat",
+          7558,
+          7558,
+          4,
+          6,
+          7791
+        ],
+        [
+          "boat",
+          7558,
+          7558,
+          1,
+          6,
+          7808
+        ],
+        [
+          "boat",
+          7558,
+          7558,
+          1,
+          6,
+          7808
+        ],
+        [
+          "boat",
+          7558,
+          7558,
+          1,
+          6,
+          7800
+        ],
+        [
+          "boat",
+          7558,
+          7558,
+          1,
+          6,
+          7796
+        ]
+      ]
+    },
+    "all-mang0": {
+      "marks": {
+        "launch": 232,
+        "entry-scheduled": 495,
+        "program-started": 658,
+        "controls-ready": 3853,
+        "pipeline-ms": 7942,
+        "scene-presented": 8138,
+        "ready": 8138,
+        "shotcover": [
+          9643,
+          11321
+        ],
+        "click": 14490,
+        "direct-voyage": 15100,
+        "underway": 15100,
+        "helm": 15100
+      },
+      "paint": [
+        [
+          "first-paint",
+          508
+        ],
+        [
+          "first-contentful-paint",
+          508
+        ]
+      ],
+      "program": [
+        "game.4e1eaf02d2bd60e7.js",
+        214,
+        518,
+        1797940
+      ],
+      "pipelineMs": 6870,
+      "buttons": [
+        [
+          486,
+          126,
+          791.609375,
+          152,
+          50
+        ]
+      ],
+      "shots": {
+        "cover": 14400,
+        "sail": 15401,
+        "half": 15602,
+        "one": 16263,
+        "two": 17479,
+        "four": 19857,
+        "six": 21143
+      },
+      "sw": false,
+      "errors": [],
+      "gpu": [
+        "nvidia",
+        "blackwell",
+        ""
+      ],
+      "firstUses": {
+        "mip level": 4788,
+        "sea surface film": 7941,
+        "ocean spectral detail": 7941,
+        "bubble raft": 7942,
+        "sky reflection": 7962,
+        "vessel shadow": 7971,
+        "island depth": 8088,
+        "island": 8089,
+        "fishing tackle": 8107,
+        "harbour": 8108,
+        "boat": 8109,
+        "sky": 8110,
+        "hull imprint": 8111,
+        "hull evolve": 8111,
+        "water transform": 8111,
+        "hull spectrum": 8111,
+        "hull climb": 8111,
+        "hull froth": 8111,
+        "spray evolve": 8112,
+        "spray landing": 8112,
+        "hull raise": 8112,
+        "hull surface": 8112,
+        "ripple bake": 8112,
+        "ocean": 8131,
+        "island resolve": 8133,
+        "ocean resolve": 8133,
+        "sky upsample": 8134,
+        "depth resolve": 8135,
+        "spray blobs": 8135,
+        "filtered rigging": 8135,
+        "spray surface": 8136,
+        "bright": 8137,
+        "down": 8137,
+        "up": 8137,
+        "sun beams": 8137,
+        "comp": 8137,
+        "offshore air": 15262,
+        "canopy shadow": 15341,
+        "wind in trees": 15365,
+        "sun net": 15370,
+        "near trees": 15372,
+        "low sea mist": 15372,
+        "sea mist depth resolve": 15372,
+        "flying fish surface rings": 15556,
+        "pts": 18213
+      },
+      "longestRafIntervalFirst3s": 177,
+      "sync": [],
+      "shaderPrograms": [
+        [
+          "harbour",
+          1070,
+          1070,
+          1,
+          6,
+          7601
+        ],
+        [
+          "wind in trees",
+          1070,
+          1070,
+          1,
+          6,
+          5256
+        ],
+        [
+          "boat",
+          1071,
+          1071,
+          1,
+          6,
+          7694
+        ],
+        [
+          "near trees",
+          4487,
+          4487,
+          1,
+          6,
+          5417
+        ],
+        [
+          "near trees",
+          4487,
+          4487,
+          4,
+          6,
+          5426
+        ],
+        [
+          "wind in trees",
+          5256,
+          5256,
+          4,
+          6,
+          5289
+        ],
+        [
+          "harbour",
+          7601,
+          7601,
+          4,
+          6,
+          7751
+        ],
+        [
+          "harbour",
+          7601,
+          7601,
+          1,
+          6,
+          7749
+        ],
+        [
+          "harbour",
+          7601,
+          7601,
+          4,
+          6,
+          7762
+        ],
+        [
+          "boat",
+          7694,
+          7694,
+          1,
+          6,
+          7930
+        ],
+        [
+          "boat",
+          7694,
+          7694,
+          1,
+          6,
+          7924
+        ],
+        [
+          "boat",
+          7694,
+          7694,
+          1,
+          6,
+          7933
+        ],
+        [
+          "boat",
+          7694,
+          7694,
+          4,
+          6,
+          7914
+        ],
+        [
+          "boat",
+          7694,
+          7694,
+          4,
+          6,
+          7924
+        ],
+        [
+          "boat",
+          7694,
+          7694,
+          4,
+          6,
+          7920
+        ],
+        [
+          "boat",
+          7694,
+          7694,
+          1,
+          6,
+          7925
+        ],
+        [
+          "boat",
+          7694,
+          7694,
+          1,
+          6,
+          7939
+        ],
+        [
+          "boat",
+          7694,
+          7694,
+          1,
+          6,
+          7914
+        ],
+        [
+          "boat",
+          7694,
+          7694,
+          1,
+          6,
+          7928
+        ]
+      ]
+    },
+    "all-mang1": {
+      "marks": {
+        "entry-scheduled": 28,
+        "launch": 284,
+        "program-started": 436,
+        "controls-ready": 3555,
+        "pipeline-ms": 7796,
+        "scene-presented": 7968,
+        "ready": 7968,
+        "shotcover": [
+          8335,
+          12740
+        ],
+        "click": 15260,
+        "direct-voyage": 15860,
+        "underway": 15860,
+        "helm": 15860
+      },
+      "paint": [
+        [
+          "first-paint",
+          304
+        ],
+        [
+          "first-contentful-paint",
+          304
+        ]
+      ],
+      "program": [
+        "game.4e1eaf02d2bd60e7.js",
+        9,
+        306,
+        0
+      ],
+      "pipelineMs": 7090,
+      "buttons": [
+        [
+          284,
+          126,
+          791.609375,
+          152,
+          50
+        ]
+      ],
+      "shots": {
+        "cover": 15129,
+        "sail": 16172,
+        "half": 16526,
+        "one": 16915,
+        "two": 18146,
+        "four": 20058,
+        "six": 22053
+      },
+      "sw": true,
+      "errors": [],
+      "gpu": [
+        "nvidia",
+        "blackwell",
+        ""
+      ],
+      "firstUses": {
+        "mip level": 3702,
+        "sea surface film": 7795,
+        "ocean spectral detail": 7795,
+        "bubble raft": 7795,
+        "sky reflection": 7813,
+        "vessel shadow": 7820,
+        "island depth": 7930,
+        "island": 7931,
+        "fishing tackle": 7944,
+        "harbour": 7944,
+        "boat": 7945,
+        "sky": 7945,
+        "hull imprint": 7945,
+        "hull evolve": 7945,
+        "water transform": 7945,
+        "hull spectrum": 7945,
+        "hull climb": 7945,
+        "hull froth": 7946,
+        "spray evolve": 7946,
+        "spray landing": 7946,
+        "hull raise": 7946,
+        "hull surface": 7946,
+        "ripple bake": 7946,
+        "ocean": 7965,
+        "island resolve": 7966,
+        "ocean resolve": 7966,
+        "sky upsample": 7967,
+        "depth resolve": 7967,
+        "spray blobs": 7967,
+        "filtered rigging": 7967,
+        "spray surface": 7967,
+        "pts": 7967,
+        "bright": 7967,
+        "down": 7967,
+        "up": 7967,
+        "sun beams": 7968,
+        "comp": 7968,
+        "offshore air": 16021,
+        "canopy shadow": 16090,
+        "wind in trees": 16112,
+        "sun net": 16117,
+        "near trees": 16119,
+        "flying fish surface rings": 16405,
+        "low sea mist": 16918,
+        "sea mist depth resolve": 16918
+      },
+      "longestRafIntervalFirst3s": 159,
+      "sync": [],
+      "shaderPrograms": [
+        [
+          "harbour",
+          704,
+          704,
+          1,
+          6,
+          7516
+        ],
+        [
+          "wind in trees",
+          704,
+          704,
+          1,
+          6,
+          4991
+        ],
+        [
+          "boat",
+          704,
+          704,
+          1,
+          6,
+          7547
+        ],
+        [
+          "near trees",
+          4260,
+          4260,
+          1,
+          6,
+          5191
+        ],
+        [
+          "near trees",
+          4260,
+          4260,
+          4,
+          6,
+          5177
+        ],
+        [
+          "wind in trees",
+          4991,
+          4992,
+          4,
+          6,
+          5025
+        ],
+        [
+          "harbour",
+          7516,
+          7516,
+          4,
+          6,
+          7708
+        ],
+        [
+          "harbour",
+          7516,
+          7516,
+          1,
+          6,
+          7710
+        ],
+        [
+          "harbour",
+          7516,
+          7516,
+          4,
+          6,
+          7711
+        ],
+        [
+          "boat",
+          7547,
+          7547,
+          1,
+          6,
+          7793
+        ],
+        [
+          "boat",
+          7547,
+          7547,
+          1,
+          6,
+          7778
+        ],
+        [
+          "boat",
+          7547,
+          7547,
+          1,
+          6,
+          7749
+        ],
+        [
+          "boat",
+          7547,
+          7547,
+          4,
+          6,
+          7757
+        ],
+        [
+          "boat",
+          7547,
+          7547,
+          4,
+          6,
+          7793
+        ],
+        [
+          "boat",
+          7547,
+          7547,
+          4,
+          6,
+          7777
+        ],
+        [
+          "boat",
+          7547,
+          7547,
+          1,
+          6,
+          7777
+        ],
+        [
+          "boat",
+          7547,
+          7547,
+          1,
+          6,
+          7793
+        ],
+        [
+          "boat",
+          7547,
+          7547,
+          1,
+          6,
+          7759
+        ],
+        [
+          "boat",
+          7547,
+          7547,
+          1,
+          6,
+          7778
+        ]
+      ]
+    },
+    "clean-new0": {
+      "marks": {
+        "entry-scheduled": 47,
+        "launch": 326,
+        "program-started": 669,
+        "controls-ready": 4039,
+        "click": 4250,
+        "departing": 4310,
+        "pipeline-ms": 8728,
+        "scene-presented": 9688,
+        "underway": 9688,
+        "ready": 9688,
+        "helm": 9688
+      },
+      "paint": [
+        [
+          "first-paint",
+          612
+        ],
+        [
+          "first-contentful-paint",
+          612
+        ]
+      ],
+      "program": [
+        "game.4e1eaf02d2bd60e7.js",
+        25,
+        354,
+        1797940
+      ],
+      "pipelineMs": 7668,
+      "buttons": [
+        [
+          326,
+          126,
+          791.609375,
+          152,
+          50
+        ]
+      ],
+      "sw": false,
+      "errors": [],
+      "gpu": [
+        "nvidia",
+        "blackwell",
+        ""
+      ],
+      "firstUses": {},
+      "longestRafIntervalFirst3s": 282,
+      "sync": [],
+      "shaderPrograms": []
+    },
+    "clean-new1": {
+      "marks": {
+        "entry-scheduled": 37,
+        "launch": 373,
+        "program-started": 527,
+        "controls-ready": 3366,
+        "click": 3378,
+        "departing": 3416,
+        "direct-voyage": 3578,
+        "underway": 3578,
+        "pipeline-ms": 7778,
+        "scene-presented": 9119,
+        "ready": 9119,
+        "helm": 9119
+      },
+      "paint": [
+        [
+          "first-paint",
+          392
+        ],
+        [
+          "first-contentful-paint",
+          392
+        ]
+      ],
+      "program": [
+        "game.4e1eaf02d2bd60e7.js",
+        17,
+        393,
+        0
+      ],
+      "pipelineMs": 6981,
+      "buttons": [
+        [
+          373,
+          126,
+          791.609375,
+          152,
+          50
+        ],
+        [
+          3845,
+          40,
+          74,
+          86,
+          44
+        ]
+      ],
+      "sw": true,
+      "errors": [],
+      "gpu": [
+        "nvidia",
+        "blackwell",
+        ""
+      ],
+      "firstUses": {},
+      "longestRafIntervalFirst3s": 158,
+      "sync": [],
+      "shaderPrograms": []
+    }
+  }
+}
