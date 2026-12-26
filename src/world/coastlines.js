@@ -24,7 +24,7 @@ import { homeCliff } from './home-relief.js';
 import { farmed, lookout } from './home-farms.js';
 import { addPalms } from './palm-grove.js';
 import { TURF_CELL, TURF_REACH, addShoreTurf } from './shore-turf.js';
-import { TURNS, boleAt, growTrees, low, sorts } from './near-trees.js';
+import { TURNS, boleAt, growTrees, low, sorts, stand } from './near-trees.js';
 import { stilts } from './mangroves.js';
 import { ShorePropagation } from './shore-propagation.js';
 import { addCliffFall, addQuayArmour, addShoreBoulder, buildDagonTablet, placeShoreRocks } from './landmarks.js';
@@ -1788,10 +1788,17 @@ function* buildShoreTurf(I,cx,cz,near){
     (r,x,y,z,w)=>addShoreBoulder(B,I,r,x,y,z,w,w*(.6+.35*r()),w*(.5+.4*r()),stone,r()*TAU));
   return B.build();
 }
-// The near trees' meshes. First asked for just ahead of the island's own wood, so they are there before the eye is.
-function nearTreeMeshes(I){
+// A voyage can go on from a berth beside a wood. What its first picture shows of that wood is then built at once, behind
+// the opening page, and not between the frames that follow.
+function woodAtDeparture(I){
+  if(scenePresented || !underway || !wooded(I))return false;
+  const x=Waves.originX+Boat.x, z=Waves.originZ+Boat.z, dx=Globe.dx(x-I.x), dz=z-I.z;
+  return Math.hypot(dx,dz)-I.R*islShapeJ(I,Math.atan2(dz,dx))<stand.to;
+}
+// The near trees' meshes, one set for every wood. First asked for just ahead of the island's own wood, so they are there before the eye is.
+function nearTreeMeshes(I,immediate=false){
   if(!wooded(I))return null;
-  return (nearbyScenery.get('near trees') || requestScenery('near trees',I.x,I.z,I.R+4500,growTrees())).mesh;
+  return (nearbyScenery.get('near trees') || requestScenery('near trees',I.x,I.z,I.R+4500,growTrees(),immediate)).mesh;
 }
 // Cells of standing grass follow the eye along any surveyed shore.
 function collectShoreTurf(I,lx,lz,eye,vp,out){
@@ -1827,7 +1834,7 @@ function collectMainlandBanks(I,lx,lz,eye,vp,out){
       // The hill trees may extend >1 km inland. Retain from their joint
       // bounding circle with a further kilometre for a returning boat.
       const centreX=I.x+middle*Math.cos(a),centreZ=I.z+middle*Math.sin(a);
-      bank=requestScenery(key,centreX,centreZ,3100+.5*forestReach,buildMainlandBank(I,sector,count));
+      bank=requestScenery(key,centreX,centreZ,3100+.5*forestReach,buildMainlandBank(I,sector,count),woodAtDeparture(I));
     }
     if(bank.mesh?.count)out.push(bank.mesh);
   }
@@ -1945,7 +1952,7 @@ function* buildGroveWood(I,branches){
 
 // Their stilts are finer still. They are built between frames well before they can be made out, or at once for a voyage
 // that starts among them, before its first frame.
-function groveStilts(I,immediate=false){
+function groveStilts(I,immediate=woodAtDeparture(I)){
   const key=I.s+'/stilts';
   const entry=nearbyScenery.get(key) || requestScenery(key,I.x,I.z,I.R+2600,buildGroveStilts(I.groveRoots));
   if(immediate && entry.steps){
@@ -1972,4 +1979,4 @@ function* buildGroveStilts(roots){
 // Queued and resident coastal work, for the diagnostic panel (#435).
 const coastWork = () => ({tiles:pendingCoastalTiles.size, scenery:pendingScenery.size, groves:pendingGroves.size,
   shoreJobs:ShorePropagation.jobs.length, resident:nearbyScenery.size});
-export { addLedge, needleTone, noRelief, WoodlandMesh, ISL_CELL, Islands, coastWork, SleeperPassage, addIslandScrub, bindCoastalSurvey, islandAttributes, reliefInstances, buildAtollGrove, buildIslandMesh, buildPalmGrove, buildScrubMesh, coastalRadius, coastalSurvey, collectMainlandBanks, collectShoreTurf, finishScenery, groveStilts, islHeightJ, islShapeJ, strandBed, islandMeshRows, nearbyScenery, nearTreeMeshes, needleIslandRows, needleSurveyMesh, outerSkerries, polarSceneryView, prepareGroveWood, releaseDistantScenery, requestScenery, scheduleCoastWork, islandSightRange };
+export { addLedge, woodAtDeparture, needleTone, noRelief, WoodlandMesh, ISL_CELL, Islands, coastWork, SleeperPassage, addIslandScrub, bindCoastalSurvey, islandAttributes, reliefInstances, buildAtollGrove, buildIslandMesh, buildPalmGrove, buildScrubMesh, coastalRadius, coastalSurvey, collectMainlandBanks, collectShoreTurf, finishScenery, groveStilts, islHeightJ, islShapeJ, strandBed, islandMeshRows, nearbyScenery, nearTreeMeshes, needleIslandRows, needleSurveyMesh, outerSkerries, polarSceneryView, prepareGroveWood, releaseDistantScenery, requestScenery, scheduleCoastWork, islandSightRange };

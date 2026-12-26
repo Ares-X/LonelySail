@@ -15,7 +15,8 @@ import { ripplePipelines } from './passes/ripples.js';
 import { breakerStrip } from './passes/shore-breakers.js';
 import { bindWindPatches } from './voyage-uniforms.js';
 import { railOverflowMesh, rigSpanMesh, sprayPointMesh, vesselLayout } from '../vessels/vessel-mesh.js';
-import { islandAttributes, reliefInstances } from '../world/coastlines.js';
+import { standAtDeparture } from './passes/near-trees.js';
+import { Islands, islandAttributes, nearTreeMeshes, reliefInstances, woodAtDeparture } from '../world/coastlines.js';
 
 let pipelinesReady=false, templeReady=false;
 // Every pipeline of one tier's frame: with the scene drawn into a multisampled target (the high and medium tiers), or
@@ -149,7 +150,7 @@ function finishStartupPrograms() {
 // Pipelines compile off the main thread while the CPU builds the world. The tier compiled here is the one the first
 // scene targets are allocated for; the other follows once the first frame can be drawn, so that a switch of tier finds its
 // pipelines compiled (targets.js waits for them if it comes sooner).
-function startRenderer(onReady, templeView) {
+function startRenderer(onReady, templeView, voyagePlaced) {
   rememberRenderLevel();
   const multisampled=!RT.skipMSAA && RenderResolution.profile().multisample, started=performance.now();
   bootWork('world',1,1);
@@ -171,8 +172,16 @@ function startRenderer(onReady, templeView) {
     bootWork('renderer',0,uses.length);
     return Promise.all([preparePipelines(uses,(done,total,fraction)=>bootWork('renderer',done,total,fraction)),utilitiesReady]);
   });
+  // The ledger can finish on either side of the renderer. Grow the meshes while the GPU compiles.
+  const trees=voyagePlaced?.then(()=>{
+    const wood=Islands.active.find(woodAtDeparture);
+    if (!wood || PR.nearTree.absent) return;
+    const standing=standAtDeparture();
+    nearTreeMeshes(wood,true);
+    return standing;
+  });
   tierPipelines.begin(multisampled,compiled);
-  compiled.then(()=>{
+  Promise.all([compiled,trees]).then(()=>{
     if (runtimeHalted) return;
     document.documentElement.dataset.pipelineMs=Math.round(performance.now()-started);
     finishStartupPrograms();

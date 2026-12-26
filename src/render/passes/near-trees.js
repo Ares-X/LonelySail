@@ -5,15 +5,23 @@ import { State, draw, preparePipelines, targetFormat, vertexLayout } from '../gp
 import { PR } from '../programs.js';
 
 // Most voyages never pass such a wood, so its pipelines compile at the first one, off the main thread. The cards stand
-// until then and give way over a second and a half, outwards from the eye.
+// until then and give way over a second and a half, outwards from the eye. A voyage that goes on beside one waits for
+// them behind the opening page, and its trees stand in the first picture.
 let pipelines=null, ready=false, since=null, grown=0;
-function nearTreesReady(meshes,now) {
-  if(!meshes || PR.nearTree.absent)return false;
-  pipelines ||= preparePipelines([
+function prepareNearTrees() {
+  return pipelines ||= preparePipelines([
     ...[1,4].map(samples=>[PR.nearTree,targetFormat([COLOR_FORMAT],DEPTH_FORMAT,samples),vertexLayout(...nearTreeLayout),State.opaque]),
     [PR.nearTreeShadow,targetFormat([],DEPTH_FORMAT),vertexLayout(...nearTreeLayout),State.caster]
   ]).then(()=>{ ready=true; });
-  if(ready && now!==undefined){ since??=now; grown=clamp((now-since)/1500,0,1); }
+}
+async function standAtDeparture(){
+  await prepareNearTrees();
+  grown=1;
+}
+function nearTreesReady(meshes,now) {
+  if(!meshes || PR.nearTree.absent)return false;
+  prepareNearTrees();
+  if(ready && grown<1 && now!==undefined){ since??=now; grown=clamp((now-since)/1500,0,1); }
   return ready && grown>0;
 }
 // Where the first and the last turn's cards have taken over, and over how many metres; everywhere while no near trees stand.
@@ -27,4 +35,4 @@ function drawNearTrees(program,state,meshes,woods,model,eye,seen,coarse) {
   for(const {mesh,streamed,count} of standing(meshes))draw(program,mesh,state,0,mesh.count,count,streamed);
 }
 
-export { cardStand, drawNearTrees, nearTreesReady };
+export { cardStand, drawNearTrees, nearTreesReady, standAtDeparture };
