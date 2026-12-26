@@ -1,0 +1,1386 @@
+{
+  "baseline0": {
+    "marks": {
+      "entry-scheduled": 52,
+      "launch": 322,
+      "program-started": 595,
+      "controls-ready": 3128,
+      "click": 11309,
+      "departing": 11379,
+      "pipeline-ms": 17466,
+      "scene-presented": 18445,
+      "underway": 18445,
+      "ready": 18445,
+      "helm": 18445
+    },
+    "sw": false,
+    "paint": [
+      [
+        "first-paint",
+        540
+      ],
+      [
+        "first-contentful-paint",
+        540
+      ]
+    ],
+    "program": [
+      "game.2819b72fd6bdaf76.js",
+      31,
+      334,
+      1797299
+    ],
+    "gpu": [
+      "nvidia",
+      "blackwell",
+      ""
+    ],
+    "compile": "14334",
+    "last": [
+      [
+        "boat",
+        3131,
+        3131,
+        1,
+        6,
+        17462
+      ],
+      [
+        "boat",
+        3131,
+        3131,
+        1,
+        6,
+        17327
+      ],
+      [
+        "boat",
+        3131,
+        3131,
+        1,
+        6,
+        17103
+      ],
+      [
+        "boat",
+        3131,
+        3131,
+        1,
+        6,
+        17095
+      ],
+      [
+        "boat",
+        3131,
+        3131,
+        4,
+        6,
+        16360
+      ]
+    ],
+    "sync": [
+      [
+        "works shadow",
+        17944,
+        17944,
+        1,
+        6
+      ],
+      [
+        "harbour",
+        18021,
+        18021,
+        1,
+        6
+      ],
+      [
+        "harbour",
+        18102,
+        18102,
+        4,
+        6
+      ],
+      [
+        "filtered rigging",
+        18108,
+        18108,
+        1,
+        1
+      ]
+    ],
+    "rafMaxGap3s": 243,
+    "errors": []
+  },
+  "baseline1": {
+    "marks": {
+      "entry-scheduled": 36,
+      "launch": 331,
+      "program-started": 465,
+      "controls-ready": 2656,
+      "click": 13357,
+      "departing": 13370,
+      "pipeline-ms": 16172,
+      "scene-presented": 17128,
+      "direct-voyage": 17128,
+      "underway": 17128,
+      "ready": 17128,
+      "helm": 17128
+    },
+    "sw": true,
+    "paint": [
+      [
+        "first-paint",
+        348
+      ],
+      [
+        "first-contentful-paint",
+        348
+      ]
+    ],
+    "program": [
+      "game.2819b72fd6bdaf76.js",
+      16,
+      341,
+      0
+    ],
+    "gpu": [
+      "nvidia",
+      "blackwell",
+      ""
+    ],
+    "compile": "13514",
+    "last": [
+      [
+        "boat",
+        2659,
+        2659,
+        1,
+        6,
+        16170
+      ],
+      [
+        "boat",
+        2659,
+        2659,
+        1,
+        6,
+        16024
+      ],
+      [
+        "boat",
+        2659,
+        2659,
+        1,
+        6,
+        15850
+      ],
+      [
+        "boat",
+        2659,
+        2659,
+        1,
+        6,
+        15701
+      ],
+      [
+        "boat",
+        2659,
+        2659,
+        4,
+        6,
+        15285
+      ]
+    ],
+    "sync": [
+      [
+        "works shadow",
+        16592,
+        16592,
+        1,
+        6
+      ],
+      [
+        "harbour",
+        16655,
+        16655,
+        1,
+        6
+      ],
+      [
+        "harbour",
+        16784,
+        16784,
+        4,
+        6
+      ],
+      [
+        "filtered rigging",
+        16788,
+        16788,
+        1,
+        1
+      ]
+    ],
+    "rafMaxGap3s": 249,
+    "errors": []
+  },
+  "third0": {
+    "marks": {
+      "entry-scheduled": 49,
+      "launch": 327,
+      "program-started": 654,
+      "click": 699,
+      "departing": 739,
+      "controls-ready": 4069,
+      "pipeline-ms": 9122,
+      "scene-presented": 10093,
+      "underway": 10093,
+      "ready": 10093,
+      "helm": 10093
+    },
+    "sw": false,
+    "paint": [
+      [
+        "first-paint",
+        596
+      ],
+      [
+        "first-contentful-paint",
+        596
+      ]
+    ],
+    "program": [
+      "game.3aee131cfa25f5cc.js",
+      27,
+      349,
+      1797478
+    ],
+    "gpu": [
+      "nvidia",
+      "blackwell",
+      ""
+    ],
+    "compile": "8050",
+    "last": [
+      [
+        "boat",
+        9086,
+        9086,
+        4,
+        6,
+        9119
+      ],
+      [
+        "boat",
+        9086,
+        9086,
+        1,
+        6,
+        9119
+      ],
+      [
+        "boat",
+        9086,
+        9086,
+        1,
+        6,
+        9115
+      ],
+      [
+        "boat",
+        9086,
+        9086,
+        1,
+        6,
+        9113
+      ],
+      [
+        "boat",
+        9086,
+        9086,
+        1,
+        6,
+        9111
+      ]
+    ],
+    "sync": [],
+    "rafMaxGap3s": 283,
+    "errors": []
+  },
+  "third1": {
+    "marks": {
+      "entry-scheduled": 38,
+      "launch": 348,
+      "program-started": 492,
+      "controls-ready": 3304,
+      "click": 3427,
+      "departing": 3438,
+      "direct-voyage": 3477,
+      "underway": 3477,
+      "pipeline-ms": 9665,
+      "scene-presented": 11011,
+      "ready": 11011,
+      "helm": 11011
+    },
+    "sw": true,
+    "paint": [
+      [
+        "first-paint",
+        368
+      ],
+      [
+        "first-contentful-paint",
+        368
+      ]
+    ],
+    "program": [
+      "game.3aee131cfa25f5cc.js",
+      16,
+      371,
+      0
+    ],
+    "gpu": [
+      "nvidia",
+      "blackwell",
+      ""
+    ],
+    "compile": "8870",
+    "last": [
+      [
+        "near trees",
+        3477,
+        3478,
+        1,
+        6,
+        9663
+      ],
+      [
+        "near trees",
+        3478,
+        3478,
+        4,
+        6,
+        9628
+      ],
+      [
+        "boat",
+        8710,
+        8710,
+        1,
+        6,
+        8746
+      ],
+      [
+        "boat",
+        8710,
+        8710,
+        1,
+        6,
+        8744
+      ],
+      [
+        "boat",
+        8710,
+        8710,
+        1,
+        6,
+        8741
+      ]
+    ],
+    "sync": [],
+    "rafMaxGap3s": 205,
+    "errors": []
+  },
+  "formal0": {
+    "marks": {
+      "entry-scheduled": 49,
+      "launch": 334,
+      "program-started": 637,
+      "controls-ready": 3825,
+      "click": 6561,
+      "departing": 6614,
+      "pipeline-ms": 8829,
+      "scene-presented": 9765,
+      "underway": 9765,
+      "ready": 9765,
+      "helm": 9765
+    },
+    "buttons": [
+      [
+        334,
+        126,
+        791.609375,
+        152,
+        50
+      ],
+      [
+        4029,
+        126,
+        729.609375,
+        152,
+        50
+      ]
+    ],
+    "sw": false,
+    "paint": [
+      [
+        "first-paint",
+        580
+      ],
+      [
+        "first-contentful-paint",
+        580
+      ]
+    ],
+    "program": [
+      "game.3aee131cfa25f5cc.js",
+      23,
+      356,
+      1797478
+    ],
+    "gpu": [
+      "nvidia",
+      "blackwell",
+      ""
+    ],
+    "compile": "7823",
+    "last": [],
+    "sync": [],
+    "rafMaxGap3s": 253,
+    "errors": []
+  },
+  "formal1": {
+    "marks": {
+      "entry-scheduled": 36,
+      "launch": 317,
+      "program-started": 502,
+      "click": 508,
+      "departing": 513,
+      "controls-ready": 3479,
+      "direct-voyage": 3623,
+      "underway": 3623,
+      "pipeline-ms": 9884,
+      "scene-presented": 11268,
+      "ready": 11268,
+      "helm": 11268
+    },
+    "buttons": [
+      [
+        317,
+        126,
+        791.609375,
+        152,
+        50
+      ],
+      [
+        3899,
+        40,
+        74,
+        86,
+        44
+      ]
+    ],
+    "sw": true,
+    "paint": [
+      [
+        "first-paint",
+        336
+      ],
+      [
+        "first-contentful-paint",
+        336
+      ]
+    ],
+    "program": [
+      "game.3aee131cfa25f5cc.js",
+      16,
+      338,
+      0
+    ],
+    "gpu": [
+      "nvidia",
+      "blackwell",
+      ""
+    ],
+    "compile": "9103",
+    "last": [],
+    "sync": [],
+    "rafMaxGap3s": 181,
+    "errors": []
+  },
+  "pre0": {
+    "marks": {
+      "entry-scheduled": 188,
+      "launch": 505,
+      "program-started": 854,
+      "controls-ready": 3663,
+      "click": 14050,
+      "departing": 14142,
+      "pipeline-ms": 20579,
+      "scene-presented": 21563,
+      "underway": 21563,
+      "ready": 21563,
+      "helm": 21563
+    },
+    "buttons": [
+      [
+        505,
+        126,
+        791.609375,
+        152,
+        50
+      ],
+      [
+        11235,
+        126,
+        729.609375,
+        152,
+        50
+      ]
+    ],
+    "sw": false,
+    "paint": [
+      [
+        "first-paint",
+        836
+      ],
+      [
+        "first-contentful-paint",
+        836
+      ]
+    ],
+    "program": [
+      "game.2819b72fd6bdaf76.js",
+      162,
+      524,
+      1797299
+    ],
+    "gpu": [
+      "nvidia",
+      "blackwell",
+      ""
+    ],
+    "compile": "16914",
+    "last": [
+      [
+        "boat",
+        3666,
+        3666,
+        1,
+        6,
+        20577
+      ],
+      [
+        "boat",
+        3666,
+        3666,
+        1,
+        6,
+        20514
+      ],
+      [
+        "boat",
+        3666,
+        3666,
+        1,
+        6,
+        19860
+      ],
+      [
+        "boat",
+        3666,
+        3666,
+        1,
+        6,
+        19754
+      ],
+      [
+        "boat",
+        3666,
+        3666,
+        4,
+        6,
+        19299
+      ]
+    ],
+    "sync": [
+      [
+        "works shadow",
+        21049,
+        21049,
+        1,
+        6
+      ],
+      [
+        "harbour",
+        21130,
+        21130,
+        1,
+        6
+      ],
+      [
+        "harbour",
+        21203,
+        21203,
+        4,
+        6
+      ],
+      [
+        "filtered rigging",
+        21210,
+        21210,
+        1,
+        1
+      ]
+    ],
+    "rafMaxGap3s": 260,
+    "images": {
+      "cover": 527,
+      "sail": 21715,
+      "half": 22326,
+      "one": 23876,
+      "two": 23876,
+      "four": 25725
+    },
+    "errors": []
+  },
+  "pre1": {
+    "marks": {
+      "entry-scheduled": 38,
+      "launch": 319,
+      "program-started": 459,
+      "controls-ready": 2729,
+      "click": 8458,
+      "departing": 8484,
+      "pipeline-ms": 17302,
+      "scene-presented": 18213,
+      "direct-voyage": 18213,
+      "underway": 18213,
+      "ready": 18213,
+      "helm": 18213
+    },
+    "buttons": [
+      [
+        319,
+        126,
+        791.609375,
+        152,
+        50
+      ],
+      [
+        4184,
+        126,
+        729.609375,
+        152,
+        50
+      ]
+    ],
+    "sw": true,
+    "paint": [
+      [
+        "first-paint",
+        336
+      ],
+      [
+        "first-contentful-paint",
+        336
+      ]
+    ],
+    "program": [
+      "game.2819b72fd6bdaf76.js",
+      15,
+      322,
+      0
+    ],
+    "gpu": [
+      "nvidia",
+      "blackwell",
+      ""
+    ],
+    "compile": "14568",
+    "last": [
+      [
+        "boat",
+        2731,
+        2731,
+        1,
+        6,
+        17296
+      ],
+      [
+        "boat",
+        2731,
+        2731,
+        1,
+        6,
+        17117
+      ],
+      [
+        "boat",
+        2731,
+        2731,
+        1,
+        6,
+        17074
+      ],
+      [
+        "boat",
+        2731,
+        2731,
+        1,
+        6,
+        16579
+      ],
+      [
+        "boat",
+        2731,
+        2731,
+        1,
+        6,
+        16444
+      ]
+    ],
+    "sync": [
+      [
+        "works shadow",
+        17738,
+        17738,
+        1,
+        6
+      ],
+      [
+        "harbour",
+        17797,
+        17798,
+        1,
+        6
+      ],
+      [
+        "harbour",
+        17860,
+        17860,
+        4,
+        6
+      ],
+      [
+        "filtered rigging",
+        17865,
+        17865,
+        1,
+        1
+      ]
+    ],
+    "rafMaxGap3s": 256,
+    "images": {
+      "cover": 604,
+      "sail": 18364,
+      "half": 18719,
+      "one": 19574,
+      "two": 20359,
+      "four": 22334
+    },
+    "errors": []
+  },
+  "post0": {
+    "marks": {
+      "entry-scheduled": 48,
+      "launch": 322,
+      "program-started": 624,
+      "controls-ready": 3918,
+      "click": 5808,
+      "departing": 5858,
+      "pipeline-ms": 9276,
+      "scene-presented": 10252,
+      "underway": 10252,
+      "ready": 10252,
+      "helm": 10252
+    },
+    "buttons": [
+      [
+        322,
+        126,
+        791.609375,
+        152,
+        50
+      ],
+      [
+        4097,
+        126,
+        729.609375,
+        152,
+        50
+      ]
+    ],
+    "sw": false,
+    "paint": [
+      [
+        "first-paint",
+        612
+      ],
+      [
+        "first-contentful-paint",
+        612
+      ]
+    ],
+    "program": [
+      "game.3aee131cfa25f5cc.js",
+      29,
+      336,
+      1797478
+    ],
+    "gpu": [
+      "nvidia",
+      "blackwell",
+      ""
+    ],
+    "compile": "8268",
+    "last": [
+      [
+        "harbour",
+        9017,
+        9017,
+        4,
+        6,
+        9273
+      ],
+      [
+        "harbour",
+        9017,
+        9017,
+        4,
+        6,
+        9270
+      ],
+      [
+        "harbour",
+        9017,
+        9017,
+        1,
+        6,
+        9269
+      ],
+      [
+        "boat",
+        8934,
+        8934,
+        1,
+        6,
+        9213
+      ],
+      [
+        "boat",
+        8934,
+        8934,
+        4,
+        6,
+        9209
+      ]
+    ],
+    "sync": [],
+    "rafMaxGap3s": 293,
+    "images": {
+      "cover": 609,
+      "sail": 10411,
+      "half": 11071,
+      "one": 11259,
+      "two": 12253,
+      "four": 14269
+    },
+    "errors": []
+  },
+  "post1": {
+    "marks": {
+      "entry-scheduled": 35,
+      "launch": 349,
+      "program-started": 491,
+      "click": 581,
+      "departing": 588,
+      "controls-ready": 3442,
+      "direct-voyage": 3601,
+      "underway": 3601,
+      "pipeline-ms": 9786,
+      "scene-presented": 11067,
+      "ready": 11067,
+      "helm": 11067
+    },
+    "buttons": [
+      [
+        349,
+        126,
+        791.609375,
+        152,
+        50
+      ],
+      [
+        3872,
+        40,
+        74,
+        86,
+        44
+      ]
+    ],
+    "sw": true,
+    "paint": [
+      [
+        "first-paint",
+        372
+      ],
+      [
+        "first-contentful-paint",
+        372
+      ]
+    ],
+    "program": [
+      "game.3aee131cfa25f5cc.js",
+      14,
+      364,
+      0
+    ],
+    "gpu": [
+      "nvidia",
+      "blackwell",
+      ""
+    ],
+    "compile": "9000",
+    "last": [
+      [
+        "near trees",
+        3601,
+        3601,
+        4,
+        6,
+        9784
+      ],
+      [
+        "near trees",
+        3601,
+        3601,
+        1,
+        6,
+        9624
+      ],
+      [
+        "wind in trees",
+        9046,
+        9046,
+        4,
+        6,
+        9094
+      ],
+      [
+        "wind in trees",
+        785,
+        785,
+        1,
+        6,
+        9046
+      ],
+      [
+        "boat",
+        8456,
+        8456,
+        1,
+        6,
+        8489
+      ]
+    ],
+    "sync": [],
+    "rafMaxGap3s": 215,
+    "images": {
+      "cover": 495,
+      "sail": 11089,
+      "half": 11756,
+      "one": 12083,
+      "two": 13070,
+      "four": 15114
+    },
+    "errors": []
+  },
+  "trace0": {
+    "marks": {
+      "entry-scheduled": 84,
+      "launch": 337,
+      "program-started": 646,
+      "controls-ready": 3925,
+      "click": 8867,
+      "departing": 8909,
+      "pipeline-ms": 13793,
+      "scene-presented": 14848,
+      "underway": 14848,
+      "ready": 14848,
+      "helm": 14848
+    },
+    "buttons": [
+      [
+        338,
+        126,
+        791.609375,
+        152,
+        50
+      ],
+      [
+        4120,
+        126,
+        729.609375,
+        152,
+        50
+      ]
+    ],
+    "sw": false,
+    "paint": [
+      [
+        "first-paint",
+        584
+      ],
+      [
+        "first-contentful-paint",
+        584
+      ]
+    ],
+    "program": [
+      "game.1d51033ba2b3bdd1.js",
+      62,
+      353,
+      1797725
+    ],
+    "gpu": [
+      "nvidia",
+      "blackwell",
+      ""
+    ],
+    "compile": "12750",
+    "last": [
+      [
+        "harbour",
+        8339,
+        8339,
+        1,
+        6,
+        13790
+      ],
+      [
+        "harbour",
+        8339,
+        8339,
+        4,
+        6,
+        13782
+      ],
+      [
+        "harbour",
+        8339,
+        8339,
+        4,
+        6,
+        13710
+      ],
+      [
+        "wind in trees",
+        8684,
+        8684,
+        4,
+        6,
+        8734
+      ],
+      [
+        "wind in trees",
+        1041,
+        1041,
+        1,
+        6,
+        8684
+      ]
+    ],
+    "sync": [],
+    "rafMaxGap3s": 276,
+    "detail": [
+      [
+        "start",
+        1040
+      ],
+      [
+        "restoreVoyageEntry",
+        1040
+      ],
+      [
+        "initializeWaterplanes",
+        1047
+      ],
+      [
+        "beforeScenery",
+        2172
+      ],
+      [
+        "afterScenery",
+        3699
+      ],
+      [
+        "initializeSceneResources",
+        3699
+      ],
+      [
+        "initializeStaticTargets",
+        3785
+      ],
+      [
+        "Islands.update",
+        3804
+      ],
+      [
+        "WMap.build",
+        3824
+      ],
+      [
+        "resize",
+        3825
+      ],
+      [
+        "startVoyageRenderer",
+        3925
+      ],
+      [
+        "glb",
+        4025,
+        4124,
+        461992
+      ],
+      [
+        "glb",
+        4074,
+        4129,
+        49604
+      ],
+      [
+        "glb",
+        4039,
+        4130,
+        1396836
+      ],
+      [
+        "glb",
+        4069,
+        4130,
+        59116
+      ],
+      [
+        "glb",
+        4077,
+        4133,
+        124048
+      ],
+      [
+        "glb",
+        4080,
+        4133,
+        211836
+      ],
+      [
+        "glb",
+        4171,
+        4188,
+        56884
+      ],
+      [
+        "glb",
+        4182,
+        4189,
+        94284
+      ]
+    ],
+    "errors": []
+  },
+  "trace1": {
+    "marks": {
+      "entry-scheduled": 38,
+      "launch": 362,
+      "program-started": 565,
+      "click": 588,
+      "departing": 595,
+      "controls-ready": 3415,
+      "direct-voyage": 3565,
+      "underway": 3565,
+      "pipeline-ms": 9675,
+      "scene-presented": 11065,
+      "ready": 11065,
+      "helm": 11065
+    },
+    "buttons": [
+      [
+        362,
+        126,
+        791.609375,
+        152,
+        50
+      ],
+      [
+        3841,
+        40,
+        74,
+        86,
+        44
+      ]
+    ],
+    "sw": true,
+    "paint": [
+      [
+        "first-paint",
+        380
+      ],
+      [
+        "first-contentful-paint",
+        380
+      ]
+    ],
+    "program": [
+      "game.1d51033ba2b3bdd1.js",
+      19,
+      370,
+      0
+    ],
+    "gpu": [
+      "nvidia",
+      "blackwell",
+      ""
+    ],
+    "compile": "8826",
+    "last": [
+      [
+        "near trees",
+        3565,
+        3565,
+        1,
+        6,
+        9673
+      ],
+      [
+        "near trees",
+        3565,
+        3565,
+        4,
+        6,
+        9435
+      ],
+      [
+        "wind in trees",
+        8715,
+        8715,
+        4,
+        6,
+        8759
+      ],
+      [
+        "wind in trees",
+        847,
+        847,
+        1,
+        6,
+        8715
+      ],
+      [
+        "harbour",
+        847,
+        847,
+        1,
+        6,
+        8379
+      ]
+    ],
+    "sync": [],
+    "rafMaxGap3s": 176,
+    "detail": [
+      [
+        "start",
+        847
+      ],
+      [
+        "restoreVoyageEntry",
+        847
+      ],
+      [
+        "initializeWaterplanes",
+        854
+      ],
+      [
+        "beforeScenery",
+        1951
+      ],
+      [
+        "afterScenery",
+        3229
+      ],
+      [
+        "initializeSceneResources",
+        3229
+      ],
+      [
+        "initializeStaticTargets",
+        3307
+      ],
+      [
+        "Islands.update",
+        3318
+      ],
+      [
+        "WMap.build",
+        3335
+      ],
+      [
+        "resize",
+        3336
+      ],
+      [
+        "startVoyageRenderer",
+        3415
+      ],
+      [
+        "glb",
+        3466,
+        3934,
+        1396836
+      ],
+      [
+        "glb",
+        3524,
+        3935,
+        59116
+      ],
+      [
+        "glb",
+        3527,
+        3935,
+        49604
+      ],
+      [
+        "glb",
+        3530,
+        3936,
+        124048
+      ],
+      [
+        "glb",
+        3536,
+        3936,
+        56884
+      ],
+      [
+        "glb",
+        3539,
+        3937,
+        94284
+      ],
+      [
+        "glb",
+        3533,
+        3938,
+        211836
+      ],
+      [
+        "glb",
+        3516,
+        3939,
+        461992
+      ]
+    ],
+    "errors": []
+  }
+}
