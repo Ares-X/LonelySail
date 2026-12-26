@@ -98,12 +98,12 @@ export function* buildTown(plan,look,detail) {
       dockWorkers(kit,look);
       yield;
     } else look.localFirst=0;
-    quayDetails(kit,plan,look);
+    yield* quayDetails(kit,plan,look);
     yield;
   }
   if (cape && detail) {
     // Use the four spare pools on the turns, just outside the handrail.
     for (const [x,y,z] of lampSpots(plan)) look.lights.push(x,y+2.68,z+.61,6.5);
   } else if(!detail)look.lights.push(...new Array(16).fill(0));
-  return kit.finish(plan.title,look);
+  return yield* kit.finish(plan.title,look,detail);
 }

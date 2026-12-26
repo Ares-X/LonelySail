@@ -222,12 +222,13 @@ export function* hillside(kit,plan,look) {
   look.seaLights=look.lights;
 }
 
-export function quayDetails(kit,plan,look) {
+export function* quayDetails(kit,plan,look) {
   const K=createParts(slots,seeded(642),saltAir(643));
   K.lightPoints=[];
   const g=K.group(null,sceneLabels["quay"]);
   if(plan.tower) {
     capeLanding(K,g,plan);
+    yield;
     capeStores(K,g,plan);
   } else {
     const bridge=plan.walks[0];
@@ -247,6 +248,7 @@ export function quayDetails(kit,plan,look) {
         if(j && !(u>0 && j===1))K.rope(deck,0x99734e,[[q,.81,z],[q,.56,(z+posts[j-1])/2],[q,.81,posts[j-1]]],.029);
       }
     }
+    yield;
     const hook=K.group(deck,sceneLabels["hanging-lantern-bracket"],-1.46,0,-46.50);
     K.box(hook,'oak',0xa48866,0,1.26,0,.16,2.78,.16);
     K.box(hook,'oak',0x9c876f,.35,2.36,0,1.13,.13,.13);
@@ -285,6 +287,7 @@ export function quayDetails(kit,plan,look) {
     fishBox(K,g,16.66,2.11,-62.72,-.17).scale.setScalar(.71);
     // A lamp hangs over the scales. Keep the support independent of the
     // asynchronously loaded crates. The other lamp stands on the bench.
+    yield;
     const market=K.group(g,sceneLabels["fish-drying-rack"],14.36,2.11,-62.39,.14);
     K.box(market,'oak',oak,0,.92,0,.103,1.84,.11);
     K.box(market,'oak',oak,.34,1.77,0,.94,.097,.09);
@@ -311,11 +314,16 @@ export function quayDetails(kit,plan,look) {
     // Berth cargo retains its nearest physical wick when the visitor turns.
     look.quayLights=[...look.lights.slice(0,32),...stallLights.flat(),tieX,tieY+.38,tieZ,3.1];
     if(portLightPool)look.lightPool=portLightPool(look.quayLights,look.lightSources);
+    yield;
     look.dory=mooredDory(K,g,plan.dory);
+    yield;
     bridgeStores(K,deck);
+    yield;
     quayStores(K,g);
+    yield;
     laneStores(K,g);
   }
   waysides(K,g,plan);
-  kit.include(g);
+  yield;
+  yield* kit.includeBlocks(g);
 }

@@ -81,6 +81,9 @@ const components = ['getX', 'getY', 'getZ', 'getW'];
 function pack(geometry, {name, size}) {
   const attribute = geometry.getAttribute(name);
   if (!attribute || attribute.itemSize !== size) throw Error(`Prop geometry has no ${size}-component "${name}"`);
+  // Shore meshes already store each attribute as a tightly packed array. The GPU
+  // upload copies it, so there is no need to unpack millions of components first.
+  if (!attribute.isInterleavedBufferAttribute && !attribute.normalized && attribute.array instanceof Float32Array) return attribute.array;
   const data = new Float32Array(attribute.count * size);
   for (let i = 0; i < attribute.count; i++) for (let c = 0; c < size; c++) data[i * size + c] = attribute[components[c]](i);
   return data;

@@ -61,11 +61,12 @@ export function shoreKit() {
     blocks.push({bounds,end});
   }
   // Keep V6 grain and cut coordinates local even after transforming the mesh.
-  function include(root,actor=false) {
+  function* includeBlocks(root,actor=false) {
     endBlock();
     root.updateMatrixWorld();
-    root.traverse(node=>{
-      if(!node.isMesh)return;
+    const pieces=[];
+    root.traverse(node=>{if(node.isMesh)pieces.push(node);});
+    for(const node of pieces){
       const {geometry,material,matrixWorld}=node;
       const {position,normal:norm,color,uv,cut,opening,board}=geometry.attributes;
       const kind=material.name, lit=kind==='pane'||kind==='fire';
@@ -111,12 +112,20 @@ export function shoreKit() {
       const index=geometry.index;
       for(let j=0;j<(index?index.count:position.count);j++)out.indices.push(first+(index?index.array[j]:j));
       // A long jetty can straddle the view even when its far end cannot.
-      if(solid.indices.length-(blocks.at(-1)?.end??0)>=24576)endBlock(actor);
       geometry.dispose();
-    });
+      if(solid.indices.length-(blocks.at(-1)?.end??0)>=24576){
+        endBlock(actor);
+        yield;
+      }
+    }
     endBlock(actor);
   }
-  function finish(name,look) {
+  // Small lots and the initial silhouette are built synchronously.
+  function include(root,actor) {
+    const work=includeBlocks(root,actor);
+    while(!work.next().done) {}
+  }
+  function* finish(name,look,detail) {
     if(blocks.length)endBlock();
     const group=new Group();
     group.name=name;
@@ -124,13 +133,21 @@ export function shoreKit() {
     for(const part of [solid,lamps]) {
       if(!part.indices.length)continue;
       const geometry=new BufferGeometry();
-      geometry.setAttribute('position',new Float32BufferAttribute(part.positions,3));
-      geometry.setAttribute('normal',new Float32BufferAttribute(part.normals,3));
-      geometry.setAttribute('color',new Float32BufferAttribute(part.colours,3));
-      geometry.setAttribute('woodUV',new Float32BufferAttribute(part.woodUV,2));
-      geometry.setAttribute('surface',new Float32BufferAttribute(part.surface,4));
+      for(const [name,values,width] of [['position',part.positions,3],['normal',part.normals,3],
+        ['color',part.colours,3],['woodUV',part.woodUV,2],['surface',part.surface,4]]){
+        geometry.setAttribute(name,new Float32BufferAttribute(values,width));
+        values.length=0;
+        if(detail)yield;
+      }
       geometry.setIndex(part.indices);
       const lit=part===lamps;
+      // The first visibility check would walk every vertex twice in the same frame
+      // that uploads the town. Compute the very same sphere between frames.
+      if(detail && !lit){
+        yield;
+        geometry.computeBoundingSphere();
+        yield;
+      }
       if(!lit && blocks.length)geometry.userData.shoreBlocks=blocks;
       if(!lit && look.localFirst!==undefined)look.caster=geometry;
       const material=new MeshStandardMaterial({vertexColors:true,roughness:lit?.24:.78,
@@ -143,6 +160,6 @@ export function shoreKit() {
     }
     return group;
   }
-  return {place,finish,include,get indexCount(){return solid.indices.length;},box:stamp.bind(null,cube),post:stamp.bind(null,round),
+  return {place,finish,include,includeBlocks,get indexCount(){return solid.indices.length;},box:stamp.bind(null,cube),post:stamp.bind(null,round),
     roof:stamp.bind(null,gable),hip:stamp.bind(null,hipped)};
 }
