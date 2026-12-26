@@ -11,7 +11,7 @@ import { Birds } from '../wildlife/seabirds.js';
 import { Fish } from '../wildlife/flying-fish.js';
 import { Schools } from '../wildlife/schools.js';
 import { Whales } from '../wildlife/whales.js';
-import { Islands } from '../world/coastlines.js';
+import { Islands, nearTreeMeshes } from '../world/coastlines.js';
 import { Storm } from '../world/storm.js';
 import { advanceSeaState } from '../voyage/sea-state.js';
 import { Waves } from '../world/waves.js';
@@ -50,8 +50,8 @@ function clearWater() {
   Fish.rings.length=0; Birds.flocked.clear();
   Storm.strike=null; Storm.pending=null; Storm.flash=0;
 }
-function arriveAtTitleSea(id) {
-  home ??= {boat:keep(Boat,hullState),cam:keep(Cam,viewState),x:Waves.originX,z:Waves.originZ,wt:S.wt,
+function arriveAtTitleSea(id,wood) {
+  home ??= {wood,boat:keep(Boat,hullState),cam:keep(Cam,viewState),x:Waves.originX,z:Waves.originZ,wt:S.wt,
     hour:Weather.hour,hourTgt:Weather.hourTgt,ovr:Weather.ovr,preview:{...Weather.preview},lead:{...Weather.lead}};
   showTitleSea(id,leaveTitleSeas);
   clearWater();
@@ -87,7 +87,7 @@ function leaveTitleSeas() {
   const cut=fade;
   fade=null; cut?.cancel();
   if (!home) return;
-  const {boat,cam,x,z,wt,hour,hourTgt,ovr,preview,lead}=home;
+  const {wood,boat,cam,x,z,wt,hour,hourTgt,ovr,preview,lead}=home;
   home=null; showTitleSea(null); captionDeparture(null);
   clearWater();
   Object.assign(Boat,boat,{waterShip:null,airRig:null});
@@ -97,6 +97,7 @@ function leaveTitleSeas() {
   Weather.init();
   Object.assign(Weather.lead,lead);
   Islands.timer=0; Islands.update(0); WMap.build();
+  if (wood) nearTreeMeshes(wood,true);
   Waves.aim(Weather.windBearing(Weather.cur.storm));
   advanceSeaState(0,Weather.cur,Waves.windAng,x,z); Waves.update(S.simT);
   Object.assign(Cam,cam,{first:true,ty:Boat.y});
