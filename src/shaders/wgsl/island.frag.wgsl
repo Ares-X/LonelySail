@@ -1044,7 +1044,11 @@ struct RockSwash {
 fn rockSwash(at: vec3<f32>, up: f32, hollow: f32, dx3: vec3<f32>, dy3: vec3<f32>) -> RockSwash {
     var out = RockSwash(0f, 1f, 0f, 0f);
     let height = (unnamed.uBreakerReach - 0.36f) / 0.65f;
-    let run = shoreRun(at.xz);
+    // Only the surveyed ledges have a travel field. Elsewhere follow the open swell,
+    // as ShorePropagation.running and delay do for the spray at the same point.
+    let basalt = unnamed.uIslType > 2.5f && unnamed.uNeedleCoast < 0.5f;
+    var run = vec2<f32>(0f, 1f);
+    if (!basalt) { run = shoreRun(at.xz); }
     let most = 1.05f * height * run.y;
     if (most < 0.03f || at.y > 1.5f * most || at.y < -1.5f) { return out; }
     let axis = unnamed.uSwash.xy;
@@ -1086,7 +1090,10 @@ fn rockSwash(at: vec3<f32>, up: f32, hollow: f32, dx3: vec3<f32>, dy3: vec3<f32>
         let web = 0.40f * raft.x + 0.34f * raft.y + 0.26f * tufts.x;
         let lace = thinLace(raft, tufts, web, film, px).y;
         let heap = sea * smoothstep(0.34f, 0.8f, body * head * (0.3f + 1.1f * tufts.w + 0.45f * raft.w));
-        let white = max(lace, 0.97f * heap);
+        // On the steeper faces the crest drops away, leaving broken trails in the joints.
+        let wall = select(0f, 1f - smoothstep(0.45f, 0.95f, up), basalt);
+        let draining = smoothstep(-0.18f, 0.08f, depth + most * (0.28f * hollow + 0.12f * torn));
+        let white = max(lace, 0.97f * heap) * mix(1f, draining, wall);
         if (white > out.white) {
             out.white = white;
             // Lumps and hollows of the froth.
@@ -1096,7 +1103,7 @@ fn rockSwash(at: vec3<f32>, up: f32, hollow: f32, dx3: vec3<f32>, dy3: vec3<f32>
         out.wet = max(out.wet, body * exp(-0.03f * t));
     }
     let lying = smoothstep(0.45f, 0.8f, up);
-    out.white *= lying;
+    if (!basalt) { out.white *= lying; }
     out.sheet *= lying;
     return out;
 }
@@ -3026,7 +3033,7 @@ fn shadeLand() {
     let rockWash = rockRunoff(vec3<f32>(vW_1.x, vW_1.y - unnamed.uTide.x, vW_1.z), length(fwidth(vW_1)));
     tide = max(tide, rockWash.y);
     var ledgeSwash = RockSwash(0f, 1f, 0f, 0f);
-    if (unnamed.uNeedleCoast > 0.5f) {
+    if (unnamed.uNeedleCoast > 0.5f || unnamed.uIslType > 2.5f) {
         ledgeSwash = rockSwash(vec3<f32>(vW_1.x, above, vW_1.z), normalize(vN_1).y, smoothstep(0.42f, 0.68f, n2_), dpdx(vW_1), dpdy(vW_1));
         // The ledge is wet as far as the last seas have run, and in its hollows. The rest has dried pale.
         let splashed = tide * (1f - smoothstep(0.2f, 0.75f, wetLedgeHeight + 0.5f * (n2_ - 0.5f)));
