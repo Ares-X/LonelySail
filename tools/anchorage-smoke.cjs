@@ -160,11 +160,11 @@ async function driftingAngler(page) {
       await page.keyboard.up('z');
       assert.ok(elapsed && elapsed<=120,'push-off seconds: '+elapsed);
       assert.match(clearing,/已离滩/);
-      await page.evaluate(()=>{sailQA.step(.05);sailQA.Chart.updateRoute();});
+      await page.evaluate(()=>sailQA.step(.1));
       assert.equal(await page.evaluate(()=>sailQA.Chart.pilotage().offing),true);
       assert.doesNotMatch(await page.locator('#route').innerText(),/正在撑篙/);
       await page.keyboard.press('g');await page.locator('#passage-start').click();
-      await page.evaluate(()=>{sailQA.step(.05);sailQA.Chart.updateRoute();});
+      await page.evaluate(()=>sailQA.step(.1));
       assert.match(await page.locator('#route').innerText(),/正在撑篙/);
       console.log('Shoal warning and push-off (s)',lead,elapsed);
     }
