@@ -146,6 +146,7 @@ async function warningFrame({pilot=true,warning=true}={}) {
     SeaWatch:{remaining:0}, DeepShadow:{holdsPace:false}, FogShip:{holdsPace:false}, OldWrecks:{holdsPace:false}, manualPace:{fast:!pilot,available:()=>true},
     PassagePilot:{target:pilot?{id:'cape'}:null,rate:24,
       get effectiveRate() { return host.VoyageSurvival.stormWatch ? 1 : this.rate; },
+      sync(){this.needsHelm=host.VoyageSurvival.forcedPace;},
       stop(reason){if(this.target)orders.push(reason);this.target=null;}}
   };
   Object.assign(host,boundSource('voyage/survival.js',host));
@@ -247,6 +248,8 @@ test('calm fast passage and an already manual watch keep their usual frame budge
   assert.equal(manual.frames[0].drewWarning,true);
   assert.equal(manual.host.manualPace.fast,true);
   assert.equal(manual.orders.length,0);
+  assert.equal(manual.host.PassagePilot.needsHelm,true);
   for(let n=0;n<12 && manual.clock.voyageRate()===1;n++)manual.clock.advanceFrame(.5);
+  assert.equal(manual.host.PassagePilot.needsHelm,false);
   assert.equal(manual.clock.voyageRate(),3,'the existing manual preference returns when the crest clears');
 });
