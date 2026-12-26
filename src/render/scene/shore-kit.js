@@ -123,7 +123,8 @@ export function shoreKit() {
   // Small lots and the initial silhouette are built synchronously.
   function include(root,actor) {
     const work=includeBlocks(root,actor);
-    while(!work.next().done) {}
+    let step;
+    do step=work.next(); while(!step.done);
   }
   function* finish(name,look,detail) {
     if(blocks.length)endBlock();
