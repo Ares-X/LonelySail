@@ -21,15 +21,16 @@ async function sailUntil(page, stage) {
         stage==='meet' ? sailQA.FogVoyage.range(trip.crew)<=45 : sailQA.FogVoyage.canDock(trip);
       const leg=trip.leg, view=sailQA.Cam.beforePassage;
       const watch=stage==='escort' && !!sailQA.PassagePilot.target && sailQA.byId('chart').open;
-      let steps=0, grounding=false;
+      let steps=0, grounding=false, widestGap=0;
       // A test page has no animation loop. Leave the renderer and office responsive between batches.
       while (steps<640 && !arrived() && (sailQA.PassagePilot.target || trip.waiting)) {
         sailQA.step(.05,0); steps++;
         grounding ||= sailQA.Boat.ground>0;
+        if (stage==='escort') widestGap=Math.max(widestGap,sailQA.FogVoyage.range(trip.crew));
         if (watch && trip.leg!==leg) break;
       }
       sailQA.step(.01); sailQA.FogVoyage.hud(); sailQA.render();
-      return {watchedHandover:watch && trip.leg!==leg, chartPreserved:sailQA.byId('chart').open && sailQA.Cam.beforePassage===view,
+      return {widestGap,watchedHandover:watch && trip.leg!==leg, chartPreserved:sailQA.byId('chart').open && sailQA.Cam.beforePassage===view,
         arrived:arrived(),elapsed:steps*.05,grounding,pilot:!!sailQA.PassagePilot.target,
         message:sailQA.byId('toast').textContent,mode:sailQA.Chart.pilotage().mode,gap:Math.round(sailQA.FogVoyage.range(trip.crew)),leg:trip.leg,
         range:Math.round(sailQA.FogVoyage.range(sailQA.FogVoyage.goal(trip))), waiting:!!trip.waiting};
@@ -37,6 +38,7 @@ async function sailUntil(page, stage) {
     elapsed+=state.elapsed;
     if (fixes.at(-1)!==state.leg) fixes.push(state.leg);
     assert.ok(!state.grounding,stage+' grounded '+JSON.stringify(state));
+    assert.ok(state.widestGap<=55,'Following her channel should not leave the fishing boat behind '+JSON.stringify(state));
     if (state.watchedHandover) {
       assert.ok(state.chartPreserved,'chart and passage camera stay open across the escort handover');
       chartedHandover=true;
