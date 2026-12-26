@@ -173,11 +173,12 @@ function startRenderer(onReady, templeView, voyagePlaced) {
     return Promise.all([preparePipelines(uses,(done,total,fraction)=>bootWork('renderer',done,total,fraction)),utilitiesReady]);
   });
   // The ledger can finish on either side of the renderer. Grow the meshes while the GPU compiles.
-  const trees=voyagePlaced?.then(()=>{
-    const wood=Islands.active.find(woodAtDeparture);
+  const trees=voyagePlaced?.then(berthWood=>{
+    const wood=berthWood || Islands.active.find(woodAtDeparture);
     if (!wood || PR.nearTree.absent) return;
     const standing=standAtDeparture();
-    nearTreeMeshes(wood,true);
+    // The offshore tour would release a distant mesh. Restore that one on return.
+    if (!berthWood) nearTreeMeshes(wood,true);
     return standing;
   });
   tierPipelines.begin(multisampled,compiled);

@@ -163,9 +163,11 @@ function startVoyage() {
   };
   Fish.init(); Birds.init(); UI.init(); FishingHUD.init(); WMap.init();
   const placed=VoyageSurvival.init().then(()=>{
-    // A berth preview need not wait for the wood on its bank. Open the existing offshore tour
-    // here too. Its normal cast-off restores the boat and the camera before the player takes over.
-    if (VoyageSurvival.moored && Islands.active.some(besideWood)) arriveAtTitleSea('seaSunset');
+    // Remember the wood before the title tour moves the camera offshore. Its pipelines
+    // can compile beside the others while the cover is up.
+    const wood=VoyageSurvival.moored && Islands.active.find(besideWood);
+    if (wood) arriveAtTitleSea('seaSunset',wood);
+    return wood;
   });
   byId('fish-open').onclick = toggleFishing;
   Cabin.init();
