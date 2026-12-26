@@ -1,11 +1,9 @@
-import { NW } from '../shaders/sky.js';
 import { Waves } from '../world/waves.js';
 import { HullWater } from '../world/hull-water.js';
-import { TAU, angWrap, smooth } from '../core/math.js';
+import { TAU, smooth } from '../core/math.js';
 import { destroyAfterSubmit, draw, makeMesh, setU } from './gpu.js';
 
 /* ---------------- Ocean mesh ---------------- */
-const OCEAN_WEDGES=16;
 function buildOcean(sectors, farSpacing) {
   const radii = [0], steps = [0.4];
   let r = 0; while (r < 26) { r += 0.4; radii.push(r); steps.push(0.4); }
@@ -31,90 +29,27 @@ function buildOcean(sectors, farSpacing) {
       vertices[v++]=cos[j]*radius; vertices[v++]=sin[j]*radius; vertices[v++]=filter;
     }
   }
-  // The near disk stays contiguous. Farther rings run outwards in wedges, so
-  // the part of a wedge inside the view is one prefix of its index range.
-  const wedgeWidth=sectors/OCEAN_WEDGES, nearRing=radii.findIndex(radius=>radius>=16);
-  const nearSize=sectors*(3+6*(nearRing-1)),wedgeSize=(indices.length-nearSize)/OCEAN_WEDGES;
   for(let j=0;j<sectors;j++){
     indices[k++]=0;indices[k++]=1+(j+1)%sectors;indices[k++]=1+j;
   }
-  function addRings(lo,hi,start,end){
-    for(let i=lo;i<hi;i++){
-      const a0=1+(i-1)*sectors, a1=a0+sectors;
-      for(let j=start;j<end;j++){
-        const next=(j+1)%sectors;
-        indices[k++]=a0+j; indices[k++]=a0+next; indices[k++]=a1+j;
-        indices[k++]=a0+next; indices[k++]=a1+next; indices[k++]=a1+j;
-      }
+  for(let i=1;i<radii.length-1;i++){
+    const a0=1+(i-1)*sectors, a1=a0+sectors;
+    for(let j=0;j<sectors;j++){
+      const next=(j+1)%sectors;
+      indices[k++]=a0+j; indices[k++]=a0+next; indices[k++]=a1+j;
+      indices[k++]=a0+next; indices[k++]=a1+next; indices[k++]=a1+j;
     }
   }
-  addRings(1,nearRing,0,sectors);
-  for(let j=0;j<sectors;j+=wedgeWidth)addRings(nearRing,radii.length-1,j,j+wedgeWidth);
   const mesh=makeMesh([{loc:0,size:3,data:vertices}],indices);
   mesh.vertexCount=vertexCount;
-  const visibleEnds=new Int32Array(OCEAN_WEDGES);
-  const lengths=new Int32Array(OCEAN_WEDGES+1),starts=new Int32Array(OCEAN_WEDGES+1);
-  mesh.draw=(P,state,cx,cz,camera)=>{
+  mesh.draw=(P,state,cx,cz)=>{
     // The fine grid goes first: it hides the open mesh sunk beneath it (ocean.vert.wgsl).
     setU(P,'uSeaCentre',[cx,cz,Math.max(.034,TAU/sectors)]);
     drawHullGrid(P,state);
     setU(P,'uCenter',[cx,cz]);
-    let n=1;
-    starts[0]=0; lengths[0]=mesh.count;
-    if(camera && oceanVisibleEnds(camera,cx,cz,radii,cos,sin,nearRing,wedgeWidth,wedgeSize,visibleEnds)){
-      // Adjacent wedges that are visible to the horizon remain one draw.
-      lengths[0]=nearSize;
-      for(let w=0;w<OCEAN_WEDGES;w++){
-        if(!visibleEnds[w])continue;
-        const begin=nearSize+w*wedgeSize;
-        if(starts[n-1]+lengths[n-1]===begin)lengths[n-1]+=visibleEnds[w];
-        else{starts[n]=begin;lengths[n++]=visibleEnds[w];}
-      }
-    }
-    for(let i=0;i<n;i++)draw(P,mesh,state,starts[i],lengths[i]);
+    draw(P,mesh,state);
   };
   return mesh;
-}
-
-// Every visible point projects horizontally into the cone of the four corner
-// rays, regardless of its height, the sea curvature, roll or a shifted lens.
-// Looking down/up can surround the vertical axis: keep the full disk then.
-function oceanVisibleEnds(camera,cx,cz,radii,cos,sin,nearRing,width,wedgeSize,ends){
-  const m=camera.invVProt, forward=Math.atan2(camera.dir[2],camera.dir[0]);
-  let left=Infinity,right=-Infinity;
-  for(let x=-1;x<=1;x+=2)for(let y=-1;y<=1;y+=2){
-    const dx=m[0]*x+m[4]*y+m[8]+m[12], dz=m[2]*x+m[6]*y+m[10]+m[14];
-    if(Math.abs(dx)+Math.abs(dz)<.00001)return false;
-    const a=angWrap(Math.atan2(dz,dx)-forward);
-    left=Math.min(left,a);right=Math.max(right,a);
-  }
-  const anglePadding=.001;
-  if(right-left>=Math.PI-2*anglePadding)return false;
-  left+=forward-anglePadding;right+=forward+anglePadding;
-  const lx=-Math.sin(left),lz=Math.cos(left),rx=Math.sin(right),rz=-Math.cos(right);
-  // Only the Gerstner terms move the ocean vertices in XZ. Each band shifts
-  // by at most |Q*A| along its unit direction; all LOD weights are <= 1.
-  // Include float rounding and the snapped grid centre relative to the actual eye.
-  let margin=1+Math.hypot(cx-camera.pos[0],cz-camera.pos[2])+(Math.abs(cx)+Math.abs(cz))*.000004;
-  for(let i=0;i<NW;i++)margin+=Math.abs(Waves.uW[4*i+3]*Waves.uW2[4*i]);
-  let clipped=false;
-  for(let w=0;w<ends.length;w++){
-    const j=w*width,next=(j+width)%cos.length;
-    // With negative signed distance at both ends, the closest ray in this
-    // narrow wedge is an endpoint. Farther rings stay behind that plane.
-    const side=Math.min(Math.max(lx*cos[j]+lz*sin[j],lx*cos[next]+lz*sin[next]),
-                        Math.max(rx*cos[j]+rz*sin[j],rx*cos[next]+rz*sin[next]));
-    const limit=side<0 ? margin/-side : Infinity;
-    if(limit>=radii[radii.length-1]){ends[w]=wedgeSize;continue;}
-    let lo=nearRing,hi=radii.length-1;
-    while(lo<hi){
-      const mid=(lo+hi)>>>1;
-      if(radii[mid]<=limit)lo=mid+1;else hi=mid;
-    }
-    ends[w]=6*width*(lo-nearRing);
-    if(ends[w]<wedgeSize)clipped=true;
-  }
-  return clipped;
 }
 
 // The sea around the hull, where the water it pushes is real geometry: ten centimetres a cell beside the hull,

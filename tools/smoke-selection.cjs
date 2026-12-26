@@ -31,19 +31,20 @@ function changedCheckPaths(files, before, after) {
   return files.map(file => file === 'package.json' ? 'tools/website-check.cjs' : file);
 }
 
-function pickSmokes(files, matches = () => true) {
-  const fullMatrix = select([], 'main').length;
+function pickSmokes(files, matches = () => true, exists = () => true) {
+  const fullMatrix = select([], 'main');
   const picks = new Map();
   const edited = [];
   let shared = false;
   for (const file of files) {
     const script = file.match(/^tools\/(.+)-smoke\.cjs$/);
     if (script && script[1] !== 'run-all') {
-      edited.push(script[1]);
+      // Removing an unregistered smoke retires it. Still report a missing script named by the matrix.
+      if (exists(file) || fullMatrix.some(job => job.check.split(' ').includes(script[1]))) edited.push(script[1]);
       continue;
     }
     const selected = select([file]);
-    if (selected.length === fullMatrix) {
+    if (selected.length === fullMatrix.length) {
       shared = true;
       continue;
     }

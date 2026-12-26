@@ -289,6 +289,9 @@ test('explicit smoke keywords select before the local cap without silently accep
 
   const normal=await invoke(['--changed']);
   assert.deepEqual(normal.children.map(([name])=>name),['startup-smoke.cjs','castoff-smoke.cjs','harbour-scene-smoke.cjs']);
+  const retired=await invoke(['--changed'],['tools/retired-smoke.cjs',...graphics]);
+  assert.deepEqual(retired.children,normal.children);
+  await assert.rejects(invoke(['--changed'],['tools/sounding-smoke.cjs']),/Missing selected smoke script: sounding-smoke/);
   const choose=['renderer-recovery, startup','harbour-scene','webgl2-fallback'];
   const selected=await invoke(['--changed',...choose]);
   assert.deepEqual(selected.children.map(([name,group])=>[name,group]),[

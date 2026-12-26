@@ -9,7 +9,7 @@ import { Waves } from '../../world/waves.js';
 import { Weather } from '../../world/weather.js';
 import { Schools, StarTide } from '../../wildlife/schools.js';
 import { PR } from '../programs.js';
-import { oceanMesh, vessel } from '../scene-resources.js';
+import { currentOceanMesh, vessel } from '../scene-resources.js';
 import { seaFilm, shadowTex } from '../static-targets.js';
 import { RT } from '../targets.js';
 import { Cam } from '../../voyage/camera.js';
@@ -96,13 +96,13 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, ima
   const pod=FreeSeaEncounters.active?.pod;
   setU(P,'uPod',pod?.below ?? NO_POD); if (pod) setU(P,'uPodPose',pod.poses);
   setU(P,'uWhaleGlow',Whales.nearGlow);setU(P,'uWhaleImpact',Whales.impact);
-  oceanMesh.draw(templeVis>0 && templeReady ? PR.oceanTemple : P,State.opaque,oceanGridCenter[0],oceanGridCenter[1],Cam);
+  currentOceanMesh().draw(templeVis>0 && templeReady ? PR.oceanTemple : P,State.opaque,oceanGridCenter[0],oceanGridCenter[1]);
   timer?.end();
 }
 // The sea's depth alone, with the uniforms drawOceanSurface left: keeps the bed beneath it out of the shaded image. WebGL2
 // has no depth-only entry (programs.js); there the bed is shaded and hidden by the copied sea.
 function drawOceanDepth() {
-  if (PR.oceanDepth) oceanMesh.draw(PR.oceanDepth,State.depthOnly,oceanGridCenter[0],oceanGridCenter[1],Cam);
+  if (PR.oceanDepth) currentOceanMesh().draw(PR.oceanDepth,State.depthOnly,oceanGridCenter[0],oceanGridCenter[1]);
 }
 // Draw the image drawn by drawOceanSurface into the scene, with its depth and, in a multisampled scene, its coverage. A
 // smaller sea image is sampled at uSeaScale of each pixel's position.
@@ -110,7 +110,7 @@ function copyOceanSurface() {
   const P = PR.oceanResolve;
   placeSea(P); Strand.bind(P); setU(P,'uCamPos',Cam.pos); bindTexture(P,'uShaded',RT.seaTex || RT.shadedTex);
   setU(P,'uSeaScale',RT.seaTex ? [RT.seaTex.width/RT.w,RT.seaTex.height/RT.h] : [1,1]);
-  oceanMesh.draw(P,State.opaque,oceanGridCenter[0],oceanGridCenter[1],Cam);
+  currentOceanMesh().draw(P,State.opaque,oceanGridCenter[0],oceanGridCenter[1]);
 }
 
 export { copyOceanSurface, drawOceanDepth, drawOceanSurface, oceanGridCenter };
