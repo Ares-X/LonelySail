@@ -81,6 +81,13 @@ const FogWater = (() => {
     const t=clamp((along-leg.start)/leg.d,0,1);
     return {x:leg.from.x+leg.dx*t,z:leg.from.z+leg.dz*t};
   }
+  // Across a bend, straight-line distance counts leeway that the junk
+  // cannot close. Ease sail only for the lead along her chosen channel.
+  function escortLead({crew,route}){
+    const track=tracks[route];
+    const along=Number.isFinite(crew.along)?crew.along:distanceAlong(track,crew);
+    return distanceAlong(track,{x:Weather.absX(),z:Weather.absZ()})-along;
+  }
   function escort(dt,ship,leader,route){
     const track=tracks[route]; if(!track || dt<=0) return;
     const along=Number.isFinite(ship.along)?ship.along:distanceAlong(track,ship);
@@ -163,7 +170,7 @@ const FogWater = (() => {
     }
     c.restore();
   }
-  return {look,landmark,meet,routes,escort,draw,drawChart,fishingRuns,lead};
+  return {look,landmark,meet,routes,escort,escortLead,draw,drawChart,fishingRuns,lead};
 })();
 
 export { FogWater };

@@ -572,6 +572,13 @@ const PassagePilot = {
     // Short legs between the banks want room to turn, not way.
     if (this.target.kind==='harbour' && !towing &&
         chartLeg(Weather.absX(),Weather.absZ(),this.target.x,this.target.z).range<250) keep*=1-.7*smooth(2,3,Math.hypot(Boat.u,Boat.v));
+    const trip=FogVoyage.live;
+    if (this.target.id==='fog-sounding' && trip?.stage==='escort' && !trip.rest) {
+      // Leave room to coast before the crew calls out at 55 metres.
+      const lead=FogWater.escortLead(trip);
+      keep*=1-smooth(20,45,lead);
+      if (lead>=45) input.spill=true;
+    }
     if (this.finalRun!==null) {
       // Allow time to lower the sail, then coast under drag. A longer hull
       // carries way farther. Ease back on if a lull stops us short.
