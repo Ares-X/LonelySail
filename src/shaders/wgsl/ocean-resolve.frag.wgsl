@@ -102,6 +102,7 @@ fn scaledSurface(at: vec2<f32>, world: vec3<f32>) -> vec4<f32> {
 
 @fragment
 fn main(@builtin(position) gl_FragCoord: vec4<f32>, @location(1) vWorld: vec3<f32>) -> @location(0) vec4<f32> {
+    // After resolving distance, leave exposed water at alpha zero as in the direct ocean draw.
     if (overStrand(vWorld.xz, unnamed.uTide)) { discard; }
     if (unnamed.uSeaScale.x < 1f) {
         // The image's hull cut would step with its pixels; cut the hull here, at the scene's size.
@@ -112,14 +113,14 @@ fn main(@builtin(position) gl_FragCoord: vec4<f32>, @location(1) vWorld: vec3<f3
         if (water.a == 0f) {
             discard;
         }
-        return water;
+        return vec4(water.rgb, 0f);
     }
     let best = shadedSurface(vWorld, vec2<i32>(gl_FragCoord.xy), -1f);
     // Keep uncovered pixels and the negative-red occluder sentinel out of the resolved ocean.
     if (!(best.error < 10000000f) || best.sample.r < -0.5f) {
         discard;
     }
-    return vec4(best.sample.rgb, 1f);
+    return vec4(best.sample.rgb, 0f);
 }
 
 //!include hull-section.wgsl
