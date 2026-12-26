@@ -16,7 +16,7 @@ const TempleView = {
   visited: false, near: false, yaw: .16, distance: 29,
   update() {
     const distance = Math.hypot(Globe.dx(Weather.absX()-templeSite.x), Weather.absZ()-templeSite.z);
-    const near = distance <= (this.active ? 105 : 80);
+    const near = distance <= (this.active ? 105 : templeSite.radius);
     if (near === this.near) return;
     this.near = near;
     if (this.near) this.visited = true;

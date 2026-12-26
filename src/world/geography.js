@@ -186,7 +186,7 @@ const moonGateSight = {angle:.49, u:14, v:-40};
 const pineLandingWater=placePoint('pine-landing-water');
 const temple=places.find(place=>place.id==='sunken-temple');
 const templeSite={kind:temple.kind,id:temple.id,name:temple.name,description:temple.description,
-  ...placePoint(temple.id),R:temple.R};
+  ...placePoint(temple.id),R:temple.R,radius:80,stopAtMark:true};
 
 // Range and true bearing from one point to another, taking the short way round the world.
 function chartLeg(x,z,toX,toZ) {
