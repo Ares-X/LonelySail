@@ -164,6 +164,8 @@ runBrowserSmoke(async browser=>{
     // The old captain's open counter cannot settle that same id even at the correct berth.
     const peer=await context.newPage();peer.on('pageerror',e=>errors.push(e.message));await peer.goto(url);
     await ready(peer);
+    // A new tab can be showing the title sea. Continue the saved voyage before checking the berth.
+    await peer.locator('#launch').click();
     assert.ok(await peer.evaluate(()=>sailQA.harbourAt()?.id==='cape' && sailQA.courseTo(sailQA.MailRelay.job).range<=40));
     await office(peer);
     await peer.locator('[data-relay=resume]:visible').click();await peer.waitForFunction(()=>!!sailQA.MailRelay.live);
