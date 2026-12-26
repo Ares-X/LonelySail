@@ -102,6 +102,7 @@ var uWood_image: texture_2d_array<f32>;
 override richVessel: bool = true;
 // Trees carry in vWash the share of their pixels that is drawn and their tone (woodland.vert, near-tree.vert).
 override inWoods: bool = false;
+override nearTrees: bool = false;
 var<private> vWash_1: vec2<f32>;
 var<private> vW_1: vec3<f32>;
 var<private> vN_1: vec3<f32>;
@@ -1651,7 +1652,31 @@ fn shadeVessel() {
             discard;
         }
     }
-    if richVessel {
+    // Both woods and vessels draw the coast. Only the close trees have sprigs and bark,
+    // and neither wood needs to compile the ship materials into its fragment program.
+    var coastal = vM_1 >= 7f && vM_1 < 8.5f;
+    if inWoods { coastal = true; }
+    if richVessel && (vM_1 == 7.328125f || (vM_1 == 7.34375f && vWash_1.y > 1.5f && vWash_1.y < 3.5f)) {
+        let soaked = stiltRoot(vUV_1, vC_1.z, vW_1 - vec3<f32>(unnamed.uModel[3].x, 0f, unnamed.uModel[3].z), &alb_1, &relief);
+        gloss_1 = mix(4f, 34f, soaked);
+        specK_1 = mix(0.01f, 0.09f, soaked);
+    } else if nearTrees {
+        if (vM_1 == 7.453125f) {
+            if (vWash_1.y > 3.5f) {
+                needleSpray(vUV_1, fract(vC_1.z), floor(vC_1.z) / 7f, vWash_1.y > 5.5f, fract(vWash_1.y), V_2, &alb_1, &N_2, &trans);
+            } else {
+                leafSprig(vUV_1, fract(vC_1.z), floor(vC_1.z) / 7f, vWash_1.y, V_2, &alb_1, &N_2, &trans);
+            }
+            gloss_1 = 11f;
+            specK_1 = 0.03f;
+        } else {
+            // A pine's tone has four added to it and a spruce's six.
+            if (vWash_1.y > 3.5f) { coniferBark(vUV_1, vC_1.z, vWash_1.y > 5.5f, vC_1.y, &alb_1, &relief); }
+            else { weatheredBark(vUV_1, vC_1.z, vWash_1.y, vC_1.y, &alb_1, &relief); }
+            gloss_1 = 4f;
+            specK_1 = 0.01f;
+        }
+    } else if richVessel && !coastal {
         if (vM_1 == 52f) {
             // Hand-laid hemp: three strands round the line, their fibres broken and grey on the crowns.
             let ropeLay = 3f * vUV_1.x + vUV_1.y;
@@ -2275,21 +2300,16 @@ fn shadeVessel() {
         } else if (vM_1 > 3.5f) && (vM_1 < 4.5f) {
             gloss_1 = 90f;
             specK_1 = 1.2f;
-        } else if (vM_1 == 7.25f) {
+        } else if (vM_1 > 6.5f) {
+            gloss_1 = 4f;
+            specK_1 = 0.02f;
+        }
+    } else if richVessel {
+        if (vM_1 == 7.25f) {
             emit = alb_1 * (unnamed.uAmbTop * 0.28f + unnamed.uFogCol * 0.12f);
             trans = 0.25f;
             gloss_1 = 6f;
             specK_1 = 0.018f;
-        } else if (vM_1 == 7.328125f || (vM_1 == 7.34375f && vWash_1.y > 1.5f && vWash_1.y < 3.5f)) {
-            let soaked = stiltRoot(vUV_1, vC_1.z, vW_1 - vec3<f32>(unnamed.uModel[3].x, 0f, unnamed.uModel[3].z), &alb_1, &relief);
-            gloss_1 = mix(4f, 34f, soaked);
-            specK_1 = mix(0.01f, 0.09f, soaked);
-        } else if (vM_1 == 7.34375f) {
-            // A pine's tone has four added to it and a spruce's six.
-            if (vWash_1.y > 3.5f) { coniferBark(vUV_1, vC_1.z, vWash_1.y > 5.5f, vC_1.y, &alb_1, &relief); }
-            else { weatheredBark(vUV_1, vC_1.z, vWash_1.y, vC_1.y, &alb_1, &relief); }
-            gloss_1 = 4f;
-            specK_1 = 0.01f;
         } else if (vM_1 == 7.40625f) {
             gloss_1 = 4f;
             specK_1 = 0.012f;
@@ -2416,14 +2436,6 @@ fn shadeVessel() {
             trans = 0.15f * top_1;
             gloss_1 = 4f;
             specK_1 = 0.009f;
-        } else if (vM_1 == 7.453125f) {
-            if (vWash_1.y > 3.5f) {
-                needleSpray(vUV_1, fract(vC_1.z), floor(vC_1.z) / 7f, vWash_1.y > 5.5f, fract(vWash_1.y), V_2, &alb_1, &N_2, &trans);
-            } else {
-                leafSprig(vUV_1, fract(vC_1.z), floor(vC_1.z) / 7f, vWash_1.y, V_2, &alb_1, &N_2, &trans);
-            }
-            gloss_1 = 11f;
-            specK_1 = 0.03f;
         } else if (vM_1 == 7.4375f) {
             p_10 = vUV_1 * 2f - vec2(1f);
             uv_18 = p_10 + vec2(vC_1.z * 21.72f);
