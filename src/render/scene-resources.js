@@ -33,7 +33,6 @@ function currentOceanMesh() {
   }
   return mesh;
 }
-const oceanMesh={draw(P,state,cx,cz,camera){currentOceanMesh().draw(P,state,cx,cz,camera);}};
 const fleetMeshes = new Map();
 function vesselMeshes(ship) {
   if (!fleetMeshes.has(ship)) fleetMeshes.set(ship,ship.build(ship));
@@ -179,6 +178,6 @@ function initializeSceneResources(installVoyageScenery) {
 }
 
 export {
-  drawReliefPatches, initializeSceneResources, islHi, islHorizon, islLo, lightMesh,
-  mainlandCoast, oceanMesh, selectVesselMesh, vessel, vesselMeshes
+  currentOceanMesh, drawReliefPatches, initializeSceneResources, islHi, islHorizon, islLo, lightMesh,
+  mainlandCoast, selectVesselMesh, vessel, vesselMeshes
 };

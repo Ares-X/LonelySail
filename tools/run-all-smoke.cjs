@@ -36,7 +36,7 @@ if (requested.length && (!filters.length || unknown.length)) {
 
 let runs;
 if (changedOnly) {
-  const {run, skipped} = require('./smoke-selection.cjs').pickSmokes(changedFiles(), matches);
+  const {run, skipped} = require('./smoke-selection.cjs').pickSmokes(changedFiles(), matches, file => fs.existsSync(path.join(root, file)));
   runs = run.map(({name, group}) => ({name:name + '-smoke.cjs', group}));
   for (const {name} of runs) {
     if (!fs.existsSync(path.join(__dirname, name))) throw Error('Missing selected smoke script: ' + name);
