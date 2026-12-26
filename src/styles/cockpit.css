@@ -44,6 +44,13 @@ html[data-direct-voyage] #departure,html[data-departing] #departure{visibility:h
 #departure-actions [hidden]{display:none!important}
 /* Opening choices in three weights: resume a voyage, start another kind, read the waiting letter. */
 #departure-actions{display:grid;justify-items:start;gap:18px;margin-top:26px}
+/* The keeper's letter arrives with the ledger. On a wide cover with a single launch
+   button, place it beside the button so the target stays under the player's pointer. */
+@media(min-width:661px){
+  #departure-actions:has(#free-mode[hidden]){grid-template-columns:max-content 1fr}
+  #departure-actions:has(#free-mode[hidden]) #keeper-call{grid-area:1/2;align-self:center}
+  #departure-actions:has(#free-mode[hidden]) .departure-modes{grid-column:1/-1}
+}
 .departure-resume{display:flex;flex-wrap:wrap;gap:12px}
 #departure #launch,#departure #continue-hardcore{position:static;transform:none;min-height:50px;gap:10px;border-radius:3px;font:600 15px var(--sans);letter-spacing:.04em;touch-action:manipulation}
 #departure #launch{justify-content:space-between;min-width:152px;padding:0 18px;background:var(--cover-paper);color:#17323c;border:1px solid var(--cover-paper);box-shadow:0 2px 12px #11232a3b}
