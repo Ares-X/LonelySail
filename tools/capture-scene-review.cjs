@@ -209,7 +209,18 @@ async function checkControls(context, base, record) {
   for(const [id] of soundings){
     await free.locator('#places [data-place="'+id+'"]').click();
     assert.equal(await free.locator('#sea-depart').getAttribute('href'),'?scene='+id);
-    assert.ok(await free.evaluate(()=>sailQA.Chart.pilotage().points.length>0));
+    assert.ok(await free.evaluate(()=>sailQA.Chart.pilotage().points.length>0),id);
+    assert.ok(await free.locator('#passage-start').isEnabled(),id);
+    const approach=await free.evaluate(()=>{
+      const {Chart,Globe,Weather,chartLeg}=sailQA;
+      const mark=Chart.target, {points}=Chart.pilotage(), end=points.at(-1);
+      const from=[{x:Weather.absX(),z:Weather.absZ()},...points];
+      return {radius:mark.radius, offset:chartLeg(mark.x,mark.z,end.x,end.z).range,
+        centre:Globe.clearLeg(mark.x,mark.z,mark.x,mark.z), room:Globe.clearLeg(end.x,end.z,end.x,end.z),
+        safe:points.every((p,i)=>Globe.clearLeg(from[i].x,from[i].z,p.x,p.z))};
+    });
+    assert.ok(approach.room && approach.safe && approach.offset<=approach.radius,id);
+    if (approach.centre) assert.equal(approach.offset,0,id);
   }
   for(const [id,name] of waters) {
     await free.locator('#places [data-place="'+id+'"]').click();
