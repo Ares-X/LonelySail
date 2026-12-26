@@ -211,6 +211,7 @@ export default {
   "offshoreBuoy": "Cloudmirror transfer buoy",
   "rlyehMark": "R’lyeh outer reef sounding",
   "offshoreBuoyNote": "Come within the buoy’s radius, then check the seals on the supply crates in the Harbor Office.",
+  "surveyOutside": "Outside the sounding area. Sail within {radius} m of the mark and slow to about 2 knots to take a sounding.",
   "rlyehNote": "Shorten sail in the outer reef channel. Once the boat has slowed, record the depth in the Harbor Office.",
   "offshoreJob": "Cloudmirror supply run",
   "rlyehJob": "R’lyeh survey",
