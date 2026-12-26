@@ -125,12 +125,12 @@ test('webgpu makeBuffer rolls back buffer and gpuMemory accounting if writeBuffe
   assert.equal(gpuMemory.bufferBytes, baseBytes);
 });
 
-test('an over-budget timing request never prevents its render passes from submitting', async () => {
+test('a timed frame spans query sets without truncating passes or losing the gaps between them', async () => {
   const {webgpuBackend} = await import('../src/render/gpu-webgpu.js');
   const {device} = createMockWebGPU();
   const submissions = [];
   device.features.add('timestamp-query');
-  device.createQuerySet = descriptor => descriptor;
+  device.createQuerySet = descriptor => ({...descriptor, ticks:new BigUint64Array(descriptor.count)});
   const renderError = Error('A real render pass failed');
   device.queue.submit = commands => submissions.push(...commands);
   device.createCommandEncoder = () => {
@@ -139,15 +139,27 @@ test('an over-budget timing request never prevents its render passes from submit
       beginRenderPass(descriptor) {
         if (descriptor.label === 'broken') throw renderError;
         const timing = descriptor.timestampWrites;
-        if (timing) assert.ok(timing.endOfPassWriteIndex < timing.querySet.count);
+        if (timing) {
+          const {querySet, beginningOfPassWriteIndex:start, endOfPassWriteIndex:end} = timing;
+          assert.ok(end < querySet.count);
+          const i = frame.passes.length;
+          querySet.ticks[start] = BigInt(i * 10000);
+          querySet.ticks[end] = querySet.ticks[start] + BigInt(i + 1);
+        }
         frame.passes.push({label:descriptor.label, timing});
         return {end() {}};
       },
-      resolveQuerySet(_set, _first, count) {frame.queries.push(count);},
-      copyBufferToBuffer(_source, _at, read, _offset, bytes) {
-        frame.copies.push(bytes);
+      resolveQuerySet(set, first, count, dest, offset) {
+        frame.queries.push(count);
+        dest.ticks ??= new BigUint64Array(dest.desc.size / 8);
+        dest.ticks.set(set.ticks.subarray(first, first + count), offset / 8);
+      },
+      copyBufferToBuffer(source, at, read, offset, bytes) {
+        frame.copies.push([offset, bytes]);
+        read.ticks ??= new BigUint64Array(read.desc.size / 8);
+        read.ticks.set(source.ticks.subarray(at / 8, (at + bytes) / 8), offset / 8);
         read.mapAsync = async () => {};
-        read.getMappedRange = () => BigUint64Array.from({length:bytes / 8}, (_,i) => BigInt(i * 1000)).buffer;
+        read.getMappedRange = () => read.ticks.buffer;
       },
       finish: () => frame
     };
@@ -168,18 +180,16 @@ test('an over-budget timing request never prevents its render passes from submit
   assert.equal((await full).passes.length, 128);
   assert.deepEqual(submissions[0].queries, [256]);
 
-  const overflow = gpu.timeNextFrame();
-  assert.equal(gpu.timeNextFrame(), overflow, 'quality and telemetry still share the pending sample');
-  const rejected = assert.rejects(overflow, /A timed frame has more than 128 passes/);
-  drawFrame(131);
-  await rejected;
-  assert.deepEqual(submissions[1].passes.map(p => p.label), Array.from({length:131}, (_,i) => 'scene '+i));
-  assert.equal(submissions[1].passes.filter(p => p.timing).length, 128);
-  assert.equal(submissions[1].passes[128].timing, undefined);
-  assert.deepEqual(submissions[1].queries, [], 'never publish a truncated frame measurement');
-  assert.deepEqual(submissions[1].copies, []);
+  const long = gpu.timeNextFrame();
+  assert.equal(gpu.timeNextFrame(), long, 'quality and telemetry still share the pending sample');
+  drawFrame(259);
+  const result = await long;
+  assert.deepEqual(submissions[1].queries, [256, 256, 6]);
+  assert.deepEqual(submissions[1].copies, [[0, 2048], [2048, 2048], [4096, 48]]);
+  assert.equal(result.seconds, (258 * 10000 + 259) * 1e-9);
+  assert.deepEqual(result.passes, Array.from({length:259}, (_,i) => ({label:'scene '+i, seconds:(i + 1) * 1e-9})));
 
-  drawFrame(131);
+  drawFrame(259);
   assert.deepEqual(submissions[2].passes.map(p => p.label), submissions[1].passes.map(p => p.label));
   assert.ok(submissions[2].passes.every(p => !p.timing));
 
@@ -187,6 +197,7 @@ test('an over-budget timing request never prevents its render passes from submit
   drawFrame(1);
   assert.deepEqual((await next).passes.map(p => p.label), ['scene 0']);
   assert.deepEqual(submissions[3].queries, [2]);
+  assert.equal(submissions[3].passes[0].timing.querySet, submissions[1].passes[0].timing.querySet);
 
   const abandoned = assert.rejects(gpu.timeNextFrame(), /A timed frame was not submitted/);
   gpu.beginCommands(); gpu.beginPass(target, {label:'before failure'}); gpu.endPass();

@@ -58,7 +58,7 @@ test('discarding an unavailable GPU sample permits the next normal reading',asyn
   });
   assert.equal(seaFrameTimer.begin(0),true);
   assert.equal(seaFrameTimer.begin(10),false,'still one read-back in flight');
-  reject(new FrameTimingUnavailable('A timed frame has more than 128 passes'));
+  reject(new FrameTimingUnavailable('A timed frame was not submitted'));
   await Promise.resolve();
   assert.equal(seaFrameTimer.read(500),null,'no zero or truncated time is passed to the quality controller');
   assert.equal(seaFrameTimer.begin(499),false,'preserve the sample cadence');
