@@ -16,7 +16,17 @@ async function pilot(page){
 }
 async function navigate(page,stage,approach){
   await openLog(page);
+  if(stage===2 && approach){
+    assert.match(await page.locator('.archaeology-book > p').textContent(),/西南偏西/);
+    const bearings=await page.evaluate(()=>{
+      const {x,z}=sailQA.Archaeology.approaches[2];
+      return [sailQA.Archaeology.mark(2),sailQA.Archaeology.props.wreck].map(place=>sailQA.courseTo(place,x,z).bearing);
+    });
+    // The chart mark is in deep water, separate from the mast. Both must lie WSW of the offing.
+    for(const bearing of bearings) assert.ok(Math.abs(bearing-247.5)<=11.25,'Expected WSW, got '+bearing+'°');
+  }
   await page.locator('[data-office-key="archaeology-'+(approach?'offing':'mark')+'"]').click();
+  if(stage===2 && approach) assert.match(await page.locator('#chart-note').textContent(),/西南偏西/);
   const plan=await page.evaluate(()=>sailQA.Chart.pilotage().mode);
   assert.ok(['arrived','direct','tack'].includes(plan),plan);
   if(plan==='arrived') await page.keyboard.press('Escape');
