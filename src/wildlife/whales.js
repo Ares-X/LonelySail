@@ -232,6 +232,7 @@ const Whales = {
         const [x,,z]=bodyPoint(w,[0,0,SNOUT-2]);
         splash(x,z,120,6,3.2,1.5,.2,null,sprayRandom);
         this.burst(x,z,w.heading,.55*size,1.5*size,1.3);
+        if (Snd.ready) Snd.whaleRise(x,Waves.height(x,z),z,size);
         this.phosphor(x,z,w.glow,.65);
       }
       return {beat:.42,raise:-.15,sweep:.55,rate:4,bend:z=>.012*z};
