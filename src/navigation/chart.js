@@ -333,6 +333,16 @@ function courseTo(I, x=Weather.absX(), z=Weather.absZ()) {
   return {...chartLeg(x,z,centre.x+nearX*inner,I.z+nearZ*inner),inside,core};
 }
 function chartApproaches(I,nav,x,z) {
+  // A charted water view is reached anywhere inside its circle. If the centre
+  // lacks turning room at low tide, try the deeper side, leaving half the
+  // radius for drift. Each approach still has to pass the full passage survey.
+  if (markedWaters.includes(I) && !Globe.clearLeg(nav.x,nav.z,nav.x,nav.z)) {
+    return Array.from({length:8},(_,i)=>{
+      const a=i*TAU/8, r=I.radius/2;
+      const x=nav.x+r*Math.cos(a), z=nav.z+r*Math.sin(a);
+      return {x,z,bed:Islands.chartDepth(x,z)};
+    }).sort((a,b)=>a.bed-b.bed);
+  }
   if (I === templeSite || I.kind==='harbour' || I.kind==='sounding' || I.kind==='waypoint') return [nav];
   const centreX=Globe.xNear(I.x,x);
   if (I.kind==='sea') {
