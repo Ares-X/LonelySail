@@ -786,7 +786,7 @@ const Chart = {
     const mark=this.target;
     // A fixed water destination needs a slow handover. Contract buoys
     // can be intermediate gates that the pilot must sail through.
-    return mark?.kind==='waypoint' || (mark?.kind==='sounding' && this.places.includes(mark));
+    return !!mark?.stopAtMark || mark?.kind==='waypoint' || (mark?.kind==='sounding' && this.places.includes(mark));
   },
   pilotage() {
     const I=this.target, x=Weather.absX(), z=Weather.absZ();
@@ -809,7 +809,10 @@ const Chart = {
       p.aim=nav.range<helmRoom(0) ? heading : nav.bearing;
       return p;
     }
-    if (p.anchored || nav.core || closeEnough) {
+    // Steer for the centre of the sight line. Once the skipper has the
+    // helm, any position that frames the landmark is already close enough.
+    const inView=PassagePilot.target!==I && I.inView?.();
+    if (p.anchored || nav.core || closeEnough || inView) {
       this.firstTack=null; this.passage=null; this.tacking=null; p.mode='arrived'; return p;
     }
     const leave=()=>{
@@ -1055,7 +1058,9 @@ const Chart = {
     CompassTape.mark('wind-mark', p.windFrom === null ? null : p.windFrom - p.heading);
     // A handover does not arrest the hull. Give the skipper time to take
     // the way off before offering a course back to a mark just passed.
-    if (p.mode==='arrived' && this.stopAtMark) {
+    // A sighting has its own instructions for lining up again. The
+    // generic advice to drop anchor is unavailable during that voyage.
+    if (p.mode==='arrived' && this.stopAtMark && !I.inView) {
       this.coastingUntil=S.simT+15;
     }
     const overshot=!PassagePilot.target && p.mode!=='arrived' && S.simT<this.coastingUntil;

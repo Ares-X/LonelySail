@@ -108,6 +108,7 @@ async function run(browser,route) {
     await page.evaluate(()=>sailQA.VoyageSurvival.placeAtPort('cape'));
     await office(); await action('start');
     await page.waitForFunction(()=>sailQA.FogVoyage.live?.stage==='out' && !sailQA.FogVoyage.busy);
+    assert.equal(await page.evaluate(()=>sailQA.Chart.stopAtMark),true,'slow down at the sighting station');
     const outward=await sailUntil(page,'out');
     const originalView=await page.evaluate(()=>{
       const v=sailQA.Cam.beforePassage || sailQA.Cam; return [v.mode,v.yawOff,v.pitch];
@@ -115,6 +116,7 @@ async function run(browser,route) {
     const looked=await page.locator('#fog-watch [data-fog-action=look]').isVisible();
     if (looked) await action('look');
     await page.waitForFunction(()=>sailQA.FogVoyage.canLog());
+    if (looked) assert.equal(await page.evaluate(()=>sailQA.Chart.pilotage().mode),'arrived','no course reversal while drawing the arch');
     await snap('透过石拱');
     let expectedView=originalView;
     if (looked && route==='inner'){

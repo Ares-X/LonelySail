@@ -132,6 +132,10 @@ const FogVoyage = {
     const point={...goal,kind:'sounding',id:'fog-sounding',R:8,radius:t.stage==='out'?4:t.stage==='escort'?22:23,
       name:record(goal.name) || (t.stage==='out'?w('fog.lookPoint'):t.stage==='meet'?w('fog.meetPoint'):w('fog.returnPoint')),
       description:t.stage==='out'?w('fog.lookNote'):t.stage==='meet'?w('fog.meetNote'):w('fog.returnNote')};
+    if (t.stage==='out') {
+      point.stopAtMark=true;
+      point.inView=()=>this.sightLine();
+    }
     Chart.select(point); const fix=Chart.pilotage(); Chart.updateRoute(fix);
     if (pilot) PassagePilot.start(fix);
     else PassagePilot.sync(fix);
