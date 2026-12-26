@@ -18,6 +18,7 @@ struct gl_DefaultUniformBlock {
     uMirror: f32,
     uGlow: f32,
     uRun: f32,       // water still running off the skin
+    uWhaleShape: vec2<f32>,
     uHide: vec4<f32>, // tint of the species, and how much of the humpback's white she keeps
 }
 @group(1) @binding(0) var<uniform> unnamed: gl_DefaultUniformBlock;
@@ -44,7 +45,8 @@ fn main(@location(0) world: vec3<f32>, @location(1) facing: vec3<f32>, @location
     let tangent = (px*uy.y-py*ux.y)*sign(d);
     let bitangent = (py*ux.x-px*uy.x)*sign(d);
     let reach = max(max(dot(tangent, tangent), dot(bitangent, bitangent)), 1e-18f);
-    var n = normalize((tangent*relief.x+bitangent*relief.y)*inverseSqrt(reach)*1.15f+across*relief.z);
+    let reliefScale = 1.15f-unnamed.uWhaleShape.x*smoothstep(3.9f, 5.2f, rest.z);
+    var n = normalize((tangent*relief.x+bitangent*relief.y)*inverseSqrt(reach)*reliefScale+across*relief.z);
     let toEye = unnamed.uCamPos-world;
     let range = length(toEye);
     let v = toEye/range;
@@ -59,6 +61,21 @@ fn main(@location(0) world: vec3<f32>, @location(1) facing: vec3<f32>, @location
     let hide = mix(paint*vec3(.30f, .27f, .26f)*(1f-.55f*back)+vec3(.006f, .008f, .010f), mix(vec3(value), paint, .45f)*vec3(1.02f, .98f, .90f), pale);
     let belly = smoothstep(.15f, -.75f, rest.y);
     var albedo = mix(hide, vec3(.05f+.34f*value*(1f-.7f*back)), 1f-unnamed.uHide.w)*unnamed.uHide.xyz;
+    if unnamed.uWhaleShape.y > 0f {
+        // The old pale scars and colonies stay on the skin as it twists. Project across the back and both cheeks.
+        let skin = vec2(rest.z+.23f*rest.x, rest.y-.75f*abs(rest.x));
+        let marks = textureSample(uSeaFilm_image, uSeaFilm_sampler, skin*.31f);
+        let flecks = textureSample(uSeaFilm_image, uSeaFilm_sampler, vec2(rest.z-.45f*rest.y, rest.x+.35f*rest.z)*.83f);
+        let worn = smoothstep(.59f, .87f, .45f*marks.w+.55f*flecks.w+.23f*(flecks.z-.5f));
+        albedo = mix(albedo, vec3(.31f, .30f, .275f), .32f*worn);
+        let colony = smoothstep(.60f, .74f, marks.z)*smoothstep(3.4f, 4.7f, rest.z);
+        let cell = skin*13f+marks.xy*.37f;
+        let seed = fract(vec3(.1031f, .103f, .0973f)*floor(cell).xyx);
+        let jitter = fract((seed.xy+seed.yz)*(seed.zx+dot(seed, seed.yzx+33.33f)));
+        let radius = length(fract(cell)-.5f+.37f*(jitter-.5f));
+        let shell = colony*smoothstep(.36f, .24f, radius)*(1f-smoothstep(.16f, .42f, fwidth(radius)));
+        albedo = mix(albedo, vec3(.46f, .41f, .33f)*(.27f+.73f*smoothstep(.05f, .17f, radius)), shell);
+    }
     albedo *= mix(1f, 1.22f, belly);
 
     // Water sheets down the skin, breaks into threads and drains from the highest parts first.
