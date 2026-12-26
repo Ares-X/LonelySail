@@ -45,13 +45,15 @@ export function createHarbourProps() {
       if(town.pending!==job)return;
       // Leave time for input, but don't make a cold landing wait one idle
       // callback per house once the player has already left the boat.
+      // Ask for a turn each frame even on a busy coast. Otherwise the extra
+      // quay slices wait 40 ms each and the finished town appears later.
       const landing=town.landing, budget=landing?6:4;
       const until=performance.now()+(deadline && !deadline.didTimeout?Math.min(budget,deadline.timeRemaining()):budget);
       let step;
       do {step=job.next();} while(!step.done && performance.now()<until);
       if(!step.done) {
         if(landing)setTimeout(advance,0);
-        else if(window.requestIdleCallback)window.requestIdleCallback(advance,{timeout:40});
+        else if(window.requestIdleCallback)window.requestIdleCallback(advance,{timeout:16});
         else setTimeout(advance,8);
         return;
       }
