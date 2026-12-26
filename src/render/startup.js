@@ -42,6 +42,9 @@ function startupPipelines(multisampled) {
     [PR.harbour,scene,vessels[0],State.opaque],
     [PR.harbour,sceneSamples,vessels[0],State.opaque],
     [PR.worksShadow,shadow,vessels[0],State.caster],
+    [PR.harbour,scene,vessels[1],State.opaque],
+    [PR.harbour,sceneSamples,vessels[1],State.opaque],
+    [PR.worksShadow,shadow,vessels[1],State.caster],
     [PR.woodland,scene,vessels[2],State.opaque],
     [PR.woodland,sceneSamples,vessels[2],State.opaque],
     [PR.woodShadow,shadow,vessels[2],State.caster],
@@ -59,7 +62,7 @@ function startupPipelines(multisampled) {
     ...vessels.map(mesh=>[PR.boat,sceneSamples,mesh,State.opaque]),
     ...[...vessels,rig].map(mesh=>[PR.shadow,shadow,mesh,State.caster]),
     [PR.shower,targetFormat([COLOR_FORMAT,COLOR_FORMAT]),fullscreen,State.overlay], [PR.retina,targetFormat(['rgba8unorm']),fullscreen,State.overlay],
-    [PR.rigging,sceneSamples,rigSpanMesh,State.blended], [PR.pts,sceneSamples,sprayPointMesh,State.blended],
+    [PR.rigging,scene,rigSpanMesh,State.blended], [PR.rigging,sceneSamples,rigSpanMesh,State.blended], [PR.pts,sceneSamples,sprayPointMesh,State.blended],
     [PR.rain,sceneSamples,stripQuad,State.blended], [PR.railOverflow,sceneSamples,railOverflowMesh,State.blended],
     [PR.glow,sceneSamples,fullscreen,State.additiveTested], [PR.glow,sceneSamples,fullscreen,State.probe],
     [PR.lightning,sceneSamples,stripQuad,State.lightning], [PR.lightning,scene,stripQuad,State.blended],
@@ -147,12 +150,25 @@ function finishStartupPrograms() {
   bakeOceanTextures();
 }
 
-// Pipelines compile off the main thread while the CPU builds the world. The tier compiled here is the one the first
-// scene targets are allocated for; the other follows once the first frame can be drawn, so that a switch of tier finds its
-// pipelines compiled (targets.js waits for them if it comes sooner).
+// Start one pipeline per WebGPU program before building the world. Each program's other
+// layouts can use its compiled shaders as soon as that program is ready. The water column
+// waits for the voyage position. WebGL2 still probes its own program cache in leanStart.
+const openingPrograms=new Map();
+let compilationStart;
+function primeVoyagePrograms() {
+  if (graphics.api!=='webgpu') return;
+  compilationStart=performance.now();
+  for (const use of startupPipelines(!RT.skipMSAA && RenderResolution.profile().multisample)) {
+    const [P]=use;
+    if (P!==PR.undersea && !openingPrograms.has(P)) openingPrograms.set(P,preparePipelines([use]));
+  }
+}
+
+// The tier compiled here is the one the first scene targets are allocated for. The other
+// follows once the first frame can be drawn (targets.js waits if the tier changes sooner).
 function startRenderer(onReady, templeView, voyagePlaced) {
   rememberRenderLevel();
-  const multisampled=!RT.skipMSAA && RenderResolution.profile().multisample, started=performance.now();
+  const multisampled=!RT.skipMSAA && RenderResolution.profile().multisample, started=compilationStart ?? performance.now();
   bootWork('world',1,1);
   // At the temple the first frame (or a dive immediately after restoring a save) can need the
   // water column. Elsewhere let the helm come up first. The other tier still waits for all its uses.
@@ -170,7 +186,7 @@ function startRenderer(onReady, templeView, voyagePlaced) {
     }
     uses.push(...oceanBakePipelines(),...ripplePipelines(),...hullWaterPipelines(),...sprayPipelines(targetFormat([COLOR_FORMAT],DEPTH_FORMAT)));
     bootWork('renderer',0,uses.length);
-    return Promise.all([preparePipelines(uses,(done,total,fraction)=>bootWork('renderer',done,total,fraction)),utilitiesReady]);
+    return Promise.all([preparePipelines(uses,(done,total,fraction)=>bootWork('renderer',done,total,fraction),openingPrograms),utilitiesReady,...openingPrograms.values()]);
   });
   // The ledger can finish on either side of the renderer. Grow the meshes while the GPU compiles.
   const trees=voyagePlaced?.then(()=>{
@@ -183,6 +199,7 @@ function startRenderer(onReady, templeView, voyagePlaced) {
   tierPipelines.begin(multisampled,compiled);
   Promise.all([compiled,trees]).then(()=>{
     if (runtimeHalted) return;
+    openingPrograms.clear();
     document.documentElement.dataset.pipelineMs=Math.round(performance.now()-started);
     finishStartupPrograms();
     pipelinesReady=true;
@@ -210,4 +227,4 @@ function startRenderer(onReady, templeView, voyagePlaced) {
   });
 }
 
-export { pipelinesReady, startRenderer, templeReady };
+export { primeVoyagePrograms, pipelinesReady, startRenderer, templeReady };
