@@ -148,18 +148,30 @@ function boleAt({x,z,h,width,wind,exposed:bare,sort},up) {
 // Sort the plants round the eye into one list of instances per mesh. x and z are the island's place in the scene.
 const lists=[];
 function standNear(plants,x,z,eye,grown,seen,coarse=false) {
+  const retreat=(1-grown)*stand.to;
   for(let i=0;i<plants.length;i+=PLANT){
-    const px=plants[i], py=plants[i+1], pz=plants[i+2], h=plants[i+3];
-    const d=Math.hypot(px+x-eye[0],pz+z-eye[2]);
-    if(d>=stand.to || !seen(px+x,pz+z,h,py))continue;
-    const bare=plants[i+6], sort=plants[i+8], turn=plants[i+9], {kind,face}=formOf(px,pz,sort,bare,plants[i+5]);
-    const reach=d/(turn<TURNS?1:low.reach), close=coarse?0:1-share(fine,turn%TURNS,reach), away=share(stand,turn%TURNS,reach+(1-grown)*stand.to);
-    for(const [level,drawn] of [[0,close],[1,-Math.min(1-close,1-away)]]){
+    const px=plants[i], pz=plants[i+2], turn=plants[i+9];
+    const dx=px+x-eye[0], dz=pz+z-eye[2], scale=turn<TURNS?1:low.reach;
+    // Low scrub hands over to the cards much sooner. Reject it before testing the
+    // frustum or choosing a skeleton, in both the eye and the sun view.
+    const d2=dx*dx+dz*dz, limit=stand.to*scale;
+    if(d2>=limit*limit)continue;
+    const py=plants[i+1], h=plants[i+3];
+    if(!seen(px+x,pz+z,h,py))continue;
+    const reach=Math.sqrt(d2)/scale, phase=turn%TURNS;
+    const close=coarse?0:1-share(fine,phase,reach), far=Math.min(1-close,1-share(stand,phase,reach+retreat));
+    if(!close && !far)continue;
+    const bare=plants[i+6], sort=plants[i+8], wind=plants[i+5], {kind,face}=formOf(px,pz,sort,bare,wind);
+    for(let level=0;level<2;level++){
+      const drawn=level?-far:close;
       if(!drawn)continue;
-      const list=lists[2*kind+level] ||= {kind,level,data:new Float32Array(INSTANCE*64),length:0};
+      // Draw the crowns within one tree height first, then the rest of the
+      // fine trees, then the coarse ones. Hidden needles can fail depth early.
+      const band=level ? 2 : d2<h*h ? 0 : 1;
+      const list=lists[band*names.length+kind] ||= {kind,level,data:new Float32Array(INSTANCE*64),length:0};
       if(list.length+INSTANCE>list.data.length){ const more=new Float32Array(2*list.data.length); more.set(list.data); list.data=more; }
       list.data.set([px,py,pz,h, Math.cos(face),Math.sin(face),plants[i+4],plants[i+7],
-        Math.cos(plants[i+5]),Math.sin(plants[i+5]),bare*leaning[sort],drawn],list.length);
+        Math.cos(wind),Math.sin(wind),bare*leaning[sort],drawn],list.length);
       list.length+=INSTANCE;
     }
   }
