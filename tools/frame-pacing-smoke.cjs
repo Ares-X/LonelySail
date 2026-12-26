@@ -307,9 +307,14 @@ runBrowserSmoke(async browser=>{
     await page.addInitScript(holdVoyageFrames,{slot:'nextSailingFrame',presentFirst:true});
     const pace=page.locator('#manual-pace');
     const elapsed=()=>page.evaluate(()=>{
-      const before=sailQA.S.simT;
-      for(let i=0;i<10;i++) sailQA.advanceFrame(.02);
-      return Math.round((sailQA.S.simT-before)*1000);
+      // As in passage(), separate the rate commanded by the player from
+      // CPU deadline cuts. The budget cases below supply their own work clock.
+      const before=sailQA.S.simT, clock=performance.now, start=performance.now();
+      try {
+        performance.now=()=>start;
+        for(let i=0;i<10;i++) sailQA.advanceFrame(.02);
+        return Math.round((sailQA.S.simT-before)*1000);
+      } finally { performance.now=clock; }
     });
     await page.goto(url+'?seed=2'); await page.locator('#launch').click();
     await page.waitForFunction(()=>sailQA.underway && sailQA.bootRoot.dataset.boot==='ready');

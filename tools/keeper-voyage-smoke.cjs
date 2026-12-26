@@ -1,16 +1,17 @@
 /* Read the letter, steer by the gold compass needle and hand over the signal lamps from the boat. */
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {qaGameURL} = require('./qa-build.cjs');
+const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
-const {pathToFileURL}=require('node:url');
 const {runBrowserSmoke} = require('./browser.cjs');
 runBrowserSmoke(async browser=>{
     const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true});
     const errors=[]; page.on('pageerror',e=>errors.push(e.message));
-    const url=pathToFileURL(qaGamePath()).href+'?test';
-    await page.goto(url); await page.evaluate(async()=>{await sailQA.Ledger.ready; sailQA.render();});
+    const url=qaGameURL()+'?test';
+    await page.goto(url); await waitForVoyageFrame(page);
     await page.locator('#port-open').tap();
+    await page.locator('[data-office=freight]').tap();
     assert.ok(await page.locator('.freight-counter summary').isVisible());
     await page.keyboard.press('Escape');
     await page.locator('#keeper-call').tap();
@@ -50,7 +51,7 @@ runBrowserSmoke(async browser=>{
       await page.evaluate(()=>{sailQA.warm(.32); sailQA.render()});
       await page.screenshot({path:path.join(process.env.KEEPER_PHOTOS,'栈桥收灯.jpg'),quality:91});
     }
-    await page.reload(); await page.evaluate(()=>sailQA.Ledger.ready.then(()=>true));
+    await page.reload(); await waitForVoyageFrame(page);
     assert.ok(await page.locator('#keeper-call').isHidden());
     await page.locator('#port-open').tap();
     assert.equal(await page.locator('.keeper-letter').count(),0);
