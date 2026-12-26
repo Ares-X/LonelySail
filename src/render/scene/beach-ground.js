@@ -150,18 +150,29 @@ function stone(g,p,r,size){
 }
 
 // A stone the sea has rolled, a nut or a lump of old ice: rounded, a little lopsided, sunk to its foot in the ground.
-function rounded(g,p,r,size,colour) {
-  const sides=size>.05 ? 11 : 7, rings=size>.05 ? 4 : 2, turn=r()*TAU, long=1+.45*r(), high=.55+.3*r(), knob=r()*TAU;
+function rounded(g,p,r,size,colour,rolled=false) {
+  const sides=rolled ? 32 : size>.05 ? 11 : 7, rings=rolled ? 8 : size>.05 ? 4 : 2;
+  const turn=r()*TAU, long=1+.45*r(), high=.55+.3*r(), knob=r()*TAU;
   g.start(p,size>.05 ? 26 : 11,colour);
-  let last=0;
+  let last;
   for(let j=0;j<=rings;j++){
-    const lift=-.35+j/rings*(Math.PI/2+.35), first=g.vertex(p.clone(),0);
-    for(let k=0;k<sides;k++){
-      const a=k*TAU/sides, lump=1+.13*Math.cos(2*a+knob)+.07*Math.cos(3*a-knob+j), reach=size*Math.max(.04,Math.cos(lift))*lump;
-      const u=reach*long*Math.cos(a), v=reach*Math.sin(a);
-      g.vertex(new Vector3(p.x+u*Math.cos(turn)-v*Math.sin(turn),p.y+size*high*Math.sin(lift),p.z+u*Math.sin(turn)+v*Math.cos(turn)),.42+.58*j/rings);
+    // The larger beach stones close over one shared crown, with no open ring at the top.
+    if(rolled && j===rings){
+      const tip=g.vertex(new Vector3(p.x,p.y+size*high,p.z),1);
+      for(let k=0;k<sides;k++)g.indices.push(last+k,tip,last+(k+1)%sides);
+      break;
     }
-    if(j)for(let k=0;k<sides;k++){const a=last+1+k,b=last+1+(k+1)%sides,c=first+1+k,d=first+1+(k+1)%sides;g.indices.push(a,c,b,b,c,d);}
+    const lift=-.35+j/rings*(Math.PI/2+.35), phase=rolled ? 4*j/rings : j;
+    let first;
+    for(let k=0;k<sides;k++){
+      // Sample the same undulations more closely without adding a twist per new ring.
+      const a=k*TAU/sides, lump=1+.13*Math.cos(2*a+knob)+.07*Math.cos(3*a-knob+phase);
+      const reach=size*Math.max(.04,Math.cos(lift))*lump;
+      const u=reach*long*Math.cos(a), v=reach*Math.sin(a);
+      const index=g.vertex(new Vector3(p.x+u*Math.cos(turn)-v*Math.sin(turn),p.y+size*high*Math.sin(lift),p.z+u*Math.sin(turn)+v*Math.cos(turn)),.42+.58*j/rings);
+      if(!k)first=index;
+    }
+    if(j)for(let k=0;k<sides;k++){const a=last+k,b=last+(k+1)%sides,c=first+k,d=first+(k+1)%sides;g.indices.push(a,c,b,b,c,d);}
     last=first;
   }
 }
@@ -199,7 +210,12 @@ const strew={
     if(altitude>1.75 && z>3 && r()<.10)tuft(g,foot(x,z,-.02),.16+.24*r(),r);
   },
   basalt(g,{foot,r,x,z,altitude,contact,i}) {
-    if(i<20){const size=.03+.17*r()**5;rounded(g,foot(x,z,size*.12),r,size,pick(r,0x24262a,0x2c2b2b,0x1b1d20,0x35302c));if(size>.05)contact(x,z,1.6*size);return;}
+    if(i<20){
+      const size=.03+.17*r()**5, colour=pick(r,0x24262a,0x2c2b2b,0x1b1d20,0x35302c);
+      rounded(g,foot(x,z,size*.12),r,size,colour,size>.08);
+      if(size>.05)contact(x,z,1.6*size);
+      return;
+    }
     if(altitude<.95 && altitude>.62 && r()<.09){trail(g,foot,r,x,z,.8*r()-.4,.25+.5*r(),.008+.008*r(),pick(r,0x2b2113,0x3a2a12,0x1f1c10));return;}
     if(altitude>1.8 && r()<.13*smooth(1.8,2.8,altitude)){const h=.15+.26*r();tuft(g,foot(x,z,-.02),h,r);contact(x,z,.09+.34*h);}
   },
