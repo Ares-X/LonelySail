@@ -87,7 +87,7 @@ fn pixelDither(pixel: vec2<f32>) -> f32 {
 }
 
 // Equal optical intervals concentrate the six samples near the viewer on long rays.
-fn aerialLight(uv: vec2<f32>, colour: vec3<f32>) -> vec3<f32> {
+fn aerialLight(uv: vec2<f32>, colour: vec3<f32>, water: f32) -> vec3<f32> {
     let clip = unnamed.uInvRotationVP * vec4<f32>(uv * 2f - vec2(1f), 1f, 1f);
     let ray = normalize(clip.xyz / vec3(clip.w));
     let mu = dot(ray, unnamed.uSunDir);
@@ -110,8 +110,26 @@ fn aerialLight(uv: vec2<f32>, colour: vec3<f32>) -> vec3<f32> {
         // Beams gather about the sun: full within some twenty-five degrees of it, half at forty, gone by fifty: none toward the zenith.
         // They hang in the far air: hardly any of it lies before the sails or a quay, all of it before the sky.
         let farAir = 1f - exp(-toScene / 1500f);
-        let beam = unnamed.uBeams * smoothstep(0.64f, 0.9f, mu) * farAir * farAir * cloudGapBeam(uv, ray);
+        // Below the horizon, follow the line to the sun back to where the shaft meets the sea.
+        // Weight by forward depth because the two directions are projected onto the screen.
+        var pathUV = uv;
+        if (water > 0f && ray.y < 0f) {
+            let below = -ray.y * dot(unnamed.uSunDir, unnamed.uForward);
+            let above = unnamed.uSunDir.y * dot(ray, unnamed.uForward);
+            pathUV = mix(uv, unnamed.uSunUV, below / (below + above));
+        }
+        let strength = unnamed.uBeams * smoothstep(0.64f, 0.9f, mu);
+        let gap = cloudGapBeam(pathUV);
+        let beam = strength * farAir * farAir * (gap * smoothstep(-0.04f, 0.03f, ray.y));
         result = result * max(0.6f, 1f + 0.5f * min(beam, 0f)) + unnamed.uShaftLight * max(beam, 0f);
+        // Follow the same shaft down to exposed water. The ray from that wave to the sun must also
+        // pass through the cloud deck. Scene alpha covers the water with hulls, land, spray and mist.
+        if (water > 0f && gap > 0f) {
+            let open = deckTransmission(ray * toScene, unnamed.uSunDir, 1.6f);
+            // The pool grows as the shaft reaches the sea, then disappears into the haze.
+            let pool = strength * gap * water * open * smoothstep(0f, 0.25f, farAir) * (1f - farAir);
+            result += unnamed.uShaftLight * (pool * 16f * unnamed.uSunDir.y) * (0.16f + 2f * colour);
+        }
     }
     return result;
 }
@@ -132,7 +150,7 @@ fn beamAgainst(path: vec3<f32>, beside: vec2<f32>) -> f32 {
 // direction to the sun: above them the pixel looks along a sunlit beam, below them along a cloud's shadow. An even sky
 // and the broad glow about the sun cancel out. The beams are in the air in front of the clouds and change little of a
 // cloud's own colour; looking down at the sea there is little air between the eye and the water.
-fn cloudGapBeam(uv: vec2<f32>, ray: vec3<f32>) -> f32 {
+fn cloudGapBeam(uv: vec2<f32>) -> f32 {
     // The mean sun transmission over a cone some twenty degrees across about the sun, from the probe's coarse mip.
     let around = textureSampleLevel(uSkyReflection_image, uSkyReflection_sampler, skyProbeUV(unnamed.uSunDir), 4.5f).a;
     let broken = clamp(4f * around * (1f - around), 0f, 1f);
@@ -148,7 +166,7 @@ fn cloudGapBeam(uv: vec2<f32>, ray: vec3<f32>) -> f32 {
     // A cloud's shadow dims the haze below the deck as well and keeps its full length.
     let lit = 0.67f * max(contrast, 0f) * mix(0.2f, 1f, smoothstep(0.1f, 0.8f, path.g));
     let shade = min(contrast, 0f) * mix(0.25f, 1f, path.g);
-    return broken * (lit + shade) * smoothstep(-0.04f, 0.03f, ray.y);
+    return broken * (lit + shade);
 }
 
 fn applyGaze(colour: vec3<f32>, screenUV: vec2<f32>, rim: f32, strain: f32) -> vec3<f32> {
@@ -191,7 +209,8 @@ fn main(@builtin(position) gl_FragCoord: vec4<f32>, @location(0) vUv: vec2<f32>)
         uv.x -= (delta.x * pull) * (0.012f + 0.023f * unnamed.uGaze.y);
         uv.y += pull * (((0.039f * delta.x) * delta.x) * (1f + unnamed.uGaze.y) - 0.015f * delta.y);
     }
-    var colour = textureSample(uScene_image, uScene_sampler, uv).rgb;
+    let scene = textureSample(uScene_image, uScene_sampler, uv);
+    var colour = scene.rgb;
     if (unnamed.uGaze.z > 0f && strain > 0.001f) {
         let slip = (((uv - unnamed.uFixation) * (0.007f + 0.013f * unnamed.uGaze.y)) * strain) * unnamed.uGaze.z;
         let echo = textureSample(uScene_image, uScene_sampler, uv - slip).rgb;
@@ -199,7 +218,7 @@ fn main(@builtin(position) gl_FragCoord: vec4<f32>, @location(0) vUv: vec2<f32>)
     }
     colour += textureSample(uBloom_image, uBloom_sampler, uv).rgb * unnamed.uBloomK;
     if (unnamed.uAir > 0f) {
-        colour = aerialLight(uv, colour);
+        colour = aerialLight(uv, colour, max(0f, 1f - scene.a));
     }
 
     let film = vUv - vec2(0.5f);

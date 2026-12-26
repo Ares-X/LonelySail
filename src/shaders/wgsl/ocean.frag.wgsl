@@ -1598,7 +1598,6 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     var offshoreViewFairCover: f32;
     var offshoreViewCol: vec3<f32>;
     var offshoreViewWater: f32;
-    var localWriteDepthOrCoverage: f32;
     var conditionNearBridgeDeck: bool;
     var conditionSkipInactiveBand: bool;
     var conditionCloseToTemple: bool;
@@ -2991,13 +2990,8 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         col = offshoreViewCol;
         rainPath = offshoreViewWater;
     }
-    let colValue = col;
-    if (unnamed.uSeaImage > 0f) {
-        localWriteDepthOrCoverage = -dist;
-    } else {
-        localWriteDepthOrCoverage = 1f;
-    }
-    return vec4<f32>(colValue, localWriteDepthOrCoverage);
+    // Keep signed distance in the sea image. In the scene, zero alpha marks exposed water for the beams.
+    return vec4<f32>(col, select(0f, -dist, unnamed.uSeaImage > 0f));
 }
 
 @fragment
