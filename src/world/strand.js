@@ -18,11 +18,11 @@ const uniforms = new Float32Array(12);
 const cell = new Float32Array(4*BLOCK**2), DEEP = -40;
 let texture = null;
 
-// How much sand a coast keeps on its gentle shores, and what sand it is. Basalt, ice, silt, reefs and the worn capes keep none.
+// Surface at the foot of each shore. The needles keep their own surveyed ledge.
 const capes = new Set(['arch', 'lighthouse', 'setsail']);
 // Two camping beaches keep something else there: black gravel, and grey slush at the foot of the ice cliff.
 const strands = {basalt:[.050, .048, .052], ice:[.300, .315, .345]};
-// On a low basalt shelf the same surveyed waterline must cross from sea to land.
+// On a low shelf the same surveyed waterline must cross from sea to land.
 // Only the flat foot uses it. The steeper face keeps its own run-up and drainage.
 const basaltShelf = [.105, .116, -.122], capeShelf = [.19, .18, -.155], iceShelf = [.29, .38, -.47];
 const mud = [-.046, .056, .051];
@@ -52,8 +52,7 @@ function survey(map, column, row) {
     let height = DEEP, on = 0;
     near.forEach((I, n) => { const h = bedAt(I, Globe.dx(x - I.x), z - I.z); if (h > height) { height = h; on = n; } });
     const sand = sands[on];
-    let sandy = sand ? 1 - smooth(3.5, 5, height) : 0;
-    if (sand && sand[2] < 0) sandy = smooth(-1.8, -.65, height) * (1 - smooth(.12, .85, height));
+    let sandy = !sand ? 0 : sand[2] < 0 ? smooth(-1.8, -.65, height) * (1 - smooth(.12, .85, height)) : 1 - smooth(3.5, 5, height);
     if (sandy && height > -3) {
       // Sand does not lie on a steep face.
       const I = near[on], dx = Globe.dx(x - I.x), dz = z - I.z, e = Math.max(metres, 2);
